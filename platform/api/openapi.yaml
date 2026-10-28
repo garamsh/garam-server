@@ -1,0 +1,4371 @@
+openapi: 3.1.0
+info:
+  title: garam API
+  version: 0.1.0
+  description: >-
+    Authentication and organization permission APIs for garam.
+    Authentication is a session: the OAuth callback and the password
+    sign-in set a `garam_session` cookie, and a CLI signed in by the
+    device grant presents its session as `Authorization: Bearer
+    <token>`, accepted wherever the cookie is (ADR-0120). A request
+    presenting a bearer is read by it alone.
+
+    This is what `garam serve api` serves, and a person's browser is
+    what reaches it. `api/machine.yaml` describes a different listener,
+    whose callers are the operators and agents that report the state
+    this one reads back. Each file is written for its own caller, so a
+    value both describe is described here for the caller that reads it
+    and there for the one that writes it: neither file is a copy of the
+    other, and neither is complete for the other's caller.
+
+    An operation's `responses` list is what it answers when garam is
+    working, and is not the complete set of statuses it can return. No
+    operation declares a 5xx, because a 5xx belongs to the listener
+    rather than to a route (ADR-0050): every operation can answer
+    `500`, and one that reaches the policy engine, the database or a
+    sign-in provider answers `503` when that dependency is unreachable.
+    Both carry the `Error` schema with `message` set to `internal
+    error` — a 5xx names no cause, and what a caller does next is on
+    the status line. `501` and `504` are in garam's kind mapping and
+    nothing produces them.
+
+    `version` above is required by OpenAPI and promises nothing
+    (ADR-0049). garam publishes no release of this contract and no
+    compatibility window, and the number does not move when this
+    surface changes: do not read stability, a deprecation notice or a
+    breaking change out of it. The tag garam publishes its images under
+    names a build and not this document (ADR-0039).
+tags:
+  - name: auth
+    description: Sign-in, sign-out, and the current identity.
+  - name: org
+    description: >-
+      Organizations, memberships, invitations, and the groups and
+      projects an organization contains.
+  - name: policy
+    description: >-
+      The versioned policy documents an organization evaluates, and the
+      subjects they are attached to.
+  - name: operator
+    description: >-
+      The operators an organization has registered, and the keys
+      issued on each. A record says garam holds the operator and
+      nothing more (ADR-0045); an operator authenticates by exchanging
+      an assertion its key signed for a token (ADR-0102, ADR-0117).
+  - name: agent
+    description: >-
+      The agents an organization holds. Nothing on this listener
+      assigns an agent or issues a certificate. One of them can also be
+      watched working, which is a subscription rather than a read and is
+      granted separately (ADR-0022).
+paths:
+  /auth/login/{provider}:
+    get:
+      operationId: login
+      tags: [auth]
+      summary: Start the OAuth authorization code flow.
+      description: >-
+        Redirects to the provider's authorization URL. Sets short-lived
+        cookies carrying the OIDC state and PKCE verifier, which the
+        callback validates.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/provider'
+      responses:
+        '302':
+          description: Redirect to the provider's consent screen.
+          headers:
+            Location:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: loginWithReturnPath
+      tags: [auth]
+      summary: Start the OAuth flow, landing on a console path afterwards.
+      description: >-
+        The `GET` flow, with where to land once it completes. `next` is
+        taken only where it is a console path (`/console` or below it,
+        at most 2048 characters, no backslash and no control character);
+        anything else is dropped and the login lands on `/console`. It
+        is held server-side with the login's state, spent with it by the
+        callback that completes, and expires with it. It travels in the
+        form body so a path that names an invitation reaches no URL
+        (ADR-0006), and nothing in the answer repeats it.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/provider'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginReturnPath'
+      responses:
+        '302':
+          description: Redirect to the provider's consent screen.
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/callback/{provider}:
+    get:
+      operationId: oauthCallback
+      tags: [auth]
+      summary: Complete the OAuth authorization code flow.
+      description: >-
+        Exchanges the code for tokens, verifies the ID token, upserts
+        the user, creates a session, and sets the `garam_session`
+        cookie. Redirects on success to the console path the login was
+        started with (`POST /auth/login/{provider}`), or to `/console`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/provider'
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to `/` with the session cookie set.
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Revoke the current session and clear the cookie.
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/providers:
+    get:
+      operationId: listProviders
+      tags: [auth]
+      summary: List the enabled sign-in providers.
+      description: >-
+        Public endpoint naming the sign-in providers the server has
+        registered. A name absent from the list has no login route:
+        `/auth/login/{provider}` is generic and answers 404 for a
+        provider nothing registered.
+      security: []
+      responses:
+        '200':
+          description: Names of the enabled providers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                example: ["google"]
+  /auth/password/register:
+    post:
+      operationId: registerPassword
+      tags: [auth]
+      summary: Create an account from an invitation and sign in.
+      description: >-
+        Creates the user, its password credential, and the membership
+        the invitation names, then sets the `garam_session` cookie.
+        There is no registration without an invitation: organizations
+        grow by invitation rather than open signup (ADR-0006), and the
+        token is the possession proof that authorizes the account
+        (ADR-0041). The account is a local one, distinct from any
+        account the same person holds through a provider.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRegistration'
+      responses:
+        '201':
+          description: The resulting membership, with the session cookie set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /auth/password/login:
+    post:
+      operationId: loginPassword
+      tags: [auth]
+      summary: Sign in with a username and a password.
+      description: >-
+        Verifies the password against the stored Argon2id verifier and
+        sets the `garam_session` cookie. A wrong password and a username
+        no account holds are refused identically — same status, same
+        body — because telling them apart publishes the account list
+        (ADR-0041). Verifications live at one time are bounded, so this
+        answers 429 under load rather than hashing (ADR-0030's shape).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordLogin'
+      responses:
+        '200':
+          description: The signed-in user, with the session cookie set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/device:
+    post:
+      operationId: requestDeviceCode
+      tags: [auth]
+      summary: Start a device sign-in for the CLI.
+      description: >-
+        The device authorization request of RFC 8628 §3.1, which `garam
+        login` makes (ADR-0120). It carries no credential. `client_id`
+        is `garam-cli`, the one client garam knows; `client_name`, where
+        given, is what the CLI runs on, shown on the session it opens.
+
+        The answer is the device code the CLI polls with and the user
+        code the person approves on the console's `/device` page,
+        signed in there as they always are. `verification_uri` is that
+        page's path, relative to the origin the console serves this API
+        under, which the API is not told; the CLI joins it to the
+        endpoint it was pointed at. Both codes live ten minutes.
+
+        Issuing writes one row, and refuses with 429 once 1024 codes are
+        live, decided in the statement that writes, as a login state is
+        (ADR-0030).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceCodeRequest'
+      responses:
+        '200':
+          description: The codes, shown once.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCode'
+        '400':
+          $ref: '#/components/responses/OAuthError'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/device/token:
+    post:
+      operationId: deviceToken
+      tags: [auth]
+      summary: Poll a device sign-in, or refresh a CLI session.
+      description: >-
+        The token endpoint of RFC 8628 §3.4 and RFC 6749 §6 (ADR-0120).
+        It carries no credential beyond its form. `client_id` is
+        `garam-cli`.
+
+        Under `grant_type` `urn:ietf:params:oauth:grant-type:device_code`
+        it polls the `device_code` `requestDeviceCode` answered. Until
+        the person decides, it answers 400 `authorization_pending`; a
+        poll sooner than the code's interval answers `slow_down` and
+        moves the interval five seconds later; a denied code answers
+        `access_denied` and a lapsed one `expired_token`. An approved
+        code is redeemed once: the poll that finds it opens a CLI
+        session for the approving user and answers its tokens, and the
+        code buys nothing after. A code garam holds nothing for answers
+        `invalid_grant`.
+
+        Under `grant_type` `refresh_token` it spends a CLI session's
+        `refresh_token` for the next pair, both replaced in one write.
+        A refresh token unknown, lapsed or already spent answers
+        `invalid_grant`.
+
+        The access token lives one hour and is presented as
+        `Authorization: Bearer <token>`. The refresh token lives thirty
+        days from its issue.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceTokenRequest'
+      responses:
+        '200':
+          description: The CLI session's tokens, shown once.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionToken'
+        '400':
+          $ref: '#/components/responses/OAuthError'
+  /auth/device/approval:
+    post:
+      operationId: decideDeviceCode
+      tags: [auth]
+      summary: Approve or deny a device sign-in as the signed-in user.
+      description: >-
+        What the console's `/device` page sends once the person reads the
+        code their CLI printed (ADR-0120). Approving signs that CLI in as
+        this user, so the page says what is being approved: anyone who
+        gets a person to approve a code they did not start signs a CLI in
+        as them. A code no live, undecided authorization holds answers
+        404, whether it was never issued, has lapsed or is decided. The
+        code is read without case, separator or surrounding space.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceDecision'
+      responses:
+        '204':
+          description: Decided.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/sessions:
+    get:
+      operationId: listMySessions
+      tags: [auth]
+      summary: List the signed-in user's sessions, browser and CLI.
+      description: >-
+        Every session of this user anything is still live in, newest
+        first (ADR-0120). `current` marks the one the request was made
+        on. No token or hash is answered.
+      responses:
+        '200':
+          description: The user's sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Error'
+  /me/sessions/{session}:
+    delete:
+      operationId: revokeMySession
+      tags: [auth]
+      summary: Revoke one of the signed-in user's sessions.
+      description: >-
+        Deletes the session, so its tokens are refused from the next
+        request (ADR-0005, ADR-0120). A session this user does not hold
+        answers 404, as one that does not exist does.
+      parameters:
+        - name: session
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Revoked.
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me:
+    get:
+      operationId: me
+      tags: [auth]
+      summary: Return the signed-in user.
+      responses:
+        '200':
+          description: The current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Error'
+  /orgs:
+    post:
+      operationId: createOrg
+      tags: [org]
+      summary: Create an organization.
+      description: The creator becomes the org's first `owner`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationCreate'
+      responses:
+        '201':
+          description: Organization created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listOrgs
+      tags: [org]
+      summary: List organizations the caller belongs to.
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The caller's organizations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}:
+    get:
+      operationId: getOrg
+      tags: [org]
+      summary: Get an organization. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateOrg
+      tags: [org]
+      summary: Update an organization. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationPatch'
+      responses:
+        '200':
+          description: The updated organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteOrg
+      tags: [org]
+      summary: Delete an organization. Requires the `owner` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '204':
+          description: Organization deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/deletion-preview:
+    get:
+      operationId: getOrgDeletionPreview
+      tags: [org]
+      summary: What deleting the organization would destroy. Requires the `owner` role.
+      description: >-
+        What `deleteOrg` would remove, counted on the server at the
+        moment of the read. Nothing here deletes anything and nothing
+        here reserves the counts: an organization written to after this
+        answers is deleted with what it holds then.
+
+
+        The counts are of the resources keyed on the organization
+        itself. What is keyed on those in turn goes with its parent and
+        is not counted apart from it — a group's members with the
+        group, a project's members with the project, a policy's
+        versions and attachments with the policy, an agent's assignment
+        with the agent, and an operator's keys with the operator.
+
+
+        `certificateAuthority` is outside `counts` because it is the
+        one thing on this answer that cannot be created again. The rest
+        can be re-made by whoever made them; the retired authority's
+        private key is stored sealed and goes with the row, and nothing
+        imports or restores one (ADR-0016, ADR-0118).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: What deleting the organization would destroy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgDeletionPreview'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/permission-checks:
+    post:
+      operationId: checkPermissions
+      tags: [org]
+      summary: Ask whether the signed-in caller may take each of a list of actions. Requires membership.
+      description: >-
+        Answers each pair with the decision enforcement would reach for
+        the same caller, action and resource: the same role statements,
+        groups and attached policies, asked of the policy engine's
+        `Check` one pair at a time. The answer is `allow` or `deny` and
+        never why, so no statement or policy is named. It reads a
+        decision and grants nothing: every write is checked again when
+        it arrives, and a decision can change between this answer and
+        that write.
+
+
+        Some actions are decided by more than that `Check`.
+        `agent:create`, `agent:configure`, `agent:recover`,
+        `agent:replace`, `agent-template:publish`,
+        `execution-profile:read` and `agent:execution-read` are minted
+        through `mintOperationAuthority`, which reads a delegation grant
+        to the operator (ADR-0078), holds the operation against it, and
+        decides the caller's authority last. Each is put to that last
+        check, with the same caller, action and resource, on the
+        organization's current policy read past the engine's cache.
+        Where it denies, the answer is `deny`, and the mint would
+        refuse. Where it allows, the answer is `unknown`: this operation
+        reads no grant, so the grant is left to decide.
+        `operator:delegate` is put to the check
+        `writeOperatorDelegation`, `endOperatorDelegation`,
+        `setOperatorControlEndpoint` and `clearOperatorControlEndpoint`
+        run, on the same current policy, and that check is all of their
+        authority, so it is answered `allow` or `deny`. `agent:enroll`
+        is put to the check `approveAgentEnrollment`,
+        `withdrawAgentEnrollment` and `revokeAgentSupervisor` run, on
+        the same current policy, on the organization for a new host and
+        on the agent for one acting on an agent; that check is all of
+        their authority, so it is answered `allow` or `deny`. `unknown`
+        is answered only where a delegation grant is left to decide. A
+        caller renders the control for `unknown` and lets the operation
+        decide.
+
+
+        A pair without `resource` asks about the organization itself.
+        Each action is checked on the organization or on resources of
+        the kinds its operations address, and a pair naming any other
+        kind is refused with 400, naming the pair: no operation asks
+        it, so the answer would describe nothing. An action garam does
+        not define is answered `deny` rather than refused, because a
+        wildcard in a role or a policy would otherwise allow a name no
+        operation checks.
+
+
+        A caller who is not a member of the organization is refused
+        with 403, as every operation inside it refuses one. A pair the
+        engine cannot decide fails the whole request, so no answer is
+        partial.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionCheckRequest'
+      responses:
+        '200':
+          description: One answer per pair, in the order asked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionCheckAnswer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/permission-explanation:
+    get:
+      operationId: explainPermission
+      tags: [org]
+      summary: Explain why the signed-in caller may or may not take one action. Requires membership.
+      description: >-
+        Explains the pair `checkPermissions` would answer for the same
+        caller, action and resource, from the same inputs: the same role
+        statements, groups and attached policies, asked of the policy
+        engine's `Explain`, which decides as its `Check` does. The
+        `decision` is the one `checkPermissions` answers for the pair.
+
+
+        Where the engine decides (`basis` is `statements`), `statements`
+        holds the statements that decided: every matching `Deny` when
+        the answer is `deny` because one matched, every matching `Allow`
+        when it is `allow`, and none when it is `deny` because nothing
+        allows it. Each names the path through which it reaches the
+        caller: their org role, the roles stored on them, a group's or
+        project's roles, or a policy that applies org-wide, is attached
+        to them, or is attached to a group they belong to. A policy
+        reaching by two paths is named once for each.
+
+
+        A policy statement is named only where the caller holds
+        `policy:read` on that policy, the check `getPolicy` makes.
+        Every other one is answered once, as `unreadable-policy`, with
+        its effect and nothing else: no policy, statement or path.
+
+
+        The actions `checkPermissions` puts to more than the engine's
+        `Check` — a delegation grant, or the check delegation writes or
+        standalone host approvals run — are explained no further
+        than its answer: `basis` is `operation`, `statements` is empty,
+        and the operation decides. An action garam does not define is
+        answered `deny` with `basis` `undefined-action`.
+
+
+        The pair is the query's `action`, `resourceType` and
+        `resourceId`, refused with 400 as `checkPermissions` refuses one,
+        and where only one of the last two is given. A caller who is not
+        a member of the organization is refused with 403.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/permissionAction'
+        - $ref: '#/components/parameters/permissionResourceType'
+        - $ref: '#/components/parameters/permissionResourceId'
+      responses:
+        '200':
+          description: The decision and what decided it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionExplanation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/permission-holders:
+    get:
+      operationId: listPermissionHolders
+      tags: [org]
+      summary: List the members and agents the engine allows one action. Requires `org:member-list`.
+      description: >-
+        Answers which principals of the organization the policy engine
+        allows `action` on the resource, each asked as enforcement asks
+        it: a member with their org role, the roles stored on them, the
+        roles of the target group or project they belong to, their
+        groups and the policies reaching them; an agent, which holds no
+        role, with its groups and the policies reaching it.
+
+
+        It requires `org:member-list` on the organization, the check
+        `listOrgMembers` makes, since the answer names members. Agents
+        are asked only where the caller also holds `agent:read` on the
+        organization, the check `listAgents` makes; otherwise none is
+        listed.
+
+
+        The candidates are the organization's members in ascending GRN
+        order followed by its agents in ascending GRN order. A page asks
+        `limit` of them from `offset`, at most fifty, and answers those
+        the engine allows, so a page may hold fewer holders than it asked
+        candidates, none at all among them. `nextOffset` is where the next
+        page starts, and absent on the last.
+
+
+        Only actions the engine's `Check` alone decides are answered.
+        One `checkPermissions` puts to more than that is refused with
+        400, since the engine is not what decides who holds it. An
+        action garam does not define is held by no one. The resource is
+        named and refused as `explainPermission` names and refuses it.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/permissionAction'
+        - $ref: '#/components/parameters/permissionResourceType'
+        - $ref: '#/components/parameters/permissionResourceId'
+        - name: limit
+          in: query
+          description: >-
+            How many candidates to ask, from 1 to 50; 50 when absent.
+            Unlike the `limit` other lists share, 0 is refused rather
+            than read as no limit, because each candidate costs the
+            engine a check.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 50
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The holders among the candidates this page asked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionHolders'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/search:
+    get:
+      operationId: searchOrg
+      tags: [org]
+      summary: Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
+      description: >-
+        Answers, for each kind the caller may list, the objects of that
+        kind whose name or identifier holds `q`, case aside. `q` matches
+        as typed: `%` and `_` match only themselves.
+
+
+        Each kind is authorized as its list is: people on
+        `org:member-list`, as `listOrgMembers` is; agents on
+        `agent:read`, teams on `group:read`, policies on `policy:read`
+        and projects on `project:read`, each on the organization. A kind
+        the caller may not list is left out of the answer. Agents,
+        teams, policies and projects then leave out each object whose
+        own read the caller is denied, as their lists do (ADR-0115).
+
+
+        A person is found by nickname or identifier, and an agent by
+        its identifier. Each kind answers its first `limit` objects in
+        the order its list gives them, and how many more it found past
+        those.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: q
+          in: query
+          required: true
+          description: What to find, 1 to 100 characters once trimmed.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: >-
+            How many objects of each kind to answer, from 1 to 20; 5
+            when absent.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        '200':
+          description: What was found, by kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSearch'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/members:
+    get:
+      operationId: listOrgMembers
+      tags: [org]
+      summary: List members of an organization. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: Members with their roles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/groups:
+    post:
+      operationId: createGroup
+      tags: [org]
+      summary: Create a group in an organization. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreate'
+      responses:
+        '201':
+          description: Group created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listGroups
+      tags: [org]
+      summary: List an organization's groups. Requires the `member` role.
+      description: >-
+        Authorized on `group:read` on the organization. With `member=me`
+        it answers only the groups the signed-in caller belongs to, in
+        the same order and paged the same way, so a caller learns its
+        own teams in one request rather than one per group. The filter
+        names the caller alone: who else belongs to a group is
+        `listGroupMembers`', which is authorized per group.
+        Leaves out each group whose own `group:read` the caller is denied. The
+        page is filtered as read: `limit` and `offset` count stored
+        entries, so a page can hold fewer than `limit` with more after
+        it, and only an empty page is the end.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - name: member
+          in: query
+          description: >-
+            `me` keeps only the groups the signed-in caller belongs to.
+          schema:
+            type: string
+            enum: [me]
+            x-enum-varnames: [GroupMemberMe]
+      responses:
+        '200':
+          description: The organization's groups.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/groups/{group}:
+    get:
+      operationId: getGroup
+      tags: [org]
+      summary: Get a group. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+      responses:
+        '200':
+          description: The group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateGroup
+      tags: [org]
+      summary: Rename a group. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupPatch'
+      responses:
+        '200':
+          description: The updated group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteGroup
+      tags: [org]
+      summary: Delete a group. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+      responses:
+        '204':
+          description: Group deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/groups/{group}/members:
+    get:
+      operationId: listGroupMembers
+      tags: [org]
+      summary: List a group's members. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+      responses:
+        '200':
+          description: The group's members.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemberRef'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addGroupMember
+      tags: [org]
+      summary: Add a member to a group. Requires the `admin` role.
+      description: >-
+        A member GRN whose organization segment names another
+        organization is refused with 409 `failed_precondition`, and
+        nothing is stored. A root-owned GRN, such as a user's, belongs
+        to no organization and is admitted.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRef'
+      responses:
+        '204':
+          description: Member added.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/groups/{group}/members/{member}:
+    delete:
+      operationId: removeGroupMember
+      tags: [org]
+      summary: Remove a member from a group. Requires the `admin` role.
+      description: >-
+        A member another organization owns is not refused. Adding one
+        is, so it is answered 404 as not a member, and a membership
+        stored before that refusal existed is removed.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/member'
+      responses:
+        '204':
+          description: Member removed.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/projects:
+    post:
+      operationId: createProject
+      tags: [org]
+      summary: Create a project in an organization. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Project created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listProjects
+      tags: [org]
+      summary: List an organization's projects. Requires the `member` role.
+      description: >-
+        Authorized on `project:read` on the organization. Leaves out each
+        project whose own `project:read` the caller is denied. The page is
+        filtered as read: `limit` and `offset` count stored entries, so
+        a page can hold fewer than `limit` with more after it, and only
+        an empty page is the end.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's projects.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/projects/{project}:
+    get:
+      operationId: getProject
+      tags: [org]
+      summary: Get a project. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateProject
+      tags: [org]
+      summary: Rename a project. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectPatch'
+      responses:
+        '200':
+          description: The updated project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteProject
+      tags: [org]
+      summary: Delete a project. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+      responses:
+        '204':
+          description: Project deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/projects/{project}/members:
+    get:
+      operationId: listProjectMembers
+      tags: [org]
+      summary: List a project's members. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+      responses:
+        '200':
+          description: The project's members.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemberRef'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addProjectMember
+      tags: [org]
+      summary: Add a member to a project. Requires the `admin` role.
+      description: >-
+        A member GRN whose organization segment names another
+        organization is refused with 409 `failed_precondition`, and
+        nothing is stored. A root-owned GRN, such as a user's, belongs
+        to no organization and is admitted.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRef'
+      responses:
+        '204':
+          description: Member added.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/projects/{project}/members/{member}:
+    delete:
+      operationId: removeProjectMember
+      tags: [org]
+      summary: Remove a member from a project. Requires the `admin` role.
+      description: >-
+        A member another organization owns is not refused. Adding one
+        is, so it is answered 404 as not a member, and a membership
+        stored before that refusal existed is removed.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/project'
+        - $ref: '#/components/parameters/member'
+      responses:
+        '204':
+          description: Member removed.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agents:
+    get:
+      operationId: listAgents
+      tags: [agent]
+      summary: List an organization's agents. Requires the `member` role.
+      description: >-
+        Authorized on `agent:read` on the organization. Leaves out each
+        agent whose own `agent:read` the caller is denied. The page is
+        filtered as read: `limit` and `offset` count stored entries, so
+        a page can hold fewer than `limit` with more after it, and only
+        an empty page is the end.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's agents.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agents/{agent}:
+    get:
+      operationId: getAgent
+      tags: [agent]
+      summary: Get an agent. Requires the `member` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/agent'
+      responses:
+        '200':
+          description: The agent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: renameAgent
+      tags: [agent]
+      summary: Rename an agent. Requires `agent:rename`.
+      description: >-
+        Sets what the organization calls the agent, or clears it with
+        `null`, and nothing else (ADR-0119). Its GRN, assignment,
+        lineage and tokens stand as they were, and no operator is told:
+        a name is not configuration. It is authorized on the agent's own
+        GRN, so a policy denying `agent:rename` on that agent refuses
+        it (ADR-0115).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/agent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPatch'
+      responses:
+        '200':
+          description: The agent as stored after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agents/{agent}/watch:
+    get:
+      operationId: watchAgent
+      tags: [agent]
+      summary: Watch an agent work. Requires the `agent:watch` action.
+      description: >-
+        What the agent is saying now, as server-sent events, for as long
+        as the caller holds the response open (ADR-0022). Watching is
+        granted separately from reading: `agent:read` says an agent
+        exists and reports the states two parties report about it, and
+        this exposes the content of its work, so a caller holding only
+        the read is refused here.
+
+        It is best effort and never a record. It begins when it is
+        opened and replays nothing, because nothing was kept; the stream
+        it rests on drops events for a subscriber that falls behind and
+        marks no gap, so a gap here cannot be told from an agent that
+        said nothing. What has to be true afterwards — what an agent did,
+        which messages it consumed — comes from the queue instead.
+
+        Each event carries the platform's own name for it and the event
+        as the platform emitted it. garam writes a comment line on a
+        fixed interval besides, so a caller can tell a live stream with
+        nothing on it from one that is no longer connected. garam never
+        ends the stream to report that the agent has finished: nothing
+        here knows that, and an end that meant it would be the one
+        reading a person could not check.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/agent'
+      responses:
+        '200':
+          description: The stream, for as long as the caller holds it.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agent-enrollments:
+    get:
+      operationId: listAgentEnrollments
+      tags: [agent]
+      summary: List the organization's standalone approvals. Requires `agent:read`.
+      description: >-
+        Lists every approval the organization holds, oldest first:
+        pending, spent, withdrawn and expired, for standalone and direct
+        placement alike (ADR-0082, ADR-0111). `state` is where each
+        stands when this answers; an unspent approval past `expiresAt`
+        is `expired` and never revived.
+
+
+        An entry names what the approval binds and what spending it
+        made, and nothing a host spends or proves with: no bootstrap
+        secret or its hash, no key fingerprint, no request digest, no
+        certificate and no credential.
+
+
+        Authorization is `agent:read` on the organization, decided from
+        current membership, roles, groups and persisted policies, as the
+        writes beside it are decided; an explicit Deny wins. Paged by
+        `limit` and `offset` like every other list.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's approvals.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentEnrollmentListing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: approveAgentEnrollment
+      tags: [agent]
+      summary: Approve a standalone host's enrollment. Requires current `agent:enroll`.
+      description: >-
+        Approves what a standalone host prepared before asking: the
+        SHA-256 of a bootstrap secret it keeps and the request
+        identifier it chose (ADR-0082). garam
+        mints the supervisor's GRN and, for a new agent, the agent's,
+        and stores the hash alone, so the host already holds what
+        spending the approval needs and nothing is shown once.
+
+        A replacement names an existing agent, the supervisor holding
+        it and the epoch it holds it at; it stands a new supervisor up
+        for the same GRN and moves the agent to a new credential
+        lineage when spent, and only from exactly that assignment.
+        Authorization is decided from current membership, roles, groups
+        and persisted policies, on the organization for a new agent and
+        on the agent for a replacement; an explicit Deny wins.
+
+        Repeating a `requestId` with the same request answers the same
+        approval with 200, spent or not, while it is neither withdrawn
+        nor expired; any other request under it is refused with 409,
+        and a withdrawn or expired one is never revived.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentEnrollmentApproval'
+      responses:
+        '200':
+          description: The approval this `requestId` already recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEnrollment'
+        '201':
+          description: Approval recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEnrollment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agent-enrollments/{enrollment}:
+    delete:
+      operationId: withdrawAgentEnrollment
+      tags: [agent]
+      summary: Withdraw an unspent standalone approval. Requires current `agent:enroll`.
+      description: >-
+        Withdraws an approval no host has spent. Spending it afterwards
+        is refused as an unknown bootstrap would be, and a withdrawal
+        and a spending of one approval never both take effect. A
+        withdrawn one answers 204 again; a spent one is refused with
+        409, because what it registered is ended by
+        `revokeAgentSupervisor`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: enrollment
+          in: path
+          required: true
+          description: Approval identifier.
+          x-go-name: EnrollmentID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Approval withdrawn.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agent-supervisors:
+    get:
+      operationId: listAgentSupervisors
+      tags: [agent]
+      summary: List the organization's standalone supervisors. Requires `agent:read`.
+      description: >-
+        Lists every supervisor registration the organization holds,
+        oldest first: `active` while current, `revoked` once ended by
+        `revokeAgentSupervisor` or by a replacement taking its agent
+        (ADR-0082). Each names its host, its agent, the epoch its
+        enrollment assigned and when its agent last activated at that
+        epoch, absent where it never did.
+
+
+        No certificate, serial, credential or token is answered.
+        Authorization and paging are `listAgentEnrollments`'.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's supervisors.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentSupervisor'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/agent-supervisors/{supervisor}:
+    delete:
+      operationId: revokeAgentSupervisor
+      tags: [agent]
+      summary: Revoke a standalone host's supervisor. Requires current `agent:enroll`.
+      description: >-
+        Ends the supervisor's registration, the agent's current
+        activation and every unspent approval for that agent, in one
+        transaction under the agent's execution lock (ADR-0082). The
+        supervisor's credential and every token exchanged for it are
+        refused from the next request; the agent's protected writes are refused from its next request,
+        because no activation admits them. The agent, its GRN and the
+        memory its host keeps are untouched, and only a new approval
+        stands a supervisor up for it again. Authorization is decided
+        on the agent. A supervisor the organization holds no current
+        registration of answers 404.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: supervisor
+          in: path
+          required: true
+          description: Supervisor identifier (the last GRN segment).
+          x-go-name: SupervisorSlug
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Supervisor revoked.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/credential-events:
+    get:
+      operationId: listCredentialEvents
+      tags: [org]
+      summary: List what garam issued, renewed and refused of one machine identity's credentials, newest first.
+      description: >-
+        Answers the credential events garam recorded for `subject`, an
+        operator, agent or supervisor of the organization (ADR-0114):
+        each issuance, renewal and refusal of a supervisor's credential
+        or an agent token, and of a certificate before garam stopped
+        issuing them (ADR-0118), newest first, paged by `limit` and `offset` like every other list.
+
+
+        An event names what was decided and, for a certificate, its
+        serial and validity, read off the certificate garam answered;
+        for a token or a credential, when it was minted and until when it
+        is accepted. A refusal names the class of the failure
+        and nothing the caller sent. No event carries a key, a token, a
+        credential, a certificate or any part or hash of one.
+
+
+        `replay` is an answer that repeated what an identical earlier
+        request issued, which issued nothing new. A refusal is recorded
+        only where garam could attribute the request to the subject: an
+        enrollment whose token or bootstrap secret did not resolve names
+        none, and a refusal of the member asking, before the subject's
+        credential was reached, is the member's and not the subject's.
+
+
+        It is authorized on the subject's own read: `operator:read` on
+        the organization for an operator, `agent:read` on the agent for
+        an agent, and `agent:read` on the organization for a supervisor.
+        A subject of another organization, or of any other kind, is
+        refused with 400.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: subject
+          in: query
+          required: true
+          description: The GRN of the operator, agent or supervisor.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The subject's credential events, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CredentialEvent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators:
+    post:
+      operationId: registerOperator
+      tags: [operator]
+      summary: Register an operator of an organization. Requires the `admin` role.
+      description: >-
+        Records that this organization has an operator under the
+        identifier given (ADR-0045). The identifier is supplied and not
+        minted: the operator is configured with it before it is
+        registered.
+
+        The record is what the operator authenticates on. Every request
+        presenting its token is read against this record, so
+        `deleteOperator` stops the operator rather than only tidying a
+        list (ADR-0070).
+
+        It issues nothing: an operator enters by a key, which
+        `issueOperatorKey` issues on the registration and answers once
+        (ADR-0102, ADR-0117).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRegistration'
+      responses:
+        '201':
+          description: Operator registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listOperators
+      tags: [operator]
+      summary: List an organization's operators. Requires the `member` role.
+      description: >-
+        The operators this organization has registered. An entry says
+        garam holds the record; it does not say the operator is running
+        or reachable — garam never dials one (ADR-0012) and learns
+        nothing about it until it calls.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The organization's operators.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators/{operator}:
+    get:
+      operationId: getOperator
+      tags: [operator]
+      summary: Read one of an organization's operators. Requires the `member` role.
+      description: >-
+        The operator registered under this identifier, answered as
+        `listOperators` answers each entry. What it says about
+        enrollment is what garam holds and never a report from the
+        operator: garam never dials one (ADR-0012), so nothing here
+        says whether the operator is running.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      responses:
+        '200':
+          description: The operator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateOperator
+      tags: [operator]
+      summary: Rename or describe an operator. Requires the `admin` role.
+      description: >-
+        Changes what the organization calls the operator and what it
+        says the operator is for, and nothing else (ADR-0074). A field
+        left out keeps its value. The identifier and the GRN it builds
+        are not fields here and do not move: its keys stand as they
+        were.
+
+        It is authorized on an action of its own, `operator:update`,
+        rather than on the one that registers or the one that deletes,
+        because it grants nothing and withdraws nothing.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorPatch'
+      responses:
+        '200':
+          description: The operator as stored after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteOperator
+      tags: [operator]
+      summary: Delete an operator, which stops it authenticating. Requires the `admin` role.
+      description: >-
+        Removes the organization's record of the operator, and with it
+        what the operator authenticates on. A request presenting that
+        operator's token is refused from the moment this returns: the
+        machine listener reads this record per request (ADR-0070).
+
+        Its keys and their tokens go with the record, so the identifier
+        is left holding nothing, and registering it again is a clean
+        start. No agent the operator held is touched: what is withdrawn
+        is the organization's statement that this operator is theirs.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      responses:
+        '204':
+          description: Operator deleted; its tokens no longer authenticate.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators/{operator}/keys:
+    get:
+      operationId: listOperatorKeys
+      tags: [operator]
+      summary: List the keys an operator was issued, with where each stands.
+      description: >-
+        Every key the operator was issued, withdrawn ones included,
+        oldest first (ADR-0102). Each answers its public record alone:
+        the fingerprint an assertion names it by, its algorithm, its
+        state at garam's database time and when it last obtained a
+        token. No private key exists here to answer; garam answered it
+        once, to the caller of `issueOperatorKey`, and keeps nowhere.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      responses:
+        '200':
+          description: The operator's keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorKeyList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: issueOperatorKey
+      tags: [operator]
+      summary: Issue a registered operator a private key, shown once.
+      description: >-
+        Generates a 3072-bit RSA key for the operator and answers its
+        private half once, as PKCS#8 `PRIVATE KEY` PEM, beside its
+        public fingerprint, the operator's `clientId` and the
+        `tokenUrl` its assertions name as their audience (ADR-0102).
+        garam keeps the public key alone: the private key is never
+        stored, logged or answered again, and a lost answer is recovered
+        by issuing anew with `rotation` `immediate`. The answer is not
+        cached. Keys are issued per registered operator identity: an
+        Operator has two, its manager and its control service, and each
+        is issued its own key here.
+
+        It is the one route that issues a key; registering issues none.
+        The first key of an operator that has never been issued one is
+        authorized by `operator:register`, as registering it was. Any
+        other — beside or in place of a live key, or after every key was
+        withdrawn — is `operator:reissue`, and a caller holding only the
+        first finds an operator that was ever keyed refused with 403.
+
+        `rotation` says how the key stands beside the ones the operator
+        holds. `planned` adds it beside the key in use, which goes on
+        verifying for 24 hours and is then withdrawn by itself; a third
+        live key is refused with 409 until one is withdrawn. `immediate`
+        withdraws every live key, and every token exchanged under one,
+        before the new key verifies anything: the answer to a
+        compromised key or a lost answer. An operator's agents keep
+        their own tokens across either, and recovering them is separate.
+
+        One process issues at most 3 keys per registered operator
+        identity and 30 in all per minute, and answers 429 with
+        `Retry-After` past either. Where
+        no token endpoint is configured (`GARAM_MACHINE_TOKEN_URL`), no
+        key is issued and the route answers 409 `failed_precondition`
+        with the reason `key_issuance_unconfigured`: an assertion could
+        name no audience garam accepts, and the state holds until the
+        deployment sets the URL.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorKeyIssuance'
+      responses:
+        '201':
+          description: Key issued, its private half shown once.
+          headers:
+            Cache-Control:
+              description: '`no-store`: the answer carries a private key no cache keeps.'
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedOperatorKey'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators/{operator}/keys/{kid}:
+    delete:
+      operationId: revokeOperatorKey
+      tags: [operator]
+      summary: Withdraw an operator's key and every token exchanged under it. Requires `operator:reissue`.
+      description: >-
+        Withdraws the key (ADR-0102). **It stops verifying assertions,
+        and every token exchanged under it stops authenticating, at the
+        moment this returns**: the next request presenting one is
+        refused, on a connection already open too, and an exchange
+        racing the withdrawal either finishes first and has its token
+        withdrawn here, or finds the key withdrawn and obtains nothing.
+        The key's record stays, listed as `revoked`. Withdrawing a key
+        already withdrawn answers 204 again.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/kid'
+      responses:
+        '204':
+          description: Key withdrawn, with its tokens.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators/{operator}/delegation:
+    put:
+      operationId: writeOperatorDelegation
+      tags: [operator]
+      summary: Grant or replace a hosted operator's delegation. Requires current `operator:delegate`.
+      description: >-
+        Grants the hosted operator bounded authority over this
+        organization's controllers (ADR-0078). A grant never changes:
+        a new request ends the current grant and creates another, so an
+        operation authorized under the first never becomes valid under
+        the second. `expectedGrantId` must name the current grant, or
+        be absent where there is none; otherwise the write is refused
+        with 409 and changes nothing. Repeating a `requestId` answers
+        the grant it wrote with 200 while that grant is current, and is
+        refused once it has been ended or where any part of the write
+        differs: the terms, `expectedGrantId`, or the caller.
+        Authorization is decided from current membership, roles,
+        groups and persisted policies.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/contractVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationWrite'
+      responses:
+        '200':
+          description: The grant this `requestId` already wrote.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delegation'
+        '201':
+          description: The new current grant.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delegation'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+        '409':
+          $ref: '#/components/responses/ContractError'
+    get:
+      operationId: getOperatorDelegation
+      tags: [operator]
+      summary: Read a hosted operator's current delegation. Requires the `member` role.
+      description: >-
+        The current grant, which may have passed its expiry. Ended
+        grants are not answered.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/contractVersion'
+      responses:
+        '200':
+          description: The current grant.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delegation'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+    delete:
+      operationId: endOperatorDelegation
+      tags: [operator]
+      summary: Withdraw a hosted operator's delegation. Requires current `operator:delegate`.
+      description: >-
+        Ends the grant named in the body, and only that one. Every
+        operation authority minted under it is refused from the next
+        introspection or reference check, and no later grant revives
+        it. A grant already ended answers 204 and changes nothing, so a
+        retried withdrawal never ends a replacement written since; a
+        grant this operator never held answers 404.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/contractVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationEnd'
+      responses:
+        '204':
+          description: Grant ended.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+  /orgs/{org}/operators/{operator}/manager:
+    put:
+      operationId: setOperatorManager
+      tags: [operator]
+      summary: Link a control service to its cluster manager, once. Requires `operator:register`.
+      description: >-
+        Records this operator as the control service of the operator
+        `manager` names, on a record that names no manager yet
+        (ADR-0124). It links a pair registered before the two could
+        be registered together, keeping its keys, its control
+        endpoint and its delegation. The link is set once: a record
+        that already names a manager is refused with 409, whichever
+        manager the request names, and no route moves or clears it.
+        It is refused with 409 as `registerOperator` refuses
+        `manager`: a manager not registered, one that is itself a
+        control service, one another control service already names,
+        and a record a control service names as its manager.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorManagerWrite'
+      responses:
+        '200':
+          description: The operator as stored, naming its manager.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/operators/{operator}/control-endpoint:
+    put:
+      operationId: setOperatorControlEndpoint
+      tags: [operator]
+      summary: Register where a hosted operator's control service answers the console. Requires current `operator:delegate`.
+      description: >-
+        Sets the one base URL the console sends this operator's
+        operation authorities to. It is an absolute `https` URL of at
+        most 2048 bytes with a host, and may carry a port from 1 to
+        65535 and a path prefix; credentials, a query, a fragment, a
+        `.` or `..` path segment, a trailing slash and any spelling a
+        URL parser would rewrite are refused with 400. Changing it is the
+        delegating act and is decided from current membership, roles,
+        groups and persisted policies; renaming the operator does not
+        reach it. An authority already minted names its audience by
+        GRN, so a new endpoint moves no audience.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/contractVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControlEndpointWrite'
+      responses:
+        '200':
+          description: The operator as stored.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+    delete:
+      operationId: clearOperatorControlEndpoint
+      tags: [operator]
+      summary: Clear a hosted operator's control endpoint. Requires current `operator:delegate`.
+      description: >-
+        The console then reaches no control service for this operator.
+        Clearing one already clear answers the same.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/operator'
+        - $ref: '#/components/parameters/contractVersion'
+      responses:
+        '200':
+          description: The operator as stored.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+  /orgs/{org}/operation-authorities:
+    post:
+      operationId: mintOperationAuthority
+      tags: [operator]
+      summary: Hand a delegated operator one operation. Requires the operation's action, decided now.
+      description: >-
+        Mints an opaque authority bound to the signed-in user, this
+        organization, the audience operator, the operation, its target,
+        `requestId` and `bodySha256` (ADR-0078). The caller sends it to
+        the Operator as `Authorization: Garam-Operation <authority>`,
+        outside the body whose digest it binds. It is answered once and
+        expires after five minutes or at the grant's expiry, whichever
+        is first.
+
+
+        `agent:create` targets the controller that will run the agent
+        and is authorized on the organization; `agent:configure` and
+        `agent:recover` target the agent, are authorized on it, and
+        bind where it runs now. `agent:recover` authorizes one exact
+        credential recovery, whose request body `bodySha256` digests
+        (ADR-0078). `agent:replace` targets the agent, is authorized on
+        it, binds where it runs now and binds `destination`, the
+        controller a replacement under `agent-enrollment.v1` moves it to
+        (ADR-0107). `agent-template:read`, `agent-template:publish`,
+        `execution-profile:read` and `operator:read` target this
+        organization and are authorized on it; `operator:read` reads
+        what the Operator reports for every operator of it (#1374).
+        `agent:execution-read` targets the agent, is
+        authorized on it and binds where it runs now. The audience's
+        current grant must cover the operation and, where it names one,
+        the controller; for `agent:replace`, both the controller the
+        agent is on and `destination`.
+
+
+        Those five operations also bind `requestTarget`, the exact
+        request target of the one route they are sent to, so an
+        authority for one route or query authorizes no other. No other
+        operation takes one.
+
+
+        The same `requestId` with the same binding under the same grant
+        mints a new authority for the same `operationRef`, replacing the
+        previous one. Any other binding under it, including a replaced
+        grant or a changed placement, is refused with 409: a newly
+        authorized operation takes a new `requestId`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/contractVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationAuthorityRequest'
+      responses:
+        '201':
+          description: Authority minted, shown once.
+          headers:
+            Garam-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationAuthority'
+        '400':
+          $ref: '#/components/responses/ContractError'
+        '401':
+          $ref: '#/components/responses/ContractError'
+        '403':
+          $ref: '#/components/responses/ContractError'
+        '404':
+          $ref: '#/components/responses/ContractError'
+        '409':
+          $ref: '#/components/responses/ContractError'
+  /orgs/{org}/policies:
+    post:
+      operationId: createPolicy
+      tags: [policy]
+      summary: Create a policy in an organization. Requires the `admin` role.
+      description: >-
+        Stores the document as the policy's first version. The policy
+        is a draft until it is activated.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyCreate'
+      responses:
+        '201':
+          description: Policy created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listPolicies
+      tags: [policy]
+      summary: List an organization's policies. Requires the `admin` role.
+      description: >-
+        Authorized on `policy:read` on the organization. Leaves out each
+        policy whose own `policy:read` the caller is denied.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The organization's policies, in ascending GRN order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Policy'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}/versions:
+    get:
+      operationId: listPolicyVersions
+      tags: [policy]
+      summary: List a policy's versions. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      responses:
+        '200':
+          description: The policy's versions, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PolicyVersion'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addPolicyVersion
+      tags: [policy]
+      summary: Append a version to a policy. Requires the `admin` role.
+      description: >-
+        Versions are append-only. Appending leaves the policy's default
+        version where it is, so the policy keeps evaluating that version
+        until `rollbackPolicy` makes another stored version, the
+        appended one included, the default.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyVersionCreate'
+      responses:
+        '201':
+          description: Version appended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyVersion'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}/activate:
+    post:
+      operationId: activatePolicy
+      tags: [policy]
+      summary: Activate a policy. Requires the `admin` role.
+      description: >-
+        An active policy contributes its default version to checks.
+        Activation changes the policy's status and leaves its default
+        version where it is.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      responses:
+        '200':
+          description: The activated policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}:
+    delete:
+      operationId: deletePolicy
+      tags: [policy]
+      summary: Delete a policy. Requires the `admin` role.
+      description: >-
+        Removes the policy together with its versions and its
+        attachments, so it contributes to no check from then on. An
+        attached policy is deleted as readily as an unattached one:
+        nothing is left that could apply to the whole organization.
+        Authorized on `policy:delete`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      responses:
+        '204':
+          description: Policy deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}/rollback:
+    post:
+      operationId: rollbackPolicy
+      tags: [policy]
+      summary: Point a policy at a stored version. Requires the `admin` role.
+      description: >-
+        Makes any stored version of the policy its default, whether it
+        is older or newer than the current default; an appended version
+        becomes the default this way. The policy's status and versions
+        are unchanged: an active policy evaluates the new default from
+        then on, and a draft one evaluates nothing until it is
+        activated.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyRollback'
+      responses:
+        '200':
+          description: The policy at its new default version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}/attachments:
+    get:
+      operationId: listPolicyAttachments
+      tags: [policy]
+      summary: List a policy's attachments. Requires the `admin` role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      responses:
+        '200':
+          description: The attachments, in ascending subject GRN order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PolicyAttachment'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: attachPolicy
+      tags: [policy]
+      summary: Attach a policy to a subject. Requires the `admin` role.
+      description: >-
+        The policy then applies to that user or group instead of to the
+        whole organization. A policy with no attachment applies
+        organization-wide.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyAttachmentCreate'
+      responses:
+        '201':
+          description: Policy attached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyAttachment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/policies/{policy}/attachments/{subject}:
+    delete:
+      operationId: detachPolicy
+      tags: [policy]
+      summary: Detach a policy from a subject. Requires the `admin` role.
+      description: >-
+        Detaching an active policy's last attachment is refused with
+        409, because a policy left with none would apply org-wide.
+        Delete the policy, or attach another subject first.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/policy'
+        - $ref: '#/components/parameters/subject'
+      responses:
+        '204':
+          description: Policy detached.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/consents:
+    get:
+      operationId: listOrgConsents
+      tags: [org]
+      summary: List the org's cross-organization consents. Requires the `admin` role.
+      description: >-
+        Every relation the organization is a side of, standing or
+        waiting on one half (ADR-0035). A message crosses between the
+        two organizations only while both halves stand.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The org's consent relations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrgConsent'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/consents/{other}:
+    put:
+      operationId: grantOrgConsent
+      tags: [org]
+      summary: Grant the org's half of a cross-organization consent. Requires the `admin` role.
+      description: >-
+        Stands this organization's half of the pair (ADR-0035). The
+        relation stands — and messages may cross in either direction —
+        once the other organization has granted its own half. Granting
+        a half that already stands only re-stamps it.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/other'
+      responses:
+        '200':
+          description: The relation as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgConsent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: withdrawOrgConsent
+      tags: [org]
+      summary: Withdraw the org's half of a cross-organization consent. Requires the `admin` role.
+      description: >-
+        Clears this organization's own half (ADR-0035). The relation
+        falls at once — a message that no longer has both halves is
+        refused back to its sender — and the other organization's half
+        keeps standing for a later re-grant to join. Withdrawing a half
+        already down changes nothing.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/other'
+      responses:
+        '204':
+          description: Consent withdrawn.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/invitations:
+    post:
+      operationId: createInvitation
+      tags: [org]
+      summary: Create an invitation. Requires the `admin` role.
+      description: >-
+        Returns an invitation token. A signed-in user who presents the
+        token to `/invitations/{token}/accept` joins the org with the
+        role chosen here.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCreate'
+      responses:
+        '201':
+          description: Invitation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /invitations/{token}:
+    get:
+      operationId: getInvitation
+      tags: [org]
+      summary: Read what an invitation would admit its holder to.
+      description: >-
+        Answers the organization an invitation names, the role it
+        grants and whether it can still be used, so a page can say what
+        accepting would do before anyone accepts. It needs no session:
+        possession of the token is the whole claim (ADR-0006), and the
+        answer carries nothing accepting it would not reveal — no
+        inviter, no member of the organization. An unknown token is
+        answered as any other not-found.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The invitation's organization, role and state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+        '404':
+          $ref: '#/components/responses/Error'
+  /invitations/{token}/accept:
+    post:
+      operationId: acceptInvitation
+      tags: [org]
+      summary: Accept an invitation.
+      description: >-
+        The signed-in user joins the invitation's org with the
+        invitation's role. Expired or already-accepted tokens are
+        rejected.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The resulting membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+components:
+  parameters:
+    contractVersion:
+      name: Garam-Contract-Version
+      in: header
+      required: true
+      description: Must be `operation-authority.v1` (ADR-0079); any other value is refused with 400 naming it.
+      x-go-name: ContractVersion
+      schema:
+        type: string
+    provider:
+      name: provider
+      in: path
+      required: true
+      description: Authentication provider name (`google`).
+      schema:
+        type: string
+    org:
+      name: org
+      in: path
+      required: true
+      description: Organization identifier (the last GRN segment).
+      schema:
+        type: string
+    other:
+      name: other
+      in: path
+      required: true
+      description: The other organization of a consent pair (the last GRN segment).
+      x-go-name: OtherSlug
+      schema:
+        type: string
+    group:
+      name: group
+      in: path
+      required: true
+      description: Group identifier (the last GRN segment).
+      x-go-name: GroupSlug
+      schema:
+        type: string
+    project:
+      name: project
+      in: path
+      required: true
+      description: Project identifier (the last GRN segment).
+      x-go-name: ProjectSlug
+      schema:
+        type: string
+    member:
+      name: member
+      in: path
+      required: true
+      description: Member GRN of a user or agent.
+      x-go-name: MemberGrn
+      schema:
+        type: string
+    policy:
+      name: policy
+      in: path
+      required: true
+      description: Policy identifier (the last GRN segment).
+      x-go-name: PolicySlug
+      schema:
+        type: string
+    agent:
+      name: agent
+      in: path
+      required: true
+      description: Agent identifier (the last GRN segment).
+      x-go-name: AgentSlug
+      schema:
+        type: string
+    kid:
+      name: kid
+      in: path
+      required: true
+      description: A key's fingerprint, its base64url SHA-256 RFC 7638 thumbprint.
+      x-go-name: KeyID
+      schema:
+        type: string
+    operator:
+      name: operator
+      in: path
+      required: true
+      description: Operator identifier (the last GRN segment).
+      x-go-name: OperatorSlug
+      schema:
+        type: string
+    subject:
+      name: subject
+      in: path
+      required: true
+      description: Subject GRN a policy is attached to.
+      x-go-name: SubjectGrn
+      schema:
+        type: string
+    permissionAction:
+      name: action
+      in: query
+      required: true
+      description: The action asked about.
+      schema:
+        type: string
+        example: policy:update
+    permissionResourceType:
+      name: resourceType
+      in: query
+      description: >-
+        The kind of resource asked about. Without it and
+        `resourceId`, the organization itself.
+      schema:
+        $ref: '#/components/schemas/PermissionResourceType'
+    permissionResourceId:
+      name: resourceId
+      in: query
+      description: >-
+        The last segment of the resource's identifier, given with
+        `resourceType`.
+      schema:
+        type: string
+    limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+      description: Maximum entries to return; 0 means no limit.
+    offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  schemas:
+    DeviceCodeRequest:
+      type: object
+      description: RFC 8628's device authorization request (ADR-0120).
+      required: [client_id]
+      properties:
+        client_id:
+          type: string
+          enum: [garam-cli]
+        client_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What the CLI runs on, shown on the session it opens.
+    DeviceCode:
+      type: object
+      description: RFC 8628's device authorization response (ADR-0120).
+      required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
+      properties:
+        device_code:
+          type: string
+          description: What the CLI polls with. Shown once; garam stores only its hash.
+        user_code:
+          type: string
+          description: What the person approves, eight consonants as `XXXX-XXXX`.
+          example: BDFG-HJKL
+        verification_uri:
+          type: string
+          description: >-
+            The console's approval page, as a path relative to the
+            origin the console serves this API under.
+          example: /device
+        verification_uri_complete:
+          type: string
+          description: The same page with the user code filled in.
+          example: /device?code=BDFG-HJKL
+        expires_in:
+          type: integer
+          description: Seconds both codes live, 600.
+        interval:
+          type: integer
+          description: Seconds to wait between polls, 5.
+    DeviceTokenRequest:
+      type: object
+      description: >-
+        RFC 8628's device access token request, or RFC 6749's refresh
+        (ADR-0120).
+      required: [grant_type, client_id]
+      properties:
+        grant_type:
+          type: string
+          enum: ['urn:ietf:params:oauth:grant-type:device_code', refresh_token]
+        client_id:
+          type: string
+          enum: [garam-cli]
+        device_code:
+          type: string
+          description: Required under the device code grant.
+        refresh_token:
+          type: string
+          description: Required under the refresh grant.
+    SessionToken:
+      type: object
+      description: >-
+        A CLI session's tokens, RFC 6749's successful token response
+        (ADR-0120).
+      required: [access_token, token_type, expires_in, refresh_token, refresh_token_expires_in]
+      properties:
+        access_token:
+          type: string
+          description: >-
+            Presented as `Authorization: Bearer <token>`. garam stores
+            only its hash.
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: Seconds the access token is accepted for, 3600.
+        refresh_token:
+          type: string
+          description: Spent once for the next pair. garam stores only its hash.
+        refresh_token_expires_in:
+          type: integer
+          description: Seconds the refresh token is accepted for.
+    OAuthError:
+      type: object
+      description: RFC 6749's error response, with RFC 8628's codes (ADR-0120).
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, invalid_client, invalid_grant, unsupported_grant_type, authorization_pending, slow_down, access_denied, expired_token]
+          description: >-
+            `invalid_request` for a missing or malformed parameter;
+            `invalid_client` for a `client_id` other than `garam-cli`;
+            `invalid_grant` for a device code or refresh token garam
+            holds nothing live for; `unsupported_grant_type` for any
+            other grant; and RFC 8628 §3.5's four while a device code is
+            polled.
+        error_description:
+          type: string
+        interval:
+          type: integer
+          description: With `slow_down`, the seconds to wait between polls from here.
+    DeviceDecision:
+      type: object
+      required: [userCode, approve]
+      properties:
+        userCode:
+          type: string
+          description: The code the CLI printed, read without case or separator.
+        approve:
+          type: boolean
+          description: True signs the CLI in as the signed-in user; false denies it.
+    Session:
+      type: object
+      description: One of the user's sessions, browser or CLI (ADR-0120).
+      required: [id, kind, createdAt, expiresAt, current]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [browser, cli]
+        name:
+          type: string
+          description: What a CLI said it runs on, absent where it said nothing.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: >-
+            When nothing the session holds is live any more: its refresh
+            token's lapse for a CLI session, its expiry for a browser's.
+        current:
+          type: boolean
+          description: Whether the request was made on this session.
+    User:
+      type: object
+      required: [grn, nickname]
+      properties:
+        grn:
+          type: string
+          example: grn:garam:default:user:117421510527410544321
+        nickname:
+          type: string
+    PasswordLogin:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: alice
+        password:
+          type: string
+          format: password
+          description: >-
+            Sent on this request only. It is never returned by any
+            endpoint, never logged, and never placed in an error
+            message (ADR-0041).
+    PasswordRegistration:
+      type: object
+      required: [invitationToken, username, password]
+      properties:
+        invitationToken:
+          type: string
+          description: >-
+            The invitation being accepted. It names the organization and
+            the role the new account joins with.
+        username:
+          type: string
+          description: >-
+            Lowercase letters, digits and `-`. It becomes the account's
+            GRN identifier under the reserved `local-` prefix, which no
+            provider subject may claim, so a local account and a
+            provider account can never resolve to one user row
+            (ADR-0041).
+          example: alice
+        password:
+          type: string
+          format: password
+          description: >-
+            At least 15 characters, at most 128 bytes. Handled as the
+            login password is: never returned, logged, or echoed.
+    Organization:
+      type: object
+      required: [grn, name, createdAt]
+      properties:
+        grn:
+          type: string
+          example: grn:garam:default:org:acme
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    OrganizationCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    OrganizationPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+    Group:
+      type: object
+      required: [grn, name, orgGrn, roles]
+      properties:
+        grn:
+          type: string
+          example: grn:acme:default:group:eng
+        name:
+          type: string
+        orgGrn:
+          type: string
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    GroupCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    GroupPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    Project:
+      type: object
+      required: [grn, name, orgGrn, roles]
+      properties:
+        grn:
+          type: string
+          example: grn:acme:default:project:frontend
+        name:
+          type: string
+        orgGrn:
+          type: string
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    ProjectCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    ProjectPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        roles:
+          $ref: '#/components/schemas/ScopedRoles'
+    MemberRef:
+      type: object
+      required: [memberGrn]
+      description: A group or project member, addressed by GRN.
+      properties:
+        memberGrn:
+          type: string
+          example: grn:acme:default:user:alice
+    Role:
+      type: string
+      enum: [owner, admin, member]
+    ScopedRoles:
+      type: array
+      description: >-
+        Roles a group or project grants its own members, scoped to that
+        group or project alone. Omitting the field on a patch leaves the
+        roles unchanged; an empty array clears them.
+      items:
+        $ref: '#/components/schemas/Role'
+    Member:
+      type: object
+      required: [userGrn, role, since]
+      properties:
+        userGrn:
+          type: string
+        nickname:
+          type: string
+          description: >-
+            Display name from the member's user row. Omitted when that
+            row is gone, which the client renders as it chooses; the
+            GRN is never a substitute.
+        role:
+          $ref: '#/components/schemas/Role'
+        since:
+          type: string
+          format: date-time
+    OrgDeletionPreview:
+      type: object
+      description: >-
+        What deleting one organization would destroy, read from the
+        server rather than assembled from what a caller happens to
+        hold. A count taken from a list the caller already has is wrong
+        exactly when that list is filtered or stale, which is when the
+        answer matters most.
+      required: [certificateAuthority, counts]
+      properties:
+        certificateAuthority:
+          type: boolean
+          description: >-
+            The organization still holds a retired certificate
+            authority, which the deletion destroys and nothing restores.
+            It is its own field and not an entry in `counts` because it
+            is the only thing here that cannot be created again: the
+            private key is stored sealed under a key-encryption key and
+            goes with the row, and garam has no import, restore or
+            recreate route (ADR-0016, ADR-0118). garam creates no
+            authority since ADR-0118, so it is false for an
+            organization that never needed one.
+        counts:
+          $ref: '#/components/schemas/OrgDeletionCounts'
+    PermissionCheckRequest:
+      type: object
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/PermissionCheck'
+    PermissionCheck:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          example: operator:register
+        resource:
+          $ref: '#/components/schemas/PermissionResource'
+    PermissionResource:
+      type: object
+      description: >-
+        A resource of the organization, named by its kind and the last
+        segment of its identifier, as the paths under `/orgs/{org}`
+        name it. A `cowork-page`, a `cowork-channel`, a `cowork-task`
+        or a `cowork-artifact` is named as cowork names it (ADR-0127):
+        garam keeps none of them, and answers only what may be done to
+        one.
+      required: [type, id]
+      properties:
+        type:
+          $ref: '#/components/schemas/PermissionResourceType'
+        id:
+          type: string
+          example: eng
+    PermissionResourceType:
+      type: string
+      enum: [group, project, agent, policy, cowork-page, cowork-channel, cowork-task, cowork-artifact]
+    PermissionCheckAnswer:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionCheckResult'
+    PermissionCheckResult:
+      type: object
+      required: [action, decision]
+      properties:
+        action:
+          type: string
+        resource:
+          $ref: '#/components/schemas/PermissionResource'
+        decision:
+          $ref: '#/components/schemas/PermissionDecision'
+    PermissionDecision:
+      type: string
+      description: >-
+        `allow` and `deny` are what enforcement would decide now.
+        `unknown` is an action this operation cannot decide: a minted
+        action whose caller check allows, leaving the delegation grant
+        this operation does not read to decide, or an action whose
+        enforcement this operation does not ask at all. Render the
+        control and let the operation answer.
+      enum: [allow, deny, unknown]
+      x-enum-varnames: [DecisionAllow, DecisionDeny, DecisionUnknown]
+    PermissionExplanation:
+      type: object
+      required: [action, decision, basis, statements]
+      properties:
+        action:
+          type: string
+        resource:
+          $ref: '#/components/schemas/PermissionResource'
+        decision:
+          $ref: '#/components/schemas/PermissionDecision'
+        basis:
+          $ref: '#/components/schemas/PermissionBasis'
+        statements:
+          type: array
+          description: >-
+            The statements that decided, where `basis` is `statements`;
+            empty otherwise, and where nothing allows the action.
+          items:
+            $ref: '#/components/schemas/ExplainedStatement'
+    PermissionBasis:
+      type: string
+      description: >-
+        `statements` is a decision the policy engine reached, explained
+        by `statements`. `operation` is an action the operation decides
+        past the engine's `Check`, explained no further than the
+        decision. `undefined-action` is a name garam does not define.
+      enum: [statements, operation, undefined-action]
+      x-enum-varnames: [BasisStatements, BasisOperation, BasisUndefinedAction]
+    ExplainedStatement:
+      type: object
+      description: >-
+        One statement that decided and the path through which it
+        reaches the caller. `source` says which fields are present:
+        `roles` for the four role sources, `group` for `group-role`,
+        `project` for `project-role`, and `sid`, `policy` and
+        `attachment` for `policy` — with `group` where `attachment` is
+        `group`. `unreadable-policy` carries `effect` alone.
+      required: [effect, source]
+      properties:
+        effect:
+          type: string
+          enum: [Allow, Deny]
+          x-enum-varnames: [StatementEffectAllow, StatementEffectDeny]
+        source:
+          type: string
+          enum: [org-role, direct-role, group-role, project-role, policy, unreadable-policy]
+          x-enum-varnames: [SourceOrgRole, SourceDirectRole, SourceGroupRole, SourceProjectRole, SourcePolicy, SourceUnreadablePolicy]
+        sid:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        group:
+          type: string
+          description: The group's slug.
+        project:
+          type: string
+          description: The project's slug.
+        policy:
+          type: string
+          description: The policy's identifier, as `getPolicy` addresses it.
+        attachment:
+          type: string
+          description: >-
+            How the policy reaches the caller: it applies to the whole
+            `organization`, is attached to the `caller`, or is attached
+            to the `group` named beside it.
+          enum: [organization, caller, group]
+          x-enum-varnames: [AttachmentOrganization, AttachmentCaller, AttachmentGroup]
+    OrgSearch:
+      type: object
+      required: [found]
+      properties:
+        found:
+          type: array
+          description: >-
+            One entry per kind the caller may list, in the order person,
+            agent, team, policy, project.
+          items:
+            $ref: '#/components/schemas/FoundKind'
+    FoundKind:
+      type: object
+      required: [kind, objects, more]
+      properties:
+        kind:
+          type: string
+          enum: [person, agent, team, policy, project]
+          x-enum-varnames: [FoundPerson, FoundAgent, FoundTeam, FoundPolicy, FoundProject]
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoundObject'
+        more:
+          type: integer
+          description: How many more of this kind matched past `limit`.
+    FoundObject:
+      type: object
+      required: [grn]
+      properties:
+        grn:
+          type: string
+        name:
+          type: string
+          description: >-
+            A person's nickname, or an agent's name (ADR-0119). Absent
+            for an agent the organization calls nothing.
+    PermissionHolders:
+      type: object
+      required: [holders]
+      properties:
+        holders:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionHolder'
+        nextOffset:
+          type: integer
+          description: The offset of the next page; absent on the last.
+    PermissionHolder:
+      type: object
+      required: [type, grn]
+      properties:
+        type:
+          type: string
+          enum: [user, agent]
+          x-enum-varnames: [HolderUser, HolderAgent]
+        grn:
+          type: string
+        nickname:
+          type: string
+          description: A user's nickname, where its row could be read.
+    OrgDeletionCounts:
+      type: object
+      description: >-
+        How many of each kind the deletion removes. Every one of these
+        can be created again; what cannot is on `OrgDeletionPreview`
+        itself.
+
+
+        A zero means the organization holds none of that kind. It never
+        means the caller may not see them: no count here is filtered by
+        what the caller could list, because the deletion is not
+        filtered either — the cascade takes every row whatever the
+        caller may read. A count narrowed to what one caller can see
+        would under-report what the deletion destroys, which is the
+        failure this operation exists to prevent. The one permission is
+        on the operation itself.
+      required:
+        - groups
+        - projects
+        - members
+        - invitations
+        - policies
+        - agents
+        - operators
+        - consents
+      properties:
+        groups:
+          type: integer
+          minimum: 0
+          description: Groups, each taking its membership rows with it.
+        projects:
+          type: integer
+          minimum: 0
+          description: Projects, each taking its membership rows with it.
+        members:
+          type: integer
+          minimum: 0
+          description: >-
+            Memberships of this organization. The user accounts
+            themselves are not owned by the organization and stay.
+        invitations:
+          type: integer
+          minimum: 0
+          description: >-
+            Invitations issued for this organization, accepted and
+            pending alike. A pending one stops admitting anybody.
+        policies:
+          type: integer
+          minimum: 0
+          description: >-
+            Policies, each taking its versions and its attachments with
+            it (ADR-0008).
+        agents:
+          type: integer
+          minimum: 0
+          description: Agents, each taking its operator assignment with it.
+        operators:
+          type: integer
+          minimum: 0
+          description: >-
+            Registered operators, each taking its keys with it.
+        consents:
+          type: integer
+          minimum: 0
+          description: >-
+            Cross-organization consent relations this organization is a
+            side of (ADR-0035). Each is a pair, so deleting this
+            organization removes it for the other organization too,
+            which loses the relation without acting.
+    OrgConsent:
+      type: object
+      description: >-
+        One organization's view of a cross-organization consent
+        relation (ADR-0035), from the side the path names: `orgGrn` is
+        the other organization, and each half says whether that side's
+        grant stands. `stands` is both halves at once — the only state
+        under which a message crosses.
+      required: [orgGrn, grantedHere, grantedThere, stands]
+      properties:
+        orgGrn:
+          type: string
+          example: grn:root:default:org:globex
+        grantedHere:
+          type: boolean
+          description: The path organization's half stands.
+        grantedThere:
+          type: boolean
+          description: The other organization's half stands.
+        stands:
+          type: boolean
+          description: Both halves stand, so messages may cross.
+    InvitationCreate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [admin, member]
+          description: Owners are not transferable by invitation.
+        expiresInHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          description: >-
+            Token lifetime in hours. The server applies 168 (seven
+            days) when the field is omitted.
+    Invitation:
+      type: object
+      required: [token, orgGrn, role, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Bearer token; presented to the accept endpoint.
+        orgGrn:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        expiresAt:
+          type: string
+          format: date-time
+    LoginReturnPath:
+      type: object
+      properties:
+        next:
+          type: string
+          description: The console path to land on once signed in.
+    InvitationPreview:
+      type: object
+      required: [org, orgName, role, state, expiresAt]
+      properties:
+        org:
+          type: string
+          description: >-
+            Organization identifier (the last GRN segment), the one the
+            API's own paths take.
+        orgName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        state:
+          type: string
+          enum: [pending, accepted, expired]
+          description: >-
+            `pending` can still be accepted. `accepted` was used once
+            and never admits again. `expired` passed `expiresAt` unused.
+        expiresAt:
+          type: string
+          format: date-time
+    PolicyDocument:
+      type: object
+      description: >-
+        An IAM-style policy document: a `Version` string and a
+        `Statement` list of `Sid` / `Effect` / `Action` / `Resource` /
+        `Condition` entries. The authz engine owns the model and
+        validates the document on write, so it travels this API
+        opaquely; it refuses a key the model does not name rather than
+        storing the document without it.
+      x-go-type: json.RawMessage
+      example:
+        Version: '2026-07-25'
+        Statement:
+          - Sid: AllowOrgRead
+            Effect: Allow
+            Action: [org:read]
+            Resource: ['grn:acme:*']
+    PolicyStatus:
+      type: string
+      description: >-
+        A policy's lifecycle state. Only an `active` policy contributes
+        statements to a check.
+      enum: [draft, active]
+    Policy:
+      type: object
+      required: [grn, orgGrn, name, status, defaultVersion, createdAt, updatedAt]
+      properties:
+        grn:
+          type: string
+          example: grn:acme:default:policy:9f2ac1b40d8e7a35
+        orgGrn:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/PolicyStatus'
+        defaultVersion:
+          type: integer
+          minimum: 1
+          description: The version evaluated while the policy is active.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PolicyCreate:
+      type: object
+      required: [name, document]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        document:
+          $ref: '#/components/schemas/PolicyDocument'
+    PolicyVersion:
+      type: object
+      required: [policyGrn, version, document, createdBy, createdAt]
+      properties:
+        policyGrn:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        document:
+          $ref: '#/components/schemas/PolicyDocument'
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    PolicyVersionCreate:
+      type: object
+      required: [document]
+      properties:
+        document:
+          $ref: '#/components/schemas/PolicyDocument'
+    PolicyRollback:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: >-
+            A stored version of the policy, older or newer than its
+            current default.
+    PolicyAttachment:
+      type: object
+      required: [policyGrn, subjectGrn, createdAt]
+      properties:
+        policyGrn:
+          type: string
+        subjectGrn:
+          type: string
+          example: grn:acme:default:group:eng
+        createdAt:
+          type: string
+          format: date-time
+    PolicyAttachmentCreate:
+      type: object
+      required: [subjectGrn]
+      description: The user or group the policy applies to.
+      properties:
+        subjectGrn:
+          type: string
+          example: grn:acme:default:group:eng
+    AgentProvisioningState:
+      type: string
+      description: >-
+        What the operator reports about the agent's pod. `pending` is an
+        agent no operator has reported on yet. `provisioned` is an agent
+        whose workload an operator built and which reports no ready
+        replica: it says the pod was built and nothing about its health.
+        `ready` is an agent whose workload reports a ready replica, so
+        its containers are running; it says nothing about whether the
+        agent inside them works. `failed` is an agent an operator
+        observed cannot start, which is a stricter observation than an
+        absent ready replica: an operator with only a replica count
+        reports `provisioned`, so a state other than `failed` is not
+        evidence the pod can start. What an operator may report, and
+        when, is `api/machine.yaml`'s — the specification the reporting
+        party holds, not this one.
+      enum: [pending, provisioned, ready, failed]
+    AgentRuntimeState:
+      type: string
+      description: >-
+        What the agent reports about itself. `unknown` is an agent that
+        has not reported since it was created. `connected` and
+        `disconnected` are what the agent last reported about whether it
+        is running: garam records the report and checks nothing behind
+        it, so each names what the agent last said rather than what is
+        true now.
+      enum: [unknown, connected, disconnected]
+    AgentEnrollmentApproval:
+      type: object
+      description: >-
+        An approval the host spends under `standalone-enrollment.v2`,
+        answered a supervisor credential (ADR-0100, ADR-0118).
+      required: [requestId, hostName, expiresAt, secretSha256]
+      properties:
+        placement:
+          type: string
+          enum: [standalone, direct]
+          default: standalone
+          description: >-
+            Where the host runs its agent's runtime. `standalone` is three
+            containers the host's supervisor starts (ADR-0085). `direct`
+            is a runtime already running on the host, which the
+            supervisor attaches to and starts nothing of (ADR-0111).
+            This approval is the only way garam admits a direct agent:
+            `agent-enrollment.v1` refuses direct placement to an
+            operator.
+        requestId:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{1,128}$'
+          description: The host's own identifier for this request.
+        hostName:
+          type: string
+          description: What the organization calls the host; trimmed, 1 to 100 characters.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the approval stops being spendable; within the next 24 hours.
+        secretSha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 of the bootstrap secret the host keeps.
+        replaces:
+          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+    AgentEnrollmentReplacement:
+      type: object
+      description: The assignment a replacement replaces, exactly as it stands when approved.
+      required: [agentGrn, assigneeGrn, epoch]
+      properties:
+        agentGrn:
+          type: string
+        assigneeGrn:
+          type: string
+          description: The supervisor holding the agent now.
+        epoch:
+          type: integer
+          minimum: 1
+    AgentEnrollment:
+      type: object
+      required: [id, agentGrn, supervisorGrn, hostName, expiresAt, spent, placement]
+      properties:
+        id:
+          type: string
+          format: uuid
+        placement:
+          type: string
+          enum: [standalone, direct]
+        agentGrn:
+          type: string
+        supervisorGrn:
+          type: string
+        hostName:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        spent:
+          type: boolean
+          description: Whether the host has enrolled with it.
+    AgentEnrollmentListing:
+      type: object
+      description: >-
+        An approval as listed. `replaces` is present for a replacement;
+        `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once
+        withdrawn.
+      required: [id, placement, state, agentGrn, supervisorGrn, hostName, approvedBy, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        placement:
+          type: string
+          enum: [standalone, direct]
+          x-enum-varnames: [ListingPlacementStandalone, ListingPlacementDirect]
+        state:
+          type: string
+          enum: [pending, spent, withdrawn, expired]
+          x-enum-varnames: [EnrollmentPending, EnrollmentSpent, EnrollmentWithdrawn, EnrollmentExpired]
+        agentGrn:
+          type: string
+        supervisorGrn:
+          type: string
+        hostName:
+          type: string
+        replaces:
+          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+        approvedBy:
+          type: string
+          description: The GRN of the user who approved it.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        spentAt:
+          type: string
+          format: date-time
+        withdrawnAt:
+          type: string
+          format: date-time
+        epoch:
+          type: integer
+          minimum: 1
+          description: The assignment epoch spending it gave the agent.
+    AgentSupervisor:
+      type: object
+      required: [grn, agentGrn, enrollmentId, placement, state, hostName, epoch, registeredAt]
+      properties:
+        grn:
+          type: string
+        agentGrn:
+          type: string
+        enrollmentId:
+          type: string
+          format: uuid
+        placement:
+          type: string
+          enum: [standalone, direct]
+          x-enum-varnames: [SupervisorPlacementStandalone, SupervisorPlacementDirect]
+        state:
+          type: string
+          enum: [active, revoked]
+          x-enum-varnames: [SupervisorActive, SupervisorRevoked]
+        hostName:
+          type: string
+        epoch:
+          type: integer
+          minimum: 1
+        registeredAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          description: When the registration ended; absent while active.
+        lastActivatedAt:
+          type: string
+          format: date-time
+          description: >-
+            The latest activation of the agent at this supervisor's
+            epoch; absent where it never activated.
+    AgentAssignment:
+      type: object
+      description: >-
+        What holds an agent, at the epoch that binding is on: an
+        operator, or the supervisor of a standalone host (ADR-0082).
+        Every assignment raises the epoch and fences the assignee it
+        replaced.
+      required: [assigneeGrn, epoch, since]
+      properties:
+        assigneeGrn:
+          type: string
+          example: grn:acme:default:operator:field-one
+        epoch:
+          type: integer
+          minimum: 1
+        since:
+          type: string
+          format: date-time
+          description: When the current binding was written.
+    AgentPatch:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: [string, 'null']
+          description: The new name, trimmed, 1 to 100 characters, or `null` to clear it.
+    Agent:
+      type: object
+      description: >-
+        An agent an operator provisioned outside garam. Provisioning
+        state and runtime state are separate facts reported by different
+        parties, and neither substitutes for the other. `assignment` is
+        absent while no operator holds the agent, and `updatedAt` is
+        when a state report last landed — either party's report moves it.
+      required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt]
+      properties:
+        grn:
+          type: string
+          example: grn:acme:default:agent:9f2ac1b40d8e7a35
+        name:
+          type: string
+          description: >-
+            What the organization calls the agent (ADR-0119). Absent
+            where it calls it nothing, and a client shows the
+            identifier, the GRN's last segment, instead.
+        orgGrn:
+          type: string
+        provisioningState:
+          $ref: '#/components/schemas/AgentProvisioningState'
+        runtimeState:
+          $ref: '#/components/schemas/AgentRuntimeState'
+        assignment:
+          $ref: '#/components/schemas/AgentAssignment'
+        generation:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: >-
+            The runtime generation garam last activated for the agent:
+            the most recent activation's, whether it still admits the
+            agent's writes or has since ended — deactivated, superseded,
+            recovered or reassigned. Absent for an agent never
+            activated (ADR-0078).
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CredentialEvent:
+      type: object
+      required: [subjectGrn, credential, action, outcome, replay, recordedAt]
+      properties:
+        subjectGrn:
+          type: string
+        credential:
+          type: string
+          enum: [operator_certificate, supervisor_certificate, supervisor_credential, agent_token]
+          x-enum-varnames: [EventOperatorCertificate, EventSupervisorCertificate, EventSupervisorCredential, EventAgentToken]
+        action:
+          type: string
+          enum: [issue, renew]
+          x-enum-varnames: [EventIssue, EventRenew]
+        outcome:
+          type: string
+          enum: [issued, refused]
+          x-enum-varnames: [EventIssued, EventRefused]
+        replay:
+          type: boolean
+          description: An issued answer that repeated an earlier identical request's.
+        refusalKind:
+          type: string
+          description: >-
+            The name of a refusal's error kind, the class of the failure
+            and never its text; absent when issued.
+        serial:
+          type: string
+          description: An issued certificate's decimal serial.
+        notBefore:
+          type: string
+          format: date-time
+        notAfter:
+          type: string
+          format: date-time
+          description: Until when the issued credential is accepted; absent for one that does not expire.
+        recordedAt:
+          type: string
+          format: date-time
+    Operator:
+      type: object
+      description: >-
+        An operator this organization has registered. The record grants
+        nothing and admits nothing (ADR-0045), and nothing on it is a
+        report from the operator.
+      required: [grn, name, description, orgGrn, registeredBy, createdAt]
+      properties:
+        grn:
+          type: string
+          example: grn:acme:default:operator:field-one
+        name:
+          type: string
+          description: >-
+            What the organization calls the operator. It is not unique
+            and not an identity: two operators may share one, and the
+            GRN is what tells them apart. A registration that named
+            none, including every one made before names existed, is
+            called by its identifier.
+          example: Field cluster one
+        description:
+          type: string
+          description: What the organization says the operator is for, empty where it says nothing.
+        orgGrn:
+          type: string
+        registeredBy:
+          type: string
+          description: The member that registered the operator.
+        createdAt:
+          type: string
+          format: date-time
+        controlEndpoint:
+          type: string
+          description: >-
+            Where this operator's control service answers the console,
+            absent where none is registered. The console sends an
+            operation authority to no other origin. It is written only
+            by `setOperatorControlEndpoint` and
+            `clearOperatorControlEndpoint`, never by `updateOperator`.
+          example: https://control.example.com
+        manager:
+          type: string
+          description: >-
+            The GRN of the operator this one is the control service of,
+            absent where this one is a manager or stands alone
+            (ADR-0124). An Operator is a manager and at most one control
+            service, so a list read pairs the two by this field alone.
+            It is set by `registerOperator`, or once by
+            `setOperatorManager` on a record naming none, and it names
+            the identity rather than a live record: it stays after that
+            manager's registration is deleted.
+          example: grn:acme:default:operator:field-one
+    OperatorKeyIssuance:
+      type: object
+      description: How an issued key stands beside the keys the operator holds (ADR-0102).
+      required: [rotation]
+      properties:
+        rotation:
+          type: string
+          enum: [planned, immediate]
+          description: >-
+            `planned` adds the key beside the one in use, which is
+            withdrawn by itself 24 hours later; `immediate` withdraws
+            every live key and its tokens first. For an operator holding
+            no live key the two are the same.
+    IssuedOperatorKey:
+      type: object
+      description: >-
+        A key garam generated for an operator, answered once. Place
+        `privateKeyPem` and `tokenUrl` in the operator's cluster for the
+        identity `clientId` names; garam cannot answer the private key a
+        second time.
+      required: [key, privateKeyPem, clientId, tokenUrl]
+      properties:
+        key:
+          $ref: '#/components/schemas/OperatorKey'
+        privateKeyPem:
+          type: string
+          description: >-
+            The private key, PKCS#8 `PRIVATE KEY` PEM, answered once.
+            Show it once and say it cannot be shown again. It is placed
+            in the operator's cluster as a file only the operator's
+            process reads, and never in an environment variable, a
+            command line, an image or source control.
+        clientId:
+          type: string
+          description: The operator's canonical GRN, which its assertions name as `iss`, `sub` and `client_id`.
+          example: grn:acme:default:operator:controller
+        tokenUrl:
+          type: string
+          format: uri
+          description: >-
+            The token endpoint's absolute URL, which an assertion's
+            `aud` equals byte for byte. It is garam's configured value
+            and need not be the address the operator dials.
+          example: https://machine.garam.example/oauth/token
+    OperatorKeyList:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperatorKey'
+    OperatorKey:
+      type: object
+      description: The public record of one key an operator was issued (ADR-0102). It carries no private material.
+      required: [kid, algorithm, state, issuedAt]
+      properties:
+        kid:
+          type: string
+          description: >-
+            The key's fingerprint: the base64url SHA-256 RFC 7638
+            thumbprint of its public key, which an assertion's protected
+            `kid` names. Confirm it against the installed key before
+            withdrawing a predecessor.
+        algorithm:
+          type: string
+          enum: [RS256]
+        state:
+          $ref: '#/components/schemas/OperatorKeyState'
+        issuedAt:
+          type: string
+          format: date-time
+        retiresAt:
+          type: string
+          format: date-time
+          description: When a planned rotation withdraws the key, where one set it.
+        revokedAt:
+          type: string
+          format: date-time
+          description: When the key was withdrawn, where it was.
+        lastExchangedAt:
+          type: string
+          format: date-time
+          description: When an assertion the key signed last obtained a token, where one has.
+    OperatorKeyState:
+      type: string
+      enum: [active, retiring, revoked]
+      x-enum-varnames: [OperatorKeyActive, OperatorKeyRetiring, OperatorKeyRevoked]
+      description: >-
+        Where a key stands at garam's database time. `active` verifies
+        assertions; `retiring` verifies them until `retiresAt`, which a
+        planned successor set; `revoked` verifies nothing, because it
+        was withdrawn or its `retiresAt` has passed, and the tokens
+        exchanged under it authenticate nothing.
+    OperatorRegistration:
+      type: object
+      required: [identifier]
+      properties:
+        identifier:
+          type: string
+          description: >-
+            Lowercase letters, digits and `-`, at most 64 characters. It
+            becomes the identifier segment of the operator's GRN, and it
+            is supplied rather than minted because the operator is
+            configured with it before it is registered.
+          example: field-one
+        name:
+          $ref: '#/components/schemas/OperatorName'
+        description:
+          $ref: '#/components/schemas/OperatorDescription'
+        manager:
+          type: string
+          description: >-
+            Registers this operator as the control service of the
+            operator this GRN names, which must be registered in this
+            organization, must not be a control service itself, and
+            must not have one already; each refusal is a 409
+            (ADR-0124). It is how a control service joins a manager
+            registered on its own, as every pair made before
+            `controlService` was. Not given with `controlService`.
+          example: grn:acme:default:operator:field-one
+        controlService:
+          type: object
+          description: >-
+            Registers this operator as a manager together with its
+            control service, which names it, in one transaction
+            (ADR-0124): both are recorded or neither is. The answer is
+            the manager; the control service is the operator under
+            this identifier, and each is issued its own key. Not given
+            with `manager`.
+          required: [identifier]
+          properties:
+            identifier:
+              type: string
+              description: >-
+                The control service's identifier, under the same rule
+                as the manager's and different from it.
+              example: field-one-control
+            name:
+              $ref: '#/components/schemas/OperatorName'
+            description:
+              $ref: '#/components/schemas/OperatorDescription'
+    OperatorPatch:
+      type: object
+      description: >-
+        A change to what the organization says about an operator. A
+        field left out keeps its value; the identifier is not a field.
+      properties:
+        name:
+          $ref: '#/components/schemas/OperatorName'
+        description:
+          $ref: '#/components/schemas/OperatorDescription'
+    OperatorName:
+      type: string
+      description: >-
+        At most 100 characters once surrounding space is trimmed, and
+        at least one. Left out of a registration, the name is the
+        identifier.
+      example: Field cluster one
+    OperatorDescription:
+      type: string
+      description: >-
+        At most 1000 characters once surrounding space is trimmed. Empty
+        is no description, and on an update clears the one there was.
+    DelegationWrite:
+      type: object
+      required: [requestId, controllers, operations, expiresAt]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/RequestId'
+        expectedGrantId:
+          type: string
+          description: The grant the caller read as current. Absent where it read none.
+        controllers:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          description: Operator GRNs of this organization the grant may act on. The hosted operator is not one.
+          items:
+            type: string
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/DelegatedOperation'
+        expiresAt:
+          type: string
+          format: date-time
+          description: >-
+            Within the next 30 days. Kept to the microsecond: finer digits
+            are dropped, and the grant answers and replays the value kept.
+    OperatorManagerWrite:
+      type: object
+      required: [manager]
+      properties:
+        manager:
+          type: string
+          description: >-
+            The GRN of the cluster manager this operator is the control
+            service of: another operator of this organization.
+          example: grn:acme:default:operator:field-one
+    ControlEndpointWrite:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          example: https://control.example.com/garam
+    DelegationEnd:
+      type: object
+      required: [grantId]
+      properties:
+        grantId:
+          type: string
+          description: The grant to end, as the caller read it.
+    Delegation:
+      type: object
+      required: [grantId, operatorGrn, controllers, operations, expiresAt, grantedBy, grantedAt]
+      properties:
+        grantId:
+          type: string
+        operatorGrn:
+          type: string
+        controllers:
+          type: array
+          items:
+            type: string
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegatedOperation'
+        expiresAt:
+          type: string
+          format: date-time
+        grantedBy:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+    DelegatedOperation:
+      type: string
+      enum: [agent:create, agent:configure, agent:activate, agent:recover, agent-template:read, agent-template:publish, execution-profile:read, agent:execution-read, operator:read, agent:replace]
+      description: >-
+        `agent:activate` bounds the hosted operator's own lifecycle
+        authority; no user mints it. `agent-template:read`,
+        `agent-template:publish`, `execution-profile:read` and
+        `operator:read` act on what the Operator holds for the
+        organization and name no controller, so a grant covers them
+        whatever controllers it lists.
+    RequestId:
+      type: string
+      pattern: '^[A-Za-z0-9._~-]{1,128}$'
+    OperationAuthorityRequest:
+      type: object
+      required: [audience, operation, target, requestId, bodySha256]
+      properties:
+        audience:
+          type: string
+          description: GRN of the hosted operator that will act.
+        operation:
+          type: string
+          enum: [agent:create, agent:configure, agent:recover, agent-template:read, agent-template:publish, execution-profile:read, agent:execution-read, operator:read, agent:replace]
+        target:
+          type: string
+          description: >-
+            Controller GRN for `agent:create`; agent GRN for
+            `agent:configure`, `agent:recover`, `agent:execution-read`
+            and `agent:replace`; this organization's GRN for
+            `agent-template:read`, `agent-template:publish`,
+            `execution-profile:read` and `operator:read`.
+        requestId:
+          $ref: '#/components/schemas/RequestId'
+        bodySha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            Lowercase hexadecimal SHA-256 of the exact request body the
+            Operator receives; for a GET, that of the empty body.
+        requestTarget:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            Required for `agent-template:read`, `agent-template:publish`,
+            `execution-profile:read`, `agent:execution-read` and
+            `operator:read`, and refused with 400 for every other
+            operation. The exact origin-form request target the route
+            will receive: the escaped path and raw query, with no scheme
+            or authority and no empty, `.` or `..` path segment, taken
+            from the same URL the request is sent to. garam binds it as given
+            and decodes nothing.
+        destination:
+          type: string
+          description: >-
+            Required for `agent:replace` and refused with 400 for every
+            other operation: the GRN of the controller of this
+            organization the replacement moves the agent to (ADR-0107).
+    OperationAuthority:
+      type: object
+      required: [authority, expiresAt, operationRef, grantId]
+      properties:
+        authority:
+          type: string
+          description: Opaque. garam stores only its hash and cannot answer it again.
+        expiresAt:
+          type: string
+          format: date-time
+        operationRef:
+          type: string
+          description: The durable reference of the logical operation.
+        grantId:
+          type: string
+    Error:
+      type: object
+      required: [kind, message]
+      properties:
+        kind:
+          type: string
+          description: errorx kind, e.g. `not_found`, `permission_denied`.
+        message:
+          type: string
+        reason:
+          type: string
+          description: >-
+            A stable code naming the rule that refused, present only
+            where the kind alone does not say which refusal it was. A
+            client branches on this rather than on `message`, which may
+            be reworded at any release; a client that does not know a
+            code reads the kind as before, and new codes may be added.
+            Invitations: `invitation_accepted`, `invitation_expired`.
+            Operator keys: `key_issuance_unconfigured`, on the 409 that
+            refuses issuing one where this garam has no token endpoint
+            configured.
+            Policy documents, each with `path`:
+            `policy_document_malformed`, `policy_document_trailing_data`,
+            `policy_document_wrong_type`, `policy_document_unknown_key`,
+            `policy_document_version_missing`,
+            `policy_document_statement_empty`,
+            `policy_document_effect_invalid`,
+            `policy_document_action_missing`,
+            `policy_document_resource_missing`.
+        path:
+          type: string
+          description: >-
+            A JSON Pointer (RFC 6901) into the document the request sent,
+            to the place `reason` is about, e.g. `/Statement/1/Effect`.
+            A key the document's format names is spelled as the format
+            spells it, whatever case the request used: a document
+            accepts `statement` for `Statement`, and the pointer reads
+            `/Statement`. A key the format does not name is spelled as
+            it was sent. Absent where the reason is about the document
+            as a whole or about no document.
+  headers:
+    NoStore:
+      description: An answer carrying a credential is never cached (RFC 6749 §5.1).
+      schema:
+        type: string
+        enum: [no-store]
+    ContractVersion:
+      description: The contract version this answer follows, `operation-authority.v1`.
+      schema:
+        type: string
+  responses:
+    OAuthError:
+      description: RFC 6749's error response of the device grant's endpoints.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OAuthError'
+    Error:
+      description: Error response.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ContractError:
+      description: Error response of a versioned contract route.
+      headers:
+        Garam-Contract-Version:
+          $ref: '#/components/headers/ContractVersion'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: garam_session
+    sessionBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        A CLI session's access token (ADR-0120), accepted wherever the
+        cookie is. A request presenting one is read by it alone.
+security:
+  - sessionCookie: []
+  - sessionBearer: []
