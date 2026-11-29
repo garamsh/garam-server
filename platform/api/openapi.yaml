@@ -1892,6 +1892,81 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/send-events:
+    get:
+      operationId: listSendEvents
+      tags: [org]
+      summary: List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
+      description: >-
+        Answers the send events garam recorded in the transaction of
+        each send's outcome (ADR-0106) where the organization is the
+        sender's or the recipient's, newest first, paged by `limit` and
+        `offset` like every other list. An event names the sender, the
+        recipient and whether garam authorized the send; an authorized
+        one names the message it stored and when, and a refused one
+        names none. No event carries a body.
+
+
+        `iam:audit.read` on the organization is decided by the policy
+        service, current, as for the audit records (ADR-0201). A caller
+        it refuses is answered 403.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's send events, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SendEvent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/change-events:
+    get:
+      operationId: listChangeEvents
+      tags: [org]
+      summary: List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
+      description: >-
+        Answers the organization's creation and each member added,
+        removed or given another role, newest first, paged by `limit`
+        and `offset` (ADR-0201). Each is recorded in the transaction of
+        the change itself. A membership that goes because its
+        organization is deleted is not an event: the events go with the
+        organization.
+
+
+        Authorized as the send events are.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: The organization's change events, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChangeEvent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/apps:
     get:
       operationId: listApps
@@ -5328,6 +5403,48 @@ components:
           type: string
           format: date-time
           description: Until when the issued credential is accepted; absent for one that does not expire.
+        recordedAt:
+          type: string
+          format: date-time
+    SendEvent:
+      type: object
+      required: [senderGrn, recipientGrn, decision, recordedAt]
+      properties:
+        senderGrn:
+          type: string
+        recipientGrn:
+          type: string
+        decision:
+          type: string
+          enum: [authorized, refused]
+          x-enum-varnames: [SendEventAuthorized, SendEventRefused]
+        messageId:
+          type: string
+          description: The message an authorized send stored; absent when refused.
+        messageCreatedAt:
+          type: string
+          format: date-time
+          description: When the queue stored it; absent when refused.
+        recordedAt:
+          type: string
+          format: date-time
+    ChangeEvent:
+      type: object
+      required: [subjectGrn, change, recordedAt]
+      properties:
+        subjectGrn:
+          type: string
+          description: The user a membership change is about, or the organization for its creation.
+        change:
+          type: string
+          enum: [org_created, member_added, member_removed, member_role_changed]
+          x-enum-varnames: [ChangeEventOrgCreated, ChangeEventMemberAdded, ChangeEventMemberRemoved, ChangeEventMemberRoleChanged]
+        roleBefore:
+          type: string
+          description: The role the member held before; absent where it held none.
+        roleAfter:
+          type: string
+          description: The role the member holds after; absent where it holds none.
         recordedAt:
           type: string
           format: date-time

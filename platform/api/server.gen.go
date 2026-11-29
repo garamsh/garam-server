@@ -271,6 +271,30 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for ChangeEventChange.
+const (
+	ChangeEventMemberAdded       ChangeEventChange = "member_added"
+	ChangeEventMemberRemoved     ChangeEventChange = "member_removed"
+	ChangeEventMemberRoleChanged ChangeEventChange = "member_role_changed"
+	ChangeEventOrgCreated        ChangeEventChange = "org_created"
+)
+
+// Valid indicates whether the value is a known member of the ChangeEventChange enum.
+func (e ChangeEventChange) Valid() bool {
+	switch e {
+	case ChangeEventMemberAdded:
+		return true
+	case ChangeEventMemberRemoved:
+		return true
+	case ChangeEventMemberRoleChanged:
+		return true
+	case ChangeEventOrgCreated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CredentialEventAction.
 const (
 	EventIssue CredentialEventAction = "issue"
@@ -1048,6 +1072,24 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for SendEventDecision.
+const (
+	SendEventAuthorized SendEventDecision = "authorized"
+	SendEventRefused    SendEventDecision = "refused"
+)
+
+// Valid indicates whether the value is a known member of the SendEventDecision enum.
+func (e SendEventDecision) Valid() bool {
+	switch e {
+	case SendEventAuthorized:
+		return true
+	case SendEventRefused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionKind.
 const (
 	Browser SessionKind = "browser"
@@ -1440,6 +1482,24 @@ type BotAvailability struct {
 
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
+
+// ChangeEvent defines model for ChangeEvent.
+type ChangeEvent struct {
+	Change     ChangeEventChange `json:"change"`
+	RecordedAt time.Time         `json:"recordedAt"`
+
+	// RoleAfter The role the member holds after; absent where it holds none.
+	RoleAfter *string `json:"roleAfter,omitempty"`
+
+	// RoleBefore The role the member held before; absent where it held none.
+	RoleBefore *string `json:"roleBefore,omitempty"`
+
+	// SubjectGrn The user a membership change is about, or the organization for its creation.
+	SubjectGrn string `json:"subjectGrn"`
+}
+
+// ChangeEventChange defines model for ChangeEvent.Change.
+type ChangeEventChange string
 
 // ControlEndpointWrite defines model for ControlEndpointWrite.
 type ControlEndpointWrite struct {
@@ -2547,6 +2607,23 @@ type Role string
 // ScopedRoles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 type ScopedRoles = []Role
 
+// SendEvent defines model for SendEvent.
+type SendEvent struct {
+	Decision SendEventDecision `json:"decision"`
+
+	// MessageCreatedAt When the queue stored it; absent when refused.
+	MessageCreatedAt *time.Time `json:"messageCreatedAt,omitempty"`
+
+	// MessageId The message an authorized send stored; absent when refused.
+	MessageId    *string   `json:"messageId,omitempty"`
+	RecipientGrn string    `json:"recipientGrn"`
+	RecordedAt   time.Time `json:"recordedAt"`
+	SenderGrn    string    `json:"senderGrn"`
+}
+
+// SendEventDecision defines model for SendEvent.Decision.
+type SendEventDecision string
+
 // Session One of the user's sessions, browser or CLI (ADR-0120).
 type Session struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -2778,6 +2855,13 @@ type GetBotAvailabilityParams struct {
 	Wait *AvailabilityWait `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
+// ListChangeEventsParams defines parameters for ListChangeEvents.
+type ListChangeEventsParams struct {
+	// Limit Maximum entries to return; 0 means no limit.
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // ListCredentialEventsParams defines parameters for ListCredentialEvents.
 type ListCredentialEventsParams struct {
 	// Subject The GRN of the operator, agent or supervisor.
@@ -2886,6 +2970,13 @@ type SearchOrgParams struct {
 
 	// Limit How many objects of each kind to answer, from 1 to 20; 5 when absent.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSendEventsParams defines parameters for ListSendEvents.
+type ListSendEventsParams struct {
+	// Limit Maximum entries to return; 0 means no limit.
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // DescribeGrnParams defines parameters for DescribeGrn.
@@ -3121,6 +3212,9 @@ type ServerInterface interface {
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
+	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
+	// (GET /orgs/{org}/change-events)
+	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
 	// ListOrgConsents List the org's cross-organization consents. Requires the `admin` role.
 	// (GET /orgs/{org}/consents)
 	ListOrgConsents(w http.ResponseWriter, r *http.Request, org Org)
@@ -3334,6 +3428,9 @@ type ServerInterface interface {
 	// SearchOrg Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
 	// (GET /orgs/{org}/search)
 	SearchOrg(w http.ResponseWriter, r *http.Request, org Org, params SearchOrgParams)
+	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
+	// (GET /orgs/{org}/send-events)
+	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
 	// GetRegistry List the services, their types and their actions. Requires a signed-in caller.
 	// (GET /registry)
 	GetRegistry(w http.ResponseWriter, r *http.Request)
@@ -4407,6 +4504,61 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, org, botDeclaration, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChangeEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListChangeEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChangeEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChangeEvents(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7332,6 +7484,61 @@ func (siw *ServerInterfaceWrapper) SearchOrg(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListSendEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSendEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSendEvents(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRegistry operation middleware
 func (siw *ServerInterfaceWrapper) GetRegistry(w http.ResponseWriter, r *http.Request) {
 
@@ -7556,6 +7763,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agent-supervisors", wrapper.ListAgentSupervisors)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/agent-supervisors/{supervisor}", wrapper.RevokeAgentSupervisor)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/send-events", wrapper.ListSendEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/change-events", wrapper.ListChangeEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps", wrapper.ListApps)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.GetApp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations", wrapper.ListInstallations)

@@ -11,6 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listChanges = `-- name: ListChanges :many
+SELECT subject_grn, change, role_before, role_after, recorded_at
+FROM audit_change_events
+WHERE org_grn = $1
+ORDER BY recorded_at DESC, id DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListChangesParams struct {
+	OrgGrn    string
+	RowOffset int32
+	RowLimit  pgtype.Int4
+}
+
+type ListChangesRow struct {
+	SubjectGrn string
+	Change     string
+	RoleBefore pgtype.Text
+	RoleAfter  pgtype.Text
+	RecordedAt pgtype.Timestamptz
+}
+
+// ListChanges pages an organization's change events, newest first
+// (ADR-0201).
+func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]ListChangesRow, error) {
+	rows, err := q.db.Query(ctx, listChanges, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChangesRow
+	for rows.Next() {
+		var i ListChangesRow
+		if err := rows.Scan(
+			&i.SubjectGrn,
+			&i.Change,
+			&i.RoleBefore,
+			&i.RoleAfter,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCredentials = `-- name: ListCredentials :many
 SELECT subject_grn, credential, action, outcome, replay, reason, serial, not_before, not_after, recorded_at
 FROM audit_credential_events
@@ -64,6 +114,58 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 			&i.Serial,
 			&i.NotBefore,
 			&i.NotAfter,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSends = `-- name: ListSends :many
+SELECT sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
+FROM audit_send_events
+WHERE sender_org = $1 OR recipient_org = $1
+ORDER BY recorded_at DESC, id DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListSendsParams struct {
+	OrgGrn    pgtype.Text
+	RowOffset int32
+	RowLimit  pgtype.Int4
+}
+
+type ListSendsRow struct {
+	SenderGrn        string
+	RecipientGrn     string
+	Decision         string
+	MessageID        pgtype.Text
+	MessageCreatedAt pgtype.Timestamptz
+	RecordedAt       pgtype.Timestamptz
+}
+
+// ListSends pages the send events naming an organization on either
+// side, newest first (ADR-0201).
+func (q *Queries) ListSends(ctx context.Context, arg ListSendsParams) ([]ListSendsRow, error) {
+	rows, err := q.db.Query(ctx, listSends, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSendsRow
+	for rows.Next() {
+		var i ListSendsRow
+		if err := rows.Scan(
+			&i.SenderGrn,
+			&i.RecipientGrn,
+			&i.Decision,
+			&i.MessageID,
+			&i.MessageCreatedAt,
 			&i.RecordedAt,
 		); err != nil {
 			return nil, err

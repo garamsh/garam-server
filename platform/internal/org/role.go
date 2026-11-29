@@ -60,11 +60,11 @@ const (
 	ActionPolicyDetach = "iam:policy.detach"
 	ActionPolicyDelete = "iam:policy.delete"
 
-	// ActionAuditRead is reading what the policy service recorded of an
-	// organization: its policy writes and its denials (ADR-0148). The
-	// policy service decides it; nothing here enforces it. Owners and
-	// admins hold it one at a time: it shares no prefix with
-	// `iam:policy.*`.
+	// ActionAuditRead is reading what an organization's audit holds: the
+	// policy service's policy writes and denials (ADR-0148) and the
+	// platform's send and change events (ADR-0201). The policy service
+	// decides it. Owners and admins hold it one at a time: it shares no
+	// prefix with `iam:policy.*`.
 	ActionAuditRead = "iam:audit.read"
 
 	// ActionPermitWrite is writing a permit of the organization's

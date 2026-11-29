@@ -1788,6 +1788,15 @@ ADRs:
   `client_id`, the subject it issued to; the leaf's names are
   `cluster/key-material.sh`'s `--machine-host` and `--public-name`;
   accepted (#2088)
+- [0201](./adr/0201-garam-records-a-membership-change-in-the-change-itself-and-reads-send-and-change-events-through-two-routes-on-iam-audit-read.md)
+  — an organization's creation and each member added, removed or
+  given another role is an `audit_change_events` row written by a
+  trigger in the change's own transaction, with no actor, and gone
+  with its organization; `listSendEvents` and `listChangeEvents` read
+  the platform's send and change events on `iam:audit.read`, which the
+  policy service decides; the policy service's records going with
+  their organization is built (ADR-0148's trigger); accepted, built
+  (#2098)
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public

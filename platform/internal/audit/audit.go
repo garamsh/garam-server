@@ -2,7 +2,9 @@
 // by garam rather than by either party it decided between (ADR-0106).
 //
 // It holds send events and machine credential events (ADR-0114).
-// Decision and change events are not built.
+// Change events are the membership and organization changes of
+// ADR-0201. Decisions the policy service makes are its own record
+// (ADR-0148).
 package audit
 
 import (

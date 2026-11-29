@@ -63,6 +63,9 @@ type Server struct {
 	// credentialAudit reads machine credential events (ADR-0114); nil
 	// answers that read unavailable.
 	credentialAudit CredentialAudit
+	// eventAudit reads the send and change events (ADR-0201); nil
+	// answers those reads unavailable.
+	eventAudit EventAudit
 	// devices keeps device sign-ins (ADR-0120); nil answers the device
 	// grant unavailable.
 	devices authn.DeviceStore

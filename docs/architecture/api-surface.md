@@ -438,6 +438,15 @@ and not in the same place on every surface.
   ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
   No event carries a key, token, credential or certificate
   ([machine-identity.md](./machine-identity.md) §Credential events).
+- **An organization's send and change events are read on
+  `iam:audit.read`.** `listSendEvents` (`GET /orgs/{org}/send-events`)
+  answers the sends naming the organization as sender or recipient and
+  `listChangeEvents` (`GET /orgs/{org}/change-events`) its creation and
+  each member added, removed or given another role, newest first and
+  paged by `limit` and `offset` like any list; the policy service
+  decides the action
+  ([ADR-0201](./adr/0201-garam-records-a-membership-change-in-the-change-itself-and-reads-send-and-change-events-through-two-routes-on-iam-audit-read.md),
+  [audit.md](./audit.md)).
 - **An organization's policy writes and denials are read on
   `iam:audit.read`.** `listAuditRecords`
   (`GET /orgs/{org}/audit-records`, with `pageSize` and `pageToken`)

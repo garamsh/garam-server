@@ -147,6 +147,7 @@ func serveAPI(cmd *cobra.Command) error {
 			TokenURL:     tokenURL,
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
+		WithEventAudit(auditpg.NewEventStore(pool)).
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithPolicyRelay(relay).

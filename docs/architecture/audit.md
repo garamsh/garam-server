@@ -5,21 +5,21 @@ either party it decided between. Implemented by
 `platform/internal/audit`, whose PostgreSQL writer is
 `platform/internal/audit/postgres`.
 
-**Send events and machine credential events are the events built.**
-Decision and change events, which this domain was planned for, are
-unbuilt in the platform's database, and
-[ADR-0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md)
-decides them as the policy service's record (§The policy service's
-record). Send events are read by the deployment's database holder
-alone
-([ADR-0106](./adr/0106-every-message-send-is-recorded-as-an-audit-event-in-the-transaction-of-its-outcome-and-garam-stays-the-only-route.md));
-credential events are read through `listCredentialEvents`
+**Send events, machine credential events and change events are the
+events built.** The policy service holds the record of policy writes and
+denials
+([ADR-0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md),
+§The policy service's record). Send events and change events are read
+through `listSendEvents` and `listChangeEvents` on `iam:audit.read`
+([ADR-0201](./adr/0201-garam-records-a-membership-change-in-the-change-itself-and-reads-send-and-change-events-through-two-routes-on-iam-audit-read.md));
+credential events through `listCredentialEvents`
 ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
 
 | Type | Responsibility |
 |------|----------------|
 | `Send` | one message send as garam decided it: the two parties, the decision, and for an authorized send the message it stored — never a body |
 | `Decision` | `authorized` or `refused` |
+| `RecordedChange` | one change to who belongs to an organization: the subject, the change, and the role before and after — no actor (ADR-0201) |
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
 
 ## Current decisions
@@ -59,7 +59,19 @@ credential events are read through `listCredentialEvents`
 - **A credential event is read on its subject's read.**
   `listCredentialEvents` answers one subject's events on
   `iam:operator.read` or `iam:agent.read`, which that subject's own
-  reads already take; no action names audit.
+  reads already take.
+- **Change events are written by triggers in the change itself**
+  (ADR-0201). `orgs` and `org_members` carry `AFTER` triggers that
+  write `audit_change_events` in the statement's transaction, so no
+  path that adds, removes or re-roles a member can forget to record.
+  A row names the organization, the subject, the change and the role
+  before and after, and no actor; it goes with its organization, and
+  a membership that goes with its organization writes none.
+- **Send and change events are read on `iam:audit.read`.**
+  `listSendEvents` answers the sends naming the organization as sender
+  or recipient and `listChangeEvents` its changes, newest first and
+  paged like every list. The policy service decides the action,
+  current, as for the audit records.
 
 ## An agent acting on the browser-facing listener
 
@@ -73,10 +85,9 @@ that every record of it names the agent's GRN and never a person's:
   like the agent's other events.
 - **Every event the browser-facing listener writes names the
   authenticated principal as its actor**, so an agent's act is never
-  recorded as a person's. That listener writes no decision or change
-  event yet (§Open questions), so until one is built an agent's acts
-  there are recorded by the request line, which names its GRN, and by
-  its tokens' credential events.
+  recorded as a person's. A change event names no actor (ADR-0201),
+  so an agent's act there is recorded by the request line, which names
+  its GRN, and by its tokens' credential events.
 
 ## cowork's principal
 
@@ -109,8 +120,11 @@ decides it. The platform's database holds none of it, and
   show, as in filtering a list. A question that does not say is an
   attempt and is recorded.
 - **A record belongs to the organization of the resource decided on**
-  and goes with it. A denial for an organization the service does not
-  hold is not recorded.
+  and goes with it: the trigger `audit_org_deleted` deletes an
+  organization's records when its `Iam::Org` entity's document becomes
+  NULL, which the platform's policy feed sends when the organization
+  is deleted. A denial for an organization the service does not hold
+  is not recorded.
 - **A record holds** when, the subject's GRN and the calling service,
   the action, the resource, the outcome and the ids of the policies in
   the reasons. It holds no policy text beyond an id and a version, no
@@ -147,16 +161,6 @@ the record is kept until its tenant goes rather than for a window.
 ADR-0148 records why decisions and policy changes are the policy
 service's record and not the platform's, and why denials are kept for
 a window and bounded where a send's record is not.
-
-## Open questions
-
-- **How the platform's decision and change events are recorded.**
-  What ADR-0148 records is the policy service's. A decision or change
-  the platform makes outside the policy service has no event, and
-  whether it shares a table or a writer's shape with send events is
-  decided when the first one is built; until then this binds nothing.
-- **How the policy service's record is removed with its organization.**
-  ADR-0148 states the rule and leaves the mechanism to the
-  implementation.
-- **Who reads send events through garam.** No route serves them, and
-  no action names permission to read them.
+[ADR-0201](./adr/0201-garam-records-a-membership-change-in-the-change-itself-and-reads-send-and-change-events-through-two-routes-on-iam-audit-read.md)
+records why a membership change is recorded by a trigger and not by
+each domain's writer, and why it names no actor.
