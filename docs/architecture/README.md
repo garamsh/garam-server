@@ -1773,6 +1773,13 @@ ADRs:
   `iam:bot.read` and an agent of the organization read, and a bot as
   caller waits for #2137; accepted, built (#2129); stands beside 0188
   decision 3
+- [0199](./adr/0199-a-pin-of-garams-server-root-survives-the-roots-renewal-when-the-renewal-keeps-the-key-and-a-new-key-is-a-replacement.md)
+  — a renewal of garam's server root keeps its key and subject, so
+  every pin survives it while the earlier certificate is valid; a
+  connector's root file may hold several certificates, read per
+  verification, and learns a renewed root from its deployment alone;
+  a new key is a replacement and a re-pin; accepted, built for the
+  documents only (garam-bot#1207 builds the connector's side)
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public
