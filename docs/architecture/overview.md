@@ -379,6 +379,9 @@ list below is today's tree
   cowork`. It reaches the platform through `lib/platform-sdk-go/` and
   cowork through `lib/cowork-sdk-go/`, the Go clients generated from
   their specifications, and never imports a service's `internal/`.
+- `garam-desktop/` — the Linux desktop app, not yet built (ADR-0202,
+  [desktop-app.md](./desktop-app.md)): the PC's place through the
+  daemon's local API and the account through the public API.
 - `lib/grn/` and `lib/errorx/` — the identifier and the typed errors,
   each a library module both the platform's and cowork's modules can
   link.

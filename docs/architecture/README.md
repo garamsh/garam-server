@@ -514,6 +514,9 @@ Responsibility documents:
   through is responsible for, the one seam it reaches the backend
   through, the design system its pages are built on, and what it does
   not decide
+- [desktop-app.md](./desktop-app.md) — the Linux desktop app: its two
+  paths to the PC's daemon and to garam's public API, what it must not
+  hold, the releases it requires and its packages; not yet built
 
 ADRs:
 
@@ -1757,3 +1760,10 @@ ADRs:
   vendored; the connector pins garam-bot's `api` module and
   `garam-bot` chart; the pair of garam-bot ADR 0051; accepted, not
   built (#2132, #2133, #2134); supersedes 0186 from #2133
+- [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
+  — the desktop app is `garam-desktop/`, a Wails v3 application with a
+  Go core: its two paths, the daemon's interface 12 and garam's public
+  API, are packages that import neither each other nor the other's
+  module; it holds no bot's token; it requires interface 12
+  `v1alpha1` 0.1 and the garam release of its own tag; `.deb`, `.rpm`
+  and AppImage, no updater of its own; accepted, not built (#2128)
