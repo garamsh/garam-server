@@ -1,6 +1,8 @@
 # ADR 0186: The cluster-connection routes are served from the interface's own specification, vendored at a pinned commit
 
-> Status: accepted
+> Status: accepted; superseded by
+> [ADR-0196](./0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
+> from #2133
 > Date: 2026-11-24
 
 Append-only: once merged, the body below is not rewritten. A fact later

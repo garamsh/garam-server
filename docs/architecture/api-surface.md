@@ -729,7 +729,9 @@ That file is garam-bot-operator's interface, vendored byte for byte at
 the commit `CLUSTER_CONNECTION_PIN` in `platform/Makefile` names. Its
 refusals carry the interface's `{error, message}` body (T-5), not the
 listener's. `make -C platform check-vendor` fails when the copy is not
-that commit's file, and the PM moves the pin (ADR-0186).
+that commit's file, and the PM moves the pin (ADR-0186). From #2133
+the paths are served from garam's own `lib/cluster-connection/`, and
+the copy, the pin and `check-vendor` go (ADR-0196, not built).
 
 Each is also written for the caller its listener admits, and the two
 are not held to agree: a value both files carry is described in each

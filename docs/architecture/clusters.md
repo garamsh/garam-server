@@ -120,6 +120,13 @@ instance, first met here.
   beside the original for the behaviour. The pin is
   `CLUSTER_CONNECTION_PIN` in `platform/Makefile`. garam serves every
   route the interface defines.
+- **Decided, not built: the interface and the connector move here**
+  ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
+  #2133). Interface 4 becomes garam's library
+  `lib/cluster-connection/`, authoritative for the wire and the
+  behaviour, and the vendored copy, its pin and `check-vendor` go.
+  The connector is garam's module `connector/`, released on its own
+  `connector/v*` tags, and garam-bot ships none.
 
 ## Rationale
 
@@ -133,6 +140,9 @@ instance, first met here.
 - Why the wire is vendored rather than restated in
   `platform/api/machine.yaml`: a second copy of the interface's contract
   would drift from the one its conformance suite tests (ADR-0186).
+  Why it is to stop being vendored: garam-bot must not know garam, so
+  the interface whose only server is garam is held where that server
+  is (ADR-0196, garam-bot ADR 0051).
 - Why `lastContactAt` is written at most once a second: ADR-0188.
 - Why the record is an app's instance: ADR-0192 §Context.
 

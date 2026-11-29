@@ -1649,7 +1649,7 @@ ADRs:
   machine listener from garam-bot-operator's specification, vendored
   byte for byte at a commit the PM pins and `check-vendor` holds;
   accepted, built (#2046); supersedes 0019 in part, for those paths
-  only
+  only; superseded by 0196 from #2133
 - [0187](./adr/0187-a-declaration-placed-on-a-cluster-is-written-under-iam-cluster-declare-into-a-log-per-record-the-connector-long-polls.md)
   — a declaration placed on a connected cluster is written under
   `iam:cluster.declare`, held by the owner and the administrator, into
@@ -1749,3 +1749,11 @@ ADRs:
   0190's exchange; what a token is lives in interface 5's TOKEN-1;
   accepted, not built (garam-bot#1211); supersedes 0190 decision 2 in
   part
+- [0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md)
+  — garam's connectors for a cluster and a PC are the module
+  `connector/`, tagged `connector/vX.Y.Z` and released by
+  `connector-release.yml` apart from garam; interface 4 is garam's
+  library `lib/cluster-connection/`, authoritative and no longer
+  vendored; the connector pins garam-bot's `api` module and
+  `garam-bot` chart; the pair of garam-bot ADR 0051; accepted, not
+  built (#2132, #2133, #2134); supersedes 0186 from #2133
