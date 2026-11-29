@@ -1780,6 +1780,13 @@ ADRs:
   verification, and learns a renewed root from its deployment alone;
   a new key is a replacement and a re-pin; accepted, built for the
   documents only (garam-bot#1207 builds the connector's side)
+- [0200](./adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)
+  — the machine listener reads a client's address from a PROXY protocol
+  header only from peers in `GARAM_MACHINE_TRUSTED_PROXIES`, and reads
+  no forwarded HTTP header; the token exchange counter carries
+  `client_id`, the subject it issued to; the leaf's names are
+  `cluster/key-material.sh`'s `--machine-host` and `--public-name`;
+  accepted (#2088)
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public

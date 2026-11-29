@@ -124,6 +124,10 @@ machine:
   # The operator exchange turned on, rendered on api and machine alike.
   # The minimal file leaves it unset, so the env renders on both sides.
   tokenUrl: https://machine.garam.example/oauth/token
+  # The minimal file leaves it empty, so the env renders on one side.
+  trustedProxies:
+    - 10.0.0.0/8
+    - 192.0.2.7
   # The message signing keys in Transit, with an injector's annotation
   # putting the token file in the pod (ADR-0104). The minimal file
   # leaves both unset, so each branch renders on both sides.

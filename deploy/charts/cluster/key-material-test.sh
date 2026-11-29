@@ -72,8 +72,19 @@ grep -q 'must not be replaced' "$tmp/stderr2" || fail "the refusal does not say 
 [ "$(cat "$out/garam-machine-key-material/ca-kek.hex")" = "$kek" ] || fail "the key-encryption key changed"
 
 # A name given to the run is the name the certificates carry.
-sh "$here/key-material.sh" "$tmp/n" --fullname prod-garam --namespace prod --machine-host m.example.test >/dev/null
+sh "$here/key-material.sh" "$tmp/n" --fullname prod-garam --namespace prod --machine-host m.example.test \
+  --public-name a.example.test --public-name b.example.test >/dev/null
 openssl x509 -in "$tmp/n/garam-machine-key-material/tls.crt" -noout -ext subjectAltName | grep -qF "DNS:prod-garam-machine.prod.svc" ||
   fail "--fullname and --namespace did not reach the certificate"
+san=$(openssl x509 -in "$tmp/n/garam-machine-key-material/tls.crt" -noout -ext subjectAltName)
+for name in m.example.test a.example.test b.example.test; do
+  echo "$san" | grep -qF "DNS:$name" || fail "the machine certificate does not name $name"
+done
+# A name the extension syntax could read as more is refused, and nothing
+# is written.
+if sh "$here/key-material.sh" "$tmp/bad" --public-name 'x.test,IP:10.0.0.1' >/dev/null 2>&1; then
+  fail "a public name carrying a comma was accepted"
+fi
+[ ! -e "$tmp/bad" ] || fail "a refused public name left a directory"
 
 echo "key-material-test: 10 files, modes, chain, names, JWKS, refusal and options checked"

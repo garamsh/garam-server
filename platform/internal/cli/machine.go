@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/x509"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -109,6 +110,11 @@ func serveMachine(cmd *cobra.Command) error {
 		return errorx.Wrap(err, string(envMachineTokenURL))
 	}
 
+	trustedProxies, err := machine.ParseTrustedProxies(envOr(envMachineTrustedProxies, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envMachineTrustedProxies))
+	}
+
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger)
 	if err != nil {
 		return err
@@ -187,7 +193,16 @@ func serveMachine(cmd *cobra.Command) error {
 	}()
 
 	obs.logger.Info("serving machine", slog.String("addr", srv.Addr), slog.String("health_addr", healthAddr))
-	if err := obs.serveHTTP(ctx, shutdownGrace, srv, func() error { return srv.ListenAndServeTLS("", "") }); err != nil {
+	if err := obs.serveHTTP(ctx, shutdownGrace, srv, func() error {
+		// The address a client connected from is read beneath TLS, off
+		// the PROXY header a trusted proxy opens each connection with
+		// (ADR-0200); this process still terminates TLS (ADR-0040).
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			return err
+		}
+		return srv.ServeTLS(machine.TrustProxies(ln, trustedProxies), "", "")
+	}); err != nil {
 		return errorx.Wrap(err, "machine serve", errorx.KindInternal)
 	}
 	return nil

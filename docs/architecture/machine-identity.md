@@ -238,7 +238,9 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   neither recognises — and outcome, which `garam_machine_requests_total`
   cannot, since both cohorts present a token afterwards. An idle
   operator shows in no metric; §Authentication evidence is what an
-  inventory reads. Neither carries a key, assertion or token.
+  inventory reads. The counter's `client_id` is the subject the issued
+  token names and is empty where none was issued (ADR-0200). Neither
+  carries a key, assertion or token.
 - The agent's API token, its execution fence and Sherlock's message
   issuer verification remain distinct. `agent-enrollment.v1` admits
   managed placement alone, and a standalone approval admits direct

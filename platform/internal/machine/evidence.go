@@ -133,16 +133,22 @@ type issuanceCell struct {
 }
 
 // AwaitIssuance returns r carrying a cell an issuing handler reports
-// into, and the read of what it reported once the handler returns.
+// into, and the read of what it reported once the handler returns. A
+// request already carrying a cell keeps it, so every middleware that
+// awaits an issuance reads the one the handler reported.
 func AwaitIssuance(r *http.Request) (*http.Request, func() (Issuance, bool)) {
-	cell := &issuanceCell{}
+	cell, held := r.Context().Value(issuanceKey{}).(*issuanceCell)
+	if !held {
+		cell = &issuanceCell{}
+		r = r.WithContext(context.WithValue(r.Context(), issuanceKey{}, cell))
+	}
 	read := func() (Issuance, bool) {
 		if cell.issued == nil {
 			return Issuance{}, false
 		}
 		return *cell.issued, true
 	}
-	return r.WithContext(context.WithValue(r.Context(), issuanceKey{}, cell)), read
+	return r, read
 }
 
 // ReportIssuance hands what a handler issued to the middleware awaiting

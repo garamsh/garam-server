@@ -120,6 +120,15 @@ instance, first met here.
   beside the original for the behaviour. The pin is
   `CLUSTER_CONNECTION_PIN` in `platform/Makefile`. garam serves every
   route the interface defines.
+- **A connector is told apart by the address it connects from and by
+  its subject**
+  ([ADR-0200](./adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)).
+  The per-address bounds read the TCP peer, or, from a peer listed in
+  `GARAM_MACHINE_TRUSTED_PROXIES`, the source address of the PROXY
+  protocol header it opens each connection with; no forwarded HTTP
+  header is read. `garam_machine_token_exchanges_total` carries
+  `client_id`, the subject a token was issued to, and an instance's
+  exchange reads apart from an operator's by it.
 - **Decided, not built: the interface and the connector move here**
   ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
   #2133). Interface 4 becomes garam's library
@@ -153,17 +162,6 @@ instance, first met here.
   fixture the suite will run, `platform/tests/clusterfixture` (its
   `README.md` is the contract), carries every subcommand the suite
   names.
-- The per-address bounds read the machine listener's TCP peer, per
-  replica, so behind a balancer that rewrites the source one address
-  stands for every connector
-  ([deployment-contract.md](./deployment-contract.md) §Replicas,
-  spreading and rollout). Reading a forwarded address waits for a
-  deployment that needs it.
 - A rotation from a key already retiring answers that key's earlier
   deadline, which can be under ROT-3's 24 hours; the interface's
   answer for that case is garam-bot-operator#451's.
-- `garam_machine_token_exchanges_total` counts an instance's exchange
-  under the method `operator_private_key_jwt`, since the method is
-  read off the route and an instance's exchange shares the operator's.
-  Telling them apart needs the label read off `client_id`, which the
-  counter does not parse.

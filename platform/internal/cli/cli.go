@@ -37,6 +37,12 @@
 //	                       owner alone (required for serve machine).
 //	                       Both files are re-read per handshake, so a
 //	                       replaced pair is served without a restart
+//	GARAM_MACHINE_TRUSTED_PROXIES  comma-separated addresses and CIDR
+//	                       ranges of the L4 proxies in front of serve
+//	                       machine; a peer in the list must open with a
+//	                       PROXY protocol header, whose source becomes
+//	                       the client address, and any other peer must
+//	                       not send one (default: none, ADR-0200)
 //	GARAM_MACHINE_SERVER_ROOT_FILE  the garam server root that signed the
 //	                       pair above, PEM, answered beside every agent
 //	                       token and supervisor credential garam issues
@@ -219,6 +225,7 @@ const (
 	envMachineTLSCertFile        envName = "GARAM_MACHINE_TLS_CERT_FILE"
 	envMachineTLSKeyFile         envName = "GARAM_MACHINE_TLS_KEY_FILE"
 	envMachineServerRootFile     envName = "GARAM_MACHINE_SERVER_ROOT_FILE"
+	envMachineTrustedProxies     envName = "GARAM_MACHINE_TRUSTED_PROXIES"
 	envMachineIssuer             envName = "GARAM_MACHINE_ISSUER"
 	envMachineTokenURL           envName = "GARAM_MACHINE_TOKEN_URL"
 	envTransitAddr               envName = "GARAM_TRANSIT_ADDR"

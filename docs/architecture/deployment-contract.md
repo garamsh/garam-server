@@ -796,13 +796,16 @@ every connection of `openPool`.
   registration and rotation bounds, are per process, so at the
   balancer they are N times with N replicas. A per-address bound reads
   the TCP peer of the machine listener's connection
-  (`platform/internal/machineapi/oauth.go` §sourceOf); garam reads no
-  forwarded address and no PROXY protocol. Behind an L4 balancer that
-  rewrites the source, every caller is one address, so the instance
-  registration bound (`GARAM_INSTANCE_REGISTRATION_LIMIT`) is shared by
-  every connector a replica serves. The cluster and the operator
-  exchanges each keep their own per-address budget, so one address
-  gets both.
+  (`platform/internal/machineapi/oauth.go` §sourceOf), or, for a peer
+  listed in `GARAM_MACHINE_TRUSTED_PROXIES`, the source address of the
+  PROXY protocol header that peer must open with
+  ([ADR-0200](./adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md));
+  garam reads no forwarded HTTP header. Behind an L4 balancer that
+  rewrites the source and sends no PROXY header, every caller is one
+  address, so the instance registration bound
+  (`GARAM_INSTANCE_REGISTRATION_LIMIT`) is shared by every connector a
+  replica serves. The cluster and the operator exchanges each keep
+  their own per-address budget, so one address gets both.
 - **Not changed by replicas:** a lost replica's queued policy denials
   are lost and counted, a Watcher count over-reports for up to 45 s,
   and per-replica metrics are summed by the deployment.

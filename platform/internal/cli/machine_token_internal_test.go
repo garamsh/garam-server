@@ -197,26 +197,36 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 	counter, err := newTokenExchangeCounter(registry)
 	require.NoError(t, err)
 	status := map[string]int{}
-	answer := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status[r.Header.Get("X-Case")]) }
+	answer := func(w http.ResponseWriter, r *http.Request) {
+		if subject := r.Header.Get("X-Subject"); subject != "" {
+			parsed, err := grn.Parse(subject)
+			require.NoError(t, err)
+			machine.ReportIssuance(r, machine.Issuance{Subject: parsed})
+		}
+		w.WriteHeader(status[r.Header.Get("X-Case")])
+	}
 	mux := http.NewServeMux()
 	for _, pattern := range []string{"POST /tokens", "POST /oauth/token", "GET /identity"} {
 		mux.Handle(pattern, countTokenExchanges(counter)(http.HandlerFunc(answer)))
 	}
 	operatorSecret := operator.CredentialScheme + " garam_oc_" + strings.Repeat("a", 64)
 	supervisorSecret := operator.CredentialScheme + " " + agent.SupervisorCredentialPrefix + strings.Repeat("b", 64)
+	subject := ""
+	issued := func(g string, do func()) { subject = g; do(); subject = "" }
 	send := func(method, path, authorization string, answered int) {
 		req := httptest.NewRequest(method, path, nil)
 		req.Header.Set("Authorization", authorization)
 		c := method + path + authorization
 		status[c] = answered
 		req.Header.Set("X-Case", c)
+		req.Header.Set("X-Subject", subject)
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
 	send(http.MethodPost, "/tokens", operatorSecret, http.StatusCreated)
 	send(http.MethodPost, "/tokens", supervisorSecret, http.StatusUnauthorized)
 	send(http.MethodPost, "/oauth/token", "", http.StatusOK)
-	send(http.MethodPost, "/oauth/token", "", http.StatusOK)
+	issued(grn.New("acme", "operator", "manager").String(), func() { send(http.MethodPost, "/oauth/token", "", http.StatusOK) })
 	send(http.MethodPost, "/oauth/token", "x", http.StatusTooManyRequests)
 	send(http.MethodPost, "/oauth/token", "y", http.StatusServiceUnavailable)
 	send(http.MethodGet, "/identity", "Garam-Token "+liveToken, http.StatusOK)
@@ -224,12 +234,13 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 	rec := httptest.NewRecorder()
 	promhttp.HandlerFor(registry, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	scraped := rec.Body.String()
-	assert.Contains(t, scraped, tokenExchangesMetric+`{method="unrecognised",outcome="issued"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="unrecognised",outcome="issued"} 1`)
 	assert.NotContains(t, scraped, "operator_shared_secret")
-	assert.Contains(t, scraped, tokenExchangesMetric+`{method="supervisor_shared_secret",outcome="refused"} 1`)
-	assert.Contains(t, scraped, tokenExchangesMetric+`{method="operator_private_key_jwt",outcome="issued"} 2`)
-	assert.Contains(t, scraped, tokenExchangesMetric+`{method="operator_private_key_jwt",outcome="limited"} 1`)
-	assert.Contains(t, scraped, tokenExchangesMetric+`{method="operator_private_key_jwt",outcome="failed"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="supervisor_shared_secret",outcome="refused"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="operator_private_key_jwt",outcome="issued"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="`+grn.New("acme", "operator", "manager").String()+`",method="operator_private_key_jwt",outcome="issued"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="operator_private_key_jwt",outcome="limited"} 1`)
+	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="operator_private_key_jwt",outcome="failed"} 1`)
 	assert.NotContains(t, scraped, strings.Repeat("a", 64), "no credential value reaches a label")
 	assert.NotContains(t, scraped, liveToken)
 }

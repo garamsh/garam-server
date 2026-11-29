@@ -168,7 +168,9 @@ func countMachineRequests(counter *prometheus.CounterVec) func(http.Handler) htt
 // since both present a token afterwards (ADR-0102,
 // docs/plans/2026-10-09-machine-identity-migration.md). Neither label
 // carries anything the caller sent beyond which prefix its credential
-// has.
+// has, except client_id, which names the subject garam resolved and
+// issued a token to and is empty where none was issued, so no value a
+// caller made up becomes a label (ADR-0200).
 const tokenExchangesMetric = "garam_machine_token_exchanges_total"
 
 // The exchange methods tokenExchangesMetric distinguishes.
@@ -184,7 +186,7 @@ func newTokenExchangeCounter(registerer prometheus.Registerer) (*prometheus.Coun
 	counter := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: tokenExchangesMetric,
 		Help: "Token exchanges the machine listener answered, by exchange method and outcome.",
-	}, []string{"method", "outcome"})
+	}, []string{"method", "outcome", "client_id"})
 	if registerer == nil {
 		return counter, nil
 	}
@@ -207,8 +209,13 @@ func countTokenExchanges(counter *prometheus.CounterVec) func(http.Handler) http
 				return
 			}
 			recorder := &exchangeStatus{ResponseWriter: w, status: http.StatusOK}
+			r, issued := machine.AwaitIssuance(r)
 			next.ServeHTTP(recorder, r)
-			counter.WithLabelValues(method, exchangeOutcome(recorder.status)).Inc()
+			clientID := ""
+			if issuance, ok := issued(); ok {
+				clientID = issuance.Subject.String()
+			}
+			counter.WithLabelValues(method, exchangeOutcome(recorder.status), clientID).Inc()
 		})
 	}
 }

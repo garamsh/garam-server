@@ -253,6 +253,15 @@ machine:
   # own default is 10, and it refuses 0, so a deployment always has a
   # bound; a conformance run raises it rather than waiting it out.
   instanceRegistrationLimit: 10
+  # The L4 proxies in front of the listener, as addresses and CIDR
+  # ranges (ADR-0200). A connection from one must open with a PROXY
+  # protocol header (v1 or v2), whose source address is the client's
+  # for the per-address bounds and the request log; a connection from
+  # any other peer must not send one. TLS is still terminated here, so
+  # the proxy forwards the bytes (ADR-0040). Empty reads no header, and
+  # the peer is the client. The binary refuses an entry that is neither
+  # an address nor a range.
+  trustedProxies: []
   # The issuer every message signature names (ADR-0101): an identity,
   # compared byte for byte, that need not resolve or be reachable.
   # Prefer a stable name the deployment owns, such as the dev cluster's

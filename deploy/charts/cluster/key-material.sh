@@ -16,6 +16,10 @@
 #   --machine-host <host>  the name callers reach the machine listener
 #                          by from outside the cluster
 #                          (default machine.garam.garam.sh)
+#   --public-name <host>   one more name the machine listener's
+#                          certificate carries, for a name a connector
+#                          dials that is not --machine-host; repeat it
+#                          for each (default none, ADR-0200)
 #   --days <n>             validity of the certificates (default 365)
 #
 # The directory must not exist. A run never writes into a directory that
@@ -28,6 +32,7 @@ set -eu
 fullname=garam
 namespace=garam
 machine_host=machine.garam.garam.sh
+public_names=
 days=365
 
 usage() {
@@ -44,6 +49,14 @@ while [ $# -gt 0 ]; do
   --fullname) fullname=$2 ;;
   --namespace) namespace=$2 ;;
   --machine-host) machine_host=$2 ;;
+  --public-name)
+    # A name is a DNS name and nothing the certificate's extension
+    # syntax could read as more.
+    case $2 in
+    '' | *[!A-Za-z0-9.-]* | .* | -*) usage ;;
+    esac
+    public_names="$public_names,DNS:$2"
+    ;;
   --days) days=$2 ;;
   *) usage ;;
   esac
@@ -87,7 +100,7 @@ openssl x509 -req -in offline/machine.csr -days "$days" \
   -CA garam-machine-key-material/server-root.pem -CAkey offline/server-root.key \
   -set_serial 1 -extfile /dev/stdin \
   -out garam-machine-key-material/tls.crt 2>/dev/null <<EOT
-subjectAltName=DNS:$machine_host,DNS:$fullname-machine,DNS:$fullname-machine.$namespace.svc,DNS:$fullname-machine.$namespace.svc.cluster.local
+subjectAltName=DNS:$machine_host$public_names,DNS:$fullname-machine,DNS:$fullname-machine.$namespace.svc,DNS:$fullname-machine.$namespace.svc.cluster.local
 extendedKeyUsage=serverAuth
 EOT
 rm offline/machine.csr

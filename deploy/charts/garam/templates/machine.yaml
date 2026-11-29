@@ -85,6 +85,10 @@ spec:
             - name: GARAM_MACHINE_ISSUER
               value: {{ required "machine.issuer is required" .Values.machine.issuer | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}
+{{- with .Values.machine.trustedProxies }}
+            - name: GARAM_MACHINE_TRUSTED_PROXIES
+              value: {{ join "," . | quote }}
+{{- end }}
 {{- include "garam.identityIssuerEnv" (dict "root" $ "keyFile" $keyFile "keyFileValue" "machine.policy.signingKeyFile") }}
 {{- $serviceKeys := .Values.identity.serviceKeys }}
 {{- if $serviceKeys.secretName }}

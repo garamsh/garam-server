@@ -327,6 +327,21 @@ runs without the bound. A deployment that runs garam-bot-operator's
 conformance suite against itself raises it for that run, since the
 suite registers more than ten times from one address.
 
+`machine.trustedProxies` lists the L4 proxies in front of the machine
+listener, as addresses and CIDR ranges, and is empty by default
+([ADR-0200](../../../docs/architecture/adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)).
+It renders `GARAM_MACHINE_TRUSTED_PROXIES`. A connection from a listed
+peer must open with a PROXY protocol header, v1 or v2, and its source
+address becomes the client's address for the per-address bounds and
+the request log; a connection from any other peer must not send one.
+Empty reads no header. A balancer that rewrites the source needs its
+PROXY protocol turned on and its addresses listed here, and an HTTP
+router in front is still refused (§Exposure is the cluster owner's).
+The leaf's names are not a chart value, since the chart renders no
+certificate: `cluster/key-material.sh --public-name <host>`, repeated
+for each name, adds a name beside `--machine-host` to the listener's
+certificate (§Producing the Secrets for a cluster).
+
 `machine.tokenUrl` turns on the operator key exchange
 ([ADR-0102](../../../docs/architecture/adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md))
 and is empty by default. It renders `GARAM_MACHINE_TOKEN_URL` on both
