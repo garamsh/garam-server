@@ -21,9 +21,12 @@ connector is `garamsh/garam-bot-operator`'s interface
 | `Declaration` | one declaration placed on an instance: its identifier, generation and object, or none once tombstoned |
 | `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
 | `Wakes` | the polls a process holds, by instance, which a write wakes |
-| `Report` | a connector's report as garam keeps it: the members the interface names, every `spec` and `status` kept as sent and never read |
+| `Report` | a connector's report as garam keeps it: the members the interface names, every `spec` and `status` kept as sent and read only for a Bot's condition `Available` and `connector.contactInterval` (ADR-0197) |
 | `ReportStore` | which identifiers an instance's declarations hold, and the instance's kept report, replaced only by one observed later |
 | `KeptReport` | what garam holds of an instance's reports: its latest, absent where there is none |
+| `Judge` | a bot's availability on the kept report, the place's last contact and garam's clock, in REP-11's order |
+| `AvailabilityStore` | the judgement kept for each bot, written only where status or reason changed |
+| `AvailabilityService` | judges on each report and read and by a sweep, answers a bot's availability and holds a watcher's poll on its version |
 
 ## Current decisions
 
@@ -145,15 +148,28 @@ connector is `garamsh/garam-bot-operator`'s interface
   A Secret, a ConfigMap or any kind not declared is refused 400
   `invalid_request`, and a body over 4 MiB 413 `report_too_large`, the
   one body the listener bounds past its 1 MiB. Each instance's reports
-  are bounded, 120 a minute. Every `spec`, `status` and `message` is
-  kept as sent and never read. `getInstanceReport` answers the kept
+  are bounded, 120 a minute. `getInstanceReport` answers the kept
   report under `iam:instance.read`, for a console to render as text,
   with the instance's last contact read from the app system. The two
   are separate reads of two stores, not one snapshot, so a report and
   a contact written between them can be answered from different
-  moments; ADR-0188 makes both display data.
+  moments; ADR-0188 makes both display data. Every `spec`, `status`
+  and `message` is kept as sent, and read only as the next bullet
+  says.
   `platform/migrations/000091_bot_domain.up.sql` holds the rows'
   current names.
+- **A bot's availability is judged from its place's report by garam's
+  clock** (ADR-0197). It reads one Bot condition, `Available`, and
+  `connector.contactInterval`, and answers `Unknown` with the reason
+  `PlaceUnreachable`, `ReportStale` or `NotReported` before the
+  reported condition, in REP-11's order. It judges on each report, on
+  each read and every 30 seconds, and keeps a row only where status or
+  reason changed (`platform/migrations/000094_bot_availability.up.sql`).
+  `getBotAvailability` is a long poll over that row's version, woken
+  through the Postgres channel `garam_bot_availability`. A person with
+  `iam:bot.read` on the organization reads it on `serve api`, and an
+  agent of the organization on `serve machine`; a bot as caller is not
+  built (#2137).
 - **A placed bot's token is minted by an RFC 8693 exchange** at the
   machine listener's token endpoint, with the connector's token as the
   actor, for a bot a live `Bot` declaration places on the actor's
@@ -183,10 +199,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   why the wake goes through Postgres: ADR-0187.
 - Why one report per instance, and why a tombstoned declaration's
   identifier still counts as placed: ADR-0188.
+- Why availability is read from the report and aged by garam's clock,
+  and why only a person and an agent read it so far: ADR-0197.
 - Why a bot is a principal of its own and its token is exchanged by
   the connector: ADR-0189.
 
 ## Open questions
 
+- A bot as the caller of `getBotAvailability`, which needs the `Bot`
+  entity fed to the policy service as `@caller` (#2137).
 - The console pages for an instance's declarations and report
   (#2082).

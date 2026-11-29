@@ -134,7 +134,22 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("declarations listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
 	})
 
+	// A bot's availability is judged on each report and on a sweep of
+	// this process, and a change of it wakes the polls held on the bot
+	// by whichever process wrote it (ADR-0197).
+	availabilityWakes := bot.NewWakes()
+	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
+		bot.AvailabilityConfig{Wakes: availabilityWakes})
+	warnAvailability := func(err error, in time.Duration) {
+		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
+	}
+	go botpg.ListenAvailability(ctx, botpg.New(pool), availabilityWakes, warnAvailability)
+	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
+		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
+	})
+
 	srv, err := NewMachineServer(pool, MachineConfig{
+		Availability:     availability,
 		Sealer:           keys.sealer,
 		SigningCustodian: signingCustodian,
 		Issuer:           issuer,
@@ -219,6 +234,9 @@ type MachineConfig struct {
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
+	// Availability judges and answers a bot's availability (ADR-0197);
+	// nil serves the route unavailable and judges no report.
+	Availability *bot.AvailabilityService
 	// TokenURL is the token endpoint URL an operator's assertion names
 	// as its audience, which operator.ParseTokenEndpoint read
 	// (ADR-0102). Empty serves no assertion exchange.
@@ -345,7 +363,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: cfg.TokenURL,
 		RotationURL: clusterRotationURL(cfg.TokenURL), RegistrationLimit: cfg.InstanceRegistrationLimit})
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
-		TokenEndpoint: cfg.TokenURL, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions})
+		TokenEndpoint: cfg.TokenURL, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
+		Availability: cfg.Availability})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
@@ -358,6 +377,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			newAdmissionService(pool, authority, cfg.Now), keyring).
 			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 			WithSendPolicy(cfg.Decisions, agentStore).
+			WithBotAvailability(cfg.Availability).
 			WithFeed(cfg.Feed).
 			WithIdentity(cfg.Identity, principals).
 			WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), cfg.TokenURL,

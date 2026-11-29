@@ -28,7 +28,7 @@ var errSendDenied = errorx.New(errorx.KindPermissionDenied, "sender may not send
 
 // errNoSendPolicy is what a send answers when no policy service is
 // configured.
-var errNoSendPolicy = errorx.New(errorx.KindUnavailable, "no policy service is configured to decide a send")
+var errNoSendPolicy = errorx.New(errorx.KindUnavailable, "no policy service is configured to decide")
 
 // crossingRefusal is what a post the policy service does not carry
 // across its boundary stores instead. garam cannot route the message,
@@ -117,17 +117,19 @@ func (s *Server) holdsAgent(ctx context.Context, recipient grn.GRN) (bool, error
 
 // decide asks the policy service whether sender may send to recipient.
 func (s *Server) decide(ctx context.Context, sender, recipient grn.GRN) (bool, error) {
+	return s.allows(ctx, sender, message.ActionSend, recipient)
+}
+
+// allows asks the policy service whether subject may take action on
+// resource.
+func (s *Server) allows(ctx context.Context, subject grn.GRN, action string, resource grn.GRN) (bool, error) {
 	if s.decisions == nil {
 		return false, errNoSendPolicy
 	}
-	d, err := s.decisions.Evaluate(ctx, policydecision.Question{
-		Subject:  sender,
-		Action:   message.ActionSend,
-		Resource: recipient,
-	})
+	d, err := s.decisions.Evaluate(ctx, policydecision.Question{Subject: subject, Action: action, Resource: resource})
 	if err != nil {
-		// Whatever the service's status, a send it did not decide is
-		// unavailable, never a permission denial the sender could read
+		// Whatever the service's status, a decision it did not make is
+		// unavailable, never a permission denial the caller could read
 		// as the policy's answer.
 		return false, errorx.Wrap(err, "policy service", errorx.KindUnavailable)
 	}

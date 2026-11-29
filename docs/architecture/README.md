@@ -1760,6 +1760,15 @@ ADRs:
   vendored; the connector pins garam-bot's `api` module and
   `garam-bot` chart; the pair of garam-bot ADR 0051; accepted, not
   built (#2132, #2133, #2134); supersedes 0186 from #2133
+- [0197](./adr/0197-garam-reads-a-bots-available-condition-from-its-places-report-ages-it-by-its-own-clock-and-answers-it-with-a-watch.md)
+  — garam reads one condition `Available` of a Bot and
+  `connector.contactInterval` from a place's report and ages them by
+  its own clock, in REP-11's order; it judges on each report, each read
+  and every 30 seconds, keeps a row only where status or reason
+  changed, and answers a long poll over its version; a person under
+  `iam:bot.read` and an agent of the organization read, and a bot as
+  caller waits for #2137; accepted, built (#2129); stands beside 0188
+  decision 3
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public

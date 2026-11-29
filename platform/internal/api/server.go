@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/authn"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -52,7 +53,10 @@ type Server struct {
 	authorities AuthorityReader
 	authority   operator.AuthorityService
 	standalone  agent.StandaloneService
-	cfg         Config
+	// availability answers a bot's availability (ADR-0197); nil answers
+	// the route unavailable.
+	availability *bot.AvailabilityService
+	cfg          Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter

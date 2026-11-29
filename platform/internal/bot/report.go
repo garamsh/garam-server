@@ -25,7 +25,9 @@ const ReportsPerInstance = 120
 
 // Report is cluster-connection's Report as garam keeps it: the members
 // the interface names and no others (T-4). Every spec, status and
-// message is display data, kept as it came and never read (REP-9).
+// message is display data, kept as it came and never read (REP-9),
+// but a Bot's condition Available and connector.contactInterval
+// (ADR-0197).
 type Report struct {
 	ObservedAt   time.Time            `json:"observedAt"`
 	Connector    ReportConnector      `json:"connector"`
@@ -39,6 +41,9 @@ type ReportConnector struct {
 	Mode             string   `json:"mode"`
 	Namespaces       []string `json:"namespaces"`
 	ClaimedElsewhere []string `json:"claimedElsewhere,omitempty"`
+	// ContactInterval is the one member of a report garam reads besides
+	// the identifiers it filters on (REP-11).
+	ContactInterval ContactInterval `json:"contactInterval,omitempty"`
 }
 
 // DeclarationOutcome is what the connector made of one declaration.
@@ -168,6 +173,9 @@ func (s *service) Report(ctx context.Context, caller grn.GRN, r Report) error {
 		return err
 	}
 	err = s.reports.KeepReport(ctx, caller, r.placedOn(caller, placed))
+	if err == nil && s.cfg.Availability != nil {
+		err = s.cfg.Availability.Evaluate(ctx, caller)
+	}
 	if errors.Is(err, app.ErrInstanceNotFound) {
 		return operator.ErrClientInvalid
 	}

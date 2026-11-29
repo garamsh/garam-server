@@ -74,6 +74,10 @@ tags:
       A running copy of an installation's app, which registers with a
       one-time token and a key it generated, and authenticates as the
       record (ADR-0192). garam never dials it.
+  - name: bot
+    description: >-
+      The bots an organization declares, and whether each can take a
+      message (ADR-0197).
   - name: agent
     description: >-
       The agents an organization holds. Nothing on this listener
@@ -2367,6 +2371,50 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/bots/{bot}/availability:
+    get:
+      operationId: getBotAvailability
+      tags: [bot]
+      summary: Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
+      description: >-
+        A bot's availability as garam judges it (ADR-0197): the
+        `Available` condition its place reported, aged by garam's own
+        clock, so a place that went silent or a report that went stale
+        is `Unknown` rather than its last word. `since` is garam's
+        time of the last change of `status` or `reason`, and
+        `observedAt` is the place's own time, display data. `reported`
+        is the condition as the place wrote it, to be rendered as text
+        and never acted on.
+
+        `version` moves with each change of `status` or `reason`. A
+        caller that sends it as `after` with a `wait` is answered when
+        it differs, or the current state when `wait` seconds pass; a
+        caller whose `after` is behind is answered at once. Without
+        `after` the answer is immediate. A bot of another organization
+        and one that does not exist are both 404.
+        Authorized as `iam:bot.read` on the bot.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/botDeclaration'
+        - $ref: '#/components/parameters/availabilityAfter'
+        - $ref: '#/components/parameters/availabilityWait'
+      responses:
+        '200':
+          description: The bot's availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotAvailability'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/installations/{installation}/instances/{instance}/report:
     get:
       operationId: getInstanceReport
@@ -3751,6 +3799,33 @@ components:
       x-go-name: InstallationSlug
       schema:
         type: string
+    botDeclaration:
+      name: bot
+      in: path
+      required: true
+      description: The bot's declaration identifier (the last GRN segment).
+      x-go-name: BotDeclaration
+      schema:
+        type: string
+    availabilityAfter:
+      name: after
+      in: query
+      required: false
+      description: >-
+        The `version` of the availability the caller holds. The answer
+        waits for one that differs.
+      schema:
+        type: integer
+        format: int64
+    availabilityWait:
+      name: wait
+      in: query
+      required: false
+      description: Seconds to hold for a change, 0 to 50; 0 where absent.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 50
     instance:
       name: instance
       in: path
@@ -5756,6 +5831,59 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Declaration'
+    BotAvailability:
+      type: object
+      description: >-
+        Whether a bot can take a message, as garam judges it from what
+        its place reported and by garam's own clock (ADR-0197).
+      required: [bot, place, status, reason, observedGeneration, since, version, lastContactAt, observedAt, reported]
+      properties:
+        bot:
+          type: string
+          description: The bot's GRN.
+        place:
+          type: string
+          description: The GRN of the instance the bot is declared at.
+        status:
+          type: string
+          enum: ['True', 'False', Unknown]
+          description: >-
+            `True` where the bot can take a message, `False` where its
+            place says it cannot, `Unknown` where garam cannot tell.
+        reason:
+          type: string
+          description: >-
+            Why. The place's reason where it is one interface 1 names,
+            `Unrecognized` where it is not (the `status` then stands),
+            and garam's own for `Unknown`: `PlaceUnreachable`,
+            `ReportStale`, `NotReported`, `Unrecognized`. Act on
+            `status`; a reason is for a person to read.
+        observedGeneration:
+          type: [integer, 'null']
+          format: int64
+          description: The generation of the declaration the place ran, where it said.
+        since:
+          type: string
+          format: date-time
+          description: garam's time of the last change of `status` or `reason`.
+        version:
+          type: integer
+          format: int64
+          description: Moves with each change of `status` or `reason`; a watcher's `after`.
+        lastContactAt:
+          type: [string, 'null']
+          format: date-time
+          description: garam's time of the place's last authenticated request.
+        observedAt:
+          type: [string, 'null']
+          format: date-time
+          description: The latest report's own `observedAt`, display data.
+        reported:
+          type: [object, 'null']
+          additionalProperties: true
+          description: >-
+            The `Available` condition as the place wrote it. Display
+            data, never acted on (ADR-0188).
     InstanceReportView:
       type: object
       description: What garam holds of an instance's reports.

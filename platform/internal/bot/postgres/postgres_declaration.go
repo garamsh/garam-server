@@ -253,9 +253,19 @@ func storedDeclaration(row db.BotDeclaration) (bot.Declaration, error) {
 // doubling up to relayReconnectMax; a write announced while none was
 // open is read at the poll's next recheck.
 func ListenDeclarations(ctx context.Context, s *Store, wakes *bot.Wakes, warn func(error, time.Duration)) {
+	s.relay(ctx, DeclarationChannel, storedGRN, wakes, warn)
+}
+
+// ListenAvailability wakes wakes' polls on each bot a change of its
+// availability announces, as ListenDeclarations does for a record.
+func ListenAvailability(ctx context.Context, s *Store, wakes *bot.Wakes, warn func(error, time.Duration)) {
+	s.relay(ctx, AvailabilityChannel, grn.Parse, wakes, warn)
+}
+
+func (s *Store) relay(ctx context.Context, channel string, parse func(string) (grn.GRN, error), wakes *bot.Wakes, warn func(error, time.Duration)) {
 	delay := relayReconnectMin
 	for {
-		connected, err := s.listen(ctx, wakes)
+		connected, err := s.listen(ctx, channel, parse, wakes)
 		if ctx.Err() != nil {
 			return
 		}
@@ -278,13 +288,13 @@ const (
 	relayReconnectMax = 30 * time.Second
 )
 
-func (s *Store) listen(ctx context.Context, wakes *bot.Wakes) (bool, error) {
+func (s *Store) listen(ctx context.Context, channel string, parse func(string) (grn.GRN, error), wakes *bot.Wakes) (bool, error) {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return false, errorx.Wrap(err, "declarations listener: acquire", errorx.KindUnavailable)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+DeclarationChannel); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN "+channel); err != nil {
 		return false, errorx.Wrap(err, "declarations listener: listen", errorx.KindUnavailable)
 	}
 	for {
@@ -292,7 +302,7 @@ func (s *Store) listen(ctx context.Context, wakes *bot.Wakes) (bool, error) {
 		if err != nil {
 			return true, errorx.Wrap(err, "declarations listener: wait", errorx.KindUnavailable)
 		}
-		g, err := storedGRN(n.Payload)
+		g, err := parse(n.Payload)
 		if err != nil {
 			return true, err
 		}

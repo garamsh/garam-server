@@ -159,3 +159,49 @@ WHERE t.instance_grn = i.grn AND i.installation_grn = $1;
 -- ADR-0179 renames into the identifier space a declaration takes.
 -- name: AgentRecordExists :one
 SELECT EXISTS (SELECT 1 FROM agents WHERE grn = $1) AS held;
+
+-- Availability (ADR-0197). Every write runs inside HoldInstance.
+
+-- name: ListLiveBotIDs :many
+SELECT id FROM bot_declarations WHERE instance_grn = $1 AND kind = 'Bot' AND NOT tombstoned ORDER BY id;
+
+-- name: ListInstancesWithBots :many
+SELECT DISTINCT instance_grn FROM bot_declarations WHERE kind = 'Bot' AND NOT tombstoned ORDER BY instance_grn;
+
+-- name: GetBotPlace :one
+SELECT instance_grn FROM bot_declarations WHERE id = $1 AND kind = 'Bot' AND NOT tombstoned;
+
+-- The kept report with the time it arrived by the database's clock.
+-- name: GetReportArrival :one
+SELECT report, received_at FROM bot_reports WHERE instance_grn = $1;
+
+-- name: GetAvailabilityKept :one
+SELECT status, reason FROM bot_availability WHERE bot_id = $1;
+
+-- A judgement that differs in status or reason is a new version, held
+-- since now.
+-- name: WriteAvailability :exec
+INSERT INTO bot_availability (bot_id, status, reason, observed_generation, since, reported)
+VALUES (sqlc.arg('bot_id'), sqlc.arg('status'), sqlc.arg('reason'), sqlc.narg('observed_generation'),
+        sqlc.arg('since'), sqlc.narg('reported'))
+ON CONFLICT (bot_id) DO UPDATE
+SET status = EXCLUDED.status, reason = EXCLUDED.reason, observed_generation = EXCLUDED.observed_generation,
+    since = EXCLUDED.since, reported = EXCLUDED.reported,
+    version = nextval('bot_availability_version_seq');
+
+-- What the place reported moves without a new version while status and
+-- reason stand.
+-- name: RefreshAvailability :exec
+UPDATE bot_availability SET observed_generation = sqlc.narg('observed_generation'), reported = sqlc.narg('reported')
+WHERE bot_id = sqlc.arg('bot_id');
+
+-- name: NotifyAvailability :exec
+SELECT pg_notify('garam_bot_availability', sqlc.arg('bot_grn')::text);
+
+-- name: GetAvailability :one
+SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
+       r.observed_at AS report_observed_at
+FROM bot_declarations d
+JOIN bot_availability a ON a.bot_id = d.id
+LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
+WHERE d.id = $1 AND d.kind = 'Bot' AND NOT d.tombstoned;

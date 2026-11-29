@@ -90,6 +90,9 @@ type Server struct {
 	dpopProofs *dpop.Verifier
 	tokenURL   string
 	origin     string
+	// availability answers a bot's availability (ADR-0197); nil answers
+	// the route unavailable.
+	availability *bot.AvailabilityService
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

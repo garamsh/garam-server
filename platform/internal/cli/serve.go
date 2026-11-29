@@ -20,6 +20,7 @@ import (
 	auditpg "github.com/garamsh/garam/platform/internal/audit/postgres"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
 	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/health"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
@@ -120,6 +121,12 @@ func serveAPI(cmd *cobra.Command) error {
 	// reports.
 	apps := apppg.New(pool)
 	bots := botpg.New(pool)
+	// A change of a bot's availability, written by the machine process,
+	// wakes the polls this one holds (ADR-0197).
+	availabilityWakes := bot.NewWakes()
+	go botpg.ListenAvailability(ctx, bots, availabilityWakes, func(err error, in time.Duration) {
+		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
+	})
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -145,7 +152,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).
 		WithPolicyRelay(relay).
-		WithApps(apps, apps, bots, bots, bots)
+		WithApps(apps, apps, bots, bots, bots).
+		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes}))
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {

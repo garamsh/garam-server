@@ -1,0 +1,158 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam/lib/grn"
+	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
+)
+
+// availableReport is a report observed at at, in which the garam-owned
+// declaration id is a Bot whose condition Available is status/reason.
+func availableReport(at time.Time, id, status, reason string) bot.Report {
+	return bot.Report{
+		ObservedAt:   at,
+		Connector:    bot.ReportConnector{Version: "0.2.0", Mode: "apply", Namespaces: []string{"team-a"}, ContactInterval: bot.ContactInterval(60 * time.Second)},
+		Declarations: []bot.DeclarationOutcome{},
+		Objects: []bot.ReportedObject{{APIVersion: "bot.garam.sh/v1alpha1", Kind: "Bot", Namespace: "team-a",
+			Name: "bot-" + id, UID: "u-" + id, Owner: bot.OwnerGaram, Generation: 1, DeclarationID: id,
+			Status: json.RawMessage(fmt.Sprintf(`{"observedGeneration":1,"conditions":[{"type":"Available",`+
+				`"status":%q,"reason":%q,"observedGeneration":1,"message":"text"}]}`, status, reason))}},
+	}
+}
+
+// availabilityFixture declares one bot at a new instance of acme's
+// connector and answers the stores and the service over them.
+type availabilityFixture struct {
+	store *botpg.Store
+	svc   *bot.AvailabilityService
+	place grn.GRN
+	bot   grn.GRN
+}
+
+func newAvailabilityFixture(t *testing.T) availabilityFixture {
+	t.Helper()
+	p := pool(t)
+	s := botpg.New(p)
+	place := declarationRecords(t, p, 1)[0]
+	_, _, err := s.Declare(context.Background(), place, "rev", object(t, "reviewer"))
+	require.NoError(t, err)
+	wakes := bot.NewWakes()
+	go botpg.ListenAvailability(t.Context(), s, wakes, func(error, time.Duration) {})
+	return availabilityFixture{
+		store: s, place: place, bot: bot.BotGRN(place.Organization, "rev"),
+		svc: bot.NewAvailabilityService(s, apppg.New(p), bot.AvailabilityConfig{Wakes: wakes, Recheck: time.Hour}),
+	}
+}
+
+// TestBotAvailability_IsJudgedFromTheKeptReportAndOnlyAChangeMovesItsVersion
+// holds ADR-0197 decisions 2 to 4 at the store: a bot nothing reported
+// is Unknown/NotReported, the reported condition is answered once
+// reported, a judgement that repeats keeps its version and since, and a
+// place silent past its interval is Unknown/PlaceUnreachable by garam's
+// clock whatever the report says.
+func TestBotAvailability_IsJudgedFromTheKeptReportAndOnlyAChangeMovesItsVersion(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+
+	first, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, bot.AvailabilityUnknown, first.Verdict.Status)
+	assert.Equal(t, bot.ReasonNotReported, first.Verdict.Reason)
+	assert.Equal(t, f.place, first.Place)
+
+	require.NoError(t, f.store.KeepReport(ctx, f.place, availableReport(time.Now(), "rev", "True", "Available")))
+	available, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, bot.AvailabilityTrue, available.Verdict.Status)
+	assert.Equal(t, "Available", available.Verdict.Reason)
+	assert.Greater(t, available.Version, first.Version, "a change of status moves the version")
+	assert.JSONEq(t, `{"type":"Available","status":"True","reason":"Available","observedGeneration":1,"message":"text"}`,
+		string(available.Verdict.Reported), "what the place wrote stays as display data")
+
+	again, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, available.Version, again.Version, "a judgement that repeats moves nothing")
+	assert.True(t, available.Since.Equal(again.Since))
+
+	silent := time.Now().Add(-10 * time.Minute)
+	require.NoError(t, f.store.EvaluateAvailability(ctx, f.place, &silent))
+	unreachable, err := f.store.Availability(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, bot.AvailabilityUnknown, unreachable.Verdict.Status)
+	assert.Equal(t, bot.ReasonPlaceUnreachable, unreachable.Verdict.Reason)
+	assert.Greater(t, unreachable.Version, available.Version)
+	assert.False(t, unreachable.Since.Before(available.Since))
+}
+
+// TestBotAvailability_AWatcherIsAnsweredAChangeAndAStaleCursorAtOnce
+// holds ADR-0197 decision 5: a watcher naming the current version holds
+// until a change wakes it, or until its wait ends with the current
+// state, and one naming an older version is answered at once.
+func TestBotAvailability_AWatcherIsAnsweredAChangeAndAStaleCursorAtOnce(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+	current, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+
+	started := time.Now()
+	held, err := f.svc.Watch(ctx, f.bot, &current.Version, time.Second)
+	require.NoError(t, err)
+	assert.Equal(t, current.Version, held.Version, "the wait ran out with the current state")
+	assert.GreaterOrEqual(t, time.Since(started), time.Second)
+
+	behind := current.Version - 1
+	started = time.Now()
+	answered, err := f.svc.Watch(ctx, f.bot, &behind, 30*time.Second)
+	require.NoError(t, err)
+	assert.Equal(t, current.Version, answered.Version)
+	assert.Less(t, time.Since(started), 5*time.Second, "a cursor that is behind is answered the current state at once")
+
+	woken := make(chan bot.Availability, 1)
+	go func() {
+		a, err := f.svc.Watch(ctx, f.bot, &current.Version, 30*time.Second)
+		if err == nil {
+			woken <- a
+		}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	require.NoError(t, f.store.KeepReport(ctx, f.place, availableReport(time.Now(), "rev", "False", "Stopped")))
+	require.NoError(t, f.svc.Evaluate(ctx, f.place))
+	select {
+	case a := <-woken:
+		assert.Equal(t, bot.AvailabilityFalse, a.Verdict.Status)
+		assert.Equal(t, "Stopped", a.Verdict.Reason)
+		assert.Greater(t, a.Version, current.Version)
+	case <-time.After(10 * time.Second):
+		t.Fatal("a change did not wake the watcher held on its bot")
+	}
+}
+
+// TestBotAvailability_OnlyTheBotsOfTheOrganizationAreAnswered holds
+// that a bot of another organization, one declared nowhere and a
+// tombstoned one are each not found, and that none of them answers
+// anything.
+func TestBotAvailability_OnlyTheBotsOfTheOrganizationAreAnswered(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+	for name, g := range map[string]grn.GRN{
+		"another organization": bot.BotGRN("other", "rev"),
+		"no declaration":       bot.BotGRN(f.place.Organization, "nobody"),
+	} {
+		_, err := f.svc.Read(ctx, g)
+		assert.ErrorIs(t, err, bot.ErrBotNotFound, name)
+	}
+	_, err := f.store.Tombstone(ctx, f.place, "rev")
+	require.NoError(t, err)
+	_, err = f.svc.Read(ctx, f.bot)
+	assert.ErrorIs(t, err, bot.ErrBotNotFound, "a tombstoned declaration")
+}

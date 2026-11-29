@@ -42,6 +42,9 @@ type Config struct {
 	// Decisions decides whether an exchange's actor's installation
 	// hosts bots; nil refuses every exchange as unavailable.
 	Decisions policydecision.Service
+	// Availability judges the bots of an instance on each report it
+	// keeps (ADR-0197 decision 4); nil judges none.
+	Availability *AvailabilityService
 }
 
 // Service is how a connector reads what is declared for its instance

@@ -172,6 +172,10 @@ namespace Iam {
   // instance (ADR-0192 decision 10).
   action "bot.place" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Agent], resource: [Org, Instance] };
+  // Reading whether a bot can take a message (ADR-0197), decided on
+  // the organization: the Bot entity is fed to no decision yet.
+  action "bot.read" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Agent], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

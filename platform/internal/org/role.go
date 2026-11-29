@@ -138,6 +138,9 @@ const (
 	// (ADR-0192 decision 10). Reading what is placed is
 	// ActionInstanceRead.
 	ActionBotPlace = "iam:bot.place"
+	// ActionBotRead is reading whether a bot can take a message
+	// (ADR-0197), decided on the organization.
+	ActionBotRead = "iam:bot.read"
 
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -258,7 +261,7 @@ var actions = []string{
 	ActionAppRead, ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
-	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace,
+	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead,
 	ActionAgentRead, ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -320,6 +323,7 @@ var machineActions = []struct {
 	{ActionInstanceReissue, false},
 	{ActionInstanceDelete, false},
 	{ActionBotPlace, false},
+	{ActionBotRead, true},
 	{ActionAgentRead, true},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},

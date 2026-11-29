@@ -93,6 +93,27 @@ func (e AgentEnrollmentBindingPlacement) Valid() bool {
 	}
 }
 
+// Defines values for BotAvailabilityStatus.
+const (
+	BotAvailabilityStatusFalse   BotAvailabilityStatus = "False"
+	BotAvailabilityStatusTrue    BotAvailabilityStatus = "True"
+	BotAvailabilityStatusUnknown BotAvailabilityStatus = "Unknown"
+)
+
+// Valid indicates whether the value is a known member of the BotAvailabilityStatus enum.
+func (e BotAvailabilityStatus) Valid() bool {
+	switch e {
+	case BotAvailabilityStatusFalse:
+		return true
+	case BotAvailabilityStatusTrue:
+		return true
+	case BotAvailabilityStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExecutionIntrospectionCredential.
 const (
 	ExecutionIntrospectionCredentialCurrent ExecutionIntrospectionCredential = "current"
@@ -374,19 +395,19 @@ func (e ProvisioningState) Valid() bool {
 
 // Defines values for RuntimeState.
 const (
-	Connected    RuntimeState = "connected"
-	Disconnected RuntimeState = "disconnected"
-	Unknown      RuntimeState = "unknown"
+	RuntimeStateConnected    RuntimeState = "connected"
+	RuntimeStateDisconnected RuntimeState = "disconnected"
+	RuntimeStateUnknown      RuntimeState = "unknown"
 )
 
 // Valid indicates whether the value is a known member of the RuntimeState enum.
 func (e RuntimeState) Valid() bool {
 	switch e {
-	case Connected:
+	case RuntimeStateConnected:
 		return true
-	case Disconnected:
+	case RuntimeStateDisconnected:
 		return true
-	case Unknown:
+	case RuntimeStateUnknown:
 		return true
 	default:
 		return false
@@ -630,6 +651,42 @@ type AuthorityIntrospection struct {
 	// Authority The opaque authority, carried in the body so it never reaches a URL.
 	Authority string `json:"authority"`
 }
+
+// BotAvailability Whether a bot can take a message, as garam judges it from what its place reported and by garam's own clock (ADR-0197).
+type BotAvailability struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// LastContactAt garam's time of the place's last authenticated request.
+	LastContactAt *time.Time `json:"lastContactAt"`
+
+	// ObservedAt The latest report's own `observedAt`, display data.
+	ObservedAt *time.Time `json:"observedAt"`
+
+	// ObservedGeneration The generation of the declaration the place ran, where it said.
+	ObservedGeneration *int64 `json:"observedGeneration"`
+
+	// Place The GRN of the instance the bot is declared at.
+	Place string `json:"place"`
+
+	// Reason Why. The place's reason where it is one interface 1 names, `Unrecognized` where it is not (the `status` then stands), and garam's own for `Unknown`: `PlaceUnreachable`, `ReportStale`, `NotReported`, `Unrecognized`. Act on `status`; a reason is for a person to read.
+	Reason string `json:"reason"`
+
+	// Reported The `Available` condition as the place wrote it. Display data, never acted on (ADR-0188).
+	Reported *map[string]interface{} `json:"reported"`
+
+	// Since garam's time of the last change of `status` or `reason`.
+	Since time.Time `json:"since"`
+
+	// Status `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
+	Status BotAvailabilityStatus `json:"status"`
+
+	// Version Moves with each change of `status` or `reason`; a watcher's `after`.
+	Version int64 `json:"version"`
+}
+
+// BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
+type BotAvailabilityStatus string
 
 // BotDelivery One message handed to a bot's process, the cursor that acknowledges it, and garam's signature over it (ADR-0101).
 type BotDelivery struct {
@@ -1224,6 +1281,15 @@ type MintAgentTokenParams struct {
 	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
 }
 
+// GetBotAvailabilityParams defines parameters for GetBotAvailability.
+type GetBotAvailabilityParams struct {
+	// After The `version` of the availability the caller holds.
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// Wait Seconds to hold for a change, 0 to 50; 0 where absent.
+	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+}
+
 // PollBotMailboxParams defines parameters for PollBotMailbox.
 type PollBotMailboxParams struct {
 	// Cursor The `cursor` the previous poll for this bot answered, which acknowledges its message. Absent acknowledges nothing.
@@ -1364,6 +1430,9 @@ type ServerInterface interface {
 	// ForwardTurnEvent Forward one turn event to whoever is watching the agent.
 	// (POST /agents/{agent}/turn-events)
 	ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
+	// GetBotAvailability Read whether a bot of the caller's organization can take a message.
+	// (GET /bots/{bot}/availability)
+	GetBotAvailability(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params GetBotAvailabilityParams)
 	// PollBotMailbox Long-poll the next message addressed to a bot, acknowledging the last.
 	// (POST /bots/{bot}/mailbox)
 	PollBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params PollBotMailboxParams)
@@ -2011,6 +2080,61 @@ func (siw *ServerInterfaceWrapper) ForwardTurnEvent(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetBotAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBotAvailabilityParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "wait" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotAvailability(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PollBotMailbox operation middleware
 func (siw *ServerInterfaceWrapper) PollBotMailbox(w http.ResponseWriter, r *http.Request) {
 
@@ -2582,6 +2706,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/turn-events", wrapper.ForwardTurnEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/claims/{claim}/completion", wrapper.CompleteClaim)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox", wrapper.PollBotMailbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operation-references/{ref}", wrapper.CheckOperationReference)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operators/{controller}/introspection", wrapper.IntrospectController)

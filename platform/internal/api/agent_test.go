@@ -82,7 +82,7 @@ func TestAgentRead_MemberReadsWhereOthersAreRefused(t *testing.T) {
 	// What the operator reports and what the agent reports are separate
 	// fields carrying separate values (ADR-0012).
 	assert.Equal(t, apigen.AgentProvisioningStatePending, got.ProvisioningState)
-	assert.Equal(t, apigen.Unknown, got.RuntimeState)
+	assert.Equal(t, apigen.AgentRuntimeStateUnknown, got.RuntimeState)
 	require.NotNil(t, got.Assignment)
 	assert.Equal(t, operator.String(), got.Assignment.AssigneeGrn)
 	assert.NotContains(t, rec.Body.String(), "operatorGrn",

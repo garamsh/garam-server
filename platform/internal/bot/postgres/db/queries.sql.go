@@ -85,6 +85,69 @@ func (q *Queries) DeleteInstallationBotTokens(ctx context.Context, installationG
 	return err
 }
 
+const getAvailability = `-- name: GetAvailability :one
+SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
+       r.observed_at AS report_observed_at
+FROM bot_declarations d
+JOIN bot_availability a ON a.bot_id = d.id
+LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
+WHERE d.id = $1 AND d.kind = 'Bot' AND NOT d.tombstoned
+`
+
+type GetAvailabilityRow struct {
+	InstanceGrn        string
+	Status             string
+	Reason             string
+	ObservedGeneration pgtype.Int8
+	Since              pgtype.Timestamptz
+	Version            int64
+	Reported           []byte
+	ReportObservedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) GetAvailability(ctx context.Context, id string) (GetAvailabilityRow, error) {
+	row := q.db.QueryRow(ctx, getAvailability, id)
+	var i GetAvailabilityRow
+	err := row.Scan(
+		&i.InstanceGrn,
+		&i.Status,
+		&i.Reason,
+		&i.ObservedGeneration,
+		&i.Since,
+		&i.Version,
+		&i.Reported,
+		&i.ReportObservedAt,
+	)
+	return i, err
+}
+
+const getAvailabilityKept = `-- name: GetAvailabilityKept :one
+SELECT status, reason FROM bot_availability WHERE bot_id = $1
+`
+
+type GetAvailabilityKeptRow struct {
+	Status string
+	Reason string
+}
+
+func (q *Queries) GetAvailabilityKept(ctx context.Context, botID string) (GetAvailabilityKeptRow, error) {
+	row := q.db.QueryRow(ctx, getAvailabilityKept, botID)
+	var i GetAvailabilityKeptRow
+	err := row.Scan(&i.Status, &i.Reason)
+	return i, err
+}
+
+const getBotPlace = `-- name: GetBotPlace :one
+SELECT instance_grn FROM bot_declarations WHERE id = $1 AND kind = 'Bot' AND NOT tombstoned
+`
+
+func (q *Queries) GetBotPlace(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getBotPlace, id)
+	var instance_grn string
+	err := row.Scan(&instance_grn)
+	return instance_grn, err
+}
+
 const getDeclarationForWrite = `-- name: GetDeclarationForWrite :one
 
 SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at FROM bot_declarations WHERE id = $1 FOR UPDATE
@@ -173,6 +236,23 @@ func (q *Queries) GetReport(ctx context.Context, grn string) (GetReportRow, erro
 	row := q.db.QueryRow(ctx, getReport, grn)
 	var i GetReportRow
 	err := row.Scan(&i.Grn, &i.Report)
+	return i, err
+}
+
+const getReportArrival = `-- name: GetReportArrival :one
+SELECT report, received_at FROM bot_reports WHERE instance_grn = $1
+`
+
+type GetReportArrivalRow struct {
+	Report     []byte
+	ReceivedAt pgtype.Timestamptz
+}
+
+// The kept report with the time it arrived by the database's clock.
+func (q *Queries) GetReportArrival(ctx context.Context, instanceGrn string) (GetReportArrivalRow, error) {
+	row := q.db.QueryRow(ctx, getReportArrival, instanceGrn)
+	var i GetReportArrivalRow
+	err := row.Scan(&i.Report, &i.ReceivedAt)
 	return i, err
 }
 
@@ -306,6 +386,56 @@ func (q *Queries) ListDeclarationChangesAfter(ctx context.Context, arg ListDecla
 	return items, nil
 }
 
+const listInstancesWithBots = `-- name: ListInstancesWithBots :many
+SELECT DISTINCT instance_grn FROM bot_declarations WHERE kind = 'Bot' AND NOT tombstoned ORDER BY instance_grn
+`
+
+func (q *Queries) ListInstancesWithBots(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listInstancesWithBots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var instance_grn string
+		if err := rows.Scan(&instance_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, instance_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveBotIDs = `-- name: ListLiveBotIDs :many
+
+SELECT id FROM bot_declarations WHERE instance_grn = $1 AND kind = 'Bot' AND NOT tombstoned ORDER BY id
+`
+
+// Availability (ADR-0197). Every write runs inside HoldInstance.
+func (q *Queries) ListLiveBotIDs(ctx context.Context, instanceGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLiveBotIDs, instanceGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveDeclarations = `-- name: ListLiveDeclarations :many
 SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq
 `
@@ -420,6 +550,15 @@ func (q *Queries) ListPlacedDeclarationIDs(ctx context.Context, arg ListPlacedDe
 	return items, nil
 }
 
+const notifyAvailability = `-- name: NotifyAvailability :exec
+SELECT pg_notify('garam_bot_availability', $1::text)
+`
+
+func (q *Queries) NotifyAvailability(ctx context.Context, botGrn string) error {
+	_, err := q.db.Exec(ctx, notifyAvailability, botGrn)
+	return err
+}
+
 const notifyDeclarations = `-- name: NotifyDeclarations :exec
 SELECT pg_notify('garam_bot_declarations', $1::text)
 `
@@ -475,6 +614,24 @@ type PurgeDeclarationChangesParams struct {
 // in time order, so what goes is a prefix of its log.
 func (q *Queries) PurgeDeclarationChanges(ctx context.Context, arg PurgeDeclarationChangesParams) error {
 	_, err := q.db.Exec(ctx, purgeDeclarationChanges, arg.InstanceGrn, arg.Before)
+	return err
+}
+
+const refreshAvailability = `-- name: RefreshAvailability :exec
+UPDATE bot_availability SET observed_generation = $1, reported = $2
+WHERE bot_id = $3
+`
+
+type RefreshAvailabilityParams struct {
+	ObservedGeneration pgtype.Int8
+	Reported           []byte
+	BotID              string
+}
+
+// What the place reported moves without a new version while status and
+// reason stand.
+func (q *Queries) RefreshAvailability(ctx context.Context, arg RefreshAvailabilityParams) error {
+	_, err := q.db.Exec(ctx, refreshAvailability, arg.ObservedGeneration, arg.Reported, arg.BotID)
 	return err
 }
 
@@ -557,6 +714,39 @@ DELETE FROM bot_tokens WHERE instance_grn = $1 AND expires_at <= now()
 
 func (q *Queries) SweepBotTokens(ctx context.Context, instanceGrn string) error {
 	_, err := q.db.Exec(ctx, sweepBotTokens, instanceGrn)
+	return err
+}
+
+const writeAvailability = `-- name: WriteAvailability :exec
+INSERT INTO bot_availability (bot_id, status, reason, observed_generation, since, reported)
+VALUES ($1, $2, $3, $4,
+        $5, $6)
+ON CONFLICT (bot_id) DO UPDATE
+SET status = EXCLUDED.status, reason = EXCLUDED.reason, observed_generation = EXCLUDED.observed_generation,
+    since = EXCLUDED.since, reported = EXCLUDED.reported,
+    version = nextval('bot_availability_version_seq')
+`
+
+type WriteAvailabilityParams struct {
+	BotID              string
+	Status             string
+	Reason             string
+	ObservedGeneration pgtype.Int8
+	Since              pgtype.Timestamptz
+	Reported           []byte
+}
+
+// A judgement that differs in status or reason is a new version, held
+// since now.
+func (q *Queries) WriteAvailability(ctx context.Context, arg WriteAvailabilityParams) error {
+	_, err := q.db.Exec(ctx, writeAvailability,
+		arg.BotID,
+		arg.Status,
+		arg.Reason,
+		arg.ObservedGeneration,
+		arg.Since,
+		arg.Reported,
+	)
 	return err
 }
 

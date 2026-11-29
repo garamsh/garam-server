@@ -120,19 +120,19 @@ func (e AgentProvisioningState) Valid() bool {
 
 // Defines values for AgentRuntimeState.
 const (
-	Connected    AgentRuntimeState = "connected"
-	Disconnected AgentRuntimeState = "disconnected"
-	Unknown      AgentRuntimeState = "unknown"
+	AgentRuntimeStateConnected    AgentRuntimeState = "connected"
+	AgentRuntimeStateDisconnected AgentRuntimeState = "disconnected"
+	AgentRuntimeStateUnknown      AgentRuntimeState = "unknown"
 )
 
 // Valid indicates whether the value is a known member of the AgentRuntimeState enum.
 func (e AgentRuntimeState) Valid() bool {
 	switch e {
-	case Connected:
+	case AgentRuntimeStateConnected:
 		return true
-	case Disconnected:
+	case AgentRuntimeStateDisconnected:
 		return true
-	case Unknown:
+	case AgentRuntimeStateUnknown:
 		return true
 	default:
 		return false
@@ -244,6 +244,27 @@ func (e AuditRecordKind) Valid() bool {
 	case DenialOverflow:
 		return true
 	case Write:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotAvailabilityStatus.
+const (
+	BotAvailabilityStatusFalse   BotAvailabilityStatus = "False"
+	BotAvailabilityStatusTrue    BotAvailabilityStatus = "True"
+	BotAvailabilityStatusUnknown BotAvailabilityStatus = "Unknown"
+)
+
+// Valid indicates whether the value is a known member of the BotAvailabilityStatus enum.
+func (e BotAvailabilityStatus) Valid() bool {
+	switch e {
+	case BotAvailabilityStatusFalse:
+		return true
+	case BotAvailabilityStatusTrue:
+		return true
+	case BotAvailabilityStatusUnknown:
 		return true
 	default:
 		return false
@@ -1383,6 +1404,42 @@ type AuditRecordPage struct {
 	NextPageToken *string       `json:"nextPageToken,omitempty"`
 	Records       []AuditRecord `json:"records"`
 }
+
+// BotAvailability Whether a bot can take a message, as garam judges it from what its place reported and by garam's own clock (ADR-0197).
+type BotAvailability struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// LastContactAt garam's time of the place's last authenticated request.
+	LastContactAt *time.Time `json:"lastContactAt"`
+
+	// ObservedAt The latest report's own `observedAt`, display data.
+	ObservedAt *time.Time `json:"observedAt"`
+
+	// ObservedGeneration The generation of the declaration the place ran, where it said.
+	ObservedGeneration *int64 `json:"observedGeneration"`
+
+	// Place The GRN of the instance the bot is declared at.
+	Place string `json:"place"`
+
+	// Reason Why. The place's reason where it is one interface 1 names, `Unrecognized` where it is not (the `status` then stands), and garam's own for `Unknown`: `PlaceUnreachable`, `ReportStale`, `NotReported`, `Unrecognized`. Act on `status`; a reason is for a person to read.
+	Reason string `json:"reason"`
+
+	// Reported The `Available` condition as the place wrote it. Display data, never acted on (ADR-0188).
+	Reported *map[string]interface{} `json:"reported"`
+
+	// Since garam's time of the last change of `status` or `reason`.
+	Since time.Time `json:"since"`
+
+	// Status `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
+	Status BotAvailabilityStatus `json:"status"`
+
+	// Version Moves with each change of `status` or `reason`; a watcher's `after`.
+	Version int64 `json:"version"`
+}
+
+// BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
+type BotAvailabilityStatus string
 
 // ControlEndpointWrite defines model for ControlEndpointWrite.
 type ControlEndpointWrite struct {
@@ -2603,6 +2660,15 @@ type AgentSlug = string
 // AppSlug defines model for app.
 type AppSlug = string
 
+// AvailabilityAfter defines model for availabilityAfter.
+type AvailabilityAfter = int64
+
+// AvailabilityWait defines model for availabilityWait.
+type AvailabilityWait = int
+
+// BotDeclaration defines model for botDeclaration.
+type BotDeclaration = string
+
 // ContractVersion defines model for contractVersion.
 type ContractVersion = string
 
@@ -2704,6 +2770,15 @@ type ListAuditRecordsParams struct {
 
 	// PageToken The previous page's `nextPageToken`; absent for the first.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// GetBotAvailabilityParams defines parameters for GetBotAvailability.
+type GetBotAvailabilityParams struct {
+	// After The `version` of the availability the caller holds. The answer waits for one that differs.
+	After *AvailabilityAfter `form:"after,omitempty" json:"after,omitempty"`
+
+	// Wait Seconds to hold for a change, 0 to 50; 0 where absent.
+	Wait *AvailabilityWait `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
 // ListCredentialEventsParams defines parameters for ListCredentialEvents.
@@ -3046,6 +3121,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
+	// (GET /orgs/{org}/bots/{bot}/availability)
+	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
 	// ListOrgConsents List the org's cross-organization consents. Requires the `admin` role.
 	// (GET /orgs/{org}/consents)
 	ListOrgConsents(w http.ResponseWriter, r *http.Request, org Org)
@@ -4268,6 +4346,70 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditRecords(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBotAvailabilityParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "wait" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotAvailability(w, r, org, botDeclaration, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7433,6 +7575,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.CreateInstanceDeclaration)
