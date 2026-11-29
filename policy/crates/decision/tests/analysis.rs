@@ -3,7 +3,7 @@
 //! store the schema admits, not for the fixture's. It holds of a link
 //! of each template, so it covers an organization's links as far as a
 //! link differs only in the entities it names. `cedar-policy-symcc`
-//! 0.8.0 compiles no linked policy, so a link is read here as the
+//! 0.9 compiles no linked policy, so a link is read here as the
 //! static policy its template renders, and a test below holds the two
 //! together. It says nothing of what the store holds, or of a request
 //! the schema refuses: those are `tests/` beside this file.
@@ -17,7 +17,7 @@ use cedar_policy::{
     Authorizer, Decision, EntityUid, Policy, PolicyId, PolicySet, RequestEnv, Schema,
 };
 use cedar_policy_symcc::solver::LocalSolver;
-use cedar_policy_symcc::{CedarSymCompiler, CompiledPolicy, CompiledPolicySet};
+use cedar_policy_symcc::{CedarSymCompiler, CompiledPolicy, CompiledPolicySet, CompiledSchema};
 use decision::{Role, RoleScope};
 use fixture::{ACME, BOT, ENG, KIM, LEE, Named, OPERATOR, OUTSIDER, World, link, policy, uid};
 
@@ -102,6 +102,11 @@ fn every_link(world: &World) -> Vec<Policy> {
         .collect()
 }
 
+/// The schema's symbolic entities, built once for every proof of a test.
+fn symbolic(world: &World) -> CompiledSchema {
+    CompiledSchema::new(world.engine.schema()).expect("the schema is complete")
+}
+
 fn composed(world: &World, policies: &[Policy]) -> PolicySet {
     world.compose(&[], policies).policy_set().clone()
 }
@@ -113,7 +118,11 @@ fn every_request(schema: &Schema) -> Vec<RequestEnv> {
     requests
 }
 
-fn compiled(policies: &PolicySet, request: &RequestEnv, schema: &Schema) -> CompiledPolicySet {
+fn compiled(
+    policies: &PolicySet,
+    request: &RequestEnv,
+    schema: &CompiledSchema,
+) -> CompiledPolicySet {
     CompiledPolicySet::compile(policies, request, schema).expect("the policies compile")
 }
 
@@ -124,14 +133,14 @@ fn compiled(policies: &PolicySet, request: &RequestEnv, schema: &Schema) -> Comp
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn no_system_policy_and_no_link_can_error_on_a_request_the_schema_admits() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let policies = composed(&world, &every_link(&world));
     let mut proved = 0;
     let mut solver = compiler();
-    for request in every_request(schema) {
+    for request in every_request(schema.schema()) {
         for policy in policies.policies() {
             let compiled =
-                CompiledPolicy::compile(policy, &request, schema).expect("the policy compiles");
+                CompiledPolicy::compile(policy, &request, &schema).expect("the policy compiles");
             let never = solver.check_never_errors_opt(&compiled).await.unwrap();
             assert!(never, "{} errors on {request:?}", policy.id());
             proved += 1;
@@ -150,13 +159,13 @@ async fn no_system_policy_and_no_link_can_error_on_a_request_the_schema_admits()
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn nothing_reaches_a_resource_but_a_member_of_its_organization_or_a_consented_send() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let mut links = every_link(&world);
     links.push(policy("everything", EVERYTHING));
     let widest = composed(&world, &links);
     let reach = set(&[MEMBERS_ONLY, CONSENTED_SEND]);
     let mut solver = compiler();
-    assert!(implied_everywhere(&mut solver, schema, &widest, &reach).await);
+    assert!(implied_everywhere(&mut solver, &schema, &widest, &reach).await);
 }
 
 /// The control, and what bounds the exception: against members alone
@@ -166,18 +175,18 @@ async fn nothing_reaches_a_resource_but_a_member_of_its_organization_or_a_consen
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn the_exception_to_isolation_is_a_send_between_agents_and_nothing_else() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let mut links = every_link(&world);
     links.push(policy("everything", EVERYTHING));
     let widest = composed(&world, &links);
     let members = set(&[MEMBERS_ONLY]);
     let mut solver = compiler();
     let mut beyond = Vec::new();
-    for request in every_request(schema) {
+    for request in every_request(schema.schema()) {
         let held = solver
             .check_implies_opt(
-                &compiled(&widest, &request, schema),
-                &compiled(&members, &request, schema),
+                &compiled(&widest, &request, &schema),
+                &compiled(&members, &request, &schema),
             )
             .await
             .unwrap();
@@ -202,16 +211,16 @@ async fn the_exception_to_isolation_is_a_send_between_agents_and_nothing_else() 
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn the_analysis_refutes_isolation_read_through_containment() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let contained = set(&[EVERYTHING, CONTAINMENT]);
     let members = set(&[MEMBERS_ONLY]);
     let mut solver = compiler();
-    let request = request_on(schema, "iam:agent.read", "Iam::User", "Iam::Agent");
+    let request = request_on(schema.schema(), "iam:agent.read", "Iam::User", "Iam::Agent");
 
     let counterexample = solver
         .check_implies_with_counterexample_opt(
-            &compiled(&contained, &request, schema),
-            &compiled(&members, &request, schema),
+            &compiled(&contained, &request, &schema),
+            &compiled(&members, &request, &schema),
         )
         .await
         .unwrap()
@@ -266,7 +275,7 @@ fn action_of(request: &RequestEnv) -> String {
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_supervisors_activation() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let tier = composed(&world, &[]);
     let delegable: Vec<String> = DELEGABLE.iter().map(|wire| cedar_action(wire)).collect();
     let mut solver = compiler();
@@ -274,9 +283,9 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
     let mut supervised = 0;
     let mut delegated = Vec::new();
     let mut proved = 0;
-    for request in every_request(schema) {
+    for request in every_request(schema.schema()) {
         let denied = solver
-            .check_always_denies_opt(&compiled(&tier, &request, schema))
+            .check_always_denies_opt(&compiled(&tier, &request, &schema))
             .await
             .unwrap();
         let operator = request.principal().to_string() == "Iam::Operator";
@@ -322,7 +331,7 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn no_organization_permit_widens_an_operator() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let tier = composed(&world, &[]);
     let own = [policy("grn:acme/iam/policy/open", EVERYTHING)];
     // The set a decision composes for each kind of principal: the one
@@ -331,15 +340,15 @@ async fn no_organization_permit_widens_an_operator() {
     let for_user = world.compose_as(KIM, &[], &own).policy_set().clone();
     let mut solver = compiler();
     let (mut operators, mut widened) = (0, 0);
-    for request in every_request(schema) {
+    for request in every_request(schema.schema()) {
         let is_operator = request.principal().to_string() == "Iam::Operator";
         let open = if is_operator {
             &for_operator
         } else {
             &for_user
         };
-        let narrow = compiled(open, &request, schema);
-        let wide = compiled(&tier, &request, schema);
+        let narrow = compiled(open, &request, &schema);
+        let wide = compiled(&tier, &request, &schema);
         let held = solver.check_implies_opt(&narrow, &wide).await.unwrap();
         if is_operator {
             assert!(held, "an organization permit widens {request:?}");
@@ -362,17 +371,17 @@ async fn no_organization_permit_widens_an_operator() {
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn no_role_holds_agent_watch() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let linked = composed(&world, &every_link(&world));
     let mut solver = compiler();
-    let requests: Vec<RequestEnv> = every_request(schema)
+    let requests: Vec<RequestEnv> = every_request(schema.schema())
         .into_iter()
         .filter(|request| action_of(request) == cedar_action("iam:agent.watch"))
         .collect();
     assert_eq!(requests.len(), 4);
     for request in requests {
         let denied = solver
-            .check_always_denies_opt(&compiled(&linked, &request, schema))
+            .check_always_denies_opt(&compiled(&linked, &request, &schema))
             .await
             .unwrap();
         assert!(denied, "a role reaches agent.watch on {request:?}");
@@ -390,11 +399,11 @@ fn one_link(world: &World, role: Role, scope: RoleScope, what: Named) -> PolicyS
 
 async fn implied_everywhere(
     solver: &mut Compiler,
-    schema: &Schema,
+    schema: &CompiledSchema,
     narrow: &PolicySet,
     wide: &PolicySet,
 ) -> bool {
-    for request in every_request(schema) {
+    for request in every_request(schema.schema()) {
         let narrow = compiled(narrow, &request, schema);
         let wide = compiled(wide, &request, schema);
         if !solver.check_implies_opt(&narrow, &wide).await.unwrap() {
@@ -410,7 +419,7 @@ async fn implied_everywhere(
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn each_role_holds_what_the_role_below_it_holds() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let mut solver = compiler();
     for (scope, resource) in [
         (RoleScope::Organization, ACME),
@@ -420,7 +429,7 @@ async fn each_role_holds_what_the_role_below_it_holds() {
             let narrow = one_link(&world, below, scope, resource);
             let wide = one_link(&world, above, scope, resource);
             assert!(
-                implied_everywhere(&mut solver, schema, &narrow, &wide).await,
+                implied_everywhere(&mut solver, &schema, &narrow, &wide).await,
                 "{above:?} does not hold what {below:?} holds"
             );
             // The control: the order matters, so the proof is not of
@@ -430,7 +439,7 @@ async fn each_role_holds_what_the_role_below_it_holds() {
             // names a team or a project.
             let equal = scope == RoleScope::TeamOrProject && above == Role::Owner;
             assert_eq!(
-                implied_everywhere(&mut solver, schema, &wide, &narrow).await,
+                implied_everywhere(&mut solver, &schema, &wide, &narrow).await,
                 equal,
                 "{below:?} against {above:?} on {scope:?}"
             );
@@ -445,7 +454,7 @@ async fn each_role_holds_what_the_role_below_it_holds() {
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn a_scoped_role_reaches_only_what_it_names() {
     let world = World::new();
-    let schema = world.engine.schema();
+    let schema = symbolic(&world);
     let team: EntityUid = uid(ENG);
     let organization: EntityUid = uid(ACME);
     let only_team = set(&[&format!("permit (principal, action, resource == {team});")]);
@@ -455,10 +464,10 @@ async fn a_scoped_role_reaches_only_what_it_names() {
     let mut solver = compiler();
 
     let scoped = one_link(&world, Role::Owner, RoleScope::TeamOrProject, ENG);
-    assert!(implied_everywhere(&mut solver, schema, &scoped, &only_team).await);
+    assert!(implied_everywhere(&mut solver, &schema, &scoped, &only_team).await);
 
     let whole = one_link(&world, Role::Owner, RoleScope::Organization, ACME);
-    assert!(!implied_everywhere(&mut solver, schema, &whole, &only_organization).await);
+    assert!(!implied_everywhere(&mut solver, &schema, &whole, &only_organization).await);
 }
 
 /// What the proofs read is what a decision reads: a rendered link
