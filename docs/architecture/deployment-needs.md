@@ -575,7 +575,7 @@ leave the cluster.
   so the choice is the deployment's. garam recommends the site's,
   because the CLI's default origin is the site's: the CLI signs in at
   `https://garam.sh` where nothing names another
-  (`garam-cli/internal/session/session.go:16-18`), and
+  (`lib/session/session.go:16-18`), and
   [ADR-0131](./adr/0131-the-session-cookie-is-host-only-and-the-site-hands-a-sign-in-to-another-app-by-a-one-time-code.md) puts sign-in at that host. The
   name stays one for the deployment's life: `GARAM_IDENTITY_ISSUER`
   is the `iss` of every token the issuer has signed, and the policy

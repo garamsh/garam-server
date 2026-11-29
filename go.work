@@ -8,6 +8,7 @@ use (
 	./lib/errorx
 	./lib/grn
 	./lib/platform-sdk-go
+	./lib/session
 	./lib/policy-sdk-go
 	./platform
 )

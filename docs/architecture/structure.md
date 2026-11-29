@@ -52,6 +52,9 @@ Beside it:
   **`garam-cli/`**, the one client CLI
   built on them ([cli.md](./cli.md),
   [ADR-0133](./adr/0133-garam-is-the-one-client-cli-and-carries-every-services-commands-from-garam-cli.md)).
+- **`lib/session/`**, the person's session with the platform: the
+  credentials file, the device grant and the refresh, which
+  `garam-cli/` and `garam-desktop/` both link (ADR-0120, ADR-0202).
 - **`cowork/`**, the first service in its own folder: its module,
   binary, database and documents
   ([cowork.md](../../cowork/docs/cowork.md)).
@@ -92,8 +95,8 @@ on are boundaries inside a service.
 - **`lib/` holds code libraries, and no binary.** Each package in it is
   named for what it is and is linked by more than one unit:
   `lib/design/`, `lib/platform-sdk-ts/`, `lib/platform-sdk-go/`,
-  `lib/cowork-sdk-go/`, `lib/policy-sdk-go/`, `lib/grn/` and
-  `lib/errorx/`. A Go library is a
+  `lib/cowork-sdk-go/`, `lib/policy-sdk-go/`, `lib/session/`,
+  `lib/grn/` and `lib/errorx/`. A Go library is a
   module of its own, its package at the module root, as
   `docs/convention/stack-go.md` §1 lays out a module that ships no
   binary. No folder is a catch-all: there is no `shared/`, `utils/` or

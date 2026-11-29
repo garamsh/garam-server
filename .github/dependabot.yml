@@ -189,6 +189,7 @@ updates:
       - "/lib/grn"
       - "/lib/platform-sdk-go"
       - "/lib/policy-sdk-go"
+      - "/lib/session"
       - "/garam-cli"
     schedule:
       interval: "weekly"
