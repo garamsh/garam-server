@@ -321,12 +321,11 @@ signatures until the file is replaced. A deployment that configures the
 Transit provider below stops sealing new message keys under it; the keys
 already sealed stay sealed under it.
 
-It also holds sealed the private key of every organization's
-certificate authority an earlier release created. garam signs nothing
-with them and reads their rows only for whether one exists, which the
-organization deletion preview reports; the rows stay in place until
-their owner decides to drop them, and they open under no other key
-([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
+It held sealed the private key of every organization's certificate
+authority an earlier release created, until
+[ADR-0121](./adr/0121-garam-drops-the-retired-certificate-authorities-and-the-deletion-preview-stops-naming-one.md)
+dropped their table; a dump taken before that carries them, and they
+open under no other key.
 
 Nothing detects the substitution at start: the arrival checks above
 pass on any well-formed key, and nothing compares it against what the

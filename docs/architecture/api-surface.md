@@ -420,8 +420,7 @@ and not in the same place on every surface.
   ([ADR-0078](./adr/0078-a-lifecycle-authority-activates-a-runtime-generation-and-old-generations-and-lineages-are-fenced.md)).
 - **A read describing a write is decided on that write's action.**
   `getOrgDeletionPreview` answers what deleting an organization would
-  destroy — a count per resource kind, and whether the organization
-  holds a certificate authority — and is decided on `iam:org.delete`
+  destroy, a count per resource kind, and is decided on `iam:org.delete`
   rather than `iam:org.read`. It reads and changes nothing, so
   `iam:org.read` would be the shape to reach for; what that would
   publish is the size of an organization to every member who cannot

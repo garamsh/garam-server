@@ -221,13 +221,7 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	authority, err := s.authorities.HasAuthority(ctx, g)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	writeJSON(w, http.StatusOK, apigen.OrgDeletionPreview{
-		CertificateAuthority: authority,
 		Counts: apigen.OrgDeletionCounts{
 			Groups:      contents.Groups,
 			Projects:    contents.Projects,

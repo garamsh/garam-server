@@ -101,7 +101,7 @@ func newConsentedStack(t *testing.T) *consentedStack {
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
 	srv := api.NewServer(users, orgs, nil, nil, messagepg.New(p), nil, authnpg.NewSessionStore(p),
-		nil, nil, nil, nil, rp.asked, nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		nil, nil, nil, nil, rp.asked, nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithPolicyRelay(relaygrpc.New(rp.client)).WithFeed(gate)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

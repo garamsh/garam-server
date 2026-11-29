@@ -395,9 +395,8 @@ export const acmeInvitation: InvitationPreview = {
   expiresAt: "2026-01-09T03:04:05Z",
 };
 
-/** What deleting Acme would take: one of most kinds, and its CA. */
+/** What deleting Acme would take: one of most kinds. */
 export const acmeDeletionPreview: OrgDeletionPreview = {
-  certificateAuthority: true,
   counts: {
     groups: 1,
     projects: 1,

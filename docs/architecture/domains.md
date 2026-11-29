@@ -298,18 +298,13 @@ The two listeners reach their domains differently, and what each holds
 shows it. The machine listener holds `Service` contracts and exactly
 one store — the consent relation's, which is the messaging domain's own
 data reached the way the queue is. The browser-facing one holds domain
-stores directly, beside the three seams it declares: the two it asks
-the policy service through, and `AuthorityReader`.
+stores directly, beside the two seams it declares, which it asks the
+policy service through.
 
 Neither listener imports the other and they never run in one process
 (ADR-0017). Neither imports the policy service: each holds a client of
-its own. Neither imports `platform/internal/ca` either. What the
-browser-facing one reads of a certificate authority is whether an
-organization has one, through `AuthorityReader`, which the composition
-root satisfies with the organizations store's presence read below.
-Presence is the whole of that seam: the question is asked to say what
-deleting an organization would destroy, it needs no key to answer, and
-`garam serve api` still reads no key-encryption key.
+its own. Neither imports `platform/internal/ca` either, and
+`garam serve api` reads no key-encryption key.
 
 Two decisions live at a surface rather than in a domain, because each is
 a question about the caller rather than about the subject. Whom a
@@ -472,16 +467,9 @@ standalone supervisor's credential through it.
 (ADR-0016): the message signing keys are sealed through it unless a
 transit provider holds them (ADR-0104). It signs nothing, and garam
 holds no certificate authority of its own (ADR-0118). The rows of
-`certificate_authorities` an earlier release wrote, each an
-authority's private key sealed under the key-encryption key, stay in
-place, because nothing can make one again once it is dropped and the
-drop is the owner's decision. Nothing reads them, with one exception:
-the organizations store's `HoldsCertificateAuthority`
-(`platform/internal/org/postgres`) asks whether an organization holds a
-row, opening and decoding nothing, so the deletion preview can warn that
-deleting the organization destroys one
-([organizations.md](./organizations.md)). The composition root alone
-imports `platform/internal/ca`.
+`certificate_authorities` an earlier release wrote are dropped with
+the table (ADR-0121), so no sealed authority key is kept. The
+composition root alone imports `platform/internal/ca`.
 
 `platform/internal/health` holds what liveness and readiness mean and
 the two probes every serve command mounts (ADR-0021). No domain imports

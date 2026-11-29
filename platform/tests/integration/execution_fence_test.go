@@ -114,7 +114,7 @@ func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 
 	decisions := newCurrentDecisions(p)
 	browserSrv := api.NewServer(users, orgs, nil, operatorpg.New(p), nil, nil,
-		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, nil, cli.NewAuthorityService(p, decisions), cli.NewStandaloneService(p, decisions),
+		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), cli.NewStandaloneService(p, decisions),
 		api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(browserSrv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

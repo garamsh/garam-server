@@ -1785,35 +1785,6 @@ func (s *fakeConsentStore) CountByOrg(ctx context.Context, orgGRN grn.GRN) (int,
 	return len(relations), nil
 }
 
-// fakeAuthorityReader stands in for the certificate authority the
-// composition root reads through (api.AuthorityReader). A test sets
-// which organizations hold one; the default is that none does, which
-// is the state of an organization that has needed no certificate.
-type fakeAuthorityReader struct {
-	mu    sync.Mutex
-	holds map[string]bool
-	err   error
-}
-
-func newFakeAuthorityReader() *fakeAuthorityReader {
-	return &fakeAuthorityReader{holds: map[string]bool{}}
-}
-
-func (s *fakeAuthorityReader) give(orgGRN grn.GRN) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.holds[orgGRN.String()] = true
-}
-
-func (s *fakeAuthorityReader) HasAuthority(_ context.Context, orgGRN grn.GRN) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.err != nil {
-		return false, s.err
-	}
-	return s.holds[orgGRN.String()], nil
-}
-
 // fakeDeclarations holds the declarations placed on each record in
 // memory, and answers the browser routes' four calls as the Postgres
 // store does: identifiers are global and never placed twice, and two

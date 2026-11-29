@@ -192,44 +192,21 @@ func TestOrgDeletionPreview_ConsentGoesForBothSides(t *testing.T) {
 		"deleting one side of a consent pair takes the other side's relation")
 }
 
-// The certificate authority is reported only where there is one, and
-// deleting the organization takes it with no way back. Since ADR-0118
-// garam creates no authority and reads one only for its presence, so
-// the row is written here as an earlier release left it, and the read
-// under test is that presence read: it opens nothing and decodes
-// nothing. An organization holding none is the control: a presence
-// check that answered yes for everything would pass the first
-// assertion alone.
-func TestOrgDeletionPreview_CertificateAuthorityGoesAndDoesNotReturn(t *testing.T) {
+// An organization an earlier release gave a certificate authority is
+// deleted like any other once migration 000095 has dropped the table
+// (ADR-0121): the row an earlier release left was removed with the
+// table, and deleting the organization has nothing of it to take.
+func TestOrgDeletionPreview_CertificateAuthorityTableIsGone(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
 
-	withCA := orgRootGRN("preview-ca-holder")
-	withoutCA := orgRootGRN("preview-ca-none")
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(withCA, "holder")))
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(withoutCA, "none")))
-	t.Cleanup(func() {
-		_ = orgs.DeleteOrg(ctx, withCA)
-		_ = orgs.DeleteOrg(ctx, withoutCA)
-	})
-	_, err := p.Exec(ctx, `INSERT INTO certificate_authorities (org_grn, certificate, sealed_key, not_after, created_at)
-		VALUES ($1, 'certificate', 'sealed', now() + interval '1 day', now())`, withCA.String())
-	require.NoError(t, err)
+	held := orgRootGRN("preview-ca-former")
+	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(held, "former")))
+	t.Cleanup(func() { _ = orgs.DeleteOrg(ctx, held) })
 
-	held, err := orgs.HoldsCertificateAuthority(ctx, withCA)
-	require.NoError(t, err)
-	assert.True(t, held, "an organization an earlier release gave an authority holds it")
-	held, err = orgs.HoldsCertificateAuthority(ctx, withoutCA)
-	require.NoError(t, err)
-	assert.False(t, held, "the control: an organization that never needed one holds none")
-
-	require.NoError(t, orgs.DeleteOrg(ctx, withCA))
-
-	// After: the row is gone, and nothing in garam writes one.
-	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM certificate_authorities WHERE org_grn = $1`, withCA.String()),
-		"the authority goes with the organization")
-	held, err = orgs.HoldsCertificateAuthority(ctx, withCA)
-	require.NoError(t, err)
-	assert.False(t, held)
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM information_schema.tables
+		WHERE table_schema = current_schema() AND table_name = 'certificate_authorities'`),
+		"the table an earlier release wrote is dropped")
+	require.NoError(t, orgs.DeleteOrg(ctx, held), "deleting the organization needs no row of it")
 }

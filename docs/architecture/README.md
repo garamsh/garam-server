@@ -1099,6 +1099,10 @@ ADRs:
   CLI holds a server-side session of kind `cli` presented as a bearer
   wherever the cookie is accepted, refreshed by a token spent once, and
   kept in one owner-only file
+- [0121](./adr/0121-garam-drops-the-retired-certificate-authorities-and-the-deletion-preview-stops-naming-one.md)
+  — garam drops the retired `certificate_authorities` table by a
+  migration with no down, and the organization deletion preview stops
+  naming a certificate authority; supersedes 0118's kept-rows clause
 - [0122](./adr/0122-the-cli-derives-a-command-for-every-browser-api-operation-and-writes-a-secret-to-a-file-alone.md)
   — the CLI derives a command for every browser API operation from
   `platform/api/openapi.yaml`, with one grammar, output contract and set

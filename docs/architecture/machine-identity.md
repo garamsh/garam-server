@@ -9,8 +9,9 @@ Who is calling on the listener a machine identity authenticates on
 Every machine caller authenticates by a token it presents, and the
 listener asks for no client certificate
 ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)):
-garam signs no certificate for a machine caller, and the rows of
-`certificate_authorities` an earlier release left stay unread. An
+garam signs no certificate for a machine caller, and the table of
+`certificate_authorities` an earlier release left is dropped
+([ADR-0121](./adr/0121-garam-drops-the-retired-certificate-authorities-and-the-deletion-preview-stops-naming-one.md)). An
 agent's generation has no legacy cohort: every agent's protected call
 waits for an activation (ADR-0118). An operator's shared-secret
 credential, its exchange and its enrollment token are gone

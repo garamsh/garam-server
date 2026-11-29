@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
@@ -140,7 +139,6 @@ func serveAPI(cmd *cobra.Command) error {
 		authnpg.NewPasswordAttemptStore(pool),
 		providers,
 		decisions,
-		authorityPresence{orgs: orgpg.New(pool)},
 		NewAuthorityService(pool, decisions),
 		NewStandaloneService(pool, decisions),
 		api.Config{
@@ -241,18 +239,4 @@ func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider
 		return nil, errorx.Wrap(err, "google provider")
 	}
 	return p, nil
-}
-
-// authorityPresence is whether an organization still holds a retired
-// certificate authority, as the browser listener reads it
-// (api.AuthorityReader): presence and nothing else, the one read of
-// certificate_authorities left (ADR-0118). Deleting the organization
-// destroys that sealed row, and this is what the deletion preview warns
-// of; nothing here opens or decodes it.
-type authorityPresence struct {
-	orgs *orgpg.Store
-}
-
-func (a authorityPresence) HasAuthority(ctx context.Context, orgGRN grn.GRN) (bool, error) {
-	return a.orgs.HoldsCertificateAuthority(ctx, orgGRN)
 }

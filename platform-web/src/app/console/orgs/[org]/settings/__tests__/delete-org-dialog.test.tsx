@@ -84,20 +84,7 @@ describe("delete organization dialog", () => {
       "2policies",
       "1consent relation, which the other organization loses too",
     ]);
-    expect(
-      dialog.getByText("Its certificate authority goes too"),
-    ).toBeInTheDocument();
-  });
-
-  it("says nothing of an authority the organization never had", async () => {
-    const { dialog } = await open({
-      status: "ok",
-      preview: { ...acmeDeletionPreview, certificateAuthority: false },
-    });
-
-    expect(dialog.queryByText("Its certificate authority goes too")).toBeNull();
-    // The control: the counts still render in the same dialog.
-    expect(dialog.getByText("policies")).toBeInTheDocument();
+    expect(dialog.queryByText(/certificate authority/i)).toBeNull();
   });
 
   it("reads the preview again each time the dialog opens", async () => {
@@ -121,7 +108,7 @@ describe("delete organization dialog", () => {
     ) as typeof acmeDeletionPreview.counts;
     const { dialog } = await open({
       status: "ok",
-      preview: { certificateAuthority: false, counts: none },
+      preview: { counts: none },
     });
 
     expect(dialog.getByText("It holds nothing else yet.")).toBeInTheDocument();

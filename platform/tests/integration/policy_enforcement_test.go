@@ -100,20 +100,13 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 	t.Cleanup(dropGuardrails)
 
 	srv := api.NewServer(users, orgs, s.agents, operatorpg.New(p), messagepg.New(p), nil, authnpg.NewSessionStore(p),
-		nil, nil, nil, nil, decide(rp), noAuthority{}, nil, nil, api.Config{SessionTTL: time.Hour}).
+		nil, nil, nil, nil, decide(rp), nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithPolicyRelay(relaygrpc.New(rp.client))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	s.url = browser.URL
 	return s
 }
-
-// noAuthority reports that no organization holds a certificate
-// authority, which the deletion preview asks and these suites do not
-// vary.
-type noAuthority struct{}
-
-func (noAuthority) HasAuthority(context.Context, grn.GRN) (bool, error) { return false, nil }
 
 func realDecisions(rp *realPolicy) policydecision.Service { return rp.asked }
 

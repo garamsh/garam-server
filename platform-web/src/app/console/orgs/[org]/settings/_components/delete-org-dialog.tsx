@@ -98,17 +98,7 @@ function DeletionPreview({ read }: { read: DeletionPreviewRead }) {
       </Banner>
     );
   }
-  return (
-    <>
-      <DeletionList counts={read.preview.counts} />
-      {read.preview.certificateAuthority && (
-        <Banner tone="danger" title="Its certificate authority goes too">
-          Nothing restores it, and every certificate it signed, an
-          operator&apos;s included, stops verifying for good.
-        </Banner>
-      )}
-    </>
-  );
+  return <DeletionList counts={read.preview.counts} />;
 }
 
 /** The kinds the organization holds, by count; a zero is left out. */

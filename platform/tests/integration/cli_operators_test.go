@@ -54,7 +54,7 @@ func signedInCLI(t *testing.T) string {
 	require.NoError(t, sessions.Create(ctx, token, authn.NewSession(ada, time.Hour)))
 
 	srv := api.NewServer(users, orgs, agentpg.New(p), operatorpg.New(p), messagepg.New(p), nil,
-		sessions, nil, nil, nil, nil, newCurrentDecisions(p), heldAuthorities{orgs},
+		sessions, nil, nil, nil, nil, newCurrentDecisions(p),
 		cli.NewAuthorityService(p, newCurrentDecisions(p)), nil,
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{})
@@ -129,13 +129,4 @@ func TestCLIOperators_RegisterIssueAKeyListRevokeAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	_, err = runCLI(t, io.Discard, "operators", "get", "hosted")
 	require.Error(t, err, "a deleted operator is not found")
-}
-
-// heldAuthorities answers whether an organization holds a retired
-// certificate authority, as serve api's own adapter does, for the
-// deletion preview.
-type heldAuthorities struct{ orgs *orgpg.Store }
-
-func (h heldAuthorities) HasAuthority(ctx context.Context, g grn.GRN) (bool, error) {
-	return h.orgs.HoldsCertificateAuthority(ctx, g)
 }

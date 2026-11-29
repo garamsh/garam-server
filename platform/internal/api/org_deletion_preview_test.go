@@ -1,7 +1,10 @@
 package api_test
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -82,30 +85,23 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	assert.Equal(t, 7, body.Counts.Consents)
 }
 
-// The certificate authority is reported for what it is: an
-// organization that has needed no certificate has none, and one that
-// has holds one. Both cases are asserted together, because a field
-// hard-coded either way passes one of them on its own.
-func TestGetOrgDeletionPreview_CertificateAuthority(t *testing.T) {
+// The preview names what deleting destroys by counts alone. An
+// organization an earlier release gave a certificate authority is
+// answered like any other: the table is gone (ADR-0121), so the answer
+// carries no field for one.
+func TestGetOrgDeletionPreview_CarriesNoCertificateAuthority(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
-	ownerGRN := userGRNOf("owner-sub")
-	f.permit(permission{ownerGRN, org.ActionOrgDelete})
-
-	withCA := createOrg(t, f, owner, "acme")
-	withoutCA := createOrg(t, f, owner, "globex")
-	f.authorities.give(orgGRNOf(withCA))
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgDelete})
+	slug := createOrg(t, f, owner, "acme")
 	f.server.WithPolicyRelay(&storedPolicies{})
 
-	rec := f.do(t, "GET", "/orgs/"+withCA+"/deletion-preview", "", owner)
+	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.True(t, decodeBody[apigen.OrgDeletionPreview](t, rec).CertificateAuthority,
-		"an organization holding an authority loses it")
-
-	rec = f.do(t, "GET", "/orgs/"+withoutCA+"/deletion-preview", "", owner)
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.False(t, decodeBody[apigen.OrgDeletionPreview](t, rec).CertificateAuthority,
-		"an organization that has needed no certificate has no authority to lose")
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, []string{"counts"}, slices.Collect(maps.Keys(body)),
+		"counts is the whole answer")
 }
 
 // The preview is the delete's own permission, so a member who may read

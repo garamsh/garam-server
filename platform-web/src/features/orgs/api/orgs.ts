@@ -56,9 +56,8 @@ export type Operator = components["schemas"]["Operator"];
 export type OrgConsent = components["schemas"]["OrgConsent"];
 /**
  * What deleting an organization would destroy, counted by garam at the
- * moment of the read and unfiltered by what the caller may list. The
- * certificate authority stands apart because it alone cannot be made
- * again (ADR-0065).
+ * moment of the read and unfiltered by what the caller may list
+ * (ADR-0065).
  */
 export type OrgDeletionPreview = components["schemas"]["OrgDeletionPreview"];
 
@@ -202,7 +201,6 @@ const CountParser = z.number().int().nonnegative();
 
 const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
   z.object({
-    certificateAuthority: z.boolean(),
     counts: z.object({
       groups: CountParser,
       projects: CountParser,

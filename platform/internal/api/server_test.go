@@ -49,7 +49,6 @@ type fixture struct {
 	attempts     *fakePasswordAttemptStore
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
-	authorities  *fakeAuthorityReader
 	authority    *operatormocks.MockAuthorityService
 	standalone   *agentmocks.MockStandaloneService
 	devices      *fakeDeviceStore
@@ -92,7 +91,6 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		attempts:    newFakePasswordAttemptStore(),
 		provider:    &fakeProvider{name: "google"},
 		decisions:   policydecisionmocks.NewMockService(t),
-		authorities: newFakeAuthorityReader(),
 		authority:   operatormocks.NewMockAuthorityService(t),
 		standalone:  agentmocks.NewMockStandaloneService(t),
 		devices:     &fakeDeviceStore{},
@@ -113,7 +111,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = watches.Receive(ctx) }()
-	srv := api.NewServer(f.users, f.orgs, f.agents, f.operators, f.consents, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authorities, f.authority, f.standalone, cfg).
+	srv := api.NewServer(f.users, f.orgs, f.agents, f.operators, f.consents, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
 		WithDeviceGrant(f.devices).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
