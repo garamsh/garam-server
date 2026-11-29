@@ -3,6 +3,7 @@ go 1.27.4
 use (
 	./cowork
 	./garam-cli
+	./garam-desktop
 	./lib/cowork-sdk-go
 	./lib/errorx
 	./lib/grn

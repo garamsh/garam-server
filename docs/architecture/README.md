@@ -516,7 +516,8 @@ Responsibility documents:
   not decide
 - [desktop-app.md](./desktop-app.md) — the Linux desktop app: its two
   paths to the PC's daemon and to garam's public API, what it must not
-  hold, the releases it requires and its packages; not yet built
+  hold, the releases it requires and its packages; the PC's place
+  is built, the account path is not
 
 ADRs:
 
