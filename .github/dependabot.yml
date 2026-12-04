@@ -102,10 +102,17 @@ updates:
   # Not confirmed to cover: the caddy image cowork-gateway pulls from
   # mirror.gcr.io in that file. Until a proposed bump shows it does, no
   # bot moves that pin, so moving it is the PM's (AGENTS.md §Roles).
+  #
+  # Proposes no postgres major: the minikube cluster and the deployments
+  # run the major this file pins, and a bump crossing it moves them all
+  # together (the comment at the pin), which no pull request here can do.
   - package-ecosystem: "docker-compose"
     directory: "/deploy/local"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # The action pins in .github/workflows/ — eleven actions across ci.yml,
   # images.yml and release.yml, one of which all three files use.
