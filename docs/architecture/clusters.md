@@ -148,8 +148,14 @@ instance, first met here.
   answers it; a failed one leaves it. It stores which registration it
   claimed and how that ended, so after a restart it reports that one
   alone. It refuses a state directory that group or others can enter.
-  It reads no declaration, sends no
-  report to garam, serves no interface 6 and is not packaged. Its
+  It reports the place over interface 4 on a change and at least every
+  60 seconds: the daemon's own objects, and the record's own alone. A
+  daemon that stops answering is reported with the objects last read,
+  each Bot's `Available` False with reason `NotReady`; before the
+  daemon first answers, no report is sent. Its reports carry no
+  declaration outcome or orphaned id, since it reads no declaration.
+  The daemon's activity has no member in the report. It serves no
+  interface 6 and is not packaged. Its
   settings are `connector/config.go`'s, which is authoritative for
   their names and what each accepts.
 
