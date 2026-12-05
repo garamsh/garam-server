@@ -193,12 +193,14 @@ describe("people", () => {
       const row = within(table).getAllByRole("row")[1];
       expect(within(row).getByText("Admin")).toBeInTheDocument();
       expect(within(row).getByText("Alice")).toBeInTheDocument();
-      await user.click(within(row).getByRole("button", { name: "Revoke" }));
+      await user.click(
+        within(row).getByRole("button", { name: "Cancel invitation" }),
+      );
       const dialog = screen.getByRole("alertdialog", {
-        name: "Revoke this invitation?",
+        name: "Cancel this invitation?",
       });
       await user.click(
-        within(dialog).getByRole("button", { name: "Revoke invitation" }),
+        within(dialog).getByRole("button", { name: "Cancel invitation" }),
       );
 
       await waitFor(() => expect(revoked).toEqual([ID]));

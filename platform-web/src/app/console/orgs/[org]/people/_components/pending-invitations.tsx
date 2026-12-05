@@ -24,24 +24,25 @@ export type PendingInvitationRow = {
   expiresAt: string;
 };
 
-/** Revokes one invitation, after saying what stops working. */
-function RevokeInvitation({ org, id }: { org: string; id: string }) {
+/** Cancels one invitation, after saying what stops working. */
+function CancelInvitation({ org, id }: { org: string; id: string }) {
   const hydrated = useHydrated();
   return (
     <div className="flex justify-end">
       <ActionDialog
         trigger={
           <Button variant="ghost" size="sm" disabled={!hydrated}>
-            Revoke
+            Cancel invitation
           </Button>
         }
-        title="Revoke this invitation?"
+        title="Cancel this invitation?"
         description={<p>Its link stops working for anyone who holds it.</p>}
         action={revokeInvitation}
         initialState={initialState}
         fields={{ org, invitation: id }}
-        confirmLabel="Revoke invitation"
-        pendingLabel="Revoking…"
+        confirmLabel="Cancel invitation"
+        dismissLabel="Keep invitation"
+        pendingLabel="Cancelling…"
         destructive
         done={(state) => state.status === "revoked"}
       />
@@ -84,7 +85,7 @@ export function PendingInvitations({
       id: "actions",
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
-      cell: ({ row }) => <RevokeInvitation org={org} id={row.original.id} />,
+      cell: ({ row }) => <CancelInvitation org={org} id={row.original.id} />,
     },
   ];
 

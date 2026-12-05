@@ -9,6 +9,7 @@ import {
   getOrg,
   hostedFor,
   listHostedOperators,
+  lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
   slugFromGrn,
@@ -33,6 +34,7 @@ import {
   readAccess,
 } from "../../../../_components/your-access";
 import { ExecutionPanel } from "../_components/execution-panel";
+import { BotMenu } from "./_components/bot-menu";
 import { BotStatusCard } from "./_components/bot-status-card";
 import { RenameAgentForm } from "./_components/rename-agent-form";
 
@@ -59,7 +61,7 @@ export default async function AgentPage({ params }: Params) {
   const access = readAccess(org, [
     {
       key: "enroll",
-      label: "Replace its standalone host",
+      label: "Replace or stop its standalone host",
       check: { action: "iam:agent.enroll", resource: self },
     },
     {
@@ -68,15 +70,15 @@ export default async function AgentPage({ params }: Params) {
       check: { action: "iam:agent.rename", resource: self },
     },
   ]);
-  const [organization, agents, operators, hosted, readings] = await Promise.all(
-    [
+  const [organization, agents, operators, hosted, supervisors, readings] =
+    await Promise.all([
       getOrg(org),
       lookupAgents(org),
       lookupOperators(org),
       listHostedOperators(org),
+      lookupAgentSupervisors(org),
       access,
-    ],
-  );
+    ]);
 
   const fallback = <PageHeader title="Agent" />;
   if (
@@ -113,7 +115,7 @@ export default async function AgentPage({ params }: Params) {
   });
   const decisions = accessDecisions(readings);
   const listed = operators.status === "ok" ? operators.data : [];
-  const holder = holderOf(
+  const held = holderOf(
     reported,
     new Map(listed.map((operator) => [operator.grn, operator.name])),
   );
@@ -121,6 +123,16 @@ export default async function AgentPage({ params }: Params) {
   const place = listed.find(
     (operator) => operator.grn === reported.assignment?.assigneeGrn,
   );
+
+  // The PC holding it, where one does and the list of PCs was read.
+  const pc =
+    held?.kind === "host" && supervisors.status === "ok"
+      ? supervisors.data.find(
+          (supervisor) => supervisor.grn === reported.assignment?.assigneeGrn,
+        )
+      : undefined;
+  // A PC is named as it joined, here and in the menu.
+  const holder = held && pc ? { ...held, name: pc.hostName } : held;
 
   const tabs: DetailTab[] = [
     {
@@ -187,21 +199,38 @@ export default async function AgentPage({ params }: Params) {
                 ? "Nowhere yet"
                 : holder.kind === "operator"
                   ? holder.name
-                  : `${holder.name} (standalone)`,
+                  : pc?.state === "revoked"
+                    ? `${holder.name} (stopped)`
+                    : `${holder.name} (standalone)`,
           },
           ...(reported.generation === undefined
             ? []
             : [{ term: "Generation", description: reported.generation }]),
         ]}
         actions={
-          <ReplaceHost
-            org={org}
-            agentGrn={agentGrn}
-            agentName={name}
-            holder={holder}
-            assigneeGrn={reported.assignment?.assigneeGrn}
-            denied={decisions.get("enroll") === "denied"}
-          />
+          <>
+            <ReplaceHost
+              org={org}
+              agentGrn={agentGrn}
+              agentName={name}
+              holder={holder}
+              assigneeGrn={reported.assignment?.assigneeGrn}
+              denied={decisions.get("enroll") === "denied"}
+            />
+            {pc?.state === "active" && (
+              <BotMenu
+                org={org}
+                botName={name}
+                supervisor={slugFromGrn(pc.grn)}
+                hostName={pc.hostName}
+                denied={
+                  decisions.get("enroll") === "denied"
+                    ? "No policy lets you manage PCs."
+                    : null
+                }
+              />
+            )}
+          </>
         }
         summary={
           <BotStatusCard

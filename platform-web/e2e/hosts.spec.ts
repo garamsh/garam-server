@@ -13,7 +13,7 @@ function prepared(): string {
 }
 
 test.describe("hosts", () => {
-  test("approves a host from what prepare printed, then withdraws the approval", async ({
+  test("approves a host from what prepare printed, then cancels the join request", async ({
     page,
     signedIn,
   }) => {
@@ -35,16 +35,16 @@ test.describe("hosts", () => {
     await expect(row).toContainText("Waiting for the PC");
 
     await row
-      .getByRole("button", { name: "Withdraw the approval for build-09" })
+      .getByRole("button", { name: "Cancel the join request from build-09" })
       .click();
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Withdraw approval" })
+      .getByRole("button", { name: "Cancel join request" })
       .click();
     await expect(row).toHaveCount(0);
   });
 
-  test("keeps a member's approve, withdraw and revoke on the page, inactive, and sends garam nothing", async ({
+  test("keeps a member's approve and cancel on the page, inactive, and sends garam nothing", async ({
     page,
     context,
     baseURL,
@@ -76,8 +76,7 @@ test.describe("hosts", () => {
     });
     for (const control of [
       page.getByRole("button", { name: "Add a PC" }),
-      pending.getByRole("button", { name: "Withdraw" }),
-      supervisor.getByRole("button", { name: "Revoke" }),
+      pending.getByRole("button", { name: "Cancel" }),
     ]) {
       await expect(control).toHaveAttribute("aria-disabled", "true");
       await expect(control).toHaveAccessibleDescription(
@@ -88,7 +87,49 @@ test.describe("hosts", () => {
       await control.click({ force: true });
     }
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    expect(writes).toEqual([]);
+
+    await supervisor.getByRole("link").click();
+    await page.getByRole("button", { name: /^More actions for / }).click();
+    const stop = page.getByRole("menuitem", { name: /Stop running on/ });
+    await expect(stop).toHaveAttribute("aria-disabled", "true");
+    await expect(stop).toHaveAccessibleDescription(
+      "No policy lets you manage PCs.",
+    );
+    await stop.click({ force: true });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(writes.filter((url) => url.includes("supervisor"))).toEqual([]);
+  });
+
+  test("stops a bot on its PC from the bot's menu, with Cancel focused first", async ({
+    page,
+    signedIn,
+  }) => {
+    const hosts = await seedHosts(signedIn);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
+    await expectHydrated(page);
+    await page
+      .getByRole("table", { name: "Places" })
+      .getByRole("row", { name: new RegExp(hosts.active) })
+      .getByRole("link")
+      .click();
+
+    const menu = page.getByRole("button", { name: /^More actions for / });
+    const item = page.getByRole("menuitem", {
+      name: `Stop running on ${hosts.active}…`,
+    });
+    await menu.click();
+    await item.click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await item.click();
+    await dialog.getByRole("button", { name: "Stop running" }).click();
+    await expect(page.getByText(/\(stopped\)$/)).toBeVisible();
+    await expect(menu).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {

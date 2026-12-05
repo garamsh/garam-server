@@ -53,9 +53,9 @@ function RevokeKey({
         title="Revoke this key?"
         description={
           <p>
-            The instance can no longer sign in with it, and every token
-            exchanged under it stops working. Reissuing the registration token
-            is how it gets a new one.
+            Whatever in this place signs in with this key is disconnected right
+            away: its next request is refused, even on an open connection.
+            Reissuing the registration token is how it gets a new key.
           </p>
         }
         action={revokeInstanceKey}

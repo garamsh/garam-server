@@ -200,7 +200,7 @@ describe("the places list's PCs", () => {
     expect(posted).toBe(0);
   });
 
-  it("withdraws an approval no host has spent, after saying what ends", async () => {
+  it("cancels a join request after saying what ends, and offers no stop on a PC's row", async () => {
     const withdrawn: string[] = [];
     server.use(
       http.delete(
@@ -214,42 +214,24 @@ describe("the places list's PCs", () => {
     const user = userEvent.setup();
     await renderHosts();
 
+    expect(screen.queryByRole("button", { name: /Revoke/ })).toBeNull();
     await user.click(
       screen.getByRole("button", {
-        name: `Withdraw the approval for ${pendingApproval.hostName}`,
+        name: `Cancel the join request from ${pendingApproval.hostName}`,
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Withdraw approval" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Keep request" }),
+    ).toHaveFocus();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancel join request" }),
+    );
 
     await vi.waitFor(() => expect(withdrawn).toEqual([pendingApproval.id]));
   });
 
-  it("revokes an active supervisor by its identifier", async () => {
-    const revoked: string[] = [];
-    server.use(
-      http.delete(
-        `${API_URL}/orgs/acme/agent-supervisors/:supervisor`,
-        ({ params }) => {
-          revoked.push(String(params.supervisor));
-          return new HttpResponse(null, { status: 204 });
-        },
-      ),
-    );
-    const user = userEvent.setup();
-    await renderHosts();
-
-    await user.click(
-      screen.getByRole("button", { name: "Revoke build-07's supervisor" }),
-    );
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
-      /9f2ac1b40d8e7a35 stops running on build-07/,
-    );
-    await user.click(screen.getByRole("button", { name: "Revoke supervisor" }));
-
-    await vi.waitFor(() => expect(revoked).toEqual(["build-07"]));
-  });
-
-  it("keeps approving, withdrawing and revoking on the page, inactive, where the server denies iam:agent.enroll", async () => {
+  it("keeps adding and cancelling on the page, inactive, where the server denies iam:agent.enroll", async () => {
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:agent.enroll" ? "deny" : "allow",
@@ -258,7 +240,7 @@ describe("the places list's PCs", () => {
 
     await renderHosts();
 
-    for (const name of ["Add a PC", "Withdraw", "Revoke"]) {
+    for (const name of ["Add a PC", "Cancel"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button).toHaveAccessibleDescription(

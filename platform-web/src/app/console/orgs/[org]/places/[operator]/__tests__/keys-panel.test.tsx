@@ -105,7 +105,9 @@ describe("operator keys", () => {
       name: "Revoke this key?",
     });
     // Presence: the sentence goes on to say the record stays.
-    expect(dialog).toHaveTextContent(/every token exchanged under it/);
+    expect(dialog).toHaveTextContent(
+      /signs in with this key is disconnected right away/,
+    );
     expect(revokedPaths).toEqual([]);
 
     await user.click(

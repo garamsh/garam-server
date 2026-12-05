@@ -8,7 +8,7 @@ import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
 
 import { EmptyState } from "../../../../_components/empty-state";
-import { RevokeSupervisor, WithdrawJoinRequest } from "./host-actions";
+import { CancelJoinRequest } from "./host-actions";
 import {
   LastContact,
   ReportsNotice,
@@ -249,7 +249,7 @@ function StatusCell({
         <div className="flex flex-col gap-0.5">
           <StatusDot
             tone={place.active ? "ok" : "neutral"}
-            label={place.active ? "Active" : "Revoked"}
+            label={place.active ? "Active" : "Stopped"}
           />
           <Sub>
             {place.lastActivatedAt ? (
@@ -295,7 +295,8 @@ function StatusCell({
  * may share one, so the identifier stands under it. Where `reports` is
  * given, a cluster's status says when it last made contact (#1047); a
  * page passes null where the server denies the caller that read.
- * `denied` is why a PC's controls are inactive.
+ * `denied` is why a join request cannot be cancelled. Stopping a PC is
+ * on its bot's page.
  */
 export function PlaceTable({
   org,
@@ -339,28 +340,15 @@ export function PlaceTable({
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row: { original: place } }) => {
-        if (place.kind === "join") {
-          return (
-            <WithdrawJoinRequest
-              org={org}
-              enrollment={place.id}
-              hostName={place.hostName}
-              denied={denied}
-            />
-          );
-        }
-        if (place.kind === "pc" && place.active) {
-          return (
-            <RevokeSupervisor
-              org={org}
-              supervisor={place.identifier}
-              hostName={place.hostName}
-              agentName={place.agent.name}
-              denied={denied}
-            />
-          );
-        }
-        return null;
+        if (place.kind !== "join") return null;
+        return (
+          <CancelJoinRequest
+            org={org}
+            enrollment={place.id}
+            hostName={place.hostName}
+            denied={denied}
+          />
+        );
       },
     },
   ];

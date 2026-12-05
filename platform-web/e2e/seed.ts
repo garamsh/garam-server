@@ -590,6 +590,10 @@ export async function seedHosts(seed: Seed): Promise<SeededHosts> {
       [spent!.id, randomBytes(32), randomUUID()],
     );
     await client.query(
+      `INSERT INTO agent_assignments VALUES ($1, $2, 1, now(), now())`,
+      [agentGrn, spent!.supervisor_grn],
+    );
+    await client.query(
       `INSERT INTO agent_supervisors (grn, agent_grn, enrollment_id, host_name, registered_at)
        VALUES ($1, $2, $3, $4, now())`,
       [spent!.supervisor_grn, agentGrn, spent!.id, hosts.active],

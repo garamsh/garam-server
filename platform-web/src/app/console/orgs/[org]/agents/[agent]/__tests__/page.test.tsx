@@ -9,6 +9,7 @@ import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
   answerPermissionChecks,
+  buildHost,
   fieldOne,
   reportedAgent,
 } from "@/testing/mocks/handlers";
@@ -412,5 +413,107 @@ describe("agent page", () => {
         "Field cluster one's control service replaces this host.",
       );
     });
+  });
+});
+
+describe("stopping a bot on its PC", () => {
+  const BOT = "1c3d5e7f90a2b4c6";
+
+  /** The bot held by build-07, whose supervisor stands in `state`. */
+  function heldByPc(state: "active" | "revoked") {
+    const assigneeGrn = buildHost.grn;
+    server.use(
+      http.get(`${API_URL}/orgs/acme/agents`, () =>
+        HttpResponse.json([
+          {
+            ...reportedAgent,
+            assignment: {
+              assigneeGrn,
+              epoch: 2,
+              since: "2026-10-01T00:00:00Z",
+            },
+          },
+        ]),
+      ),
+      http.get(`${API_URL}/orgs/acme/agent-supervisors`, () =>
+        HttpResponse.json([{ ...buildHost, state }]),
+      ),
+    );
+  }
+
+  it("stops it from the menu, after saying what stops and what stays, with Cancel focused", async () => {
+    heldByPc("active");
+    const revoked: string[] = [];
+    server.use(
+      http.delete(
+        `${API_URL}/orgs/acme/agent-supervisors/:supervisor`,
+        ({ params }) => {
+          revoked.push(String(params.supervisor));
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    await renderAgent();
+    const menu = screen.getByRole("button", {
+      name: `More actions for ${BOT}`,
+    });
+    const open = async () => {
+      await user.click(menu);
+      await user.click(
+        screen.getByRole("menuitem", { name: "Stop running on build-07…" }),
+      );
+      return screen.getByRole("alertdialog", {
+        name: `Stop running ${BOT} on build-07?`,
+      });
+    };
+
+    const dialog = await open();
+    expect(dialog).toHaveTextContent("starting right away");
+    expect(dialog).toHaveTextContent("are not shut down from here");
+    expect(dialog).toHaveTextContent(
+      "The bot, its settings and its memory stay.",
+    );
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveFocus();
+    await user.click(cancel);
+    await vi.waitFor(() => expect(menu).toHaveFocus());
+    expect(revoked).toEqual([]);
+
+    await user.click(
+      within(await open()).getByRole("button", { name: "Stop running" }),
+    );
+    await vi.waitFor(() => expect(revoked).toEqual(["build-07"]));
+  });
+
+  it("keeps the item, inactive with the reason, where iam:agent.enroll is denied", async () => {
+    heldByPc("active");
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:agent.enroll" ? "deny" : "allow",
+      ),
+    );
+    const user = userEvent.setup();
+    await renderAgent();
+
+    await user.click(
+      screen.getByRole("button", { name: `More actions for ${BOT}` }),
+    );
+    const item = screen.getByRole("menuitem", { name: /Stop running on/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription("No policy lets you manage PCs.");
+    await user.click(item);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("says a stopped PC is stopped, and offers no second stop", async () => {
+    heldByPc("revoked");
+
+    await renderAgent();
+
+    expect(screen.getByText("build-07 (stopped)")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /More actions/ }),
+    ).not.toBeInTheDocument();
   });
 });

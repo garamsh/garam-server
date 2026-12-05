@@ -46,6 +46,11 @@ type FormProps<S extends ActionState> = {
   blocked?: boolean;
   /** Whether an answer means the write landed. */
   done: (state: S) => boolean;
+  /**
+   * The button closing the dialog without writing, where "Cancel" would
+   * read as the act itself.
+   */
+  dismissLabel?: string;
 };
 
 /**
@@ -64,6 +69,7 @@ export function ActionDialog<S extends ActionState>({
   onAnswer,
   onOpen,
   command,
+  returnFocus,
   open: openProp,
   onOpenChange,
   ...form
@@ -73,6 +79,8 @@ export function ActionDialog<S extends ActionState>({
    * caller opens it through `open`, from a menu or a bulk bar.
    */
   trigger?: React.ReactElement;
+  /** Where focus goes on closing, for a dialog with no `trigger`. */
+  returnFocus?: React.RefObject<HTMLElement | null>;
   /** Whether the dialog is open, for a caller that opens it itself. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -116,7 +124,14 @@ export function ActionDialog<S extends ActionState>({
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <AlertDialog open={open} onOpenChange={openDialog}>
         {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-        <AlertDialogContent className="sm:max-w-lg">
+        <AlertDialogContent
+          className="sm:max-w-lg"
+          onCloseAutoFocus={(event) => {
+            if (!returnFocus?.current) return;
+            event.preventDefault();
+            returnFocus.current.focus();
+          }}
+        >
           <ConfirmForm
             {...form}
             description={
@@ -156,6 +171,7 @@ function ConfirmForm<S extends ActionState>({
   typed,
   blocked = false,
   done,
+  dismissLabel = "Cancel",
   onAnswer,
 }: FormProps<S> & { onAnswer: (state: S) => void }) {
   const [state, setState] = useState<S>(initialState);
@@ -208,7 +224,7 @@ function ConfirmForm<S extends ActionState>({
         refused && <Refusal>{state.message}</Refusal>
       )}
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={pending}>{dismissLabel}</AlertDialogCancel>
         <Button
           type="submit"
           variant={destructive ? "destructive" : "default"}

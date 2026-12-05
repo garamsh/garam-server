@@ -69,7 +69,12 @@ function RevokeKey({
           </Button>
         }
         title="Revoke this key?"
-        description={<p>It and every token exchanged under it stop working.</p>}
+        description={
+          <p>
+            Whatever on this cluster signs in with this key is disconnected
+            right away: its next request is refused, even on an open connection.
+          </p>
+        }
         action={revokeOperatorKey}
         initialState={initialState}
         fields={{ org, operator, kid }}
