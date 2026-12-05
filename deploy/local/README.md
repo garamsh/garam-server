@@ -66,6 +66,13 @@ them, and each test makes a Transit mount of its own and removes it. It
 publishes host port 28200 by default, and `GARAM_OPENBAO_PORT` moves it
 as `GARAM_DB_PORT` moves Postgres.
 
+Every port the stack publishes is bound to `127.0.0.1`, so no other
+host reaches it: Docker publishes a bare port on every interface, and
+its iptables rules bypass a host firewall such as `ufw`. `make -C
+tooling check-compose-ports` fails on a compose file publishing any
+other way. A container already running keeps the address it was started
+with until compose recreates it.
+
 Postgres publishes host port 25432 by default. `GARAM_DB_PORT` overrides
 it, in `.env` or in the environment
 (`GARAM_DB_PORT=55440 make db-up e2e`). `make integration`, `make e2e`

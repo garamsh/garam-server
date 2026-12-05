@@ -6,7 +6,7 @@
 
 include make/go.mk
 
-.PHONY: ci lint test check-toolchain
+.PHONY: ci lint test check-toolchain check-compose-ports
 
 # Two more tool directives, pinned and moved on the terms go.mk states
 # and named beside them in `.github/dependabot.yml`. Neither writes
@@ -17,7 +17,7 @@ include make/go.mk
 ACTIONLINT := go tool actionlint
 SHFMT := go tool shfmt
 
-ci: lint test check-toolchain
+ci: lint test check-toolchain check-compose-ports
 
 # What actionlint and shfmt will read, counted on lint's line.
 # actionlint given no path finds the workflows itself and shfmt given a
@@ -45,13 +45,15 @@ lint:
 # tooling/release-version-test.sh (ADR-0157),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/image-test-ecr-test.sh (ADR-0093) and
-# tooling/ci/affected-test.sh (#1661).
+# tooling/ci/affected-test.sh (#1661) and
+# tooling/check-compose-ports-test.sh.
 test:
 	@cd $(REPO_ROOT) && tooling/image-build-test.sh
 	@cd $(REPO_ROOT) && tooling/release-version-test.sh
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/image-test-ecr-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/affected-test.sh
+	@cd $(REPO_ROOT) && tooling/check-compose-ports-test.sh
 
 # The pairs check-toolchain holds together, written as the site
 # declaring a version, that version, the Dockerfile, and the image whose
@@ -74,3 +76,8 @@ export TOOLCHAIN_PAIRS = \
 
 check-toolchain:
 	@cd $(REPO_ROOT) && tooling/check-toolchain.sh
+
+# Every compose file git knows, a new one not yet committed included.
+check-compose-ports:
+	@cd $(REPO_ROOT) && tooling/check-compose-ports.sh \
+		$$(git ls-files --cached --others --exclude-standard -- '*compose*.yml' '*compose*.yaml')

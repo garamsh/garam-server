@@ -4,6 +4,10 @@
 # volume). They do not share a database — the stack owns `garam`, the
 # two Go suites own `garam_test`, because `make integration`
 # truncates. See README.md.
+#
+# Every published port names 127.0.0.1: Docker publishes a bare one on
+# every interface, past the host's firewall.
+# tooling/check-compose-ports.sh fails on any other form.
 name: garam-local
 
 # The identity issuer's name (ADR-0141), which the api and the machine
@@ -27,7 +31,7 @@ services:
       POSTGRES_PASSWORD: garam
       POSTGRES_DB: garam
     ports:
-      - "${GARAM_DB_PORT:-25432}:5432"
+      - "127.0.0.1:${GARAM_DB_PORT:-25432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     # Over TCP, not the unix socket: the image runs a temporary server on
@@ -56,7 +60,7 @@ services:
     image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
     command: ["server", "-dev", "-dev-tls", "-dev-tls-cert-dir=/openbao/file"]
     ports:
-      - "${GARAM_OPENBAO_PORT:-28200}:8200"
+      - "127.0.0.1:${GARAM_OPENBAO_PORT:-28200}:8200"
     # The server's own status command, over the TLS it serves: healthy
     # means initialised and unsealed rather than a port open.
     healthcheck:
@@ -75,7 +79,7 @@ services:
       RUSTFS_SECRET_KEY: cowork-local-secret
       RUSTFS_VOLUMES: /data
     ports:
-      - "${COWORK_S3_PORT:-29000}:9000"
+      - "127.0.0.1:${COWORK_S3_PORT:-29000}:9000"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
       interval: 2s
@@ -127,7 +131,7 @@ services:
       # machine:8443, and nothing here exchanges a key through this URL.
       GARAM_MACHINE_TOKEN_URL: ${GARAM_MACHINE_TOKEN_URL:-https://machine.garam.localhost/oauth/token}
     ports:
-      - "${GARAM_LOCAL_API_PORT:-8080}:8080"
+      - "127.0.0.1:${GARAM_LOCAL_API_PORT:-8080}:8080"
     volumes:
       - policy-tls:/policy-tls:ro
       - policy-keys:/policy-keys:ro
@@ -176,7 +180,7 @@ services:
       GARAM_API_URL: http://api:8080
       GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
     ports:
-      - "${GARAM_LOCAL_WEB_PORT:-3000}:3000"
+      - "127.0.0.1:${GARAM_LOCAL_WEB_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy
@@ -202,7 +206,7 @@ services:
       GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
       GARAM_COWORK_URL: ${GARAM_COWORK_URL:-http://cowork.garam.localhost:3100}
     ports:
-      - "${GARAM_LOCAL_SITE_PORT:-3001}:3000"
+      - "127.0.0.1:${GARAM_LOCAL_SITE_PORT:-3001}:3000"
     depends_on:
       api:
         condition: service_healthy
@@ -257,8 +261,8 @@ services:
   # Artifacts go to the rustfs above, in a bucket serve creates where it
   # is missing, and HTML artifacts are viewed from a user-content origin
   # of their own on localhost:8092 (ADR-0127 §8). The API is published
-  # through cowork-gateway, as a deployment serves it, and on loopback
-  # for the browser suite. The signing key, like
+  # through cowork-gateway, as a deployment serves it, and directly for
+  # the browser suite. The signing key, like
   # rustfs's keys, is this stack's alone and signs nothing a deployment
   # trusts.
   cowork:
@@ -291,11 +295,11 @@ services:
       COWORK_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
       COWORK_IDENTITY_ISSUER: *identity-issuer
       COWORK_DEPLOYMENT_KEY_FILE: /cowork-keys/deployment.pem
-    # The API is published on loopback as well, for the browser suite
+    # The API is published directly as well, for the browser suite
     # that reaches cowork's API from its pages (cowork-web/e2e), which
     # the gateway's path split does not serve it on.
     ports:
-      - "${COWORK_LOCAL_USERCONTENT_PORT:-8092}:8092"
+      - "127.0.0.1:${COWORK_LOCAL_USERCONTENT_PORT:-8092}:8092"
       - "127.0.0.1:${COWORK_LOCAL_API_PORT:-8091}:8090"
     volumes:
       - cowork-keys:/cowork-keys:ro
@@ -620,7 +624,7 @@ services:
     volumes:
       - ./cowork-gateway.Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
-      - "${COWORK_LOCAL_WEB_PORT:-3100}:8080"
+      - "127.0.0.1:${COWORK_LOCAL_WEB_PORT:-3100}:8080"
     depends_on:
       cowork-web:
         condition: service_healthy

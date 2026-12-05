@@ -32,13 +32,13 @@ export COMPOSE_LOCAL
 # environment, and a second copy of either here would be the copy that
 # goes stale. Each is empty when nothing is published, which the suites
 # report rather than dial.
-API_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port api 8080 2>/dev/null | sed 's/^0\.0\.0\.0/localhost/')
-DB_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port postgres 5432 2>/dev/null | sed 's/^0\.0\.0\.0/localhost/')
+API_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port api 8080 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
+DB_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port postgres 5432 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 # The dev OpenBao `integration` signs against (ADR-0104), rewritten to
 # localhost because its TLS certificate names that; GARAM_OPENBAO_PORT
 # moves it. The container is named so the suite can read the CA and
 # root token the dev server generated.
-OPENBAO_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port openbao 8200 2>/dev/null | sed 's/^0\.0\.0\.0/localhost/')
+OPENBAO_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port openbao 8200 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 OPENBAO_CONTAINER = $(shell $(COMPOSE_LOCAL) ps -q openbao 2>/dev/null)
 # The policy service backend-up publishes on loopback, as compose
 # reports it (127.0.0.1, which its certificate names beside `policy`
@@ -54,7 +54,7 @@ POLICY_LOCAL_UID := $(shell id -u)
 export POLICY_LOCAL_DIR POLICY_LOCAL_UID
 # The RustFS cowork's blob store is tested against, and the keys
 # deploy/local/docker-compose.yml gives it.
-COWORK_S3_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port rustfs 9000 2>/dev/null | sed 's/^0\.0\.0\.0/localhost/')
+COWORK_S3_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port rustfs 9000 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 COWORK_S3_ACCESS_KEY := cowork
 COWORK_S3_SECRET_KEY := cowork-local-secret
 
