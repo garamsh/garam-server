@@ -358,24 +358,27 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 
 	// An installation proves itself at the token endpoint and at
 	// introspection, each by an assertion naming the issuer identifier.
-	var principals *identity.Principals
+	issuerID := ""
+	if cfg.Identity != nil {
+		issuerID = cfg.Identity.Identifier()
+	}
+	// No assertion names the token URL any more; it is still held to
+	// end in the token path where service keys are set.
 	if cfg.ServiceKeys != nil {
-		issuerID := ""
-		if cfg.Identity != nil {
-			issuerID = cfg.Identity.Identifier()
-		}
-		// No assertion names the token URL any more; it is still held
-		// to end in the token path where service keys are set.
 		if _, err := introspectionURL(cfg.TokenURL); err != nil {
 			return nil, err
 		}
-		principals = identity.NewPrincipals(identity.PrincipalsConfig{
-			Keys:     cfg.ServiceKeys,
-			Issuer:   issuerID,
-			Admitter: identitypg.New(pool),
-			Now:      cfg.Now,
-		})
 	}
+	// A registered app's keys are the database's, so they are served
+	// whether or not the deployment sets service keys.
+	identityStore := identitypg.New(pool)
+	principals := identity.NewPrincipals(identity.PrincipalsConfig{
+		Keys:     cfg.ServiceKeys,
+		Issuer:   issuerID,
+		Admitter: identityStore,
+		AppKeys:  identityStore,
+		Now:      cfg.Now,
+	})
 
 	// The generated router matches before the middleware runs, so the
 	// log line can name the route rather than the path. The last

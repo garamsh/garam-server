@@ -33,6 +33,7 @@ describe("bot hosting control", () => {
           orgGrn: "grn:root/iam/org/acme",
           appGrn: "grn:acme/iam/app/deploy-helper",
           incarnation: "1",
+          acceptedActions: [],
           botHosting: true,
           projects: [],
           createdBy: "grn:root/iam/user/alice",

@@ -103,7 +103,7 @@ func (s *Server) ListApps(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	}
 	out := make([]apigen.App, 0, len(apps))
 	for _, a := range apps {
-		out = append(out, appToAPI(a))
+		out = append(out, appToAPI(a, orgGRN(orgSlug)))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -120,7 +120,7 @@ func (s *Server) GetApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, appToAPI(a))
+	writeJSON(w, http.StatusOK, appToAPI(a, orgGRN(orgSlug)))
 }
 
 // visibleApp answers the app under slug where orgGRN may see it: its
@@ -190,6 +190,12 @@ func (s *Server) CreateInstallation(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
+	// An action dropped while the grants were being written is
+	// withdrawn here, since that withdrawal may have run before them.
+	if err := s.withdrawDroppedSince(r.Context(), stores, u.GRN, created); err != nil {
+		writeError(w, err)
+		return
+	}
 	// A new incarnation holds no grant of bot hosting yet.
 	writeJSON(w, http.StatusCreated, installationToAPI(created, false))
 }
@@ -212,54 +218,18 @@ func (s *Server) grantInstallation(ctx context.Context, stores *appStores, a *ap
 		_, err = s.policyRelay.Purge(ctx, policyrelay.Purge{Actor: owner, Org: installation.Organization,
 			Entities: []grn.GRN{installation.GRN}, Within: app.GrantPrefix})
 	}
-	for i := 0; err == nil && i < len(grants); i++ {
-		write := policyrelay.Write{Writer: owner, Org: installation.Organization, ID: grants[i].ID}
-		err = s.policyRelay.Create(ctx, write, grants[i].Name, policyrelay.Body{Kind: policyrelay.KindPermit, Text: grants[i].Text})
-		if err == nil {
-			err = s.policyRelay.Activate(ctx, write)
-		}
+	if err == nil {
+		err = s.lifecycle(stores).WriteGrants(ctx, owner, installation.Organization, grants, false)
 	}
 	if err == nil {
 		return nil
 	}
 	undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
 	defer cancel()
-	if _, failed := s.uninstall(undo, stores, owner, installation); failed != nil {
+	if _, failed := s.lifecycle(stores).Uninstall(undo, owner, installation); failed != nil {
 		return errors.Join(err, errorx.Wrap(failed, "undo the installation", errorx.KindInternal))
 	}
 	return err
-}
-
-// uninstall takes away, for actor, every policy naming the
-// installation or one of its instances, whoever wrote it (ADR-0192
-// decision 4), then deletes the installation with its instances, then
-// purges again, for a policy written or an instance created between
-// the two, and answers the instances it removed. A failure of the
-// first purge leaves the installation standing, so the uninstall can
-// be asked again; only the second can leave a policy naming a GRN no
-// record holds, and an instance's identifier is never minted again.
-func (s *Server) uninstall(ctx context.Context, stores *appStores, actor grn.GRN, installation *app.Installation) ([]grn.GRN, error) {
-	held, err := stores.records.ListInstances(ctx, installation.GRN)
-	if err != nil {
-		return nil, err
-	}
-	entities := []grn.GRN{installation.GRN}
-	for _, i := range held {
-		entities = append(entities, i.GRN)
-	}
-	purge := policyrelay.Purge{Actor: actor, Org: installation.Organization, Entities: entities}
-	if _, err := s.policyRelay.Purge(ctx, purge); err != nil {
-		return nil, err
-	}
-	removed, err := stores.records.DeleteInstallation(ctx, installation.GRN)
-	if err != nil {
-		return nil, err
-	}
-	purge.Entities = append([]grn.GRN{installation.GRN}, removed...)
-	if _, err := s.policyRelay.Purge(ctx, purge); err != nil {
-		return nil, err
-	}
-	return removed, nil
 }
 
 // installationScope parses the projects an install names: none is the
@@ -435,24 +405,22 @@ func (s *Server) DeleteInstallation(w http.ResponseWriter, r *http.Request, orgS
 	}
 	// The deletion takes the installation's instances, and each of
 	// those marks its instance, so the answer waits for those it took.
-	removed, err := s.uninstall(r.Context(), stores, u.GRN, installation)
+	removed, err := s.lifecycle(stores).Uninstall(r.Context(), u.GRN, installation)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	marks := []policyfeed.Entity{{Type: policyfeed.InstallationType, ID: installation.GRN.String()}}
-	for _, g := range removed {
-		marks = append(marks, policyfeed.Entity{Type: policyfeed.InstanceType, ID: g.String()})
-	}
-	if err := s.awaitMarks(r.Context(), orgGRN(orgSlug).String(), marks...); err != nil {
+	if err := s.awaitRemoved(r.Context(), app.Removed{Installation: installation.GRN, Instances: removed}); err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func appToAPI(a *app.App) apigen.App {
-	return apigen.App{
+// appToAPI answers a as viewer reads it: the review and its rejection
+// are the owning organization's alone.
+func appToAPI(a *app.App, viewer grn.GRN) apigen.App {
+	out := apigen.App{
 		Grn:                a.GRN.String(),
 		Slug:               a.Slug,
 		Name:               a.Name,
@@ -463,6 +431,17 @@ func appToAPI(a *app.App) apigen.App {
 		Instances:          apigen.AppInstances(a.Instances),
 		Delivery:           apigen.AppDelivery(a.Delivery),
 	}
+	if a.GRN.Organization != viewer.Identifier {
+		return out
+	}
+	if r := a.Review; r != nil {
+		out.Review = &apigen.AppReview{Number: r.Number, RequestsBotHosting: r.RequestsBotHosting,
+			RequestedActions: append([]string{}, r.RequestedActions...)}
+	}
+	if a.RejectionReason != "" {
+		out.RejectionReason = &a.RejectionReason
+	}
+	return out
 }
 
 func installationToAPI(i *app.Installation, botHosting bool) apigen.Installation {
@@ -477,7 +456,9 @@ func installationToAPI(i *app.Installation, botHosting bool) apigen.Installation
 		Incarnation: i.Incarnation,
 		Projects:    projects,
 		BotHosting:  botHosting,
-		CreatedBy:   i.CreatedBy.String(),
-		CreatedAt:   i.CreatedAt,
+
+		AcceptedActions: append([]string{}, i.AcceptedActions...),
+		CreatedBy:       i.CreatedBy.String(),
+		CreatedAt:       i.CreatedAt,
 	}
 }

@@ -145,7 +145,7 @@ func truncate(t *testing.T, p *pgxpool.Pool) {
 		operator_assertions,
 		messages, message_consents, message_signing_keys, agent_watches,
 		audit_send_events, policy_outbox,
-		bot_declaration_ids CASCADE;
+		bot_declaration_ids, app_slugs CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
 		DROP TABLE platform_apps`)
 	require.NoError(t, err)

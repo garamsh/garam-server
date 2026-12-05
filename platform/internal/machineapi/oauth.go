@@ -148,7 +148,20 @@ func (s *Server) exchangeInstance(w http.ResponseWriter, r *http.Request, client
 // issuer serves before the assertion is read, so a request refused for
 // it spends no jti, and the installation's app must list it.
 func (s *Server) exchangeInstallation(w http.ResponseWriter, r *http.Request, form url.Values) {
-	if s.issuer == nil || s.principals == nil {
+	if s.principals == nil {
+		writeOAuthError(w, identity.ErrPrincipalsOff)
+		return
+	}
+	registered, err := s.principals.AdmitExchange(r.Context(), sourceOf(r), form.Get("client_id"))
+	if err != nil {
+		writeOAuthError(w, err)
+		return
+	}
+	if registered {
+		s.exchangeAppKey(w, r, form)
+		return
+	}
+	if s.issuer == nil {
 		writeOAuthError(w, identity.ErrPrincipalsOff)
 		return
 	}
@@ -158,7 +171,7 @@ func (s *Server) exchangeInstallation(w http.ResponseWriter, r *http.Request, fo
 			"audience is one the issuer serves, for an installation"})
 		return
 	}
-	installation, err := s.principals.AuthenticateInstallation(r.Context(), sourceOf(r),
+	installation, err := s.principals.AuthenticateInstallation(r.Context(),
 		form.Get("client_id"), audience[0], form.Get("client_assertion"))
 	if err != nil {
 		writeOAuthError(w, err)
@@ -173,6 +186,28 @@ func (s *Server) exchangeInstallation(w http.ResponseWriter, r *http.Request, fo
 		AccessToken: issued.Token,
 		TokenType:   machinegen.Bearer,
 		ExpiresIn:   issued.ExpiresIn,
+	})
+}
+
+// exchangeAppKey answers the assertion of an installation of an app an
+// organization registered, signed by a key its owner set, with an
+// opaque token of the installation. It is accepted by garam alone, so
+// an audience refuses.
+func (s *Server) exchangeAppKey(w http.ResponseWriter, r *http.Request, form url.Values) {
+	if _, ok := form["audience"]; ok {
+		writeOAuthError(w, &oauthRefusal{machinegen.InvalidRequest,
+			"an installation of a registered app names no audience"})
+		return
+	}
+	token, err := s.principals.ExchangeAppKey(r.Context(), form.Get("client_id"), form.Get("client_assertion"))
+	if err != nil {
+		writeOAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, machinegen.OAuthToken{
+		AccessToken: token.Value,
+		TokenType:   machinegen.Bearer,
+		ExpiresIn:   int(app.TokenTTL.Seconds()),
 	})
 }
 

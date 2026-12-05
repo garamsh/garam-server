@@ -1993,6 +1993,42 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+    post:
+      operationId: createApp
+      tags: [app]
+      summary: Register an app of an organization. Requires the `owner` or `admin` role.
+      description: >-
+        Registers a private app under `grn:<org>/iam/app/<slug>`
+        (ADR-0192 decisions 2 and 3). A slug is unique across every
+        owner and is never reused, a deleted app's included: a second
+        answers 409. A requested action is one single action an
+        installation may hold; any other answers 400. Authorized as
+        `iam:app.create` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRegistration'
+      responses:
+        '201':
+          description: The app.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/App'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/apps/{app}:
     get:
       operationId: getApp
@@ -2019,6 +2055,201 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateApp
+      tags: [app]
+      summary: Change an organization's app. Requires the `owner` or `admin` role.
+      description: >-
+        Changes what the body names. Asking for `public` leaves the app
+        private with a pending review until the platform decides it. A
+        public app's change to its requested actions or bot-hosting
+        request is a pending review too, and the approved ones stay in
+        force. An action the approved request loses is withdrawn from
+        every installation at once. Asking for `private` withdraws a
+        pending request, and answers 409 while another organization
+        holds an installation of a public app. Authorized as
+        `iam:app.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/app'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppChange'
+      responses:
+        '200':
+          description: The app as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/App'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteApp
+      tags: [app]
+      summary: Delete an organization's app. Requires the `owner` or `admin` role.
+      description: >-
+        Deletes every installation of it in every organization, with
+        their policies, instances, keys and tokens, then the app
+        (ADR-0192 decision 3). Its slug is not reused. Authorized as
+        `iam:app.delete` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/app'
+      responses:
+        '204':
+          description: The app is deleted.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/apps/{app}/keys:
+    get:
+      operationId: listAppKeys
+      tags: [app]
+      summary: List an app's public keys. Requires the `owner` or `admin` role.
+      description: Oldest first. Authorized as `iam:app.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/app'
+      responses:
+        '200':
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AppKey'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addAppKey
+      tags: [app]
+      summary: Give an app a public key. Requires the `owner` or `admin` role.
+      description: >-
+        An app holds two keys at most, so a successor is added and
+        proven before the old one is withdrawn (ADR-0192 decision 5).
+        A body carrying a private member is refused. Authorized as
+        `iam:app.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/app'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppKeyCreation'
+      responses:
+        '201':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppKey'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/apps/{app}/keys/{kid}:
+    delete:
+      operationId: deleteAppKey
+      tags: [app]
+      summary: Withdraw an app's public key. Requires the `owner` or `admin` role.
+      description: >-
+        Every token exchanged under the key is refused on the next
+        request. Authorized as `iam:app.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/app'
+        - name: kid
+          in: path
+          required: true
+          description: The key's id.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The key is withdrawn.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/installations/{installation}/accept:
+    post:
+      operationId: acceptInstallationActions
+      tags: [installation]
+      summary: Accept an app's requested actions. Requires the `owner` role.
+      description: >-
+        Writes the permits of the actions the app's approved request
+        added since the installation's owner last accepted (ADR-0192
+        decision 4). The body names the whole approved set, and any
+        other answers 409. Authorized as `iam:installation.update` on
+        the installation.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/installation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationAcceptance'
+      responses:
+        '200':
+          description: The installation as accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Installation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
           $ref: '#/components/responses/Error'
   /orgs/{org}/installations:
     post:
@@ -5690,10 +5921,106 @@ components:
           enum: [pull]
           x-enum-varnames: [AppDeliveryPull]
           description: How events reach it.
+        review:
+          $ref: '#/components/schemas/AppReview'
+        rejectionReason:
+          type: string
+          description: >-
+            Why the last review was rejected. Answered to the owning
+            organization alone.
+    AppReview:
+      type: object
+      description: >-
+        What waits for the platform's decision, answered to the owning
+        organization alone.
+      required: [number, requestedActions, requestsBotHosting]
+      properties:
+        number:
+          type: integer
+          description: The review's number, which the approving command names.
+        requestedActions:
+          type: array
+          items:
+            type: string
+        requestsBotHosting:
+          type: boolean
+    AppRegistration:
+      type: object
+      required: [slug, name, instances]
+      properties:
+        slug:
+          type: string
+          description: 3 to 39 lowercase letters, digits and '-'.
+          example: field-reports
+        name:
+          type: string
+        description:
+          type: string
+        requestedActions:
+          type: array
+          items:
+            type: string
+        requestsBotHosting:
+          type: boolean
+        instances:
+          type: string
+          enum: [none, one, many]
+          x-enum-varnames: [RegisterInstancesNone, RegisterInstancesOne, RegisterInstancesMany]
+    AppChange:
+      type: object
+      description: A member left out is not changed.
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        visibility:
+          type: string
+          enum: [private, public]
+          x-enum-varnames: [ChangeToPrivate, ChangeToPublic]
+        requestedActions:
+          type: array
+          items:
+            type: string
+        requestsBotHosting:
+          type: boolean
+        instances:
+          type: string
+          enum: [none, one, many]
+          x-enum-varnames: [ChangeInstancesNone, ChangeInstancesOne, ChangeInstancesMany]
+    AppKey:
+      type: object
+      required: [kid, createdAt]
+      properties:
+        kid:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    AppKeyCreation:
+      type: object
+      required: [jwk]
+      properties:
+        jwk:
+          type: object
+          additionalProperties: true
+          description: >-
+            The public half alone, an RSA key of 3072 to 4096 bits as a
+            JWK. Its `kid` is its RFC 7638 thumbprint, which the answer
+            carries and an assertion names; a different `kid` sent here
+            is refused.
+    InstallationAcceptance:
+      type: object
+      required: [actions]
+      properties:
+        actions:
+          type: array
+          items:
+            type: string
     Installation:
       type: object
       description: One app installed in one organization (ADR-0192 decision 4).
-      required: [grn, orgGrn, appGrn, incarnation, projects, botHosting, createdBy, createdAt]
+      required: [grn, orgGrn, appGrn, incarnation, projects, acceptedActions, botHosting, createdBy, createdAt]
       properties:
         grn:
           type: string
@@ -5712,6 +6039,13 @@ components:
           description: >-
             The GRNs of the projects its grants reach, empty where they
             reach the whole organization.
+          items:
+            type: string
+        acceptedActions:
+          type: array
+          description: >-
+            The requested actions its owner accepted, each held as a
+            permit.
           items:
             type: string
         botHosting:

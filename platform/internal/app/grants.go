@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -18,9 +20,9 @@ const (
 	instanceEntity     = "Iam::Instance"
 )
 
-// ErrUnrequestable refuses an app whose record requests an action no
-// installation may be granted. The record is written by garam, so the
-// fault is garam's and not the installer's.
+// ErrUnrequestable refuses an action no installation may be granted.
+// On a record already written the fault is garam's and not the
+// installer's; registering wraps it as invalid argument.
 var ErrUnrequestable = errorx.New(errorx.KindInternal, "the app requests an action no installation may be granted")
 
 // Floor is the actions no app may request (ADR-0192 decision 6, as
@@ -93,21 +95,19 @@ type Grant struct {
 // which an install's purge is limited to.
 const GrantPrefix = "install-"
 
-// Grants are the `permit`s installing a writes (ADR-0192 decision 4):
-// one per requested action and per entity of the scope, its principal
-// `in` the installation and its resource in the organization or in the
-// project. `in` and not `==`: an instance's token is decided with the
-// instance, whose parent is its installation, so each instance holds
-// what the installation does (decision 6). Each identifier is the
-// installation's incarnation and the grant's place, so the same install
-// names the same policies and a reinstall, another incarnation, names
-// others. declared is as Requestable reads it.
+// Grants are the `permit`s of the actions the installation's owner
+// accepted (ADR-0192 decision 4): one per action and per entity of the
+// scope, its principal `in` the installation and its resource in the
+// organization or in the project. `in` and not `==`: an instance's
+// token is decided with the instance, whose parent is its
+// installation, so each instance holds what the installation does
+// (decision 6). Each identifier is the installation's incarnation, the
+// action's digest and the scope's place, so one action's grants are
+// withdrawn alone and a reinstall names others. declared is as
+// Requestable reads it.
 func (i *Installation) Grants(a *App, declared []grn.ActionInfo) ([]Grant, error) {
 	if a.GRN != i.App {
 		return nil, errorx.New(errorx.KindInternal, "app: grants of "+a.GRN.String()+" for an installation of "+i.App.String())
-	}
-	if err := a.Requestable(declared); err != nil {
-		return nil, err
 	}
 	scopes := []string{entityOf("Iam::Org", i.Organization)}
 	if !i.Scope.IsOrganization() {
@@ -116,15 +116,18 @@ func (i *Installation) Grants(a *App, declared []grn.ActionInfo) ([]Grant, error
 			scopes = append(scopes, entityOf("Iam::Project", p))
 		}
 	}
-	grants := make([]Grant, 0, len(a.RequestedActions)*len(scopes))
-	for _, action := range a.RequestedActions {
+	grants := make([]Grant, 0, len(i.AcceptedActions)*len(scopes))
+	for _, action := range i.AcceptedActions {
+		if err := Requestable(action, declared); err != nil {
+			return nil, err
+		}
 		cedarAction, err := cedarActionOf(action)
 		if err != nil {
 			return nil, err
 		}
-		for _, scope := range scopes {
+		for n, scope := range scopes {
 			grants = append(grants, Grant{
-				ID:   GrantPrefix + i.Incarnation + "-" + strconv.Itoa(len(grants)),
+				ID:   i.grantIDPrefix(action) + strconv.Itoa(n),
 				Name: a.Slug + " " + action,
 				Text: fmt.Sprintf("permit (principal in %s, action == %s, resource in %s);",
 					entityOf(installationEntity, i.GRN), cedarAction, scope),
@@ -132,6 +135,31 @@ func (i *Installation) Grants(a *App, declared []grn.ActionInfo) ([]Grant, error
 		}
 	}
 	return grants, nil
+}
+
+// actionDigestBytes keeps a grant's identifier within the 64
+// characters a policy's identifier may be.
+const actionDigestBytes = 6
+
+// grantIDPrefix opens the identifier of every grant of action.
+func (i *Installation) grantIDPrefix(action string) string {
+	sum := sha256.Sum256([]byte(action))
+	return GrantPrefix + i.Incarnation + "-" + hex.EncodeToString(sum[:actionDigestBytes]) + "-"
+}
+
+// ErrAcceptStale refuses an acceptance of a set that is not the app's
+// approved one, so an owner accepts nothing it did not see.
+var ErrAcceptStale = errorx.New(errorx.KindFailedPrecondition,
+	"the actions named are not the app's approved requested actions")
+
+// Accept records that the owner accepts actions, which must be the
+// approved requested set of a.
+func (i *Installation) Accept(a *App, actions []string) error {
+	if a.GRN != i.App || !sameSet(actions, a.RequestedActions) {
+		return ErrAcceptStale
+	}
+	i.AcceptedActions = slices.Clone(a.RequestedActions)
+	return nil
 }
 
 // BotHostGrantID is the identifier of the installation's grant of bot

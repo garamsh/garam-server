@@ -18,10 +18,12 @@ Organization in the sidebar): the apps an organization may install,
 installing with the requested actions and the scope shown first,
 an installation's instances with their last contact, a registration
 token shown once, key revocation, uninstalling, and the owner's grant
-or withdrawal of bot hosting for an app that asks for it (#2082). Not
-yet built, and described below as decided: registration by
-organizations, review, app keys an owner sets, the events feed and
-webhooks (#2083). `cowork` and `codehub` are platform apps, installed
+or withdrawal of bot hosting for an app that asks for it (#2082).
+Organizations register, change and delete apps, publication and a
+public app's revisions are reviewed by server commands, and an owner
+sets app keys (#2083). Not yet built, and described below as decided:
+the events feed, webhooks and the console pages of registration
+(#2083). `cowork` and `codehub` are platform apps, installed
 automatically in every organization with their fixed policies, seeded by
 `platform/migrations/000097_platform_apps_cowork_codehub.up.sql`
 ([machine-identity.md](./machine-identity.md) §cowork's principal).
@@ -38,7 +40,11 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
 | `Deployments` | the configured deployments, and which of them an organization's installations register |
 | `Grant` | one `permit` an install writes: its identifier under the installation's incarnation, its name and its Cedar text |
 | `DetailsPatch` | a parsed name, description and kind, each absent where the caller said nothing |
-| `Store` | reads the apps an organization may see, installs and uninstalls, and creates, reads, lists, changes and deletes instances |
+| `Store` | registers, changes and deletes apps and their keys, reads the apps an organization may see, installs and uninstalls, and creates, reads, lists, changes and deletes instances |
+| `Registration`, `Change` | what an organization says registering an app, or changing it |
+| `Submission` | the request that waits for the platform's decision, under its review number |
+| `Lifecycle` | takes away, in every organization, what an app's change or deletion ends |
+| `AppKey` | a public key a registered app's owner set |
 | `PublicKey` | the public half of an instance's RSA key, parsed from the JWK it sent, with its RFC 7638 thumbprint as `kid` |
 | `Key` | a key the instance holds, live or withdrawn, and the row an exchange or a rotation verified with |
 | `CredentialStore` | what an instance authenticates with: the hash of its registration token, its keys, the hashes of its tokens and the jtis its signed requests spent |
@@ -86,7 +92,8 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
     administrator approves or rejects it by a server command. A public
     app's changed requested actions, bot-hosting request or webhook URL
     is a pending revision, and every installation uses the last
-    approved one until it is approved.
+    approved one until it is approved. What it drops is not part of the
+    wait: it leaves the approved request at once.
   - A public app goes private only while no other organization has it
     installed. Deleting an app, by its owner or by a server command,
     deletes every installation of it.
@@ -170,18 +177,21 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   `iam:bot.place`.
 - **What is built of the actions** (#2081, #2082): `iam:app.read`,
   decided on the reader's organization; `iam:installation.create`,
-  `.read`, `.update` and `.delete`; and `iam:instance.register`,
+  `.read`, `.update` and `.delete`; `iam:app.create`, `.update` and
+  `.delete`, each decided on the owning organization, since no `App`
+  entity is fed to the policy service; and `iam:instance.register`,
   `.read`, `.update`, `.reissue` and `.delete`, decided on the
   installation, so a grant on one installation reaches its instances
   and no other's. Every role holds the three `.read`s, the owner alone
   `iam:installation.create` and `.update`, and the owner and the
-  administrator the rest. `iam:app.create`, `.update` and `.delete`
-  arrive with what they decide (#2083).
+  administrator the rest.
   `platform/internal/org/role.go` §machineActions and
   `policy/schema/iam.cedarschema` are authoritative for the grants.
   Placing a declaration is the bot domain's `iam:bot.place` on the
   instance ([bots.md](./bots.md)).
-- **The routes as built** are `listApps`, `getApp`,
+- **The routes as built** are `listApps`, `getApp`, `createApp`,
+  `updateApp`, `deleteApp`, `listAppKeys`, `addAppKey`,
+  `deleteAppKey`, `acceptInstallationActions`,
   `createInstallation`, `listInstallations`, `getInstallation`,
   `deleteInstallation`, `grantInstallationBotHosting`,
   `withdrawInstallationBotHosting`, and the instance routes under
@@ -203,6 +213,43 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   instances, and their keys and tokens with them, and answers the
   instances it deleted, which the route waits on in the policy feed;
   deleting an organization deletes its installations and its own apps.
+- **A slug is taken for good.** Every app's insertion writes its slug
+  to `app_slugs`, which references nothing, in the same transaction
+  (`platform/migrations/000099_app_registration.up.sql`). No
+  organization registers `garam` or a slug starting `garam-`, which
+  leaves them to platform apps seeded later.
+- **A deletion first retires the app.** A retiring app is installable
+  nowhere, so none lands behind the uninstalls, and a delete that
+  failed part way stays so until it is asked again.
+- **A review is one numbered submission.** A change that asks for
+  something else replaces it under the next number, and the commands
+  name the number they decide, so a replaced one is not approved.
+  `garam app approve <grn> <number>` and
+  `reject <grn> <number> --reason <text>` decide it;
+  `unpublish <grn>` makes the app private and uninstalls it from every
+  organization but its owner's; `delete <grn>` deletes it. Each refuses
+  a platform app, which only the deployment changes. The owner reads
+  the pending submission and a rejection's reason; no other
+  organization does. In a public app only what it adds waits there: a
+  dropped action or bot-hosting request leaves the approved request
+  with the update that drops it.
+- **An installation holds what its owner accepted.** Its record keeps
+  the accepted actions, and its `permit`s are those.
+  `acceptInstallationActions`, under `iam:installation.update`, names
+  the app's whole approved request and writes the missing `permit`s as
+  the caller. An action the approved request loses is purged from each
+  installation by the update or approval that dropped it, with bot
+  hosting and its bot tokens where the app stopped asking for it.
+  Repeating the update, the command or the acceptance completes one
+  that failed part way.
+- **A registered app's key is exchanged for an opaque token.** Its owner
+  sets at most two public RSA keys, each named by its RFC 7638
+  thumbprint; a JWK sent with another `kid` is refused. The assertion
+  is an installation's, its `aud` the issuer identifier, and names no
+  `audience`; the answer is a `garam_it_` token held as a hash and
+  read from the database on every use, so withdrawing the key,
+  uninstalling and deleting the app refuse the next one. No route
+  accepts it yet: the event log that does is unbuilt (#2083).
 - **An installation and an instance are fed to the policy service**,
   as `Iam::Installation` in its organization's `Iam::OrgMembers` beside
   its `Iam::Org`, and `Iam::Instance` in its installation, each with
@@ -233,7 +280,8 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   activates through the relay one `permit` per action and per entity
   of the scope, `principal in` the installation, so each instance,
   whose parent it is, holds it, and `resource in` the organization or
-  the project, under `install-<incarnation>-<n>`. A failure of any
+  the project, under `install-<incarnation>-<action hash>-<n>`, so one
+  action's are purged alone. A failure of any
   write uninstalls, on a context of its own bounded at 30 seconds so a
   client that left does not stop it, and answers the failure. A
   process that ends between the installation's write and its last
@@ -253,9 +301,10 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   failure of the second leaves policies naming a GRN no record holds,
   and an instance's identifier is never minted again.
 - **An installation exchanges its app key for the issuer's token.**
-  The service keys file names a set by a first-party service's name
-  or a platform app's slug, each a slug, and an installation's
-  identifier is its app's slug, so its keys are found with no lookup.
+  For a platform app, the service keys file names a set by a
+  first-party service's name or a platform app's slug, each a slug,
+  and an installation's identifier is its app's slug, so its keys are
+  found with no lookup.
   An assertion with `client_id`, `iss` and `sub` the installation's
   GRN, signed by a key of that set, is verified
   (`identity.Principals.AuthenticateInstallation`); the
@@ -316,10 +365,14 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
 ## Open questions
 
 - Not yet built, each its own issue: an instance's declarations and
-  report pages (#2082);
-  registration by organizations, review,
-  owner-set app keys, the events feed and webhooks (#2083); the
-  cluster-connection split (#2084).
+  report pages (#2082); the events feed, webhooks and their URL, the
+  console pages of registration (#2083); the cluster-connection split
+  (#2084).
+- No route changes an installation's scope, and no setting for the
+  browser-facing API is written for a registered app.
+- Deleting an organization deletes its apps by cascade, so another
+  organization's installation of one goes with no purge of its
+  policies.
 - The install screen lists each requested action by its id, not with
   the registry's description of it: `GET /registry` serves none per
   action, so the sentence above describes what the screen is for and

@@ -363,6 +363,16 @@ paths:
         `temporarily_unavailable` where the issuer is not configured.
         The replay, time and per-source bounds below are the same.
 
+        Where an organization registered the installation's app, the
+        assertion is signed by a key its owner set on the app, and the
+        request names no `audience`; one that does is
+        `invalid_request`. The answer is an opaque token of the
+        installation, prefixed `garam_it_`, which garam alone accepts
+        and which is refused from the next request once the key is
+        withdrawn, the app uninstalled or deleted. The assertion's
+        protected header names the key by its RFC 7638 thumbprint as
+        `kid`.
+
         **Each assertion is exchanged once.** Its (`client_id`, `jti`)
         is spent in the transaction that records the token, on every
         replica and across restarts, so two copies yield one token and

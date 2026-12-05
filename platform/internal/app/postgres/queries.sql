@@ -8,9 +8,60 @@ WHERE visibility = 'public' OR org_grn = sqlc.arg('org_grn')
 ORDER BY grn;
 
 -- name: CreateInstallation :one
-INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
+
+-- Held while an installation is written, so the app is not made private
+-- or deleted between the read and the write.
+-- name: HoldApp :one
+SELECT * FROM apps WHERE grn = $1 FOR SHARE;
+
+-- name: LockApp :one
+SELECT * FROM apps WHERE grn = $1 FOR UPDATE;
+
+-- name: CreateApp :one
+INSERT INTO apps (grn, slug, org_grn, name, description, visibility, requested_actions,
+                  requests_bot_hosting, instances, delivery)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING *;
+
+-- name: UpdateApp :one
+UPDATE apps
+SET name = $2, description = $3, visibility = $4, requested_actions = $5,
+    requests_bot_hosting = $6, instances = $7, review_number = $8, approved_number = $9,
+    review_actions = sqlc.narg('review_actions'),
+    review_bot_hosting = sqlc.narg('review_bot_hosting'),
+    rejection_reason = $10, retiring = $11
+WHERE grn = $1
+RETURNING *;
+
+-- name: DeleteApp :execrows
+DELETE FROM apps WHERE grn = $1;
+
+-- name: CountForeignInstallations :one
+SELECT count(*)::bigint FROM installations n
+JOIN apps a ON a.grn = n.app_grn
+WHERE n.app_grn = $1 AND n.org_grn IS DISTINCT FROM a.org_grn;
+
+-- name: ListAppInstallations :many
+SELECT * FROM installations WHERE app_grn = $1 ORDER BY grn;
+
+-- name: SetAcceptedActions :execrows
+UPDATE installations SET accepted_actions = $2 WHERE grn = $1;
+
+-- name: CountAppKeys :one
+SELECT count(*)::bigint FROM app_keys WHERE app_grn = $1;
+
+-- name: CreateAppKey :one
+INSERT INTO app_keys (app_grn, kid, public_jwk) VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: ListAppKeys :many
+SELECT * FROM app_keys WHERE app_grn = $1 ORDER BY id;
+
+-- name: DeleteAppKey :execrows
+DELETE FROM app_keys WHERE app_grn = $1 AND kid = $2;
 
 -- name: GetInstallation :one
 SELECT * FROM installations WHERE grn = $1;

@@ -52,6 +52,30 @@ func (q *Queries) BindInstanceKey(ctx context.Context, arg BindInstanceKeyParams
 	return err
 }
 
+const countAppKeys = `-- name: CountAppKeys :one
+SELECT count(*)::bigint FROM app_keys WHERE app_grn = $1
+`
+
+func (q *Queries) CountAppKeys(ctx context.Context, appGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countAppKeys, appGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countForeignInstallations = `-- name: CountForeignInstallations :one
+SELECT count(*)::bigint FROM installations n
+JOIN apps a ON a.grn = n.app_grn
+WHERE n.app_grn = $1 AND n.org_grn IS DISTINCT FROM a.org_grn
+`
+
+func (q *Queries) CountForeignInstallations(ctx context.Context, appGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countForeignInstallations, appGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countInstances = `-- name: CountInstances :one
 SELECT count(*)::bigint FROM instances WHERE installation_grn = $1
 `
@@ -74,20 +98,106 @@ func (q *Queries) CountLiveInstallations(ctx context.Context, grn string) (int64
 	return column_1, err
 }
 
+const createApp = `-- name: CreateApp :one
+INSERT INTO apps (grn, slug, org_grn, name, description, visibility, requested_actions,
+                  requests_bot_hosting, instances, delivery)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring
+`
+
+type CreateAppParams struct {
+	Grn                string
+	Slug               string
+	OrgGrn             pgtype.Text
+	Name               string
+	Description        string
+	Visibility         string
+	RequestedActions   []string
+	RequestsBotHosting bool
+	Instances          string
+	Delivery           string
+}
+
+func (q *Queries) CreateApp(ctx context.Context, arg CreateAppParams) (App, error) {
+	row := q.db.QueryRow(ctx, createApp,
+		arg.Grn,
+		arg.Slug,
+		arg.OrgGrn,
+		arg.Name,
+		arg.Description,
+		arg.Visibility,
+		arg.RequestedActions,
+		arg.RequestsBotHosting,
+		arg.Instances,
+		arg.Delivery,
+	)
+	var i App
+	err := row.Scan(
+		&i.Grn,
+		&i.Slug,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.RequestedActions,
+		&i.RequestsBotHosting,
+		&i.Instances,
+		&i.Delivery,
+		&i.MachineOperations,
+		&i.CreatedAt,
+		&i.IssuerAudiences,
+		&i.AutomaticInstall,
+		&i.IntrospectsOwn,
+		&i.FixedPolicies,
+		&i.ReviewNumber,
+		&i.ApprovedNumber,
+		&i.ReviewActions,
+		&i.ReviewBotHosting,
+		&i.RejectionReason,
+		&i.Retiring,
+	)
+	return i, err
+}
+
+const createAppKey = `-- name: CreateAppKey :one
+INSERT INTO app_keys (app_grn, kid, public_jwk) VALUES ($1, $2, $3)
+RETURNING id, app_grn, kid, public_jwk, created_at
+`
+
+type CreateAppKeyParams struct {
+	AppGrn    string
+	Kid       string
+	PublicJwk string
+}
+
+func (q *Queries) CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (AppKey, error) {
+	row := q.db.QueryRow(ctx, createAppKey, arg.AppGrn, arg.Kid, arg.PublicJwk)
+	var i AppKey
+	err := row.Scan(
+		&i.ID,
+		&i.AppGrn,
+		&i.Kid,
+		&i.PublicJwk,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createInstallation = `-- name: CreateInstallation :one
-INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at
+INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions
 `
 
 type CreateInstallationParams struct {
-	Grn         string
-	OrgGrn      string
-	AppGrn      string
-	Scope       string
-	ProjectGrns []string
-	CreatedBy   string
-	CreatedAt   pgtype.Timestamptz
+	Grn             string
+	OrgGrn          string
+	AppGrn          string
+	Scope           string
+	ProjectGrns     []string
+	CreatedBy       string
+	CreatedAt       pgtype.Timestamptz
+	AcceptedActions []string
 }
 
 func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallationParams) (Installation, error) {
@@ -99,6 +209,7 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 		arg.ProjectGrns,
 		arg.CreatedBy,
 		arg.CreatedAt,
+		arg.AcceptedActions,
 	)
 	var i Installation
 	err := row.Scan(
@@ -111,6 +222,7 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RevokedAt,
+		&i.AcceptedActions,
 	)
 	return i, err
 }
@@ -155,6 +267,35 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 		&i.Kind,
 	)
 	return i, err
+}
+
+const deleteApp = `-- name: DeleteApp :execrows
+DELETE FROM apps WHERE grn = $1
+`
+
+func (q *Queries) DeleteApp(ctx context.Context, grn string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteApp, grn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAppKey = `-- name: DeleteAppKey :execrows
+DELETE FROM app_keys WHERE app_grn = $1 AND kid = $2
+`
+
+type DeleteAppKeyParams struct {
+	AppGrn string
+	Kid    string
+}
+
+func (q *Queries) DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAppKey, arg.AppGrn, arg.Kid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteInstallation = `-- name: DeleteInstallation :execrows
@@ -224,7 +365,7 @@ func (q *Queries) DeleteInstanceTokens(ctx context.Context, instanceGrn string) 
 }
 
 const getApp = `-- name: GetApp :one
-SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies FROM apps WHERE grn = $1
+SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1
 `
 
 func (q *Queries) GetApp(ctx context.Context, grn string) (App, error) {
@@ -247,12 +388,18 @@ func (q *Queries) GetApp(ctx context.Context, grn string) (App, error) {
 		&i.AutomaticInstall,
 		&i.IntrospectsOwn,
 		&i.FixedPolicies,
+		&i.ReviewNumber,
+		&i.ApprovedNumber,
+		&i.ReviewActions,
+		&i.ReviewBotHosting,
+		&i.RejectionReason,
+		&i.Retiring,
 	)
 	return i, err
 }
 
 const getInstallation = `-- name: GetInstallation :one
-SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at FROM installations WHERE grn = $1
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE grn = $1
 `
 
 func (q *Queries) GetInstallation(ctx context.Context, grn string) (Installation, error) {
@@ -268,6 +415,7 @@ func (q *Queries) GetInstallation(ctx context.Context, grn string) (Installation
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RevokedAt,
+		&i.AcceptedActions,
 	)
 	return i, err
 }
@@ -349,6 +497,42 @@ func (q *Queries) GetLiveInstanceKey(ctx context.Context, arg GetLiveInstanceKey
 		&i.CreatedAt,
 		&i.RetiresAt,
 		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const holdApp = `-- name: HoldApp :one
+SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1 FOR SHARE
+`
+
+// Held while an installation is written, so the app is not made private
+// or deleted between the read and the write.
+func (q *Queries) HoldApp(ctx context.Context, grn string) (App, error) {
+	row := q.db.QueryRow(ctx, holdApp, grn)
+	var i App
+	err := row.Scan(
+		&i.Grn,
+		&i.Slug,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.RequestedActions,
+		&i.RequestsBotHosting,
+		&i.Instances,
+		&i.Delivery,
+		&i.MachineOperations,
+		&i.CreatedAt,
+		&i.IssuerAudiences,
+		&i.AutomaticInstall,
+		&i.IntrospectsOwn,
+		&i.FixedPolicies,
+		&i.ReviewNumber,
+		&i.ApprovedNumber,
+		&i.ReviewActions,
+		&i.ReviewBotHosting,
+		&i.RejectionReason,
+		&i.Retiring,
 	)
 	return i, err
 }
@@ -446,8 +630,73 @@ func (q *Queries) IssueRegistrationToken(ctx context.Context, arg IssueRegistrat
 	return expires_at, err
 }
 
+const listAppInstallations = `-- name: ListAppInstallations :many
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE app_grn = $1 ORDER BY grn
+`
+
+func (q *Queries) ListAppInstallations(ctx context.Context, appGrn string) ([]Installation, error) {
+	rows, err := q.db.Query(ctx, listAppInstallations, appGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Installation
+	for rows.Next() {
+		var i Installation
+		if err := rows.Scan(
+			&i.Grn,
+			&i.OrgGrn,
+			&i.AppGrn,
+			&i.Incarnation,
+			&i.Scope,
+			&i.ProjectGrns,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.RevokedAt,
+			&i.AcceptedActions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAppKeys = `-- name: ListAppKeys :many
+SELECT id, app_grn, kid, public_jwk, created_at FROM app_keys WHERE app_grn = $1 ORDER BY id
+`
+
+func (q *Queries) ListAppKeys(ctx context.Context, appGrn string) ([]AppKey, error) {
+	rows, err := q.db.Query(ctx, listAppKeys, appGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AppKey
+	for rows.Next() {
+		var i AppKey
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppGrn,
+			&i.Kid,
+			&i.PublicJwk,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listApps = `-- name: ListApps :many
-SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies FROM apps
+SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps
 WHERE visibility = 'public' OR org_grn = $1
 ORDER BY grn
 `
@@ -479,6 +728,12 @@ func (q *Queries) ListApps(ctx context.Context, orgGrn pgtype.Text) ([]App, erro
 			&i.AutomaticInstall,
 			&i.IntrospectsOwn,
 			&i.FixedPolicies,
+			&i.ReviewNumber,
+			&i.ApprovedNumber,
+			&i.ReviewActions,
+			&i.ReviewBotHosting,
+			&i.RejectionReason,
+			&i.Retiring,
 		); err != nil {
 			return nil, err
 		}
@@ -491,7 +746,7 @@ func (q *Queries) ListApps(ctx context.Context, orgGrn pgtype.Text) ([]App, erro
 }
 
 const listInstallations = `-- name: ListInstallations :many
-SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at FROM installations WHERE org_grn = $1 ORDER BY grn
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE org_grn = $1 ORDER BY grn
 `
 
 func (q *Queries) ListInstallations(ctx context.Context, orgGrn string) ([]Installation, error) {
@@ -513,6 +768,7 @@ func (q *Queries) ListInstallations(ctx context.Context, orgGrn string) ([]Insta
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.RevokedAt,
+			&i.AcceptedActions,
 		); err != nil {
 			return nil, err
 		}
@@ -603,6 +859,40 @@ func (q *Queries) ListInstances(ctx context.Context, installationGrn string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockApp = `-- name: LockApp :one
+SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1 FOR UPDATE
+`
+
+func (q *Queries) LockApp(ctx context.Context, grn string) (App, error) {
+	row := q.db.QueryRow(ctx, lockApp, grn)
+	var i App
+	err := row.Scan(
+		&i.Grn,
+		&i.Slug,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.RequestedActions,
+		&i.RequestsBotHosting,
+		&i.Instances,
+		&i.Delivery,
+		&i.MachineOperations,
+		&i.CreatedAt,
+		&i.IssuerAudiences,
+		&i.AutomaticInstall,
+		&i.IntrospectsOwn,
+		&i.FixedPolicies,
+		&i.ReviewNumber,
+		&i.ApprovedNumber,
+		&i.ReviewActions,
+		&i.ReviewBotHosting,
+		&i.RejectionReason,
+		&i.Retiring,
+	)
+	return i, err
 }
 
 const lockInstallation = `-- name: LockInstallation :execrows
@@ -737,6 +1027,23 @@ func (q *Queries) RevokeInstanceKey(ctx context.Context, arg RevokeInstanceKeyPa
 	return id, err
 }
 
+const setAcceptedActions = `-- name: SetAcceptedActions :execrows
+UPDATE installations SET accepted_actions = $2 WHERE grn = $1
+`
+
+type SetAcceptedActionsParams struct {
+	Grn             string
+	AcceptedActions []string
+}
+
+func (q *Queries) SetAcceptedActions(ctx context.Context, arg SetAcceptedActionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAcceptedActions, arg.Grn, arg.AcceptedActions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setInstallationRevoked = `-- name: SetInstallationRevoked :execrows
 UPDATE installations AS n
 SET revoked_at = CASE WHEN $1::boolean THEN COALESCE(n.revoked_at, now()) END
@@ -827,6 +1134,77 @@ DELETE FROM instance_registration_tokens WHERE expires_at <= now()
 func (q *Queries) SweepRegistrationTokens(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepRegistrationTokens)
 	return err
+}
+
+const updateApp = `-- name: UpdateApp :one
+UPDATE apps
+SET name = $2, description = $3, visibility = $4, requested_actions = $5,
+    requests_bot_hosting = $6, instances = $7, review_number = $8, approved_number = $9,
+    review_actions = $12,
+    review_bot_hosting = $13,
+    rejection_reason = $10, retiring = $11
+WHERE grn = $1
+RETURNING grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring
+`
+
+type UpdateAppParams struct {
+	Grn                string
+	Name               string
+	Description        string
+	Visibility         string
+	RequestedActions   []string
+	RequestsBotHosting bool
+	Instances          string
+	ReviewNumber       int32
+	ApprovedNumber     int32
+	RejectionReason    string
+	Retiring           bool
+	ReviewActions      []string
+	ReviewBotHosting   pgtype.Bool
+}
+
+func (q *Queries) UpdateApp(ctx context.Context, arg UpdateAppParams) (App, error) {
+	row := q.db.QueryRow(ctx, updateApp,
+		arg.Grn,
+		arg.Name,
+		arg.Description,
+		arg.Visibility,
+		arg.RequestedActions,
+		arg.RequestsBotHosting,
+		arg.Instances,
+		arg.ReviewNumber,
+		arg.ApprovedNumber,
+		arg.RejectionReason,
+		arg.Retiring,
+		arg.ReviewActions,
+		arg.ReviewBotHosting,
+	)
+	var i App
+	err := row.Scan(
+		&i.Grn,
+		&i.Slug,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Description,
+		&i.Visibility,
+		&i.RequestedActions,
+		&i.RequestsBotHosting,
+		&i.Instances,
+		&i.Delivery,
+		&i.MachineOperations,
+		&i.CreatedAt,
+		&i.IssuerAudiences,
+		&i.AutomaticInstall,
+		&i.IntrospectsOwn,
+		&i.FixedPolicies,
+		&i.ReviewNumber,
+		&i.ApprovedNumber,
+		&i.ReviewActions,
+		&i.ReviewBotHosting,
+		&i.RejectionReason,
+		&i.Retiring,
+	)
+	return i, err
 }
 
 const updateInstance = `-- name: UpdateInstance :one

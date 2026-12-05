@@ -63,7 +63,29 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 			projects = append(projects, p.String())
 		}
 	}
-	row, err := s.q.CreateInstallation(ctx, db.CreateInstallationParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	held, err := q.HoldApp(ctx, i.App.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "hold app", app.ErrAppNotFound, nil)
+	}
+	a, err := rowToApp(held)
+	if err != nil {
+		return nil, err
+	}
+	// The request was read before the hold: an app made private or
+	// changed since is not installed on what it no longer says.
+	if !a.InstallableIn(i.Organization) {
+		return nil, app.ErrAppNotFound
+	}
+	if i.Accept(a, i.AcceptedActions) != nil {
+		return nil, app.ErrAcceptStale
+	}
+	row, err := q.CreateInstallation(ctx, db.CreateInstallationParams{
 		Grn:         i.GRN.String(),
 		OrgGrn:      i.Organization.String(),
 		AppGrn:      i.App.String(),
@@ -71,9 +93,14 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 		ProjectGrns: projects,
 		CreatedBy:   i.CreatedBy.String(),
 		CreatedAt:   pgxtype.Timestamptz(i.CreatedAt),
+
+		AcceptedActions: append([]string{}, i.AcceptedActions...),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "create installation", nil, app.ErrInstallationExists)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}
 	return rowToInstallation(row)
 }
@@ -285,7 +312,7 @@ func rowToApp(row db.App) (*app.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &app.App{
+	a := &app.App{
 		GRN:                g[0],
 		Slug:               row.Slug,
 		Name:               row.Name,
@@ -298,7 +325,19 @@ func rowToApp(row db.App) (*app.App, error) {
 		MachineOperations:  row.MachineOperations,
 		IssuerAudiences:    row.IssuerAudiences,
 		AutomaticInstall:   row.AutomaticInstall,
-	}, nil
+		ReviewNumber:       int(row.ReviewNumber),
+		ApprovedNumber:     int(row.ApprovedNumber),
+		RejectionReason:    row.RejectionReason,
+		Retiring:           row.Retiring,
+	}
+	if row.ReviewBotHosting.Valid {
+		a.Review = &app.Submission{
+			Number:             a.ReviewNumber,
+			RequestedActions:   row.ReviewActions,
+			RequestsBotHosting: row.ReviewBotHosting.Bool,
+		}
+	}
+	return a, nil
 }
 
 func rowToInstallation(row db.Installation) (*app.Installation, error) {
@@ -324,6 +363,8 @@ func rowToInstallation(row db.Installation) (*app.Installation, error) {
 		Scope:        scope,
 		CreatedBy:    g[3],
 		CreatedAt:    row.CreatedAt.Time.UTC(),
+
+		AcceptedActions: row.AcceptedActions,
 	}, nil
 }
 

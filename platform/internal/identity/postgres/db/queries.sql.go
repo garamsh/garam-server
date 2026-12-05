@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createInstallationToken = `-- name: CreateInstallationToken :one
+INSERT INTO installation_tokens (token_hash, installation_grn, key_id, issued_at, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING expires_at
+`
+
+type CreateInstallationTokenParams struct {
+	TokenHash       string
+	InstallationGrn string
+	KeyID           int64
+	IssuedAt        pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+}
+
+func (q *Queries) CreateInstallationToken(ctx context.Context, arg CreateInstallationTokenParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, createInstallationToken,
+		arg.TokenHash,
+		arg.InstallationGrn,
+		arg.KeyID,
+		arg.IssuedAt,
+		arg.ExpiresAt,
+	)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
 const holdInstallation = `-- name: HoldInstallation :one
 SELECT now()::timestamptz AS decided_at,
        $1::text = ANY (a.issuer_audiences) AS listed
@@ -43,6 +70,28 @@ func (q *Queries) HoldInstallation(ctx context.Context, arg HoldInstallationPara
 	return i, err
 }
 
+const holdInstallationKey = `-- name: HoldInstallationKey :one
+SELECT now()::timestamptz AS decided_at
+FROM installations n
+JOIN app_keys k ON k.app_grn = n.app_grn
+WHERE n.grn = $1 AND k.id = $2 AND n.revoked_at IS NULL
+FOR KEY SHARE OF n, k
+`
+
+type HoldInstallationKeyParams struct {
+	Grn   string
+	KeyID int64
+}
+
+// Holds an installation's record and the key that signed, so neither a
+// withdrawal nor an uninstall passes between this and the token's row.
+func (q *Queries) HoldInstallationKey(ctx context.Context, arg HoldInstallationKeyParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, holdInstallationKey, arg.Grn, arg.KeyID)
+	var decided_at pgtype.Timestamptz
+	err := row.Scan(&decided_at)
+	return decided_at, err
+}
+
 const holdIntrospector = `-- name: HoldIntrospector :one
 SELECT now()::timestamptz AS decided_at, a.introspects_own AS introspects
 FROM installations n
@@ -65,6 +114,30 @@ func (q *Queries) HoldIntrospector(ctx context.Context, grn string) (HoldIntrosp
 	return i, err
 }
 
+const installationAppKey = `-- name: InstallationAppKey :one
+SELECT k.id, k.public_jwk FROM installations n
+JOIN apps a ON a.grn = n.app_grn
+JOIN app_keys k ON k.app_grn = a.grn
+WHERE n.grn = $1 AND k.kid = $2 AND a.org_grn IS NOT NULL
+`
+
+type InstallationAppKeyParams struct {
+	Grn string
+	Kid string
+}
+
+type InstallationAppKeyRow struct {
+	ID        int64
+	PublicJwk string
+}
+
+func (q *Queries) InstallationAppKey(ctx context.Context, arg InstallationAppKeyParams) (InstallationAppKeyRow, error) {
+	row := q.db.QueryRow(ctx, installationAppKey, arg.Grn, arg.Kid)
+	var i InstallationAppKeyRow
+	err := row.Scan(&i.ID, &i.PublicJwk)
+	return i, err
+}
+
 const organizationHeld = `-- name: OrganizationHeld :one
 SELECT now()::timestamptz AS decided_at,
        EXISTS (SELECT 1 FROM orgs WHERE grn_id(grn) = $1::text) AS held
@@ -83,6 +156,17 @@ func (q *Queries) OrganizationHeld(ctx context.Context, org string) (Organizatio
 	var i OrganizationHeldRow
 	err := row.Scan(&i.DecidedAt, &i.Held)
 	return i, err
+}
+
+const registeredApp = `-- name: RegisteredApp :one
+SELECT EXISTS (SELECT 1 FROM apps WHERE slug = $1 AND org_grn IS NOT NULL)::boolean AS registered
+`
+
+func (q *Queries) RegisteredApp(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, registeredApp, slug)
+	var registered bool
+	err := row.Scan(&registered)
+	return registered, err
 }
 
 const spendServiceAssertion = `-- name: SpendServiceAssertion :one
@@ -108,6 +192,15 @@ func (q *Queries) SpendServiceAssertion(ctx context.Context, arg SpendServiceAss
 	return jti, err
 }
 
+const sweepInstallationTokens = `-- name: SweepInstallationTokens :exec
+DELETE FROM installation_tokens WHERE installation_grn = $1 AND expires_at <= now()
+`
+
+func (q *Queries) SweepInstallationTokens(ctx context.Context, installationGrn string) error {
+	_, err := q.db.Exec(ctx, sweepInstallationTokens, installationGrn)
+	return err
+}
+
 const sweepServiceAssertions = `-- name: SweepServiceAssertions :exec
 DELETE FROM operator_assertions WHERE operator_grn = $1 AND expires_at <= now()
 `
@@ -118,4 +211,17 @@ DELETE FROM operator_assertions WHERE operator_grn = $1 AND expires_at <= now()
 func (q *Queries) SweepServiceAssertions(ctx context.Context, operatorGrn string) error {
 	_, err := q.db.Exec(ctx, sweepServiceAssertions, operatorGrn)
 	return err
+}
+
+const tokenInstallation = `-- name: TokenInstallation :one
+SELECT t.installation_grn FROM installation_tokens t
+JOIN installations n ON n.grn = t.installation_grn
+WHERE t.token_hash = $1 AND t.expires_at > now() AND n.revoked_at IS NULL
+`
+
+func (q *Queries) TokenInstallation(ctx context.Context, tokenHash string) (string, error) {
+	row := q.db.QueryRow(ctx, tokenInstallation, tokenHash)
+	var installation_grn string
+	err := row.Scan(&installation_grn)
+	return installation_grn, err
 }

@@ -71,6 +71,7 @@ describe("installation page", () => {
           orgGrn: "grn:root/iam/org/acme",
           appGrn: botConnector.grn,
           incarnation: "1",
+          acceptedActions: [],
           botHosting: false,
           projects: ["grn:acme/iam/project/frontend"],
           createdBy: "grn:root/iam/user/alice",

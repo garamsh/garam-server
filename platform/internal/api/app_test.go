@@ -255,10 +255,10 @@ func TestCreateInstallation_WritesAPermitOfEachRequestedActionAsTheOwner(t *test
 
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	incarnation := decodeBody[apigen.Installation](t, rec).Incarnation
-	ids := []string{"install-" + incarnation + "-0", "install-" + incarnation + "-1"}
+	ids := []string{"install-" + incarnation + "-13609e2affe9-0", "install-" + incarnation + "-62b79af479fe-0"}
 	assert.Equal(t, append(slices.Clone(ids), "p-narrows"), f.policies.held(),
 		"the earlier incarnation's permit goes and the person's guardrail stands")
-	assert.Equal(t, ids, f.policies.active, "each is activated")
+	assert.ElementsMatch(t, ids, f.policies.active, "each is activated")
 	for _, id := range ids {
 		assert.Equal(t, policyrelay.KindPermit, f.policies.created[id].Kind)
 		assert.Contains(t, f.policies.created[id].Text, `principal in Iam::Installation::"`+installation.String()+`"`)

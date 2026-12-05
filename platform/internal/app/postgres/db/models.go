@@ -25,18 +25,33 @@ type App struct {
 	AutomaticInstall   bool
 	IntrospectsOwn     bool
 	FixedPolicies      []string
+	ReviewNumber       int32
+	ApprovedNumber     int32
+	ReviewActions      []string
+	ReviewBotHosting   pgtype.Bool
+	RejectionReason    string
+	Retiring           bool
+}
+
+type AppKey struct {
+	ID        int64
+	AppGrn    string
+	Kid       string
+	PublicJwk string
+	CreatedAt pgtype.Timestamptz
 }
 
 type Installation struct {
-	Grn         string
-	OrgGrn      string
-	AppGrn      string
-	Incarnation pgtype.UUID
-	Scope       string
-	ProjectGrns []string
-	CreatedBy   string
-	CreatedAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
+	Grn             string
+	OrgGrn          string
+	AppGrn          string
+	Incarnation     pgtype.UUID
+	Scope           string
+	ProjectGrns     []string
+	CreatedBy       string
+	CreatedAt       pgtype.Timestamptz
+	RevokedAt       pgtype.Timestamptz
+	AcceptedActions []string
 }
 
 type Instance struct {

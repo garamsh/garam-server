@@ -15,6 +15,31 @@ type Store interface {
 	// ListApps returns the apps orgGRN may see, its own and every
 	// public one, ordered by GRN.
 	ListApps(ctx context.Context, orgGRN grn.GRN) ([]*App, error)
+	// CreateApp records the app and answers it as stored, or
+	// ErrSlugTaken where any app has held its slug.
+	CreateApp(ctx context.Context, a *App) (*App, error)
+	// ChangeApp applies change to the app under g while its row is held
+	// and stores what it left, or answers ErrAppNotFound. A change that
+	// makes a public app private is ErrInstalledElsewhere while another
+	// organization holds an installation, unless force is set.
+	ChangeApp(ctx context.Context, g grn.GRN, force bool, change func(*App) error) (*App, error)
+	// DeleteApp removes the app with its installations, keys and every
+	// token of them, or answers ErrAppNotFound.
+	DeleteApp(ctx context.Context, g grn.GRN) error
+	// ListAppInstallations returns every organization's installation of
+	// the app, ordered by GRN.
+	ListAppInstallations(ctx context.Context, g grn.GRN) ([]*Installation, error)
+	// SetAcceptedActions replaces what the installation's owner
+	// accepted, or answers ErrInstallationNotFound.
+	SetAcceptedActions(ctx context.Context, installation grn.GRN, actions []string) error
+	// AddAppKey gives the app a key, or answers ErrAppKeyHeld,
+	// ErrTooManyAppKeys or ErrAppNotFound.
+	AddAppKey(ctx context.Context, g grn.GRN, key PublicKey) (AppKey, error)
+	// ListAppKeys returns the app's keys, oldest first.
+	ListAppKeys(ctx context.Context, g grn.GRN) ([]AppKey, error)
+	// DeleteAppKey withdraws the key and deletes every token exchanged
+	// under it, or answers ErrAppKeyNotFound.
+	DeleteAppKey(ctx context.Context, g grn.GRN, kid string) error
 
 	// CreateInstallation records the installation and answers it as
 	// stored, its incarnation drawn. ErrInstallationExists where the

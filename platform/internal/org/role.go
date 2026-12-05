@@ -121,6 +121,9 @@ const (
 	// are named one at a time, and the org owns them for the reason it
 	// owns the operator's.
 	ActionAppRead            = "iam:app.read"
+	ActionAppCreate          = "iam:app.create"
+	ActionAppUpdate          = "iam:app.update"
+	ActionAppDelete          = "iam:app.delete"
 	ActionInstallationCreate = "iam:installation.create"
 	ActionInstallationRead   = "iam:installation.read"
 	ActionInstallationDelete = "iam:installation.delete"
@@ -262,7 +265,8 @@ var actions = []string{
 	ActionConsentRead, ActionConsentGrant, ActionConsentWithdraw,
 	ActionOperatorRead, ActionOperatorRegister, ActionOperatorDelete,
 	ActionOperatorReissue, ActionOperatorUpdate, ActionOperatorDelegate,
-	ActionAppRead, ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
+	ActionAppRead, ActionAppCreate, ActionAppUpdate, ActionAppDelete,
+	ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
 	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead,
@@ -319,6 +323,9 @@ var machineActions = []struct {
 	{ActionOperatorReissue, false},
 	{ActionOperatorDelegate, false},
 	{ActionAppRead, true},
+	{ActionAppCreate, false},
+	{ActionAppUpdate, false},
+	{ActionAppDelete, false},
 	{ActionInstallationRead, true},
 	{ActionInstallationDelete, false},
 	{ActionInstanceRead, true},

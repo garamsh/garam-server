@@ -34,6 +34,14 @@ export const AppParser = parserFor<App>()(
     requestsBotHosting: z.boolean(),
     instances: z.enum(["none", "one", "many"]),
     delivery: z.enum(["pull"]),
+    review: z
+      .object({
+        number: z.number(),
+        requestedActions: z.array(z.string()),
+        requestsBotHosting: z.boolean(),
+      })
+      .optional(),
+    rejectionReason: z.string().optional(),
   }),
 );
 
@@ -45,6 +53,7 @@ export const InstallationParser = parserFor<Installation>()(
     incarnation: z.string(),
     projects: z.array(GrnParser),
     botHosting: z.boolean(),
+    acceptedActions: z.array(z.string()),
     createdBy: GrnParser,
     createdAt: z.string(),
   }),

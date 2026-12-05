@@ -124,6 +124,23 @@ func feedRoutes() []feedRoute {
 			send: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) *httptest.ResponseRecorder {
 				return f.do(t, "DELETE", installationsPath(slug, fmt.Sprintf("feed-app-%d", n)), "", owner)
 			}},
+		{name: "deleteApp", status: http.StatusNoContent,
+			marks: func(_ *testing.T, _ *fixture, _ *http.Cookie, slug string, n int, _ *httptest.ResponseRecorder) []policyfeed.Entity {
+				return []policyfeed.Entity{
+					mark(policyfeed.InstallationType, grn.New(slug, app.InstallationType, fmt.Sprintf("feed-app-%d", n)).String()),
+				}
+			},
+			seed: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) {
+				installFor(t, f, owner, slug, n)
+				a, err := f.apps.GetApp(testCtx(t), grn.New(grn.RootOwner, app.AppType, fmt.Sprintf("feed-app-%d", n)))
+				require.NoError(t, err)
+				owned := *a
+				owned.GRN = grn.New(slug, app.AppType, a.Slug)
+				f.apps.reown(a.GRN, &owned)
+			},
+			send: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) *httptest.ResponseRecorder {
+				return f.do(t, "DELETE", fmt.Sprintf("/orgs/%s/apps/feed-app-%d", slug, n), "", owner)
+			}},
 		{name: "createInstance", status: http.StatusCreated,
 			marks: func(t *testing.T, _ *fixture, _ *http.Cookie, _ string, _ int, rec *httptest.ResponseRecorder) []policyfeed.Entity {
 				return []policyfeed.Entity{mark(policyfeed.InstanceType, decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn)}
@@ -338,6 +355,7 @@ func allPermitted(t *testing.T, f *fixture) (*http.Cookie, string) {
 		permission{g, org.ActionGroupDelete}, permission{g, org.ActionProjectDelete},
 		permission{g, org.ActionOrgDelete},
 		permission{g, org.ActionInstallationCreate}, permission{g, org.ActionInstallationDelete},
+		permission{g, org.ActionAppDelete},
 		permission{g, org.ActionInstanceRegister}, permission{g, org.ActionInstanceDelete})
 	// Asking once keeps the stubbed evaluator's expectation met for a
 	// route that asks it nothing.

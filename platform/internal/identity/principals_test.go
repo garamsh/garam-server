@@ -137,7 +137,10 @@ func authenticate(p *identity.Principals, route identity.Route, source, client, 
 	if route == identity.RouteIntrospect {
 		return p.AuthenticateIntrospector(context.Background(), source, client, assertion)
 	}
-	return p.AuthenticateInstallation(context.Background(), source, client, identity.AudiencePolicy, assertion)
+	if _, err := p.AdmitExchange(context.Background(), source, client); err != nil {
+		return identity.Principal{}, err
+	}
+	return p.AuthenticateInstallation(context.Background(), client, identity.AudiencePolicy, assertion)
 }
 
 func principalsOf(keys identity.ServiceKeys, a identity.Admitter) *identity.Principals {
@@ -310,14 +313,14 @@ func TestPrincipals_AuthenticateAnInstallationByItsAppsKey(t *testing.T) {
 	store := &admitter{listed: []string{identity.AudiencePolicy}}
 	principals := principalsOf(identity.ServiceKeys{"deployer": {publicKeyOf(t, private)}}, store)
 
-	got, err := principals.AuthenticateInstallation(context.Background(), "10.0.0.1",
+	got, err := principals.AuthenticateInstallation(context.Background(),
 		deployerInstallation.String(), identity.AudiencePolicy, assertion(t, private, deployerInstallation, jtiA))
 
 	require.NoError(t, err)
 	assert.Equal(t, identity.Principal{GRN: deployerInstallation, Service: "deployer"}, got)
 	assert.Equal(t, []grn.GRN{deployerInstallation}, store.admitted)
 
-	_, err = principals.AuthenticateInstallation(context.Background(), "10.0.0.1",
+	_, err = principals.AuthenticateInstallation(context.Background(),
 		deployerInstallation.String(), identity.AudienceCodehub, assertion(t, private, deployerInstallation, jtiB))
 	assert.ErrorIs(t, err, identity.ErrAudienceNotListed, "an audience its app does not list")
 }
@@ -345,7 +348,7 @@ func TestPrincipals_RefuseAnInstallationNotItsAppsKeyProves(t *testing.T) {
 		"the root's installation": {root, assertion(t, deployer, root, jtiA)},
 		"another subject":         {deployerInstallation, assertion(t, deployer, grn.New("globex", "installation", "deployer"), jtiA)},
 	} {
-		_, err := principals.AuthenticateInstallation(context.Background(), "10.0.0.1",
+		_, err := principals.AuthenticateInstallation(context.Background(),
 			c.client.String(), identity.AudiencePolicy, c.assertion)
 		assert.ErrorIs(t, err, operator.ErrClientInvalid, name)
 	}

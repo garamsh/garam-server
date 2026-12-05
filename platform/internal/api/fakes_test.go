@@ -1227,6 +1227,9 @@ type fakeAppStore struct {
 	// installed counts every installation written, so each is answered
 	// an incarnation no earlier one held, as gen_random_uuid() does.
 	installed int
+	// slugs are those taken, deleted apps' included; keys each app's.
+	slugs map[string]bool
+	keys  map[string][]app.AppKey
 	// contacts are the instances' last contacts, by GRN.
 	contacts map[string]time.Time
 }
@@ -1237,6 +1240,8 @@ func newFakeAppStore() *fakeAppStore {
 		apps:          map[string]*app.App{connector.GRN.String(): connector},
 		installations: map[string]*app.Installation{},
 		instances:     map[string]*app.Instance{},
+		slugs:         map[string]bool{connector.Slug: true},
+		keys:          map[string][]app.AppKey{},
 	}
 }
 

@@ -229,6 +229,66 @@ func (e AppVisibility) Valid() bool {
 	}
 }
 
+// Defines values for AppChangeInstances.
+const (
+	ChangeInstancesMany AppChangeInstances = "many"
+	ChangeInstancesNone AppChangeInstances = "none"
+	ChangeInstancesOne  AppChangeInstances = "one"
+)
+
+// Valid indicates whether the value is a known member of the AppChangeInstances enum.
+func (e AppChangeInstances) Valid() bool {
+	switch e {
+	case ChangeInstancesMany:
+		return true
+	case ChangeInstancesNone:
+		return true
+	case ChangeInstancesOne:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppChangeVisibility.
+const (
+	ChangeToPrivate AppChangeVisibility = "private"
+	ChangeToPublic  AppChangeVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the AppChangeVisibility enum.
+func (e AppChangeVisibility) Valid() bool {
+	switch e {
+	case ChangeToPrivate:
+		return true
+	case ChangeToPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRegistrationInstances.
+const (
+	RegisterInstancesMany AppRegistrationInstances = "many"
+	RegisterInstancesNone AppRegistrationInstances = "none"
+	RegisterInstancesOne  AppRegistrationInstances = "one"
+)
+
+// Valid indicates whether the value is a known member of the AppRegistrationInstances enum.
+func (e AppRegistrationInstances) Valid() bool {
+	switch e {
+	case RegisterInstancesMany:
+		return true
+	case RegisterInstancesNone:
+		return true
+	case RegisterInstancesOne:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditRecordKind.
 const (
 	Denial         AuditRecordKind = "denial"
@@ -1374,12 +1434,18 @@ type App struct {
 	Instances AppInstances `json:"instances"`
 	Name      string       `json:"name"`
 
+	// RejectionReason Why the last review was rejected. Answered to the owning organization alone.
+	RejectionReason *string `json:"rejectionReason,omitempty"`
+
 	// RequestedActions The single action ids an installation is granted, each written as a permit on the installation.
 	RequestedActions []string `json:"requestedActions"`
 
 	// RequestsBotHosting Whether it asks to host bots, which an installation's owner grants apart from the requested actions.
-	RequestsBotHosting bool   `json:"requestsBotHosting"`
-	Slug               string `json:"slug"`
+	RequestsBotHosting bool `json:"requestsBotHosting"`
+
+	// Review What waits for the platform's decision, answered to the owning organization alone.
+	Review *AppReview `json:"review,omitempty"`
+	Slug   string     `json:"slug"`
 
 	// Visibility A private app is installable only in its own organization.
 	Visibility AppVisibility `json:"visibility"`
@@ -1393,6 +1459,57 @@ type AppInstances string
 
 // AppVisibility A private app is installable only in its own organization.
 type AppVisibility string
+
+// AppChange A member left out is not changed.
+type AppChange struct {
+	Description        *string              `json:"description,omitempty"`
+	Instances          *AppChangeInstances  `json:"instances,omitempty"`
+	Name               *string              `json:"name,omitempty"`
+	RequestedActions   *[]string            `json:"requestedActions,omitempty"`
+	RequestsBotHosting *bool                `json:"requestsBotHosting,omitempty"`
+	Visibility         *AppChangeVisibility `json:"visibility,omitempty"`
+}
+
+// AppChangeInstances defines model for AppChange.Instances.
+type AppChangeInstances string
+
+// AppChangeVisibility defines model for AppChange.Visibility.
+type AppChangeVisibility string
+
+// AppKey defines model for AppKey.
+type AppKey struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Kid       string    `json:"kid"`
+}
+
+// AppKeyCreation defines model for AppKeyCreation.
+type AppKeyCreation struct {
+	// Jwk The public half alone, an RSA key of 3072 to 4096 bits as a JWK. Its `kid` is its RFC 7638 thumbprint, which the answer carries and an assertion names; a different `kid` sent here is refused.
+	Jwk map[string]interface{} `json:"jwk"`
+}
+
+// AppRegistration defines model for AppRegistration.
+type AppRegistration struct {
+	Description        *string                  `json:"description,omitempty"`
+	Instances          AppRegistrationInstances `json:"instances"`
+	Name               string                   `json:"name"`
+	RequestedActions   *[]string                `json:"requestedActions,omitempty"`
+	RequestsBotHosting *bool                    `json:"requestsBotHosting,omitempty"`
+
+	// Slug 3 to 39 lowercase letters, digits and '-'.
+	Slug string `json:"slug"`
+}
+
+// AppRegistrationInstances defines model for AppRegistration.Instances.
+type AppRegistrationInstances string
+
+// AppReview What waits for the platform's decision, answered to the owning organization alone.
+type AppReview struct {
+	// Number The review's number, which the approving command names.
+	Number             int      `json:"number"`
+	RequestedActions   []string `json:"requestedActions"`
+	RequestsBotHosting bool     `json:"requestsBotHosting"`
+}
 
 // AuditRecord One record of the policy service's audit (ADR-0148). It holds no policy text, no context, no token and no fault text.
 type AuditRecord struct {
@@ -1872,7 +1989,9 @@ type IamRoleLinkScope string
 
 // Installation One app installed in one organization (ADR-0192 decision 4).
 type Installation struct {
-	AppGrn string `json:"appGrn"`
+	// AcceptedActions The requested actions its owner accepted, each held as a permit.
+	AcceptedActions []string `json:"acceptedActions"`
+	AppGrn          string   `json:"appGrn"`
 
 	// BotHosting Whether it holds `iam:bot.host`, which its owner grants apart from the actions its app requests (ADR-0192 decision 10).
 	BotHosting bool      `json:"botHosting"`
@@ -1888,6 +2007,11 @@ type Installation struct {
 
 	// Projects The GRNs of the projects its grants reach, empty where they reach the whole organization.
 	Projects []string `json:"projects"`
+}
+
+// InstallationAcceptance defines model for InstallationAcceptance.
+type InstallationAcceptance struct {
+	Actions []string `json:"actions"`
 }
 
 // InstallationCreation defines model for InstallationCreation.
@@ -3024,6 +3148,15 @@ type ApproveAgentEnrollmentJSONRequestBody = AgentEnrollmentApproval
 // RenameAgentJSONRequestBody defines body for RenameAgent for application/json ContentType.
 type RenameAgentJSONRequestBody = AgentPatch
 
+// CreateAppJSONRequestBody defines body for CreateApp for application/json ContentType.
+type CreateAppJSONRequestBody = AppRegistration
+
+// UpdateAppJSONRequestBody defines body for UpdateApp for application/json ContentType.
+type UpdateAppJSONRequestBody = AppChange
+
+// AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
+type AddAppKeyJSONRequestBody = AppKeyCreation
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
 
@@ -3044,6 +3177,9 @@ type CreateIamPolicyVersionJSONRequestBody = IamPolicyVersionCreate
 
 // CreateInstallationJSONRequestBody defines body for CreateInstallation for application/json ContentType.
 type CreateInstallationJSONRequestBody = InstallationCreation
+
+// AcceptInstallationActionsJSONRequestBody defines body for AcceptInstallationActions for application/json ContentType.
+type AcceptInstallationActionsJSONRequestBody = InstallationAcceptance
 
 // CreateInstanceJSONRequestBody defines body for CreateInstance for application/json ContentType.
 type CreateInstanceJSONRequestBody = InstanceCreation
@@ -3203,9 +3339,27 @@ type ServerInterface interface {
 	// ListApps List the apps an organization may install. Requires the `member` role.
 	// (GET /orgs/{org}/apps)
 	ListApps(w http.ResponseWriter, r *http.Request, org Org)
+	// CreateApp Register an app of an organization. Requires the `owner` or `admin` role.
+	// (POST /orgs/{org}/apps)
+	CreateApp(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteApp Delete an organization's app. Requires the `owner` or `admin` role.
+	// (DELETE /orgs/{org}/apps/{app})
+	DeleteApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// GetApp Read an app the organization may install. Requires the `member` role.
 	// (GET /orgs/{org}/apps/{app})
 	GetApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
+	// UpdateApp Change an organization's app. Requires the `owner` or `admin` role.
+	// (PATCH /orgs/{org}/apps/{app})
+	UpdateApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
+	// ListAppKeys List an app's public keys. Requires the `owner` or `admin` role.
+	// (GET /orgs/{org}/apps/{app}/keys)
+	ListAppKeys(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
+	// AddAppKey Give an app a public key. Requires the `owner` or `admin` role.
+	// (POST /orgs/{org}/apps/{app}/keys)
+	AddAppKey(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
+	// DeleteAppKey Withdraw an app's public key. Requires the `owner` or `admin` role.
+	// (DELETE /orgs/{org}/apps/{app}/keys/{kid})
+	DeleteAppKey(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug, kid string)
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
@@ -3287,6 +3441,9 @@ type ServerInterface interface {
 	// GetInstallation Read one of an organization's installations. Requires the `member` role.
 	// (GET /orgs/{org}/installations/{installation})
 	GetInstallation(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
+	// AcceptInstallationActions Accept an app's requested actions. Requires the `owner` role.
+	// (POST /orgs/{org}/installations/{installation}/accept)
+	AcceptInstallationActions(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// WithdrawInstallationBotHosting Withdraw an installation's bot hosting. Requires the `owner` role.
 	// (DELETE /orgs/{org}/installations/{installation}/bot-hosting)
 	WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
@@ -4359,6 +4516,67 @@ func (siw *ServerInterfaceWrapper) ListApps(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// CreateApp operation middleware
+func (siw *ServerInterfaceWrapper) CreateApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateApp(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteApp operation middleware
+func (siw *ServerInterfaceWrapper) DeleteApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "app" -------------
+	var appSlug AppSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "app", r.PathValue("app"), &appSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteApp(w, r, org, appSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetApp operation middleware
 func (siw *ServerInterfaceWrapper) GetApp(w http.ResponseWriter, r *http.Request) {
 
@@ -4385,6 +4603,155 @@ func (siw *ServerInterfaceWrapper) GetApp(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetApp(w, r, org, appSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateApp operation middleware
+func (siw *ServerInterfaceWrapper) UpdateApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "app" -------------
+	var appSlug AppSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "app", r.PathValue("app"), &appSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateApp(w, r, org, appSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAppKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListAppKeys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "app" -------------
+	var appSlug AppSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "app", r.PathValue("app"), &appSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAppKeys(w, r, org, appSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddAppKey operation middleware
+func (siw *ServerInterfaceWrapper) AddAppKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "app" -------------
+	var appSlug AppSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "app", r.PathValue("app"), &appSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddAppKey(w, r, org, appSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAppKey operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAppKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "app" -------------
+	var appSlug AppSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "app", r.PathValue("app"), &appSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "kid" -------------
+	var kid string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kid", r.PathValue("kid"), &kid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAppKey(w, r, org, appSlug, kid)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5411,6 +5778,41 @@ func (siw *ServerInterfaceWrapper) GetInstallation(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetInstallation(w, r, org, installationSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptInstallationActions operation middleware
+func (siw *ServerInterfaceWrapper) AcceptInstallationActions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptInstallationActions(w, r, org, installationSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7766,7 +8168,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/change-events", wrapper.ListChangeEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps", wrapper.ListApps)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/apps", wrapper.CreateApp)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.DeleteApp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.GetApp)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.UpdateApp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys", wrapper.ListAppKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys", wrapper.AddAppKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys/{kid}", wrapper.DeleteAppKey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/accept", wrapper.AcceptInstallationActions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations", wrapper.ListInstallations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations", wrapper.CreateInstallation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}", wrapper.DeleteInstallation)

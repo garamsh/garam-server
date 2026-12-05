@@ -133,6 +133,9 @@ var actionRules = map[string]actionRule{
 	// (ADR-0192 decision 9). A declaration stays on the organization
 	// until the bot domain takes it (#2082).
 	org.ActionAppRead:            {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionAppCreate:          {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionAppUpdate:          {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionAppDelete:          {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionInstallationCreate: {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionInstallationRead:   {on: []apigen.PermissionResourceType{onOrg, kindInstallation}},
 	org.ActionInstallationUpdate: {on: []apigen.PermissionResourceType{kindInstallation}},

@@ -175,6 +175,7 @@ describe("installation bot hosting", () => {
           orgGrn: "grn:root/iam/org/acme",
           appGrn: "grn:root/iam/app/garam-bot-connector",
           incarnation: "1",
+          acceptedActions: [],
           botHosting: true,
           projects: [],
           createdBy: "grn:root/iam/user/alice",

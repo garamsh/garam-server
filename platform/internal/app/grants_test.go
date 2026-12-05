@@ -125,9 +125,9 @@ func TestGrants_OnePermitPerActionAndScopeNamedByTheIncarnation(t *testing.T) {
 	grants, err := installation.Grants(deployer, declared)
 	require.NoError(t, err)
 	assert.Equal(t, []app.Grant{
-		{ID: "install-0d1e-0", Name: "deployer iam:org.read", Text: `permit (principal in Iam::Installation::"grn:acme/iam/installation/deployer", ` +
+		{ID: "install-0d1e-62b79af479fe-0", Name: "deployer iam:org.read", Text: `permit (principal in Iam::Installation::"grn:acme/iam/installation/deployer", ` +
 			`action == Iam::Action::"org.read", resource in Iam::Org::"grn:root/iam/org/acme");`},
-		{ID: "install-0d1e-1", Name: "deployer iam:project.read", Text: `permit (principal in Iam::Installation::"grn:acme/iam/installation/deployer", ` +
+		{ID: "install-0d1e-13609e2affe9-0", Name: "deployer iam:project.read", Text: `permit (principal in Iam::Installation::"grn:acme/iam/installation/deployer", ` +
 			`action == Iam::Action::"project.read", resource in Iam::Org::"grn:root/iam/org/acme");`},
 	}, grants)
 
@@ -137,7 +137,7 @@ func TestGrants_OnePermitPerActionAndScopeNamedByTheIncarnation(t *testing.T) {
 	grants, err = installation.Grants(deployer, declared)
 	require.NoError(t, err)
 	require.Len(t, grants, 4, "two actions over two projects")
-	assert.Equal(t, "install-7a2b-3", grants[3].ID, "another incarnation names other policies")
+	assert.Equal(t, "install-7a2b-13609e2affe9-1", grants[3].ID, "another incarnation names other policies")
 	assert.Contains(t, grants[0].Text, `resource in Iam::Project::"grn:acme/iam/project/frontend"`)
 	assert.Contains(t, grants[3].Text, `action == Iam::Action::"project.read", `+
 		`resource in Iam::Project::"grn:acme/iam/project/backend"`)
@@ -147,7 +147,7 @@ func TestGrants_OnePermitPerActionAndScopeNamedByTheIncarnation(t *testing.T) {
 			"each instance, in the installation, holds the grant")
 	}
 
-	deployer.RequestedActions = []string{"iam:org.read", "iam:org.delete"}
+	installation.AcceptedActions = []string{"iam:org.read", "iam:org.delete"}
 	_, err = installation.Grants(deployer, declared)
 	assert.ErrorIs(t, err, app.ErrUnrequestable)
 	_, err = installation.Grants(&app.App{GRN: grn.New("acme", app.AppType, "other")}, declared)

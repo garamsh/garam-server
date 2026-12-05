@@ -153,6 +153,11 @@ namespace Iam {
   // alone; uninstalling only takes grants away.
   action "app.read" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User, Agent, Bot], resource: [Org] };
+  // Registering, changing and deleting an app the organization owns,
+  // decided on that organization (ADR-0192 decision 3).
+  action "app.create", "app.update", "app.delete"
+    in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "installation.create" in ["role-owner"]
     appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "installation.read" in ["role-owner", "role-admin", "role-member"]

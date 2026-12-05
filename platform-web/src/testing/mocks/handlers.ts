@@ -128,6 +128,7 @@ export const botConnectorInstallation: Installation = {
   orgGrn: acme.grn,
   appGrn: botConnector.grn,
   incarnation: "1",
+  acceptedActions: [],
   botHosting: false,
   projects: [],
   createdBy: alice.grn,
