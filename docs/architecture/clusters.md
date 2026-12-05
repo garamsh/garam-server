@@ -149,20 +149,34 @@ instance, first met here.
   claimed and how that ended, so after a restart it reports that one
   alone. It refuses a state directory that group or others can enter.
   It reports the place over interface 4 on a change and at least every
-  60 seconds: the daemon's own objects, and the record's own alone. A
-  daemon that stops answering is reported with the objects last read,
-  each Bot's `Available` False with reason `NotReady`; before the
-  daemon first answers, no report is sent. Its reports carry no
-  declaration outcome or orphaned id, since it reads no declaration.
-  The daemon's activity has no member in the report. It serves no
-  interface 6. It is packaged as a `.deb` and an `.rpm` that nothing
-  publishes, with a systemd service under its own account in the
-  daemon's socket group; `connector/README.md` is authoritative for
-  building, installing and removing them
+  60 seconds: the daemon's own objects, and the record's own alone, with
+  each declaration's outcome and the orphaned ids. A daemon that stops
+  answering is reported with the objects last read, each Bot's
+  `Available` False with reason `NotReady`; before the daemon first
+  answers, no report is sent. The daemon's activity has no member in the
+  report. It serves no interface 6. It is packaged as a `.deb` and an
+  `.rpm` that nothing publishes, with a systemd service under its own
+  account in the daemon's socket group; `connector/README.md` is
+  authoritative for building, installing and removing them
   ([ADR-0212](./adr/0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)).
   Its
   settings are `connector/config.go`'s, which is authoritative for
   their names and what each accepts.
+- **The host connector carries the record's declarations into the
+  daemon**, in `connector/internal/declaration`. It long-polls interface
+  4's declarations and writes each as the daemon's object, owned by
+  `garam` under interface 12's marker; a tombstone deletes the object.
+  It keeps no cursor, so a restart reads the full set again, and an
+  object that set no longer names is held back as orphaned, not
+  deleted, until garam sends its tombstone. It does not yet put the
+  `garam` controller binding, without which the daemon admits none of
+  them and each waits.
+- **A new registration as the same record reads the full set again. As
+  another record, the connector forgets the old one's declarations and
+  leaves its objects in the daemon**, logging one warning for each
+  object. A person removes one with
+  `DELETE /daemon/v1alpha1/objects/<kind>/<name>?owner=garam` on the
+  daemon's socket.
 
 ## Rationale
 
