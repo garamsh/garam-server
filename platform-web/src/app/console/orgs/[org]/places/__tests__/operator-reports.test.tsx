@@ -427,7 +427,7 @@ describe("the places list: each cluster's last contact", () => {
     expect(asked).toEqual({ hosted: 1, "hosted-two": 1 });
   });
 
-  it("reads a cluster a serving service left out as without contact, one no answering service serves as not checked, and a control service as itself", async () => {
+  it("says no contact for a cluster none was read of, and a control service as itself", async () => {
     acme(
       [
         service({
@@ -451,19 +451,43 @@ describe("the places list: each cluster's last contact", () => {
     await vi.waitFor(() =>
       expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
     );
-    expect(status("Field cluster two")).toHaveTextContent(
-      "No contact recorded",
-    );
+    // Neither was heard from, and neither has a control service naming
+    // it; the one whose service did not answer claims nothing.
+    expect(status("Field cluster two")).toHaveTextContent("Not connected");
     expect(status("Field cluster three")).toHaveTextContent("Not checked");
-    expect(status("Hosted control")).toHaveTextContent(
-      "A control service, not a controller",
-    );
+    expect(status("Hosted control")).toHaveTextContent("Control service");
     expect(
       screen.getByText(
         "Second control's control service did not answer, so what it reports of the operators it serves was not checked.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(CONTROL_UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it("says a connected cluster with no recorded contact has no report yet", async () => {
+    acme([service({ answer: answering() })]);
+    server.use(
+      http.get(`${API_URL}/orgs/acme/operators`, () =>
+        HttpResponse.json([
+          fieldOne,
+          {
+            ...fieldOne,
+            grn: "grn:acme/iam/operator/hosted",
+            name: "Hosted control",
+            controlEndpoint: "https://control.example.test/garam",
+            manager: fieldOne.grn,
+          },
+        ]),
+      ),
+    );
+
+    await renderList();
+
+    await vi.waitFor(() =>
+      expect(status("Field cluster one")).toHaveTextContent(
+        "No report yet· no contact is recorded",
+      ),
+    );
   });
 
   it("keeps the report heard from later where two services hold one", async () => {
@@ -490,12 +514,14 @@ describe("the places list: each cluster's last contact", () => {
     );
   });
 
-  it("with no control service registered, shows no notice and marks each cluster not checked", async () => {
+  it("with no control service registered, shows no notice and says each cluster is not connected", async () => {
     acme([]);
 
     await renderList();
 
-    expect(status("Field cluster one")).toHaveTextContent("Not checked");
+    expect(status("Field cluster one")).toHaveTextContent(
+      "Not connected· its control service has not connected yet",
+    );
     expect(
       screen.queryByText("The control service can't be used here"),
     ).not.toBeInTheDocument();
@@ -507,9 +533,7 @@ describe("the places list: each cluster's last contact", () => {
   it("asks no service where every operator is a control service, and asks once there is a controller", async () => {
     const asked = acme([service({ controllers: [], answer: answering() })], []);
     const alone = await renderList();
-    expect(status("Hosted control")).toHaveTextContent(
-      "A control service, not a controller",
-    );
+    expect(status("Hosted control")).toHaveTextContent("Control service");
     expect(asked).toEqual({});
     alone.unmount();
 
@@ -517,9 +541,7 @@ describe("the places list: each cluster's last contact", () => {
     const again = acme([service({ answer: answering() })]);
     await renderList();
     await vi.waitFor(() =>
-      expect(status("Field cluster one")).toHaveTextContent(
-        "No contact recorded",
-      ),
+      expect(status("Field cluster one")).toHaveTextContent("Not connected"),
     );
     expect(again).toEqual({ hosted: 1 });
   });
@@ -530,7 +552,7 @@ describe("the places list: each cluster's last contact", () => {
     ]);
     deciding("deny");
     const denied = await renderList();
-    expect(status("Field cluster one")).toHaveTextContent("—");
+    expect(status("Field cluster one")).toHaveTextContent("Not connected");
     expect(asked).toEqual({});
     denied.unmount();
 

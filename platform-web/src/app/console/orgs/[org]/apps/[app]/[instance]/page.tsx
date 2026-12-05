@@ -35,7 +35,7 @@ import { KeysPanel } from "./_components/keys-panel";
 import { ReissueTokenForm } from "./_components/reissue-token-form";
 
 /** Head metadata for an instance's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Instance — garam" };
+export const metadata: Metadata = { title: "Place — garam" };
 
 type Params = {
   params: Promise<{ org: string; app: string; instance: string }>;
@@ -46,7 +46,7 @@ type Params = {
 function Unavailable({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <PageHeader title="Instance" />
+      <PageHeader title="Place" />
       {children}
     </>
   );
@@ -116,7 +116,7 @@ export default async function InstancePage({ params, searchParams }: Params) {
     return (
       <Unavailable>
         <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this instance" />
+          <ApiUnreachableReason subject="this place" />
         </Banner>
       </Unavailable>
     );
@@ -124,7 +124,7 @@ export default async function InstancePage({ params, searchParams }: Params) {
   if (installation.status === "forbidden" || record.status === "forbidden") {
     return (
       <Unavailable>
-        <RefusedRead subject="this instance" />
+        <RefusedRead subject="this place" />
       </Unavailable>
     );
   }
@@ -199,10 +199,10 @@ export default async function InstancePage({ params, searchParams }: Params) {
         />
       </div>
     ) : keys.status === "forbidden" ? (
-      <RefusedRead subject="this instance's keys" />
+      <RefusedRead subject="this place's keys" />
     ) : (
       <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-        <ApiUnreachableReason subject="this instance's keys" />
+        <ApiUnreachableReason subject="this place's keys" />
       </Banner>
     );
 
@@ -228,10 +228,10 @@ export default async function InstancePage({ params, searchParams }: Params) {
       )}
     />
   ) : bots.status === "forbidden" ? (
-    <RefusedRead subject="this instance's bots" />
+    <RefusedRead subject="this place's bots" />
   ) : (
     <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-      <ApiUnreachableReason subject="this instance's bots" />
+      <ApiUnreachableReason subject="this place's bots" />
     </Banner>
   );
 
@@ -254,7 +254,7 @@ export default async function InstancePage({ params, searchParams }: Params) {
           allowed("delete")
             ? [
                 {
-                  title: "Delete this instance",
+                  title: "Delete this place",
                   control: (
                     <DeleteInstanceForm
                       org={org}

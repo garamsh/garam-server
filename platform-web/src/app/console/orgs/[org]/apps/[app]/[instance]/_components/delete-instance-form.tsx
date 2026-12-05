@@ -33,7 +33,7 @@ export function DeleteInstanceForm({
     <ActionDialog
       trigger={
         <Button variant="destructive" disabled={!hydrated}>
-          Delete instance
+          Delete place
         </Button>
       }
       title={`Delete ${name}?`}
@@ -47,10 +47,10 @@ export function DeleteInstanceForm({
       initialState={initialState}
       fields={{ org, installation, instance }}
       command={{
-        label: "Delete instance",
+        label: "Delete place",
         consequence: "garam refuses its keys; whatever it runs does not stop.",
       }}
-      confirmLabel="Delete instance"
+      confirmLabel="Delete place"
       pendingLabel="Deleting…"
       destructive
       typed={{ phrase: instance, mono: true }}

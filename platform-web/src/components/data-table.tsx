@@ -36,9 +36,12 @@ const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
  * caller was refused is not empty and is the page's to say, so it never
  * reaches here as `[]`.
  *
+ * `filters` are the page's own controls, in one row with the search; they
+ * stay where the list they narrow is empty.
+ *
  * With `selection`, each row carries a checkbox named by
- * `selection.name`, and `selection.actions` renders above the table
- * with the rows chosen, for acting on several at once.
+ * `selection.name`, and once a row is chosen `selection.actions` renders
+ * above the table, for acting on several at once.
  *
  * Column definitions carry functions, so they are declared in a client
  * module next to the page that uses them.
@@ -50,6 +53,7 @@ export function DataTable<TData>({
   getRowId,
   empty,
   search,
+  filters,
   pageSize = 25,
   density = "default",
   selection,
@@ -62,6 +66,7 @@ export function DataTable<TData>({
   empty: React.ReactNode;
   /** Offers a search over every column's text. */
   search?: { placeholder: string };
+  filters?: React.ReactNode;
   pageSize?: number;
   density?: "default" | "compact";
   selection?: {
@@ -93,7 +98,17 @@ export function DataTable<TData>({
     initialState: { pagination: { pageSize } },
   });
 
-  if (data.length === 0) return <>{empty}</>;
+  if (data.length === 0) {
+    if (!filters) return <>{empty}</>;
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          {filters}
+        </div>
+        {empty}
+      </div>
+    );
+  }
 
   const rows = table.getRowModel().rows;
   const matched = table.getFilteredRowModel().rows.length;
@@ -105,34 +120,48 @@ export function DataTable<TData>({
 
   return (
     <div className="flex flex-col gap-3">
-      {search && (
-        <div className="relative max-w-xs">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              table.setPageIndex(0);
-            }}
-            placeholder={search.placeholder}
-            aria-label={search.placeholder}
-            className="pl-8"
-          />
+      {(search || filters) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          {search && (
+            <div className="relative w-full max-w-xs">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  table.setPageIndex(0);
+                }}
+                placeholder={search.placeholder}
+                aria-label={search.placeholder}
+                className="pl-8"
+              />
+            </div>
+          )}
+          {filters}
         </div>
       )}
       {selection && (
-        <div className="flex min-h-8 flex-wrap items-center gap-2">
+        // Kept mounted so the count is announced, out of the layout
+        // until a row is chosen.
+        <div
+          className={
+            selected.length > 0
+              ? "flex min-h-8 flex-wrap items-center gap-2"
+              : "sr-only"
+          }
+        >
           <span
             className="text-muted-foreground tabular-nums"
             aria-live="polite"
           >
             {selected.length > 0 && `${selected.length} selected`}
           </span>
-          {selection.actions(selected, () => setRowSelection({}))}
+          {selected.length > 0 &&
+            selection.actions(selected, () => setRowSelection({}))}
         </div>
       )}
       <div>

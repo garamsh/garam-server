@@ -61,7 +61,7 @@ function SectionLinks({
 /**
  * What stands around a section's own page (ADR-0204): Organization
  * settings' navigation beside each of its sections, and the People and
- * Teams tabs above those two. A page below a section, such as an
+ * Teams tabs under one title above those two. A page below a section, such as an
  * entry's or a create page, stands alone.
  */
 export function SectionFrame({ children }: { children: React.ReactNode }) {
@@ -86,17 +86,20 @@ export function SectionFrame({ children }: { children: React.ReactNode }) {
   }
   if (PEOPLE_TABS.includes(section.segment)) {
     return (
-      <>
-        <SectionLinks
-          label="People & teams"
-          org={org}
-          current={section}
-          sections={PEOPLE_TABS}
-          nameOf={(tab) => tab.label}
-          className="border-b pb-2"
-        />
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <h1 className="text-2xl tracking-tight">People &amp; teams</h1>
+          <SectionLinks
+            label="People & teams"
+            org={org}
+            current={section}
+            sections={PEOPLE_TABS}
+            nameOf={(tab) => tab.label}
+            className="border-b pb-2"
+          />
+        </div>
         {children}
-      </>
+      </div>
     );
   }
   return children;

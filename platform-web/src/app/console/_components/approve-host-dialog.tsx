@@ -51,10 +51,17 @@ export function ApproveHostDialog({
   org,
   replaces,
   trigger,
+  open,
+  onOpenChange,
+  returnFocus,
 }: {
   org: string;
   replaces?: Replaces;
-  trigger: React.ReactElement;
+  trigger?: React.ReactElement;
+  /** For a caller that opens it itself, from a menu item. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const ids = {
     prepared: useId(),
@@ -68,12 +75,17 @@ export function ApproveHostDialog({
   return (
     <ActionDialog<ApproveAgentEnrollmentState>
       trigger={trigger}
-      title={replaces ? `Replace ${replaces.agentName}'s host?` : "Add a PC"}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocus={returnFocus}
+      title={
+        replaces ? `Move ${replaces.agentName} to another PC?` : "Add a PC"
+      }
       description={
         replaces ? (
           <p>
             {replaces.hostName} stops running {replaces.agentName} once the new
-            host enrolls.
+            PC joins.
           </p>
         ) : undefined
       }
@@ -91,7 +103,7 @@ export function ApproveHostDialog({
             }
           : {}),
       }}
-      confirmLabel={replaces ? "Approve replacement" : "Approve host"}
+      confirmLabel={replaces ? "Approve move" : "Approve host"}
       pendingLabel="Approving…"
       done={(state) => state.status === "approved"}
       outcome={(state) =>

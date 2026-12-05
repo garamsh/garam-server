@@ -47,7 +47,7 @@ describe("the places list's clusters", () => {
     );
   });
 
-  it("lists an operator by name, linking to its page, with its identifier beneath", async () => {
+  it("lists an operator by name, linking to its page, with how many bots it runs and no identifier", async () => {
     const { container } = await renderPage();
 
     expect(
@@ -56,7 +56,8 @@ describe("the places list's clusters", () => {
     expect(
       screen.getByRole("link", { name: "Field cluster one" }),
     ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
-    expect(screen.getByText("field-one")).toBeInTheDocument();
+    expect(screen.getByText("Runs 0 bots")).toBeInTheDocument();
+    expect(screen.queryByText("field-one")).not.toBeInTheDocument();
     // ADR-0011: no GRN is printed.
     expect(container.textContent).not.toContain("grn:");
   });
@@ -80,7 +81,7 @@ describe("the places list's clusters", () => {
     ]);
   });
 
-  it("names the control service's host where one is registered", async () => {
+  it("names no control service host in the list", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/operators`, () =>
         HttpResponse.json([
@@ -91,7 +92,7 @@ describe("the places list's clusters", () => {
 
     await renderPage();
 
-    expect(screen.getByText("control.example.com")).toBeInTheDocument();
+    expect(screen.queryByText("control.example.com")).not.toBeInTheDocument();
   });
 
   // The pair is read from the control service's `manager` (ADR-0124),
@@ -112,7 +113,7 @@ describe("the places list's clusters", () => {
     );
   }
 
-  it("shows a linked pair as one Operator: its cluster manager and its control service", async () => {
+  it("shows a linked pair as one place, named by its cluster manager", async () => {
     listing(fieldOne, { ...control, manager: fieldOne.grn });
 
     await renderPage();
@@ -125,10 +126,9 @@ describe("the places list's clusters", () => {
       within(row).getByRole("link", { name: "Field cluster one" }),
     ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
     expect(
-      within(row).getByRole("link", { name: "Field one control" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one-control");
-    expect(within(row).getByText("control.example.com")).toBeInTheDocument();
-    expect(within(row).queryByText("Control service not connected")).toBeNull();
+      screen.queryByRole("link", { name: "Field one control" }),
+    ).toBeNull();
+    expect(row).not.toHaveTextContent("Not connected");
   });
 
   it("says a cluster manager with no control service is not connected, and pairs nothing by name", async () => {
@@ -141,22 +141,26 @@ describe("the places list's clusters", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /Places/ }),
     ).toHaveTextContent("Places2");
-    expect(screen.getAllByText("Control service not connected")).toHaveLength(
-      2,
-    );
+    // The one is not connected; the other is a control service nothing
+    // pairs with it.
+    const [, first, second] = screen.getAllByRole("row");
+    expect(first).toHaveTextContent("Not connected");
+    expect(second).not.toHaveTextContent(/·\s*last contact/);
+    expect(
+      within(second!).getByRole("link", { name: "Field one control" }),
+    ).toBeInTheDocument();
   });
 
-  it("shows a lone control service under the cluster manager it names, which garam no longer holds", async () => {
+  it("says a control service naming a cluster manager garam no longer holds has none registered", async () => {
     listing({ ...control, manager: fieldOne.grn });
 
     await renderPage();
 
     const [, row] = screen.getAllByRole("row");
-    expect(within(row).getByText("Not registered")).toBeInTheDocument();
-    expect(within(row).getByText("field-one")).toBeInTheDocument();
     expect(
-      within(row).getByRole("link", { name: "Field one control" }),
+      within(row).getByRole("link", { name: control.name }),
     ).toBeInTheDocument();
+    expect(row).toHaveTextContent("its cluster manager is not registered");
     expect(
       screen.queryByRole("link", { name: "Field cluster one" }),
     ).toBeNull();

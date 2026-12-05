@@ -304,7 +304,7 @@ export function ReportedImages({
  * When an operator last made contact with a control service, or that
  * no contact is recorded.
  */
-export function LastContact({ state }: { state: OperatorReportState }) {
+function LastContact({ state }: { state: OperatorReportState }) {
   if (state.status !== "reported") return absent(state, true);
   const at = state.report?.lastContactAt;
   if (at === undefined) return <Muted>No contact recorded</Muted>;

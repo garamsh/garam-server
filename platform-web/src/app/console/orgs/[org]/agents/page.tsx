@@ -7,6 +7,7 @@ import {
   agentDisplayName,
   directoryAgents,
   getOrg,
+  lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
   slugFromGrn,
@@ -38,8 +39,8 @@ const TITLE = "Bots";
 
 /** The runs-on filter's value for an agent nothing holds. */
 const NOWHERE = "nowhere";
-/** The runs-on filter's value for an agent a standalone host holds. */
-const STANDALONE = "standalone";
+/** The runs-on filter's value for a bot a PC holds. */
+const PC = "standalone";
 
 /**
  * The organization's agents (ADR-0116), failing ones first, filtered
@@ -49,14 +50,16 @@ const STANDALONE = "standalone";
  */
 export default async function AgentsPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const [organization, agents, operators, choices] = await Promise.all([
-    getOrg(org),
-    lookupAgents(org),
-    lookupOperators(org),
-    readMemberChoices(org, query.team, {
-      create: { action: "iam:agent.create" },
-    }),
-  ]);
+  const [organization, agents, operators, supervisors, choices] =
+    await Promise.all([
+      getOrg(org),
+      lookupAgents(org),
+      lookupOperators(org),
+      lookupAgentSupervisors(org),
+      readMemberChoices(org, query.team, {
+        create: { action: "iam:agent.create" },
+      }),
+    ]);
 
   const create =
     choices.may.get("create") === "denied" ? (
@@ -94,11 +97,20 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const operatorNames = new Map(
     operatorList.map((operator) => [operator.grn, operator.name]),
   );
+  // A PC is named as it joined, where the list of PCs was read.
+  const pcs = new Map(
+    supervisors.status === "ok"
+      ? supervisors.data.map((pc) => [pc.grn, pc])
+      : [],
+  );
   const reported = new Map(agents.data.map((agent) => [agent.grn, agent]));
   const all: MemberRow[] = directoryAgents({ agents }).map((entry) => {
     const agent = reported.get(entry.grn);
-    const health = agentHealth(entry.reported, agent);
     const holder = holderOf(agent, operatorNames);
+    const assignee = agent?.assignment?.assigneeGrn ?? "";
+    const pc = holder?.kind === "host" ? pcs.get(assignee) : undefined;
+    const place = pc?.hostName ?? holder?.name ?? null;
+    const health = agentHealth(entry.reported, agent, place);
     return {
       kind: "agent",
       grn: entry.grn,
@@ -111,11 +123,14 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         holder === null
           ? { key: NOWHERE, label: "Nowhere yet" }
           : holder.kind === "operator"
-            ? {
-                key: slugFromGrn(agent?.assignment?.assigneeGrn ?? ""),
-                label: holder.name,
-              }
-            : { key: STANDALONE, label: `${holder.name} (standalone)` },
+            ? { key: slugFromGrn(assignee), label: holder.name }
+            : {
+                key: PC,
+                label:
+                  pc?.state === "revoked"
+                    ? `${pc.hostName} (stopped)`
+                    : (place ?? holder.name),
+              },
       lastSeen: agent?.updatedAt ?? null,
     };
   });
@@ -150,7 +165,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
               value: slugFromGrn(operator.grn),
               label: operator.name,
             })),
-            { value: STANDALONE, label: "A standalone host" },
+            { value: PC, label: "A PC" },
             { value: NOWHERE, label: "Nowhere yet" },
           ],
         }}

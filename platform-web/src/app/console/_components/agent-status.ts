@@ -61,17 +61,36 @@ export function reportedState(agent: Agent): ReportedState {
   return "starting";
 }
 
+/**
+ * The one sentence for a reported state, on the bot's card and under its
+ * state in the list. It names the place and never the bot.
+ */
+export function botSentence(state: ReportedState, place: string | null) {
+  if (place === null) return "Nothing runs it now.";
+  switch (state) {
+    case "working":
+      return `Reporting normally on ${place}.`;
+    case "starting":
+      return `Still starting on ${place}.`;
+    case "notResponding":
+      return `No report from it, on ${place}.`;
+    case "setupFailed":
+      return `${place} could not set up this bot.`;
+  }
+}
+
 /** An agent's one derived state, and the line saying what makes it so. */
 export type AgentHealth = AgentDot & { detail: string };
 
 /**
  * One state per agent, in the words of `BOT_STATUS`, derived from the
  * two reports without replacing either (ADR-0053): the agent's own page
- * shows it and both.
+ * shows it and both. `place` is what holds it, by name.
  */
 export function agentHealth(
   reported: Reported,
   agent: Agent | undefined,
+  place: string | null,
 ): AgentHealth {
   if (reported === "unchecked") {
     return { ...NOT_CHECKED, detail: "Reports are not shown to you." };
@@ -82,15 +101,8 @@ export function agentHealth(
       detail: "Nothing runs it yet.",
     };
   }
-  const { setup, connection } = reportedDots(agent);
-  const connected =
-    agent.runtimeState === "unknown"
-      ? connection.label.toLowerCase()
-      : `connection ${connection.label.toLowerCase()}`;
-  return {
-    ...BOT_STATUS[reportedState(agent)],
-    detail: `Setup ${setup.label.toLowerCase()}; ${connected}`,
-  };
+  const state = reportedState(agent);
+  return { ...BOT_STATUS[state], detail: botSentence(state, place) };
 }
 
 /** What holds an agent, as its header and the list name it. */

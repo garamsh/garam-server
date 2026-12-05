@@ -1,9 +1,9 @@
-import { render, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { RenameAgentForm } from "@/app/console/orgs/[org]/agents/[agent]/_components/rename-agent-form";
+import { BotMenu } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-menu";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, reportedAgent } from "@/testing/mocks/handlers";
@@ -13,7 +13,26 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const ONE = `${API_URL}/orgs/acme/agents/1c3d5e7f90a2b4c6`;
 
-describe("rename agent form", () => {
+/** Renders the bot's menu and opens its rename dialog. */
+async function openRename(user: ReturnType<typeof userEvent.setup>) {
+  render(
+    <BotMenu
+      org="acme"
+      agent="1c3d5e7f90a2b4c6"
+      botName="Sherlock"
+      name="Sherlock"
+      renameDenied={null}
+      move={{ reason: "Nothing runs it yet." }}
+    />,
+  );
+  await user.click(
+    screen.getByRole("button", { name: "More actions for Sherlock" }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
+  return within(screen.getByRole("alertdialog", { name: "Rename Sherlock" }));
+}
+
+describe("renaming a bot", () => {
   it("keeps the attempted name through a refusal and saves it trimmed on retry", async () => {
     let refusing = true;
     const posted: unknown[] = [];
@@ -30,33 +49,28 @@ describe("rename agent form", () => {
       }),
     );
     const user = userEvent.setup();
-    const { container } = render(
-      <RenameAgentForm org="acme" agent="1c3d5e7f90a2b4c6" name="Sherlock" />,
-    );
-    const form = within(container);
+    const form = await openRename(user);
     const name = form.getByLabelText("Name");
 
     await user.clear(name);
     await enter(user, name, "  Watson ");
     await user.click(form.getByRole("button", { name: "Save name" }));
 
-    // The refusal is the name field's error, read with it.
-    await vi.waitFor(() =>
-      expect(name).toHaveAccessibleDescription(
-        expect.stringContaining(REFUSAL_COPY.permissionDenied),
-      ),
+    // The refusal stays in the dialog, beside the name as typed.
+    expect(await form.findByRole("alert")).toHaveTextContent(
+      REFUSAL_COPY.permissionDenied,
     );
-    expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveValue("  Watson ");
 
     // The control: accepted, the same name is saved and said to be.
     refusing = false;
     await user.click(form.getByRole("button", { name: "Save name" }));
 
-    expect(await form.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByRole("status")).toHaveTextContent(
       "Renamed to Watson.",
     );
-    expect(name).not.toHaveAttribute("aria-invalid");
+    // Accepted, the dialog closes.
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     // Both attempts carried the name trimmed, as garam stores it.
     expect(posted).toEqual([{ name: "Watson" }, { name: "Watson" }]);
   });
@@ -70,15 +84,14 @@ describe("rename agent form", () => {
       }),
     );
     const user = userEvent.setup();
-    const { container } = render(
-      <RenameAgentForm org="acme" agent="1c3d5e7f90a2b4c6" name="Sherlock" />,
-    );
-    const form = within(container);
+    const form = await openRename(user);
 
     await user.clear(form.getByLabelText("Name"));
     await user.click(form.getByRole("button", { name: "Save name" }));
 
-    expect(await form.findByRole("status")).toHaveTextContent("Name cleared.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Name cleared.",
+    );
     expect(posted).toEqual([{ name: null }]);
   });
 });

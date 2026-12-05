@@ -153,7 +153,7 @@ describe("instance page", () => {
       screen.queryByRole("button", { name: "Revoke" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Delete instance" }),
+      screen.queryByRole("button", { name: "Delete place" }),
     ).not.toBeInTheDocument();
   });
 

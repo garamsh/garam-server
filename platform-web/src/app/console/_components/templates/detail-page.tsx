@@ -37,13 +37,15 @@ export function DetailPage({
   tabs,
   defaultTab,
   dangerZone,
+  aside,
 }: {
   /** A member's shape (ADR-0113), drawn before the name. */
   mark?: React.ReactNode;
   name: string;
   /** What the identifier is called, as its copy control names it. */
-  idLabel: string;
-  id: string;
+  idLabel?: string;
+  /** Left out where the page shows it in `aside` instead. */
+  id?: string;
   /** A `StatusDot` saying where the object stands. */
   status?: React.ReactNode;
   /** What the header states of the object, in a row under its id. */
@@ -56,33 +58,12 @@ export function DetailPage({
   /** The tab open first, where it names one; otherwise the first. */
   defaultTab?: string;
   dangerZone?: readonly DangerAction[];
+  /** Details beside the summary and tabs, under them on a narrow screen. */
+  aside?: React.ReactNode;
 }) {
   const last = tabs.at(-1)?.value;
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {mark}
-            <h1 className="truncate text-2xl tracking-tight">{name}</h1>
-            {status}
-          </div>
-          <CopyField label={idLabel} value={id} hideLabel />
-          {facts && facts.length > 0 && (
-            <dl className="flex flex-wrap gap-x-6 gap-y-1.5 pt-1">
-              {facts.map((fact) => (
-                <div key={fact.term} className="flex flex-col">
-                  <dt className="text-xs text-muted-foreground">{fact.term}</dt>
-                  <dd>{fact.description}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
-        {actions && (
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
-        )}
-      </div>
+  const main = (
+    <>
       {summary}
       <Tabs
         defaultValue={
@@ -125,6 +106,43 @@ export function DetailPage({
           </TabsContent>
         ))}
       </Tabs>
+    </>
+  );
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {mark}
+            <h1 className="truncate text-2xl tracking-tight">{name}</h1>
+            {status}
+          </div>
+          {id !== undefined && idLabel !== undefined && (
+            <CopyField label={idLabel} value={id} hideLabel />
+          )}
+          {facts && facts.length > 0 && (
+            <dl className="flex flex-wrap gap-x-6 gap-y-1.5 pt-1">
+              {facts.map((fact) => (
+                <div key={fact.term} className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">{fact.term}</dt>
+                  <dd>{fact.description}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        {actions && (
+          <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        )}
+      </div>
+      {aside ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="flex min-w-0 flex-col gap-6">{main}</div>
+          {aside}
+        </div>
+      ) : (
+        main
+      )}
     </div>
   );
 }

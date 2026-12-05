@@ -32,6 +32,8 @@ is rebuilt; until then it shows the word it showed before.
 | Delegation | Not shown; "Run by <org>" where another organization runs the place |
 | Installation | App |
 | Instance | Place |
+| Replacing a host | Move to another PC |
+| Standalone host | PC; a bot "Joined from the PC <name>" |
 | Bot hosting | Can run bots |
 
 ## Bot state
@@ -45,3 +47,7 @@ judgement and the place's report
 (`platform-web/src/app/console/orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state.ts`),
 which alone derives "Place offline", "Stopped" and "No report yet" as
 states.
+
+A bot's list row and its page's Status card say the same one sentence
+under the state (`botSentence` in `agent-status.ts`), naming the place
+and never the bot.

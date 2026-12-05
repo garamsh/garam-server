@@ -280,6 +280,28 @@ export default async function OperatorPage({ params, searchParams }: Params) {
 
   const controlTab = (
     <div className="flex flex-col gap-4">
+      {control && (
+        <DescriptionList
+          items={[
+            {
+              term: "Control service",
+              description: (
+                <span>
+                  <Link
+                    href={`${orgHref(org, "places")}/${slugFromGrn(control.grn)}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {control.name}
+                  </Link>{" "}
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {slugFromGrn(control.grn)}
+                  </span>
+                </span>
+              ),
+            },
+          ]}
+        />
+      )}
       {allowed("delegate") ? (
         <ControlEndpointForm
           org={org}

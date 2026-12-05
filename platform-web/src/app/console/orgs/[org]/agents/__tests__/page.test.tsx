@@ -99,7 +99,9 @@ describe("agents", () => {
       .getByRole("link", { name: "1c3d5e7f90a2b4c6" })
       .closest("tr") as HTMLElement;
     expect(failing).toHaveTextContent("Setup failed");
-    expect(failing).toHaveTextContent("Setup failed; connection lost");
+    expect(failing).toHaveTextContent("Nothing runs it now.");
+    // The identifier is the name, shown once.
+    expect(failing.textContent!.split("1c3d5e7f90a2b4c6")).toHaveLength(2);
     expect(failing).toHaveTextContent("Nowhere yet");
   });
 
@@ -134,7 +136,7 @@ describe("agents", () => {
     expect(screen.getByRole("table")).toHaveTextContent("Field cluster one");
   });
 
-  it("names a standalone host as one, from a supervisor assignee", async () => {
+  it("names a PC by its host name, from a supervisor assignee", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/agents`, () =>
         HttpResponse.json([
@@ -153,9 +155,11 @@ describe("agents", () => {
     await renderAgents({ runs: "standalone" });
 
     expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
-    expect(screen.getByRole("table")).toHaveTextContent(
-      "build-07 (standalone)",
-    );
+    const table = screen.getByRole("table");
+    expect(table).toHaveTextContent("build-07");
+    expect(table).toHaveTextContent("Setup failed");
+    expect(table).toHaveTextContent("build-07 could not set up this bot.");
+    expect(table).not.toHaveTextContent("standalone");
   });
 
   it("says a refused agents list is refused, never shown as empty", async () => {

@@ -195,13 +195,19 @@ test.describe("operators", () => {
     const row = page
       .getByRole("row")
       .filter({ has: page.getByRole("link", { name: "aurora", exact: true }) });
-    await expect(
-      row.getByRole("link", { name: "aurora-control", exact: true }),
-    ).toHaveAttribute("href", `${operators}/aurora-control`);
-    await expect(
-      page.getByRole("link", { name: control, exact: true }),
-    ).toHaveCount(1);
+    // A control service is its Operator's row, not one of its own.
+    for (const name of ["aurora-control", control]) {
+      await expect(page.getByRole("link", { name, exact: true })).toHaveCount(
+        0,
+      );
+    }
     await expect(page.getByText("Not connected")).toHaveCount(0);
+    // Its record's page is reached from the cluster's.
+    await row.getByRole("link", { name: "aurora", exact: true }).click();
+    await page.getByRole("tab", { name: "Control service" }).click();
+    await expect(
+      page.getByRole("link", { name: "aurora-control", exact: true }),
+    ).toHaveAttribute("href", `${operators}/aurora-control`);
   });
 
   test("connects an Operator: registers both identities, issues both keys, places them and sees both sign in", async ({
@@ -420,7 +426,7 @@ test.describe("operators", () => {
         .filter({
           has: page.getByRole("link", { name: "new-control", exact: true }),
         })
-        .getByText("Not registered"),
+        .getByText("its cluster manager is not registered"),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Staging cluster", exact: true }),
@@ -471,7 +477,7 @@ test.describe("operators", () => {
     // The control service's own identity is no controller to report.
     const hosted = table.getByRole("row").filter({ hasText: "Hosted control" });
     await expect(
-      hosted.getByText("A control service, not a controller", { exact: true }),
+      hosted.getByText("Control service", { exact: true }),
     ).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
 

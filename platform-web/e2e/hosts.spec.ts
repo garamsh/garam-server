@@ -65,7 +65,7 @@ test.describe("hosts", () => {
       name: new RegExp(hosts.active),
     });
     await expect(pending).toContainText("Waiting for the PC");
-    await expect(supervisor).toContainText("Active");
+    await expect(supervisor).toContainText("Joined");
 
     // The permission check answers iam:agent.enroll from the check
     // every approval, withdrawal and revoke runs, which denies a
@@ -129,7 +129,9 @@ test.describe("hosts", () => {
     await item.click();
     await dialog.getByRole("button", { name: "Stop running" }).click();
     await expect(page.getByText(/\(stopped\)$/)).toBeVisible();
-    await expect(menu).toHaveCount(0);
+    // Once stopped, no second stop is offered.
+    await menu.click();
+    await expect(item).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {
@@ -146,7 +148,7 @@ test.describe("hosts", () => {
 });
 
 test.describe("an agent's host", () => {
-  test("keeps Replace host on the page, inactive, while nothing holds the agent", async ({
+  test("keeps moving to another PC in the menu, inactive, while nothing holds the bot", async ({
     page,
     signedIn,
   }) => {
@@ -154,8 +156,10 @@ test.describe("an agent's host", () => {
       `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
     );
 
-    const replace = page.getByRole("button", { name: "Replace host" });
-    await expect(replace).toHaveAttribute("aria-disabled", "true");
-    await expect(replace).toHaveAccessibleDescription("Nothing runs it yet.");
+    await expectHydrated(page);
+    await page.getByRole("button", { name: /^More actions for / }).click();
+    const move = page.getByRole("menuitem", { name: /Move to another PC/ });
+    await expect(move).toHaveAttribute("aria-disabled", "true");
+    await expect(move).toHaveAccessibleDescription("Nothing runs it yet.");
   });
 });

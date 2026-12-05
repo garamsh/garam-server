@@ -58,12 +58,12 @@ describe("delete instance form", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Delete instance" }),
+      await screen.findByRole("button", { name: "Delete place" }),
     );
     const dialog = within(
       screen.getByRole("alertdialog", { name: "Delete Field bot?" }),
     );
-    const confirm = dialog.getByRole("button", { name: "Delete instance" });
+    const confirm = dialog.getByRole("button", { name: "Delete place" });
     expect(confirm).toBeDisabled();
     await enter(
       user,

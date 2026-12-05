@@ -44,13 +44,23 @@ function renderAgent(agent = "1c3d5e7f90a2b4c6") {
   );
 }
 
+/** Opens the rename dialog from the bot's menu. */
+async function openRename(bot: string) {
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("button", { name: `More actions for ${bot}` }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
+  return screen.getByRole("alertdialog", { name: `Rename ${bot}` });
+}
+
 /** Opens one of the page's tabs, as a visitor does. */
 async function openTab(name: string) {
   await userEvent.setup().click(screen.getByRole("tab", { name }));
 }
 
 describe("agent page", () => {
-  it("titles a named agent by its name, and offers that name to change (ADR-0119)", async () => {
+  it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/agents`, () =>
         HttpResponse.json([{ ...reportedAgent, name: "Sherlock" }]),
@@ -61,7 +71,8 @@ describe("agent page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Sherlock" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+    const dialog = await openRename("Sherlock");
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
       "Sherlock",
     );
   });
@@ -74,10 +85,19 @@ describe("agent page", () => {
     );
     await renderAgent();
 
-    expect(
-      await screen.findByText("No policy lets you rename this agent."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: "More actions for 1c3d5e7f90a2b4c6",
+      }),
+    );
+    const item = screen.getByRole("menuitem", { name: /Rename/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription(
+      "No policy lets you rename this bot.",
+    );
+    await user.click(item);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("calls an agent the organization calls nothing by its identifier, and states its one state with a sentence and each report once", async () => {
@@ -94,9 +114,8 @@ describe("agent page", () => {
     // One state in the shared word, and each report once, under it.
     const status = screen.getByRole("region", { name: "Status" });
     expect(within(status).getByText("Setup failed")).toBeInTheDocument();
-    expect(status).toHaveTextContent(
-      "Setting 1c3d5e7f90a2b4c6 up failed. Nothing runs it now.",
-    );
+    expect(status).toHaveTextContent("Nothing runs it now.");
+    expect(status).not.toHaveTextContent("1c3d5e7f90a2b4c6");
     expect(within(status).getByRole("group")).toHaveAttribute("open");
     expect(status).toHaveTextContent(/Setup on its place\s*Failed/);
     expect(status).toHaveTextContent(/Connection\s*Lost/);
@@ -250,7 +269,7 @@ describe("agent page", () => {
 
     const status = screen.getByRole("region", { name: "Status" });
     expect(status).toHaveTextContent(
-      "is reporting normally. Its place is Field cluster one.",
+      "Reporting normally on Field cluster one.",
     );
     expect(within(status).getByRole("group")).not.toHaveAttribute("open");
     expect(
@@ -258,8 +277,8 @@ describe("agent page", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
   });
 
-  describe("header", () => {
-    /** The value a fact of the header holds. */
+  describe("details", () => {
+    /** The value a fact of the details holds. */
     function headerFact(term: string) {
       const dt = screen
         .getAllByText(term, { selector: "dt" })
@@ -318,7 +337,7 @@ describe("agent page", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("says a standalone host enrolled an agent its supervisor holds", async () => {
+    it("says which PC a bot its supervisor holds joined from", async () => {
       heldBy({
         assigneeGrn: "grn:acme/iam/supervisor/build-07",
         epoch: 2,
@@ -327,14 +346,14 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Runs on")).toHaveTextContent("build-07 (standalone)");
+      expect(headerFact("Runs on")).toHaveTextContent(/^build-07$/);
       expect(
-        screen.getByText("Enrolled by the standalone host build-07."),
+        screen.getByText("Joined from the PC build-07."),
       ).toBeInTheDocument();
     });
   });
 
-  describe("Replace host", () => {
+  describe("Move to another PC", () => {
     function heldBy(assignment: object) {
       server.use(
         http.get(`${API_URL}/orgs/acme/agents`, () =>
@@ -343,7 +362,7 @@ describe("agent page", () => {
       );
     }
 
-    it("approves a new standalone host from exactly the assignment the header read", async () => {
+    it("approves a new PC from exactly the assignment the page read", async () => {
       heldBy({
         assigneeGrn: "grn:acme/iam/supervisor/build-07",
         epoch: 2,
@@ -362,9 +381,16 @@ describe("agent page", () => {
       const user = userEvent.setup();
       await renderAgent();
 
-      await user.click(screen.getByRole("button", { name: "Replace host" }));
+      await user.click(
+        screen.getByRole("button", {
+          name: "More actions for 1c3d5e7f90a2b4c6",
+        }),
+      );
+      await user.click(
+        screen.getByRole("menuitem", { name: "Move to another PC…" }),
+      );
       const dialog = screen.getByRole("alertdialog", {
-        name: "Replace 1c3d5e7f90a2b4c6's host?",
+        name: "Move 1c3d5e7f90a2b4c6 to another PC?",
       });
       expect(dialog).toHaveTextContent(
         /build-07 stops running 1c3d5e7f90a2b4c6/,
@@ -382,7 +408,7 @@ describe("agent page", () => {
         "build-09",
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Approve replacement" }),
+        within(dialog).getByRole("button", { name: "Approve move" }),
       );
 
       await vi.waitFor(() =>
@@ -398,7 +424,7 @@ describe("agent page", () => {
       );
     });
 
-    it("stays inactive for an agent an operator holds, since its control service replaces it", async () => {
+    it("stays inactive for a bot a cluster holds, since its control service moves it", async () => {
       heldBy({
         assigneeGrn: "grn:acme/iam/operator/field-one",
         epoch: 3,
@@ -407,10 +433,15 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      const replace = screen.getByRole("button", { name: "Replace host" });
-      expect(replace).toHaveAttribute("aria-disabled", "true");
-      expect(replace).toHaveAccessibleDescription(
-        "Field cluster one's control service replaces this host.",
+      await userEvent.setup().click(
+        screen.getByRole("button", {
+          name: "More actions for 1c3d5e7f90a2b4c6",
+        }),
+      );
+      const move = screen.getByRole("menuitem", { name: /Move to another PC/ });
+      expect(move).toHaveAttribute("aria-disabled", "true");
+      expect(move).toHaveAccessibleDescription(
+        "Field cluster one's control service moves this bot.",
       );
     });
   });
@@ -469,8 +500,9 @@ describe("stopping a bot on its PC", () => {
     };
 
     const dialog = await open();
-    expect(dialog).toHaveTextContent("starting right away");
-    expect(dialog).toHaveTextContent("are not shut down from here");
+    expect(dialog).toHaveTextContent(
+      "garam stops accepting this bot's work from build-07 now. Programs already running on that PC keep running until you stop them there.",
+    );
     expect(dialog).toHaveTextContent(
       "The bot, its settings and its memory stay.",
     );
@@ -512,8 +544,11 @@ describe("stopping a bot on its PC", () => {
     await renderAgent();
 
     expect(screen.getByText("build-07 (stopped)")).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: `More actions for ${BOT}` }));
     expect(
-      screen.queryByRole("button", { name: /More actions/ }),
+      screen.queryByRole("menuitem", { name: /Stop running/ }),
     ).not.toBeInTheDocument();
   });
 });

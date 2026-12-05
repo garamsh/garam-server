@@ -86,7 +86,11 @@ function columns(
           >
             {row.name}
           </Link>
-          <CopyId value={row.identifier} label={row.name} />
+          {/* A bot's identifier is on its own page; the search still
+              matches it. */}
+          {row.kind === "person" && (
+            <CopyId value={row.identifier} label={row.name} />
+          )}
         </div>
       </div>
     ),
@@ -270,24 +274,14 @@ export function MemberList({
       setAdding(selected);
       clear();
     };
-    return (
-      <>
-        {teamChoices.length === 0 ? (
-          <InactiveButton reason="No team you may add to.">
-            Add to team
-          </InactiveButton>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={selected.length === 0}
-            onClick={open}
-          >
-            Add to team
-          </Button>
-        )}
-      </>
+    return teamChoices.length === 0 ? (
+      <InactiveButton reason="No team you may add to.">
+        Add to team
+      </InactiveButton>
+    ) : (
+      <Button type="button" variant="outline" size="sm" onClick={open}>
+        Add to team
+      </Button>
     );
   };
 
@@ -295,28 +289,30 @@ export function MemberList({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <FilterSelect
-          label="Team"
-          value={filters.team}
-          choices={filters.teams}
-          onChange={(value) => setFilter("team", value)}
-        />
-        {filters.runsOn && (
-          <FilterSelect
-            label="Runs on"
-            value={filters.runs}
-            choices={filters.runsOn}
-            onChange={(value) => setFilter("runs", value)}
-          />
-        )}
-      </div>
       <DataTable
         label={kind === "person" ? "People" : "Bots"}
         columns={columns(kind, setAdding)}
         data={rows}
         getRowId={(row) => row.grn}
         empty={empty}
+        filters={
+          <>
+            <FilterSelect
+              label="Team"
+              value={filters.team}
+              choices={filters.teams}
+              onChange={(value) => setFilter("team", value)}
+            />
+            {filters.runsOn && (
+              <FilterSelect
+                label="Runs on"
+                value={filters.runs}
+                choices={filters.runsOn}
+                onChange={(value) => setFilter("runs", value)}
+              />
+            )}
+          </>
+        }
         search={{ placeholder: "Filter by name or identifier" }}
         selection={{ name: (row) => `Select ${row.name}`, actions: bulk }}
       />

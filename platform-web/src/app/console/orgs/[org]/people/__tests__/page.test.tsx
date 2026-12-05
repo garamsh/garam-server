@@ -329,6 +329,11 @@ describe("people", () => {
     );
 
     await renderPeople();
+    // Nothing to add until a row is selected.
+    expect(screen.queryByRole("button", { name: "Add to team" })).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getAllByRole("checkbox", { name: /^Select / })[1]!);
 
     // Engineering is the only team, so adding is kept, inactive.
     expect(screen.getByRole("button", { name: "Add to team" })).toHaveAttribute(

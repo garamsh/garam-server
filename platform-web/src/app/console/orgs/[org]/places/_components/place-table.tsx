@@ -4,22 +4,21 @@ import { Server as ServerIcon } from "lucide-react";
 import Link from "next/link";
 
 import { DataTable, type ColumnDef } from "@/components/data-table";
-import { StatusDot } from "@/components/status-dot";
+import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { Time } from "@/components/time";
 
 import { EmptyState } from "../../../../_components/empty-state";
 import { CancelJoinRequest } from "./host-actions";
 import {
-  LastContact,
   ReportsNotice,
   reportOf,
   useOperatorReports,
   type ReportsRead,
   type ReportsSource,
 } from "./operator-reports";
-import type { OperatorIdentity, OperatorRow } from "./operator-pairs";
+import type { OperatorRow } from "./operator-pairs";
 
-/** The agent a PC runs, as the page names it. */
+/** The bot a PC runs: what the row is searched by and links to. */
 export type PlaceAgent = { name: string; href: string };
 
 /** A PC with a supervisor registered, decided on the server. */
@@ -28,9 +27,7 @@ export type PcPlace = {
   identifier: string;
   hostName: string;
   active: boolean;
-  placement: string;
   agent: PlaceAgent;
-  epoch: number;
   lastActivatedAt: string | null;
 };
 
@@ -39,10 +36,7 @@ export type JoinRequestPlace = {
   kind: "join";
   id: string;
   hostName: string;
-  placement: string;
   agent: PlaceAgent;
-  /** Set for a replacement: the PC it replaces and at which epoch. */
-  replaces: string | null;
   expiresAt: string;
 };
 
@@ -53,13 +47,20 @@ export type AppPlace = {
   name: string;
   app: string;
   href: string;
+  /** Undefined where its declared bots were not read. */
+  bots: number | undefined;
   /** Null where it never made contact, undefined where not read. */
   lastContact: string | null | undefined;
 };
 
 /** One row of the places list. */
 export type Place =
-  | { kind: "cluster"; operator: OperatorRow }
+  | {
+      kind: "cluster";
+      operator: OperatorRow;
+      /** Undefined where the organization's bots were not read. */
+      bots: number | undefined;
+    }
   | PcPlace
   | JoinRequestPlace
   | AppPlace;
@@ -70,15 +71,6 @@ const KIND_LABEL: Record<Place["kind"], string> = {
   join: "PC",
   app: "App",
 };
-
-/** The control service's host, which is what tells two endpoints apart. */
-function endpointHost(endpoint: string): string {
-  try {
-    return new URL(endpoint).host;
-  } catch {
-    return endpoint;
-  }
-}
 
 /** The name a row is sorted and searched by. */
 function nameOf(place: Place): string {
@@ -115,46 +107,23 @@ function Sub({ children }: { children: React.ReactNode }) {
   return <span className="text-xs text-muted-foreground">{children}</span>;
 }
 
-/**
- * An identity by name, opening its own page, its identifier under it
- * and the host its control endpoint answers on where it has one.
- */
-function Identity({
-  identity,
-  placesHref,
-}: {
-  identity: OperatorIdentity;
-  placesHref: string;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <Link
-        href={`${placesHref}/${identity.identifier}`}
-        className={`font-medium wrap-anywhere ${LINK}`}
-      >
-        {identity.name}
-      </Link>
-      <span className="font-mono text-xs text-muted-foreground">
-        {identity.identifier}
-      </span>
-      {identity.controlEndpoint && (
-        <span className="font-mono text-xs text-muted-foreground">
-          {endpointHost(identity.controlEndpoint)}
-        </span>
-      )}
-    </div>
-  );
+function runs(bots: number): string {
+  return `Runs ${bots} ${bots === 1 ? "bot" : "bots"}`;
 }
 
-function Runs({ agent, epoch }: { agent: PlaceAgent; epoch?: number }) {
+/** A place's name over how many bots it runs, where that is known. */
+function Named({
+  name,
+  bots,
+}: {
+  name: React.ReactNode;
+  bots?: React.ReactNode;
+}) {
   return (
-    <Sub>
-      Runs{" "}
-      <Link href={agent.href} className={LINK}>
-        {agent.name}
-      </Link>
-      {epoch !== undefined && `, epoch ${epoch}`}
-    </Sub>
+    <div className="flex min-w-0 flex-col gap-0.5 py-1.5">
+      <span className="font-medium wrap-anywhere">{name}</span>
+      {bots !== undefined && <Sub>{bots}</Sub>}
+    </div>
   );
 }
 
@@ -167,63 +136,154 @@ function PlaceCell({
 }) {
   switch (place.kind) {
     case "cluster": {
+      // Where no manager is registered, the control service that still
+      // names one is the only record left, and its page stays linked.
       const { manager, controlService, identifier } = place.operator;
+      const identity = manager ?? controlService;
       return (
-        <div className="flex min-w-0 flex-col gap-1.5 py-1.5">
-          {manager ? (
-            <Identity identity={manager} placesHref={placesHref} />
-          ) : (
-            <div className="flex min-w-0 flex-col">
-              <span className="text-muted-foreground">Not registered</span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {identifier}
-              </span>
-            </div>
-          )}
-          {controlService ? (
-            <div className="flex min-w-0 flex-col border-l pl-3">
-              <Sub>Control service</Sub>
-              <Identity identity={controlService} placesHref={placesHref} />
-            </div>
-          ) : (
-            <Sub>Control service not connected</Sub>
-          )}
-        </div>
+        <Named
+          name={
+            identity ? (
+              <Link
+                href={`${placesHref}/${identity.identifier}`}
+                className={LINK}
+              >
+                {identity.name}
+              </Link>
+            ) : (
+              identifier
+            )
+          }
+          bots={place.bots === undefined ? undefined : runs(place.bots)}
+        />
       );
     }
     case "pc":
-    case "join":
       return (
-        <div className="flex flex-col gap-0.5 py-1.5">
-          <span className="font-medium">{place.hostName}</span>
-          {place.kind === "pc" && (
-            <span className="font-mono text-xs text-muted-foreground">
-              {place.identifier}
-            </span>
-          )}
-          <Sub>{place.placement}</Sub>
-          <Runs
-            agent={place.agent}
-            epoch={place.kind === "pc" ? place.epoch : undefined}
-          />
-          {place.kind === "join" && place.replaces && (
-            <Sub>{place.replaces}</Sub>
-          )}
-        </div>
+        <Named
+          name={place.hostName}
+          bots={
+            place.active ? (
+              <Link href={place.agent.href} className={LINK}>
+                {runs(1)}
+              </Link>
+            ) : (
+              runs(0)
+            )
+          }
+        />
       );
+    case "join":
+      return <Named name={place.hostName} bots={runs(0)} />;
     case "app":
       return (
-        <div className="flex flex-col gap-0.5 py-1.5">
-          <Link href={place.href} className={`font-medium ${LINK}`}>
-            {place.name}
-          </Link>
-          <span className="font-mono text-xs text-muted-foreground">
-            {place.identifier}
-          </span>
-          <Sub>{place.app}</Sub>
-        </div>
+        <Named
+          name={
+            <Link href={place.href} className={LINK}>
+              {place.name}
+            </Link>
+          }
+          bots={place.bots === undefined ? undefined : runs(place.bots)}
+        />
       );
   }
+}
+
+/** One state per row: dot, word, and one short sentence. */
+function State({
+  tone,
+  word,
+  children,
+}: {
+  tone: StatusTone;
+  word: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-1.5">
+      <StatusDot tone={tone} label={word} />
+      <span className="text-xs text-muted-foreground">· {children}</span>
+    </div>
+  );
+}
+
+/**
+ * A cluster's one state. A contact a control service recorded for it is
+ * said first; without one, it is connected only once a control service's
+ * record names it (ADR-0124). A null read is one the server denies the
+ * caller.
+ */
+function ClusterState({
+  operator,
+  reports,
+}: {
+  operator: OperatorRow;
+  reports: ReportsRead | null;
+}) {
+  if (reports?.status === "loading") {
+    return <span className="text-muted-foreground">Checking…</span>;
+  }
+  const report = reports === null ? null : reportOf(reports, operator.grn);
+  if (report?.status === "control-service") {
+    return (
+      <State tone="neutral" word="Control service">
+        not a cluster of its own
+      </State>
+    );
+  }
+  const at =
+    report?.status === "reported" ? report.report?.lastContactAt : undefined;
+  if (at !== undefined) {
+    return (
+      <State tone="ok" word="Connected">
+        last contact <Time value={at} />
+      </State>
+    );
+  }
+  // A read that failed may be hiding a contact, so nothing is claimed.
+  if (
+    report?.status === "unchecked" &&
+    reports?.answers.some((answer) => answer.read.status !== "ok")
+  ) {
+    return (
+      <State tone="neutral" word="Not checked">
+        its last contact was not read
+      </State>
+    );
+  }
+  if (!operator.controlService) {
+    return (
+      <State tone="neutral" word="Not connected">
+        its control service has not connected yet
+      </State>
+    );
+  }
+  if (!operator.manager) {
+    return (
+      <State tone="neutral" word="Not connected">
+        its cluster manager is not registered
+      </State>
+    );
+  }
+  if (report === null) {
+    return (
+      <State tone="neutral" word="Not checked">
+        you are not shown its last contact
+      </State>
+    );
+  }
+  if (report.status !== "reported") {
+    return (
+      <State tone="neutral" word="Not checked">
+        its last contact was not read
+      </State>
+    );
+  }
+  return (
+    <State tone="neutral" word="No report yet">
+      no contact is recorded
+    </State>
+  );
 }
 
 function StatusCell({
@@ -235,54 +295,57 @@ function StatusCell({
 }) {
   switch (place.kind) {
     case "cluster":
-      if (reports === null) {
-        return <span className="text-muted-foreground">—</span>;
-      }
-      return (
-        <div className="flex flex-col gap-0.5">
-          <Sub>Last contact</Sub>
-          <LastContact state={reportOf(reports, place.operator.grn)} />
-        </div>
-      );
+      return <ClusterState operator={place.operator} reports={reports} />;
     case "pc":
-      return (
-        <div className="flex flex-col gap-0.5">
-          <StatusDot
-            tone={place.active ? "ok" : "neutral"}
-            label={place.active ? "Active" : "Stopped"}
-          />
-          <Sub>
+      if (!place.active) {
+        return (
+          <State tone="neutral" word="Stopped">
             {place.lastActivatedAt ? (
               <>
-                Last activated <Time value={place.lastActivatedAt} />
+                last activated <Time value={place.lastActivatedAt} />
               </>
             ) : (
-              "Never activated"
+              "it never reported"
             )}
-          </Sub>
-        </div>
+          </State>
+        );
+      }
+      return (
+        <State tone="ok" word="Joined">
+          {place.lastActivatedAt ? (
+            <>
+              last activated <Time value={place.lastActivatedAt} />
+            </>
+          ) : (
+            "no report from it yet"
+          )}
+        </State>
       );
     case "join":
       return (
-        <div className="flex flex-col gap-0.5">
-          <StatusDot tone="info" label="Waiting for the PC" />
-          <Sub>
-            Expires <Time value={place.expiresAt} />
-          </Sub>
-        </div>
+        <State tone="info" word="Waiting for the PC">
+          expires <Time value={place.expiresAt} />
+        </State>
       );
     case "app":
       if (place.lastContact === undefined) {
-        return <span className="text-muted-foreground">Not checked</span>;
+        return (
+          <State tone="neutral" word="Not checked">
+            its last contact was not read
+          </State>
+        );
       }
       if (place.lastContact === null) {
-        return <span className="text-muted-foreground">No contact yet</span>;
+        return (
+          <State tone="neutral" word="No report yet">
+            it has not made contact
+          </State>
+        );
       }
       return (
-        <div className="flex flex-col gap-0.5">
-          <Sub>Last contact</Sub>
-          <Time value={place.lastContact} />
-        </div>
+        <State tone="ok" word="Connected">
+          last contact <Time value={place.lastContact} />
+        </State>
       );
   }
 }
@@ -291,10 +354,11 @@ function StatusCell({
  * Every place of the organization, one row each (ADR-0204): a cluster
  * as its manager and the control service whose record names it
  * (ADR-0124), a PC with its supervisor, a PC waiting to join, and an
- * app instance. A name is what the organization calls a place and two
- * may share one, so the identifier stands under it. Where `reports` is
- * given, a cluster's status says when it last made contact (#1047); a
- * page passes null where the server denies the caller that read.
+ * app instance. A row is the place's name over how many bots it runs;
+ * identifiers are on the place's own page, and search still matches
+ * them. Where `reports` is given, a cluster's status says when it last
+ * made contact (#1047); a page passes null where the server denies the
+ * caller that read.
  * `denied` is why a join request cannot be cancelled. Stopping a PC is
  * on its bot's page.
  */
@@ -325,7 +389,12 @@ export function PlaceTable({
       id: "kind",
       header: "Kind",
       accessorFn: (place) => KIND_LABEL[place.kind],
-      cell: ({ row }) => KIND_LABEL[row.original.kind],
+      cell: ({ row: { original: place } }) => (
+        <div className="flex flex-col gap-0.5">
+          {KIND_LABEL[place.kind]}
+          {place.kind === "app" && <Sub>{place.app}</Sub>}
+        </div>
+      ),
     },
     {
       id: "status",

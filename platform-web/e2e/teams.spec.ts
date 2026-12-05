@@ -292,7 +292,7 @@ test.describe("teams", () => {
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
-    // Presence: the heading carries the list's count after the title.
+    // Presence: the section's title stands above its tabs.
     await expect(
       page.getByRole("heading", { level: 1, name: /^People/ }),
     ).toBeVisible();

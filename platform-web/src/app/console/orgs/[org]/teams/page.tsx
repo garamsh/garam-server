@@ -44,21 +44,21 @@ export default async function TeamsPage({ params }: Params) {
 
   if (organization.status === "unreachable" || teams.status === "unreachable") {
     return (
-      <ListPage title={TITLE}>
+      <ListPage tabbed title={TITLE}>
         <ApiUnreachable subject="this organization's teams" />
       </ListPage>
     );
   }
   if (teams.status === "forbidden") {
     return (
-      <ListPage title={TITLE} primaryAction={create}>
+      <ListPage tabbed title={TITLE} primaryAction={create}>
         <RefusedRead subject="this organization's teams" />
       </ListPage>
     );
   }
 
   return (
-    <ListPage title={TITLE} count={teams.data.length} primaryAction={create}>
+    <ListPage tabbed title={TITLE} primaryAction={create}>
       <TeamTable
         org={org}
         emptyAction={create}

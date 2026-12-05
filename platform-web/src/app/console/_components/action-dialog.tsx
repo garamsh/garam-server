@@ -121,7 +121,7 @@ export function ActionDialog<S extends ActionState>({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
       <AlertDialog open={open} onOpenChange={openDialog}>
         {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
         <AlertDialogContent

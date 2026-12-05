@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -30,9 +30,10 @@ describe("teams section", () => {
       TeamsPage(params("acme")),
     );
 
-    // Presence: the heading goes on to carry the count.
-    const heading = screen.getByRole("heading", { level: 1, name: /^Teams/ });
-    expect(within(heading).getByText("1")).toBeInTheDocument();
+    // The title is the section's, above its tabs.
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Teams" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Engineering" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/teams/eng",
@@ -97,9 +98,8 @@ describe("teams section", () => {
       /^You can't view this organization's teams/,
     );
     expect(screen.queryByText("No teams")).not.toBeInTheDocument();
-    // No count is guessed for a list that was not read.
     expect(
-      screen.getByRole("heading", { level: 1, name: "Teams" }),
+      screen.getByRole("heading", { level: 2, name: "Teams" }),
     ).toBeInTheDocument();
   });
 

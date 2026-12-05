@@ -52,6 +52,11 @@ test.describe("an agent's name", () => {
     await page.goto(agentPage);
     await expectHydrated(page);
     const name = page.getByRole("textbox", { name: "Name", exact: true });
+    const openRename = async () => {
+      await page.getByRole("button", { name: /^More actions for / }).click();
+      await page.getByRole("menuitem", { name: "Rename…" }).click();
+    };
+    await openRename();
     await name.fill("Sherlock");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Renamed to Sherlock.");
@@ -69,6 +74,7 @@ test.describe("an agent's name", () => {
     // again.
     await page.goto(agentPage);
     await expectHydrated(page);
+    await openRename();
     await name.fill("");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Name cleared.");
@@ -120,8 +126,8 @@ test.describe("agents", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
 
     // The seeded agent reported a failed provisioning and a lost
-    // connection, so it leads and reads as failing, with both reports
-    // named under that state. The list holds agents alone (ADR-0116).
+    // connection, so it leads and reads as failing, with one sentence
+    // under that state. The list holds agents alone (ADR-0116).
     await expect(
       page.getByRole("row", { name: signedIn.nickname }),
     ).toHaveCount(0);
@@ -134,7 +140,7 @@ test.describe("agents", () => {
       first.getByText("Setup failed", { exact: true }),
     ).toBeVisible();
     await expect(
-      first.getByText("Setup failed; connection lost", { exact: true }),
+      first.getByText("Nothing runs it now.", { exact: true }),
     ).toBeVisible();
   });
 });

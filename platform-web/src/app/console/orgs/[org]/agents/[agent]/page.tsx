@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ControlNotice, NO_FIX } from "@/components/control-notice";
-import { MemberMark } from "@/components/member-mark";
-import { Button } from "@garam/design/ui/button";
+import { CopyField } from "@/components/copy-field";
 import {
   agentDisplayName,
   getOrg,
@@ -16,8 +15,7 @@ import {
 } from "@/features/orgs";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { ApproveHostDialog } from "../../../../_components/approve-host-dialog";
-import { InactiveButton } from "../../../../_components/inactive-button";
+import type { Replaces } from "../../../../_components/approve-host-dialog";
 import { ItemCrumb } from "../../../../_components/item-crumb";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
@@ -36,7 +34,6 @@ import {
 import { ExecutionPanel } from "../_components/execution-panel";
 import { BotMenu } from "./_components/bot-menu";
 import { BotStatusCard } from "./_components/bot-status-card";
-import { RenameAgentForm } from "./_components/rename-agent-form";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export const metadata: Metadata = { title: "Agent — garam" };
@@ -44,9 +41,9 @@ export const metadata: Metadata = { title: "Agent — garam" };
 type Params = { params: Promise<{ org: string; agent: string }> };
 
 /**
- * One agent: what holds it in the header, under it its one state with
- * the two reports folded into it, with the generation garam last activated where the read answers one
- * (#1576), and the execution its hosted operator's control service
+ * One bot: its one state with the two reports folded into it, beside it
+ * its details with the generation garam last activated where the read
+ * answers one (#1576), and the execution its hosted operator's control service
  * holds (#1170). garam holds no definition of an agent (ADR-0118), so
  * the agents list is where one is found, and an identifier it does not
  * name answers 404. The organization is read for itself, so one the
@@ -61,7 +58,7 @@ export default async function AgentPage({ params }: Params) {
   const access = readAccess(org, [
     {
       key: "enroll",
-      label: "Replace or stop its standalone host",
+      label: "Move it to another PC or stop it there",
       check: { action: "iam:agent.enroll", resource: self },
     },
     {
@@ -134,28 +131,13 @@ export default async function AgentPage({ params }: Params) {
   // A PC is named as it joined, here and in the menu.
   const holder = held && pc ? { ...held, name: pc.hostName } : held;
 
+  const denied = decisions.get("enroll") === "denied";
+
   const tabs: DetailTab[] = [
     {
       value: "overview",
       label: "Overview",
-      content: (
-        <div className="flex flex-col gap-6">
-          <p className="text-muted-foreground">{origin(holder)}</p>
-          <Section title="Name">
-            {decisions.get("rename") === "denied" ? (
-              <p className="text-muted-foreground">
-                No policy lets you rename this agent.
-              </p>
-            ) : (
-              <RenameAgentForm
-                org={org}
-                agent={agent}
-                name={reported.name ?? null}
-              />
-            )}
-          </Section>
-        </div>
-      ),
+      content: <p className="text-muted-foreground">{origin(holder)}</p>,
     },
     {
       value: "execution",
@@ -187,54 +169,38 @@ export default async function AgentPage({ params }: Params) {
     <>
       <ItemCrumb label={name} />
       <DetailPage
-        mark={<MemberMark kind="agent" name={name} className="size-7" />}
         name={name}
-        idLabel="Identifier"
-        id={agent}
-        facts={[
-          {
-            term: "Runs on",
-            description:
-              holder === null
-                ? "Nowhere yet"
-                : holder.kind === "operator"
-                  ? holder.name
-                  : pc?.state === "revoked"
-                    ? `${holder.name} (stopped)`
-                    : `${holder.name} (standalone)`,
-          },
-          ...(reported.generation === undefined
-            ? []
-            : [{ term: "Generation", description: reported.generation }]),
-        ]}
         actions={
-          <>
-            <ReplaceHost
-              org={org}
-              agentGrn={agentGrn}
-              agentName={name}
-              holder={holder}
-              assigneeGrn={reported.assignment?.assigneeGrn}
-              denied={decisions.get("enroll") === "denied"}
-            />
-            {pc?.state === "active" && (
-              <BotMenu
-                org={org}
-                botName={name}
-                supervisor={slugFromGrn(pc.grn)}
-                hostName={pc.hostName}
-                denied={
-                  decisions.get("enroll") === "denied"
-                    ? "No policy lets you manage PCs."
-                    : null
-                }
-              />
+          <BotMenu
+            org={org}
+            agent={agent}
+            botName={name}
+            name={reported.name ?? null}
+            renameDenied={
+              decisions.get("rename") === "denied"
+                ? "No policy lets you rename this bot."
+                : null
+            }
+            move={moveOf(
+              agentGrn,
+              name,
+              holder,
+              reported.assignment?.assigneeGrn,
+              denied,
             )}
-          </>
+            stop={
+              pc?.state === "active"
+                ? {
+                    supervisor: slugFromGrn(pc.grn),
+                    hostName: pc.hostName,
+                    denied: denied ? "No policy lets you manage PCs." : null,
+                  }
+                : undefined
+            }
+          />
         }
         summary={
           <BotStatusCard
-            name={name}
             agent={reported}
             holder={holder}
             placeHref={
@@ -243,6 +209,34 @@ export default async function AgentPage({ params }: Params) {
           />
         }
         tabs={tabs}
+        aside={
+          <Section className="rounded-xl border bg-card p-4" title="Details">
+            <dl className="flex flex-col gap-3">
+              <div>
+                <dt className="text-xs text-muted-foreground">Runs on</dt>
+                <dd className="wrap-anywhere">
+                  {holder === null
+                    ? "Nowhere yet"
+                    : pc?.state === "revoked"
+                      ? `${holder.name} (stopped)`
+                      : holder.name}
+                </dd>
+              </div>
+              {reported.generation !== undefined && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">Generation</dt>
+                  <dd>{reported.generation}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs text-muted-foreground">ID</dt>
+                <dd>
+                  <CopyField label="Identifier" value={agent} hideLabel />
+                </dd>
+              </div>
+            </dl>
+          </Section>
+        }
       />
       <YourAccess readings={readings} />
     </>
@@ -250,71 +244,42 @@ export default async function AgentPage({ params }: Params) {
 }
 
 /**
- * Replacing the host an agent runs on (ADR-0082): for one a standalone
- * host holds, an approval for a new host naming the assignment the
- * header read, so garam refuses it if the agent has moved since. One an
- * operator holds is replaced through its control service (ADR-0107),
- * which the console does not reach, so the control stays, inactive,
- * with that reason (ADR-0113), as it does where nothing holds it or the
- * server denies it.
+ * Moving a bot to another PC (ADR-0082): for one a PC holds, an approval
+ * for a new PC naming the assignment this page read, so garam refuses it
+ * if the bot has moved since. One an operator holds is moved through its
+ * control service (ADR-0107), which the console does not reach, so the
+ * item stays, inactive, with that reason (ADR-0113), as it does where
+ * nothing holds it or the server denies it.
  */
-function ReplaceHost({
-  org,
-  agentGrn,
-  agentName,
-  holder,
-  assigneeGrn,
-  denied,
-}: {
-  org: string;
-  agentGrn: string;
-  agentName: string;
-  holder: Holder | null;
-  assigneeGrn: string | undefined;
-  denied: boolean;
-}) {
-  const reason =
-    holder === null
-      ? "Nothing runs it yet."
-      : holder.kind === "operator"
-        ? `${holder.name}'s control service replaces this host.`
-        : denied
-          ? "No policy lets you replace this agent's host."
-          : null;
-  if (reason !== null || holder === null || assigneeGrn === undefined) {
-    return (
-      <InactiveButton reason={reason ?? "Not checked."}>
-        Replace host
-      </InactiveButton>
-    );
+function moveOf(
+  agentGrn: string,
+  agentName: string,
+  holder: Holder | null,
+  assigneeGrn: string | undefined,
+  denied: boolean,
+): { replaces: Replaces } | { reason: string } {
+  if (holder === null || assigneeGrn === undefined) {
+    return { reason: "Nothing runs it yet." };
   }
-  return (
-    <ApproveHostDialog
-      org={org}
-      replaces={{
-        agentGrn,
-        assigneeGrn,
-        epoch: holder.epoch,
-        agentName,
-        hostName: holder.name,
-      }}
-      trigger={
-        <Button type="button" variant="outline">
-          Replace host
-        </Button>
-      }
-    />
-  );
+  if (holder.kind === "operator") {
+    return { reason: `${holder.name}'s control service moves this bot.` };
+  }
+  if (denied) return { reason: "No policy lets you move this bot." };
+  return {
+    replaces: {
+      agentGrn,
+      assigneeGrn,
+      epoch: holder.epoch,
+      agentName,
+      hostName: holder.name,
+    },
+  };
 }
 
-/**
- * Where an agent garam holds a report of came from, said by what holds
- * it: an operator's control service created it, or a standalone host
- * enrolled it (ADR-0082).
- */
+/** Where a bot garam holds a report of came from, said by what holds it. */
 function origin(holder: Holder | null): string {
   if (holder === null) return "Nothing holds it yet.";
   return holder.kind === "operator"
     ? `Created by ${holder.name}'s control service.`
-    : `Enrolled by the standalone host ${holder.name}.`;
+    : `Joined from the PC ${holder.name}.`;
 }

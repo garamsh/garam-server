@@ -8,20 +8,12 @@ import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
 
 import {
+  botSentence,
   isFailingHealth,
   reportedDots,
   reportedState,
   type Holder,
-  type ReportedState,
 } from "../../../../../_components/agent-status";
-
-/** What each state says of the bot, in what garam saw of it. */
-const SENTENCE: Record<ReportedState, (name: string) => string> = {
-  working: (name) => `${name} is reporting normally.`,
-  starting: (name) => `${name} is still starting.`,
-  notResponding: (name) => `garam has lost the connection to ${name}.`,
-  setupFailed: (name) => `Setting ${name} up failed.`,
-};
 
 /**
  * The bot's one state and a sentence for it, with the two reports it is
@@ -29,12 +21,10 @@ const SENTENCE: Record<ReportedState, (name: string) => string> = {
  * state needs attention.
  */
 export function BotStatusCard({
-  name,
   agent,
   holder,
   placeHref,
 }: {
-  name: string;
   agent: Agent;
   holder: Holder | null;
   /** The page of the place it runs on, where that place has one. */
@@ -54,19 +44,7 @@ export function BotStatusCard({
     >
       <div className="flex flex-col gap-1">
         <StatusDot {...status} />
-        <p>
-          {SENTENCE[state](name)}{" "}
-          {holder === null ? (
-            "Nothing runs it now."
-          ) : (
-            <>
-              {state === "notResponding"
-                ? "It was running on "
-                : "Its place is "}
-              <strong className="font-semibold">{holder.name}</strong>.
-            </>
-          )}
-        </p>
+        <p>{botSentence(state, holder?.name ?? null)}</p>
       </div>
       {placeHref && holder && (
         <Button asChild variant="outline" size="sm" className="self-start">

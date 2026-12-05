@@ -4,8 +4,10 @@ import { Button } from "@garam/design/ui/button";
 import {
   getOrg,
   listHostedOperators,
+  listInstanceBots,
   lookupAgentEnrollments,
   lookupAgentSupervisors,
+  lookupAgents,
   lookupApps,
   lookupInstallations,
   lookupInstanceContact,
@@ -44,11 +46,6 @@ const DESCRIPTION = "Where bots run: your clusters, PCs and apps.";
 
 const DENIED = "No policy lets you manage PCs.";
 
-const PLACEMENT = {
-  standalone: "Runs its bot in containers it starts",
-  direct: "Runs its bot as a runtime already running",
-};
-
 /**
  * The instances of every installed app that runs any, each with its
  * last contact. `refused` and `unreachable` say a read was not
@@ -86,17 +83,17 @@ async function appPlaces(org: string): Promise<{
       const places = await Promise.all(
         instances.data.map(async (instance): Promise<AppPlace> => {
           const identifier = slugFromGrn(instance.grn);
-          const contact = await lookupInstanceContact(
-            org,
-            app.slug,
-            identifier,
-          );
+          const [contact, bots] = await Promise.all([
+            lookupInstanceContact(org, app.slug, identifier),
+            listInstanceBots(org, app.slug, identifier),
+          ]);
           return {
             kind: "app",
             identifier,
             name: instance.name,
             app: app.name,
             href: orgHref(org, `apps/${app.slug}/${identifier}`),
+            bots: bots.status === "ok" ? bots.data.length : undefined,
             lastContact: contact.status === "ok" ? contact.data : undefined,
           };
         }),
@@ -137,6 +134,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     enrollments,
     supervisors,
     apps,
+    agents,
     permissions,
   ] = await Promise.all([
     getOrg(org),
@@ -145,6 +143,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     lookupAgentEnrollments(org),
     lookupAgentSupervisors(org),
     appPlaces(org),
+    lookupAgents(org),
     checkPermissions(org, {
       register: { action: "iam:operator.register" },
       readReports: { action: "iam:operator.read" },
@@ -197,24 +196,29 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     );
   }
 
+  const bots = agents.status === "ok" ? agents.data : undefined;
+  // The host listing carries no agent record, so the bot's name comes
+  // from the organization's list, or its identifier (ADR-0119).
+  const nameOf = new Map(bots?.map((bot) => [bot.grn, bot.name]));
   const agentOf = (grn: string): PlaceAgent => ({
-    // The host listing carries no agent record, so the bot is shown by
-    // its identifier (ADR-0119).
-    name: slugFromGrn(grn),
+    name: nameOf.get(grn) ?? slugFromGrn(grn),
     href: orgHref(org, `agents/${slugFromGrn(grn)}`),
   });
   const pcs = supervisors.status === "ok" ? supervisors.data : [];
-  const hostOf = new Map(pcs.map((s) => [s.grn, s.hostName]));
   const places: Place[] = [
-    ...clusters.map((operator): Place => ({ kind: "cluster", operator })),
+    ...clusters.map((operator): Place => ({
+      kind: "cluster",
+      operator,
+      bots: bots?.filter(
+        (bot) => bot.assignment?.assigneeGrn === operator.manager?.grn,
+      ).length,
+    })),
     ...pcs.map((supervisor): Place => ({
       kind: "pc",
       identifier: slugFromGrn(supervisor.grn),
       hostName: supervisor.hostName,
       active: supervisor.state === "active",
-      placement: PLACEMENT[supervisor.placement],
       agent: agentOf(supervisor.agentGrn),
-      epoch: supervisor.epoch,
       lastActivatedAt: supervisor.lastActivatedAt ?? null,
     })),
     ...(enrollments.status === "ok" ? enrollments.data : [])
@@ -223,11 +227,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         kind: "join",
         id: listing.id,
         hostName: listing.hostName,
-        placement: PLACEMENT[listing.placement],
         agent: agentOf(listing.agentGrn),
-        replaces: listing.replaces
-          ? `Replaces ${hostOf.get(listing.replaces.assigneeGrn) ?? "a PC"} at epoch ${listing.replaces.epoch}`
-          : null,
         expiresAt: listing.expiresAt,
       })),
     ...apps.places,
