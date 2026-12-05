@@ -136,6 +136,22 @@ instance, first met here.
   behaviour, and the vendored copy, its pin and `check-vendor` go.
   The connector is garam's module `connector/`, released on its own
   `connector/v*` tags, and garam-bot ships none.
+- **garam's host connector holds a record of the same kind for a PC or
+  naru-host place**, built in part
+  ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
+  `connector/cmd/host` runs beside `garam-bot daemon` and takes each
+  token the daemon holds for the controller `garam` from interface 12's
+  registrations, claims it once, registers over interface 4 and reports
+  `Registered` or `Failed`. It keeps its key and record in a 0600 file
+  in its state directory, exchanges tokens and rotates the key every
+  30 days. A new registration replaces the identity held once garam
+  answers it; a failed one leaves it. It stores which registration it
+  claimed and how that ended, so after a restart it reports that one
+  alone. It refuses a state directory that group or others can enter.
+  It reads no declaration, sends no
+  report to garam, serves no interface 6 and is not packaged. Its
+  settings are `connector/config.go`'s, which is authoritative for
+  their names and what each accepts.
 
 ## Rationale
 
@@ -157,6 +173,9 @@ instance, first met here.
 
 ## Open questions
 
+- Which record kind a PC or naru-host place is, beyond the instance
+  interface 4 registers today, waits for the interface's place version
+  (garam#2084).
 - Not yet built, each its own issue: the server conformance suite in
   CI (#2047), which waits for garam-bot-operator#439 to build it. The
   fixture the suite will run, `platform/tests/clusterfixture` (its

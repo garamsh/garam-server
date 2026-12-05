@@ -1848,6 +1848,10 @@ ADRs:
   names, living at most an hour and bound to no key; accepted, built
   (#2189); supersedes ADR-0191 decision 1 and ADR-0141 decisions 3, 5
   and 6 in part
+- [0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)
+  — the host connector starts `connector/` before the import, on
+  garam-bot's released interface 4; accepted, built in part (#2207);
+  supersedes ADR-0196 in part
 - [0211](./adr/0211-the-desktop-app-requires-interface-12-0-1-or-later-and-0-2-to-stop-a-bot-after-its-task.md)
   — the desktop app requires interface 12 `v1alpha1` 0.1 or later
   within major 0, and 0.2 to stop a bot after its current task;

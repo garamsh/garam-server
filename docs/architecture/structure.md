@@ -62,18 +62,22 @@ Beside it:
   contract, its schema, its system tier, its crates, its migrations and
   its binary. Its image runs in the local stack, the chart deploys it,
   and a release publishes it.
-- **`connector/`**, not built (#2133): garam's connectors for a
-  cluster (`cmd/cluster`) and a PC or naru-host place (`cmd/host`,
-  #2134), one module, `github.com/garamsh/garam/connector`, tagged
-  `connector/vX.Y.Z` and released by `connector-release.yml` apart
-  from garam's `vX.Y.Z`. It requires garam-bot's `api` module at a
-  released tag and no other garam-bot module
-  ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md)).
+- **`connector/`**, built in part: garam's connectors, one module,
+  `github.com/garamsh/garam/connector`. It holds the PC or naru-host
+  place's (`cmd/host`); the cluster's (`cmd/cluster`) is not built
+  (#2133), nor are its tags `connector/vX.Y.Z` and their
+  `connector-release.yml`, apart from garam's `vX.Y.Z`. It requires
+  garam-bot's `api` module at a released tag and no other garam-bot
+  module
+  ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
+  [ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
 - **`lib/cluster-connection/`**, not built (#2133): interface 4, its
   specification, `openapi.yaml`, suites and reference server, a
-  library the platform and the connector require (ADR-0196).
+  library the platform and the connector require (ADR-0196); until
+  then the connector takes interface 4 from garam-bot's `api`
+  (ADR-0210).
 - **`go.work`** at the root, naming `platform/`, `garam-cli/`,
-  `cowork/` and each Go library under `lib/`. Every Go
+  `cowork/`, `connector/` and each Go library under `lib/`. Every Go
   entry point in the `Makefile` covers every module it names.
 
 Above the boundaries inside garam sits a coarser unit: the service.

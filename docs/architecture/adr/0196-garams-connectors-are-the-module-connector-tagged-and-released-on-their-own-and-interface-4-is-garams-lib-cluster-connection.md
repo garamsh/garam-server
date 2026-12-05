@@ -1,6 +1,6 @@
 # ADR 0196: garam's connectors are the module connector/, tagged and released on their own, and interface 4 is garam's lib/cluster-connection
 
-> Status: accepted
+> Status: accepted; superseded in part by ADR-0210
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later

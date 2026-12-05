@@ -1,6 +1,7 @@
 go 1.27.4
 
 use (
+	./connector
 	./cowork
 	./garam-cli
 	./garam-desktop

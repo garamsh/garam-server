@@ -15,6 +15,8 @@
 # policy's rust-toolchain.toml and the stack's Dockerfiles.
 tooling platform platform-web policy deploy/local
 lib/errorx
+# garam's connectors (ADR-0196, ADR-0210).
+connector
 lib/grn policy
 # The platform's Go client generates from the platform's OpenAPI spec.
 lib/platform-sdk-go platform

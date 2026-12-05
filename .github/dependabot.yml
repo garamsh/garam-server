@@ -184,7 +184,7 @@ updates:
       - dependency-name: "google.golang.org/grpc/cmd/protoc-gen-go-grpc"
       - dependency-name: "mvdan.cc/sh/v3"
 
-  # The requirements of the Go libraries under lib/, of garam-cli
+  # The requirements of the Go libraries under lib/, of connector, of garam-cli
   # (ADR-0132, ADR-0133): the tests' assertion library, the generated
   # clients' runtime, and the client CLI's command, YAML and MCP
   # libraries. The platform module replaces each library it imports
@@ -193,6 +193,7 @@ updates:
   # second takes the other's version with `go work sync`.
   - package-ecosystem: "gomod"
     directories:
+      - "/connector"
       - "/lib/cowork-sdk-go"
       - "/lib/errorx"
       - "/lib/grn"
