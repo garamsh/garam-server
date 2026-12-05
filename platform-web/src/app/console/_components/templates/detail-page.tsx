@@ -21,7 +21,7 @@ export type HeaderFact = { term: string; description: React.ReactNode };
 /**
  * A page for one object: its header — its mark, name, copyable id in
  * mono, status, the facts that say where it stands, and actions — then
- * its tabs, with the danger zone closing the last tab. The id is never
+ * a summary that stays above every tab, then its tabs, with the danger zone closing the last tab. The id is never
  * the title: the name is, and the id is what a visitor copies. An
  * inactive tab is hidden rather than unmounted.
  */
@@ -33,6 +33,7 @@ export function DetailPage({
   status,
   facts,
   actions,
+  summary,
   tabs,
   defaultTab,
   dangerZone,
@@ -49,6 +50,8 @@ export function DetailPage({
   facts?: readonly HeaderFact[];
   /** The object's actions menu. */
   actions?: React.ReactNode;
+  /** What is said of the object before any tab is chosen. */
+  summary?: React.ReactNode;
   tabs: readonly DetailTab[];
   /** The tab open first, where it names one; otherwise the first. */
   defaultTab?: string;
@@ -80,6 +83,7 @@ export function DetailPage({
           <div className="flex shrink-0 items-center gap-2">{actions}</div>
         )}
       </div>
+      {summary}
       <Tabs
         defaultValue={
           tabs.some((tab) => tab.value === defaultTab)

@@ -134,7 +134,7 @@ test.describe("agents", () => {
       first.getByText("Setup failed", { exact: true }),
     ).toBeVisible();
     await expect(
-      first.getByText("Provisioning failed; disconnected", { exact: true }),
+      first.getByText("Setup failed; connection lost", { exact: true }),
     ).toBeVisible();
   });
 });

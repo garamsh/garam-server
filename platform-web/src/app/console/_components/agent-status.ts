@@ -8,52 +8,57 @@ import { parseGrn, slugFromGrn } from "@/lib/grn";
 export type AgentDot = { tone: StatusTone; label: string };
 
 /**
- * What the operator reports about the pod. Only a state that needs
- * attention is drawn as danger, so a column of agents is read by its
- * dots rather than word by word.
+ * What the operator reports about the pod, in ui-words.md's words. Only
+ * a state that needs attention is drawn as danger.
  */
-const PROVISIONING: Record<Agent["provisioningState"], AgentDot> = {
-  pending: { tone: "info", label: "Provisioning" },
-  provisioned: { tone: "info", label: "Provisioned" },
-  ready: { tone: "ok", label: "Ready" },
-  failed: { tone: "danger", label: "Provisioning failed" },
+const SETUP: Record<Agent["provisioningState"], AgentDot> = {
+  pending: { tone: "info", label: "Setting up" },
+  provisioned: { tone: "info", label: "Setting up" },
+  ready: { tone: "ok", label: "Done" },
+  failed: { tone: "danger", label: "Failed" },
 };
 
 /**
  * What the agent reports about itself. `unknown` is an agent that has
  * not reported since it was created.
  */
-const RUNTIME: Record<Agent["runtimeState"], AgentDot> = {
-  unknown: { tone: "neutral", label: "No runtime report" },
+const CONNECTION: Record<Agent["runtimeState"], AgentDot> = {
+  unknown: { tone: "neutral", label: "No report yet" },
   connected: { tone: "ok", label: "Connected" },
-  disconnected: { tone: "danger", label: "Disconnected" },
+  disconnected: { tone: "danger", label: "Lost" },
 };
 
 const NOT_CHECKED: AgentDot = { tone: "neutral", label: "Not checked" };
 
 /**
- * The two states operators and the agent itself reported, kept apart
- * and neither summarized into the other (ADR-0053). An agent no
- * operator has claimed has no reported state at all, which is said
- * rather than drawn as `pending`; a refused list is not checked.
+ * The two states the operator and the agent itself reported, kept apart
+ * and neither summarized into the other (ADR-0053).
  */
-export function reportedDots(
-  reported: Reported,
-  agent: Agent | undefined,
-): { provisioning: AgentDot; runtime: AgentDot } {
-  if (reported === "unchecked") {
-    return { provisioning: NOT_CHECKED, runtime: NOT_CHECKED };
-  }
-  if (agent === undefined) {
-    return {
-      provisioning: { tone: "neutral", label: "Awaiting operator" },
-      runtime: { tone: "neutral", label: "No report yet" },
-    };
-  }
+export function reportedDots(agent: Agent): {
+  setup: AgentDot;
+  connection: AgentDot;
+} {
   return {
-    provisioning: PROVISIONING[agent.provisioningState],
-    runtime: RUNTIME[agent.runtimeState],
+    setup: SETUP[agent.provisioningState],
+    connection: CONNECTION[agent.runtimeState],
   };
+}
+
+/** The states the two reports of an agent can derive. */
+export type ReportedState =
+  "working" | "starting" | "notResponding" | "setupFailed";
+
+/** The one state of a reported agent. A failure in either report leads. */
+export function reportedState(agent: Agent): ReportedState {
+  if (agent.provisioningState === "failed") return "setupFailed";
+  if (agent.runtimeState === "disconnected") return "notResponding";
+  if (
+    agent.provisioningState === "ready" &&
+    agent.runtimeState === "connected"
+  ) {
+    return "working";
+  }
+  return "starting";
 }
 
 /** An agent's one derived state, and the line saying what makes it so. */
@@ -62,7 +67,7 @@ export type AgentHealth = AgentDot & { detail: string };
 /**
  * One state per agent, in the words of `BOT_STATUS`, derived from the
  * two reports without replacing either (ADR-0053): the agent's own page
- * shows it and both. A failure in either report leads.
+ * shows it and both.
  */
 export function agentHealth(
   reported: Reported,
@@ -77,22 +82,15 @@ export function agentHealth(
       detail: "Nothing runs it yet.",
     };
   }
-  const provisioning = PROVISIONING[agent.provisioningState].label;
-  const runtime = RUNTIME[agent.runtimeState].label;
-  const detail = `${provisioning}; ${runtime.toLowerCase()}`;
-  if (agent.provisioningState === "failed") {
-    return { ...BOT_STATUS.setupFailed, detail };
-  }
-  if (agent.runtimeState === "disconnected") {
-    return { ...BOT_STATUS.notResponding, detail };
-  }
-  if (
-    agent.provisioningState === "ready" &&
-    agent.runtimeState === "connected"
-  ) {
-    return { ...BOT_STATUS.working, detail };
-  }
-  return { ...BOT_STATUS.starting, detail };
+  const { setup, connection } = reportedDots(agent);
+  const connected =
+    agent.runtimeState === "unknown"
+      ? connection.label.toLowerCase()
+      : `connection ${connection.label.toLowerCase()}`;
+  return {
+    ...BOT_STATUS[reportedState(agent)],
+    detail: `Setup ${setup.label.toLowerCase()}; ${connected}`,
+  };
 }
 
 /** What holds an agent, as its header and the list name it. */

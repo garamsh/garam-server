@@ -79,7 +79,7 @@ describe("agent page", () => {
     expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
   });
 
-  it("calls an agent the organization calls nothing by its identifier, and states its state in the header and each report once", async () => {
+  it("calls an agent the organization calls nothing by its identifier, and states its one state with a sentence and each report once", async () => {
     const { container } = await renderAgent();
 
     // No name on the record, so the identifier is the title (ADR-0119).
@@ -90,12 +90,18 @@ describe("agent page", () => {
     expect(screen.getByRole("group", { name: "Identifier" })).toHaveTextContent(
       "1c3d5e7f90a2b4c6",
     );
-    // One state in the shared word, and each report once, as a fact.
-    expect(screen.getByText("Setup failed")).toBeInTheDocument();
-    expect(screen.getByText("Setup on its place")).toBeInTheDocument();
-    expect(screen.getByText("Connection")).toBeInTheDocument();
-    expect(screen.getAllByText("Provisioning failed")).toHaveLength(1);
-    expect(screen.getAllByText("Disconnected")).toHaveLength(1);
+    // One state in the shared word, and each report once, under it.
+    const status = screen.getByRole("region", { name: "Status" });
+    expect(within(status).getByText("Setup failed")).toBeInTheDocument();
+    expect(status).toHaveTextContent(
+      "Setting 1c3d5e7f90a2b4c6 up failed. Nothing runs it now.",
+    );
+    expect(within(status).getByRole("group")).toHaveAttribute("open");
+    expect(status).toHaveTextContent(/Setup on its place\s*Failed/);
+    expect(status).toHaveTextContent(/Connection\s*Lost/);
+    expect(
+      within(status).queryByRole("link", { name: /^Open / }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Reported" }),
     ).not.toBeInTheDocument();
@@ -221,6 +227,36 @@ describe("agent page", () => {
     expect(screen.queryByRole("link", { name: /^Open/ })).toBeNull();
   });
 
+  it("folds the reports away for a working bot, and links the cluster it runs on", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/agents`, () =>
+        HttpResponse.json([
+          {
+            ...reportedAgent,
+            provisioningState: "ready",
+            runtimeState: "connected",
+            assignment: {
+              assigneeGrn: "grn:acme/iam/operator/field-one",
+              epoch: 1,
+              since: "2026-10-01T00:00:00Z",
+            },
+          },
+        ]),
+      ),
+    );
+
+    await renderAgent();
+
+    const status = screen.getByRole("region", { name: "Status" });
+    expect(status).toHaveTextContent(
+      "is reporting normally. Its place is Field cluster one.",
+    );
+    expect(within(status).getByRole("group")).not.toHaveAttribute("open");
+    expect(
+      within(status).getByRole("link", { name: "Open Field cluster one" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
+  });
+
   describe("header", () => {
     /** The value a fact of the header holds. */
     function headerFact(term: string) {
@@ -275,7 +311,7 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Last report")).toBeDefined();
+      expect(headerFact("Runs on")).toBeDefined();
       expect(
         screen.queryByText("Generation", { selector: "dt" }),
       ).not.toBeInTheDocument();

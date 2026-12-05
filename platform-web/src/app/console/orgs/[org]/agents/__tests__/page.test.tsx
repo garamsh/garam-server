@@ -99,7 +99,7 @@ describe("agents", () => {
       .getByRole("link", { name: "1c3d5e7f90a2b4c6" })
       .closest("tr") as HTMLElement;
     expect(failing).toHaveTextContent("Setup failed");
-    expect(failing).toHaveTextContent("Provisioning failed; disconnected");
+    expect(failing).toHaveTextContent("Setup failed; connection lost");
     expect(failing).toHaveTextContent("Nowhere yet");
   });
 

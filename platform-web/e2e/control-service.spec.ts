@@ -641,7 +641,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
       `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
     );
     await expect(
-      page.getByText("Provisioning failed", { exact: true }).first(),
+      page.getByText("Setup failed", { exact: true }).first(),
     ).toBeVisible();
     await page.getByRole("tab", { name: "Execution", exact: true }).click();
     await expect(unavailable).toBeVisible();
@@ -714,7 +714,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
       }),
     ).toBeVisible();
     await expect(
-      page.getByText("Provisioning failed", { exact: true }).first(),
+      page.getByText("Setup failed", { exact: true }).first(),
     ).toBeVisible();
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents/new`);

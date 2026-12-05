@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 
 import { ControlNotice, NO_FIX } from "@/components/control-notice";
 import { MemberMark } from "@/components/member-mark";
-import { StatusDot } from "@/components/status-dot";
-import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
 import {
   agentDisplayName,
@@ -28,18 +26,14 @@ import {
   DetailPage,
   type DetailTab,
 } from "../../../../_components/templates/detail-page";
-import {
-  agentHealth,
-  holderOf,
-  reportedDots,
-  type Holder,
-} from "../../../../_components/agent-status";
+import { holderOf, type Holder } from "../../../../_components/agent-status";
 import {
   YourAccess,
   accessDecisions,
   readAccess,
 } from "../../../../_components/your-access";
 import { ExecutionPanel } from "../_components/execution-panel";
+import { BotStatusCard } from "./_components/bot-status-card";
 import { RenameAgentForm } from "./_components/rename-agent-form";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
@@ -48,8 +42,8 @@ export const metadata: Metadata = { title: "Agent — garam" };
 type Params = { params: Promise<{ org: string; agent: string }> };
 
 /**
- * One agent: its state, its two reports and what holds it in the header,
- * with the generation garam last activated where the read answers one
+ * One agent: what holds it in the header, under it its one state with
+ * the two reports folded into it, with the generation garam last activated where the read answers one
  * (#1576), and the execution its hosted operator's control service
  * holds (#1170). garam holds no definition of an agent (ADR-0118), so
  * the agents list is where one is found, and an identifier it does not
@@ -118,16 +112,14 @@ export default async function AgentPage({ params }: Params) {
     identifier: agent,
   });
   const decisions = accessDecisions(readings);
-  const dots = reportedDots("reported", reported);
-  const health = agentHealth("reported", reported);
+  const listed = operators.status === "ok" ? operators.data : [];
   const holder = holderOf(
     reported,
-    new Map(
-      (operators.status === "ok" ? operators.data : []).map((operator) => [
-        operator.grn,
-        operator.name,
-      ]),
-    ),
+    new Map(listed.map((operator) => [operator.grn, operator.name])),
+  );
+  // Its place has a page only where it is a cluster the caller can list.
+  const place = listed.find(
+    (operator) => operator.grn === reported.assignment?.assigneeGrn,
   );
 
   const tabs: DetailTab[] = [
@@ -200,20 +192,7 @@ export default async function AgentPage({ params }: Params) {
           ...(reported.generation === undefined
             ? []
             : [{ term: "Generation", description: reported.generation }]),
-          {
-            term: "Setup on its place",
-            description: <StatusDot {...dots.provisioning} />,
-          },
-          {
-            term: "Connection",
-            description: <StatusDot {...dots.runtime} />,
-          },
-          {
-            term: "Last report",
-            description: <Time value={reported.updatedAt} />,
-          },
         ]}
-        status={<StatusDot tone={health.tone} label={health.label} />}
         actions={
           <ReplaceHost
             org={org}
@@ -222,6 +201,16 @@ export default async function AgentPage({ params }: Params) {
             holder={holder}
             assigneeGrn={reported.assignment?.assigneeGrn}
             denied={decisions.get("enroll") === "denied"}
+          />
+        }
+        summary={
+          <BotStatusCard
+            name={name}
+            agent={reported}
+            holder={holder}
+            placeHref={
+              place && orgHref(org, `places/${slugFromGrn(place.grn)}`)
+            }
           />
         }
         tabs={tabs}
