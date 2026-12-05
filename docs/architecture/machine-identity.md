@@ -374,11 +374,14 @@ and its place's connector obtains its token. The claims are garam-bot's
   configured with another. An absent `audience` means the same, and any
   other is `invalid_target`. No scope is defined yet, so a `scope` is
   `invalid_scope` and nothing is implied by its absence.
-- **Refusals follow RFC 8693 §2.2.2.** An actor token that does not
-  authenticate a connected cluster, and a subject the policy below
-  refuses, are `invalid_request`. The actor is read as every request's
-  token is, and again as the token is written, so a key withdrawn
-  meanwhile mints nothing.
+- **A refused actor token is 401, a refused subject 400.** An actor
+  token that does not authenticate a connected cluster is
+  `invalid_token` with `WWW-Authenticate: DPoP error="invalid_token"`
+  (RFC 6750 §3.1), on which the connector mints a fresh one. A subject
+  the policy below refuses is `invalid_request` (RFC 8693 §2.2.2), and
+  a request outside the exchange's form stays 400. The actor is read
+  as every request's token is, and again as the token is written, so a
+  key withdrawn meanwhile mints nothing.
 - **Only a bot placed on that place by a live `Bot` declaration**
   (ADR-0184 decision 10, AUTH-5). A bot never declared, declared as
   another kind, tombstoned, placed on another record or of another

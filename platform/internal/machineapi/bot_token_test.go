@@ -175,10 +175,10 @@ func TestExchangeBotToken_RefusesAFormOutsideTheExchange(t *testing.T) {
 }
 
 // TestExchangeBotToken_TranslatesTheDomainsRefusals maps each domain
-// answer to its OAuth status and code. RFC 8693 §2.2.2 makes an actor
-// or subject token that is invalid or refused by policy
-// invalid_request, an actor whose installation hosts no bots among
-// them; another audience is invalid_target, a scope
+// answer to its OAuth status, code and challenge. A refused actor
+// token is 401 invalid_token. RFC 8693 §2.2.2 makes a subject refused
+// by policy invalid_request, as is an actor whose installation hosts
+// no bots; another audience is invalid_target, a scope
 // invalid_scope, and the bound is 429.
 func TestExchangeBotToken_TranslatesTheDomainsRefusals(t *testing.T) {
 	tests := []struct {
@@ -187,7 +187,7 @@ func TestExchangeBotToken_TranslatesTheDomainsRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"an actor that authenticates nothing", bot.ErrActorTokenRefused, http.StatusBadRequest, "invalid_request"},
+		{"an actor that authenticates nothing", bot.ErrActorTokenRefused, http.StatusUnauthorized, "invalid_token"},
 		{"a bot not placed on the record", bot.ErrBotNotPlaced, http.StatusBadRequest, "invalid_request"},
 		{"an actor whose installation hosts no bots", bot.ErrNotHosting, http.StatusBadRequest, "invalid_request"},
 		{"another audience", bot.ErrAudienceRefused, http.StatusBadRequest, "invalid_target"},
@@ -201,6 +201,12 @@ func TestExchangeBotToken_TranslatesTheDomainsRefusals(t *testing.T) {
 			resp, body := exchangeBound(t, anonymous(t), base, botForm().Encode(), dpoptest.NewKey(t))
 			assert.Equal(t, tc.status, resp.StatusCode, body)
 			assert.Equal(t, tc.code, oauthError(t, body))
+			challenge := ""
+			if tc.status == http.StatusUnauthorized {
+				challenge = `DPoP error="invalid_token"`
+				assert.NotEmpty(t, resp.Header.Get(dpop.NonceHeader))
+			}
+			assert.Equal(t, challenge, resp.Header.Get("WWW-Authenticate"))
 			assert.NotContains(t, body, "postgres")
 		})
 	}
@@ -310,8 +316,8 @@ func TestExchangeBotToken_AnUnauthenticatedFloodWritesNoJTI(t *testing.T) {
 	form.Set("actor_token", app.TokenPrefix+strings.Repeat("ab", 32))
 	for range 50 {
 		resp, body := exchangeBound(t, client, base, form.Encode(), dpoptest.NewKey(t))
-		require.Equal(t, http.StatusBadRequest, resp.StatusCode, body)
-		require.Equal(t, "invalid_request", oauthError(t, body))
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, body)
+		require.Equal(t, "invalid_token", oauthError(t, body))
 	}
 	jtis, nonces := store.Held()
 	assert.Zero(t, jtis, "no unauthenticated proof was spent")

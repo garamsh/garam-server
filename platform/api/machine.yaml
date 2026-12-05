@@ -273,9 +273,12 @@ paths:
         `subject_token_type` `urn:garam:params:oauth:token-type:bot`.
         The actor token authenticates the request, read as every
         request's token is and again as the token is written. Following
-        RFC 8693 §2.2.2, an actor token that is unknown, expired, under
-        a withdrawn key or of a deleted record, and a bot no live `Bot`
-        declaration places on the actor's record, are `invalid_request`:
+        RFC 6750 §3.1, an actor token that is unknown, expired, under
+        a withdrawn key or of a deleted record is 401 `invalid_token`
+        with `WWW-Authenticate: DPoP error="invalid_token"`, on which
+        the connector mints a fresh one. Following RFC 8693 §2.2.2, a
+        bot no live `Bot` declaration places on the actor's record is
+        400 `invalid_request`:
         a bot never declared, declared as another kind, tombstoned,
         placed on another record or of another organization (AUTH-5).
         `audience` is garam's, which is this endpoint's URL, the `aud` a
@@ -383,6 +386,19 @@ paths:
                 $ref: '#/components/schemas/OAuthToken'
         '400':
           $ref: '#/components/responses/OAuthError'
+        '401':
+          description: A bot token exchange's actor token refused (RFC 6750 §3.1).
+          headers:
+            WWW-Authenticate:
+              $ref: '#/components/headers/DPoPChallenge'
+            Garam-Contract-Version:
+              $ref: '#/components/headers/AssertionContractVersion'
+            DPoP-Nonce:
+              $ref: '#/components/headers/DPoPNonce'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
         '429':
           description: Too many exchanges from this process; try again after `Retry-After`.
           headers:
@@ -2406,7 +2422,7 @@ components:
       properties:
         error:
           type: string
-          enum: [invalid_request, invalid_client, invalid_target, unauthorized_client, unsupported_grant_type, invalid_scope, invalid_dpop_proof, use_dpop_nonce, temporarily_unavailable, server_error]
+          enum: [invalid_request, invalid_client, invalid_target, unauthorized_client, unsupported_grant_type, invalid_scope, invalid_dpop_proof, use_dpop_nonce, invalid_token, temporarily_unavailable, server_error]
           description: >-
             `invalid_request` for a malformed or repeated parameter, a
             `Authorization` header, or an audience
@@ -2422,7 +2438,9 @@ components:
             garam's, or a `resource`, on a bot token exchange;
             `invalid_dpop_proof` for a bot token exchange's DPoP proof
             that is missing or refused, and `use_dpop_nonce` for one
-            without garam's nonce (RFC 9449); `temporarily_unavailable`
+            without garam's nonce (RFC 9449); `invalid_token` with 401
+            for a bot token exchange's actor token that is refused;
+            `temporarily_unavailable`
             with 429 or 503; `server_error` with 500.
         error_description:
           type: string

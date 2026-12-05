@@ -297,10 +297,15 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 	case errors.As(err, &exceeded):
 		status = http.StatusTooManyRequests
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
-	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrActorTokenRefused),
-		errors.Is(err, bot.ErrNotHosting):
-		// RFC 8693 §2.2.2: a subject or actor token that is invalid or
-		// unacceptable by policy is invalid_request.
+	case errors.Is(err, bot.ErrActorTokenRefused):
+		// RFC 6750 §3.1, not RFC 8693 §2.2.2's invalid_request: the
+		// connector mints a fresh token on 401 and refuses the bot on
+		// 400.
+		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
+		status, body.Error = http.StatusUnauthorized, machinegen.InvalidToken
+	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting):
+		// RFC 8693 §2.2.2: a subject unacceptable by policy is
+		// invalid_request.
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
 	case errors.Is(err, dpop.ErrNonceRequired):
 		// RFC 9449 §8: the client retries with the DPoP-Nonce answered
