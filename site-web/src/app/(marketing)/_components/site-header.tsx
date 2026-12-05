@@ -10,7 +10,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
       <div className="mx-auto flex w-full max-w-shell items-center gap-6 px-6 py-3.5">
-        <BrandMark />
+        <BrandMark linkComponent={Link} />
         <nav
           aria-label="Sections"
           className="hidden items-center gap-6 md:flex"

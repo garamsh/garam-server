@@ -19,7 +19,7 @@ export function SiteFooter() {
     <footer className="border-t border-border/60">
       <div className="mx-auto grid w-full max-w-shell gap-10 px-6 py-14 md:grid-cols-[2fr_1fr_1fr]">
         <div className="flex flex-col items-start gap-3">
-          <BrandMark />
+          <BrandMark linkComponent={Link} />
           <p className="max-w-xs text-sm text-pretty text-muted-foreground">
             Identity, organization, and authorization for shared work.
           </p>
