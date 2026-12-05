@@ -84,7 +84,7 @@ func (p *Principals) ExchangeAppKey(ctx context.Context, clientID, assertion str
 	if !held {
 		return InstallationToken{}, operator.ErrClientInvalid
 	}
-	verified, err := verify([]operator.Key{key}, parsed, installation, p.issuer)
+	verified, err := verify([]operator.Key{key}, parsed, installation, p.issuer, p.endpoint)
 	if err != nil {
 		return InstallationToken{}, err
 	}

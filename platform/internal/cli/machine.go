@@ -306,9 +306,12 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		return nil, err
 	}
 
+	// The one token endpoint every assertion and registration names, as
+	// configured and under the listener's issuer (ADR-0214).
+	endpoint := operator.NewTokenEndpoint(cfg.TokenURL, string(cfg.Issuer))
 	// An operator exchanges its key for tokens here (ADR-0102).
 	operatorStore := operatorpg.New(pool)
-	operators := operator.NewService(operatorStore, operator.Config{TokenEndpoint: cfg.TokenURL})
+	operators := operator.NewService(operatorStore, operator.Config{TokenEndpoint: endpoint})
 	// An agent token's start is backdated by tokenBackdate, and its
 	// audience is an operator the organization registered (ADR-0100).
 	agentStore := agentpg.New(pool)
@@ -373,11 +376,12 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// whether or not the deployment sets service keys.
 	identityStore := identitypg.New(pool)
 	principals := identity.NewPrincipals(identity.PrincipalsConfig{
-		Keys:     cfg.ServiceKeys,
-		Issuer:   issuerID,
-		Admitter: identityStore,
-		AppKeys:  identityStore,
-		Now:      cfg.Now,
+		Keys:          cfg.ServiceKeys,
+		Issuer:        issuerID,
+		TokenEndpoint: endpoint,
+		Admitter:      identityStore,
+		AppKeys:       identityStore,
+		Now:           cfg.Now,
 	})
 
 	// The generated router matches before the middleware runs, so the
@@ -390,10 +394,10 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// operations alone; machineServer covers the rest of what this
 	// server serves.
 	authority := NewAuthorityService(pool, cfg.Decisions)
-	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: cfg.TokenURL,
-		RotationURL: clusterRotationURL(cfg.TokenURL), RegistrationLimit: cfg.InstanceRegistrationLimit})
+	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: endpoint,
+		RotationURLs: clusterRotationURLs(cfg.TokenURL, string(cfg.Issuer)), RegistrationLimit: cfg.InstanceRegistrationLimit})
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
-		TokenEndpoint: cfg.TokenURL, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
+		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
 		ServiceTokens: serviceTokens(cfg.Identity)})
 	// One mux carries both specifications' routes: the machine
@@ -411,7 +415,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			WithBotAvailability(cfg.Availability).
 			WithFeed(cfg.Feed).
 			WithIdentity(cfg.Identity, principals).
-			WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), cfg.TokenURL,
+			WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
 				string(cfg.Issuer)),
 		machinegen.StdHTTPServerOptions{
 			BaseRouter: mux,
@@ -422,7 +426,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			// error body reaches that refusal.
 			ErrorHandlerFunc: machineapi.BindingError,
 		})
-	connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(instances, bots, cfg.TokenURL),
+	connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(instances, bots, endpoint),
 		connectiongen.StdHTTPServerOptions{
 			BaseRouter: mux,
 			Middlewares: []connectiongen.MiddlewareFunc{machineapi.RecoverPanics,

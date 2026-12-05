@@ -78,9 +78,11 @@
 //	GARAM_TRANSIT_MOUNT    the Transit mount (default "transit")
 //	GARAM_MACHINE_TOKEN_URL  absolute https URL of the machine listener's
 //	                       /oauth/token, which an operator's assertion
-//	                       names as its audience (ADR-0102; optional for
-//	                       serve api and serve machine — unset, no key is
-//	                       issued and the exchange answers 503)
+//	                       names as its audience, beside the endpoint
+//	                       under GARAM_MACHINE_ISSUER (ADR-0214;
+//	                       optional for serve api and serve machine —
+//	                       unset, no key is issued and the exchange
+//	                       answers 503)
 //	GARAM_AGENT_TOKEN_LIFETIME  how long an agent token garam mints is
 //	                       accepted (default "1h"; internal/agent bounds
 //	                       it to 20m-24h)

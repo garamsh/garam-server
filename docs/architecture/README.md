@@ -972,7 +972,8 @@ ADRs:
   credential issuance/exchange and separate target enrollment, keeping
   token transport, fencing and existing cohorts. 0101 is unchanged. The
   Operator shared-secret cohort and its removal gate are superseded by
-  0117, and the certificate path's removal gate by 0118.
+  0117, and the certificate path's removal gate by 0118; its one
+  accepted `aud` is superseded in part by 0214.
 - [0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md)
   — the console is built on one design system: principles, oklch
   tokens in light and dark, Pretendard Variable and Geist Mono, a
@@ -1863,3 +1864,8 @@ ADRs:
   connector's packages and depend on neither, as the connector's
   recommends the daemon's; supersedes that sentence of ADR-0202
   decision 8; accepted, built (#2207)
+- [0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)
+  — the token endpoint also takes `aud`, DPoP `htu` and a rotation's
+  `aud` under the machine issuer, and a registration answers the
+  issuer's token URL where its host differs from the configured one's;
+  supersedes ADR-0102's one accepted `aud`; accepted, built (#2226)

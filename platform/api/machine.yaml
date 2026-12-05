@@ -250,8 +250,9 @@ paths:
         `alg` `RS256`, `kid` the key's base64url SHA-256 RFC 7638
         thumbprint, `typ` `JWT` and nothing else. Its claims hold `iss`
         and `sub` both equal to `client_id`; `aud` one string equal byte
-        for byte to the token endpoint URL the key issuance answered as
-        `tokenUrl`; integer `iat` and `exp` at most 60 seconds apart; a
+        for byte to the configured token endpoint URL, the same endpoint
+        under the machine issuer (`<issuer>/oauth/token`), or the
+        machine issuer (ADR-0214); integer `iat` and `exp` at most 60 seconds apart; a
         `jti` of 22 to 128 base64url characters; and optionally an
         integer `nbf` no later than `exp`. garam allows 30 seconds of
         skew against its database's clock. No member repeats, in the
@@ -282,8 +283,8 @@ paths:
         400 `invalid_request`:
         a bot never declared, declared as another kind, tombstoned,
         placed on another record or of another organization (AUTH-5).
-        `audience` is garam's, which is this endpoint's URL, the `aud` a
-        connector's assertion carries, and an absent `audience` means
+        `audience` is garam's, any value a connector's assertion may
+        name as `aud`, and an absent `audience` means
         the same; any other is `invalid_target`, as is a `resource`.
         `requested_token_type` may name
         `urn:ietf:params:oauth:token-type:access_token` and nothing
@@ -353,9 +354,10 @@ paths:
         A `client_id` that is an installation's GRN,
         `grn:<org>/iam/installation/<slug>`, takes the installation route
         (ADR-0192): the assertion is signed by a key of that app,
-        its `aud` is the issuer identifier alone (RFC 10070 §4, `typ`
-        `client-authentication+jwt` or `JWT`), never a list and never
-        another, this URL included, and the request names `audience`
+        its `aud` is one string: the issuer identifier (RFC 10070 §4) or
+        one of the three names above, under `typ`
+        `client-authentication+jwt` or `JWT`; never a list and never
+        another; and the request names `audience`
         `policy`, the only audience answered; any other is
         `invalid_request` before the assertion is read. The answer is
         garam's OIDC issuer's JWT (ADR-0141) for the installation, `aud`

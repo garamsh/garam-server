@@ -107,7 +107,7 @@ func verify(compact string, key operator.Key) (operator.VerifiedAssertion, error
 	if err != nil {
 		return operator.VerifiedAssertion{}, err
 	}
-	return parsed.Verify(key, client, endpoint)
+	return parsed.Verify(key, client, operator.NewTokenEndpoint(endpoint, ""))
 }
 
 // TestClientAssertion_AStockJOSESignatureOverTheIssuedPEMVerifies is

@@ -11,7 +11,7 @@ import (
 // instance's keys (ADR-0184 decision 5): the same parse, the same
 // verification and the same bounds, against the record's own store.
 func (s *service) ExchangeAssertion(ctx context.Context, source string, client grn.GRN, assertion string) (*Token, error) {
-	if s.cfg.TokenEndpoint == "" {
+	if !s.cfg.TokenEndpoint.Configured() {
 		return nil, operator.ErrAssertionProfileUnavailable
 	}
 	if err := s.perSource.Check(source); err != nil {

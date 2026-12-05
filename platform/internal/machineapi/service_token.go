@@ -46,7 +46,7 @@ func (s *Server) exchangeServiceToken(w http.ResponseWriter, r *http.Request, fo
 // request itself where it reports false.
 func (s *Server) checkExchangeProof(w http.ResponseWriter, r *http.Request, refusal *oauthRefusal,
 	token string) (dpop.Checked, bool) {
-	if s.bots == nil || s.dpopProofs == nil || s.tokenURL == "" {
+	if s.bots == nil || s.dpopProofs == nil || !s.endpoint.Configured() {
 		writeOAuthError(w, operator.ErrAssertionProfileUnavailable)
 		return dpop.Checked{}, false
 	}
@@ -66,7 +66,8 @@ func (s *Server) checkExchangeProof(w http.ResponseWriter, r *http.Request, refu
 		return dpop.Checked{}, false
 	}
 	checked, err := s.dpopProofs.Check(r.Context(), proof,
-		dpop.Request{Method: r.Method, URL: s.tokenURL, Token: token, Nonce: true})
+		dpop.Request{Method: r.Method, URL: s.endpoint.URLs()[0], Aliases: s.endpoint.URLs()[1:],
+			Token: token, Nonce: true})
 	if err != nil {
 		writeOAuthError(w, err)
 		return dpop.Checked{}, false

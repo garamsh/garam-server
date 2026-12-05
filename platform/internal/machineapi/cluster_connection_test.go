@@ -155,7 +155,7 @@ func serveConnection(t *testing.T, clusters *connectionClusters) (string, *http.
 		"cluster":   connectedGRN,
 		"other-app": otherAppGRN,
 		"operator":  grn.New("acme", operator.ServiceType, "one"),
-	}, nil, loopback(t), connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(clusters, clusters, connectionTokenURL),
+	}, nil, loopback(t), connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(clusters, clusters, operator.NewTokenEndpoint(connectionTokenURL, "")),
 		connectiongen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.ConnectionBindingError}))
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -383,7 +383,7 @@ func TestClusterConnection_AReportIsRefusedAsREP6AndREP7Refuse(t *testing.T) {
 func TestExchangeClientAssertion_SendsAnInstancesAssertionToItsRecord(t *testing.T) {
 	operators, clusters := &assertionService{}, &connectionClusters{}
 	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, operators, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, nil, "", ""), connectedGRN)
+		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, nil, operator.TokenEndpoint{}, ""), connectedGRN)
 	form := validForm()
 	form.Set("client_id", connectedGRN.String())
 

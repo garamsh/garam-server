@@ -42,7 +42,7 @@ func serveBotExchange(t *testing.T, bots *connectionClusters, operators *asserti
 	t.Helper()
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, operators, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs, connectionTokenURL, ""), connectedGRN)
+		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs, operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	return base
 }
 
@@ -307,10 +307,10 @@ func (refusingActors) ResolveToken(context.Context, string) (app.TokenHolder, er
 // nonce of the period. The real bot service decides the actor.
 func TestExchangeBotToken_AnUnauthenticatedFloodWritesNoJTI(t *testing.T) {
 	store := dpoptest.NewStore(nil)
-	bots := bot.NewService(refusingActors{}, nil, nil, nil, bot.Config{TokenEndpoint: connectionTokenURL})
+	bots := bot.NewService(refusingActors{}, nil, nil, nil, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(connectionTokenURL, "")})
 	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, &assertionService{}, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, nil, stubKeyring{}).
-		WithInstances(nil, bots, dpop.NewVerifier(store, nil), connectionTokenURL, ""), connectedGRN)
+		WithInstances(nil, bots, dpop.NewVerifier(store, nil), operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	client := anonymous(t)
 	form := botForm()
 	form.Set("actor_token", app.TokenPrefix+strings.Repeat("ab", 32))
@@ -322,4 +322,27 @@ func TestExchangeBotToken_AnUnauthenticatedFloodWritesNoJTI(t *testing.T) {
 	jtis, nonces := store.Held()
 	assert.Zero(t, jtis, "no unauthenticated proof was spent")
 	assert.LessOrEqual(t, nonces, 2, "the period's nonce, and at most the previous one")
+}
+
+// TestExchangeBotToken_TakesAProofNamingTheIssuersURL holds ADR-0214: a
+// proof's htu may name the token endpoint under the issuer, and no
+// foreign origin.
+func TestExchangeBotToken_TakesAProofNamingTheIssuersURL(t *testing.T) {
+	const listener = "https://machine.public.test:8443"
+	bots := &connectionClusters{}
+	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
+	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, &assertionService{}, &messageService{}, unwatched(t),
+		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs,
+		operator.NewTokenEndpoint(connectionTokenURL, listener), ""), connectedGRN)
+	client, key := anonymous(t), dpoptest.NewKey(t)
+	nonce := nonceFor(t, client, base, key)
+
+	resp, body := exchangeProved(t, client, base, botForm().Encode(),
+		key.Proof(t, http.MethodPost, listener+"/oauth/token", nonce, ""))
+	assert.Equal(t, http.StatusOK, resp.StatusCode, body)
+
+	resp, body = exchangeProved(t, client, base, botForm().Encode(),
+		key.Proof(t, http.MethodPost, "https://other.test/oauth/token", nonce, ""))
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode, body)
+	assert.Equal(t, "invalid_dpop_proof", oauthError(t, body))
 }

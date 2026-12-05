@@ -139,7 +139,7 @@ var liveToken = "garam_crt_" + "0123456789abcdef0123456789abcdef0123456789abcdef
 func newService(t *testing.T) (app.Service, *credentials) {
 	testKeys(t)
 	store := &credentials{t: t}
-	return app.NewService(store, app.Config{TokenEndpoint: tokenURL, RotationURL: rotationURL}), store
+	return app.NewService(store, app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), RotationURLs: []string{rotationURL}}), store
 }
 
 // TestRegister_SpendsTheTokenBeforeTheKeyIsRead holds REG-3: a token
@@ -207,8 +207,8 @@ func TestRegister_TakesTheConfiguredBound(t *testing.T) {
 		var exceeded *operator.Exceeded
 		return errors.As(err, &exceeded)
 	}
-	assert.True(t, throttled(app.Config{TokenEndpoint: tokenURL, RegistrationLimit: 2}))
-	assert.False(t, throttled(app.Config{TokenEndpoint: tokenURL}), "the control: the default bound is ten")
+	assert.True(t, throttled(app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), RegistrationLimit: 2}))
+	assert.False(t, throttled(app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, "")}), "the control: the default bound is ten")
 }
 
 // TestParsePublicJWK_TakesThePublicHalfOfAKeyOf3072BitsOrMore holds
@@ -374,7 +374,7 @@ func TestRotate_IsBoundedPerInstanceBeforeAnySignatureIsVerified(t *testing.T) {
 // serving the route, the control, reaches the proof.
 func TestRotate_AnswersAListenerServingNoRotationAsGaramsFailure(t *testing.T) {
 	testKeys(t)
-	unserved := app.NewService(&credentials{t: t}, app.Config{TokenEndpoint: tokenURL})
+	unserved := app.NewService(&credentials{t: t}, app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, "")})
 	_, err := unserved.Rotate(context.Background(), self, publicJWK(t, next), "", "")
 	assert.ErrorIs(t, err, app.ErrRotationUnavailable)
 
@@ -398,4 +398,26 @@ func TestIsInstanceGRN_TakesTheFormInstanceGRNDerivesAndNoOther(t *testing.T) {
 		require.NoError(t, err, raw)
 		assert.False(t, app.IsInstanceGRN(g), raw)
 	}
+}
+
+// TestRotate_TakesTheRotationURLUnderEitherName holds ADR-0214: both of
+// a rotation's JWSs may name the route under the issuer, and neither a
+// foreign origin.
+func TestRotate_TakesTheRotationURLUnderEitherName(t *testing.T) {
+	const public = "https://machine.public.test:8443/cluster-connection/v1alpha1/clusters/self/keys"
+	testKeys(t)
+	store := &credentials{t: t}
+	svc := app.NewService(store, app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""),
+		RotationURLs: []string{rotationURL, public}})
+	rotate := func(aud string) error {
+		_, err := svc.Rotate(context.Background(), self, publicJWK(t, next),
+			sign(t, current, kid(t, current), app.TypeKeyRotation, requestClaims(aud, map[string]any{"jkt": kid(t, next)})),
+			sign(t, next, kid(t, next), app.TypeKeyProof, requestClaims(aud, nil)))
+		return err
+	}
+
+	require.NoError(t, rotate(public))
+	require.NoError(t, rotate(rotationURL))
+	assert.ErrorIs(t, rotate("https://other.test/cluster-connection/v1alpha1/clusters/self/keys"), app.ErrInvalidProof)
+	assert.Len(t, store.rotated, 2)
 }

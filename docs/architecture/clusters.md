@@ -58,6 +58,11 @@ instance, first met here.
   (`deploy/charts/garam/README.md` is authoritative for the value).
   A listener with no token endpoint configured serves no
   registration, since it would have no `tokenUrl` to answer.
+- **`tokenUrl` is the one a caller outside the cluster reaches**
+  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)): `<GARAM_MACHINE_ISSUER>/oauth/token` where
+  the issuer's host differs from the configured token URL's, and the
+  configured URL otherwise. The exchange and a rotation are accepted
+  under either name.
 - **A registration binds the public half of an RSA key of 3072 to 4096
   bits** (REG-1, REG-2). REG-1 sets the floor, and the cap is garam's,
   the operator's key bound (`operator.MaxKeyBits`). A JWK naming a

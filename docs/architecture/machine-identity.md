@@ -369,11 +369,15 @@ and its place's connector obtains its token. The claims are garam-bot's
   refusals.
 - **Garam's audience is the token endpoint's URL.** ADR-0189 decision 2
   has the connector send `audience` as garam's. That value is the
-  endpoint's own URL, `GARAM_MACHINE_TOKEN_URL`, which a connector
-  already puts in its assertion's `aud` (AUTH-1), so neither side is
-  configured with another. An absent `audience` means the same, and any
-  other is `invalid_target`. No scope is defined yet, so a `scope` is
-  `invalid_scope` and nothing is implied by its absence.
+  endpoint's own URL, which a connector already puts in its
+  assertion's `aud` (AUTH-1), so neither side is configured with
+  another. It is `GARAM_MACHINE_TOKEN_URL`, the same endpoint under
+  `GARAM_MACHINE_ISSUER`, or that issuer, byte for byte, and the same
+  three are what any assertion at this endpoint names as `aud`
+  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)). An absent `audience`
+  means the same, and any other is `invalid_target`. No scope is defined
+  yet, so a `scope` is `invalid_scope` and nothing is implied by its
+  absence.
 - **A refused actor token is 401, a refused subject 400.** An actor
   token that does not authenticate a connected cluster is
   `invalid_token` with `WWW-Authenticate: DPoP error="invalid_token"`
@@ -405,21 +409,20 @@ and its place's connector obtains its token. The claims are garam-bot's
   `DPoP`; the key's RFC 7638 thumbprint is the token's `cnf.jkt`.
   `platform/internal/dpop` verifies the proof: its `typ`, `alg` and
   public `jwk`, its signature, `htm` and `htu` against the endpoint's
-  method and `GARAM_MACHINE_TOKEN_URL` (scheme and host case and a
-  default port aside), `iat` within 60 seconds, and a `nonce` that is
-  the current or the previous five-minute period's. A proof without
-  one is answered 400 `use_dpop_nonce` with the current nonce in
-  `DPoP-Nonce`, as every answer of the exchange is. `dpop_nonces`
-  holds one row per period, made by the first replica to answer in it,
-  and at most two. The bot domain spends the `jti` once the actor
-  resolved and the bot is placed, before the token is kept, so a proof
-  refused for anything else is not spent and a request that
-  authenticates nothing writes no `jti`. Spent `jti`s live two
-  minutes in `dpop_jtis`, swept by the next spend, so every replica
-  refuses a replay. Refusals carry a fixed description per code and
-  the cause goes to the request log. A token minted before the
-  binding was deleted by 000092, and `bot_tokens` refuses an empty
-  `jkt` itself.
+  method and `GARAM_MACHINE_TOKEN_URL` or the issuer's token endpoint
+  (scheme and host case and a default port aside), `iat` within 60
+  seconds, and a `nonce` that is the current or the previous five-minute
+  period's. A proof without one is answered 400 `use_dpop_nonce` with
+  the current nonce in `DPoP-Nonce`, as every answer of the exchange is.
+  `dpop_nonces` holds one row per period, made by the first replica to
+  answer in it, and at most two. The bot domain spends the `jti` once
+  the actor resolved and the bot is placed, before the token is kept, so
+  a proof refused for anything else is not spent and a request that
+  authenticates nothing writes no `jti`. Spent `jti`s live two minutes
+  in `dpop_jtis`, swept by the next spend, so every replica refuses a
+  replay. Refusals carry a fixed description per code and the cause goes
+  to the request log. A token minted before the binding was deleted by
+  000092, and `bot_tokens` refuses an empty `jkt` itself.
 - **A token goes with what it rests on, in the transaction that
   withdraws it.** Tombstoning its declaration or declaring another kind
   under its identifier, revoking the connector key it was minted
@@ -565,18 +568,20 @@ revocation and re-issue, so cowork reaches no queue.
   bad client. A caller cites this bullet for the accepted algorithm,
   which is the operator exchange's (§Asymmetric Operator exchange),
   and for every service's keys alike.
-- **One assertion form (#1820).** For an installation, `aud` is
-  the issuer identifier (`GARAM_IDENTITY_ISSUER`) as its only value,
-  RFC 10070 §4's form, accepted with `typ`
-  `client-authentication+jwt` or `JWT`, since the RFC advises
-  against rejecting an untyped assertion. The URL of the route it
-  is for, the form of ADR-0102 that #1811 accepted beside it, is
-  withdrawn: an `aud` naming it, naming both, a list or any other
-  string is refused as a bad client, whichever `typ`. The operator
-  exchange takes neither the issuer form nor the new `typ`: its
-  `typ` is `JWT` and its `aud` the token endpoint, as before. Where
-  the issuer is not configured an installation's assertion
-  is accepted for nothing.
+- **The assertion form (#1820, ADR-0214).** For an installation, `aud`
+  is the issuer identifier (`GARAM_IDENTITY_ISSUER`), RFC 10070 §4's
+  form, and at the exchange also a name of the token endpoint, accepted
+  with `typ` `client-authentication+jwt` or `JWT`, since the RFC advises
+  against rejecting an untyped assertion. At introspection the URL of
+  that route, the form of ADR-0102 that #1811 accepted beside it, stays
+  withdrawn. An `aud` naming two, a list or any other string is refused
+  as a bad client, whichever `typ`. The operator exchange takes neither
+  the issuer form nor the new `typ`: its `typ` is `JWT` and its `aud`
+  the token endpoint's names. At the exchange, and not at introspection,
+  an installation's may name those too
+  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)).
+  Where neither the identity issuer nor a token URL is configured an
+  installation's assertion is accepted for nothing.
 - **The exchange is `exchangeClientAssertion`** under
   `machine-token.v2`, with the installation's GRN as
   `client_id`, `iss` and `sub`, and the key found by `kid` among the

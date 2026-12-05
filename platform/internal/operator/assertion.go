@@ -237,39 +237,35 @@ type VerifiedAssertion struct {
 
 // Verify checks the signature with key, which the caller selected by
 // [ClientAssertion.KID] within client's registration, and the claims
-// against client and the token endpoint audience: iss and sub both
-// client, aud the one string endpoint, integer iat and exp at most
-// MaxAssertionLifetime apart, an nbf no later than exp, and a bounded
-// base64url jti. Anything else is ErrClientInvalid.
-func (a *ClientAssertion) Verify(key Key, client grn.GRN, endpoint string) (VerifiedAssertion, error) {
-	if endpoint == "" {
-		return VerifiedAssertion{}, ErrClientInvalid
-	}
+// against client and the token endpoint: iss and sub both client, aud
+// one string endpoint accepts ([TokenEndpoint.Accepts]), integer iat
+// and exp at most MaxAssertionLifetime apart, an nbf no later than exp,
+// and a bounded base64url jti. Anything else is ErrClientInvalid.
+func (a *ClientAssertion) Verify(key Key, client grn.GRN, endpoint TokenEndpoint) (VerifiedAssertion, error) {
 	return a.verify(key, client, func(aud, typ string) bool {
-		return aud == endpoint && typ == TypeJWT
+		return endpoint.Accepts(aud) && typ == TypeJWT
 	})
 }
 
 // VerifyService verifies as [ClientAssertion.Verify] does for a service
-// principal, with the one audience RFC 10070 §4 gives it: issuer,
-// garam's issuer identifier (GARAM_IDENTITY_ISSUER), as the only value
-// of aud, under either typ. An endpoint's URL is an operator's audience
-// ([ClientAssertion.Verify]); an installation's assertion naming it
-// is refused, as are an aud naming both, any other audience, and an aud
-// that is not one string. An empty issuer accepts nothing.
-func (a *ClientAssertion) VerifyService(key Key, client grn.GRN, issuer string) (VerifiedAssertion, error) {
+// principal, under either typ: aud the one string that is issuer,
+// garam's issuer identifier (GARAM_IDENTITY_ISSUER, RFC 10070 §4), or
+// one endpoint accepts. A route that is not the token endpoint passes
+// the zero endpoint. An aud naming two, any other audience, and an aud
+// that is not one string are refused. An empty issuer names nothing.
+func (a *ClientAssertion) VerifyService(key Key, client grn.GRN, issuer string, endpoint TokenEndpoint) (VerifiedAssertion, error) {
 	return a.verify(key, client, func(aud, _ string) bool {
-		return issuer != "" && aud == issuer
+		return (issuer != "" && aud == issuer) || endpoint.Accepts(aud)
 	})
 }
 
 // VerifyRequest verifies a request [ParseSignedRequest] read as
-// [ClientAssertion.Verify] verifies an assertion, with aud its one
-// audience, and refuses it unless each claim in want is that string.
-// An empty aud accepts nothing.
-func (a *ClientAssertion) VerifyRequest(key Key, client grn.GRN, aud string, want map[string]string) (VerifiedAssertion, error) {
+// [ClientAssertion.Verify] verifies an assertion, with aud one of
+// auds, and refuses it unless each claim in want is that string. No
+// auds accepts nothing.
+func (a *ClientAssertion) VerifyRequest(key Key, client grn.GRN, auds []string, want map[string]string) (VerifiedAssertion, error) {
 	verified, err := a.verify(key, client, func(got, _ string) bool {
-		return aud != "" && got == aud
+		return got != "" && slices.Contains(auds, got)
 	})
 	if err != nil {
 		return VerifiedAssertion{}, err

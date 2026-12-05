@@ -14,8 +14,9 @@ var ErrPrincipalsOff = errorx.New(errorx.KindUnavailable, "identity: the issuer 
 
 // Route is an endpoint of the machine listener that authenticates an
 // installation. Each has its own per-source bound. An assertion
-// names the issuer and no route, so what keeps one from being admitted
-// on both is its jti, spent once per principal in the database.
+// may name the issuer and no route, so what keeps one from being
+// admitted on both is its jti, spent once per principal in the
+// database.
 type Route int
 
 const (
@@ -31,10 +32,13 @@ type PrincipalsConfig struct {
 	// Keys is asked for each app's public keys on every
 	// authentication, so a change to them takes no restart.
 	Keys KeySource
-	// Issuer is the issuer identifier (GARAM_IDENTITY_ISSUER), the one
+	// Issuer is the issuer identifier (GARAM_IDENTITY_ISSUER), the
 	// audience RFC 10070 §4 gives an assertion on either route; empty
-	// accepts none.
+	// names nothing.
 	Issuer string
+	// TokenEndpoint's names are also accepted as the audience of an
+	// assertion on [RouteExchange], and on no other route (ADR-0214).
+	TokenEndpoint operator.TokenEndpoint
 	// Admitter holds the installation's record and the jtis spent.
 	Admitter Admitter
 	// AppKeys holds the registered apps' keys; nil serves none.
@@ -55,6 +59,7 @@ type PrincipalsConfig struct {
 type Principals struct {
 	keys      KeySource
 	issuer    string
+	endpoint  operator.TokenEndpoint
 	admitter  Admitter
 	appKeys   AppKeys
 	perSource map[Route]*operator.Limiter
@@ -72,6 +77,7 @@ func NewPrincipals(cfg PrincipalsConfig) *Principals {
 	return &Principals{
 		keys:      cfg.Keys,
 		issuer:    cfg.Issuer,
+		endpoint:  cfg.TokenEndpoint,
 		admitter:  cfg.Admitter,
 		appKeys:   cfg.AppKeys,
 		perSource: map[Route]*operator.Limiter{RouteExchange: limiter(), RouteIntrospect: limiter()},
@@ -93,7 +99,7 @@ func NewPrincipals(cfg PrincipalsConfig) *Principals {
 // unavailable, and not a bad client.
 func (p *Principals) AuthenticateInstallation(ctx context.Context, clientID, audience, assertion string) (Principal, error) {
 	return p.authenticate(ctx, clientID, assertion,
-		func(installation Principal, verified operator.VerifiedAssertion) error {
+		p.endpoint, func(installation Principal, verified operator.VerifiedAssertion) error {
 			return p.admitter.AdmitInstallation(ctx, installation.GRN, audience, verified)
 		})
 }
@@ -111,13 +117,15 @@ func (p *Principals) AuthenticateIntrospector(ctx context.Context, source, clien
 		return Principal{}, err
 	}
 	return p.authenticate(ctx, clientID, assertion,
-		func(installation Principal, verified operator.VerifiedAssertion) error {
+		operator.TokenEndpoint{}, func(installation Principal, verified operator.VerifiedAssertion) error {
 			return p.admitter.AdmitIntrospector(ctx, installation.GRN, verified)
 		})
 }
 
+// authenticate verifies assertion's aud against the issuer identifier
+// and what endpoint accepts, which is nothing on introspection.
 func (p *Principals) authenticate(ctx context.Context, clientID, assertion string,
-	admit func(Principal, operator.VerifiedAssertion) error,
+	endpoint operator.TokenEndpoint, admit func(Principal, operator.VerifiedAssertion) error,
 ) (Principal, error) {
 	if p.keys == nil {
 		return Principal{}, ErrPrincipalsOff
@@ -134,7 +142,7 @@ func (p *Principals) authenticate(ctx context.Context, clientID, assertion strin
 	if err != nil {
 		return Principal{}, err
 	}
-	verified, err := verify(keys, parsed, installation, p.issuer)
+	verified, err := verify(keys, parsed, installation, p.issuer, endpoint)
 	if err != nil {
 		return Principal{}, err
 	}
@@ -146,14 +154,16 @@ func (p *Principals) authenticate(ctx context.Context, clientID, assertion strin
 
 // verify answers the assertion verified under the key of principal's
 // keys its `kid` names, `iss` and `sub` the principal and `aud` the
-// issuer. Every way of failing is the one refusal.
-func verify(keys []operator.Key, parsed *operator.ClientAssertion, principal Principal, issuer string) (operator.VerifiedAssertion, error) {
+// issuer or one endpoint accepts. Every way of failing is the one
+// refusal.
+func verify(keys []operator.Key, parsed *operator.ClientAssertion, principal Principal,
+	issuer string, endpoint operator.TokenEndpoint) (operator.VerifiedAssertion, error) {
 	for _, key := range keys {
 		if key.KID != parsed.KID() {
 			continue
 		}
 		key.Operator = principal.GRN
-		verified, err := parsed.VerifyService(key, principal.GRN, issuer)
+		verified, err := parsed.VerifyService(key, principal.GRN, issuer, endpoint)
 		if err != nil {
 			return operator.VerifiedAssertion{}, operator.ErrClientInvalid
 		}

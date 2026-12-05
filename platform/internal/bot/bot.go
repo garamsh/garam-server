@@ -54,8 +54,8 @@ var (
 	// no instance: malformed, unknown, expired, or exchanged
 	// under a key since withdrawn.
 	ErrActorTokenRefused = errorx.New(errorx.KindUnauthenticated, "the actor token authenticates no instance")
-	// ErrAudienceRefused answers an audience other than garam's, the
-	// token endpoint's URL.
+	// ErrAudienceRefused answers an audience other than garam's, a name
+	// of the token endpoint.
 	ErrAudienceRefused = errorx.New(errorx.KindInvalidArgument, "a bot's token is for garam's audience alone")
 	// ErrDeclarationIDHeldByAgent answers a declaration whose identifier
 	// names an agent record of the organization: declared bots and the
@@ -135,9 +135,9 @@ type BotExchange struct {
 // is written, so a withdrawn key or a deleted record refuses it with
 // ErrActorTokenRefused. A record whose installation hosts no bots is
 // ErrNotHosting, and a bot no live Bot declaration places on that
-// record ErrBotNotPlaced. The audience is garam's, the token
-// endpoint's URL, or none; another is ErrAudienceRefused. A scope is
-// refused, none being defined yet. The token is bound to the key
+// record ErrBotNotPlaced. The audience is garam's, a name of the token
+// endpoint (ADR-0214), or none; another is ErrAudienceRefused. A scope
+// is refused, none being defined yet. The token is bound to the key
 // KeyThumbprint names, and an exchange naming none, or carrying no
 // proof to spend, is refused.
 func (s *service) MintBotToken(ctx context.Context, exchange BotExchange) (*BotToken, error) {
@@ -147,7 +147,7 @@ func (s *service) MintBotToken(ctx context.Context, exchange BotExchange) (*BotT
 	if !app.WellFormed(exchange.ActorToken, app.TokenPrefix) {
 		return nil, ErrActorTokenRefused
 	}
-	if exchange.Audience != nil && (s.cfg.TokenEndpoint == "" || *exchange.Audience != s.cfg.TokenEndpoint) {
+	if exchange.Audience != nil && !s.cfg.TokenEndpoint.Accepts(*exchange.Audience) {
 		return nil, ErrAudienceRefused
 	}
 	if strings.TrimSpace(exchange.Scope) != "" {

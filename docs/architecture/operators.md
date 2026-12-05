@@ -181,8 +181,9 @@ ADR-0068).
   answer and in no column, log or metric. A lost answer is replaced with
   `rotation` `immediate`, never read back.
 - **The answer carries `tokenUrl`, the configured
-  `GARAM_MACHINE_TOKEN_URL`, which an assertion's `aud` equals byte
-  for byte.** The PM decided on #1356 that this is a variable of its
+  `GARAM_MACHINE_TOKEN_URL`.** An assertion's `aud` may also name the
+  endpoint under the machine issuer, or the issuer
+  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)). The PM decided on #1356 that this is a variable of its
   own, an absolute https URL with no query or fragment: reusing
   `GARAM_MACHINE_ISSUER`, ADR-0101's message issuer, would couple two
   contracts, and the Operator dials garam at an address that need not

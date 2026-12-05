@@ -31,12 +31,14 @@ const RotationsPerInstance = 10
 type Config struct {
 	// Now supplies the current time; zero takes time.Now.
 	Now func() time.Time
-	// TokenEndpoint is the private_key_jwt exchange's URL, which a
-	// registration answers as tokenUrl and an assertion's aud names.
-	TokenEndpoint string
-	// RotationURL is the key rotation route's absolute URL, which both
-	// of a rotation's JWSs name as aud (ROT-1).
-	RotationURL string
+	// TokenEndpoint is the private_key_jwt exchange, whose
+	// [operator.TokenEndpoint.Registration] a registration answers as
+	// tokenUrl and which an assertion's aud names.
+	TokenEndpoint operator.TokenEndpoint
+	// RotationURLs are the key rotation route's absolute URLs, one of
+	// which each of a rotation's JWSs names as aud (ROT-1). None serves
+	// no rotation.
+	RotationURLs []string
 	// RegistrationLimit bounds the registrations one client address
 	// sends per operator.ExchangeWindow; zero takes
 	// RegistrationsPerSource. A deployment always has a bound.

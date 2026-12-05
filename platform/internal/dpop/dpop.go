@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +84,9 @@ type Store interface {
 type Request struct {
 	Method string
 	URL    string
+	// Aliases are further URLs the same request is served at, any of
+	// which the proof's htu may name instead.
+	Aliases []string
 	// Token is the access token the request presents, which the
 	// proof's ath has to hash; empty where it presents none.
 	Token string
@@ -248,7 +252,9 @@ func (v *Verifier) names(c claims, req Request) error {
 		return errorx.Wrap(ErrProofInvalid, "the proof carries no jti")
 	case c.HTM != req.Method:
 		return errorx.Wrap(ErrProofInvalid, "the proof's htm is not the request's method")
-	case !sameTarget(c.HTU, req.URL):
+	case !sameTarget(c.HTU, req.URL) && !slices.ContainsFunc(req.Aliases, func(alias string) bool {
+		return sameTarget(c.HTU, alias)
+	}):
 		return errorx.Wrap(ErrProofInvalid, "the proof's htu is not the request's URL")
 	case c.IAT == nil:
 		return errorx.Wrap(ErrProofInvalid, "the proof carries no iat")

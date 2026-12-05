@@ -15,11 +15,10 @@ type Config struct {
 	// Now supplies the current time, so a test can hold it still. Zero
 	// takes time.Now.
 	Now func() time.Time
-	// TokenEndpoint is the absolute https URL of the private_key_jwt
-	// exchange, which an assertion's aud equals byte for byte
-	// (ADR-0102); [ParseTokenEndpoint] reads it. Empty serves no
+	// TokenEndpoint is the private_key_jwt exchange an assertion's aud
+	// names (ADR-0102, ADR-0214). With no URL configured it serves no
 	// assertion exchange.
-	TokenEndpoint string
+	TokenEndpoint TokenEndpoint
 }
 
 // Service is how an operator exchanges its key for tokens (ADR-0102),
@@ -51,7 +50,7 @@ type Service interface {
 type service struct {
 	tokens   TokenStore
 	now      func() time.Time
-	endpoint string
+	endpoint TokenEndpoint
 	// perSource bounds the exchanges each client address sends,
 	// checked before anything is read; perClient bounds each operator's
 	// authenticated ones (ADR-0102). Each exchange holds the operator's
@@ -78,7 +77,7 @@ func NewService(tokens TokenStore, cfg Config) Service {
 }
 
 func (s *service) ExchangeAssertion(ctx context.Context, source string, client grn.GRN, assertion string, audience *grn.GRN) (*Token, error) {
-	if s.endpoint == "" {
+	if !s.endpoint.Configured() {
 		return nil, ErrAssertionProfileUnavailable
 	}
 	if err := s.perSource.Check(source); err != nil {

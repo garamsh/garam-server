@@ -173,8 +173,9 @@ func TestPrincipals_AuthenticateAnIntrospectorByItsAppsKeyOnce(t *testing.T) {
 
 // TestPrincipals_RefuseTheRouteURLAsAudience holds that an
 // installation's assertion naming the URL of the route it is presented
-// at, under typ JWT, is refused on each route, and is not admitted. The
-// issuer form signed by the same key is the control.
+// at, under typ JWT, is refused where no token endpoint is configured,
+// on each route, and is not admitted. The issuer form signed by the
+// same key is the control.
 func TestPrincipals_RefuseTheRouteURLAsAudience(t *testing.T) {
 	private := rsaKey(t)
 	store := listing()
@@ -360,4 +361,31 @@ func TestIsInstallationClient(t *testing.T) {
 	assert.True(t, identity.IsInstallationClient("grn:root/iam/installation/x"), "which authentication, not whether it is live")
 	assert.False(t, identity.IsInstallationClient("grn:acme/iam/operator/control"))
 	assert.False(t, identity.IsInstallationClient("grn:acme/iam/instance/5f60710a1b2c3d4e"))
+}
+
+// TestPrincipals_TakeTheTokenEndpointsNamesOnTheExchangeAlone holds
+// ADR-0214: the exchange route takes the configured URL, the issuer's
+// URL and the machine listener's issuer, and no other origin; the
+// introspection route takes none of them.
+func TestPrincipals_TakeTheTokenEndpointsNamesOnTheExchangeAlone(t *testing.T) {
+	const listener = "https://machine.public.test:8443"
+	private := rsaKey(t)
+	store := listing()
+	principals := identity.NewPrincipals(identity.PrincipalsConfig{
+		Keys:   identity.FixedKeys(identity.ServiceKeys{coworkSlug: {publicKeyOf(t, private)}}),
+		Issuer: issuerName, TokenEndpoint: operator.NewTokenEndpoint(tokenURL, listener),
+		Admitter: store, Now: func() time.Time { return noon },
+	})
+	ask := func(route identity.Route, aud, jti string) error {
+		_, err := authenticate(principals, route, "10.0.0.1", coworkID.String(),
+			assertionAs(t, private, coworkID, operator.TypeJWT, aud, jti))
+		return err
+	}
+
+	for aud, jti := range map[string]string{tokenURL: jtiA, listener + "/oauth/token": jtiB, listener: jtiC} {
+		assert.NoError(t, ask(identity.RouteExchange, aud, jti), aud)
+		assert.ErrorIs(t, ask(identity.RouteIntrospect, aud, jtiD), operator.ErrClientInvalid, aud)
+	}
+	assert.ErrorIs(t, ask(identity.RouteExchange, "https://other.test/oauth/token", jtiD), operator.ErrClientInvalid)
+	assert.Len(t, store.admitted, 3)
 }

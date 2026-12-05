@@ -94,16 +94,21 @@ func identityServiceKeys(logger *slog.Logger) (identity.KeySource, error) {
 	return identity.NewJWKSKeys(identity.JWKSConfig{URLs: urls, Other: fromFile, Logger: logger}), nil
 }
 
-// clusterRotationURL derives the key rotation route's absolute URL,
-// which a rotation's two JWSs name as aud (ROT-1), from the machine
-// token endpoint the same listener serves. A token URL of another shape
-// serves no rotation.
-func clusterRotationURL(tokenURL string) string {
+// clusterRotationURLs derives the key rotation route's absolute URLs,
+// one of which a rotation's two JWSs name as aud (ROT-1): the one
+// beside the configured token URL, and the one under issuer, which a
+// caller that reaches this listener by that name signs (ADR-0214). A
+// token URL of another shape serves no rotation.
+func clusterRotationURLs(tokenURL, issuer string) []string {
 	origin, ok := strings.CutSuffix(tokenURL, machineTokenPath)
 	if !ok {
-		return ""
+		return nil
 	}
-	return origin + clusterRotationPath
+	urls := []string{origin + clusterRotationPath}
+	if issuer != "" && issuer != origin {
+		urls = append(urls, issuer+clusterRotationPath)
+	}
+	return urls
 }
 
 // introspectionURL derives the introspection URL from the machine

@@ -353,18 +353,30 @@ then refuses key issuance with 409 `key_issuance_unconfigured` and
 the machine listener's `/oauth/token` that every operator and control
 service reaches it by, directly or by TCP passthrough as §Exposure is
 the cluster owner's requires. It is kept for the deployment's life,
-because every assertion names it as its audience byte for byte:
-changing it refuses every operator until each is re-keyed with the new
-value. It is not `machine.issuer`, the message issuer. Which name it is
-follows from where the callers run. A deployment whose operators and
+because a keyed operator names it as its audience byte for byte:
+changing it refuses every such operator until each is re-keyed with the
+new value. It is not `machine.issuer`, the message issuer. Which name it
+is follows from where the callers run. A deployment whose operators and
 control services all run in its cluster may use the machine Service's
-cluster name; one that expects a caller outside the cluster needs a
-name reachable from there, such as a TLS-passthrough route, which every
-caller then uses. Set, the render refuses what the binary refuses at
-startup — anything but an https URL with a host and no user
-information, query or fragment — and names the value. No private key
-passes through it: an operator's key stays the owner-only file
-`deployment-contract.md` §Operator key and enrollment rollout names.
+cluster name; one that expects a caller outside the cluster needs a name
+reachable from there, such as a TLS-passthrough route, which
+`machine.issuer` may be while this value stays the cluster name. Set,
+the render refuses what the binary refuses at startup — anything but an
+https URL with a host and no user information, query or fragment — and
+names the value. No private key passes through it: an operator's key
+stays the owner-only file `deployment-contract.md` §Operator key and
+enrollment rollout names.
+
+The listener also serves the token endpoint under `machine.issuer`
+([ADR-0214](../../../docs/architecture/adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)):
+an assertion's `aud` may be `machine.tokenUrl`,
+`<machine.issuer>/oauth/token` or `machine.issuer`, byte for byte. A
+connector's registration answers `<machine.issuer>/oauth/token` where
+the two values' hosts, port included, differ, and `machine.tokenUrl`
+otherwise. Where they differ, the `machine.issuer` name must route to
+the `garam-machine` Service with TLS passed through, be on the
+listener's certificate, and be reachable by every connector that
+registers, one inside the cluster included.
 
 `policy.resources` reaches the policy pod's `tls` init container as
 well as its `policy` container, for the reason `machine.resources`

@@ -33,7 +33,7 @@ const testSource = "192.0.2.10"
 // keyService is the operator service over the store alone, configured
 // with the token endpoint the listeners here are (ADR-0102).
 func keyService(s *operatorpg.Store) operator.Service {
-	return operator.NewService(s, operator.Config{TokenEndpoint: testTokenURL})
+	return operator.NewService(s, operator.Config{TokenEndpoint: operator.NewTokenEndpoint(testTokenURL, "")})
 }
 
 // issueKey issues subject a key under rotation and answers the private

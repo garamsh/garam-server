@@ -13,7 +13,7 @@ import (
 // both keys answers ErrInvalidProof. Each instance's rotations are
 // bounded before any signature is verified, since each verifies two.
 func (s *service) Rotate(ctx context.Context, caller grn.GRN, jwk []byte, authorization, proof string) (Rotation, error) {
-	if s.cfg.RotationURL == "" {
+	if len(s.cfg.RotationURLs) == 0 {
 		return Rotation{}, ErrRotationUnavailable
 	}
 	if !IsInstanceGRN(caller) {
@@ -37,7 +37,7 @@ func (s *service) Rotate(ctx context.Context, caller grn.GRN, jwk []byte, author
 	if err != nil {
 		return Rotation{}, err
 	}
-	authorized, err := authorizing.VerifyRequest(current.Verifier(), caller, s.cfg.RotationURL,
+	authorized, err := authorizing.VerifyRequest(current.Verifier(), caller, s.cfg.RotationURLs,
 		map[string]string{"jkt": successor.KID()})
 	if err != nil {
 		return Rotation{}, ErrInvalidProof
@@ -47,7 +47,7 @@ func (s *service) Rotate(ctx context.Context, caller grn.GRN, jwk []byte, author
 		return Rotation{}, ErrInvalidProof
 	}
 	proved, err := proving.VerifyRequest(Key{Instance: caller, KID: successor.KID(), Public: successor.Public()}.Verifier(),
-		caller, s.cfg.RotationURL, nil)
+		caller, s.cfg.RotationURLs, nil)
 	if err != nil {
 		return Rotation{}, ErrInvalidProof
 	}

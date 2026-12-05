@@ -276,7 +276,8 @@ machine:
   # an address nor a range.
   trustedProxies: []
   # The issuer every message signature names (ADR-0101): an identity,
-  # compared byte for byte, that need not resolve or be reachable.
+  # compared byte for byte. It must resolve and reach this listener only
+  # where `tokenUrl` below names another host (ADR-0214).
   # Prefer a stable name the deployment owns, such as the dev cluster's
   # https://machine.dev.garam.sh, and keep it for the deployment's life.
   # An https URL with a lowercase host, no empty port, no path and no
@@ -287,9 +288,11 @@ machine:
   # The operator exchange's token endpoint (ADR-0102): this listener's
   # /oauth/token as a caller outside the cluster names it, such as
   # https://machine.dev.garam.sh/oauth/token. It renders on both
-  # `serve api` and `serve machine` from this one value. Every operator
-  # assertion names it as its audience byte for byte, so keep it for the
-  # deployment's life. It is not `issuer` above, the message issuer.
+  # `serve api` and `serve machine` from this one value. Every
+  # keyed operator names it as its audience byte for byte, so keep it
+  # for the deployment's life. It is not `issuer` above, the message
+  # issuer, under whose name the endpoint is also accepted, and answered
+  # to a registration where the hosts differ (README, ADR-0214).
   # Empty renders nothing: `serve api` then issues no operator key (409
   # key_issuance_unconfigured) and `serve machine` answers the exchange
   # 503. Set, the render refuses what the binary refuses at startup: an

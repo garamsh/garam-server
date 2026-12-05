@@ -88,7 +88,7 @@ type Server struct {
 	// external https origin (ADR-0191); nil, or no URL, refuses either
 	// as unavailable.
 	dpopProofs *dpop.Verifier
-	tokenURL   string
+	endpoint   operator.TokenEndpoint
 	origin     string
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.

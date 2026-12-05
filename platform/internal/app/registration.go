@@ -27,7 +27,7 @@ func IssueRegistrationToken(ctx context.Context, credentials CredentialStore, g 
 func (s *service) Register(ctx context.Context, source, token string, jwk []byte) (grn.GRN, error) {
 	// A listener with no exchange has nowhere to send the instance
 	// (REG-6), so it spends no token.
-	if s.cfg.TokenEndpoint == "" {
+	if !s.cfg.TokenEndpoint.Configured() {
 		return grn.GRN{}, operator.ErrAssertionProfileUnavailable
 	}
 	if err := s.registrations.Check(source); err != nil {

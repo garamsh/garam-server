@@ -43,7 +43,7 @@ func serveMailbox(t *testing.T, g grn.GRN, key *dpoptest.Key) mailbox {
 	messages := &messageService{}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	base, client := serveTLS(t, machineapi.NewServer(&agentService{}, nil, messages, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(nil, bots, proofs, "", mailboxOrigin), connectedGRN)
+		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin), connectedGRN)
 	return mailbox{base: base, client: client, bots: bots, messages: messages}
 }
 

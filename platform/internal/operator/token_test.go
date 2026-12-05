@@ -128,7 +128,7 @@ func assertionExchanging(t *testing.T, endpoint string) (operator.Service, *keyE
 	private, _ := keys(t)
 	store := &keyExchanges{exchanges: newExchanges(), key: recorded(t, client, private)}
 	svc := operator.NewService(store,
-		operator.Config{TokenEndpoint: endpoint})
+		operator.Config{TokenEndpoint: operator.NewTokenEndpoint(endpoint, "")})
 	return svc, store
 }
 

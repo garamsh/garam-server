@@ -33,12 +33,13 @@ func verifyService(t *testing.T, compact string) error {
 	if err != nil {
 		return err
 	}
-	_, err = parsed.VerifyService(recorded(t, client, private), client, issuerIdentifier)
+	_, err = parsed.VerifyService(recorded(t, client, private), client, issuerIdentifier, operator.TokenEndpoint{})
 	return err
 }
 
 // TestServiceAssertion_TakesTheIssuerIdentifierAsItsOnlyAudience holds
-// RFC 10070 §4's form as the only one. The first two are accepted, each
+// RFC 10070 §4's form as the only one where no token endpoint is
+// given. The first two are accepted, each
 // a control for the refusals: the issuer identifier under either typ.
 // Refused are the token URL under JWT, the form an operator's exchange
 // keeps, and under the new typ, both audiences together, the issuer as
@@ -81,16 +82,16 @@ func TestServiceAssertion_RefusesTheTokenURLFormAnOperatorKeeps(t *testing.T) {
 	urlForm := serviceAssertion(t, operator.TypeJWT, endpoint)
 	asOperator, err := operator.ParseClientAssertion(urlForm)
 	require.NoError(t, err)
-	_, err = asOperator.Verify(key, client, endpoint)
+	_, err = asOperator.Verify(key, client, operator.NewTokenEndpoint(endpoint, ""))
 	require.NoError(t, err, "the control: the operator's exchange keeps the URL form")
 	asService, err := operator.ParseServiceAssertion(urlForm)
 	require.NoError(t, err)
-	_, err = asService.VerifyService(key, client, issuerIdentifier)
+	_, err = asService.VerifyService(key, client, issuerIdentifier, operator.TokenEndpoint{})
 	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the URL form, as an installation's")
 
 	issuerForm, err := operator.ParseServiceAssertion(serviceAssertion(t, operator.TypeClientAuth, issuerIdentifier))
 	require.NoError(t, err)
-	_, err = issuerForm.VerifyService(key, client, issuerIdentifier)
+	_, err = issuerForm.VerifyService(key, client, issuerIdentifier, operator.TokenEndpoint{})
 	assert.NoError(t, err, "the control: the issuer form, as an installation's")
 }
 
@@ -107,7 +108,7 @@ func TestServiceAssertion_AcceptsNothingWhereTheIssuerIsUnset(t *testing.T) {
 	} {
 		parsed, err := operator.ParseServiceAssertion(serviceAssertion(t, operator.TypeClientAuth, aud))
 		require.NoError(t, err, name)
-		_, err = parsed.VerifyService(key, client, "")
+		_, err = parsed.VerifyService(key, client, "", operator.TokenEndpoint{})
 		assert.ErrorIs(t, err, operator.ErrClientInvalid, name)
 	}
 }
@@ -127,8 +128,31 @@ func TestClientAssertion_AnOperatorsAssertionTakesNeitherNewForm(t *testing.T) {
 	plain := serviceAssertion(t, operator.TypeJWT, issuerIdentifier)
 	parsed, err := operator.ParseClientAssertion(plain)
 	require.NoError(t, err)
-	_, err = parsed.Verify(recorded(t, client, private), client, issuerIdentifier)
+	_, err = parsed.Verify(recorded(t, client, private), client, operator.NewTokenEndpoint(issuerIdentifier, ""))
 	require.NoError(t, err, "the control: Verify's audience is whatever endpoint it is given")
-	_, err = parsed.Verify(recorded(t, client, private), client, endpoint)
+	_, err = parsed.Verify(recorded(t, client, private), client, operator.NewTokenEndpoint(endpoint, ""))
 	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the issuer identifier is not the operator's audience")
+}
+
+// TestClientAssertion_VerifiesEachNameOfTheTokenEndpoint holds ADR-0214
+// for an operator's and an instance's assertion: the configured URL,
+// the issuer's URL and the issuer verify, and a foreign origin does
+// not.
+func TestClientAssertion_VerifiesEachNameOfTheTokenEndpoint(t *testing.T) {
+	const listener = "https://machine.public.test:8443"
+	private, _ := keys(t)
+	named := operator.NewTokenEndpoint(endpoint, listener)
+	for aud, accepted := range map[string]bool{
+		endpoint: true, listener + "/oauth/token": true, listener: true,
+		"https://other.test/oauth/token": false,
+	} {
+		parsed, err := operator.ParseClientAssertion(serviceAssertion(t, operator.TypeJWT, aud))
+		require.NoError(t, err)
+		_, err = parsed.Verify(recorded(t, client, private), client, named)
+		if accepted {
+			assert.NoError(t, err, aud)
+		} else {
+			assert.ErrorIs(t, err, operator.ErrClientInvalid, aud)
+		}
+	}
 }

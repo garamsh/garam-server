@@ -29,7 +29,7 @@ type Config struct {
 	Now func() time.Time
 	// TokenEndpoint is the machine listener's token endpoint, the
 	// audience a bot's token is for.
-	TokenEndpoint string
+	TokenEndpoint operator.TokenEndpoint
 	// Wakes is where a held declarations poll waits for a write to its
 	// record; nil holds each poll until its recheck.
 	Wakes *Wakes

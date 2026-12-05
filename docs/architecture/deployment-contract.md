@@ -181,19 +181,25 @@ and the agent ready at 00:44:37Z.
   reaches it by, directly or by TCP passthrough, so the TLS each meets
   is the listener's own. The URL carries no user information, query or
   fragment; the render refuses any other shape, as the binary does at
-  startup. Keep it for the deployment's life. Every assertion names it
-  as its audience byte for byte, so changing it refuses every Operator
-  until each is re-keyed with the new value. Unset, `serve api` issues
-  no key, refusing with 409 and the reason
-  `key_issuance_unconfigured`, and `serve machine` answers the
-  exchange 503. It is not `machine.issuer` (`GARAM_MACHINE_ISSUER`),
-  the message issuer.
+  startup. Keep it for the deployment's life. A keyed Operator names it
+  as its audience byte for byte, so changing it refuses every such
+  Operator until each is re-keyed with the new value. Unset, `serve api`
+  issues no key, refusing with 409 and the reason
+  `key_issuance_unconfigured`, and `serve machine` answers the exchange
+  503. It is not `machine.issuer` (`GARAM_MACHINE_ISSUER`), the message
+  issuer, under whose name the same endpoint is also served
+  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)).
   - Which name that is follows from where the callers run. A
     deployment whose operators and control services all run in its
     cluster may use the machine Service's cluster name. One that
     expects a caller outside the cluster needs a name reachable from
-    there, such as a TLS-passthrough route, and every caller then uses
-    that name, the in-cluster ones included.
+    there, such as a TLS-passthrough route. Where `machine.issuer` is
+    that name, the token URL may stay the cluster name: a registration
+    answers the issuer's token endpoint where the two hosts differ.
+  - The `machine.issuer` host, port included, must route to the machine
+    listener with its TLS intact, be on the listener's certificate, and
+    be reachable by every connector that registers, in-cluster ones
+    included, where it differs from the token URL's host.
 
 - Place each controller/control-service private key in its own
   owner-only file via the deployment's secret mechanism, never in

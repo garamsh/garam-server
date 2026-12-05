@@ -30,16 +30,16 @@ import (
 type ClusterConnection struct {
 	instances app.Service
 	bots      bot.Service
-	tokenURL  string
+	endpoint  operator.TokenEndpoint
 }
 
 var _ connectiongen.ServerInterface = (*ClusterConnection)(nil)
 
 // NewClusterConnection serves instances and what is declared for them,
-// answering tokenURL as where a registered instance exchanges its
-// assertions (REG-6).
-func NewClusterConnection(instances app.Service, bots bot.Service, tokenURL string) *ClusterConnection {
-	return &ClusterConnection{instances: instances, bots: bots, tokenURL: tokenURL}
+// answering endpoint's registration URL as where a registered instance
+// exchanges its assertions (REG-6).
+func NewClusterConnection(instances app.Service, bots bot.Service, endpoint operator.TokenEndpoint) *ClusterConnection {
+	return &ClusterConnection{instances: instances, bots: bots, endpoint: endpoint}
 }
 
 // Register spends the registration token and binds the connector's key
@@ -62,7 +62,7 @@ func (c *ClusterConnection) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, connectiongen.Registration{
-		Cluster: g.String(), ClientId: g.String(), TokenUrl: c.tokenURL,
+		Cluster: g.String(), ClientId: g.String(), TokenUrl: c.endpoint.Registration(),
 	})
 }
 
