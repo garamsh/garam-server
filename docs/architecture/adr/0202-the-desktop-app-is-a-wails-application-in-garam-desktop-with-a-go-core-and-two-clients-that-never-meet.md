@@ -1,6 +1,8 @@
 # ADR 0202: The desktop app is a Wails application in `garam-desktop/`, with a Go core and two clients that never meet
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0211](./0211-the-desktop-app-requires-interface-12-0-1-or-later-and-0-2-to-stop-a-bot-after-its-task.md)
+> (decision 7's interface 12 bullet; every other decision stands)
 > Date: 2026-11-29
 
 Drafted for #2128, which reserves this number (comment 7256421436).

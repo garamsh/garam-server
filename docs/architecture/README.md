@@ -1805,7 +1805,8 @@ ADRs:
   Go core: its two paths, the daemon's interface 12 and garam's public
   API, are packages that import neither each other nor the other's
   module; it holds no bot's token; it requires interface 12
-  `v1alpha1` 0.1 and the garam release of its own tag; `.deb`, `.rpm`
+  `v1alpha1` 0.1, superseded in part by 0211, and the garam release of
+  its own tag; `.deb`, `.rpm`
   and AppImage, no updater of its own; accepted, partly built (#2128)
 - [0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)
   — stored `iam/agent` GRNs and policy text are rewritten to `bot`, not
@@ -1847,3 +1848,7 @@ ADRs:
   names, living at most an hour and bound to no key; accepted, built
   (#2189); supersedes ADR-0191 decision 1 and ADR-0141 decisions 3, 5
   and 6 in part
+- [0211](./adr/0211-the-desktop-app-requires-interface-12-0-1-or-later-and-0-2-to-stop-a-bot-after-its-task.md)
+  — the desktop app requires interface 12 `v1alpha1` 0.1 or later
+  within major 0, and 0.2 to stop a bot after its current task;
+  supersedes ADR-0202 decision 7's interface 12 bullet; accepted, built
