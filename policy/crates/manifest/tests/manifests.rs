@@ -233,6 +233,18 @@ fn an_operator_may_hold_the_ten_delegable_operations_and_no_other_action() {
         "iam:operator.read",
         "iam:agent.replace",
     ];
+    // The `bot` names of the eight of them that are an agent's
+    // (ADR-0203).
+    const BOT_NAMES: [&str; 8] = [
+        "iam:bot.create",
+        "iam:bot.configure",
+        "iam:bot.activate",
+        "iam:bot.recover",
+        "iam:bot-template.read",
+        "iam:bot-template.publish",
+        "iam:bot.execution-read",
+        "iam:bot.replace",
+    ];
     let manifests = Manifests::load().unwrap();
 
     let delegable: Vec<&str> = manifests
@@ -245,7 +257,7 @@ fn an_operator_may_hold_the_ten_delegable_operations_and_no_other_action() {
     let mut found = delegable.clone();
     found.sort_unstable();
     found.dedup();
-    let mut expected = TEN.to_vec();
+    let mut expected = [TEN.as_slice(), &BOT_NAMES].concat();
     expected.sort_unstable();
     assert_eq!(found, expected);
 

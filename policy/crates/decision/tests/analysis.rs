@@ -34,8 +34,14 @@ const CONSENTED_SEND: &str = r#"permit (principal is Iam::Agent,
   when { principal.org has consents && resource.org has consents &&
     principal.org.consents.contains(resource.org) &&
     resource.org.consents.contains(principal.org) };"#;
+/// The same exception for a bot's message to a bot (ADR-0203).
+const CONSENTED_BOT_SEND: &str = r#"permit (principal is Iam::Bot,
+  action == Iam::Action::"message.send", resource is Iam::Bot)
+  when { principal.org has consents && resource.org has consents &&
+    principal.org.consents.contains(resource.org) &&
+    resource.org.consents.contains(principal.org) };"#;
 /// The operations a hosted operator may hold (migration 000072).
-const DELEGABLE: [&str; 10] = [
+const DELEGABLE: [&str; 18] = [
     "iam:agent.create",
     "iam:agent.configure",
     "iam:agent.activate",
@@ -46,6 +52,15 @@ const DELEGABLE: [&str; 10] = [
     "iam:agent.execution-read",
     "iam:operator.read",
     "iam:agent.replace",
+    // The `bot` names of the eight that are an agent's (ADR-0203).
+    "iam:bot.create",
+    "iam:bot.configure",
+    "iam:bot.activate",
+    "iam:bot.recover",
+    "iam:bot-template.read",
+    "iam:bot-template.publish",
+    "iam:bot.execution-read",
+    "iam:bot.replace",
 ];
 /// ADR-0137's rejected first draft of tenant isolation.
 const CONTAINMENT: &str =
@@ -163,17 +178,17 @@ async fn nothing_reaches_a_resource_but_a_member_of_its_organization_or_a_consen
     let mut links = every_link(&world);
     links.push(policy("everything", EVERYTHING));
     let widest = composed(&world, &links);
-    let reach = set(&[MEMBERS_ONLY, CONSENTED_SEND]);
+    let reach = set(&[MEMBERS_ONLY, CONSENTED_SEND, CONSENTED_BOT_SEND]);
     let mut solver = compiler();
     assert!(implied_everywhere(&mut solver, &schema, &widest, &reach).await);
 }
 
 /// The control, and what bounds the exception: against members alone
 /// the same proof fails, on `message.send` from an agent to an agent
-/// and on no other request, so the exception reaches nothing else.
+/// or a bot to a bot, and on no other request, so the exception reaches nothing else.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
-async fn the_exception_to_isolation_is_a_send_between_agents_and_nothing_else() {
+async fn the_exception_to_isolation_is_a_send_between_agents_or_bots_and_nothing_else() {
     let world = World::new();
     let schema = symbolic(&world);
     let mut links = every_link(&world);
@@ -199,9 +214,13 @@ async fn the_exception_to_isolation_is_a_send_between_agents_and_nothing_else() 
             ));
         }
     }
+    beyond.sort();
     assert_eq!(
         beyond,
-        [r#"Iam::Agent Iam::Action::"message.send" Iam::Agent"#]
+        [
+            r#"Iam::Agent Iam::Action::"message.send" Iam::Agent"#,
+            r#"Iam::Bot Iam::Action::"message.send" Iam::Bot"#,
+        ]
     );
 }
 
@@ -268,7 +287,7 @@ fn action_of(request: &RequestEnv) -> String {
 }
 
 /// With no link, the tier allows an agent's sending (ADR-0024), a
-/// hosted operator's ten delegable operations (ADR-0146) and a
+/// hosted operator's delegable operations (ADR-0146) and a
 /// supervisor's activation (ADR-0164), and nothing else, so every
 /// other grant is a link someone can read.
 #[tokio::test]
@@ -290,11 +309,18 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
             .unwrap();
         let operator = request.principal().to_string() == "Iam::Operator";
         let supervisor = request.principal().to_string() == "Iam::Supervisor";
-        if supervisor && action_of(&request) == cedar_action("iam:agent.activate") {
+        let held_type = [
+            ("iam:agent.activate", "Iam::Agent"),
+            ("iam:bot.activate", "Iam::Bot"),
+        ]
+        .into_iter()
+        .find(|(name, _)| action_of(&request) == cedar_action(name))
+        .map(|(_, held)| held);
+        if let Some(held_type) = held_type.filter(|_| supervisor) {
             // Only that the tier can allow: a policy admitting every
             // agent satisfies this too. That it allows the held agent
             // alone is held by `supervisor_activation.rs`.
-            if request.resource().to_string() == "Iam::Agent" {
+            if request.resource().to_string() == held_type {
                 assert!(!denied, "the tier stopped allowing a supervisor");
                 supervised += 1;
             } else {
@@ -302,8 +328,10 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
                 proved += 1;
             }
         } else if action_of(&request) == cedar_action("iam:message.send") {
-            assert!(!denied, "the tier stopped allowing an agent's sending");
-            sending += 1;
+            // Between two of one form; a mixed pair is never allowed.
+            let alike = request.principal().to_string() == request.resource().to_string();
+            assert_eq!(!denied, alike, "the tier on {request:?}");
+            sending += usize::from(alike);
         } else if operator && delegable.contains(&action_of(&request)) {
             assert!(!denied, "the tier stopped allowing {request:?}");
             delegated.push(action_of(&request));
@@ -312,8 +340,8 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
             proved += 1;
         }
     }
-    assert_eq!(sending, 1);
-    assert_eq!(supervised, 1);
+    assert_eq!(sending, 2);
+    assert_eq!(supervised, 2);
     delegated.sort();
     delegated.dedup();
     let mut expected = delegable.clone();
@@ -365,7 +393,7 @@ async fn no_organization_permit_widens_an_operator() {
     println!("analysis: {operators} operator requests, {widened} widened");
 }
 
-/// `agent.watch` is carried by a grant or by nothing (ADR-0022): no
+/// `agent.watch`, and its `bot` name, is carried by a grant or by nothing (ADR-0022): no
 /// role's link reaches it.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
@@ -376,9 +404,14 @@ async fn no_role_holds_agent_watch() {
     let mut solver = compiler();
     let requests: Vec<RequestEnv> = every_request(schema.schema())
         .into_iter()
-        .filter(|request| action_of(request) == cedar_action("iam:agent.watch"))
+        .filter(|request| {
+            ["iam:agent.watch", "iam:bot.watch"]
+                .iter()
+                .any(|name| action_of(request) == cedar_action(name))
+        })
         .collect();
-    assert_eq!(requests.len(), 4);
+    // Each name, by three principals, on the organization or the one.
+    assert_eq!(requests.len(), 12);
     for request in requests {
         let denied = solver
             .check_always_denies_opt(&compiled(&linked, &request, &schema))

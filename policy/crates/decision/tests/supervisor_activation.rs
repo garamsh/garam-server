@@ -111,7 +111,8 @@ fn no_organization_permit_reaches_a_supervisor() {
     assert_eq!(held.reasons, vec![reason("supervisor-agent-activate")]);
 }
 
-/// The manifests admit a supervisor as a principal of one action. For
+/// The manifests admit a supervisor as a principal of one action, under
+/// both its names. For
 /// every other action, the question is refused with a principal the
 /// action admits asked beside it, so nothing but the supervisor's type
 /// separates the two.
@@ -171,7 +172,11 @@ fn a_supervisor_is_no_principal_of_any_other_action() {
             }
         }
     }
-    assert_eq!(admitting, vec![ACTIVATE.to_owned()]);
+    admitting.sort();
+    assert_eq!(
+        admitting,
+        vec![ACTIVATE.to_owned(), "iam:bot.activate".to_owned()]
+    );
     assert!(others > 50, "only {others} other actions were checked");
 }
 

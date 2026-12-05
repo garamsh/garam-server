@@ -68,7 +68,7 @@ impl RoleLink {
         let principal = self.principal.type_name().to_string();
         if !matches!(
             principal.as_str(),
-            "Iam::User" | "Iam::Agent" | "Iam::Team" | "Iam::Project"
+            "Iam::User" | "Iam::Agent" | "Iam::Bot" | "Iam::Team" | "Iam::Project"
         ) {
             return Err(Error::RoleLinkPrincipal {
                 link: self.id.to_string(),

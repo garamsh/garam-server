@@ -42,8 +42,8 @@ pub struct Upsert {
     /// carries any, and each is an action an `Operator` may be the
     /// principal of.
     pub operations: Vec<String>,
-    /// The agent a `Supervisor` holds (ADR-0164). Only a `Supervisor`
-    /// carries one.
+    /// The agent or bot a `Supervisor` holds (ADR-0164). Only a
+    /// `Supervisor` carries one.
     pub agent: Option<EntityUid>,
 }
 
@@ -107,7 +107,14 @@ impl EntityChange {
             attrs.insert("operations".to_owned(), json!(operations));
         }
         if let Some(agent) = &agent {
-            attrs.insert("agent".to_owned(), json!({"__entity": uid_json(agent)}));
+            // The schema holds the one under the attribute of its type
+            // (ADR-0203).
+            let name = if agent.type_name().to_string() == "Iam::Bot" {
+                "bot"
+            } else {
+                "agent"
+            };
+            attrs.insert(name.to_owned(), json!({"__entity": uid_json(agent)}));
         }
         let document = json!({
             "uid": uid_json(&uid),

@@ -16,28 +16,28 @@ namespace Cowork {
     in [Iam::Action::"role-owner", Iam::Action::"role-admin",
         Iam::Action::"role-member"]
     appliesTo {
-      principal: [Iam::User, Iam::Agent],
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
       resource: [Iam::Org, Page]
     };
   action "channel.read", "channel.post"
     in [Iam::Action::"role-owner", Iam::Action::"role-admin",
         Iam::Action::"role-member"]
     appliesTo {
-      principal: [Iam::User, Iam::Agent],
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
       resource: [Iam::Org, Channel]
     };
   action "task.read", "task.write"
     in [Iam::Action::"role-owner", Iam::Action::"role-admin",
         Iam::Action::"role-member"]
     appliesTo {
-      principal: [Iam::User, Iam::Agent],
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
       resource: [Iam::Org, Task]
     };
   action "artifact.read", "artifact.write"
     in [Iam::Action::"role-owner", Iam::Action::"role-admin",
         Iam::Action::"role-member"]
     appliesTo {
-      principal: [Iam::User, Iam::Agent],
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
       resource: [Iam::Org, Artifact]
     };
 }

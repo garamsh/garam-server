@@ -49,7 +49,7 @@ namespace Iam {
   // what tenant isolation reads of a principal. `agent` is optional so
   // a supervisor stored without one holds none.
   @grn("supervisor") @caller("platform")
-  entity Supervisor in [OrgMembers, Org] { org: Org, agent?: Agent };
+  entity Supervisor in [OrgMembers, Org] { org: Org, agent?: Agent, bot?: Bot };
   @grn("service") @caller("none")
   entity Service in [Org] { org: Org };
   // An app (ADR-0192), `grn:root/iam/app/<slug>` for the platform's
@@ -67,13 +67,14 @@ namespace Iam {
   // the instance as principal (ADR-0192 decision 6).
   @grn("instance") @caller("platform")
   entity Instance in [Installation] { org: Org };
-  // A bot garam declares (ADR-0189), named by its declaration's
-  // identifier. Its token reaches no decision yet, so nothing feeds
-  // it; the agent records ADR-0179 renames join it.
-  @grn("bot") @caller("none")
-  entity Bot in [Org] { org: Org };
   @grn("agent") @caller("platform")
   entity Agent in [OrgMembers, Org, Team, Project] { org: Org };
+  // The bot an agent record is renamed to (ADR-0203), which a bot
+  // garam declares (ADR-0189) is too. It sits where an agent sits and
+  // takes every action an agent takes under its `bot` name, until the
+  // `agent` names are removed. Nothing feeds it yet.
+  @grn("bot") @caller("platform")
+  entity Bot in [OrgMembers, Org, Team, Project] { org: Org };
   @grn("user") @caller("platform")
   entity User in [OrgMembers, Team, Project];
 
@@ -95,53 +96,53 @@ namespace Iam {
 
   action "org.read", "org.member-list"
     in ["org.*", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "org.update", "org.invite" in ["org.*", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "org.delete" in ["org.*"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
 
   action "group.read", "group.member-list" in ["group.*", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org, Team] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Team] };
   action "group.create", "group.update", "group.delete",
     "group.member-add", "group.member-remove" in ["group.*"]
-    appliesTo { principal: [User, Agent], resource: [Org, Team] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Team] };
 
   action "project.read", "project.member-list"
     in ["project.*", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org, Project] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Project] };
   action "project.create", "project.update", "project.delete",
     "project.member-add", "project.member-remove" in ["project.*"]
-    appliesTo { principal: [User, Agent], resource: [Org, Project] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Project] };
 
   action "policy.create", "policy.read", "policy.update",
     "policy.attach", "policy.detach", "policy.delete" in ["policy.*"]
-    appliesTo { principal: [User, Agent], resource: [Org, Policy] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Policy] };
 
   // Writing a `permit` is held by `role-owner` and by no group a lesser
   // role holds: its type is `permit`, so `policy.*` does not name it
   // (ADR-0145 item 4).
   action "permit.write" in ["role-owner"]
-    appliesTo { principal: [User, Agent], resource: [Org, Policy] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Policy] };
 
   // Reading an organization's record of policy writes and denials
   // (ADR-0148), asked of the organization and held by the owners and
   // administrators, whose own role links it is.
   action "audit.read" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
 
   action "consent.read", "consent.grant", "consent.withdraw"
     in ["consent.*"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
 
   // An operator is a principal of the delegable operations, the ten
   // `Operator` appears in below, and of no other action (ADR-0146).
   action "operator.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent, Operator], resource: [Org, Operator] };
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org, Operator] };
   action "operator.register", "operator.update", "operator.delete",
     "operator.reissue", "operator.delegate"
     in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org, Operator] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Operator] };
 
   // The app system (ADR-0192 decision 9), named one at a time, as the
   // operator's are. Reading apps and listing installations is decided
@@ -149,33 +150,34 @@ namespace Iam {
   // installation. Installing writes permits, so it is the owner's
   // alone; uninstalling only takes grants away.
   action "app.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "installation.create" in ["role-owner"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org] };
   action "installation.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org, Installation] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Installation] };
   action "installation.delete" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org, Installation] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Installation] };
   // Granting or withdrawing what an installation holds beyond its
   // requested actions writes a permit, so it is the owner's alone.
   action "installation.update" in ["role-owner"]
-    appliesTo { principal: [User, Agent], resource: [Org, Installation] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Installation] };
   action "instance.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org, Installation] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Installation] };
   action "instance.register", "instance.update", "instance.reissue",
     "instance.delete"
     in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org, Installation] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Installation] };
 
   // Placing, changing and tombstoning a declaration on an instance,
   // what its connector applies (ADR-0187), decided on the target
   // instance (ADR-0192 decision 10).
   action "bot.place" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org, Instance] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Instance] };
   // Reading whether a bot can take a message (ADR-0197), decided on
-  // the organization: the Bot entity is fed to no decision yet.
+  // the organization: the Bot entity is fed to no decision yet. It is
+  // `agent.read`'s `bot` name too (ADR-0203).
   action "bot.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Bot] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192
@@ -185,36 +187,66 @@ namespace Iam {
 
   action "agent.read", "agent.rename"
     in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent], resource: [Org, Agent] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Agent] };
   action "agent.create"
     in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent, Operator], resource: [Org, Agent] };
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org, Agent] };
   action "agent.enroll" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent], resource: [Org, Agent] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Agent] };
   action "agent.configure", "agent.recover", "agent.replace",
     "agent.execution-read"
     in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent, Operator], resource: [Org, Agent] };
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org, Agent] };
 
   // No role holds it: a grant carries it or nothing does (ADR-0022).
   action "agent.watch"
-    appliesTo { principal: [User, Agent], resource: [Org, Agent] };
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Agent] };
 
   // Activating an agent is a delegated operation the platform writes
   // (ADR-0078). No role holds it, as with `agent.watch`. A supervisor is
   // a principal of this action and of no other (ADR-0164).
   action "agent.activate"
     appliesTo {
-      principal: [User, Agent, Operator, Supervisor],
+      principal: [User, Agent, Bot, Operator, Supervisor],
       resource: [Org, Agent]
     };
 
   action "agent-template.read", "execution-profile.read"
     in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Agent, Operator], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org] };
   action "agent-template.publish" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Agent, Operator], resource: [Org] };
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org] };
+
+  // The `bot` names of the actions above, each held by the same roles
+  // and principals (ADR-0203). `agent.read`'s is `bot.read`.
+  action "bot.rename"
+    in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Bot] };
+  action "bot.create"
+    in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org, Bot] };
+  action "bot.enroll" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Bot] };
+  action "bot.configure", "bot.recover", "bot.replace",
+    "bot.execution-read"
+    in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org, Bot] };
+
+  action "bot.watch"
+    appliesTo { principal: [User, Agent, Bot], resource: [Org, Bot] };
+
+  action "bot.activate"
+    appliesTo {
+      principal: [User, Agent, Bot, Operator, Supervisor],
+      resource: [Org, Bot]
+    };
+
+  action "bot-template.read"
+    in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org] };
+  action "bot-template.publish" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org] };
 
   action "message.send"
-    appliesTo { principal: [Agent], resource: [Agent] };
+    appliesTo { principal: [Agent, Bot], resource: [Agent, Bot] };
 }

@@ -160,6 +160,12 @@ fn role_go_is_read_rather_than_parsed_into_nothing() {
     assert!(!grants(table.patterns("Member"), "iam:operator.register"));
 }
 
+/// The `bot` name of an `agent` action, or `None` for any other.
+fn bot_name(action: &str) -> Option<String> {
+    let rest = action.strip_prefix("iam:agent")?;
+    (rest.starts_with('.') || rest.starts_with('-')).then(|| format!("iam:bot{rest}"))
+}
+
 #[test]
 fn the_schema_names_every_action_role_go_defines_and_no_other() {
     let world = World::new();
@@ -176,6 +182,10 @@ fn the_schema_names_every_action_role_go_defines_and_no_other() {
     expected.insert("iam:audit.read".to_string());
     expected.insert("iam:agent.activate".to_string());
     expected.insert("iam:bot.host".to_string());
+    // role.go holds the `agent` names; the schema declares each one's
+    // `bot` name too (ADR-0203).
+    let twins: Vec<String> = expected.iter().filter_map(|name| bot_name(name)).collect();
+    expected.extend(twins);
 
     let declared: BTreeSet<String> = world
         .engine
@@ -210,6 +220,29 @@ fn each_organization_role_grants_exactly_what_role_go_grants() {
             assert_eq!(decision.outcome, expected, "{name} on {action}");
         }
         assert!(granted > 0, "{name} granted nothing");
+    }
+}
+
+#[test]
+fn each_role_grants_a_bot_name_as_it_grants_the_agent_name() {
+    let world = World::new();
+    let table = RoleTable::read();
+
+    for (name, role) in ROLES {
+        let policies = world.compose(&[link(role, RoleScope::Organization, LEE, ACME)], &[]);
+        let mut asked = 0;
+        for action in table.actions.values() {
+            let Some(twin) = bot_name(action) else {
+                continue;
+            };
+            asked += 1;
+            assert_eq!(
+                world.ask(&policies, LEE, &twin, ACME).outcome,
+                world.ask(&policies, LEE, action, ACME).outcome,
+                "{name} on {twin}"
+            );
+        }
+        assert!(asked > 0, "no agent action was asked");
     }
 }
 

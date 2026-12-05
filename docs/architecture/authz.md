@@ -281,7 +281,12 @@ true of the platform.
   optional `agent` it holds, a principal of `iam:agent.activate` alone,
   and a system policy permits it that action where the resource is that
   agent. The policy service holds this half (#1905), correcting row 6
-  of ADR-0146's inventory. The platform feeds the supervisor and the
+  of ADR-0146's inventory. The service also declares each of these
+  names' `bot` twin (`Iam::Bot`, `iam:bot.activate`, an optional `bot`
+  on the supervisor) and its system policies permit both, until the
+  platform's switch rewrites what is stored
+  ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
+  The platform feeds the supervisor and the
   agent it holds (#1917, §Supervisors under Delivery), and still
   decides its activation itself in
   `lifecycleAuthorization.supervising`: the policy service holds the
