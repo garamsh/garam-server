@@ -200,6 +200,13 @@ connector is `garamsh/garam-bot-operator`'s interface
   in this domain, under one identifier space and one `iam:bot.read`
   (not built; [ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
 
+- **The console reads, and declares nothing.** An instance's page
+  lists the bots declared on it, each with one state from
+  `getBotAvailability` and the report's outcome for it
+  ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
+  CLI's. These are not merged with the agent records the Bots pages
+  show.
+
 ## Rationale
 
 - Why placing a bot is the bot domain's act, decided on the instance,
@@ -220,5 +227,5 @@ connector is `garamsh/garam-bot-operator`'s interface
 
 - A bot as the caller of `getBotAvailability`, which needs the `Bot`
   entity fed to the policy service as `@caller` (#2137).
-- The console pages for an instance's declarations and report
-  (#2082).
+- The console shows no declared object but a bot, and nothing of a
+  report beyond each bot's setup outcome and the last contact.

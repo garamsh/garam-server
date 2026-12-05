@@ -543,7 +543,12 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   {
     path: "/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/report",
     guarded: true,
-    body: { lastContactAt: "2026-11-10T08:00:00Z" },
+    body: { lastContactAt: "2026-11-10T08:00:00Z", report: null },
+  },
+  {
+    path: "/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/declarations",
+    guarded: true,
+    body: { declarations: [] },
   },
   { path: "/orgs/acme/agents", guarded: true, body: [reportedAgent] },
   { path: "/orgs/acme/consents", guarded: true, body: [globexConsent] },

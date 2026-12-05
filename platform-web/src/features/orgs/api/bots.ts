@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import {
+  GaramApiError,
+  GaramUnreachableError,
+  garamFetchAuthenticated,
+  parserFor,
+} from "@/lib/garam";
 import { formatGrn, slugFromGrn } from "@/lib/grn";
 import type { components } from "@garam/platform-sdk-ts/api";
 
@@ -51,7 +56,7 @@ export async function lookupBots(org: string): Promise<RefusableRead<Bot[]>> {
         if (instances.status !== "ok") return [instances];
         return Promise.all(
           instances.data.map((instance) =>
-            declaredBots(org, slug, slugFromGrn(instance.grn)),
+            listInstanceBots(org, slug, slugFromGrn(instance.grn)),
           ),
         );
       }),
@@ -60,16 +65,25 @@ export async function lookupBots(org: string): Promise<RefusableRead<Bot[]>> {
   const bots: Bot[] = [];
   for (const read of placed.flat()) {
     if (read.status !== "ok") return read;
-    bots.push(...read.data);
+    bots.push(
+      ...read.data.map(({ id, name }) => ({
+        grn: formatGrn(org, "iam", "bot", id),
+        name,
+      })),
+    );
   }
   return { status: "ok", data: bots };
 }
 
-async function declaredBots(
+/** A bot declared on one instance, at the generation last written. */
+export type DeclaredBot = { id: string; name: string; generation: number };
+
+/** The bots declared on an instance; its other declared objects are not bots. */
+export async function listInstanceBots(
   org: string,
   installation: string,
   instance: string,
-): Promise<RefusableRead<Bot[]>> {
+): Promise<RefusableRead<DeclaredBot[]>> {
   const read = await refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/installations/${orgPath(installation)}/instances/${orgPath(instance)}/declarations`,
@@ -79,11 +93,45 @@ async function declaredBots(
   if (read.status !== "ok") return read;
   return {
     status: "ok",
-    data: read.data.declarations.flatMap(({ id, object }) => {
+    data: read.data.declarations.flatMap(({ id, generation, object }) => {
       const { kind, metadata } = DeclaredName.parse(object);
-      return kind === "Bot"
-        ? [{ grn: formatGrn(org, "iam", "bot", id), name: metadata.name }]
-        : [];
+      return kind === "Bot" ? [{ id, name: metadata.name, generation }] : [];
     }),
   };
+}
+
+type BotAvailability = components["schemas"]["BotAvailability"];
+
+/** What of garam's judgement of a bot (ADR-0197) the console reads. */
+export type Availability = Pick<BotAvailability, "status" | "reason">;
+
+const AvailabilityParser = parserFor<Availability>()(
+  z.object({
+    status: z.enum(["True", "False", "Unknown"]),
+    reason: z.string(),
+  }),
+);
+
+/**
+ * Whether a bot can take a message, or why that is not known: `refused`
+ * where the caller may not read it, `unread` where garam gave no answer,
+ * a bot deleted since it was listed included, so one bot's read never
+ * takes the page down.
+ */
+export async function lookupBotAvailability(
+  org: string,
+  bot: string,
+): Promise<Availability | "refused" | "unread"> {
+  try {
+    return await garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/bots/${orgPath(bot)}/availability`,
+      AvailabilityParser,
+    );
+  } catch (error) {
+    if (error instanceof GaramApiError) {
+      return error.status === 403 ? "refused" : "unread";
+    }
+    if (error instanceof GaramUnreachableError) return "unread";
+    throw error;
+  }
 }

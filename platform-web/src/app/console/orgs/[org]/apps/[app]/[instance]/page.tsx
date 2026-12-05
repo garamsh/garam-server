@@ -11,8 +11,10 @@ import {
   getInstallation,
   getInstance,
   getOrg,
+  listInstanceBots,
   listInstanceKeys,
-  lookupInstanceContact,
+  lookupBotAvailability,
+  lookupInstanceReport,
   lookupOrgMembers,
 } from "@/features/orgs";
 
@@ -26,6 +28,8 @@ import {
   readAccess,
 } from "../../../../../_components/your-access";
 import { LastContactCell } from "../_components/instance-table";
+import { declaredBotState } from "./_components/declared-bot-state";
+import { DeclaredBots } from "./_components/declared-bots";
 import { DeleteInstanceForm } from "./_components/delete-instance-form";
 import { KeysPanel } from "./_components/keys-panel";
 import { ReissueTokenForm } from "./_components/reissue-token-form";
@@ -50,7 +54,8 @@ function Unavailable({ children }: { children: React.ReactNode }) {
 
 /**
  * One instance of an installed app (ADR-0192): what it says it is, when
- * it last made contact, its keys and where each stands, a new
+ * it last made contact, the bots declared on it and whether each can
+ * take a message (ADR-0197), its keys and where each stands, a new
  * registration token for it, and deleting it. Its kind is shown as the
  * text it was stored as.
  *
@@ -82,16 +87,25 @@ export default async function InstancePage({ params, searchParams }: Params) {
       check: { action: "iam:instance.delete", resource: installationResource },
     },
   ]);
-  const [organization, installation, record, keys, contact, members, readings] =
-    await Promise.all([
-      getOrg(org),
-      getInstallation(org, app),
-      getInstance(org, app, instance),
-      listInstanceKeys(org, app, instance),
-      lookupInstanceContact(org, app, instance),
-      lookupOrgMembers(org),
-      access,
-    ]);
+  const [
+    organization,
+    installation,
+    record,
+    keys,
+    report,
+    bots,
+    members,
+    readings,
+  ] = await Promise.all([
+    getOrg(org),
+    getInstallation(org, app),
+    getInstance(org, app, instance),
+    listInstanceKeys(org, app, instance),
+    lookupInstanceReport(org, app, instance),
+    listInstanceBots(org, app, instance),
+    lookupOrgMembers(org),
+    access,
+  ]);
   const permissions = accessDecisions(readings);
 
   if (
@@ -142,7 +156,9 @@ export default async function InstancePage({ params, searchParams }: Params) {
           term: "Last contact",
           description: (
             <LastContactCell
-              value={contact.status === "ok" ? contact.data : undefined}
+              value={
+                report.status === "ok" ? report.data.lastContactAt : undefined
+              }
             />
           ),
         },
@@ -190,6 +206,35 @@ export default async function InstancePage({ params, searchParams }: Params) {
       </Banner>
     );
 
+  // An app that hosts no bots has none to show; one whose hosting was
+  // withdrawn keeps what was declared (docs/architecture/bots.md).
+  const showsBots =
+    installation.data.botHosting ||
+    (bots.status === "ok" && bots.data.length > 0);
+  const outcomes = report.status === "ok" ? report.data.outcomes : [];
+  const botsTab = !showsBots ? null : bots.status === "ok" ? (
+    <DeclaredBots
+      bots={await Promise.all(
+        bots.data.map(async (bot) => ({
+          id: bot.id,
+          name: bot.name,
+          state: declaredBotState(
+            bot,
+            outcomes,
+            await lookupBotAvailability(org, bot.id),
+            r.name,
+          ),
+        })),
+      )}
+    />
+  ) : bots.status === "forbidden" ? (
+    <RefusedRead subject="this instance's bots" />
+  ) : (
+    <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
+      <ApiUnreachableReason subject="this instance's bots" />
+    </Banner>
+  );
+
   return (
     <>
       <ItemCrumb label={r.name} />
@@ -200,6 +245,9 @@ export default async function InstancePage({ params, searchParams }: Params) {
         defaultTab={tab}
         tabs={[
           { value: "overview", label: "Overview", content: overview },
+          ...(botsTab
+            ? [{ value: "bots", label: "Bots", content: botsTab }]
+            : []),
           { value: "keys", label: "Keys", content: keysTab },
         ]}
         dangerZone={

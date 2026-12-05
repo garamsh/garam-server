@@ -24,13 +24,22 @@ export {
   lookupApps,
   lookupInstallations,
   lookupInstanceContact,
+  lookupInstanceReport,
   lookupInstances,
   type App,
+  type DeclarationOutcome,
   type Installation,
   type Instance,
   type InstanceKey,
 } from "./api/apps";
-export { lookupBots, type Bot } from "./api/bots";
+export {
+  listInstanceBots,
+  lookupBotAvailability,
+  lookupBots,
+  type Availability,
+  type Bot,
+  type DeclaredBot,
+} from "./api/bots";
 export {
   getInvitationPreview,
   joinedOrgPath,

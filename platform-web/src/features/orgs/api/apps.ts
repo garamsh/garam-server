@@ -194,8 +194,7 @@ export async function listInstanceKeys(
 
 /**
  * When the instance's latest authenticated request reached garam, null
- * where none has. Only that is read of what the instance reported: its
- * reports are the bot domain's to show (#2082).
+ * where none has.
  */
 export function lookupInstanceContact(
   org: string,
@@ -204,8 +203,60 @@ export function lookupInstanceContact(
 ): Promise<RefusableRead<string | null>> {
   return refusableRead(
     garamFetchAuthenticated(
-      `${installationPath(org, installation)}/instances/${orgPath(instance)}/report`,
+      reportPath(org, installation, instance),
       z.object({ lastContactAt: z.string().nullable() }),
     ).then((view) => view.lastContactAt),
+  );
+}
+
+function reportPath(
+  org: string,
+  installation: string,
+  instance: string,
+): string {
+  return `${installationPath(org, installation)}/instances/${orgPath(instance)}/report`;
+}
+
+type ReportOutcome = components["schemas"]["DeclarationOutcome"];
+
+/** What an instance made of one declaration; its message is not shown. */
+export type DeclarationOutcome = Pick<
+  ReportOutcome,
+  "id" | "generation" | "outcome"
+>;
+
+/** What the instance page reads of garam's view of an instance's reports. */
+export type InstanceReport = {
+  lastContactAt: string | null;
+  outcomes: DeclarationOutcome[];
+};
+
+const DeclarationOutcomeParser = parserFor<DeclarationOutcome>()(
+  z.object({
+    id: z.string(),
+    generation: z.number(),
+    outcome: z.enum(["applied", "conflict", "invalid", "namespaceNotWatched"]),
+  }),
+);
+
+/** An instance's last contact and what its latest report made of each declaration. */
+export function lookupInstanceReport(
+  org: string,
+  installation: string,
+  instance: string,
+): Promise<RefusableRead<InstanceReport>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      reportPath(org, installation, instance),
+      z.object({
+        lastContactAt: z.string().nullable(),
+        report: z
+          .object({ declarations: z.array(DeclarationOutcomeParser) })
+          .nullable(),
+      }),
+    ).then(({ lastContactAt, report }) => ({
+      lastContactAt,
+      outcomes: report?.declarations ?? [],
+    })),
   );
 }

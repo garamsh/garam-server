@@ -364,10 +364,9 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
 
 ## Open questions
 
-- Not yet built, each its own issue: an instance's declarations and
-  report pages (#2082); the events feed, webhooks and their URL, the
-  console pages of registration (#2083); the cluster-connection split
-  (#2084).
+- Not yet built, each its own issue: the events feed, webhooks and
+  their URL, the console pages of registration (#2083); the
+  cluster-connection split (#2084).
 - No route changes an installation's scope, and no setting for the
   browser-facing API is written for a registered app.
 - Deleting an organization deletes its apps by cascade, so another
@@ -378,7 +377,6 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   action, so the sentence above describes what the screen is for and
   the screen shows what the API can give. Closing it takes a
   description in the registry's answer, which is a backend change.
-- An instance has no rename or declarations page: the console reads an
-  instance's kind, last contact and keys, and creates, reissues,
-  revokes and deletes. Renaming (`PATCH`) and the reports an instance
-  made are the bot domain's to show (#2082).
+- An instance has no rename: the console reads an instance's kind,
+  last contact, declared bots ([bots.md](./bots.md)) and keys, and
+  creates, reissues, revokes and deletes.

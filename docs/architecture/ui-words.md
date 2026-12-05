@@ -38,7 +38,10 @@ is rebuilt; until then it shows the word it showed before.
 
 `lib/design/src/lib/bot-status.ts` is authoritative for the word and
 colour of each state a bot is shown in. Which state a bot is in is the
-console's derivation from the two reports
-(`platform-web/src/app/console/_components/agent-status.ts`). Nothing
-derives "Place offline": the console reads no signal that a place is
-down.
+console's derivation. An agent record's is from its two reports
+(`platform-web/src/app/console/_components/agent-status.ts`); a
+declared bot's, on its place's page, is from garam's availability
+judgement and the place's report
+(`platform-web/src/app/console/orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state.ts`),
+which alone derives "Place offline", "Stopped" and "No report yet" as
+states.
