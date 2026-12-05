@@ -155,7 +155,12 @@ instance, first met here.
   daemon first answers, no report is sent. Its reports carry no
   declaration outcome or orphaned id, since it reads no declaration.
   The daemon's activity has no member in the report. It serves no
-  interface 6 and is not packaged. Its
+  interface 6. It is packaged as a `.deb` and an `.rpm` that nothing
+  publishes, with a systemd service under its own account in the
+  daemon's socket group; `connector/README.md` is authoritative for
+  building, installing and removing them
+  ([ADR-0212](./adr/0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)).
+  Its
   settings are `connector/config.go`'s, which is authoritative for
   their names and what each accepts.
 

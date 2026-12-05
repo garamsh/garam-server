@@ -2,7 +2,10 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0211](./0211-the-desktop-app-requires-interface-12-0-1-or-later-and-0-2-to-stop-a-bot-after-its-task.md)
-> (decision 7's interface 12 bullet; every other decision stands)
+> (decision 7's interface 12 bullet) and by
+> [ADR-0212](./0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)
+> (decision 8's dependency on the daemon's and the connector's
+> packages); every other decision stands
 > Date: 2026-11-29
 
 Drafted for #2128, which reserves this number (comment 7256421436).

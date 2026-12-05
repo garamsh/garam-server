@@ -1807,7 +1807,9 @@ ADRs:
   module; it holds no bot's token; it requires interface 12
   `v1alpha1` 0.1, superseded in part by 0211, and the garam release of
   its own tag; `.deb`, `.rpm`
-  and AppImage, no updater of its own; accepted, partly built (#2128)
+  and AppImage, no updater of its own; its packages' dependency on the
+  daemon's and the connector's superseded by 0212; accepted, partly
+  built (#2128)
 - [0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)
   — stored `iam/agent` GRNs and policy text are rewritten to `bot`, not
   aliased; actions are renamed, `iam:agent.read` merging into
@@ -1856,3 +1858,8 @@ ADRs:
   — the desktop app requires interface 12 `v1alpha1` 0.1 or later
   within major 0, and 0.2 to stop a bot after its current task;
   supersedes ADR-0202 decision 7's interface 12 bullet; accepted, built
+- [0212](./adr/0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)
+  — the desktop app's `.deb` and `.rpm` recommend the daemon's and the
+  connector's packages and depend on neither, as the connector's
+  recommends the daemon's; supersedes that sentence of ADR-0202
+  decision 8; accepted, built (#2207)
