@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { DeleteOperatorForm } from "@/app/console/orgs/[org]/operators/[operator]/_components/delete-operator-form";
+import { DeleteOperatorForm } from "@/app/console/orgs/[org]/places/[operator]/_components/delete-operator-form";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -92,7 +92,7 @@ describe("delete operator form", () => {
     await user.click(confirm);
 
     expect(
-      await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/operators"),
+      await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/places"),
     ).toBeInTheDocument();
     expect(deleted).toEqual(["/orgs/acme/operators/field-one"]);
   });

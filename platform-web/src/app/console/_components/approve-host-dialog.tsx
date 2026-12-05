@@ -68,9 +68,7 @@ export function ApproveHostDialog({
   return (
     <ActionDialog<ApproveAgentEnrollmentState>
       trigger={trigger}
-      title={
-        replaces ? `Replace ${replaces.agentName}'s host?` : "Approve a host"
-      }
+      title={replaces ? `Replace ${replaces.agentName}'s host?` : "Add a PC"}
       description={
         replaces ? (
           <p>

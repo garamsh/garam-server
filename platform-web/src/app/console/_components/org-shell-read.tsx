@@ -32,18 +32,16 @@ async function settle<T>(read: Promise<T>): Promise<T | null> {
  */
 export async function OrgShellRead({ org }: { org: Promise<string> }) {
   const slug = await org;
-  const gated = CONSOLE_SECTIONS.filter((entry) => entry.read);
+  const gated = CONSOLE_SECTIONS.filter((entry) => entry.reads);
+  const checks = gated.flatMap((entry) =>
+    (entry.reads ?? []).map(
+      (action) => [`${entry.segment} ${action}`, { action }] as const,
+    ),
+  );
   const [session, members, may] = await Promise.all([
     settle(getSession()),
     settle(lookupOrgMembers(slug)),
-    settle(
-      checkPermissions(
-        slug,
-        Object.fromEntries(
-          gated.map((entry) => [entry.segment, { action: entry.read ?? "" }]),
-        ),
-      ),
-    ),
+    settle(checkPermissions(slug, Object.fromEntries(checks))),
   ]);
 
   const me =
@@ -51,7 +49,11 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
       ? members.data.find((member) => member.userGrn === session.user.grn)
       : undefined;
   const hidden = gated
-    .filter((entry) => may?.get(entry.segment) === "denied")
+    .filter((entry) =>
+      entry.reads?.every(
+        (action) => may?.get(`${entry.segment} ${action}`) === "denied",
+      ),
+    )
     .map((entry) => entry.segment);
 
   return <ReportOrgShell org={slug} role={me?.role ?? null} hidden={hidden} />;

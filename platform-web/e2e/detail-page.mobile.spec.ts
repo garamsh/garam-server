@@ -11,7 +11,7 @@ test.describe("a Detail page on a phone", () => {
     }) => {
       await useTheme(page, theme);
       await page.goto(
-        `/console/orgs/${signedIn.orgSlug}/operators/${signedIn.operatorIdentifier}`,
+        `/console/orgs/${signedIn.orgSlug}/places/${signedIn.operatorIdentifier}`,
       );
       await expectHydrated(page);
       // The theme the test asked for is the one on screen.

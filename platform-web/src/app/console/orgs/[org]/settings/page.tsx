@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import {
   API_UNREACHABLE_TITLE,
@@ -8,11 +7,9 @@ import {
 import { Banner } from "@garam/design/components/banner";
 import { CopyId } from "@/components/copy-id";
 import { DescriptionList } from "@/components/description-list";
-import { Button } from "@garam/design/ui/button";
 import { getOrg, getOrgDeletionPreview } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
-import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { DangerZone } from "../../../_components/templates/danger-zone";
 import { SettingsPage } from "../../../_components/templates/settings-page";
@@ -30,8 +27,7 @@ type Params = { params: Promise<{ org: string }> };
 const TITLE = "Settings";
 
 /**
- * The organization's own settings: its name, the link to its consents,
- * which no sidebar entry lists (ADR-0116), and a danger zone that
+ * The organization's own settings: its name and a danger zone that
  * deletes it. The page asks the server once whether the caller may
  * rename and delete, and leaves a control out only on an explicit
  * deny; an unanswered check renders it and the API refuses (ADR-0103).
@@ -91,17 +87,6 @@ export default async function OrgSettingsPage({ params }: Params) {
                 <RenameOrgForm org={org} name={name} />
               )}
             </div>
-          ),
-        },
-        {
-          id: "consents",
-          title: "Consents",
-          description:
-            "Organizations whose agents may exchange messages with yours.",
-          content: (
-            <Button asChild variant="outline">
-              <Link href={orgHref(org, "consents")}>Open consents</Link>
-            </Button>
           ),
         },
       ]}

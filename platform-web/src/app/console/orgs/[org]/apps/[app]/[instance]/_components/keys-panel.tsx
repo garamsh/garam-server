@@ -16,7 +16,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 import { EmptyState } from "../../../../../../_components/empty-state";
-import { CopyableCode } from "../../../../operators/_components/copyable-code";
+import { CopyableCode } from "../../../../places/_components/copyable-code";
 import { KEY_STATUS } from "../../../_components/app-labels";
 
 const initialState: RevokeInstanceKeyState = { status: "idle" };

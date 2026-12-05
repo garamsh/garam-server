@@ -3,7 +3,6 @@ import {
   Bot,
   FolderGit2,
   Handshake,
-  HardDrive,
   House,
   Server,
   ScrollText,
@@ -24,11 +23,11 @@ export type ConsoleSection = {
   label: string;
   icon: LucideIcon;
   /**
-   * The action reading what the section lists. The sidebar leaves the
-   * section out where the server denies it; Home has none and is
+   * The actions reading what the section lists. The sidebar leaves the
+   * section out where the server denies every one; Home has none and is
    * always listed.
    */
-  read?: string;
+  reads?: readonly string[];
   /**
    * Present on a section whose entries each have a page of their own
    * below it: what the breadcrumb calls the create page, and what it
@@ -60,78 +59,70 @@ export const NEW_ITEM = "new";
 export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   { segment: "", label: "Home", icon: House },
   {
-    segment: "people",
-    label: "People",
-    icon: UserRound,
-    read: "iam:org.member-list",
-    items: { fallback: "Person" },
+    segment: "projects",
+    label: "Projects",
+    icon: FolderGit2,
+    reads: ["iam:project.read"],
+    items: { fallback: "Project" },
   },
   {
     segment: "agents",
-    label: "Agents",
+    label: "Bots",
     icon: Bot,
-    read: "iam:agent.read",
-    items: { create: "New agent", fallback: "Agent" },
+    reads: ["iam:agent.read"],
+    items: { create: "New bot", fallback: "Bot" },
+  },
+  {
+    segment: "people",
+    label: "People",
+    icon: UserRound,
+    reads: ["iam:org.member-list"],
+    items: { fallback: "Person" },
   },
   {
     segment: "teams",
     label: "Teams",
     icon: UsersRound,
-    read: "iam:group.read",
+    reads: ["iam:group.read"],
     items: { create: "New team", fallback: "Team" },
   },
   {
-    segment: "projects",
-    label: "Projects",
-    icon: FolderGit2,
-    read: "iam:project.read",
-    items: { fallback: "Project" },
+    segment: "settings",
+    label: "Settings",
+    icon: Settings,
+    reads: ["iam:org.read"],
+  },
+  {
+    // Where bots run: clusters, PCs and app instances on one list
+    // (ADR-0204). A cluster has a page of its own below it.
+    segment: "places",
+    label: "Places",
+    icon: Server,
+    reads: ["iam:operator.read", "iam:agent.read", "iam:app.read"],
+    // A cluster's identifier is typed, and `new` is one: registering
+    // stays on the list page rather than taking that segment
+    // (ADR-0074). `connect` is its setup and `keys` is reserved beside
+    // it; both sit below an identifier, so neither takes one
+    // (ADR-0074).
+    items: {
+      fallback: "Cluster",
+      pages: [{ segment: "connect", label: "Connect" }],
+    },
   },
   {
     segment: "apps",
     label: "Apps",
     icon: Blocks,
-    read: "iam:app.read",
+    reads: ["iam:app.read"],
     // An installation is named by its app's slug, and each of its
     // instances by the identifier garam minted (ADR-0192).
     items: { fallback: "App", children: { fallback: "Instance" } },
   },
   {
-    segment: "operators",
-    label: "Operators",
-    icon: Server,
-    read: "iam:operator.read",
-    // An operator's identifier is typed, and `new` is one: registering
-    // stays on the list page rather than taking that segment
-    // (ADR-0074). `connect` is the operator's setup and `keys` is
-    // reserved beside it; both sit below an identifier, so neither
-    // takes one (ADR-0074).
-    items: {
-      fallback: "Operator",
-      pages: [{ segment: "connect", label: "Connect" }],
-    },
-  },
-  {
-    // Standalone and direct hosts: their approvals and supervisors
-    // (ADR-0082, ADR-0111).
-    segment: "hosts",
-    label: "Hosts",
-    icon: HardDrive,
-    read: "iam:agent.read",
-  },
-  {
-    // Listed in no sidebar group (ADR-0116): Settings and the palette
-    // reach it.
-    segment: "consents",
-    label: "Consents",
-    icon: Handshake,
-    read: "iam:consent.read",
-  },
-  {
     segment: "permissions",
     label: "Permissions",
     icon: ShieldCheck,
-    read: "iam:policy.read",
+    reads: ["iam:policy.read"],
     // A policy's identifier is the platform's `p-` or `link-` one, so
     // `new` takes none; `new-version` sits below an identifier.
     items: {
@@ -141,45 +132,50 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     },
   },
   {
+    segment: "consents",
+    label: "App access",
+    icon: Handshake,
+    reads: ["iam:consent.read"],
+  },
+  {
     segment: "audit",
-    label: "Audit",
+    label: "Audit log",
     icon: ScrollText,
-    read: "iam:audit.read",
-  },
-  {
-    segment: "settings",
-    label: "Settings",
-    icon: Settings,
-    read: "iam:org.read",
+    reads: ["iam:audit.read"],
   },
 ];
 
-/** A group of sidebar entries, by section segment; one without a label stands alone. */
-export type NavGroup = { label?: string; sections: readonly string[] };
+/** One sidebar entry: its label, icon and the sections it stands for. */
+export type NavEntry = {
+  label: string;
+  icon: LucideIcon;
+  /** The first the caller may read is where the entry leads. */
+  sections: readonly string[];
+};
 
-/**
- * The sidebar (ADR-0116): Home, Projects, and what the organization
- * holds. A section in no group, such as Consents, is still reached
- * from the palette and by its links.
- */
-export const CONSOLE_NAV: readonly NavGroup[] = [
-  { sections: [""] },
-  { sections: ["projects"] },
+/** The sidebar's entries, in order (ADR-0204). */
+export const CONSOLE_NAV: readonly NavEntry[] = [
+  { label: "Home", icon: House, sections: [""] },
+  { label: "Projects", icon: FolderGit2, sections: ["projects"] },
+  { label: "Bots", icon: Bot, sections: ["agents"] },
   {
-    label: "Organization",
-    sections: [
-      "people",
-      "agents",
-      "teams",
-      "permissions",
-      "audit",
-      "apps",
-      "operators",
-      "hosts",
-      "settings",
-    ],
+    label: "People & teams",
+    icon: UsersRound,
+    sections: ["people", "teams"],
   },
 ];
+
+/** The sidebar footer's entry, over every organization setting. */
+export const SETTINGS_ENTRY: NavEntry = {
+  label: "Organization settings",
+  icon: Settings,
+  sections: ["settings", "places", "apps", "permissions", "consents", "audit"],
+};
+
+/** What Organization settings' own navigation calls a section. */
+export function settingsLabel(section: ConsoleSection): string {
+  return section.segment === "settings" ? "General" : section.label;
+}
 
 /** A sidebar entry: the section it leads to, found by its segment. */
 export function navSection(segment: string): ConsoleSection | undefined {
@@ -187,17 +183,24 @@ export function navSection(segment: string): ConsoleSection | undefined {
 }
 
 /**
- * Whether a section's entry is where the visitor is: `page` on the
- * section's own page, `location` below it, and undefined elsewhere.
+ * Whether an entry leading to `target` is where the visitor is: `page`
+ * on that section's own page, `location` elsewhere within the entry's
+ * sections, and undefined outside them.
  */
 export function navEntryCurrent(
-  section: ConsoleSection,
+  entry: NavEntry,
+  target: string,
   location: ConsoleLocation,
 ): "page" | "location" | undefined {
-  if (location.kind !== "org" || location.section !== section) {
+  if (
+    location.kind !== "org" ||
+    !entry.sections.includes(location.section.segment)
+  ) {
     return undefined;
   }
-  return location.item === undefined ? "page" : "location";
+  return location.section.segment === target && location.item === undefined
+    ? "page"
+    : "location";
 }
 
 /**

@@ -15,7 +15,7 @@ test.describe("operators on a phone", () => {
       signedIn,
     }) => {
       await page.goto(
-        `/console/orgs/${signedIn.orgSlug}/operators${path.replace(
+        `/console/orgs/${signedIn.orgSlug}/places${path.replace(
           "OPERATOR",
           signedIn.operatorIdentifier,
         )}`,

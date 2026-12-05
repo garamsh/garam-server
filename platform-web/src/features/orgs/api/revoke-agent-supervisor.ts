@@ -44,7 +44,7 @@ export async function revokeAgentSupervisor(
     return refusal(error, "revokeAgentSupervisor");
   }
 
-  revalidatePath(`/console/orgs/${org}/hosts`);
+  revalidatePath(`/console/orgs/${org}/places`);
   revalidatePath(`/console/orgs/${org}/agents`, "layout");
   return { status: "done" };
 }

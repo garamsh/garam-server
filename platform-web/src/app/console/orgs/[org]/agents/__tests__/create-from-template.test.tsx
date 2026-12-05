@@ -246,8 +246,8 @@ describe("create from template", () => {
       await screen.findByText("Hosted's delegation names no controller."),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open the operator" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/hosted");
+      screen.getByRole("link", { name: "Open the cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

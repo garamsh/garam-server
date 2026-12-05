@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { ControlEndpointForm } from "@/app/console/orgs/[org]/operators/[operator]/_components/control-endpoint-form";
+import { ControlEndpointForm } from "@/app/console/orgs/[org]/places/[operator]/_components/control-endpoint-form";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";

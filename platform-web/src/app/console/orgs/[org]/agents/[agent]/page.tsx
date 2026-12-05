@@ -170,7 +170,7 @@ export default async function AgentPage({ params }: Params) {
             />
           ) : (
             <ControlNotice
-              operatorsHref={orgHref(org, "operators")}
+              operatorsHref={orgHref(org, "places")}
               reason={hosted.reason}
               fix={NO_FIX}
             />

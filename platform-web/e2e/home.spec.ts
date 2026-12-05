@@ -49,32 +49,41 @@ test.describe("Home", () => {
     const nav = page.getByRole("navigation", { name: "Organization sections" });
     await expect(
       nav.getByText(
-        "Permissions and Audit hidden: no policy lets you read them.",
+        "Permissions, App access and Audit log hidden: no policy lets you read them.",
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(
-      nav.getByRole("link", { name: "Permissions", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      nav.getByRole("link", { name: "Audit", exact: true }),
-    ).toHaveCount(0);
     // The control: what the member role reads is still listed.
     await expect(
-      nav.getByRole("link", { name: "Teams", exact: true }),
+      nav.getByRole("link", { name: "People & teams" }),
     ).toBeVisible();
+
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
+    const settings = page.getByRole("navigation", {
+      name: "Organization settings",
+    });
+    await expect(settings.getByRole("link", { name: "General" })).toBeVisible();
+    await expect(
+      settings.getByRole("link", { name: "Permissions" }),
+    ).toHaveCount(0);
+    await expect(settings.getByRole("link", { name: "Audit log" })).toHaveCount(
+      0,
+    );
   });
 
   test("lists the owner's sections in full", async ({ page, signedIn }) => {
     // The control for the member above: the same page, an owner.
-    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     const nav = page.getByRole("navigation", { name: "Organization sections" });
+    const settings = page.getByRole("navigation", {
+      name: "Organization settings",
+    });
 
     await expect(
-      nav.getByRole("link", { name: "Permissions", exact: true }),
+      settings.getByRole("link", { name: "Permissions" }),
     ).toBeVisible();
     await expect(
-      nav.getByRole("link", { name: "Audit", exact: true }),
+      settings.getByRole("link", { name: "Audit log" }),
     ).toBeVisible();
     await expect(nav.getByText(/hidden: no policy/)).toHaveCount(0);
   });

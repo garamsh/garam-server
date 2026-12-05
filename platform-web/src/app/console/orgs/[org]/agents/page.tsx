@@ -27,14 +27,14 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Agents — garam" };
+export const metadata: Metadata = { title: "Bots — garam" };
 
 type Params = {
   params: Promise<{ org: string }>;
   searchParams: Promise<{ team?: string; runs?: string }>;
 };
 
-const TITLE = "Agents";
+const TITLE = "Bots";
 
 /** The runs-on filter's value for an agent nothing holds. */
 const NOWHERE = "nowhere";
@@ -62,13 +62,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     choices.may.get("create") === "denied" ? (
       <InactiveButton
         variant="default"
-        reason="No policy lets you create agents."
+        reason="No policy lets you create bots."
       >
-        New agent
+        New bot
       </InactiveButton>
     ) : (
       <Button asChild>
-        <Link href={orgHref(org, "agents/new")}>New agent</Link>
+        <Link href={orgHref(org, "agents/new")}>New bot</Link>
       </Button>
     );
 
@@ -158,7 +158,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         empty={
           <EmptyState
             icon={Bot}
-            title={all.length === 0 ? "No agents yet." : "No agent matches."}
+            title={all.length === 0 ? "No bots yet." : "No bot matches."}
             action={all.length === 0 ? create : undefined}
           />
         }

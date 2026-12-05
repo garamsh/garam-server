@@ -98,12 +98,12 @@ export async function registerOperator(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/operators`, "layout");
+  revalidatePath(`/console/orgs/${org}/places`, "layout");
   revalidatePath(`/console/orgs/${org}/agents`);
   // A pair's setup is one page for both identities, named by its
   // address so a re-render cannot swap it (ADR-0124).
   redirect(
-    `/console/orgs/${org}/operators/${slugFromGrn(registered.grn)}/connect${
+    `/console/orgs/${org}/places/${slugFromGrn(registered.grn)}/connect${
       control === undefined ? "" : `?pair=${control.value}`
     }`,
   );

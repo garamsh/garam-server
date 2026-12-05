@@ -49,7 +49,7 @@ const OBJECT_KIND: Record<
     list: "people",
   },
   agent: {
-    heading: "Agents",
+    heading: "Bots",
     open: (id) => `agents/${id}`,
     list: "agents",
   },

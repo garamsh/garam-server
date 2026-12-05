@@ -12,7 +12,7 @@ import { ConsentCard } from "./_components/consent-card";
 import { GrantConsentDialog } from "./_components/grant-consent-dialog";
 
 /** Head metadata for the consents route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Consents — garam" };
+export const metadata: Metadata = { title: "App access — garam" };
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -49,7 +49,7 @@ export default async function ConsentsPage({ params }: Params) {
     consents.status === "unreachable"
   ) {
     return (
-      <ListPage title="Consents" description={DESCRIPTION}>
+      <ListPage title="App access" description={DESCRIPTION}>
         <ApiUnreachable subject="this organization's consents" />
       </ListPage>
     );
@@ -57,7 +57,7 @@ export default async function ConsentsPage({ params }: Params) {
 
   return (
     <ListPage
-      title="Consents"
+      title="App access"
       description={DESCRIPTION}
       count={consents.status === "ok" ? consents.data.length : undefined}
       primaryAction={mayGrant ? <GrantConsentDialog org={org} /> : undefined}

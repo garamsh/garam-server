@@ -20,7 +20,7 @@ const routes: {
   {
     name: "the agent list",
     href: (a) => a.agents,
-    heading: "Agents",
+    heading: "Bots",
   },
   {
     name: "an agent",

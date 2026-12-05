@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { DelegationForm } from "@/app/console/orgs/[org]/operators/[operator]/_components/delegation-form";
+import { DelegationForm } from "@/app/console/orgs/[org]/places/[operator]/_components/delegation-form";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { Delegation } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";

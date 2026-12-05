@@ -97,7 +97,7 @@ export async function issueOperatorKey(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/operators/${operator}`, "layout");
+  revalidatePath(`/console/orgs/${org}/places/${operator}`, "layout");
   return {
     status: "issued",
     kid: issued.key.kid,

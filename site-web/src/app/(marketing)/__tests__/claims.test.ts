@@ -164,7 +164,7 @@ const CLAIMS: Claim[] = [
   {
     prose: [
       "In the console today",
-      "The organizations you belong to, and for each one its teams, people, agents, projects, operators, consents, permissions, and settings.",
+      "The organizations you belong to, and for each one its teams, people, bots, projects, places, app access, permissions, and settings.",
     ],
     pinned: [],
     facts: [
@@ -172,7 +172,7 @@ const CLAIMS: Claim[] = [
       "people",
       "agents",
       "projects",
-      "operators",
+      "places",
       "consents",
       "permissions",
       "settings",

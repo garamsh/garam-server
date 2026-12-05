@@ -10,7 +10,7 @@ import { env } from "@/env";
 import { getSession } from "@/features/auth";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
-import { ConsoleNav } from "./console-nav";
+import { ConsoleNav, SettingsNavLink } from "./console-nav";
 import { listConsoleOrgs } from "./console-orgs";
 import { OrgSwitcher } from "./org-switcher";
 import { UserMenu } from "./user-menu";
@@ -51,6 +51,7 @@ export async function ConsoleSidebar() {
         <ConsoleNav orgs={list} cowork={env.COWORK_WEB_URL} />
       </SidebarContent>
       <SidebarFooter>
+        <SettingsNavLink orgs={list} />
         <UserMenu
           nickname={
             session.status === "signed-in" ? session.user.nickname : null

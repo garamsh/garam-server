@@ -1,7 +1,10 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConsoleNav } from "@/app/console/_components/console-nav";
+import {
+  ConsoleNav,
+  SettingsNavLink,
+} from "@/app/console/_components/console-nav";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import { SidebarProvider } from "@garam/design/ui/sidebar";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
@@ -24,6 +27,7 @@ function renderNav(
       <SidebarProvider>
         {hidden && <ReportOrgShell org="acme" role={null} hidden={hidden} />}
         <ConsoleNav orgs={orgs} cowork={cowork} />
+        <SettingsNavLink orgs={orgs} />
       </SidebarProvider>
     </TooltipProvider>,
   );
@@ -45,109 +49,66 @@ describe("console navigation", () => {
     expect(screen.queryByRole("link", { name: "Cowork" })).toBeNull();
   });
 
-  it("links every section of the selected organization", () => {
+  function links(name: string) {
+    const role = name === "Organization" ? "list" : "navigation";
+    return within(screen.getByRole(role, { name }))
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+  }
+
+  it("lists Home, Projects, Bots and People & teams, with Organization settings below (ADR-0204)", () => {
     renderNav("/console/orgs/acme");
 
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme",
-    );
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/teams",
-    );
-    expect(screen.getByRole("link", { name: "Permissions" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/permissions",
-    );
-  });
-
-  it("marks the section the caller is on", () => {
-    renderNav("/console/orgs/acme/people");
-
-    expect(screen.getByRole("link", { name: "People" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Teams" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("marks the section, not the page, while on one team's page", () => {
-    renderNav("/console/orgs/acme/teams/eng");
-
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
-      "aria-current",
-      "location",
-    );
-  });
-
-  it("lists Home, Projects, then the organization (ADR-0116)", () => {
-    renderNav("/console/orgs/acme");
-
-    const nav = screen.getByRole("navigation", {
-      name: "Organization sections",
-    });
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual([
-      "Home",
-      "Projects",
-      "People",
-      "Agents",
-      "Teams",
-      "Permissions",
-      "Audit",
-      "Apps",
-      "Operators",
-      "Hosts",
-      "Settings",
+    expect(links("Organization sections")).toEqual([
+      ["Home", "/console/orgs/acme"],
+      ["Projects", "/console/orgs/acme/projects"],
+      ["Bots", "/console/orgs/acme/agents"],
+      ["People & teams", "/console/orgs/acme/people"],
     ]);
-    expect(
-      within(screen.getByRole("list", { name: "Organization" }))
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual([
-      "People",
-      "Agents",
-      "Teams",
-      "Permissions",
-      "Audit",
-      "Apps",
-      "Operators",
-      "Hosts",
-      "Settings",
+    expect(links("Organization")).toEqual([
+      ["Organization settings", "/console/orgs/acme/settings"],
     ]);
   });
 
-  it("leaves out for a reader who can see little what the server denies them, and says so once", async () => {
+  it.each([
+    ["/console/orgs/acme/people", "People & teams", "page"],
+    ["/console/orgs/acme/teams", "People & teams", "location"],
+    ["/console/orgs/acme/teams/eng", "People & teams", "location"],
+    ["/console/orgs/acme/agents/a1", "Bots", "location"],
+    ["/console/orgs/acme/settings", "Organization settings", "page"],
+    ["/console/orgs/acme/places", "Organization settings", "location"],
+    ["/console/orgs/acme/audit", "Organization settings", "location"],
+  ])("on %s marks %s as the %s", (pathname, label, current) => {
+    renderNav(pathname);
+
+    const marked = screen
+      .getAllByRole("link")
+      .filter((link) => link.hasAttribute("aria-current"));
+    expect(marked.map((link) => link.textContent)).toEqual([label]);
+    expect(marked[0]).toHaveAttribute("aria-current", current);
+  });
+
+  it("leads an entry to what the caller may read, drops one with nothing, and says so once", async () => {
     await act(async () => {
       renderNav("/console/orgs/acme", ORGS, [
         "agents",
-        "teams",
-        "operators",
-        "hosts",
-        "permissions",
-        "audit",
-        "apps",
+        "people",
         "settings",
+        "audit",
       ]);
     });
 
-    const nav = screen.getByRole("navigation", {
-      name: "Organization sections",
-    });
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual(["Home", "Projects", "People"]);
+    expect(links("Organization sections")).toEqual([
+      ["Home", "/console/orgs/acme"],
+      ["Projects", "/console/orgs/acme/projects"],
+      ["People & teams", "/console/orgs/acme/teams"],
+    ]);
+    expect(links("Organization")).toEqual([
+      ["Organization settings", "/console/orgs/acme/places"],
+    ]);
     expect(
       screen.getByText(
-        "Agents, Teams, Permissions, Audit, Apps, Operators, Hosts and Settings hidden: no policy lets you read them.",
+        "Bots, People, Settings and Audit log hidden: no policy lets you read them.",
       ),
     ).toBeInTheDocument();
   });
@@ -162,36 +123,12 @@ describe("console navigation", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists every section and no note before the server has answered", () => {
+  it("lists every entry and no note before the server has answered", () => {
     // Control for the two above: with no report, nothing is left out.
     renderNav("/console/orgs/acme");
 
-    expect(
-      screen.getByRole("link", { name: "Permissions" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
     expect(screen.queryByText(/hidden: no policy/)).not.toBeInTheDocument();
-  });
-
-  it("marks Agents as the location on one agent's page", () => {
-    renderNav("/console/orgs/acme/agents/a1");
-
-    expect(screen.getByRole("link", { name: "Agents" })).toHaveAttribute(
-      "aria-current",
-      "location",
-    );
-    expect(screen.getByRole("link", { name: "People" })).not.toHaveAttribute(
-      "aria-current",
-    );
-  });
-
-  it("lists no Consents entry, though the section stays (ADR-0116)", () => {
-    renderNav("/console/orgs/acme/consents");
-
-    expect(
-      screen.queryByRole("link", { name: "Consents" }),
-    ).not.toBeInTheDocument();
-    // The control: the sidebar rendered, with the listed sections.
-    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("offers no sections for an organization the caller does not hold", () => {
@@ -205,9 +142,9 @@ describe("console navigation", () => {
     // whether the caller holds the organization.
     renderNav("/console/orgs/globex/teams", null);
 
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Bots" })).toHaveAttribute(
       "href",
-      "/console/orgs/globex/teams",
+      "/console/orgs/globex/agents",
     );
   });
 

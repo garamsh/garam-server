@@ -189,9 +189,10 @@ describe("agent page", () => {
     expect(
       screen.getByText(/No control service is registered/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open operators" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators");
+    expect(screen.getByRole("link", { name: "Open places" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/places",
+    );
   });
 
   it("links to no page the caller was refused: an unlisted operators list gets the reason alone", async () => {
@@ -199,7 +200,7 @@ describe("agent page", () => {
     const listed = await renderAgent();
     await openTab("Execution");
     expect(
-      screen.getByRole("link", { name: "Open operators" }),
+      screen.getByRole("link", { name: "Open places" }),
     ).toBeInTheDocument();
     listed.unmount();
 

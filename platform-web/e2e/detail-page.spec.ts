@@ -13,7 +13,7 @@ test.describe("a Detail page's tabs", () => {
       signedIn,
     }) => {
       await useTheme(page, theme);
-      const operator = `/console/orgs/${signedIn.orgSlug}/operators/${signedIn.operatorIdentifier}`;
+      const operator = `/console/orgs/${signedIn.orgSlug}/places/${signedIn.operatorIdentifier}`;
       await page.goto(`${operator}?tab=settings`);
       await expectHydrated(page);
       // The theme the test asked for is the one on screen.

@@ -23,16 +23,19 @@ const nextConfig: NextConfig = {
       "../node_modules/.pnpm/@swc+helpers@*/node_modules/@swc/helpers/esm/**/*",
     ],
   },
-  // People and Agents were one Members list until ADR-0116; a bookmark
-  // of it lands on People.
+  // Old URLs a bookmark may hold. People and Agents were one Members
+  // list until ADR-0116, and Operators and Hosts one Places list from
+  // ADR-0204; a query such as `?connect` carries over.
   async redirects() {
     return [
-      {
-        source: "/console/orgs/:org/members/:path*",
-        destination: "/console/orgs/:org/people/:path*",
-        permanent: false,
-      },
-    ];
+      ["/console/orgs/:org/members/:path*", "people/:path*"],
+      ["/console/orgs/:org/operators/:path*", "places/:path*"],
+      ["/console/orgs/:org/hosts", "places"],
+    ].map(([source, destination]) => ({
+      source,
+      destination: `/console/orgs/:org/${destination}`,
+      permanent: false,
+    }));
   },
 };
 

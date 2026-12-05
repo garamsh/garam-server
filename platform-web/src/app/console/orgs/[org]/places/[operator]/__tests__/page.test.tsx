@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import OperatorPage from "@/app/console/orgs/[org]/operators/[operator]/page";
+import OperatorPage from "@/app/console/orgs/[org]/places/[operator]/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/operators/field-one",
+  usePathname: () => "/console/orgs/acme/places/field-one",
   useRouter: () => ({ refresh: () => {} }),
 }));
 
@@ -95,7 +95,7 @@ describe("operator page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Rotate key" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/operators/field-one/connect?rotate",
+      "/console/orgs/acme/places/field-one/connect?rotate",
     );
     expect(
       screen.queryByRole("link", { name: "Finish setup" }),
@@ -111,7 +111,7 @@ describe("operator page", () => {
 
     expect(screen.getByRole("link", { name: "Finish setup" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/operators/field-one/connect",
+      "/console/orgs/acme/places/field-one/connect",
     );
     expect(
       screen.getByRole("link", { name: "Issue a key" }),

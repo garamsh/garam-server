@@ -117,7 +117,7 @@ export function ControlNotice({
                   : `${operatorsHref}/${fix.identifier}`
               }
             >
-              {fix.at === "operators" ? "Open operators" : "Open the operator"}
+              {fix.at === "operators" ? "Open places" : "Open the cluster"}
             </Link>
           </Button>
         )

@@ -1071,7 +1071,7 @@ ADRs:
   Settings, with People and Agents two lists; a page explains only
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
-  part
+  part; its sidebar is superseded by 0204
 - [0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
   — garam keeps no legacy path no live deployment uses: a policy is
   deleted rather than archived; the operator enrollment token and
@@ -1814,6 +1814,12 @@ ADRs:
   machine routes and the token lifetime setting keep deprecated
   aliases; token prefixes and `Garam-Execution` stay; accepted, not
   built (#2156)
+- [0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
+  — the sidebar is Home, Projects, Bots and People & teams, and
+  Organization settings holds Places, Apps, Permissions, App access
+  and Audit log; Places lists clusters, PCs and app instances as one
+  and replaces the operators and hosts addresses; supersedes 0116 in
+  part
 - [0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md)
   — `ackBotMailbox` completes the message a bot's cursor names and
   claims nothing, under the poll's token and proof, answering 204 again

@@ -93,16 +93,17 @@ describe("new agent page", () => {
     expect(
       screen.getByText(/No control service is registered/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open operators" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators");
+    expect(screen.getByRole("link", { name: "Open places" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/places",
+    );
   });
 
   it("says why when the operators cannot be read, and links to no page the caller cannot open", async () => {
     // The control: with the operators read, the step links to them.
     const listed = await renderServerComponent(page());
     expect(
-      screen.getByRole("link", { name: "Open operators" }),
+      screen.getByRole("link", { name: "Open places" }),
     ).toBeInTheDocument();
     listed.unmount();
 
@@ -135,8 +136,8 @@ describe("new agent page", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open the operator" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/hosted");
+      screen.getByRole("link", { name: "Open the cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
   });
 
   it("resumes at the template step once a control service can create", async () => {

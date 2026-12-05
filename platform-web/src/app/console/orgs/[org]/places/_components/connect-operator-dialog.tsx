@@ -99,7 +99,7 @@ export function ConnectOperatorDialog({
       <DialogTrigger asChild>
         <Button>
           <Plus />
-          Connect an operator
+          Connect a cluster
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -160,7 +160,7 @@ function RegisterStep({
   return (
     <form action={formAction} className="flex flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Connect an operator</DialogTitle>
+        <DialogTitle>Connect a cluster</DialogTitle>
         <DialogDescription>
           Step 1 of 4: register its two identities, the cluster manager and the
           control service. Each gets its own key in the next step.

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import HostsPage from "@/app/console/orgs/[org]/hosts/page";
+import PlacesPage from "@/app/console/orgs/[org]/places/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { renderServerComponent } from "@/testing/render";
@@ -11,6 +11,7 @@ import {
   API_URL,
   answerPermissionChecks,
   buildHost,
+  fieldBot,
   pendingApproval,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -22,7 +23,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/hosts",
+  usePathname: () => "/console/orgs/acme/places",
   useRouter: () => ({ refresh: () => {} }),
 }));
 
@@ -45,7 +46,10 @@ const PREPARED = JSON.stringify({
 
 function renderHosts() {
   return renderServerComponent(
-    HostsPage({ params: Promise.resolve({ org: "acme" }) }),
+    PlacesPage({
+      params: Promise.resolve({ org: "acme" }),
+      searchParams: Promise.resolve({}),
+    }),
     { wrapper: TooltipProvider },
   );
 }
@@ -55,8 +59,8 @@ async function approve(
   user: ReturnType<typeof userEvent.setup>,
   prepared: string,
 ) {
-  await user.click(screen.getByRole("button", { name: "Approve a host" }));
-  const dialog = screen.getByRole("alertdialog", { name: "Approve a host" });
+  await user.click(screen.getByRole("button", { name: "Add a PC" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Add a PC" });
   await user.click(
     within(dialog).getByRole("textbox", {
       name: "What garam standalone prepare printed",
@@ -73,21 +77,48 @@ async function approve(
   return dialog;
 }
 
-describe("hosts", () => {
-  it("lists supervisors with their agent and epoch, and approvals with their state", async () => {
+describe("the places list's PCs", () => {
+  it("lists a PC with its bot and epoch, a join request waiting, and an app instance", async () => {
     await renderHosts();
 
-    const supervisors = screen.getByRole("table", { name: "Supervisors" });
-    const row = within(supervisors)
-      // The host's name and its supervisor's identifier match here.
-      .getAllByText(buildHost.hostName)[0]
+    const places = screen.getByRole("table", { name: "Places" });
+    const pc = within(places)
+      .getAllByText(buildHost.grn.split("/").at(-1)!)[0]
       .closest("tr");
-    expect(row).toHaveTextContent("Active");
-    expect(row).toHaveTextContent("9f2ac1b40d8e7a35, epoch 2");
-    const approvals = screen.getByRole("table", { name: "Approvals" });
+    expect(pc).toHaveTextContent(buildHost.hostName);
+    expect(pc).toHaveTextContent("Active");
+    expect(pc).toHaveTextContent("Runs 9f2ac1b40d8e7a35, epoch 2");
     expect(
-      within(approvals).getByText(pendingApproval.hostName).closest("tr"),
-    ).toHaveTextContent("Waiting for the host");
+      within(places).getByText(pendingApproval.hostName).closest("tr"),
+    ).toHaveTextContent("Waiting for the PC");
+    expect(
+      within(places).getByRole("link", { name: fieldBot.name }),
+    ).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/apps/garam-bot-connector/i-1a2b3c",
+    );
+  });
+
+  it("says an app instance list was refused, and counts no places", async () => {
+    server.use(
+      http.get(
+        `${API_URL}/orgs/acme/installations/garam-bot-connector/instances`,
+        () =>
+          HttpResponse.json(
+            { kind: "permission_denied", message: "no" },
+            { status: 403 },
+          ),
+      ),
+    );
+
+    await renderHosts();
+
+    expect(
+      screen.getByText("You can't view this organization's app places"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /Places/ }),
+    ).toHaveTextContent(/^Places$/);
   });
 
   it("approves a host from what prepare printed, sending its fields alone", async () => {
@@ -227,11 +258,11 @@ describe("hosts", () => {
 
     await renderHosts();
 
-    for (const name of ["Approve a host", "Withdraw", "Revoke"]) {
+    for (const name of ["Add a PC", "Withdraw", "Revoke"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button).toHaveAccessibleDescription(
-        "No policy lets you manage hosts.",
+        "No policy lets you manage PCs.",
       );
     }
   });
@@ -249,10 +280,8 @@ describe("hosts", () => {
     await renderHosts();
 
     expect(
-      screen.getByText("You can't view this organization's supervisors"),
+      screen.getByText("You can't view this organization's PCs"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("table", { name: "Supervisors" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Active")).not.toBeInTheDocument();
   });
 });

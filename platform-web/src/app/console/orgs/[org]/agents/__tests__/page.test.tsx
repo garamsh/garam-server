@@ -56,7 +56,7 @@ function refuse(path: string) {
 
 /** The table's rows' agent names, in order. */
 function names(): string[] {
-  const table = screen.getByRole("table", { name: "Agents" });
+  const table = screen.getByRole("table", { name: "Bots" });
   return within(table)
     .getAllByRole("row")
     .slice(1)
@@ -166,7 +166,7 @@ describe("agents", () => {
     expect(
       screen.getByText("You can't view this organization's agents"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No agents yet.")).toBeNull();
+    expect(screen.queryByText("No bots yet.")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -179,10 +179,10 @@ describe("agents", () => {
 
     await renderAgents();
 
-    const create = screen.getByRole("button", { name: "New agent" });
+    const create = screen.getByRole("button", { name: "New bot" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     expect(create).toHaveAccessibleDescription(
-      "No policy lets you create agents.",
+      "No policy lets you create bots.",
     );
   });
 
@@ -190,7 +190,7 @@ describe("agents", () => {
     // The control for the case above.
     await renderAgents();
 
-    expect(screen.getByRole("link", { name: "New agent" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
     );
@@ -203,8 +203,8 @@ describe("agents", () => {
 
     await renderAgents();
 
-    expect(screen.getByText("No agents yet.")).toBeInTheDocument();
+    expect(screen.getByText("No bots yet.")).toBeInTheDocument();
     // The header's and the empty state's: one action, in both places.
-    expect(screen.getAllByRole("link", { name: "New agent" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "New bot" })).toHaveLength(2);
   });
 });

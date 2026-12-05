@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { OrgShellRead } from "../../_components/org-shell-read";
+import { SectionFrame } from "../../_components/section-frame";
 
 /**
  * Everything inside one organization. Its only work is reading what
@@ -21,7 +22,7 @@ export default function OrgLayout({
       <Suspense fallback={null}>
         <OrgShellRead org={params.then((resolved) => resolved.org)} />
       </Suspense>
-      {children}
+      <SectionFrame>{children}</SectionFrame>
     </>
   );
 }

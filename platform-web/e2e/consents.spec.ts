@@ -120,7 +120,7 @@ test.describe("consents", () => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}/consents`);
       await expect(
-        page.getByRole("heading", { level: 1, name: /^Consents/ }),
+        page.getByRole("heading", { level: 1, name: /^App access/ }),
       ).toBeVisible();
 
       await expectHydrated(page);

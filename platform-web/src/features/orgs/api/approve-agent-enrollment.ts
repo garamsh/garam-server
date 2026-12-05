@@ -116,6 +116,6 @@ export async function approveAgentEnrollment(
     return refusal(error, "approveAgentEnrollment");
   }
 
-  revalidatePath(`/console/orgs/${org}/hosts`);
+  revalidatePath(`/console/orgs/${org}/places`);
   return { status: "approved", hostName };
 }

@@ -1,9 +1,9 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import OperatorsPage from "@/app/console/orgs/[org]/operators/page";
+import OperatorsPage from "@/app/console/orgs/[org]/places/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import {
   API_URL,
@@ -36,16 +36,26 @@ function renderPage(org = "acme", connect?: string) {
   });
 }
 
-describe("operators list", () => {
+describe("the places list's clusters", () => {
+  // Clusters alone, so the count and the empty list are theirs.
+  beforeEach(() => {
+    server.use(
+      ...["agent-supervisors", "agent-enrollments", "installations"].map(
+        (path) =>
+          http.get(`${API_URL}/orgs/acme/${path}`, () => HttpResponse.json([])),
+      ),
+    );
+  });
+
   it("lists an operator by name, linking to its page, with its identifier beneath", async () => {
     const { container } = await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Operators/ }),
-    ).toHaveTextContent("Operators1");
+      screen.getByRole("heading", { level: 1, name: /Places/ }),
+    ).toHaveTextContent("Places1");
     expect(
       screen.getByRole("link", { name: "Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
     expect(screen.getByText("field-one")).toBeInTheDocument();
     // ADR-0011: no GRN is printed.
     expect(container.textContent).not.toContain("grn:");
@@ -65,8 +75,8 @@ describe("operators list", () => {
 
     const links = screen.getAllByRole("link", { name: "Field cluster one" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/console/orgs/acme/operators/field-one",
-      "/console/orgs/acme/operators/field-two",
+      "/console/orgs/acme/places/field-one",
+      "/console/orgs/acme/places/field-two",
     ]);
   });
 
@@ -108,21 +118,17 @@ describe("operators list", () => {
     await renderPage();
 
     expect(
-      screen.getAllByRole("columnheader").map((header) => header.textContent),
-    ).toEqual(expect.arrayContaining(["Cluster manager", "Control service"]));
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Operators/ }),
-    ).toHaveTextContent("Operators1");
+      screen.getByRole("heading", { level: 1, name: /Places/ }),
+    ).toHaveTextContent("Places1");
     const [, row] = screen.getAllByRole("row");
     expect(
       within(row).getByRole("link", { name: "Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
     expect(
       within(row).getByRole("link", { name: "Field one control" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/field-one-control");
+    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one-control");
     expect(within(row).getByText("control.example.com")).toBeInTheDocument();
-    expect(within(row).queryByText("Not connected")).toBeNull();
+    expect(within(row).queryByText("Control service not connected")).toBeNull();
   });
 
   it("says a cluster manager with no control service is not connected, and pairs nothing by name", async () => {
@@ -133,9 +139,11 @@ describe("operators list", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Operators/ }),
-    ).toHaveTextContent("Operators2");
-    expect(screen.getAllByText("Not connected")).toHaveLength(2);
+      screen.getByRole("heading", { level: 1, name: /Places/ }),
+    ).toHaveTextContent("Places2");
+    expect(screen.getAllByText("Control service not connected")).toHaveLength(
+      2,
+    );
   });
 
   it("shows a lone control service under the cluster manager it names, which garam no longer holds", async () => {
@@ -184,7 +192,7 @@ describe("operators list", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("button", { name: "Connect an operator" }),
+      screen.getByRole("button", { name: "Connect a cluster" }),
     ).toBeInTheDocument();
   });
 
@@ -198,7 +206,7 @@ describe("operators list", () => {
     await renderPage();
 
     expect(
-      screen.queryByRole("button", { name: "Connect an operator" }),
+      screen.queryByRole("button", { name: "Connect a cluster" }),
     ).not.toBeInTheDocument();
     // Control: the list itself is still there.
     expect(
@@ -212,7 +220,7 @@ describe("operators list", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("button", { name: "Connect an operator" }),
+      screen.getByRole("button", { name: "Connect a cluster" }),
     ).toBeInTheDocument();
   });
 
@@ -220,7 +228,7 @@ describe("operators list", () => {
     await renderPage("acme", "");
 
     expect(
-      screen.getByRole("dialog", { name: "Connect an operator" }),
+      screen.getByRole("dialog", { name: "Connect a cluster" }),
     ).toBeInTheDocument();
   });
 
@@ -231,7 +239,7 @@ describe("operators list", () => {
 
     await renderPage();
 
-    expect(screen.getByText("No operators registered")).toBeInTheDocument();
+    expect(screen.getByText("No places yet")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
@@ -248,11 +256,9 @@ describe("operators list", () => {
     await renderPage();
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "You can't view this organization's operators",
+      "You can't view this organization's clusters",
     );
-    expect(
-      screen.queryByText("No operators registered"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable rather than reporting no operators", async () => {
@@ -262,12 +268,8 @@ describe("operators list", () => {
 
     await renderPage();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Cannot reach the API",
-    );
-    expect(
-      screen.queryByText("No operators registered"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
+    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
   });
 
   it("sends a rejected session to the login page, not to the notice", async () => {

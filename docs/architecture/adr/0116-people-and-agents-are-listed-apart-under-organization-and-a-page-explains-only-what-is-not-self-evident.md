@@ -1,6 +1,6 @@
 # ADR 0116: People and agents are listed apart under Organization, and a page explains only what is not self-evident
 
-> Status: accepted
+> Status: superseded in part by ADR-0204 (the sidebar)
 > Date: 2026-10-19
 
 Drafted for #1588, which reserved this number. It supersedes

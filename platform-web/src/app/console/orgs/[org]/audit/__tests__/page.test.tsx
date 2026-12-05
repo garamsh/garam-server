@@ -126,7 +126,7 @@ describe("audit page", () => {
     // The control: the organization read answered, the page renders.
     const allowed = await renderAudit();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Audit" }),
+      screen.getByRole("heading", { level: 1, name: "Audit log" }),
     ).toBeInTheDocument();
     allowed.unmount();
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ConnectWizard,
   type ConnectStep,
-} from "@/app/console/orgs/[org]/operators/[operator]/connect/_components/connect-wizard";
+} from "@/app/console/orgs/[org]/places/[operator]/connect/_components/connect-wizard";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { OperatorKey } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
@@ -77,8 +77,8 @@ function wizard(
         initialStep={initialStep}
         canReplace={canReplace}
         isControlService={isControlService}
-        operatorHref="/console/orgs/acme/operators/field-one"
-        operatorsHref="/console/orgs/acme/operators"
+        operatorHref="/console/orgs/acme/places/field-one"
+        operatorsHref="/console/orgs/acme/places"
       />
     </TooltipProvider>
   );
@@ -391,7 +391,7 @@ describe("connect wizard", () => {
     expect(screen.getByText("Field one is connected")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Connect the control service too" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators?connect=field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/places?connect=field-one");
     expect(currentStep()).toHaveTextContent("Verify");
   });
 

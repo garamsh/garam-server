@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { KeysPanel } from "@/app/console/orgs/[org]/operators/[operator]/_components/keys-panel";
+import { KeysPanel } from "@/app/console/orgs/[org]/places/[operator]/_components/keys-panel";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { OperatorKey } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
@@ -52,7 +52,7 @@ function renderPanel(
         org="acme"
         operator="field-one"
         keys={keys}
-        setupHref="/console/orgs/acme/operators/field-one/connect"
+        setupHref="/console/orgs/acme/places/field-one/connect"
         canIssue={canIssue}
         canRevoke={canRevoke}
       />
@@ -163,14 +163,14 @@ describe("operator keys", () => {
     const { unmount } = renderPanel([revoked]);
     expect(screen.getByRole("link", { name: "Issue a key" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/operators/field-one/connect",
+      "/console/orgs/acme/places/field-one/connect",
     );
     unmount();
 
     renderPanel([fieldOneKey]);
     expect(screen.getByRole("link", { name: "Rotate key" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/operators/field-one/connect?rotate",
+      "/console/orgs/acme/places/field-one/connect?rotate",
     );
   });
 
@@ -179,7 +179,7 @@ describe("operator keys", () => {
 
     expect(screen.getByRole("link", { name: "Replace keys" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/operators/field-one/connect?rotate",
+      "/console/orgs/acme/places/field-one/connect?rotate",
     );
     expect(screen.queryByRole("link", { name: "Rotate key" })).toBeNull();
   });

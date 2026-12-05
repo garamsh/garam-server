@@ -85,11 +85,11 @@ async function keepSecret(page: Page, title: string): Promise<string> {
 }
 
 test.describe("operators", () => {
-  test("keeps Connect an operator open when its request is answered 503, then registers on the retry (#1631)", async ({
+  test("keeps Connect a cluster open when its request is answered 503, then registers on the retry (#1631)", async ({
     page,
     signedIn,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
     // A proxy in front of the console answers the Server Action's own
     // POST 503, as on aurora; the next attempt goes through.
     let refused = 0;
@@ -109,9 +109,9 @@ test.describe("operators", () => {
     await expectHydrated(page);
 
     await page
-      .getByRole("button", { name: "Connect an operator", exact: true })
+      .getByRole("button", { name: "Connect a cluster", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Connect an operator" });
+    const dialog = page.getByRole("dialog", { name: "Connect a cluster" });
     await dialog
       .getByRole("textbox", { name: "Cluster manager identifier" })
       .fill("aurora");
@@ -141,14 +141,14 @@ test.describe("operators", () => {
     page,
     signedIn,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
     const connect = async () => {
       await page.goto(operators);
       await expectHydrated(page);
       await page
-        .getByRole("button", { name: "Connect an operator", exact: true })
+        .getByRole("button", { name: "Connect a cluster", exact: true })
         .click();
-      return page.getByRole("dialog", { name: "Connect an operator" });
+      return page.getByRole("dialog", { name: "Connect a cluster" });
     };
 
     let dialog = await connect();
@@ -190,8 +190,8 @@ test.describe("operators", () => {
     await expectHydrated(page);
     // The seeded Operator and aurora: two rows for four identities.
     await expect(
-      page.getByRole("heading", { level: 1, name: /Operators/ }),
-    ).toHaveText(/^Operators\s*2$/);
+      page.getByRole("cell", { name: "Cluster", exact: true }),
+    ).toHaveCount(2);
     const row = page
       .getByRole("row")
       .filter({ has: page.getByRole("link", { name: "aurora", exact: true }) });
@@ -209,15 +209,15 @@ test.describe("operators", () => {
     signedIn,
   }) => {
     test.setTimeout(LIFECYCLE_BUDGET_MS);
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
     await page.goto(operators);
     await expectHydrated(page);
     expect(await axeViolations(page)).toEqual([]);
 
     await page
-      .getByRole("button", { name: "Connect an operator", exact: true })
+      .getByRole("button", { name: "Connect a cluster", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Connect an operator" });
+    const dialog = page.getByRole("dialog", { name: "Connect a cluster" });
     const identifier = dialog.getByRole("textbox", {
       name: "Cluster manager identifier",
     });
@@ -307,7 +307,7 @@ test.describe("operators", () => {
     page,
     signedIn,
   }) => {
-    const operator = `/console/orgs/${signedIn.orgSlug}/operators/${signedIn.operatorIdentifier}`;
+    const operator = `/console/orgs/${signedIn.orgSlug}/places/${signedIn.operatorIdentifier}`;
     await page.goto(`${operator}/connect`);
     await expectHydrated(page);
     await page.getByRole("button", { name: "Issue key", exact: true }).click();
@@ -351,7 +351,7 @@ test.describe("operators", () => {
     signedIn,
   }) => {
     test.setTimeout(LIFECYCLE_BUDGET_MS);
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
     const seeded = `${operators}/${signedIn.operatorIdentifier}`;
 
     await page.goto(seeded);
@@ -377,9 +377,9 @@ test.describe("operators", () => {
     await page.goto(operators);
     await expectHydrated(page);
     await page
-      .getByRole("button", { name: "Connect an operator", exact: true })
+      .getByRole("button", { name: "Connect a cluster", exact: true })
       .click();
-    const register = page.getByRole("dialog", { name: "Connect an operator" });
+    const register = page.getByRole("dialog", { name: "Connect a cluster" });
     await register
       .getByRole("textbox", { name: "Cluster manager identifier" })
       .fill("new");
@@ -459,22 +459,20 @@ test.describe("operators", () => {
         ],
       },
     });
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
 
     await page.goto(operators);
     await expectHydrated(page);
-    const table = page.getByRole("table", { name: "Operators" });
+    const table = page.getByRole("table", { name: "Places" });
     const seeded = table
       .getByRole("row")
       .filter({ hasText: signedIn.operatorName });
-    await expect(
-      seeded.getByText("ghcr.io/garamsh/gagent:v1.2.0", { exact: true }),
-    ).toBeVisible();
+    await expect(seeded.getByRole("time")).toBeVisible();
     // The control service's own identity is no controller to report.
     const hosted = table.getByRole("row").filter({ hasText: "Hosted control" });
     await expect(
       hosted.getByText("A control service, not a controller", { exact: true }),
-    ).toHaveCount(2);
+    ).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
 
     await page.goto(`${operators}/${signedIn.operatorIdentifier}`);
@@ -526,18 +524,18 @@ test.describe("operators", () => {
       "Hosted control's control service did not answer, so what it reports of the operators it serves was not checked.",
       { exact: true },
     );
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
 
     await page.goto(operators);
     await expectHydrated(page);
     await expect(unanswered).toBeVisible();
     const seeded = page
-      .getByRole("table", { name: "Operators" })
+      .getByRole("table", { name: "Places" })
       .getByRole("row")
       .filter({ hasText: signedIn.operatorName });
-    await expect(seeded.getByText("Not checked", { exact: true })).toHaveCount(
-      2,
-    );
+    await expect(
+      seeded.getByText("Not checked", { exact: true }),
+    ).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
 
     await page.goto(`${operators}/${signedIn.operatorIdentifier}`);
@@ -554,12 +552,12 @@ test.describe("operators", () => {
     signedIn,
     baseURL,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/operators`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
 
     // The control: the owner is offered connecting on the same page.
     await page.goto(operators);
     await expect(
-      page.getByRole("button", { name: "Connect an operator", exact: true }),
+      page.getByRole("button", { name: "Connect a cluster", exact: true }),
     ).toBeVisible();
 
     const member = await seedMember(signedIn);
@@ -571,7 +569,7 @@ test.describe("operators", () => {
       page.getByRole("link", { name: signedIn.operatorName, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Connect an operator", exact: true }),
+      page.getByRole("button", { name: "Connect a cluster", exact: true }),
     ).toBeHidden();
 
     await page.goto(`${operators}/${signedIn.operatorIdentifier}?tab=settings`);

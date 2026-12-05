@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ConnectStep } from "@/app/console/orgs/[org]/operators/[operator]/connect/_components/connect-wizard";
-import { PairConnectWizard } from "@/app/console/orgs/[org]/operators/[operator]/connect/_components/pair-connect-wizard";
+import type { ConnectStep } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/connect-wizard";
+import { PairConnectWizard } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/pair-connect-wizard";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { OperatorKey } from "@/features/orgs";
 import { API_URL, fieldOneKey } from "@/testing/mocks/handlers";
@@ -78,7 +78,7 @@ function wizard(
         problem={null}
         initialStep={initialStep}
         canIssue
-        operatorsHref="/console/orgs/acme/operators"
+        operatorsHref="/console/orgs/acme/places"
       />
     </TooltipProvider>
   );

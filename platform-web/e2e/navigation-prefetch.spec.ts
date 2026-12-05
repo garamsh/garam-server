@@ -18,7 +18,7 @@ test.describe("console navigation prefetch", () => {
     await page.goto(`${base}/consents`);
     const sections = page.getByLabel("Organization sections");
     await expect(
-      sections.getByRole("link", { name: "Teams", exact: true }),
+      sections.getByRole("link", { name: "Projects", exact: true }),
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(
@@ -26,13 +26,13 @@ test.describe("console navigation prefetch", () => {
       "no section or crumb is prefetched for being on screen",
     ).toEqual([]);
 
-    await sections.getByRole("link", { name: "Teams", exact: true }).hover();
+    await sections.getByRole("link", { name: "Projects", exact: true }).hover();
 
     await expect
       .poll(() => prefetched, { message: "the pointed-at section is" })
-      .toContain(`${base}/teams`);
+      .toContain(`${base}/projects`);
     expect(prefetched, "a section nobody pointed at is not").not.toContain(
-      `${base}/people`,
+      `${base}/audit`,
     );
   });
 });

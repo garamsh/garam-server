@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectOperatorDialog } from "@/app/console/orgs/[org]/operators/_components/connect-operator-dialog";
+import { ConnectOperatorDialog } from "@/app/console/orgs/[org]/places/_components/connect-operator-dialog";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
@@ -65,9 +65,9 @@ async function openDialog(
 ) {
   const user = userEvent.setup();
   render(<ConnectOperatorDialog org="acme" {...props} />);
-  await user.click(screen.getByRole("button", { name: "Connect an operator" }));
+  await user.click(screen.getByRole("button", { name: "Connect a cluster" }));
   const dialog = within(
-    screen.getByRole("dialog", { name: "Connect an operator" }),
+    screen.getByRole("dialog", { name: "Connect a cluster" }),
   );
   return { user, dialog };
 }
@@ -95,7 +95,7 @@ describe("connect operator dialog", () => {
         "garam didn't answer, so the operator may or may not have been registered. Check the operator list before trying again.",
       );
       expect(
-        screen.getByRole("dialog", { name: "Connect an operator" }),
+        screen.getByRole("dialog", { name: "Connect a cluster" }),
       ).toBeVisible();
       expect(
         dialog.getByRole("textbox", { name: "Cluster manager identifier" }),

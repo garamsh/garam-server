@@ -160,7 +160,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     signedIn,
   }) => {
     await seedHostedOperator(signedIn, null, []);
-    const hosted = `/console/orgs/${signedIn.orgSlug}/operators/hosted`;
+    const hosted = `/console/orgs/${signedIn.orgSlug}/places/hosted`;
     await page.goto(`${hosted}?tab=control`);
     await expect(page.getByText("No endpoint.", { exact: true })).toBeVisible();
 
@@ -740,7 +740,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     // The control: the operator's own page reads the same delegation,
     // says so in its section, and renders around it.
     await page.goto(
-      `/console/orgs/${signedIn.orgSlug}/operators/hosted?tab=delegation`,
+      `/console/orgs/${signedIn.orgSlug}/places/hosted?tab=delegation`,
     );
     await expect(
       page.getByRole("heading", { level: 1, name: "Hosted control" }),

@@ -49,7 +49,7 @@ export function ExecutionPanel({
 
   if (blocker !== null)
     return (
-      <ControlNotice operatorsHref={orgHref(org, "operators")} {...blocker} />
+      <ControlNotice operatorsHref={orgHref(org, "places")} {...blocker} />
     );
   if (execution === null || execution.status === "loading") {
     return (
@@ -61,7 +61,7 @@ export function ExecutionPanel({
   if (execution.status !== "ok") {
     return (
       <ControlNotice
-        operatorsHref={orgHref(org, "operators")}
+        operatorsHref={orgHref(org, "places")}
         reason={controlFailureCopy(execution, "iam:agent.execution-read")}
         fix={NO_FIX}
       />

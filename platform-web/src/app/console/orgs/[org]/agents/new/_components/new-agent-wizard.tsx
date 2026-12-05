@@ -88,7 +88,7 @@ export function NewAgentWizard({
         {start.status === "blocked" ? (
           <>
             <ControlNotice
-              operatorsHref={orgHref(org, "operators")}
+              operatorsHref={orgHref(org, "places")}
               {...start.block}
             />
           </>

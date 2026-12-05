@@ -31,7 +31,7 @@ describe("refuseUnsent", () => {
 describe("isUnsent", () => {
   it("keeps the action's own navigation and a server-side throw as throws", () => {
     const redirect = Object.assign(new Error("NEXT_REDIRECT"), {
-      digest: "NEXT_REDIRECT;push;/console/orgs/acme/operators/a/connect;307;",
+      digest: "NEXT_REDIRECT;push;/console/orgs/acme/places/a/connect;307;",
     });
     expect(() => isUnsent(redirect)).toThrow(redirect);
 

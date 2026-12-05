@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import OperatorPage from "@/app/console/orgs/[org]/operators/[operator]/page";
-import OperatorsPage from "@/app/console/orgs/[org]/operators/page";
+import OperatorPage from "@/app/console/orgs/[org]/places/[operator]/page";
+import OperatorsPage from "@/app/console/orgs/[org]/places/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { CONTROL_UNAVAILABLE } from "@/lib/control-refusal-copy";
 import {
@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/operators/field-one",
+  usePathname: () => "/console/orgs/acme/places/field-one",
   useRouter: () => ({ refresh: () => {} }),
 }));
 
@@ -176,20 +176,22 @@ function fact(term: string) {
   return dt.nextElementSibling as HTMLElement;
 }
 
-function headers() {
-  return within(screen.getByRole("table", { name: "Operators" }))
+/** The status cell of the places row naming `operator`. */
+function status(operator: string) {
+  const table = screen.getByRole("table", { name: "Places" });
+  const headers = within(table)
     .getAllByRole("columnheader")
     .map((header) => header.textContent);
-}
-
-/** The cell of `column` in the row naming `operator`. */
-function cell(operator: string, column: string) {
-  const table = screen.getByRole("table", { name: "Operators" });
   const row = within(table)
     .getAllByRole("row")
     .find((r) => within(r).queryByRole("link", { name: operator }));
   if (row === undefined) throw new Error(`no row for ${operator}`);
-  return within(row).getAllByRole("cell")[headers().indexOf(column)]!;
+  return within(row).getAllByRole("cell")[headers.indexOf("Status")]!;
+}
+
+/** The time `operator`'s row says it last made contact. */
+function contactOf(operator: string) {
+  return within(status(operator)).getByRole("time").getAttribute("datetime");
 }
 
 describe("an operator's page: its reported images and last contact", () => {
@@ -347,8 +349,8 @@ describe("an operator's page: its reported images and last contact", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open the operator" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/operators/hosted");
+      screen.getByRole("link", { name: "Open the cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
     expect(fact("Images")).toHaveTextContent("Not checked");
     expect(asked).toEqual({});
   });
@@ -396,8 +398,8 @@ describe("an operator's page: its reported images and last contact", () => {
   });
 });
 
-describe("the operators list: each operator's reported images and last contact", () => {
-  it("asks every service whose grant carries iam:operator.read and shows each operator's report from the service that serves it", async () => {
+describe("the places list: each cluster's last contact", () => {
+  it("asks every service whose grant carries iam:operator.read and shows each cluster's contact from the service that serves it", async () => {
     const asked = acme(
       [
         service({ answer: answering(reportFrom(fieldOne.grn)) }),
@@ -408,7 +410,7 @@ describe("the operators list: each operator's reported images and last contact",
           controllers: [fieldTwo.grn],
           answer: answering(
             reportFrom(fieldTwo.grn, {
-              images: [{ name: "agent", ref: "ghcr.io/garamsh/gagent:v1.3.0" }],
+              lastContactAt: "2026-10-12T00:00:00Z",
             }),
           ),
         }),
@@ -418,20 +420,14 @@ describe("the operators list: each operator's reported images and last contact",
 
     await renderList();
 
-    expect(
-      await within(cell("Field cluster two", "Images")).findByText(
-        "ghcr.io/garamsh/gagent:v1.3.0",
-      ),
-    ).toBeInTheDocument();
-    expect(cell("Field cluster one", "Images")).toHaveTextContent(
-      "ghcr.io/garamsh/gagent:v1.2.0",
+    await vi.waitFor(() =>
+      expect(contactOf("Field cluster two")).toBe("2026-10-12T00:00:00.000Z"),
     );
-    // The list leaves the digest to the operator's page.
-    expect(cell("Field cluster one", "Images")).not.toHaveTextContent("sha256");
+    expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z");
     expect(asked).toEqual({ hosted: 1, "hosted-two": 1 });
   });
 
-  it("reads an operator a serving service left out as not reported, one no answering service serves as not checked, and a control service as itself", async () => {
+  it("reads a cluster a serving service left out as without contact, one no answering service serves as not checked, and a control service as itself", async () => {
     acme(
       [
         service({
@@ -451,25 +447,15 @@ describe("the operators list: each operator's reported images and last contact",
 
     await renderList();
 
-    // The control: the operator the answering service reported on.
-    expect(
-      await within(cell("Field cluster one", "Images")).findByText(
-        "ghcr.io/garamsh/gagent:v1.2.0",
-      ),
-    ).toBeInTheDocument();
-    expect(cell("Field cluster two", "Images")).toHaveTextContent(
-      "Not reported",
+    // The control: the cluster the answering service reported on.
+    await vi.waitFor(() =>
+      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
     );
-    expect(cell("Field cluster two", "Last contact")).toHaveTextContent(
+    expect(status("Field cluster two")).toHaveTextContent(
       "No contact recorded",
     );
-    expect(cell("Field cluster three", "Images")).toHaveTextContent(
-      "Not checked",
-    );
-    expect(cell("Hosted control", "Images")).toHaveTextContent(
-      "A control service, not a controller",
-    );
-    expect(cell("Second control", "Last contact")).toHaveTextContent(
+    expect(status("Field cluster three")).toHaveTextContent("Not checked");
+    expect(status("Hosted control")).toHaveTextContent(
       "A control service, not a controller",
     );
     expect(
@@ -485,7 +471,6 @@ describe("the operators list: each operator's reported images and last contact",
       service({
         answer: answering(
           reportFrom(fieldOne.grn, {
-            images: [{ name: "agent", ref: "ghcr.io/garamsh/gagent:old" }],
             lastContactAt: "2026-10-01T00:00:00Z",
           }),
         ),
@@ -494,49 +479,35 @@ describe("the operators list: each operator's reported images and last contact",
         identifier: "hosted-two",
         name: "Second control",
         endpoint: "https://second.example.test",
-        answer: answering(
-          reportFrom(fieldOne.grn, {
-            images: [{ name: "agent", ref: "ghcr.io/garamsh/gagent:new" }],
-          }),
-        ),
+        answer: answering(reportFrom(fieldOne.grn)),
       }),
     ]);
 
     await renderList();
 
-    expect(
-      await within(cell("Field cluster one", "Images")).findByText(
-        "ghcr.io/garamsh/gagent:new",
-      ),
-    ).toBeInTheDocument();
-    expect(cell("Field cluster one", "Images")).not.toHaveTextContent(
-      "gagent:old",
+    await vi.waitFor(() =>
+      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
     );
   });
 
-  it("with no control service registered, shows no notice and marks each operator not checked", async () => {
+  it("with no control service registered, shows no notice and marks each cluster not checked", async () => {
     acme([]);
 
     await renderList();
 
-    expect(cell("Field cluster one", "Images")).toHaveTextContent(
-      "Not checked",
-    );
-    expect(cell("Field cluster one", "Last contact")).toHaveTextContent(
-      "Not checked",
-    );
+    expect(status("Field cluster one")).toHaveTextContent("Not checked");
     expect(
       screen.queryByText("The control service can't be used here"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Open operators" }),
+      screen.queryByRole("link", { name: "Open places" }),
     ).not.toBeInTheDocument();
   });
 
   it("asks no service where every operator is a control service, and asks once there is a controller", async () => {
     const asked = acme([service({ controllers: [], answer: answering() })], []);
     const alone = await renderList();
-    expect(cell("Hosted control", "Images")).toHaveTextContent(
+    expect(status("Hosted control")).toHaveTextContent(
       "A control service, not a controller",
     );
     expect(asked).toEqual({});
@@ -545,33 +516,28 @@ describe("the operators list: each operator's reported images and last contact",
     // The control: the same service, with a controller to report on.
     const again = acme([service({ answer: answering() })]);
     await renderList();
-    expect(
-      await within(cell("Field cluster one", "Images")).findByText(
-        "Not reported",
+    await vi.waitFor(() =>
+      expect(status("Field cluster one")).toHaveTextContent(
+        "No contact recorded",
       ),
-    ).toBeInTheDocument();
+    );
     expect(again).toEqual({ hosted: 1 });
   });
 
-  it("leaves the columns out and asks nothing only where the server denies iam:operator.read", async () => {
+  it("shows no contact and asks nothing only where the server denies iam:operator.read", async () => {
     const asked = acme([
       service({ answer: answering(reportFrom(fieldOne.grn)) }),
     ]);
     deciding("deny");
     const denied = await renderList();
-    expect(headers()).not.toContain("Images");
-    expect(headers()).not.toContain("Last contact");
-    // The control: the operators themselves are still listed.
-    expect(
-      screen.getByRole("link", { name: "Field cluster one" }),
-    ).toBeInTheDocument();
+    expect(status("Field cluster one")).toHaveTextContent("—");
     expect(asked).toEqual({});
     denied.unmount();
 
     deciding("unknown");
     await renderList();
-    expect(headers()).toEqual(
-      expect.arrayContaining(["Images", "Last contact"]),
+    await vi.waitFor(() =>
+      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
     );
   });
 });

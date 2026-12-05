@@ -43,7 +43,7 @@ export async function withdrawAgentEnrollment(
     return refusal(error, "withdrawAgentEnrollment");
   }
 
-  revalidatePath(`/console/orgs/${org}/hosts`);
+  revalidatePath(`/console/orgs/${org}/places`);
   revalidatePath(`/console/orgs/${org}/agents`, "layout");
   return { status: "done" };
 }

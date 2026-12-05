@@ -16,7 +16,7 @@ import { ConnectWizard, type ConnectStep } from "./_components/connect-wizard";
 import { PairConnectWizard } from "./_components/pair-connect-wizard";
 
 /** Head metadata for an operator's setup; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Connect an operator — garam" };
+export const metadata: Metadata = { title: "Connect a cluster — garam" };
 
 type Params = {
   params: Promise<{ org: string; operator: string }>;
@@ -97,13 +97,13 @@ export default async function ConnectOperatorPage({
             failed === undefined ? pairStep([managerKeys, pairKeys]) : "issue"
           }
           canIssue={!(denied("register") && denied("reissue"))}
-          operatorsHref={orgHref(org, "operators")}
+          operatorsHref={orgHref(org, "places")}
         />
       </>
     );
   }
 
-  const header = <PageHeader title="Connect an operator" />;
+  const header = <PageHeader title="Connect a cluster" />;
 
   // A read that fails is shown inside the wizard rather than in its
   // place: the issuing action's re-render runs this page again, and
@@ -144,7 +144,7 @@ export default async function ConnectOperatorPage({
     );
   }
 
-  const operatorHref = `${orgHref(org, "operators")}/${operator}`;
+  const operatorHref = `${orgHref(org, "places")}/${operator}`;
   return (
     <>
       <ItemCrumb label={name} />
@@ -161,7 +161,7 @@ export default async function ConnectOperatorPage({
           record.status === "ok" && record.data.manager !== undefined
         }
         operatorHref={operatorHref}
-        operatorsHref={orgHref(org, "operators")}
+        operatorsHref={orgHref(org, "places")}
       />
     </>
   );

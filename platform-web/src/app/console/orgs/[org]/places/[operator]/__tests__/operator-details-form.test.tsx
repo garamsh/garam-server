@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { OperatorDetailsForm } from "@/app/console/orgs/[org]/operators/[operator]/_components/operator-details-form";
+import { OperatorDetailsForm } from "@/app/console/orgs/[org]/places/[operator]/_components/operator-details-form";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";

@@ -11,7 +11,7 @@ import { ListPage } from "../../../_components/templates/list-page";
 import { AuditTable } from "./_components/audit-table";
 
 /** Head metadata for the audit route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Audit — garam" };
+export const metadata: Metadata = { title: "Audit log — garam" };
 
 type Params = {
   params: Promise<{ org: string }>;
@@ -37,7 +37,7 @@ export default async function AuditPage({ params, searchParams }: Params) {
 
   return (
     <ListPage
-      title="Audit"
+      title="Audit log"
       description="Policy writes and denials, newest first."
     >
       {organization.status === "unreachable" ||

@@ -4,7 +4,9 @@ The words the web applications show for what garam's code, API and
 documents call by other names, and the words a bot's state is shown in.
 
 **The glossary is built in part.** The bot state words below are on the
-console's bot list and detail. A screen takes the other words when it
+console's bot list and detail, and the Places, Bots, App access and Audit
+log words on its menu, its settings navigation and the pages they name
+(ADR-0204). A screen takes the other words when it
 is rebuilt; until then it shows the word it showed before.
 
 ## Screen words

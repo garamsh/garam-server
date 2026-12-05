@@ -165,9 +165,22 @@ describe("the sections the shell leaves out", () => {
     await renderRead();
 
     expect(
-      screen.getByText("Hidden: consents, permissions"),
+      screen.getByText("Hidden: permissions, consents"),
     ).toBeInTheDocument();
     expect(requests).toBe(1);
+  });
+
+  it("keeps a section while one of its reads is allowed", async () => {
+    // Places reads operators, agents and apps.
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:operator.read" ? "deny" : "allow",
+      ),
+    );
+
+    await renderRead();
+
+    expect(screen.getByText("Hidden: none")).toBeInTheDocument();
   });
 
   it("are none when the check is not answered", async () => {

@@ -162,7 +162,7 @@ function columns(
 function whom(rows: readonly MemberRow[], kind: MemberRow["kind"]): string {
   if (rows.length === 1) return rows[0].name;
   if (rows.length === 2) return `${rows[0].name} and ${rows[1].name}`;
-  return `${rows.length} ${kind === "person" ? "people" : "agents"}`;
+  return `${rows.length} ${kind === "person" ? "people" : "bots"}`;
 }
 
 /** A choice made inside a dialog, carried as a form field. */
@@ -312,7 +312,7 @@ export function MemberList({
         )}
       </div>
       <DataTable
-        label={kind === "person" ? "People" : "Agents"}
+        label={kind === "person" ? "People" : "Bots"}
         columns={columns(kind, setAdding)}
         data={rows}
         getRowId={(row) => row.grn}

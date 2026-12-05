@@ -238,7 +238,7 @@ describe("WizardPage", () => {
   it("shows the steps beside the step in hand", () => {
     render(
       <WizardPage
-        title="Connect an operator"
+        title="Connect a cluster"
         description="Register it, issue its keys, and verify."
         steps={[
           { id: "register", title: "Register" },
@@ -253,7 +253,7 @@ describe("WizardPage", () => {
     );
 
     expect(
-      screen.getByRole("list", { name: "Connect an operator steps" }),
+      screen.getByRole("list", { name: "Connect a cluster steps" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Issue keys" }),

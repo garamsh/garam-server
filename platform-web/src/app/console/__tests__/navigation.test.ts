@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONSOLE_NAV,
   CONSOLE_SECTIONS,
+  SETTINGS_ENTRY,
   consoleCrumbs,
   navSection,
   parseConsolePath,
@@ -33,7 +34,7 @@ describe("parseConsolePath", () => {
     "agents",
     "projects",
     "apps",
-    "operators",
+    "places",
     "consents",
     "permissions",
     "audit",
@@ -150,7 +151,7 @@ describe("consoleCrumbs", () => {
     expect(crumbs.at(-1)).toEqual({ label: "New team" });
   });
 
-  it("links Agents above an agent and names the page that creates one", () => {
+  it("links Bots above a bot and names the page that creates one", () => {
     expect(
       consoleCrumbs(
         parseConsolePath("/console/orgs/acme/agents/9f2ac1b4"),
@@ -158,14 +159,14 @@ describe("consoleCrumbs", () => {
         "Scout",
       ).slice(2),
     ).toEqual([
-      { label: "Agents", href: "/console/orgs/acme/agents" },
+      { label: "Bots", href: "/console/orgs/acme/agents" },
       { label: "Scout" },
     ]);
     expect(
       consoleCrumbs(parseConsolePath("/console/orgs/acme/agents/new"), orgs).at(
         -1,
       ),
-    ).toEqual({ label: "New agent" });
+    ).toEqual({ label: "New bot" });
   });
 
   it("names a policy's page", () => {
@@ -178,19 +179,19 @@ describe("consoleCrumbs", () => {
   });
 
   it("names an operator's page, the identifier new included", () => {
-    const operator = parseConsolePath("/console/orgs/acme/operators/field-one");
+    const operator = parseConsolePath("/console/orgs/acme/places/field-one");
 
     expect(consoleCrumbs(operator, orgs).at(-2)).toEqual({
-      label: "Operators",
-      href: "/console/orgs/acme/operators",
+      label: "Places",
+      href: "/console/orgs/acme/places",
     });
-    expect(consoleCrumbs(operator, orgs).at(-1)).toEqual({ label: "Operator" });
+    expect(consoleCrumbs(operator, orgs).at(-1)).toEqual({ label: "Cluster" });
     expect(consoleCrumbs(operator, orgs, "Field cluster").at(-1)).toEqual({
       label: "Field cluster",
     });
     // Operators has no create page: `new` is a valid identifier, so it
     // is an operator's page and takes the name that page reads.
-    const named = parseConsolePath("/console/orgs/acme/operators/new");
+    const named = parseConsolePath("/console/orgs/acme/places/new");
     expect(consoleCrumbs(named, orgs, "New cluster").at(-1)).toEqual({
       label: "New cluster",
     });
@@ -248,54 +249,48 @@ describe("consoleCrumbs", () => {
   });
 });
 
-describe("CONSOLE_NAV", () => {
-  it("lists every section once but Consents, under Organization (ADR-0116)", () => {
-    const listed = CONSOLE_NAV.flatMap((group) => group.sections);
+describe("the sidebar's entries", () => {
+  const entries = [...CONSOLE_NAV, SETTINGS_ENTRY];
 
-    expect(new Set(listed).size).toBe(listed.length);
-    expect(
-      CONSOLE_SECTIONS.map((section) => section.segment).filter(
-        (segment) => !listed.includes(segment),
-      ),
-    ).toEqual(["consents"]);
-    expect(
-      CONSOLE_NAV.find((group) => group.label === "Organization")?.sections,
-    ).toEqual([
-      "people",
-      "agents",
-      "teams",
-      "permissions",
-      "audit",
-      "apps",
-      "operators",
-      "hosts",
+  it("reach every section exactly once (ADR-0204)", () => {
+    const listed = entries.flatMap((entry) => entry.sections);
+
+    expect([...listed].sort()).toEqual(
+      CONSOLE_SECTIONS.map((section) => section.segment).sort(),
+    );
+    expect(SETTINGS_ENTRY.sections).toEqual([
       "settings",
+      "places",
+      "apps",
+      "permissions",
+      "consents",
+      "audit",
     ]);
   });
 
   it("gates every section but Home on a read", () => {
     const ungated = CONSOLE_SECTIONS.filter(
-      (section) => section.read === undefined,
+      (section) => section.reads === undefined,
     ).map((section) => section.label);
 
     expect(ungated).toEqual(["Home"]);
   });
 
   it("resolves every entry to a section", () => {
-    for (const group of CONSOLE_NAV) {
-      for (const segment of group.sections) {
+    for (const entry of entries) {
+      for (const segment of entry.sections) {
         expect(navSection(segment)).toBeDefined();
       }
     }
     // The control: a segment no section declares resolves to none.
-    expect(navSection("templates")).toBeUndefined();
+    expect(navSection("operators")).toBeUndefined();
   });
 });
 
 describe("an operator's setup page", () => {
   it("reads as a page of the operator, not as an identifier", () => {
     const location = parseConsolePath(
-      "/console/orgs/acme/operators/field-one/connect",
+      "/console/orgs/acme/places/field-one/connect",
     );
 
     expect(location).toMatchObject({
@@ -307,14 +302,14 @@ describe("an operator's setup page", () => {
 
   it("links the operator above its setup and names both", () => {
     const crumbs = consoleCrumbs(
-      parseConsolePath("/console/orgs/acme/operators/field-one/connect"),
+      parseConsolePath("/console/orgs/acme/places/field-one/connect"),
       orgs,
       "Field one",
     );
 
     expect(crumbs.slice(2)).toEqual([
-      { label: "Operators", href: "/console/orgs/acme/operators" },
-      { label: "Field one", href: "/console/orgs/acme/operators/field-one" },
+      { label: "Places", href: "/console/orgs/acme/places" },
+      { label: "Field one", href: "/console/orgs/acme/places/field-one" },
       { label: "Connect" },
     ]);
   });
@@ -322,7 +317,7 @@ describe("an operator's setup page", () => {
   it("reads a page no operator declares as unknown", () => {
     // Control: only the declared segment is a page of the operator.
     expect(
-      parseConsolePath("/console/orgs/acme/operators/field-one/elsewhere"),
+      parseConsolePath("/console/orgs/acme/places/field-one/elsewhere"),
     ).toEqual({ kind: "unknown" });
   });
 });

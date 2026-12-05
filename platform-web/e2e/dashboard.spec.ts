@@ -59,7 +59,9 @@ test.describe("signed in", () => {
     const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await nav.getByRole("link", { name: "Teams", exact: true }).click();
+    await nav.getByRole("link", { name: "People & teams" }).click();
+    const tabs = page.getByRole("navigation", { name: "People & teams" });
+    await tabs.getByRole("link", { name: "Teams" }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
@@ -71,7 +73,7 @@ test.describe("signed in", () => {
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();
 
-    await nav.getByRole("link", { name: "People", exact: true }).click();
+    await nav.getByRole("link", { name: "People & teams" }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
     // Substring on purpose: a row's accessible name is all of its
     // cells, and the assertion asks which role one of them shows.
@@ -81,7 +83,7 @@ test.describe("signed in", () => {
 
     await expect(breadcrumb).toContainText("People");
     await expect(
-      nav.getByRole("link", { name: "People", exact: true }),
+      nav.getByRole("link", { name: "People & teams" }),
     ).toHaveAttribute("aria-current", "page");
   });
 
@@ -104,7 +106,7 @@ test.describe("signed in", () => {
     const nav = page.getByRole("navigation", { name: "Organization sections" });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expect(
-      nav.getByRole("link", { name: "Teams", exact: true }),
+      nav.getByRole("link", { name: "People & teams" }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
@@ -114,7 +116,7 @@ test.describe("signed in", () => {
     ).toHaveCount(1);
     // Collapsing to icons hides the labels, not the links.
     await expect(
-      nav.getByRole("link", { name: "Teams", exact: true }),
+      nav.getByRole("link", { name: "People & teams" }),
     ).toBeVisible();
   });
 

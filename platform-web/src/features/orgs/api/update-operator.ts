@@ -69,7 +69,7 @@ export async function updateOperator(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/operators`, "layout");
+  revalidatePath(`/console/orgs/${org}/places`, "layout");
   revalidatePath(`/console/orgs/${org}/agents`);
   return { status: "saved", name: saved };
 }

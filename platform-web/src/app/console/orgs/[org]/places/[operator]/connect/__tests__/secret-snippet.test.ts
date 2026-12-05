@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { secretSnippet } from "@/app/console/orgs/[org]/operators/[operator]/connect/_components/secret-snippet";
+import { secretSnippet } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/secret-snippet";
 
 const placement = {
   keyFile: "./field-one.pem",

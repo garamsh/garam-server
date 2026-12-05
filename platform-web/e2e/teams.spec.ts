@@ -52,7 +52,11 @@ test.describe("teams", () => {
     });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await nav.getByRole("link", { name: "Teams", exact: true }).click();
+    await nav.getByRole("link", { name: "People & teams" }).click();
+    await page
+      .getByRole("navigation", { name: "People & teams" })
+      .getByRole("link", { name: "Teams" })
+      .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await page
       .getByRole("link", { name: signedIn.groupName, exact: true })
@@ -71,7 +75,7 @@ test.describe("teams", () => {
     await expect(breadcrumb).toContainText("Teams");
     await expect(breadcrumb).toContainText(signedIn.groupName);
     await expect(
-      nav.getByRole("link", { name: "Teams", exact: true }),
+      nav.getByRole("link", { name: "People & teams" }),
     ).toHaveAttribute("aria-current", "location");
 
     await page.goBack();

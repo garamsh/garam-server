@@ -17,11 +17,11 @@ test.describe("hosts", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/hosts`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
     await expectHydrated(page);
 
-    await page.getByRole("button", { name: "Approve a host" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "Approve a host" });
+    await page.getByRole("button", { name: "Add a PC" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Add a PC" });
     expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
     await dialog
       .getByRole("textbox", { name: "What garam standalone prepare printed" })
@@ -30,9 +30,9 @@ test.describe("hosts", () => {
     await dialog.getByRole("button", { name: "Approve host" }).click();
     await expect(page.getByText("Approved build-09")).toBeVisible();
 
-    const approvals = page.getByRole("table", { name: "Approvals" });
-    const row = approvals.getByRole("row", { name: /build-09/ });
-    await expect(row).toContainText("Waiting for the host");
+    const places = page.getByRole("table", { name: "Places" });
+    const row = places.getByRole("row", { name: /build-09/ });
+    await expect(row).toContainText("Waiting for the PC");
 
     await row
       .getByRole("button", { name: "Withdraw the approval for build-09" })
@@ -41,7 +41,7 @@ test.describe("hosts", () => {
       .getByRole("alertdialog")
       .getByRole("button", { name: "Withdraw approval" })
       .click();
-    await expect(row).toContainText("Withdrawn");
+    await expect(row).toHaveCount(0);
   });
 
   test("keeps a member's approve, withdraw and revoke on the page, inactive, and sends garam nothing", async ({
@@ -55,16 +55,16 @@ test.describe("hosts", () => {
     await context.clearCookies();
     await holdSession(context, baseURL, member.sessionToken);
 
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/hosts`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
     await expectHydrated(page);
-    const approvals = page.getByRole("table", { name: "Approvals" });
-    const pending = approvals.getByRole("row", {
+    const places = page.getByRole("table", { name: "Places" });
+    const pending = places.getByRole("row", {
       name: new RegExp(hosts.pending),
     });
-    const supervisor = page
-      .getByRole("table", { name: "Supervisors" })
-      .getByRole("row", { name: new RegExp(hosts.active) });
-    await expect(pending).toContainText("Waiting for the host");
+    const supervisor = places.getByRole("row", {
+      name: new RegExp(hosts.active),
+    });
+    await expect(pending).toContainText("Waiting for the PC");
     await expect(supervisor).toContainText("Active");
 
     // The permission check answers iam:agent.enroll from the check
@@ -75,13 +75,13 @@ test.describe("hosts", () => {
       if (request.method() !== "GET") writes.push(request.url());
     });
     for (const control of [
-      page.getByRole("button", { name: "Approve a host" }),
+      page.getByRole("button", { name: "Add a PC" }),
       pending.getByRole("button", { name: "Withdraw" }),
       supervisor.getByRole("button", { name: "Revoke" }),
     ]) {
       await expect(control).toHaveAttribute("aria-disabled", "true");
       await expect(control).toHaveAccessibleDescription(
-        "No policy lets you manage hosts.",
+        "No policy lets you manage PCs.",
       );
       // Playwright refuses an aria-disabled control unless forced, so
       // forcing is what shows its click does nothing.
@@ -94,9 +94,9 @@ test.describe("hosts", () => {
   for (const theme of ["light", "dark"] as const) {
     test(`passes axe in the ${theme} theme`, async ({ page, signedIn }) => {
       await useTheme(page, theme);
-      await page.goto(`/console/orgs/${signedIn.orgSlug}/hosts`);
+      await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
       await expect(
-        page.getByRole("heading", { level: 1, name: "Hosts" }),
+        page.getByRole("heading", { level: 1, name: /Places/ }),
       ).toBeVisible();
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

@@ -107,10 +107,7 @@ export function OperatorTemplates({
 
   if (read.status === "blocked") {
     return (
-      <ControlNotice
-        operatorsHref={orgHref(org, "operators")}
-        {...read.block}
-      />
+      <ControlNotice operatorsHref={orgHref(org, "places")} {...read.block} />
     );
   }
   if (templates === null || templates.status === "loading") {
@@ -123,7 +120,7 @@ export function OperatorTemplates({
   if (templates.status !== "ok") {
     return (
       <ControlNotice
-        operatorsHref={orgHref(org, "operators")}
+        operatorsHref={orgHref(org, "places")}
         reason={controlFailureCopy(templates, "iam:agent-template.read")}
         fix={NO_FIX}
       />
@@ -191,7 +188,7 @@ export function OperatorTemplates({
       )}
       {publish.status === "blocked" && (
         <ControlNotice
-          operatorsHref={orgHref(org, "operators")}
+          operatorsHref={orgHref(org, "places")}
           {...publish.block}
         />
       )}
@@ -210,7 +207,7 @@ export function OperatorTemplates({
         </h3>
         {profileBlock !== null ? (
           <ControlNotice
-            operatorsHref={orgHref(org, "operators")}
+            operatorsHref={orgHref(org, "places")}
             {...profileBlock}
           />
         ) : profiles === null ||
@@ -224,7 +221,7 @@ export function OperatorTemplates({
           </p>
         ) : (
           <ControlNotice
-            operatorsHref={orgHref(org, "operators")}
+            operatorsHref={orgHref(org, "places")}
             reason={controlFailureCopy(profiles, "iam:execution-profile.read")}
             fix={NO_FIX}
           />
