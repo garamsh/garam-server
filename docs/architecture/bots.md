@@ -188,6 +188,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   ([ADR-0191](./adr/0191-every-token-garam-issues-to-a-bots-process-is-bound-to-that-processs-key-by-dpop.md),
   [domains.md](./domains.md) §A token bound to its holder's key).
 
+- **A declared bot and the agent records are to become one resource**
+  in this domain, under one identifier space and one `iam:bot.read`
+  (not built; [ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
+
 ## Rationale
 
 - Why placing a bot is the bot domain's act, decided on the instance,

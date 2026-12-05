@@ -5,6 +5,16 @@
 harness a bot uses. This document and the code it describes use
 "agent" until the migration lands.
 
+How the migration runs is decided and not built
+([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
+Stored `iam/agent` GRNs and policy text are rewritten to `bot`, after
+which an old GRN is refused. `iam:agent.*` becomes `iam:bot.*` and
+`iam:agent-template.*` becomes `iam:bot-template.*`, with no alias;
+`iam:agent.read` merges into `iam:bot.read`. `platform/internal/agent`
+merges into `platform/internal/bot`. The machine API's agent routes and
+the token lifetime setting keep deprecated aliases; the token prefixes
+and the `Garam-Execution` header do not change.
+
 Autonomous identity, provisioned outside garam (ADR-0012). Implemented
 by `platform/internal/agent`.
 
@@ -155,7 +165,8 @@ on an instance by a declaration
   so a declaration whose identifier names an existing agent's id is
   refused 409 (`bot.ErrDeclarationIDHeldByAgent`). An agent
   created later under an identifier a declaration holds is not yet
-  checked; ADR-0179's migration checks it.
+  checked; the rename's migration checks it, and refuses to run over an
+  identifier both already hold (ADR-0203).
 - **Its connector obtains its token** by an RFC 8693 exchange at the
   machine listener's token endpoint, with the connector's own token as
   the actor. The token lives at most an hour, is opaque, is held as a

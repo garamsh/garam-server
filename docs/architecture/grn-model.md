@@ -193,7 +193,7 @@ locator (ADR-0149), so a repository's GRN carries none.
 ADR-0001's form had five colon-separated segments, with `project`
 `default` when the resource was organization-level. No code writes or
 accepts it. A stored row that still holds one keeps its text: no
-migration rewrites a name, and the stores, the policy service and the
+migration rewrites one, and the stores, the policy service and the
 evaluator refuse to parse it. The earlier names read in the new
 grammar as follows.
 
@@ -202,6 +202,11 @@ grammar as follows.
 | `grn:<org>:default:<type>:<id>` | `grn:<org>/<service>/<type>/<id>` |
 | `grn:<org>:<project>:<type>:<id>` | `grn:<org>/<service>/project/<project>/<type>/<id>` |
 | `grn:root:default:org:<slug>` | `grn:root/iam/org/<slug>` |
+
+The `agent` type is to be renamed `bot`
+([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md),
+not built): a migration rewrites every stored `iam/agent` name to
+`iam/bot`, and after it the old name is refused.
 
 ## Open questions
 

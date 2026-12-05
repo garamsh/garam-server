@@ -1621,7 +1621,8 @@ ADRs:
   new API resource names, the console, IAM GRN types and
   documentation; "agent" means the harness a bot uses; existing code
   and GRNs stay on "agent" until a later migration; accepted
-  (#2025)
+  (#2025); ADR-0203 settles how that migration reaches stored GRNs,
+  the wire and configuration
 - [0180](./adr/0180-garam-adds-a-workspace-registry-and-how-a-workspace-reaches-models-is-open.md)
   — garam adds a workspace registry (Workspace, WorkspaceClass,
   BotPool) with three declaration paths and no real model key in
@@ -1804,3 +1805,10 @@ ADRs:
   module; it holds no bot's token; it requires interface 12
   `v1alpha1` 0.1 and the garam release of its own tag; `.deb`, `.rpm`
   and AppImage, no updater of its own; accepted, not built (#2128)
+- [0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)
+  — stored `iam/agent` GRNs and policy text are rewritten to `bot`, not
+  aliased; actions are renamed, `iam:agent.read` merging into
+  `iam:bot.read`; `agent` merges into the `bot` package; only the
+  machine routes and the token lifetime setting keep deprecated
+  aliases; token prefixes and `Garam-Execution` stay; accepted, not
+  built (#2156)
