@@ -15,7 +15,7 @@ export function ApiUnreachableCard({ subject }: { subject: string }) {
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
       <CardHeader className="gap-2">
-        <h1 className="text-xl tracking-tight">{API_UNREACHABLE_TITLE}</h1>
+        <h1 className="text-2xl tracking-tight">{API_UNREACHABLE_TITLE}</h1>
         <p className="text-pretty text-muted-foreground">
           <ApiUnreachableReason subject={subject} />
         </p>

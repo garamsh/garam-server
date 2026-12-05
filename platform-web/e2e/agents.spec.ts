@@ -130,7 +130,9 @@ test.describe("agents", () => {
     await expect(
       first.getByRole("link", { name: signedIn.agentIdentifier, exact: true }),
     ).toBeVisible();
-    await expect(first.getByText("Failing", { exact: true })).toBeVisible();
+    await expect(
+      first.getByText("Setup failed", { exact: true }),
+    ).toBeVisible();
     await expect(
       first.getByText("Provisioning failed; disconnected", { exact: true }),
     ).toBeVisible();

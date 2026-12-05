@@ -60,7 +60,7 @@ export default async function RegisterPage({ searchParams }: Props) {
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
       <CardHeader className="gap-2">
-        <h1 className="text-xl tracking-tight">
+        <h1 className="text-2xl tracking-tight">
           {invitation?.usable
             ? `Create an account to join ${invitation.orgName}`
             : "Create your garam account"}

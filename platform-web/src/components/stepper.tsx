@@ -47,7 +47,7 @@ export function Stepper({
             <span
               aria-hidden
               className={cn(
-                "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums",
+                "flex size-6 shrink-0 items-center justify-center rounded-full border text-[length:var(--text-caption)] font-medium tabular-nums",
                 done && "border-primary bg-primary text-primary-foreground",
                 !done &&
                   isCurrent &&

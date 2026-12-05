@@ -10,9 +10,7 @@ export function SectionHeading({
 }) {
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <span className="text-eyebrow font-medium text-brand uppercase">
-        {eyebrow}
-      </span>
+      <span className="text-xs font-semibold text-brand">{eyebrow}</span>
       <h2 className="font-heading text-title font-semibold text-balance">
         {title}
       </h2>

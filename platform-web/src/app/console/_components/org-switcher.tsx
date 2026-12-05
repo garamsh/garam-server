@@ -37,7 +37,7 @@ function OrgTile({ name, size }: { name?: string; size: "lg" | "sm" }) {
         "flex aspect-square shrink-0 items-center justify-center font-semibold",
         size === "lg"
           ? "size-8 rounded-lg text-sm"
-          : "size-5 rounded-md text-[length:var(--text-caption)]",
+          : "size-5 rounded-md text-xs",
         name
           ? "bg-sidebar-primary text-sidebar-primary-foreground"
           : "bg-sidebar-accent text-sidebar-foreground",

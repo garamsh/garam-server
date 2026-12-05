@@ -23,7 +23,7 @@ export function PolicyAttachments() {
         </span>
       </figcaption>
       <div className="flex flex-col gap-2 border-b border-border px-4 py-4">
-        <span className="text-eyebrow font-medium text-muted-foreground uppercase">
+        <span className="text-xs font-semibold text-muted-foreground">
           Statement
         </span>
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs">
@@ -33,7 +33,7 @@ export function PolicyAttachments() {
         </span>
       </div>
       <div className="flex flex-col gap-2 px-4 py-4">
-        <span className="text-eyebrow font-medium text-muted-foreground uppercase">
+        <span className="text-xs font-semibold text-muted-foreground">
           Attached to
         </span>
         <dl className="flex flex-col gap-1.5 font-mono text-xs">

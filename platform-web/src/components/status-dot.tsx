@@ -1,13 +1,14 @@
+import type { StatusTone } from "@garam/design/lib/bot-status";
 import { cn } from "@garam/design/lib/utils";
 
-/** What a status means; the colour follows from it and never alone. */
-export type StatusTone = "ok" | "warn" | "danger" | "info" | "neutral";
+export type { StatusTone };
 
 const DOT: Record<StatusTone, string> = {
   ok: "bg-ok",
   warn: "bg-warn",
   danger: "bg-danger",
   info: "bg-info",
+  accent: "bg-brand",
   neutral: "bg-muted-foreground/60",
 };
 

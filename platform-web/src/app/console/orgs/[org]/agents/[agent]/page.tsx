@@ -29,6 +29,7 @@ import {
   type DetailTab,
 } from "../../../../_components/templates/detail-page";
 import {
+  agentHealth,
   holderOf,
   reportedDots,
   type Holder,
@@ -47,7 +48,7 @@ export const metadata: Metadata = { title: "Agent — garam" };
 type Params = { params: Promise<{ org: string; agent: string }> };
 
 /**
- * One agent: its two reported states and what holds it in the header,
+ * One agent: its state, its two reports and what holds it in the header,
  * with the generation garam last activated where the read answers one
  * (#1576), and the execution its hosted operator's control service
  * holds (#1170). garam holds no definition of an agent (ADR-0118), so
@@ -118,6 +119,7 @@ export default async function AgentPage({ params }: Params) {
   });
   const decisions = accessDecisions(readings);
   const dots = reportedDots("reported", reported);
+  const health = agentHealth("reported", reported);
   const holder = holderOf(
     reported,
     new Map(
@@ -199,16 +201,19 @@ export default async function AgentPage({ params }: Params) {
             ? []
             : [{ term: "Generation", description: reported.generation }]),
           {
+            term: "Setup on its place",
+            description: <StatusDot {...dots.provisioning} />,
+          },
+          {
+            term: "Connection",
+            description: <StatusDot {...dots.runtime} />,
+          },
+          {
             term: "Last report",
             description: <Time value={reported.updatedAt} />,
           },
         ]}
-        status={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StatusDot {...dots.provisioning} />
-            <StatusDot {...dots.runtime} />
-          </span>
-        }
+        status={<StatusDot tone={health.tone} label={health.label} />}
         actions={
           <ReplaceHost
             org={org}

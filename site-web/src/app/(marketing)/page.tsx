@@ -84,7 +84,7 @@ export default function LandingPage() {
         />
         <div className="relative mx-auto grid w-full max-w-shell gap-14 px-6 pt-20 pb-section lg:grid-cols-2 lg:items-center lg:gap-16 lg:pt-28">
           <div className="flex flex-col items-start gap-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-eyebrow font-medium text-muted-foreground uppercase">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-semibold text-muted-foreground">
               <span aria-hidden className="size-1.5 rounded-full bg-brand" />
               Identity, organization, authorization
             </span>
@@ -182,7 +182,7 @@ export default function LandingPage() {
             {GRN_SEGMENTS.map(({ token, label }) => (
               <li key={label} className="flex flex-col gap-1 bg-background p-5">
                 <span className="font-mono text-sm">{token}</span>
-                <span className="text-eyebrow font-medium text-muted-foreground uppercase">
+                <span className="text-xs font-semibold text-muted-foreground">
                   {label}
                 </span>
               </li>

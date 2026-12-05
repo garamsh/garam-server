@@ -74,7 +74,7 @@ function listed(labels: readonly string[]): string {
 /** Says once which sections were left out. The collapsed rail has no room. */
 function HiddenNote({ labels }: { labels: readonly string[] }) {
   return (
-    <p className="px-4 pt-4 text-[length:var(--text-caption)] text-muted-foreground group-data-[collapsible=icon]:hidden">
+    <p className="px-4 pt-4 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
       {listed(labels)} hidden: no policy lets you read{" "}
       {labels.length === 1 ? "it" : "them"}.
     </p>
@@ -156,7 +156,7 @@ export function ConsoleNav({
               }
             >
               {group.label && (
-                <SidebarGroupLabel className="h-7 text-[length:var(--text-caption)] font-medium text-muted-foreground group-data-[collapsible=icon]:-mt-7">
+                <SidebarGroupLabel className="h-7 text-xs font-semibold text-muted-foreground group-data-[collapsible=icon]:-mt-7">
                   {group.label}
                 </SidebarGroupLabel>
               )}

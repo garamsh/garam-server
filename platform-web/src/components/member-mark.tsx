@@ -36,7 +36,7 @@ export function MemberMark({
       aria-hidden
       data-kind={kind}
       className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center border bg-muted text-[length:var(--text-caption)] font-medium text-muted-foreground",
+        "inline-flex size-6 shrink-0 items-center justify-center border bg-muted text-xs font-medium text-muted-foreground",
         kind === "agent" ? "lowercase" : "uppercase",
         SHAPE[kind],
         className,

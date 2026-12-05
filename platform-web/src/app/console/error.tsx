@@ -26,7 +26,7 @@ export default function ConsoleError({
       className="flex max-w-lg flex-col items-start gap-4"
     >
       <div className="flex flex-col gap-1.5">
-        <h1 id="console-error-title" className="text-xl tracking-tight">
+        <h1 id="console-error-title" className="text-2xl tracking-tight">
           This page didn’t load
         </h1>
         <p className="text-muted-foreground">

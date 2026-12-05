@@ -1,0 +1,41 @@
+# UI words
+
+The words the web applications show for what garam's code, API and
+documents call by other names, and the words a bot's state is shown in.
+
+**The glossary is built in part.** The bot state words below are on the
+console's bot list and detail. A screen takes the other words when it
+is rebuilt; until then it shows the word it showed before.
+
+## Screen words
+
+| Internal word | Screen word |
+|---|---|
+| Agent | Bot ([ADR-0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)) |
+| Operator | Cluster |
+| Host | PC |
+| Operators and Hosts pages | Places |
+| Supervisor | Not shown; "runs on <place>" |
+| Enrollment, approval | Join request; Approve is "Let it join", Withdraw is "Cancel" |
+| Activation | Not shown |
+| Provisioning state | Setup on its place |
+| Runtime state | Connection |
+| GRN | ID, in the detail side panel, with a copy control |
+| Controller binding | Not shown; "Connected to garam" |
+| Namespace | Not shown |
+| Consents | App access |
+| Policy | Permission rule |
+| Audit | Audit log |
+| Delegation | Not shown; "Run by <org>" where another organization runs the place |
+| Installation | App |
+| Instance | Place |
+| Bot hosting | Can run bots |
+
+## Bot state
+
+`lib/design/src/lib/bot-status.ts` is authoritative for the word and
+colour of each state a bot is shown in. Which state a bot is in is the
+console's derivation from the two reports
+(`platform-web/src/app/console/_components/agent-status.ts`). Nothing
+derives "Place offline": the console reads no signal that a place is
+down.

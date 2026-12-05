@@ -79,7 +79,7 @@ describe("agent page", () => {
     expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
   });
 
-  it("calls an agent the organization calls nothing by its identifier, and states its reports once in the header", async () => {
+  it("calls an agent the organization calls nothing by its identifier, and states its state in the header and each report once", async () => {
     const { container } = await renderAgent();
 
     // No name on the record, so the identifier is the title (ADR-0119).
@@ -90,8 +90,10 @@ describe("agent page", () => {
     expect(screen.getByRole("group", { name: "Identifier" })).toHaveTextContent(
       "1c3d5e7f90a2b4c6",
     );
-    // The reports are the header's alone (ADR-0116): no second section
-    // repeats them.
+    // One state in the shared word, and each report once, as a fact.
+    expect(screen.getByText("Setup failed")).toBeInTheDocument();
+    expect(screen.getByText("Setup on its place")).toBeInTheDocument();
+    expect(screen.getByText("Connection")).toBeInTheDocument();
     expect(screen.getAllByText("Provisioning failed")).toHaveLength(1);
     expect(screen.getAllByText("Disconnected")).toHaveLength(1);
     expect(

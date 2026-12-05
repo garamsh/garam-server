@@ -18,7 +18,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="flex items-baseline gap-2 text-xl tracking-tight">
+        <h1 className="flex items-baseline gap-2 text-2xl tracking-tight">
           {title}
           {count !== undefined && (
             <span className="text-sm font-normal text-muted-foreground tabular-nums">

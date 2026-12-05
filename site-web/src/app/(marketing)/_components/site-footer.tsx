@@ -54,9 +54,7 @@ function FooterColumn({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="text-eyebrow font-medium text-muted-foreground uppercase">
-        {title}
-      </h2>
+      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
       <ul className="flex flex-col gap-2.5">
         {links.map((link) => (
           <li key={link.href}>

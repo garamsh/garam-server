@@ -19,7 +19,7 @@ export function NotFoundBlock() {
       <MarkMissing />
       <p className="font-mono text-xs text-muted-foreground">404</p>
       <div className="flex flex-col gap-1.5">
-        <h1 id="console-not-found-title" className="text-xl tracking-tight">
+        <h1 id="console-not-found-title" className="text-2xl tracking-tight">
           Page not found
         </h1>
         <p className="text-muted-foreground">

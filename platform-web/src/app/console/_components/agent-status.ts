@@ -1,3 +1,5 @@
+import { BOT_STATUS } from "@garam/design/lib/bot-status";
+
 import type { StatusTone } from "@/components/status-dot";
 import type { Agent, Reported } from "@/features/orgs";
 import { parseGrn, slugFromGrn } from "@/lib/grn";
@@ -58,9 +60,9 @@ export function reportedDots(
 export type AgentHealth = AgentDot & { detail: string };
 
 /**
- * One state per agent for a list read at a glance, derived from the two
- * reports without replacing either (ADR-0053): the agent's own page
- * still shows both. A failure in either report leads.
+ * One state per agent, in the words of `BOT_STATUS`, derived from the
+ * two reports without replacing either (ADR-0053): the agent's own page
+ * shows it and both. A failure in either report leads.
  */
 export function agentHealth(
   reported: Reported,
@@ -71,8 +73,7 @@ export function agentHealth(
   }
   if (agent === undefined) {
     return {
-      tone: "neutral",
-      label: "Not placed",
+      ...BOT_STATUS.notPlaced,
       detail: "Nothing runs it yet.",
     };
   }
@@ -80,18 +81,18 @@ export function agentHealth(
   const runtime = RUNTIME[agent.runtimeState].label;
   const detail = `${provisioning}; ${runtime.toLowerCase()}`;
   if (agent.provisioningState === "failed") {
-    return { tone: "danger", label: "Failing", detail };
+    return { ...BOT_STATUS.setupFailed, detail };
   }
   if (agent.runtimeState === "disconnected") {
-    return { tone: "danger", label: "Not reporting", detail };
+    return { ...BOT_STATUS.notResponding, detail };
   }
   if (
     agent.provisioningState === "ready" &&
     agent.runtimeState === "connected"
   ) {
-    return { tone: "ok", label: "Working", detail };
+    return { ...BOT_STATUS.working, detail };
   }
-  return { tone: "info", label: "Starting", detail };
+  return { ...BOT_STATUS.starting, detail };
 }
 
 /** What holds an agent, as its header and the list name it. */
