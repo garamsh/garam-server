@@ -319,8 +319,36 @@ paths:
         answered with `token_type` `DPoP`; garam keeps the RFC 7638
         thumbprint of the proof's key as its `cnf.jkt` and accepts it
         only as `Authorization: DPoP`, beside a proof by that key whose
-        `ath` is the token's hash. A bearer token is never issued to a
-        bot.
+        `ath` is the token's hash. The one token of a bot that is bound
+        to no key is the service token below.
+
+        **A service token exchange** (RFC 8693, ADR-0209) is the bot's
+        process's exchange of its own `garam_bt_` token for a token a
+        platform app's deployment accepts. `grant_type` is the token
+        exchange's, `subject_token` the bot's token,
+        `subject_token_type`
+        `urn:ietf:params:oauth:token-type:access_token`, which tells it
+        from the connector's exchange, `requested_token_type`
+        `urn:ietf:params:oauth:token-type:jwt` and `audience` the
+        deployment's audience. It carries one DPoP proof by the key the
+        subject token is bound to, under the rules above, whose `ath`
+        is the subject token's hash. It takes no actor token, client
+        authentication parameter or `resource`, and a `scope` is
+        `invalid_scope`. The audience must name a deployment registered
+        in the bot's organization, one of an app installed there, and
+        the bot's live declaration must name a service of that app and
+        audience in `permissions.services`; otherwise, and where
+        `audience` is absent, it is `invalid_target`. A subject token
+        that is not live, or a bot no live `Bot` declaration places any
+        longer, is `invalid_request`, and a proof by another key is
+        `invalid_dpop_proof`. The answer is a JWT signed by garam's
+        OIDC issuer (ADR-0141): `iss`, `sub` the bot's GRN, `aud` the
+        audience asked, `act.sub` the place's GRN, `iat`, `exp` and
+        `jti`, with no `cnf` and no `sid`. `token_type` is `Bearer`,
+        and it lives at most an hour and no longer than the subject
+        token. A bot exchanges at most 30 a minute, and 429 with
+        `Retry-After` past it. It answers 503 where the issuer is not
+        configured.
 
         A `client_id` that is an installation's GRN,
         `grn:<org>/iam/installation/<slug>`, takes the installation route
@@ -2352,7 +2380,10 @@ components:
         (RFC 8693, ADR-0189) requires `subject_token`,
         `subject_token_type`, `actor_token` and `actor_token_type`, and
         takes `audience`, `requested_token_type` and `scope`, and
-        refuses a client authentication parameter. `client_credentials`
+        refuses a client authentication parameter. The service token
+        exchange (ADR-0209) requires `subject_token`,
+        `subject_token_type`, `requested_token_type` and `audience`,
+        and refuses an actor token. `client_credentials`
         ignores a parameter it does not read.
       required: [grant_type]
       properties:
@@ -2377,16 +2408,28 @@ components:
             caller's organization the token is to be shown to, and
             `policy` for an installation; absent, the token is
             garam's. For the bot token exchange, garam's audience, this
-            endpoint's URL, or absent.
+            endpoint's URL, or absent. For the service token exchange,
+            a deployment's audience.
           example: grn:acme/iam/operator/control
         subject_token:
           type: string
-          description: The bot's GRN, `grn:<org>/iam/bot/<declaration id>`.
+          description: >-
+            For the bot token exchange, the bot's GRN,
+            `grn:<org>/iam/bot/<declaration id>`; for the service token
+            exchange, the bot's token.
           example: grn:acme/iam/bot/decl-0a1b2c3d4e5f6071
         subject_token_type:
           type: string
-          enum: ['urn:garam:params:oauth:token-type:bot']
-          description: garam's own token type, whose value is a bot's GRN.
+          enum:
+            - 'urn:garam:params:oauth:token-type:bot'
+            - 'urn:ietf:params:oauth:token-type:access_token'
+          x-enum-varnames:
+            - UrnGaramParamsOauthTokenTypeBot
+            - TokenRequestSubjectTokenTypeUrnIetfParamsOauthTokenTypeAccessToken
+          description: >-
+            garam's own token type, whose value is a bot's GRN, for the
+            bot token exchange; the access token type for the service
+            token exchange.
         actor_token:
           type: string
           description: The connector's own access token, prefixed `garam_ct_`.
@@ -2395,7 +2438,9 @@ components:
           enum: ['urn:ietf:params:oauth:token-type:access_token']
         requested_token_type:
           type: string
-          enum: ['urn:ietf:params:oauth:token-type:access_token']
+          enum:
+            - 'urn:ietf:params:oauth:token-type:access_token'
+            - 'urn:ietf:params:oauth:token-type:jwt'
         scope:
           type: string
           description: >-
@@ -2412,23 +2457,27 @@ components:
         access_token:
           type: string
           description: >-
-            The token, prefixed `garam_ot_` for an operator, `garam_ct_`
-            for a connected cluster and `garam_bt_` for a bot, and
-            opaque. A `Bearer` token is presented as `Authorization:
+            The token. A service token is a JWT. Every other is opaque,
+            prefixed `garam_ot_` for an operator, `garam_ct_` for a
+            connected cluster and `garam_bt_` for a bot. A `Bearer` token is presented as `Authorization:
             Bearer` or `Garam-Token`, and a `DPoP` one as
             `Authorization: DPoP` beside a proof by the key it is bound
-            to (ADR-0191). garam stores only its hash.
+            to (ADR-0191). garam stores only an opaque token's hash.
         issued_token_type:
           type: string
-          enum: ['urn:ietf:params:oauth:token-type:access_token']
-          description: Answered to a bot token exchange alone (RFC 8693).
+          enum:
+            - 'urn:ietf:params:oauth:token-type:access_token'
+            - 'urn:ietf:params:oauth:token-type:jwt'
+          description: Answered to a token exchange alone (RFC 8693).
         token_type:
           type: string
           enum: [Bearer, DPoP]
           description: '`DPoP` for a bot token exchange, `Bearer` for every other grant.'
         expires_in:
           type: integer
-          description: Seconds the token is accepted for, 3600.
+          description: >-
+            Seconds the token is accepted for: 3600, or less for a
+            service token.
           example: 3600
     IntrospectionRequest:
       type: object

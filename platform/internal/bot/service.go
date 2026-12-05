@@ -42,6 +42,13 @@ type Config struct {
 	// Decisions decides whether an exchange's actor's installation
 	// hosts bots; nil refuses every exchange as unavailable.
 	Decisions policydecision.Service
+	// Deployments are where the platform's apps run, and Installations
+	// answers whether an organization has one installed (ADR-0207).
+	Deployments   app.Deployments
+	Installations app.LiveInstallations
+	// ServiceTokens signs a bot's token for an app's deployment; nil
+	// refuses every such exchange as unavailable.
+	ServiceTokens ServiceTokenIssuer
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService
@@ -69,6 +76,10 @@ type Service interface {
 	// decision 10). Past BotTokensPerInstance it answers
 	// *operator.Exceeded.
 	MintBotToken(ctx context.Context, exchange BotExchange) (*BotToken, error)
+	// MintServiceToken answers a token of a deployment's audience for
+	// the bot whose token the exchange presents (ADR-0209). Past
+	// ServiceTokensPerBot it answers *operator.Exceeded.
+	MintServiceToken(ctx context.Context, exchange ServiceExchange) (*ServiceToken, error)
 	// ResolveBotToken answers the live bot token value is, with the
 	// bot and the key it is bound to, or ErrBotTokenInvalid. It proves
 	// nothing about the holder: a resource server verifies the proof
@@ -97,6 +108,9 @@ type service struct {
 	watches       *operator.Limiter
 	reportsLimit  *operator.Limiter
 	botTokenLimit *operator.Limiter
+	// serviceTokenLimit bounds each bot's exchanges for a deployment's
+	// audience.
+	serviceTokenLimit *operator.Limiter
 	// mailboxLimit bounds each bot's mailbox polls and
 	// acknowledgements, and polls counts the polls it holds.
 	mailboxLimit *operator.Limiter
@@ -126,10 +140,11 @@ func NewService(credentials app.CredentialStore, declarations DeclarationStore, 
 	}
 	return &service{credentials: credentials, declarations: declarations, reports: reports,
 		botTokens: botTokens, cfg: cfg,
-		watches:       limiter(WatchesPerInstance),
-		reportsLimit:  limiter(ReportsPerInstance),
-		botTokenLimit: limiter(BotTokensPerInstance),
-		mailboxLimit:  limiter(MailboxPollsPerBot),
-		polls:         &heldPolls{held: map[grn.GRN]int{}},
+		serviceTokenLimit: limiter(ServiceTokensPerBot),
+		watches:           limiter(WatchesPerInstance),
+		reportsLimit:      limiter(ReportsPerInstance),
+		botTokenLimit:     limiter(BotTokensPerInstance),
+		mailboxLimit:      limiter(MailboxPollsPerBot),
+		polls:             &heldPolls{held: map[grn.GRN]int{}},
 	}
 }

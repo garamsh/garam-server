@@ -143,8 +143,10 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   holds an installation of its app that is not revoked
   (`app.Deployments.Registered`), and no organization writes one. No
   audience is `policy` or the message issuer, and no two apps share
-  one. Nothing issues a token by it yet: the exchange that asks is
-  unbuilt (#2189).
+  one. A bot's exchange for a service token asks it
+  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
+  [machine-identity.md](./machine-identity.md) §A declared bot's
+  token).
 - **A token reaches** the app system's own machine routes, the machine
   operations its record lists and nothing else on that listener, the
   issuer's exchange and introspection as its record lists them, the

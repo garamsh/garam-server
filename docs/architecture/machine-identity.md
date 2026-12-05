@@ -440,6 +440,21 @@ and its place's connector obtains its token. The claims are garam-bot's
   token resolved. A refusal is 401 with a `WWW-Authenticate`
   challenge. The machine listener resolves no `DPoP` scheme itself,
   so a bot's token is no machine identity on any other route.
+- **A bot's process exchanges its token for a service token**
+  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)).
+  At the same token endpoint, with the bot token as `subject_token`
+  and a proof by its key carrying `ath`, naming a deployment's
+  `audience`. It is answered where the audience is registered in the
+  bot's organization (§codehub's principal) and the bot's live
+  declaration names that app's service in `permissions.services`. The
+  answer is the issuer's JWT: `sub` the bot, `act.sub` the instance,
+  at most an hour and no longer than the bot token, with no `cnf` and
+  no `sid`. It is a bearer token, the one exception to the binding
+  above: the harness in the workspace cannot sign proofs and codehub
+  verifies bearer JWTs. Withdrawing the bot stops the next exchange
+  and recalls no token issued, and introspection answers it inactive.
+  A bot exchanges at most 30 a minute. `platform/api/machine.yaml`
+  §exchangeClientAssertion is authoritative for the form.
 - **What is not built.** A bot's token reaches no operation but its
   mailbox, and nothing introspects it. A party that verifies
   offline, ai-gateway among them, is to get a narrower
@@ -485,7 +500,8 @@ else.
   introspects (RFC 7662) only for an action that cannot wait out the
   token's life, authenticating as cowork's installation does, by a
   `private_key_jwt` assertion, and for tokens of its own audience
-  alone.
+  alone. A bot's service token is the exception to this list and to
+  the two entries around it (§A declared bot's token, [ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)).
 - **Claims.** `iss`, `sub` as the subject's GRN, `aud`, `iat`, `exp`,
   `jti`, and `sid`, the id of the row the exchange read. No
   organization is named, since tenancy is the membership the policy
@@ -750,8 +766,8 @@ Where codehub runs is the platform's configuration,
 `GARAM_APP_DEPLOYMENTS`: its server URL and the audience of its tokens,
 read through each organization's installation
 ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md),
-[apps.md](./apps.md) §Current decisions). The exchange that gives a bot
-a token of that audience is unbuilt (#2189).
+[apps.md](./apps.md) §Current decisions). A bot obtains a token of that
+audience by the exchange of §A declared bot's token.
 
 Built, as cowork's installation is (§cowork's principal):
 

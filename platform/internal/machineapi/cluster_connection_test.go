@@ -60,6 +60,8 @@ type connectionClusters struct {
 	report *bot.Report
 	// exchange is what MintBotToken was handed.
 	exchange *bot.BotExchange
+	// serviceExchange is what MintServiceToken was handed.
+	serviceExchange *bot.ServiceExchange
 	// held is the live bot token each value is, as ResolveBotToken
 	// answers it; a value it does not name is not live.
 	held map[string]bot.HeldBotToken
@@ -104,6 +106,18 @@ func (c *connectionClusters) MintBotToken(ctx context.Context, exchange bot.BotE
 	}
 	return &bot.BotToken{Value: bot.BotTokenPrefix + "answered", Bot: grn.New("acme", bot.BotServiceType, "decl-a"),
 		Place: connectedGRN, Scope: []string{}, ExpiresAt: time.Now().Add(bot.BotTokenTTL)}, nil
+}
+
+func (c *connectionClusters) MintServiceToken(ctx context.Context, exchange bot.ServiceExchange) (*bot.ServiceToken, error) {
+	c.serviceExchange = &exchange
+	if c.err != nil {
+		return nil, c.err
+	}
+	if err := exchange.SpendProof(ctx); err != nil {
+		return nil, err
+	}
+	return &bot.ServiceToken{Value: "signed.service.token", Bot: grn.New("acme", bot.BotServiceType, "decl-a"),
+		Place: connectedGRN, ExpiresIn: bot.ServiceTokenTTL, ExpiresAt: time.Now().Add(bot.ServiceTokenTTL)}, nil
 }
 
 func (c *connectionClusters) ResolveBotToken(_ context.Context, value string) (bot.HeldBotToken, error) {

@@ -48,6 +48,12 @@ func (s *Server) ExchangeClientAssertion(w http.ResponseWriter, r *http.Request)
 
 	form, refusal := assertionForm(r)
 	if refusal == nil && form.Get("grant_type") == bot.GrantTypeTokenExchange {
+		// The subject's type tells the two exchanges apart: a bot's
+		// process presents its own access token.
+		if form.Get("subject_token_type") == bot.TokenTypeAccessToken {
+			s.exchangeServiceToken(w, r, form)
+			return
+		}
 		s.exchangeBotToken(w, r, form)
 		return
 	}
@@ -273,10 +279,14 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		// beside this.
 		description := "retry with the nonce in DPoP-Nonce"
 		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.UseDpopNonce, &description
-	case errors.Is(err, dpop.ErrProofInvalid):
+	case errors.Is(err, dpop.ErrProofInvalid), errors.Is(err, bot.ErrProofKeyNotBound):
 		description := "the DPoP proof is invalid"
 		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.InvalidDpopProof, &description
-	case errors.Is(err, bot.ErrAudienceRefused):
+	// A dead subject token is the request's defect, not a client
+	// assertion's (RFC 8693 §2.2.2).
+	case errors.Is(err, bot.ErrBotTokenInvalid):
+		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
+	case errors.Is(err, bot.ErrAudienceRefused), errors.Is(err, bot.ErrServiceAudienceRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidTarget
 	case errors.Is(err, bot.ErrScopeUndefined):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidScope

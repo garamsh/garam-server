@@ -6,9 +6,7 @@ import (
 
 	machinegen "github.com/garamsh/garam/platform/api/machine"
 	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/dpop"
 	"github.com/garamsh/garam/platform/internal/machine"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // exchangeBotToken answers a token for the bot a connector's RFC 8693
@@ -23,28 +21,8 @@ import (
 // spent by the domain once the actor authenticated, so a request that
 // authenticates nothing writes no jti.
 func (s *Server) exchangeBotToken(w http.ResponseWriter, r *http.Request, form url.Values) {
-	if s.bots == nil || s.dpopProofs == nil || s.tokenURL == "" {
-		writeOAuthError(w, operator.ErrAssertionProfileUnavailable)
-		return
-	}
-	nonce, err := s.dpopProofs.Nonce(r.Context())
-	if err != nil {
-		writeOAuthError(w, err)
-		return
-	}
-	w.Header().Set(dpop.NonceHeader, nonce)
-	if refusal := botExchange(form); refusal != nil {
-		writeOAuthError(w, refusal)
-		return
-	}
-	proof, err := dpop.Proof(r.Header)
-	if err != nil {
-		writeOAuthError(w, err)
-		return
-	}
-	checked, err := s.dpopProofs.Check(r.Context(), proof, dpop.Request{Method: r.Method, URL: s.tokenURL, Nonce: true})
-	if err != nil {
-		writeOAuthError(w, err)
+	checked, ok := s.checkExchangeProof(w, r, botExchange(form), "")
+	if !ok {
 		return
 	}
 	exchange := bot.BotExchange{

@@ -131,8 +131,8 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/fxamacker/cbor/v2 v2.9.0 h1:NpKPmjDBgUfBms6tr6JZkTHtfFGcMKsw3eGcmD/sapM=
 github.com/fxamacker/cbor/v2 v2.9.0/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
-github.com/garamsh/garam-bot/api v0.0.0-20261124091800-c64ffab99e81 h1:zPRAdO7hxH4Ly0ukzBt+7npDqB2gKSiMotflxPWNckc=
-github.com/garamsh/garam-bot/api v0.0.0-20261124091800-c64ffab99e81/go.mod h1:yjXp3ICv7lDw3kY86ihaw51MruTldBVJAvCFZ+Ogys8=
+github.com/garamsh/garam-bot/api v0.16.0 h1:x67AjEAzDfiQq/NXkOewpgtonOOgnEujwTp6RKDuW7w=
+github.com/garamsh/garam-bot/api v0.16.0/go.mod h1:t4Jb1KTh56MwZWr48m52HtvasRx2Z6NjOnxaxl4Yors=
 github.com/getkin/kin-openapi v0.142.0 h1:izj0vBdFprMhitfzaX8sTqztsEQyvwhssBoB6n8NO7w=
 github.com/getkin/kin-openapi v0.142.0/go.mod h1:3BH9M9XDe/y9M5DSvEocVYAYq1w0qrhJHjC/vZi0AaY=
 github.com/go-gremlins/gremlins v0.6.0 h1:3G2ROO0I3q4bb5bxElQIUITTuEbl1iOfVYFqunGwrJI=

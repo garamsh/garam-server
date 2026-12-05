@@ -1,7 +1,9 @@
 // Package signer holds the key the platform signs JWTs with, and
 // signs and publishes under ADR-0138's token profile: RS256, a
 // protected header of `alg`, `kid` and `typ` alone, string `aud` and
-// integer dates, and a lifetime of at most 300 seconds. Loading the
+// integer dates, and a lifetime of at most 300 seconds. A delegated
+// token, which names its actor, is the one exception (ADR-0209).
+// Loading the
 // key, signing and producing the JWKS are separate calls, so a
 // caller takes what it needs.
 package signer
@@ -23,6 +25,10 @@ import (
 
 // MaxLifetime is the longest a token may live (ADR-0138 item 2).
 const MaxLifetime = 300 * time.Second
+
+// MaxDelegatedLifetime is the longest a delegated token may live
+// (ADR-0209).
+const MaxDelegatedLifetime = time.Hour
 
 // Modulus sizes ADR-0138 item 3 allows a key.
 const (
@@ -51,6 +57,9 @@ type Claims struct {
 	// set, so a token that names no session carries neither.
 	JTI       string
 	SessionID string
+	// Actor is the act.sub claim of a delegated token (RFC 8693 §4.1),
+	// which [Key.SignDelegated] requires and [Key.Sign] refuses.
+	Actor string
 }
 
 // payload is the token's JSON body. aud is a string, never an array.
@@ -63,6 +72,12 @@ type payload struct {
 	JTI      string `json:"jti,omitempty"`
 	// SessionID is the `sid` claim.
 	SessionID string `json:"sid,omitempty"`
+	Act       *actor `json:"act,omitempty"`
+}
+
+// actor is the `act` claim (RFC 8693 §4.1).
+type actor struct {
+	Subject string `json:"sub"`
 }
 
 // LoadKey reads the PEM key file at path, which only its owner may
@@ -137,13 +152,41 @@ func (k *Key) JWKS() ([]byte, error) {
 // Sign returns the compact token for c, refusing claims outside the
 // profile.
 func (k *Key) Sign(c Claims) (string, error) {
+	if c.Actor != "" {
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: a token naming an actor is a delegated one")
+	}
+	if c.Lifetime > MaxLifetime {
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is over 300 seconds")
+	}
+	return k.sign(c)
+}
+
+// SignDelegated returns the compact token for c, which names the actor
+// the subject's authority is exercised by and may live up to
+// [MaxDelegatedLifetime] (ADR-0209).
+func (k *Key) SignDelegated(c Claims) (string, error) {
+	if c.Actor == "" {
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: a delegated token names its actor")
+	}
+	if c.Lifetime > MaxDelegatedLifetime {
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is over an hour")
+	}
+	return k.sign(c)
+}
+
+// sign signs c under the claims every token carries.
+func (k *Key) sign(c Claims) (string, error) {
 	if c.Issuer == "" || c.Subject == "" || c.Audience == "" {
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: iss, sub and aud are required")
 	}
-	if c.Lifetime < time.Second || c.Lifetime > MaxLifetime {
-		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is outside 1 to 300 seconds")
+	if c.Lifetime < time.Second {
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is under a second")
 	}
 	issued := c.IssuedAt.Unix()
+	var act *actor
+	if c.Actor != "" {
+		act = &actor{Subject: c.Actor}
+	}
 	body, err := json.Marshal(payload{
 		Issuer:    c.Issuer,
 		Subject:   c.Subject,
@@ -152,6 +195,7 @@ func (k *Key) Sign(c Claims) (string, error) {
 		Expires:   issued + int64(c.Lifetime/time.Second),
 		JTI:       c.JTI,
 		SessionID: c.SessionID,
+		Act:       act,
 	})
 	if err != nil {
 		return "", errorx.Wrap(err, "signer: encode claims", errorx.KindInternal)
@@ -201,7 +245,12 @@ func (k *Key) Verify(token string, now time.Time) (Claims, error) {
 		!expires.After(issued) || issued.After(now) || !expires.After(now) {
 		return Claims{}, invalid
 	}
+	var actedBy string
+	if p.Act != nil {
+		actedBy = p.Act.Subject
+	}
 	return Claims{
+		Actor:     actedBy,
 		Issuer:    p.Issuer,
 		Subject:   p.Subject,
 		Audience:  p.Audience,

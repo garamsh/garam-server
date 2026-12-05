@@ -153,7 +153,7 @@ func TestExchangeBotToken_RefusesAFormOutsideTheExchange(t *testing.T) {
 		{"a client assertion type", changed(func(f url.Values) { f.Set("client_assertion_type", operator.ClientAssertionTypeJWT) }), nil, "invalid_request"},
 		{"a client secret", changed(func(f url.Values) { f.Set("client_secret", "s") }), nil, "invalid_request"},
 		{"another subject token type", changed(func(f url.Values) {
-			f.Set("subject_token_type", bot.TokenTypeAccessToken)
+			f.Set("subject_token_type", "urn:ietf:params:oauth:token-type:jwt")
 		}), nil, "invalid_request"},
 		{"no subject token", changed(func(f url.Values) { f.Del("subject_token") }), nil, "invalid_request"},
 		{"another actor token type", changed(func(f url.Values) {

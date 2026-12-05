@@ -391,7 +391,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		RotationURL: clusterRotationURL(cfg.TokenURL), RegistrationLimit: cfg.InstanceRegistrationLimit})
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: cfg.TokenURL, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
-		Availability: cfg.Availability})
+		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
+		ServiceTokens: serviceTokens(cfg.Identity)})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
@@ -428,6 +429,16 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	handler := http.Handler(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, agents: agentStore, supervisors: agentpg.New(pool),
 		instances: appStore}, evidence, cfg.Certificate, handler), nil
+}
+
+// serviceTokens is issuer as what signs a bot's token for an app's
+// deployment, or nil where the listener holds none: a nil *Issuer in
+// the interface would not read as absent.
+func serviceTokens(issuer *identity.Issuer) bot.ServiceTokenIssuer {
+	if issuer == nil {
+		return nil
+	}
+	return issuer
 }
 
 // machineServer is the listener `serve machine` serves: server TLS

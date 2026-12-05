@@ -276,3 +276,30 @@ func TestVerify_RefusesWhatThisKeyDidNotSignOrIsOutOfTime(t *testing.T) {
 		assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), name)
 	}
 }
+
+// TestSignDelegated_CarriesTheActorForUpToAnHour holds ADR-0209: a
+// delegated token names its actor and may outlive the profile's 300
+// seconds, which Sign alone still keeps and refuses an actor under.
+func TestSignDelegated_CarriesTheActorForUpToAnHour(t *testing.T) {
+	key := newKey(t)
+	delegated := claims()
+	delegated.Actor, delegated.Lifetime = "grn:acme/app/instance/one", signer.MaxDelegatedLifetime
+	token, err := key.SignDelegated(delegated)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"sub": delegated.Actor}, members(t, token, 1)["act"])
+
+	_, err = key.Sign(func() signer.Claims { c := claims(); c.Actor = delegated.Actor; return c }())
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "Sign takes no actor: %v", err)
+	for name, mutate := range map[string]func(*signer.Claims){
+		"no actor":         func(c *signer.Claims) { c.Actor = "" },
+		"past an hour":     func(c *signer.Claims) { c.Lifetime = signer.MaxDelegatedLifetime + time.Second },
+		"under one second": func(c *signer.Claims) { c.Lifetime = 500 * time.Millisecond },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := delegated
+			mutate(&c)
+			_, err := key.SignDelegated(c)
+			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
+		})
+	}
+}

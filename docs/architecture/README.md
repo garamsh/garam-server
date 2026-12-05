@@ -1841,3 +1841,9 @@ ADRs:
   — a platform app's public keys are read from the https JWKS URL set
   for its slug, cached at most an hour; the keys file stays for a slug
   with none (#2061)
+- [0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)
+  — a bot's process exchanges its bot token, with a proof of its key,
+  for a JWT of a registered deployment's audience that its declaration
+  names, living at most an hour and bound to no key; accepted, built
+  (#2189); supersedes ADR-0191 decision 1 and ADR-0141 decisions 3, 5
+  and 6 in part

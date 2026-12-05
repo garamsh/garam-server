@@ -15,8 +15,9 @@ connector is `garamsh/garam-bot-operator`'s interface
 
 | Type | Responsibility |
 |------|----------------|
-| `Service` | holds an instance's declarations poll until a change, a wake or the wait, keeps its report, mints a declared bot's token for its connector, resolves one presented to a route, and bounds a bot's mailbox polls and acknowledgements |
+| `Service` | holds an instance's declarations poll until a change, a wake or the wait, keeps its report, mints a declared bot's token for its connector, resolves one presented to a route, signs a bot's service token for a deployment its declaration names, and bounds a bot's mailbox polls and acknowledgements |
 | `BotTokenStore` | records a bot token for a live `Bot` declaration of the instance, under the key its connector's token rests on and bound to the key of the bot's process, and resolves a live one with that key |
+| `ServiceTokenIssuer` | signs a bot's service token, unbound, naming the instance as its actor |
 | `DeclaredObject` | an object DECL-7 to DECL-9 admit, kept to DECL-7's members, with the kind, namespace and name two live declarations never share |
 | `Declaration` | one declaration placed on an instance: its identifier, generation and object, or none once tombstoned |
 | `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
@@ -187,6 +188,13 @@ connector is `garamsh/garam-bot-operator`'s interface
   without and keeps as the token's `cnf.jkt`
   ([ADR-0191](./adr/0191-every-token-garam-issues-to-a-bots-process-is-bound-to-that-processs-key-by-dpop.md),
   [domains.md](./domains.md) §A token bound to its holder's key).
+- **A bot's token is exchanged for an app's service token**, the one
+  unbound token of a bot. The domain reads the live declaration's
+  `permissions.services` against the deployment the audience names, by
+  app slug and audience, with no branch for any app
+  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
+  [machine-identity.md](./machine-identity.md) §A declared bot's
+  token).
 
 - **A declared bot and the agent records are to become one resource**
   in this domain, under one identifier space and one `iam:bot.read`
