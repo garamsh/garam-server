@@ -96,6 +96,21 @@ func (s *Store) ListInstallations(ctx context.Context, orgGRN grn.GRN) ([]*app.I
 	return each(rows, rowToInstallation)
 }
 
+// SetInstallationRevoked revokes or re-issues the installation of an
+// automatically installed app under g. It is the deployment's act, so
+// no port a route reads declares it. Any other installation is
+// app.ErrInstallationNotFound.
+func (s *Store) SetInstallationRevoked(ctx context.Context, g grn.GRN, revoked bool) error {
+	n, err := s.q.SetInstallationRevoked(ctx, db.SetInstallationRevokedParams{Revoked: revoked, Grn: g.String()})
+	if err != nil {
+		return pgxerr.Classify(err, "set installation revoked", nil, nil)
+	}
+	if n == 0 {
+		return app.ErrInstallationNotFound
+	}
+	return nil
+}
+
 // DeleteInstallation removes the installation under g, and its
 // instances with it, in one transaction holding the installation's
 // row, and answers the instances it removed.
@@ -272,6 +287,7 @@ func rowToApp(row db.App) (*app.App, error) {
 		Delivery:           app.Delivery(row.Delivery),
 		MachineOperations:  row.MachineOperations,
 		IssuerAudiences:    row.IssuerAudiences,
+		AutomaticInstall:   row.AutomaticInstall,
 	}, nil
 }
 

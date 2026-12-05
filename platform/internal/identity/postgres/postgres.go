@@ -33,26 +33,14 @@ func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
 }
 
-// Admit holds the principal's record, reads the database's clock under
-// that hold, and spends the assertion's jti, all in one transaction.
-// The (principal, jti) primary key is what refuses a replay on any
+// AdmitInstallation holds the installation's record, reads whether its
+// app lists audience under that hold and the database's clock, and
+// spends the assertion's jti, all in one transaction. The
+// (installation, jti) primary key is what refuses a replay on any
 // replica: a concurrent spend of the same pair waits on the first and
-// conflicts once it commits.
-func (s *Store) Admit(ctx context.Context, principal grn.GRN, a operator.VerifiedAssertion) error {
-	return s.admit(ctx, principal, a, func(q *db.Queries) (time.Time, error) {
-		decided, err := q.HoldServicePrincipal(ctx, principal.String())
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return time.Time{}, storageError(err, "hold service principal")
-		}
-		return decided.Time.UTC(), err
-	})
-}
-
-// AdmitInstallation holds the installation's record in the principal's
-// place and reads whether its app lists audience under that hold, then
-// spends the jti as Admit does, in the same table: an installation's
-// GRN is never a principal's or an operator's, so their spends never
-// meet. An audience not listed spends nothing.
+// conflicts once it commits. An installation's GRN is never an
+// operator's, so their spends never meet. An audience not listed spends
+// nothing.
 func (s *Store) AdmitInstallation(ctx context.Context, installation grn.GRN, audience string, a operator.VerifiedAssertion) error {
 	return s.admit(ctx, installation, a, func(q *db.Queries) (time.Time, error) {
 		held, err := q.HoldInstallation(ctx, db.HoldInstallationParams{Audience: audience, Grn: installation.String()})
@@ -63,6 +51,24 @@ func (s *Store) AdmitInstallation(ctx context.Context, installation grn.GRN, aud
 			return time.Time{}, storageError(err, "hold installation")
 		case !held.Listed:
 			return time.Time{}, identity.ErrAudienceNotListed
+		}
+		return held.DecidedAt.Time.UTC(), nil
+	})
+}
+
+// AdmitIntrospector holds the installation's record as
+// AdmitInstallation does and reads whether its app introspects the
+// tokens of its own audience. An app that does not spends nothing.
+func (s *Store) AdmitIntrospector(ctx context.Context, installation grn.GRN, a operator.VerifiedAssertion) error {
+	return s.admit(ctx, installation, a, func(q *db.Queries) (time.Time, error) {
+		held, err := q.HoldIntrospector(ctx, installation.String())
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return time.Time{}, err
+		case err != nil:
+			return time.Time{}, storageError(err, "hold introspector")
+		case !held.Introspects:
+			return time.Time{}, identity.ErrIntrospectionNotHeld
 		}
 		return held.DecidedAt.Time.UTC(), nil
 	})
@@ -106,7 +112,7 @@ func (s *Store) admit(ctx context.Context, principal grn.GRN, a operator.Verifie
 	return nil
 }
 
-// refuseGone answers an assertion whose principal has no record: an
+// refuseGone answers an assertion whose installation has no record: an
 // organization garam holds none of is [identity.ErrOrganizationUnknown]
 // where the assertion is timely, and every other case, a principal gone
 // from an organization that exists included, is a client that does not

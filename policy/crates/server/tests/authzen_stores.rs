@@ -27,7 +27,7 @@ const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const MIA: Named = ("Iam::User", "grn:globex/iam/user/mia");
 const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
 const PEER: Named = ("Iam::Agent", "grn:acme/iam/agent/peer");
-const COWORK: &str = "grn:acme/iam/service/cowork";
+const COWORK: &str = "grn:acme/iam/installation/cowork";
 
 static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
 

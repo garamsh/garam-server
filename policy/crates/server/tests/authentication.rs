@@ -132,18 +132,18 @@ const UNKNOWN_SUBJECTS: [&str; 16] = [
     "cowork",
     "Platform",
     "platform ",
-    "grn:root/iam/service/platform",
-    "grn:acme/iam/service/platform",
-    "grn:root/iam/service/cowork",
-    "grn:acme/iam/service/other",
-    "grn:acme/iam/service/",
-    "grn:acme/iam/service/cowork/x",
-    "grn:acme/iam/service/cowork#x",
+    "grn:root/iam/installation/platform",
+    "grn:acme/iam/installation/platform",
+    "grn:root/iam/installation/cowork",
+    "grn:acme/iam/installation/other",
+    "grn:acme/iam/installation/",
+    "grn:acme/iam/installation/cowork/x",
+    "grn:acme/iam/installation/cowork#x",
     "grn:acme/iam/user/cowork",
     "grn:acme/codehub/service/cowork",
-    "grn:Acme/iam/service/cowork",
-    "grn:/iam/service/cowork",
-    "grn:acme:iam:service:cowork",
+    "grn:Acme/iam/installation/cowork",
+    "grn:/iam/installation/cowork",
+    "grn:acme:iam:installation:cowork",
     "grn:root/iam/org/acme",
 ];
 
@@ -177,7 +177,7 @@ fn a_subject_outside_the_two_forms_is_no_known_service() {
         assert!(matches!(refused, Err(Refusal::UnknownService)), "{subject}");
     }
     let control = verifier.verify(&signer().sign(&Claims {
-        sub: "grn:acme/iam/service/cowork".to_owned(),
+        sub: "grn:acme/iam/installation/cowork".to_owned(),
         ..claims()
     }));
     assert!(control.is_ok(), "{control:?}");
@@ -193,7 +193,7 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
 
     let cowork = verifier
         .verify(&signer().sign(&Claims {
-            sub: "grn:acme/iam/service/cowork".to_owned(),
+            sub: "grn:acme/iam/installation/cowork".to_owned(),
             ..claims()
         }))
         .unwrap();
@@ -202,7 +202,7 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
 
     let codehub = verifier
         .verify(&signer().sign(&Claims {
-            sub: "grn:acme/iam/service/codehub".to_owned(),
+            sub: "grn:acme/iam/installation/codehub".to_owned(),
             ..claims()
         }))
         .unwrap();

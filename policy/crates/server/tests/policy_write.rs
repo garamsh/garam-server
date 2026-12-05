@@ -48,8 +48,8 @@ const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
 const PLATFORM: &str = "platform";
-const CODEHUB: &str = "grn:acme/iam/service/codehub";
-const COWORK: &str = "grn:acme/iam/service/cowork";
+const CODEHUB: &str = "grn:acme/iam/installation/codehub";
+const COWORK: &str = "grn:acme/iam/installation/cowork";
 /// The slug the platform names lee's administrator link by:
 /// `printf 'grn:acme/iam/user/lee' | sha256sum | cut -c1-32`, written
 /// out so the naming is held to a value and not to the function that

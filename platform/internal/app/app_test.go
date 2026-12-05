@@ -81,3 +81,17 @@ func TestProjectScope_NamesProjectsOfItsOrganizationOnce(t *testing.T) {
 		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%s: %v", name, err)
 	}
 }
+
+// TestNewInstallation_RefusesAnAutomaticallyInstalledApp holds
+// ADR-0192 decision 4: no member installs an app every organization is
+// written with.
+func TestNewInstallation_RefusesAnAutomaticallyInstalledApp(t *testing.T) {
+	a := &app.App{GRN: grn.New(grn.RootOwner, app.AppType, "cowork"), Slug: "cowork",
+		Visibility: app.VisibilityPublic}
+	_, err := app.NewInstallation(grn.Org("acme"), a, grn.New("acme", "user", "ada"), app.Scope{})
+	require.NoError(t, err, "the control: installed by hand")
+
+	a.AutomaticInstall = true
+	_, err = app.NewInstallation(grn.Org("acme"), a, grn.New("acme", "user", "ada"), app.Scope{})
+	assert.ErrorIs(t, err, app.ErrAutomaticInstallation)
+}

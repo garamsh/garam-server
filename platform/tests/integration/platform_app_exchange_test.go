@@ -11,9 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
+	"github.com/garamsh/garam/platform/internal/app"
+	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/operator"
+	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 )
 
@@ -25,16 +29,16 @@ func machineRefusal(t *testing.T, body string) machinegen.OAuthErrorError {
 	return refusal.Error
 }
 
-// TestServicePrincipal_ExchangeAnswersTheIssuersTokenForPolicy runs the
-// exchange over Postgres for the principal of cowork in an
+// TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy runs the
+// exchange over Postgres for the installation of cowork in an
 // organization: the token verifies against the issuer's key and names
-// the principal, the policy service and at most 300 seconds. It logs
+// the installation, the policy service and at most 300 seconds. It logs
 // the exchange's response exactly as served, which is what the cowork
 // part of #1758 reads its token from. The key is generated here.
 //
 //	go test ./tests/integration -v \
-//		-run TestServicePrincipal_ExchangeAnswersTheIssuersTokenForPolicy
-func TestServicePrincipal_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
+//		-run TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy
+func TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 	s := newIssuerStack(t)
 
 	form := url.Values{
@@ -55,19 +59,19 @@ func TestServicePrincipal_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) 
 	claims, err := s.key.Verify(granted.AccessToken, time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, issuerURL, claims.Issuer)
-	assert.Equal(t, "grn:globex/iam/service/cowork", claims.Subject)
+	assert.Equal(t, "grn:globex/iam/installation/cowork", claims.Subject)
 	assert.Equal(t, identity.AudiencePolicy, claims.Audience)
 	assert.LessOrEqual(t, claims.Lifetime, 300*time.Second)
-	assert.Empty(t, claims.SessionID, "no session stands behind a principal's token")
+	assert.Empty(t, claims.SessionID, "no session stands behind an installation's token")
 	assert.Equal(t, 300, granted.ExpiresIn)
 }
 
-// TestServicePrincipal_ExchangeRefusesWhatIsNotTheServicesLivePrincipal
+// TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion
 // holds the refusals the exchange makes over Postgres: an audience
-// other than policy, a key of another service, a replay on the same
-// listener and on a second one, a principal whose organization is
+// other than policy, a key of another app, a replay on the same
+// listener and on a second one, an installation whose organization is
 // deleted, and the issuer off.
-func TestServicePrincipal_ExchangeRefusesWhatIsNotTheServicesLivePrincipal(t *testing.T) {
+func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *testing.T) {
 	s := newIssuerStack(t)
 	ask := func(listener string, jti, audience string) (int, string) {
 		return s.exchangeAs(t, listener, s.cowork, s.coworkID, jti, audience)
@@ -80,7 +84,7 @@ func TestServicePrincipal_ExchangeRefusesWhatIsNotTheServicesLivePrincipal(t *te
 	}
 
 	status, body := s.exchangeAs(t, s.machine, s.policy, s.coworkID, "", identity.AudiencePolicy)
-	assert.Equal(t, http.StatusBadRequest, status, "a key of another service: "+body)
+	assert.Equal(t, http.StatusBadRequest, status, "a key of another app: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
 	second := s.machineListener(t, s.issuer)
@@ -96,23 +100,23 @@ func TestServicePrincipal_ExchangeRefusesWhatIsNotTheServicesLivePrincipal(t *te
 	assert.Equal(t, http.StatusServiceUnavailable, status, "the issuer off: "+body)
 
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
-	require.Equal(t, http.StatusOK, status, "the control: the principal is live before its organization goes: "+body)
+	require.Equal(t, http.StatusOK, status, "the control: the installation is live before its organization goes: "+body)
 	require.NoError(t, orgpg.New(s.pool).DeleteOrg(t.Context(), orgRootGRN(s.globex)))
-	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM service_principals WHERE grn = $1", s.coworkID.String()),
-		"the organization's deletion removes its principals")
+	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM installations WHERE grn = $1", s.coworkID.String()),
+		"the organization's deletion removes its installations")
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, "the organization is deleted: "+body)
 	assert.Equal(t, machinegen.UnauthorizedClient, machineRefusal(t, body),
 		"a live assertion for an organization garam no longer holds")
 }
 
-// TestServicePrincipal_IntrospectionAdmitsTheAudiencesOwnPrincipalOnce
-// holds introspection's caller over Postgres: the principal of a
-// service that is an audience reads a token of that audience, another
-// service's principal reads it as inactive, the root-owned form the
-// issuer used to admit is refused, and an assertion admitted by one
-// listener is refused by a second that shares the database.
-func TestServicePrincipal_IntrospectionAdmitsTheAudiencesOwnPrincipalOnce(t *testing.T) {
+// TestPlatformApp_IntrospectionAdmitsTheAudiencesOwnInstallationOnce
+// holds introspection's caller over Postgres: the installation of an
+// app that introspects its own audience reads a token of it, cowork's
+// installation, whose app does not, is refused, an installation of the
+// root is no caller, and an assertion admitted by one listener is
+// refused by a second that shares the database.
+func TestPlatformApp_IntrospectionAdmitsTheAudiencesOwnInstallationOnce(t *testing.T) {
 	s := newIssuerStack(t)
 	resp, dump := s.exchange(t, s.approvedTokens(t).AccessToken, identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, resp.StatusCode, dump)
@@ -125,15 +129,14 @@ func TestServicePrincipal_IntrospectionAdmitsTheAudiencesOwnPrincipalOnce(t *tes
 	require.Equal(t, http.StatusOK, status, body)
 	var read machinegen.Introspection
 	require.NoError(t, json.Unmarshal([]byte(body), &read))
-	assert.True(t, read.Active, "the policy service's principal reads its own audience")
+	assert.True(t, read.Active, "the policy installation reads its own audience")
 
 	status, body = s.introspectAs(t, s.machine, s.cowork, s.coworkID, "", granted.AccessToken)
-	require.Equal(t, http.StatusOK, status, body)
-	assert.JSONEq(t, `{"active":false}`, body, "cowork's principal reads no policy token")
+	assert.NotEqual(t, http.StatusOK, status, "cowork's app introspects nothing: "+body)
 
-	root := identity.PrincipalGRN("root", identity.AudiencePolicy)
+	root := installationOf(grn.RootOwner, identity.AudiencePolicy)
 	status, body = s.introspectAs(t, s.machine, s.policy, root, "", granted.AccessToken)
-	assert.Equal(t, http.StatusBadRequest, status, "grn:root/iam/service/policy is no caller: "+body)
+	assert.Equal(t, http.StatusBadRequest, status, "an installation of the root is no caller: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
 	second := s.machineListener(t, s.issuer)
@@ -144,15 +147,16 @@ func TestServicePrincipal_IntrospectionAdmitsTheAudiencesOwnPrincipalOnce(t *tes
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 }
 
-// TestServicePrincipal_OneAssertionIsAdmittedAtOneRouteOnly holds that
+// TestPlatformApp_OneAssertionIsAdmittedAtOneRouteOnly holds that
 // an assertion, which names the issuer and no route, is spent by the
 // first route that admits it: the same jti is refused as invalid_client
 // at introspection after the token endpoint admitted it, and at the
 // token endpoint after introspection admitted it. A fresh jti from the
-// same key is admitted, so the refusal is the spent jti and not the key.
-func TestServicePrincipal_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
+// same key is admitted, so the refusal is the spent jti and not the
+// key.
+func TestPlatformApp_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
 	s := newIssuerStack(t)
-	status, body := s.exchangeAs(t, s.machine, s.cowork, s.coworkID, "", identity.AudiencePolicy)
+	status, body := s.exchangeAs(t, s.machine, s.codehub, s.codehubID, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, body)
 	var granted struct {
 		AccessToken string `json:"access_token"`
@@ -161,31 +165,71 @@ func TestServicePrincipal_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
 
 	const exchangedFirst, introspectedFirst = "token-then-introspect-0123", "introspect-then-token-0123"
 
-	status, body = s.exchangeAs(t, s.machine, s.cowork, s.coworkID, exchangedFirst, identity.AudiencePolicy)
+	status, body = s.exchangeAs(t, s.machine, s.codehub, s.codehubID, exchangedFirst, identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the token endpoint admits it first: "+body)
-	status, body = s.introspectAs(t, s.machine, s.cowork, s.coworkID, exchangedFirst, granted.AccessToken)
+	status, body = s.introspectAs(t, s.machine, s.codehub, s.codehubID, exchangedFirst, granted.AccessToken)
 	assert.Equal(t, http.StatusBadRequest, status, "introspection refuses what the token endpoint spent: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
-	status, body = s.introspectAs(t, s.machine, s.cowork, s.coworkID, introspectedFirst, granted.AccessToken)
+	status, body = s.introspectAs(t, s.machine, s.codehub, s.codehubID, introspectedFirst, granted.AccessToken)
 	require.Equal(t, http.StatusOK, status, "introspection admits it first: "+body)
-	status, body = s.exchangeAs(t, s.machine, s.cowork, s.coworkID, introspectedFirst, identity.AudiencePolicy)
+	status, body = s.exchangeAs(t, s.machine, s.codehub, s.codehubID, introspectedFirst, identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, "the token endpoint refuses what introspection spent: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
-	status, body = s.introspectAs(t, s.machine, s.cowork, s.coworkID, "", granted.AccessToken)
+	status, body = s.introspectAs(t, s.machine, s.codehub, s.codehubID, "", granted.AccessToken)
 	assert.Equal(t, http.StatusOK, status, "the control: a fresh jti from the same key is admitted: "+body)
 }
 
-// TestServicePrincipal_CreateOrgWritesTheFirstPartyPrincipals holds
-// that an organization made by the store as production builds it
-// carries the principals of cowork and of codehub and no other.
-func TestServicePrincipal_CreateOrgWritesTheFirstPartyPrincipals(t *testing.T) {
+// TestPlatformApp_CreateOrgWritesTheAutomaticInstallations holds that
+// an organization made by the store carries the installations of cowork
+// and of codehub and no other.
+func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
+	p := pool(t)
+	created := orgRootGRN("fresh")
+	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
+
+	for _, slug := range []string{coworkSlug, codehubSlug} {
+		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM installations WHERE grn = $1 AND org_grn = $2",
+			installationOf("fresh", slug).String(), created.String()), slug)
+	}
+	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1", created.String()))
+}
+
+// TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued
+// holds the deployment's revocation of one organization's installation:
+// its exchange is refused and the entity it feeds the policy service
+// holds no operation, the other organization's is untouched, and
+// re-issuing restores both. An installation of an app that is not
+// automatically installed cannot be revoked.
+func TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued(t *testing.T) {
 	s := newIssuerStack(t)
-	assert.Equal(t, 1, countRows(t, s.pool, "SELECT count(*) FROM service_principals WHERE grn = 'grn:acme/iam/service/cowork'"))
-	assert.Equal(t, 1, countRows(t, s.pool, "SELECT count(*) FROM service_principals WHERE grn = 'grn:acme/iam/service/codehub'"))
-	assert.Equal(t, 2, countRows(t, s.pool, "SELECT count(*) FROM service_principals WHERE grn LIKE 'grn:acme/%'"),
-		"acme was made by the store as production builds it, so cowork's and codehub's are its only principals")
-	assert.Equal(t, 3, countRows(t, s.pool, "SELECT count(*) FROM service_principals WHERE grn LIKE 'grn:globex/%'"),
-		"globex was made through the seam with three services")
+	ctx := t.Context()
+	records := apppg.New(s.pool)
+	held := func(id grn.GRN) int {
+		return countRows(t, s.pool,
+			"SELECT count(*) FROM policy_entity_state('Iam::Installation', $1), unnest(operations) AS o WHERE o = 'iam:message.send'",
+			id.String())
+	}
+	exchange := func() (int, string) {
+		return s.exchangeAs(t, s.machine, s.cowork, s.coworkID, "", identity.AudiencePolicy)
+	}
+	status, body := exchange()
+	require.Equal(t, http.StatusOK, status, "the control: "+body)
+	require.Equal(t, 1, held(s.coworkID), "the control: cowork's installation holds message.send")
+
+	require.NoError(t, records.SetInstallationRevoked(ctx, s.coworkID, true))
+	status, body = exchange()
+	assert.Equal(t, http.StatusBadRequest, status, body)
+	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
+	assert.Zero(t, held(s.coworkID))
+	assert.Equal(t, 1, held(installationOf("acme", coworkSlug)), "another organization's stands")
+
+	require.NoError(t, records.SetInstallationRevoked(ctx, s.coworkID, false))
+	status, body = exchange()
+	assert.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, 1, held(s.coworkID))
+
+	assert.ErrorIs(t, records.SetInstallationRevoked(ctx, s.policyID, true), app.ErrInstallationNotFound,
+		"policy's app is not automatically installed")
 }

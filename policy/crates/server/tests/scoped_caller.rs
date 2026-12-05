@@ -1,6 +1,6 @@
 //! A caller bound to one organization, over a real gRPC connection
 //! with the stores faked: this suite reads no database. Its token's
-//! `sub` is a service principal's GRN, and what it writes and asks
+//! `sub` is an installation's GRN, and what it writes and asks
 //! stays within that organization and its own service (ADR-0140).
 
 #![cfg(test)]
@@ -32,7 +32,7 @@ use tonic::{Code, Request, Status};
 
 const ACME: &str = "grn:root/iam/org/acme";
 const GLOBEX: &str = "grn:root/iam/org/globex";
-const COWORK: &str = "grn:acme/iam/service/cowork";
+const COWORK: &str = "grn:acme/iam/installation/cowork";
 const PROJECT: &str = "grn:acme/iam/project/web";
 const CHANNEL: &str = "grn:acme/cowork/project/web/channel/general";
 

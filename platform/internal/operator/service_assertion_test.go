@@ -24,7 +24,7 @@ func serviceAssertion(t *testing.T, typ string, aud any) string {
 	return signRaw(t, private, `{"alg":"RS256","kid":"`+kid+`","typ":"`+typ+`"}`, encode(t, c))
 }
 
-// verifyService parses and verifies compact as a service principal's
+// verifyService parses and verifies compact as an installation's
 // assertion against the issuer identifier.
 func verifyService(t *testing.T, compact string) error {
 	t.Helper()
@@ -71,9 +71,9 @@ func TestServiceAssertion_TakesTheIssuerIdentifierAsItsOnlyAudience(t *testing.T
 
 // TestServiceAssertion_RefusesTheTokenURLFormAnOperatorKeeps holds that
 // the assertion naming the token URL under JWT verifies as an
-// operator's and is refused as a service principal's. Two controls sit
+// operator's and is refused as an installation's. Two controls sit
 // beside the refusal: the operator's verification of the same bytes,
-// and the issuer form accepted as a service principal's.
+// and the issuer form accepted as an installation's.
 func TestServiceAssertion_RefusesTheTokenURLFormAnOperatorKeeps(t *testing.T) {
 	private, _ := keys(t)
 	key := recorded(t, client, private)
@@ -86,12 +86,12 @@ func TestServiceAssertion_RefusesTheTokenURLFormAnOperatorKeeps(t *testing.T) {
 	asService, err := operator.ParseServiceAssertion(urlForm)
 	require.NoError(t, err)
 	_, err = asService.VerifyService(key, client, issuerIdentifier)
-	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the URL form, as a service principal's")
+	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the URL form, as an installation's")
 
 	issuerForm, err := operator.ParseServiceAssertion(serviceAssertion(t, operator.TypeClientAuth, issuerIdentifier))
 	require.NoError(t, err)
 	_, err = issuerForm.VerifyService(key, client, issuerIdentifier)
-	assert.NoError(t, err, "the control: the issuer form, as a service principal's")
+	assert.NoError(t, err, "the control: the issuer form, as an installation's")
 }
 
 // TestServiceAssertion_AcceptsNothingWhereTheIssuerIsUnset holds that a
@@ -112,14 +112,14 @@ func TestServiceAssertion_AcceptsNothingWhereTheIssuerIsUnset(t *testing.T) {
 	}
 }
 
-// TestClientAssertion_AnOperatorsAssertionTakesNeitherNewForm holds that
-// the operator exchange is unchanged: the new typ is refused at parse,
-// and the issuer identifier is not an audience of Verify. The same
-// bytes a service principal's parse accepts are the control.
+// TestClientAssertion_AnOperatorsAssertionTakesNeitherNewForm holds
+// that the operator exchange is unchanged: the new typ is refused at
+// parse, and the issuer identifier is not an audience of Verify. The
+// same bytes an installation's parse accepts are the control.
 func TestClientAssertion_AnOperatorsAssertionTakesNeitherNewForm(t *testing.T) {
 	typed := serviceAssertion(t, operator.TypeClientAuth, issuerIdentifier)
 	_, err := operator.ParseServiceAssertion(typed)
-	require.NoError(t, err, "the control: a service principal's parse accepts it")
+	require.NoError(t, err, "the control: an installation's parse accepts it")
 	_, err = operator.ParseClientAssertion(typed)
 	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the new typ")
 

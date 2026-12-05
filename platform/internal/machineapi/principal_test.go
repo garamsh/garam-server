@@ -29,13 +29,11 @@ const (
 	principalIssuer = "https://garam.test/api"
 )
 
-var coworkPrincipal = identity.PrincipalGRN("acme", identity.ServiceCowork)
-
 // spendingAdmitter is the store's seam: it records what it admitted.
 type spendingAdmitter struct{ admitted []grn.GRN }
 
-func (a *spendingAdmitter) Admit(_ context.Context, principal grn.GRN, _ operator.VerifiedAssertion) error {
-	a.admitted = append(a.admitted, principal)
+func (a *spendingAdmitter) AdmitIntrospector(_ context.Context, installation grn.GRN, _ operator.VerifiedAssertion) error {
+	a.admitted = append(a.admitted, installation)
 	return nil
 }
 
@@ -58,16 +56,9 @@ func (noSessions) GetByID(context.Context, string) (*authn.Session, error) {
 	return nil, authn.ErrSessionNotFound
 }
 
-// principalListener serves the exchange for the principal of cowork,
-// whose key private is, with the issuer on or off, and answers the
-// store it admits through and the key the issuer signs with.
-func principalListener(t *testing.T, private *rsa.PrivateKey, issuerOn bool) (string, *http.Client, *spendingAdmitter, *signer.Key) {
-	t.Helper()
-	return keyedListener(t, identity.ServiceCowork, private, issuerOn)
-}
-
 // keyedListener serves the exchange with private's public half the one
-// key of the set named set, as principalListener does.
+// key of the set named set, with the issuer on or off, and answers the
+// store it admits through and the key the issuer signs with.
 func keyedListener(t *testing.T, set string, private *rsa.PrivateKey, issuerOn bool) (string, *http.Client, *spendingAdmitter, *signer.Key) {
 	t.Helper()
 	pkcs8, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -97,13 +88,8 @@ func keyedListener(t *testing.T, set string, private *rsa.PrivateKey, issuerOn b
 	return base, anonymous(t), store, key
 }
 
-func principalForm(t *testing.T, private *rsa.PrivateKey, audience string) url.Values {
-	t.Helper()
-	return clientForm(t, private, coworkPrincipal, audience)
-}
-
 // clientForm is the exchange's form for client, its assertion signed
-// by private, as principalForm's is for cowork's principal.
+// by private.
 func clientForm(t *testing.T, private *rsa.PrivateKey, principal grn.GRN, audience string) url.Values {
 	t.Helper()
 	kid, err := operator.Thumbprint(&private.PublicKey)
@@ -133,59 +119,6 @@ func clientForm(t *testing.T, private *rsa.PrivateKey, principal grn.GRN, audien
 		form.Set("audience", audience)
 	}
 	return form
-}
-
-// TestExchangeClientAssertion_AnswersAPrincipalTheIssuersTokenForPolicy
-// is the principal's path from the wire (ADR-0129): a principal whose
-// assertion verifies is answered the issuer's token for the policy
-// service in the standard token form, uncached, under machine-token.v2.
-func TestExchangeClientAssertion_AnswersAPrincipalTheIssuersTokenForPolicy(t *testing.T) {
-	private, err := rsa.GenerateKey(rand.Reader, operator.MinKeyBits)
-	require.NoError(t, err)
-	base, client, store, key := principalListener(t, private, true)
-
-	resp, body := exchangeForm(t, client, base, principalForm(t, private, identity.AudiencePolicy).Encode(), nil)
-	require.Equal(t, http.StatusOK, resp.StatusCode, body)
-	assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
-	assert.Equal(t, operator.AssertionContractVersion, resp.Header.Get(operator.ContractVersionHeader))
-	var token struct {
-		AccessToken string `json:"access_token"`
-		TokenType   string `json:"token_type"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &token))
-	assert.Equal(t, "Bearer", token.TokenType)
-	assert.Equal(t, 300, token.ExpiresIn)
-	claims, err := key.Verify(token.AccessToken, time.Now())
-	require.NoError(t, err)
-	assert.Equal(t, coworkPrincipal.String(), claims.Subject)
-	assert.Equal(t, identity.AudiencePolicy, claims.Audience)
-	assert.Equal(t, []grn.GRN{coworkPrincipal}, store.admitted)
-}
-
-// TestExchangeClientAssertion_RefusesAPrincipalBeforeSpendingItsAssertion
-// holds that a request with an audience other than policy is refused
-// before the assertion is read, so it spends no jti, and that a
-// process with the issuer off answers 503 and issues nothing.
-func TestExchangeClientAssertion_RefusesAPrincipalBeforeSpendingItsAssertion(t *testing.T) {
-	private, err := rsa.GenerateKey(rand.Reader, operator.MinKeyBits)
-	require.NoError(t, err)
-	base, client, store, _ := principalListener(t, private, true)
-
-	for name, audience := range map[string]string{
-		"another audience": identity.AudienceCodehub, "an unknown one": "cowork", "none": "", "a GRN": "grn:acme/iam/operator/control",
-	} {
-		resp, body := exchangeForm(t, client, base, principalForm(t, private, audience).Encode(), nil)
-		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, name+": "+body)
-		assert.Equal(t, "invalid_request", oauthError(t, body), name)
-	}
-	assert.Empty(t, store.admitted, "a refused request spends nothing")
-
-	off, offClient, offStore, _ := principalListener(t, private, false)
-	resp, body := exchangeForm(t, offClient, off, principalForm(t, private, identity.AudiencePolicy).Encode(), nil)
-	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode, body)
-	assert.Equal(t, "temporarily_unavailable", oauthError(t, body))
-	assert.Empty(t, offStore.admitted)
 }
 
 // TestExchangeClientAssertion_AnswersAnInstallationTheIssuersTokenOfItsAudience

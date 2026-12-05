@@ -1,16 +1,19 @@
--- Writes the organization and one service principal for each name in
--- services, in one statement, so an organization never exists without
--- them (ADR-0129 item 1). A principal's GRN is built from the
--- organization's: grn:<org id>/iam/service/<name>.
+-- Writes the organization and an installation of each app installed
+-- automatically, over the whole of it, in one statement, so an
+-- organization never exists without them (ADR-0192 decision 4). An
+-- installation's GRN is built from the organization's:
+-- grn:<org id>/iam/installation/<slug>.
 -- name: CreateOrg :exec
 WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
     VALUES (sqlc.arg('grn'), sqlc.arg('name'), sqlc.arg('created_at'), sqlc.arg('updated_at'))
     RETURNING grn
 )
-INSERT INTO service_principals (grn, org_grn, created_at)
-SELECT 'grn:' || grn_id(created.grn) || '/iam/service/' || s.name, created.grn, sqlc.arg('created_at')
-FROM created, unnest(sqlc.arg('services')::text[]) AS s (name);
+INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
+SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
+       'organization', a.grn, sqlc.arg('created_at')
+FROM created, apps AS a
+WHERE a.automatic_install;
 
 -- name: GetOrg :one
 SELECT * FROM orgs WHERE grn = $1;

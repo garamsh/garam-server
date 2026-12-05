@@ -49,7 +49,7 @@ impl Caller {
     pub const ALL: [Self; 3] = [Self::Platform, Self::Cowork, Self::Codehub];
 
     /// The name of this caller: the bare `sub` of the platform's token,
-    /// the `<name>` of a scoped caller's service principal, and the
+    /// the `<name>` of a scoped caller's installation, and the
     /// `@caller` its types carry. A scoped caller's is also the name
     /// of its service, the prefix of its actions.
     pub const fn subject(self) -> &'static str {
@@ -61,7 +61,7 @@ impl Caller {
     }
 
     /// Whether the caller acts for one organization, so its token
-    /// names a service principal of that organization.
+    /// names an installation of that organization.
     pub const fn scoped(self) -> bool {
         match self {
             Self::Platform => false,
@@ -80,7 +80,7 @@ impl Caller {
 /// `sub` is refused however well its token verifies, so what a service
 /// may ask is decided here and nowhere else (ADR-0140). A `sub` is
 /// either the bare name of an unscoped caller, `platform`, or a service
-/// principal's GRN, `grn:<org>/iam/service/<name>`, whose name is a
+/// app's installation's GRN, `grn:<org>/iam/installation/<name>`, whose name is a
 /// scoped caller's: that caller is then bound to `<org>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
@@ -95,11 +95,15 @@ impl Principal {
     }
 
     /// The `sub` the token carried: the bare name of an unscoped
-    /// caller, or a scoped caller's service principal GRN.
+    /// caller, or a scoped caller's installation GRN.
     pub fn sub(&self) -> String {
         match &self.org {
             None => self.caller.subject().to_owned(),
-            Some(org) => format!("grn:{}/iam/service/{}", org.slug(), self.caller.subject()),
+            Some(org) => format!(
+                "grn:{}/iam/installation/{}",
+                org.slug(),
+                self.caller.subject()
+            ),
         }
     }
 
@@ -119,7 +123,7 @@ impl Principal {
         // the organization of a principal's name, and `owns_grn` then
         // confirms that the name is beneath it.
         let (slug, rest) = subject.strip_prefix("grn:")?.split_once('/')?;
-        let name = rest.strip_prefix("iam/service/")?;
+        let name = rest.strip_prefix("iam/installation/")?;
         let caller = Caller::ALL
             .into_iter()
             .find(|caller| caller.scoped() && caller.subject() == name)?;

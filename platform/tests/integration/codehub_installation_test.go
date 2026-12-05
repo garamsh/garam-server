@@ -12,17 +12,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	machinegen "github.com/garamsh/garam/platform/api/machine"
+	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 )
 
-// TestCodehubPrincipal_ExchangeAnswersTheIssuersTokenForPolicy runs
-// the exchange over Postgres for the principal of codehub in an
+// TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy runs
+// the exchange over Postgres for the installation of codehub in an
 // organization: the token verifies against the issuer's key, names the
-// principal and the policy service. The policy service refusing that
+// installation and the policy service. The policy service refusing that
 // token until it holds a caller row for codehub is its own change.
-func TestCodehubPrincipal_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
+func TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 	s := newIssuerStack(t)
 
 	status, body := s.exchangeAs(t, s.machine, s.codehub, s.codehubID, "", identity.AudiencePolicy)
@@ -32,18 +33,18 @@ func TestCodehubPrincipal_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) 
 	claims, err := s.key.Verify(granted.AccessToken, time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, issuerURL, claims.Issuer)
-	assert.Equal(t, "grn:globex/iam/service/codehub", claims.Subject)
+	assert.Equal(t, "grn:globex/iam/installation/codehub", claims.Subject)
 	assert.Equal(t, identity.AudiencePolicy, claims.Audience)
 	assert.LessOrEqual(t, claims.Lifetime, 300*time.Second)
 }
 
-// TestCodehubPrincipal_ExchangeRefusesWhatIsNotCodehubsLiveAssertion
-// holds the exchange's refusals for codehub's principal: cowork's key,
-// a key no configuration holds, a replayed jti on the same listener
-// and on a second, and an audience other than policy. The success
-// before each is its control, so a refusal is the mechanism's and not
-// a request that never could have passed.
-func TestCodehubPrincipal_ExchangeRefusesWhatIsNotCodehubsLiveAssertion(t *testing.T) {
+// TestCodehubInstallation_ExchangeRefusesWhatIsNotCodehubsLiveAssertion
+// holds the exchange's refusals for codehub's installation: cowork's
+// key, a key no configuration holds, a replayed jti on the same
+// listener and on a second, and an audience other than policy. The
+// success before each is its control, so a refusal is the mechanism's
+// and not a request that never could have passed.
+func TestCodehubInstallation_ExchangeRefusesWhatIsNotCodehubsLiveAssertion(t *testing.T) {
 	s := newIssuerStack(t)
 	status, body := s.exchangeAs(t, s.machine, s.codehub, s.codehubID, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the control: codehub's own key is accepted: "+body)
@@ -75,11 +76,11 @@ func TestCodehubPrincipal_ExchangeRefusesWhatIsNotCodehubsLiveAssertion(t *testi
 	assert.Equal(t, machinegen.InvalidRequest, machineRefusal(t, body))
 }
 
-// TestCodehubPrincipal_IntrospectsTheTokensOfItsOwnAudienceAlone holds
-// that codehub's principal reads a token issued for codehub as active
-// and a token issued for policy as inactive, the same token read by
-// the policy service's principal being active.
-func TestCodehubPrincipal_IntrospectsTheTokensOfItsOwnAudienceAlone(t *testing.T) {
+// TestCodehubInstallation_IntrospectsTheTokensOfItsOwnAudienceAlone
+// holds that codehub's installation reads a token issued for codehub as
+// active and a token issued for policy as inactive, the same token read
+// by the policy installation being active.
+func TestCodehubInstallation_IntrospectsTheTokensOfItsOwnAudienceAlone(t *testing.T) {
 	s := newIssuerStack(t)
 	tokens := s.approvedTokens(t)
 	token := func(audience string) string {
@@ -97,7 +98,7 @@ func TestCodehubPrincipal_IntrospectsTheTokensOfItsOwnAudienceAlone(t *testing.T
 	require.Equal(t, http.StatusOK, status, body)
 	var read machinegen.Introspection
 	require.NoError(t, json.Unmarshal([]byte(body), &read))
-	assert.True(t, read.Active, "codehub's principal reads a token of audience codehub")
+	assert.True(t, read.Active, "codehub's installation reads a token of audience codehub")
 	assert.Equal(t, identity.AudienceCodehub, *read.Aud)
 
 	status, body = s.introspectAs(t, s.machine, s.policy, s.policyID, "", forPolicy)
@@ -107,7 +108,7 @@ func TestCodehubPrincipal_IntrospectsTheTokensOfItsOwnAudienceAlone(t *testing.T
 
 	status, body = s.introspectAs(t, s.machine, s.codehub, s.codehubID, "", forPolicy)
 	require.Equal(t, http.StatusOK, status, body)
-	assert.JSONEq(t, `{"active":false}`, body, "codehub's principal reads no token of audience policy")
+	assert.JSONEq(t, `{"active":false}`, body, "codehub's installation reads no token of audience policy")
 }
 
 // TestMigration000074_WritesCodehubsPrincipalForEachExistingOrganization
@@ -140,35 +141,20 @@ func TestMigration000074_WritesCodehubsPrincipalForEachExistingOrganization(t *t
 	assert.Equal(t, 1, countIn(t, p, schema, "service_principals", "grn = 'grn:aged/iam/service/cowork'"), "the down left cowork's")
 }
 
-// TestCreateOrg_WritesCodehubsPrincipalBesideCoworks holds that a new
-// organization written by the store as production builds it carries
-// both principals, each owned by it.
-func TestCreateOrg_WritesCodehubsPrincipalBesideCoworks(t *testing.T) {
-	p := pool(t)
-	created := orgRootGRN("fresh")
-	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
-
-	for _, service := range []string{identity.ServiceCowork, identity.ServiceCodehub} {
-		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM service_principals WHERE grn = $1 AND org_grn = $2",
-			identity.PrincipalGRN("fresh", service).String(), created.String()), service)
-	}
-	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM service_principals WHERE org_grn = $1", created.String()))
-}
-
-// TestCodehubPrincipal_ExchangeTellsAnOrganizationNotHeldFromAWrongKey
+// TestCodehubInstallation_ExchangeTellsAnOrganizationNotHeldFromAWrongKey
 // holds the two answers for an assertion naming an organization garam
 // holds none of: `unauthorized_client` where codehub's key signed it,
 // `invalid_client` where another key did, so a caller without the key
-// learns nothing about which organizations exist. A principal gone from
-// an organization that exists is neither, and answers `invalid_client`
-// as it did. The first request is the control: the same assertion for
-// an organization that exists is accepted.
-func TestCodehubPrincipal_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *testing.T) {
+// learns nothing about which organizations exist. An installation
+// revoked in an organization that exists is neither, and answers
+// `invalid_client` as it did. The first request is the control: the
+// same assertion for an organization that exists is accepted.
+func TestCodehubInstallation_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *testing.T) {
 	s := newIssuerStack(t)
 	status, body := s.exchangeAs(t, s.machine, s.codehub, s.codehubID, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the control: an organization garam holds: "+body)
 
-	absent := identity.PrincipalGRN("ghost", identity.ServiceCodehub)
+	absent := installationOf("ghost", codehubSlug)
 	status, body = s.exchangeAs(t, s.machine, s.codehub, absent, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Equal(t, machinegen.UnauthorizedClient, machineRefusal(t, body), "signed by codehub's key")
@@ -182,10 +168,9 @@ func TestCodehubPrincipal_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *tes
 	p := pool(t)
 	created := orgRootGRN("gone")
 	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "gone")))
-	revoked := identity.PrincipalGRN("gone", identity.ServiceCodehub)
-	_, err := p.Exec(t.Context(), `DELETE FROM service_principals WHERE grn = $1`, revoked.String())
-	require.NoError(t, err)
+	revoked := installationOf("gone", codehubSlug)
+	require.NoError(t, apppg.New(p).SetInstallationRevoked(t.Context(), revoked, true))
 	status, body = s.exchangeAs(t, s.machine, s.codehub, revoked, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, body)
-	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body), "a principal gone from an organization that exists")
+	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body), "an installation revoked in an organization that exists")
 }

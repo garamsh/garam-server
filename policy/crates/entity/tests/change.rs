@@ -75,7 +75,7 @@ fn a_team_inside_an_organizations_members_is_refused() {
 
 #[test]
 fn a_type_the_schema_does_not_name_is_refused() {
-    let service = uid("Service", "grn:acme/iam/service/cowork");
+    let service = uid("Service", "grn:acme/iam/installation/cowork");
 
     let refused = change(service, None, vec![]);
     assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");

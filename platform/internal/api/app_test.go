@@ -514,3 +514,30 @@ func TestInstallationBotHosting_IsRefusedForAnAppThatDoesNotAskToHostBots(t *tes
 	assert.NotContains(t, f.policies.held(), grantID, "the standing grant is withdrawn")
 	assert.Len(t, f.botTokens.revoked, 1, "with the bot tokens it opened")
 }
+
+// TestDeleteInstallation_RefusesAnAutomaticallyInstalledApp holds
+// ADR-0192 decision 4: no member uninstalls an app every organization
+// is written with, whatever the policy service allows.
+func TestDeleteInstallation_RefusesAnAutomaticallyInstalledApp(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(
+		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationDelete},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationRead},
+	)
+	installConnector(t, f, slug, owner)
+	automatic := connectorApp()
+	automatic.AutomaticInstall = true
+	f.apps.addApp(automatic)
+
+	rec := f.do(t, "DELETE", connectorPath(slug), "", owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	rec = f.do(t, "GET", connectorPath(slug), "", owner)
+	assert.Equal(t, http.StatusOK, rec.Code, "it is still installed")
+
+	f.apps.addApp(connectorApp())
+	rec = f.do(t, "DELETE", connectorPath(slug), "", owner)
+	assert.Equal(t, http.StatusNoContent, rec.Code, "the control: by hand")
+}

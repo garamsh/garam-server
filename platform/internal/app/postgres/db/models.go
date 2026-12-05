@@ -22,6 +22,9 @@ type App struct {
 	MachineOperations  []string
 	CreatedAt          pgtype.Timestamptz
 	IssuerAudiences    []string
+	AutomaticInstall   bool
+	IntrospectsOwn     bool
+	FixedPolicies      []string
 }
 
 type Installation struct {
@@ -33,6 +36,7 @@ type Installation struct {
 	ProjectGrns []string
 	CreatedBy   string
 	CreatedAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
 }
 
 type Instance struct {

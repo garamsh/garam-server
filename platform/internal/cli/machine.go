@@ -344,7 +344,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// routes what they issued (ADR-0109).
 	evidence := machine.NewEvidence(machinepg.New(pool), evidenceWindow, cfg.Now)
 
-	// A service principal proves itself at the token endpoint and at
+	// An installation proves itself at the token endpoint and at
 	// introspection, each by an assertion naming the issuer identifier.
 	var principals *identity.Principals
 	if cfg.ServiceKeys != nil {

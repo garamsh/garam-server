@@ -25,7 +25,7 @@ use tonic::{Code, Request};
 const EVALUATION: &str = "/access/v1/evaluation";
 const EVALUATIONS: &str = "/access/v1/evaluations";
 const CHANGES: &str = "/garam/policy/v1/entity-changes";
-const COWORK: &str = "grn:acme/iam/service/cowork";
+const COWORK: &str = "grn:acme/iam/installation/cowork";
 const CHANNEL: &str = "grn:acme/cowork/project/web/channel/general";
 
 fn unreachable_pool() -> PgPool {
@@ -370,7 +370,7 @@ async fn an_unreadable_store_is_service_unavailable() {
     assert_eq!(reply.status, 503, "{}", reply.body);
 }
 
-const CODEHUB: &str = "grn:acme/iam/service/codehub";
+const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 const REPO: &str = "grn:acme/codehub/repo/4821";
 
 #[tokio::test]

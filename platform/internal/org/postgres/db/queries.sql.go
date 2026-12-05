@@ -240,30 +240,31 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 const createOrg = `-- name: CreateOrg :exec
 WITH created AS (
     INSERT INTO orgs (grn, name, created_at, updated_at)
-    VALUES ($3, $4, $1, $5)
+    VALUES ($2, $3, $1, $4)
     RETURNING grn
 )
-INSERT INTO service_principals (grn, org_grn, created_at)
-SELECT 'grn:' || grn_id(created.grn) || '/iam/service/' || s.name, created.grn, $1
-FROM created, unnest($2::text[]) AS s (name)
+INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
+SELECT 'grn:' || grn_id(created.grn) || '/iam/installation/' || a.slug, created.grn, a.grn,
+       'organization', a.grn, $1
+FROM created, apps AS a
+WHERE a.automatic_install
 `
 
 type CreateOrgParams struct {
 	CreatedAt pgtype.Timestamptz
-	Services  []string
 	Grn       string
 	Name      string
 	UpdatedAt pgtype.Timestamptz
 }
 
-// Writes the organization and one service principal for each name in
-// services, in one statement, so an organization never exists without
-// them (ADR-0129 item 1). A principal's GRN is built from the
-// organization's: grn:<org id>/iam/service/<name>.
+// Writes the organization and an installation of each app installed
+// automatically, over the whole of it, in one statement, so an
+// organization never exists without them (ADR-0192 decision 4). An
+// installation's GRN is built from the organization's:
+// grn:<org id>/iam/installation/<slug>.
 func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) error {
 	_, err := q.db.Exec(ctx, createOrg,
 		arg.CreatedAt,
-		arg.Services,
 		arg.Grn,
 		arg.Name,
 		arg.UpdatedAt,

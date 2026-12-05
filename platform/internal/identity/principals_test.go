@@ -30,10 +30,14 @@ const (
 	jtiD          = "Zk9yLWQtdGVzdC0xMjgtYml0cw"
 )
 
+const (
+	coworkSlug  = "cowork"
+	codehubSlug = "codehub"
+)
+
 var (
-	coworkID  = identity.PrincipalGRN("acme", identity.ServiceCowork)
-	codehubID = identity.PrincipalGRN("acme", identity.ServiceCodehub)
-	policyID  = identity.PrincipalGRN("acme", identity.AudiencePolicy)
+	coworkID  = grn.New("acme", "installation", coworkSlug)
+	codehubID = grn.New("acme", "installation", codehubSlug)
 )
 
 func rsaKey(t *testing.T) *rsa.PrivateKey {
@@ -97,17 +101,13 @@ func assertionAs(t *testing.T, private *rsa.PrivateKey, principal grn.GRN, typ, 
 }
 
 // admitter records what it was asked to admit and answers err. An
-// installation's audience outside listed is refused as the store
-// refuses it.
+// audience outside listed, and an introspection where introspects is
+// false, are refused as the store refuses them.
 type admitter struct {
-	admitted []grn.GRN
-	err      error
-	listed   []string
-}
-
-func (a *admitter) Admit(_ context.Context, principal grn.GRN, _ operator.VerifiedAssertion) error {
-	a.admitted = append(a.admitted, principal)
-	return a.err
+	admitted    []grn.GRN
+	err         error
+	listed      []string
+	introspects bool
 }
 
 func (a *admitter) AdmitInstallation(_ context.Context, installation grn.GRN, audience string, _ operator.VerifiedAssertion) error {
@@ -116,6 +116,28 @@ func (a *admitter) AdmitInstallation(_ context.Context, installation grn.GRN, au
 	}
 	a.admitted = append(a.admitted, installation)
 	return a.err
+}
+
+func (a *admitter) AdmitIntrospector(_ context.Context, installation grn.GRN, _ operator.VerifiedAssertion) error {
+	if !a.introspects {
+		return identity.ErrIntrospectionNotHeld
+	}
+	a.admitted = append(a.admitted, installation)
+	return a.err
+}
+
+// listing is an admitter of installations whose app lists the policy
+// service and introspects.
+func listing() *admitter {
+	return &admitter{listed: []string{identity.AudiencePolicy}, introspects: true}
+}
+
+// authenticate presents assertion on route as client.
+func authenticate(p *identity.Principals, route identity.Route, source, client, assertion string) (identity.Principal, error) {
+	if route == identity.RouteIntrospect {
+		return p.AuthenticateIntrospector(context.Background(), source, client, assertion)
+	}
+	return p.AuthenticateInstallation(context.Background(), source, client, identity.AudiencePolicy, assertion)
 }
 
 func principalsOf(keys identity.ServiceKeys, a identity.Admitter) *identity.Principals {
@@ -129,97 +151,33 @@ func principalsFrom(keys identity.KeySource, a identity.Admitter) *identity.Prin
 	})
 }
 
-func TestPrincipals_AuthenticateAServicesPrincipalByItsKeyOnEachRoute(t *testing.T) {
+func TestPrincipals_AuthenticateAnIntrospectorByItsAppsKeyOnce(t *testing.T) {
 	private := rsaKey(t)
-	store := &admitter{}
-	principals := principalsOf(identity.ServiceKeys{identity.ServiceCowork: {publicKeyOf(t, private)}}, store)
+	store := listing()
+	principals := principalsOf(identity.ServiceKeys{codehubSlug: {publicKeyOf(t, private)}}, store)
 
-	got, err := principals.Authenticate(context.Background(), identity.RouteExchange, "10.0.0.1",
-		coworkID.String(), assertion(t, private, coworkID, jtiA))
+	got, err := authenticate(principals, identity.RouteIntrospect, "10.0.0.1",
+		codehubID.String(), assertion(t, private, codehubID, jtiA))
 	require.NoError(t, err)
-	assert.Equal(t, identity.Principal{GRN: coworkID, Service: identity.ServiceCowork}, got)
+	assert.Equal(t, identity.Principal{GRN: codehubID, Service: codehubSlug}, got)
+	assert.Equal(t, []grn.GRN{codehubID}, store.admitted)
 
-	got, err = principals.Authenticate(context.Background(), identity.RouteIntrospect, "10.0.0.1",
-		coworkID.String(), assertion(t, private, coworkID, jtiB))
-	require.NoError(t, err)
-	assert.Equal(t, identity.ServiceCowork, got.Service)
-	assert.Equal(t, []grn.GRN{coworkID, coworkID}, store.admitted, "each assertion is admitted through the store")
+	store.introspects = false
+	_, err = authenticate(principals, identity.RouteIntrospect, "10.0.0.1",
+		codehubID.String(), assertion(t, private, codehubID, jtiB))
+	assert.ErrorIs(t, err, identity.ErrIntrospectionNotHeld)
 }
 
-func TestPrincipals_AuthenticateCodehubsPrincipalByCodehubsKeyAlone(t *testing.T) {
-	codehub, cowork := rsaKey(t), rsaKey(t)
-	store := &admitter{}
-	principals := principalsOf(identity.ServiceKeys{
-		identity.ServiceCodehub: {publicKeyOf(t, codehub)},
-		identity.ServiceCowork:  {publicKeyOf(t, cowork)},
-	}, store)
-	ask := func(route identity.Route, key *rsa.PrivateKey, jti string) (identity.Principal, error) {
-		return principals.Authenticate(context.Background(), route, "10.0.0.1",
-			codehubID.String(), assertion(t, key, codehubID, jti))
-	}
-
-	got, err := ask(identity.RouteExchange, codehub, jtiA)
-	require.NoError(t, err)
-	assert.Equal(t, identity.Principal{GRN: codehubID, Service: identity.ServiceCodehub}, got)
-	got, err = ask(identity.RouteIntrospect, codehub, jtiB)
-	require.NoError(t, err)
-	assert.Equal(t, identity.ServiceCodehub, got.Service)
-
-	admitted := len(store.admitted)
-	_, err = ask(identity.RouteExchange, cowork, "c")
-	assert.ErrorIs(t, err, operator.ErrClientInvalid, "cowork's key, which is configured, signs for no other service")
-	assert.Len(t, store.admitted, admitted, "a refused assertion is not admitted")
-}
-
-func TestPrincipals_RefuseCodehubsPrincipalWhereNoCodehubKeyIsConfigured(t *testing.T) {
-	cowork := rsaKey(t)
-	store := &admitter{}
-	principals := principalsOf(identity.ServiceKeys{identity.ServiceCowork: {publicKeyOf(t, cowork)}}, store)
-
-	_, err := principals.Authenticate(context.Background(), identity.RouteExchange, "10.0.0.1",
-		coworkID.String(), assertion(t, cowork, coworkID, jtiA))
-	require.NoError(t, err, "the control: cowork's own principal authenticates with the same keys")
-	_, err = principals.Authenticate(context.Background(), identity.RouteExchange, "10.0.0.1",
-		codehubID.String(), assertion(t, cowork, codehubID, jtiB))
-	assert.ErrorIs(t, err, operator.ErrClientInvalid)
-	assert.Equal(t, []grn.GRN{coworkID}, store.admitted)
-}
-
-func TestPrincipals_RefuseWhatIsNotTheServicesOwnAssertion(t *testing.T) {
-	private, other := rsaKey(t), rsaKey(t)
-	store := &admitter{}
-	principals := principalsOf(identity.ServiceKeys{
-		identity.ServiceCowork:  {publicKeyOf(t, private)},
-		identity.AudiencePolicy: {publicKeyOf(t, other)},
-	}, store)
-
-	for name, c := range map[string]struct {
-		route             identity.Route
-		client, assertion string
-	}{
-		"a key of another service": {identity.RouteExchange, coworkID.String(), assertion(t, other, coworkID, "a")},
-		"a service with no key":    {identity.RouteExchange, identity.PrincipalGRN("acme", identity.AudienceCodehub).String(), assertion(t, private, identity.PrincipalGRN("acme", identity.AudienceCodehub), "a")},
-		"the root-owned form": {identity.RouteIntrospect, identity.PrincipalGRN("root", identity.AudiencePolicy).String(),
-			assertion(t, other, identity.PrincipalGRN("root", identity.AudiencePolicy), "a")},
-		"a client that is no GRN": {identity.RouteExchange, "cowork", assertion(t, private, coworkID, "a")},
-		"not an assertion":        {identity.RouteExchange, coworkID.String(), "x.y.z"},
-	} {
-		_, err := principals.Authenticate(context.Background(), c.route, "10.0.0.1", c.client, c.assertion)
-		assert.ErrorIs(t, err, operator.ErrClientInvalid, name)
-	}
-	assert.Empty(t, store.admitted, "nothing that failed to verify reaches the store")
-}
-
-// TestPrincipals_RefuseTheRouteURLAsAudience holds that a service
-// principal's assertion naming the URL of the route it is presented
+// TestPrincipals_RefuseTheRouteURLAsAudience holds that an
+// installation's assertion naming the URL of the route it is presented
 // at, under typ JWT, is refused on each route, and is not admitted. The
 // issuer form signed by the same key is the control.
 func TestPrincipals_RefuseTheRouteURLAsAudience(t *testing.T) {
 	private := rsaKey(t)
-	store := &admitter{}
-	principals := principalsOf(identity.ServiceKeys{identity.ServiceCowork: {publicKeyOf(t, private)}}, store)
+	store := listing()
+	principals := principalsOf(identity.ServiceKeys{coworkSlug: {publicKeyOf(t, private)}}, store)
 	ask := func(route identity.Route, assertion string) error {
-		_, err := principals.Authenticate(context.Background(), route, "10.0.0.1", coworkID.String(), assertion)
+		_, err := authenticate(principals, route, "10.0.0.1", coworkID.String(), assertion)
 		return err
 	}
 
@@ -238,20 +196,20 @@ func TestPrincipals_RefuseTheRouteURLAsAudience(t *testing.T) {
 
 func TestPrincipals_AnswerWhatTheStoreRefuses(t *testing.T) {
 	private := rsaKey(t)
-	store := &admitter{err: operator.ErrClientInvalid}
-	principals := principalsOf(identity.ServiceKeys{identity.ServiceCowork: {publicKeyOf(t, private)}}, store)
+	store := &admitter{err: operator.ErrClientInvalid, listed: []string{identity.AudiencePolicy}}
+	principals := principalsOf(identity.ServiceKeys{coworkSlug: {publicKeyOf(t, private)}}, store)
 
-	_, err := principals.Authenticate(context.Background(), identity.RouteExchange, "10.0.0.1",
+	_, err := authenticate(principals, identity.RouteExchange, "10.0.0.1",
 		coworkID.String(), assertion(t, private, coworkID, jtiA))
-	assert.ErrorIs(t, err, operator.ErrClientInvalid, "a replay, a deleted principal or an untimely assertion")
+	assert.ErrorIs(t, err, operator.ErrClientInvalid, "a replay, a revoked installation or an untimely assertion")
 	assert.Equal(t, []grn.GRN{coworkID}, store.admitted)
 }
 
 func TestPrincipals_BoundEachSourceOnEachRoute(t *testing.T) {
 	private := rsaKey(t)
-	principals := principalsOf(identity.ServiceKeys{identity.ServiceCowork: {publicKeyOf(t, private)}}, &admitter{})
+	principals := principalsOf(identity.ServiceKeys{coworkSlug: {publicKeyOf(t, private)}}, listing())
 	ask := func(route identity.Route, source string) error {
-		_, err := principals.Authenticate(context.Background(), route, source, coworkID.String(), assertion(t, private, coworkID, jtiA))
+		_, err := authenticate(principals, route, source, coworkID.String(), assertion(t, private, coworkID, jtiA))
 		return err
 	}
 
@@ -272,18 +230,18 @@ func TestPrincipals_ReadTheKeysFileOnEveryAuthentication(t *testing.T) {
 	removed, added := rsaKey(t), rsaKey(t)
 	path := filepath.Join(t.TempDir(), "keys.json")
 	write := func(raw []byte) { require.NoError(t, os.WriteFile(path, raw, 0o600)) }
-	principals := principalsFrom(identity.KeysFile(path), &admitter{})
+	principals := principalsFrom(identity.KeysFile(path), listing())
 	ask := func(private *rsa.PrivateKey, jti string) error {
-		_, err := principals.Authenticate(context.Background(), identity.RouteExchange, "10.0.0.1",
+		_, err := authenticate(principals, identity.RouteExchange, "10.0.0.1",
 			coworkID.String(), assertion(t, private, coworkID, jti))
 		return err
 	}
 
-	write(keysFile(t, map[string][]*rsa.PrivateKey{identity.ServiceCowork: {removed}}))
+	write(keysFile(t, map[string][]*rsa.PrivateKey{coworkSlug: {removed}}))
 	require.NoError(t, ask(removed, jtiA))
 	assert.ErrorIs(t, ask(added, jtiA), operator.ErrClientInvalid, "a key not yet in the file")
 
-	write(keysFile(t, map[string][]*rsa.PrivateKey{identity.ServiceCowork: {added}}))
+	write(keysFile(t, map[string][]*rsa.PrivateKey{coworkSlug: {added}}))
 	assert.ErrorIs(t, ask(removed, jtiB), operator.ErrClientInvalid, "the removed key is refused at once")
 	assert.NoError(t, ask(added, jtiB), "the added key is admitted at once")
 
@@ -302,17 +260,17 @@ func TestPrincipals_ReadTheKeysFileOnEveryAuthentication(t *testing.T) {
 func TestParseServiceKeys(t *testing.T) {
 	a, b, c := rsaKey(t), rsaKey(t), rsaKey(t)
 
-	keys, err := identity.ParseServiceKeys(keysFile(t, map[string][]*rsa.PrivateKey{identity.ServiceCowork: {a, b}}))
+	keys, err := identity.ParseServiceKeys(keysFile(t, map[string][]*rsa.PrivateKey{coworkSlug: {a, b}}))
 	require.NoError(t, err)
-	assert.Equal(t, []operator.Key{publicKeyOf(t, a), publicKeyOf(t, b)}, keys[identity.ServiceCowork],
+	assert.Equal(t, []operator.Key{publicKeyOf(t, a), publicKeyOf(t, b)}, keys[coworkSlug],
 		"the kid is the key's thumbprint, at most two keys")
 
 	both, err := identity.ParseServiceKeys(keysFile(t, map[string][]*rsa.PrivateKey{
-		identity.ServiceCowork: {a}, identity.ServiceCodehub: {b},
+		coworkSlug: {a}, codehubSlug: {b},
 	}))
 	require.NoError(t, err)
-	assert.Equal(t, []operator.Key{publicKeyOf(t, b)}, both[identity.ServiceCodehub], "codehub holds its own key set")
-	assert.Equal(t, []operator.Key{publicKeyOf(t, a)}, both[identity.ServiceCowork])
+	assert.Equal(t, []operator.Key{publicKeyOf(t, b)}, both[codehubSlug], "codehub holds its own key set")
+	assert.Equal(t, []operator.Key{publicKeyOf(t, a)}, both[coworkSlug])
 
 	apps, err := identity.ParseServiceKeys(keysFile(t, map[string][]*rsa.PrivateKey{"deployer": {c}}))
 	require.NoError(t, err)
@@ -321,8 +279,8 @@ func TestParseServiceKeys(t *testing.T) {
 	for name, raw := range map[string][]byte{
 		"not JSON":                    []byte("x"),
 		"a name that is not a slug":   keysFile(t, map[string][]*rsa.PrivateKey{"Not A Slug": {a}}),
-		"three keys of one service":   keysFile(t, map[string][]*rsa.PrivateKey{identity.ServiceCowork: {a, b, c}}),
-		"three keys of codehub":       keysFile(t, map[string][]*rsa.PrivateKey{identity.ServiceCodehub: {a, b, c}}),
+		"three keys of one service":   keysFile(t, map[string][]*rsa.PrivateKey{coworkSlug: {a, b, c}}),
+		"three keys of codehub":       keysFile(t, map[string][]*rsa.PrivateKey{codehubSlug: {a, b, c}}),
 		"a private key":               []byte(`{"cowork":{"keys":[` + privateJWK(t, a) + `]}}`),
 		"a key that is not RSA":       []byte(`{"cowork":{"keys":[{"kty":"oct","k":"AAAA"}]}}`),
 		"a set that is not an object": []byte(`{"cowork":[]}`),
@@ -337,43 +295,6 @@ func privateJWK(t *testing.T, private *rsa.PrivateKey) string {
 	raw, err := json.Marshal(jose.JSONWebKey{Key: private, Algorithm: "RS256", Use: "sig"})
 	require.NoError(t, err)
 	return string(raw)
-}
-
-func TestIsFirstParty_TheClosedListHoldsCoworkAndCodehub(t *testing.T) {
-	assert.Equal(t, []string{"cowork", "codehub"}, identity.FirstParty())
-	assert.True(t, identity.IsFirstParty("cowork"))
-	assert.True(t, identity.IsFirstParty("codehub"))
-	assert.False(t, identity.IsFirstParty("policy"))
-	list := identity.FirstParty()
-	list[0] = "changed"
-	assert.Equal(t, []string{"cowork", "codehub"}, identity.FirstParty(), "the list is a copy")
-}
-
-func TestIsPrincipalClient(t *testing.T) {
-	assert.True(t, identity.IsPrincipalClient(coworkID.String()))
-	assert.True(t, identity.IsPrincipalClient("grn:root/iam/service/policy"), "which authentication, not whether it is live")
-	assert.False(t, identity.IsPrincipalClient("grn:acme/iam/operator/ci"))
-	assert.False(t, identity.IsPrincipalClient("cowork"))
-}
-
-func TestIssueCaller_SignsThePrincipalsTokenForPolicyWithNoSession(t *testing.T) {
-	issuer, key, _ := fixture(t)
-
-	got, err := issuer.IssueCaller(coworkID)
-	require.NoError(t, err)
-	claims, err := key.Verify(got.Token, noon)
-	require.NoError(t, err)
-	assert.Equal(t, issuerName, claims.Issuer)
-	assert.Equal(t, coworkID.String(), claims.Subject)
-	assert.Equal(t, identity.AudiencePolicy, claims.Audience)
-	assert.Equal(t, 300*time.Second, claims.Lifetime)
-	assert.Equal(t, 300, got.ExpiresIn)
-	assert.Empty(t, claims.SessionID)
-	assert.NotEmpty(t, claims.JTI)
-
-	_, active, err := issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token)
-	require.NoError(t, err)
-	assert.False(t, active, "introspection answers for a session, and a principal's token has none")
 }
 
 // deployerInstallation is acme's installation of the platform app
@@ -409,8 +330,8 @@ func TestPrincipals_RefuseAnInstallationNotItsAppsKeyProves(t *testing.T) {
 	deployer, cowork := rsaKey(t), rsaKey(t)
 	store := &admitter{listed: []string{identity.AudiencePolicy}}
 	principals := principalsOf(identity.ServiceKeys{
-		"deployer":             {publicKeyOf(t, deployer)},
-		identity.ServiceCowork: {publicKeyOf(t, cowork)},
+		"deployer": {publicKeyOf(t, deployer)},
+		coworkSlug: {publicKeyOf(t, cowork)},
 	}, store)
 	keyless := grn.New("acme", "installation", "builder")
 	root := grn.New(grn.RootOwner, "installation", "deployer")
@@ -434,6 +355,6 @@ func TestPrincipals_RefuseAnInstallationNotItsAppsKeyProves(t *testing.T) {
 func TestIsInstallationClient(t *testing.T) {
 	assert.True(t, identity.IsInstallationClient(deployerInstallation.String()))
 	assert.True(t, identity.IsInstallationClient("grn:root/iam/installation/x"), "which authentication, not whether it is live")
-	assert.False(t, identity.IsInstallationClient(coworkID.String()))
+	assert.False(t, identity.IsInstallationClient("grn:acme/iam/operator/control"))
 	assert.False(t, identity.IsInstallationClient("grn:acme/iam/instance/5f60710a1b2c3d4e"))
 }

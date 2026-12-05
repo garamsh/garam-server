@@ -131,21 +131,22 @@ impl Manifests {
             .ok_or_else(refused)
     }
 
-    /// Whether a hosted operator may hold the operation: the manifests
-    /// declare the action with `Iam::Operator` among its principals
-    /// (ADR-0146). A name no manifest declares is not.
-    pub fn delegable(&self, wire: &str) -> bool {
+    /// Whether an entity of `kind` may hold the operation as an
+    /// attribute a system `permit` reads: the manifests declare the
+    /// action with `kind` among its principals (ADR-0146, ADR-0192
+    /// decision 7). A name no manifest declares is not.
+    pub fn held_by(&self, kind: &str, wire: &str) -> bool {
         self.services
             .iter()
             .flat_map(|service| &service.actions)
             .filter(|action| action.name == wire)
             .filter_map(|action| action.applies_to.as_ref())
-            .any(|applies| {
-                applies
-                    .principals
-                    .iter()
-                    .any(|kind| kind == "Iam::Operator")
-            })
+            .any(|applies| applies.principals.iter().any(|principal| principal == kind))
+    }
+
+    /// Whether a hosted operator may hold the operation (ADR-0146).
+    pub fn delegable(&self, wire: &str) -> bool {
+        self.held_by("Iam::Operator", wire)
     }
 
     /// What breaks the rules every manifest holds (ADR-0143 item 2):

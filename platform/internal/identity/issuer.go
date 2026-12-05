@@ -215,19 +215,12 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 	return Exchanged{Token: token, ExpiresIn: int(lifetime / time.Second)}, nil
 }
 
-// IssueCaller answers a token for the service principal subject to
-// present to the policy service: this issuer's, `sub` the principal's
-// GRN, `aud` the policy service, and no session behind it, which is
-// what tells it from a CLI user's token. Its lifetime is
-// [signer.MaxLifetime], and the caller has proved itself before this is
-// asked (ADR-0129 item 3).
-func (i *Issuer) IssueCaller(subject grn.GRN) (Exchanged, error) {
-	return i.IssueFor(subject, AudiencePolicy)
-}
-
-// IssueFor answers a token as [Issuer.IssueCaller] does, of audience,
-// for an installation its app key proved (ADR-0192 decision 7). An
-// audience outside [Audiences] is [ErrInvalidTarget].
+// IssueFor answers a token for the installation subject to present to
+// audience: this issuer's, `sub` the installation's GRN, `aud` the
+// audience, and no session behind it, which is what tells it from a CLI
+// user's token. Its lifetime is [signer.MaxLifetime], and the
+// installation has proved itself before this is asked (ADR-0192
+// decision 7). An audience outside [Audiences] is [ErrInvalidTarget].
 func (i *Issuer) IssueFor(subject grn.GRN, audience string) (Exchanged, error) {
 	if !knownAudience(audience) {
 		return Exchanged{}, ErrInvalidTarget

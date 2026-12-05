@@ -21,9 +21,11 @@ token shown once, key revocation, uninstalling, and the owner's grant
 or withdrawal of bot hosting for an app that asks for it (#2082). Not
 yet built, and described below as decided: registration by
 organizations, review, app keys an owner sets, the events feed and
-webhooks (#2083); cowork and codehub as platform apps, automatic installation and fixed policies (#2085). A
-first-party service's principal is still ADR-0129's
+webhooks (#2083). `cowork` and `codehub` are platform apps, installed
+automatically in every organization with their fixed policies, seeded by
+`platform/migrations/000097_platform_apps_cowork_codehub.up.sql`
 ([machine-identity.md](./machine-identity.md) §cowork's principal).
+cowork's machine-listener token for `/messages` is unbuilt (#1664).
 
 | Type | Responsibility |
 |------|----------------|
@@ -240,15 +242,15 @@ first-party service's principal is still ADR-0129's
   or a platform app's slug, each a slug, and an installation's
   identifier is its app's slug, so its keys are found with no lookup.
   An assertion with `client_id`, `iss` and `sub` the installation's
-  GRN, signed by a key of that set, is verified as a service
-  principal's is (`identity.Principals.AuthenticateInstallation`); the
+  GRN, signed by a key of that set, is verified
+  (`identity.Principals.AuthenticateInstallation`); the
   installation's row is held, its app's `issuer_audiences` must list
-  the requested audience, and the jti is spent where a principal's is.
+  the requested audience, and the jti is spent in the database.
   The answer is the issuer's JWT of that audience, `sub` the
   installation (`identity.Issuer.IssueFor`). `issuer_audiences` is
   written by the platform alone (`000090`); the connector's is empty,
-  so its installations exchange for nothing, and the policy service
-  accepts no installation as a caller until #2085.
+  so its installations exchange for nothing. The policy service accepts
+  the `cowork` and `codehub` installations as callers.
 - **The owner grants bot hosting apart from the requested actions**
   (ADR-0192 decision 10). `grantInstallationBotHosting` writes and
   activates, as the owner, a `permit` of `iam:bot.host` whose
@@ -302,8 +304,7 @@ first-party service's principal is still ADR-0129's
   report pages (#2082);
   registration by organizations, review,
   owner-set app keys, the events feed and webhooks (#2083); the
-  cluster-connection split (#2084); cowork and codehub as platform
-  apps (#2085).
+  cluster-connection split (#2084).
 - The install screen lists each requested action by its id, not with
   the registry's description of it: `GET /registry` serves none per
   action, so the sentence above describes what the screen is for and

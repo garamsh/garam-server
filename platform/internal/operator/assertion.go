@@ -21,7 +21,7 @@ import (
 )
 
 // The `typ` values of an assertion's protected header. An operator's
-// is TypeJWT alone. A service principal's may also be TypeClientAuth,
+// is TypeJWT alone. An installation's may also be TypeClientAuth,
 // the type RFC 10070 §4 gives a client authentication assertion.
 const (
 	TypeJWT        = "JWT"
@@ -166,7 +166,7 @@ func ParseClientAssertion(compact string) (*ClientAssertion, error) {
 }
 
 // ParseServiceAssertion reads compact as [ParseClientAssertion] does,
-// for a service principal: its typ is JWT or client-authentication+jwt
+// for an installation: its typ is JWT or client-authentication+jwt
 // (RFC 10070 §4). Which audience goes with which typ is
 // [ClientAssertion.VerifyService]'s to decide.
 func ParseServiceAssertion(compact string) (*ClientAssertion, error) {
@@ -254,7 +254,7 @@ func (a *ClientAssertion) Verify(key Key, client grn.GRN, endpoint string) (Veri
 // principal, with the one audience RFC 10070 §4 gives it: issuer,
 // garam's issuer identifier (GARAM_IDENTITY_ISSUER), as the only value
 // of aud, under either typ. An endpoint's URL is an operator's audience
-// ([ClientAssertion.Verify]); a service principal's assertion naming it
+// ([ClientAssertion.Verify]); an installation's assertion naming it
 // is refused, as are an aud naming both, any other audience, and an aud
 // that is not one string. An empty issuer accepts nothing.
 func (a *ClientAssertion) VerifyService(key Key, client grn.GRN, issuer string) (VerifiedAssertion, error) {

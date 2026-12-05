@@ -286,9 +286,10 @@ fn action_of(request: &RequestEnv) -> String {
     request.action().to_string()
 }
 
-/// With no link, the tier allows an agent's sending (ADR-0024), a
-/// hosted operator's delegable operations (ADR-0146) and a
-/// supervisor's activation (ADR-0164), and nothing else, so every
+/// With no link, the tier allows an agent's sending (ADR-0024) and a
+/// bot's (ADR-0203), the sending of an installation whose app holds it
+/// (ADR-0192), a hosted operator's delegable operations (ADR-0146) and
+/// a supervisor's activation (ADR-0164), and nothing else, so every
 /// other grant is a link someone can read.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
@@ -328,10 +329,13 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
                 proved += 1;
             }
         } else if action_of(&request) == cedar_action("iam:message.send") {
-            // Between two of one form; a mixed pair is never allowed.
-            let alike = request.principal().to_string() == request.resource().to_string();
-            assert_eq!(!denied, alike, "the tier on {request:?}");
-            sending += usize::from(alike);
+            // Between two of one form, or from an installation to
+            // either; a mixed pair is never allowed.
+            let principal = request.principal().to_string();
+            let allowed =
+                principal == "Iam::Installation" || principal == request.resource().to_string();
+            assert_eq!(!denied, allowed, "the tier on {request:?}");
+            sending += usize::from(allowed);
         } else if operator && delegable.contains(&action_of(&request)) {
             assert!(!denied, "the tier stopped allowing {request:?}");
             delegated.push(action_of(&request));
@@ -340,7 +344,7 @@ async fn the_tier_alone_allows_only_sending_delegated_operations_and_a_superviso
             proved += 1;
         }
     }
-    assert_eq!(sending, 2);
+    assert_eq!(sending, 4);
     assert_eq!(supervised, 2);
     delegated.sort();
     delegated.dedup();

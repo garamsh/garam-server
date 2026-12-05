@@ -321,15 +321,15 @@ paths:
         `ath` is the token's hash. A bearer token is never issued to a
         bot.
 
-        A `client_id` that is a service principal's GRN,
-        `grn:<org>/iam/service/<name>`, takes the principal route
-        (ADR-0129): the assertion is signed by a key of that service,
+        A `client_id` that is an installation's GRN,
+        `grn:<org>/iam/installation/<slug>`, takes the installation route
+        (ADR-0192): the assertion is signed by a key of that app,
         its `aud` is the issuer identifier alone (RFC 10070 §4, `typ`
         `client-authentication+jwt` or `JWT`), never a list and never
         another, this URL included, and the request names `audience`
         `policy`, the only audience answered; any other is
         `invalid_request` before the assertion is read. The answer is
-        garam's OIDC issuer's JWT (ADR-0141) for the principal, `aud`
+        garam's OIDC issuer's JWT (ADR-0141) for the installation, `aud`
         `policy`, valid at most 300 seconds. It answers 503
         `temporarily_unavailable` where the issuer is not configured.
         The replay, time and per-source bounds below are the same.
@@ -344,8 +344,8 @@ paths:
         rollover, a wrong identity, audience or time, and a replay are
         one refusal, `invalid_client` with 400, which says nothing
         about which registrations or keys exist. One case is told
-        apart: an assertion of a service principal that is signed by a
-        key configured for its service and is timely, whose
+        apart: an assertion of an installation that is signed by a
+        key configured for its app and is timely, whose
         `client_id` names an organization garam holds none of, answers
         400 `unauthorized_client`, so a service that serves many
         organizations tells a refusal of one request from a key that
@@ -426,9 +426,9 @@ paths:
         issuer (ADR-0141), asked by the service the token is for. The
         caller authenticates by `private_key_jwt`, as
         `exchangeClientAssertion` does: `client_id` is the
-        service principal's GRN, `grn:<org>/iam/service/<audience>`, live
+        installation's GRN, `grn:<org>/iam/installation/<audience>`, live
         in the organization, and `client_assertion` an assertion its
-        service's key signed with `aud` equal to this operation's URL
+        app's key signed with `aud` equal to this operation's URL
         or to the issuer identifier alone, as the exchange takes
         them, under the same profile and spent once. The
         request carries no `Authorization` header. It is served only
@@ -2314,7 +2314,7 @@ components:
           description: >-
             For `client_credentials`, the GRN of another operator of the
             caller's organization the token is to be shown to, and
-            `policy` for a service principal; absent, the token is
+            `policy` for an installation; absent, the token is
             garam's. For the bot token exchange, garam's audience, this
             endpoint's URL, or absent.
           example: grn:acme/iam/operator/control
@@ -2384,7 +2384,7 @@ components:
           description: Ignored.
         client_id:
           type: string
-          description: The calling service principal's GRN, `grn:<org>/iam/service/<audience>`.
+          description: The calling installation's GRN, `grn:<org>/iam/installation/<audience>`.
         client_assertion_type:
           type: string
           enum: ['urn:ietf:params:oauth:client-assertion-type:jwt-bearer']
@@ -2428,9 +2428,9 @@ components:
             `Authorization` header, or an audience
             that is not another operator of the organization;
             `invalid_client` for an assertion that authenticates no
-            operator or service principal; `unauthorized_client` for
-            an assertion of a service principal that authenticated,
-            signed by a key of its service and otherwise valid, whose
+            operator or installation; `unauthorized_client` for
+            an assertion of an installation that authenticated,
+            signed by a key of its app and otherwise valid, whose
             `client_id` names an organization garam does not hold;
             `unsupported_grant_type` for a grant other than
             `client_credentials` or token exchange; `invalid_scope` for

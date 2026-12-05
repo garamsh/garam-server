@@ -42,6 +42,11 @@ pub const GLOBEX_OPERATOR: Named = ("Iam::Operator", "grn:globex/iam/operator/ho
 pub const IDLE_OPERATOR: Named = ("Iam::Operator", "grn:acme/iam/operator/idle");
 /// Acme's operator holding `agent.configure` alone.
 pub const CONFIGURE_ONLY: Named = ("Iam::Operator", "grn:acme/iam/operator/configure");
+/// Acme's cowork installation, holding `message.send` as its app's
+/// fixed policy.
+pub const COWORK: Named = ("Iam::Installation", "grn:acme/iam/installation/cowork");
+/// Acme's installation with no fixed policy.
+pub const BARE_APP: Named = ("Iam::Installation", "grn:acme/iam/installation/bare");
 /// What `OPERATOR` and `GLOBEX_OPERATOR` hold.
 pub const HELD: [&str; 2] = ["iam:agent.activate", "iam:agent.configure"];
 
@@ -181,6 +186,14 @@ fn operator(named: Named, org: Named, members: Named, operations: Option<&[&str]
     entity(named, attrs, &[members, org])
 }
 
+fn installation(named: Named, operations: Option<&[&str]>) -> Value {
+    let mut attrs = json!({"org": {"__entity": parent(ACME)}});
+    if let Some(operations) = operations {
+        attrs["operations"] = json!(operations);
+    }
+    entity(named, attrs, &[ACME_MEMBERS, ACME])
+}
+
 fn supervisor(named: Named, org: Named, members: Named, agent: Option<Named>) -> Value {
     let mut attrs = json!({"org": {"__entity": parent(org)}});
     if let Some(agent) = agent {
@@ -223,6 +236,8 @@ fn directory_with_orgs(acme: Value, globex: Value) -> Value {
             ACME_MEMBERS,
             Some(&["iam:agent.configure"]),
         ),
+        installation(COWORK, Some(&["iam:message.send"])),
+        installation(BARE_APP, None),
         supervisor(SUPERVISOR, ACME, ACME_MEMBERS, Some(BOT)),
         supervisor(IDLE_SUPERVISOR, ACME, ACME_MEMBERS, None),
         supervisor(MISFED_SUPERVISOR, ACME, ACME_MEMBERS, Some(RIVAL)),

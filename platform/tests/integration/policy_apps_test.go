@@ -44,7 +44,9 @@ func TestPolicyOutbox_AnInstallationAndItsInstancesMarkThemselves(t *testing.T) 
 			func() { installation = connectorInstallation(t, p, "acme") },
 			func() []string {
 				return []string{"Iam::Org grn:root/iam/org/acme", "Iam::OrgMembers grn:root/iam/org/acme",
-					installationMark(installation.GRN)}
+					installationMark(installation.GRN),
+					installationMark(installationOf("acme", coworkSlug)),
+					installationMark(installationOf("acme", codehubSlug))}
 			}},
 		{"an instance is created",
 			func() { first = instancesOf(t, p, installation, 1)[0] },

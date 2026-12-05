@@ -9,19 +9,19 @@ import (
 )
 
 // WithIdentity has the server answer introspection of the tokens
-// issuer signed (ADR-0141) to the service principals principals
-// authenticates, and exchange a principal's assertion for the issuer's
-// token (ADR-0129). Without either the introspection answers 404 as
-// any path the listener has no route for does, and the exchange refuses
-// a principal as unavailable.
+// issuer signed (ADR-0141) to the installations principals
+// authenticates, and exchange an installation's assertion for the
+// issuer's token (ADR-0192 decision 7). Without either the
+// introspection answers 404 as any path the listener has no route for
+// does, and the exchange refuses an installation as unavailable.
 func (s *Server) WithIdentity(issuer *identity.Issuer, principals *identity.Principals) *Server {
 	s.issuer, s.principals = issuer, principals
 	return s
 }
 
 // IntrospectIssuedToken answers RFC 7662's introspection of a token
-// garam issued, to the service principal of the audience it was issued
-// for. The caller
+// garam issued, to the installation of the app whose audience it was
+// issued for, where the app introspects it. The caller
 // authenticates by `private_key_jwt` and so reads no identity off the
 // request otherwise, as the client assertion exchange does.
 func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
@@ -48,15 +48,15 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	principal, err := s.principals.Authenticate(r.Context(), identity.RouteIntrospect,
+	installation, err := s.principals.AuthenticateIntrospector(r.Context(),
 		sourceOf(r), form.Get("client_id"), form.Get("client_assertion"))
 	if err != nil {
 		writeOAuthError(w, err)
 		return
 	}
-	// A principal reads the tokens of the audience its service's name
+	// An installation reads the tokens of the audience its app's slug
 	// is, and no other's.
-	claims, active, err := s.issuer.Introspect(r.Context(), principal.Service, form.Get("token"))
+	claims, active, err := s.issuer.Introspect(r.Context(), installation.Service, form.Get("token"))
 	if err != nil {
 		writeOAuthError(w, err)
 		return

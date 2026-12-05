@@ -703,26 +703,23 @@ With none, none is registered and nothing else changes.
   browser-facing listener. The subject token is the whole credential
   ([machine-identity.md](./machine-identity.md) §The issuer).
 - **Introspection** is `/oauth/introspect` on the machine listener,
-  admitting a first-party service's principal
-  (`grn:<org>/iam/service/<name>`) by its `private_key_jwt` assertion
-  and answering for tokens of that service's audience alone.
-- **A principal's token** is asked of the machine listener's
-  `/oauth/token` with its principal's GRN as `client_id` and `audience`
-  `policy`, and answered the issuer's JWT for the policy service
+  admitting an installation (`grn:<org>/iam/installation/<slug>`) by its
+  `private_key_jwt` assertion, where its app's record says so, and
+  answering for tokens of that app's audience alone.
+- **An installation's token** is asked of the machine listener's
+  `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
+  and answered the issuer's JWT for the policy service
   ([machine-identity.md](./machine-identity.md) §cowork's principal).
 
-**Built in part, decided by
+**Built, decided by
 [ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md):
-apps replace the callers named here.** Built (#2081): the
-cluster-connection surface's caller is an instance of the
-`garam-bot-connector` app, registering with no token and then
-presenting an instance's token, and the browser-facing surface serves
-`/orgs/{org}/apps`, `/orgs/{org}/installations` and
+apps are the callers named here.** The cluster-connection surface's
+caller is an instance of the `garam-bot-connector` app, registering with
+no token and then presenting an instance's token, and the
+browser-facing surface serves `/orgs/{org}/apps`,
+`/orgs/{org}/installations` and
 `/orgs/{org}/installations/{installation}/instances` in place of the
-cluster routes ([apps.md](./apps.md)). Unbuilt: introspection and a
-principal's `policy` token admitting an installation authenticated by
-its app key, `grn:<org>/iam/installation/<slug>`, for the audiences its
-app's record lists, in place of `grn:<org>/iam/service/<name>`.
+cluster routes ([apps.md](./apps.md)).
 
 ## What a specification is authoritative for
 

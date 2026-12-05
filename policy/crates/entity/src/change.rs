@@ -77,7 +77,9 @@ impl EntityChange {
         if entity_type != "Iam::Org" && !consents.is_empty() {
             return Err(Error::Attribute("consents"));
         }
-        if entity_type != "Iam::Operator" && !operations.is_empty() {
+        if !matches!(entity_type.as_str(), "Iam::Operator" | "Iam::Installation")
+            && !operations.is_empty()
+        {
             return Err(Error::Attribute("operations"));
         }
         if entity_type != "Iam::Supervisor" && agent.is_some() {
@@ -85,7 +87,7 @@ impl EntityChange {
         }
         if let Some(operation) = operations
             .iter()
-            .find(|operation| !engine.manifests().delegable(operation))
+            .find(|operation| !engine.manifests().held_by(&entity_type, operation))
         {
             return Err(Error::NotDelegable(operation.clone()));
         }

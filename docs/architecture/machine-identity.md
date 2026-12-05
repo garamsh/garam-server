@@ -41,10 +41,9 @@ organization, and its registration, exchange, rotation and revocation
 are every instance's. An installation exchanges an assertion signed by
 a key the service keys file holds under its app's slug for the
 issuer's JWT of an audience its app lists (apps.md §Current
-decisions). Unbuilt: a first-party service's principal
-becomes its app's
-automatic installation, `grn:<org>/iam/installation/<slug>`, and its
-deployment key that app's key. An app an organization registers
+decisions). cowork and codehub are platform apps installed in every
+organization, `grn:<org>/iam/installation/<slug>`, and their
+deployment keys are their app keys. An app an organization registers
 authenticates by the same two paths. What follows describes the
 callers as built.
 
@@ -457,21 +456,16 @@ else.
 - **What is built.** Only a CLI session's access token is accepted as
   the subject: an agent's browser token (§Browser tokens) is unbuilt,
   and a browser session's cookie is refused as any session that is not
-  a CLI's. A first-party service's principal, meaning a service garam
-  issues a principal for whether or not garam deploys it, and today
-  cowork's and codehub's
-  (`grn:<org>/iam/service/<name>`, one per organization, written and
-  removed with it) authenticates at introspection and at the exchange
-  from the public keys `GARAM_IDENTITY_SERVICE_KEYS_FILE` names, read
-  on every authentication, by an assertion whose jti is spent in the
-  database, so a replay reaching another replica is refused. Each
-  route bounds a
-  source by the operator exchange's constants, in a limiter of its own
-  in each process. codehub is both an audience and a first-party
-  service, so its principal introspects the tokens issued for
-  `codehub`; cowork is no audience, and `policy` is no first-party
-  service, so introspection of a `policy` token has no caller a
-  deployment can configure yet. The signing key is the policy feed's
+  a CLI's. An installation (`grn:<org>/iam/installation/<slug>`)
+  authenticates at introspection and at the exchange from the public
+  keys `GARAM_IDENTITY_SERVICE_KEYS_FILE` names under its app's slug,
+  read on every authentication, by an assertion whose jti is spent in
+  the database, so a replay reaching another replica is refused. Each
+  route bounds a source by the operator exchange's constants, in a
+  limiter of its own in each process. Which audiences it is answered
+  for, and whether it introspects, its app's record says (apps.md
+  §Current decisions): codehub is both an audience and an app that
+  introspects its own tokens. The signing key is the policy feed's
   `GARAM_POLICY_SIGNING_KEY_FILE`, held by the machine listener too.
 
 - **An exchange, not a new credential.** A CLI session's access token
@@ -485,7 +479,7 @@ else.
   list held in code, `policy` and `codehub` first; an unknown one
   refuses. A service verifies the token offline against the JWKS and
   introspects (RFC 7662) only for an action that cannot wait out the
-  token's life, authenticating as cowork's principal does, by a
+  token's life, authenticating as cowork's installation does, by a
   `private_key_jwt` assertion, and for tokens of its own audience
   alone.
 - **Claims.** `iss`, `sub` as the subject's GRN, `aud`, `iat`, `exp`,
@@ -495,7 +489,7 @@ else.
 - **A service's own caller token** comes from the machine listener's
   `exchangeClientAssertion` (§cowork's principal): the assertion
   signed with the service's deployment key, `audience` `policy`
-  requested, the issuer's JWT with `sub` its service principal
+  requested, the issuer's JWT with `sub` its installation
   returned. The browser-facing token endpoint takes no
   client-credentials grant, and the machine listener's existing
   `POST /oauth/token` is unchanged. Built with cowork's direct calls.
@@ -515,46 +509,35 @@ Where its endpoints are served is
 
 ## cowork's principal
 
-**Partly built (#1758); the rest is unbuilt (#1664).** Where it says
-"a first-party service", codehub's principal (§codehub's principal)
-is built the same way.
+**Partly built (#1758, #2085); the rest is unbuilt (#1664).** Where it
+says "a platform app", codehub (§codehub's principal) is built the same
+way.
 [ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-adds a fourth kind of machine caller beside an operator, an agent and
-a supervisor. Built: the record, written with the organization and by
-migration `000073` for each that existed, and an exchange that answers
-a principal the issuer's token for the policy service (§The issuer).
-Unbuilt: the hour-long machine token, its revocation and re-issue, and
-every machine operation it reaches, so cowork reaches no queue. Also
-unbuilt, and decided by
-[ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md):
-the principal becomes cowork's automatic installation,
-`grn:<org>/iam/installation/cowork`, its deployment key cowork's app
-key, the three operations below the machine operations cowork's app
-record lists, and its own-organization and agents-only floor and the
-system `permit` of `message:send` the fixed policies that record names
-([apps.md](./apps.md)). Its exchange for a `policy` token and
-codehub's introspection carry over as the issuer audiences each
-record lists (§The issuer). One per organization, the deployment's
-revocation and the machine-listener-only audience stand.
+had cowork act as a principal of its own kind, and
+[ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
+makes it cowork's automatic installation,
+`grn:<org>/iam/installation/cowork`. Built: the installation, written
+with the organization and by migration `000097` for each that existed,
+and an exchange that answers it the issuer's token for the policy
+service (§The issuer). Its app record lists the machine operations
+`GET /identity`, `POST /messages` and `GET /messages/{message}`, and
+the fixed policy `iam:message.send`, which the system `permit` limits
+to agents of its own organization
+([apps.md](./apps.md)). Unbuilt: the hour-long machine token, its
+revocation and re-issue, so cowork reaches no queue.
 
-- **One per organization.** `grn:<org>/iam/service/cowork`, a
-  record the platform writes with the organization and a migration
-  writes for each existing one. No route creates one, and the
-  organization's deletion takes it by cascade.
+- **One per organization.** The platform writes it with the
+  organization and a migration writes one for each existing one. No
+  route creates or removes one, and the organization's deletion takes it
+  by cascade.
 - **One deployment key for every organization.** cowork holds the
   private half in an owner-only file. The listener is configured with
-  the public JWKs of each first-party service, read per exchange, at
-  most two per service for a rotation, beside those of each platform
-  app under its slug (#2081): a set's name is a slug, and a service
-  principal is still one only where its record is; nothing on either
-  listener issues or withdraws them. One set can therefore prove two
-  identities: cowork's proves `grn:<org>/iam/service/cowork` and, once
-  an app of slug `cowork` is installed, its installation in every
-  organization, which is #2085's intent and widens what one leaked key
-  reaches. Built: the file is re-read and
-  re-parsed on every authentication, so removing a compromised key
-  takes no restart, and a file that is gone or no longer parses
-  refuses every principal as unavailable (503), not as a bad client.
+  the public JWKs of each platform app under its slug, read per
+  exchange, at most two per app for a rotation; nothing on either
+  listener issues or withdraws them. The file is re-read and re-parsed
+  on every authentication, so removing a compromised key takes no
+  restart, and a file that is gone or no longer parses refuses every
+  installation as unavailable (503), not as a bad client.
 - **The signing algorithm is RS256, and only it.** A service key is an
   RSA public key, and an assertion's protected header names `alg`
   `RS256`, a `kid` that is the key's RFC 7638 thumbprint, and the
@@ -562,7 +545,7 @@ revocation and the machine-listener-only audience stand.
   bad client. A caller cites this bullet for the accepted algorithm,
   which is the operator exchange's (§Asymmetric Operator exchange),
   and for every service's keys alike.
-- **One assertion form (#1820).** For a service principal, `aud` is
+- **One assertion form (#1820).** For an installation, `aud` is
   the issuer identifier (`GARAM_IDENTITY_ISSUER`) as its only value,
   RFC 10070 §4's form, accepted with `typ`
   `client-authentication+jwt` or `JWT`, since the RFC advises
@@ -572,10 +555,10 @@ revocation and the machine-listener-only audience stand.
   string is refused as a bad client, whichever `typ`. The operator
   exchange takes neither the issuer form nor the new `typ`: its
   `typ` is `JWT` and its `aud` the token endpoint, as before. Where
-  the issuer is not configured a service principal's assertion
+  the issuer is not configured an installation's assertion
   is accepted for nothing.
 - **The exchange is `exchangeClientAssertion`** under
-  `machine-token.v2`, with the organization's principal GRN as
+  `machine-token.v2`, with the installation's GRN as
   `client_id`, `iss` and `sub`, and the key found by `kid` among the
   service's configured keys (§Asymmetric Operator exchange holds the
   rest of the profile). Built for the request naming `audience`
@@ -592,10 +575,10 @@ revocation and the machine-listener-only audience stand.
   organizations tells a refusal of one request from a key that is
   wrong, which for it is an outage. It is answered only after the
   signature verified, so a caller without the service's key learns of
-  no organization, and it spends no `jti`. A principal gone from an
+  no organization, and it spends no `jti`. An installation gone from an
   organization that exists is not that case and stays
   `invalid_client`. Both routes answer so.
-- **Read on every request** joined to the principal's record and its
+- **Read on every request** joined to the installation's record and its
   incarnation, with the key still configured, so a revocation, a
   removed key or the organization's deletion refuses it from the next
   request.
@@ -603,11 +586,13 @@ revocation and the machine-listener-only audience stand.
   an agent of its organization, `getMessageStatus` for a message it
   sent and `getIdentity`, and nothing else; it takes no browser
   audience (§Browser tokens).
-- **Revoked and re-issued by a server command**, never by an
-  organization. A re-issued principal revives no earlier token.
+- **Revoked and re-issued by a server command**
+  (`garam installation revoke|reissue <grn>`), never by an
+  organization. A revoked installation is refused new tokens and holds
+  no fixed policy; a token already issued lives at most 300 seconds.
 - **Recorded under its organization.** Its issuances and refusals are
   credential events and its exchanges authentication evidence, with
-  the principal as subject.
+  the installation as subject.
 
 ## Authentication evidence
 
@@ -748,34 +733,34 @@ answer whether that caller is still the one allowed to act.
 **Built on the platform's side (#1811) and on the policy service's,
 which serves codehub as a caller with a `Codehub` manifest
 (58f914d105a4c9db22eea5586152ec8bb50bcbce).** codehub, a service garam
-does not deploy, acts in an organization as
-`grn:<org>/iam/service/codehub`, the form cowork's principal takes
-under the grammar
+does not deploy, acts in an organization as its automatic
+installation, `grn:<org>/iam/installation/codehub` (ADR-0192), under
+the grammar
 [ADR-0142](./adr/0142-a-grn-names-its-organization-its-service-and-a-path-of-type-and-id-pairs-with-a-locator-the-service-reads.md).
 The repositories it stores are `grn:<org>/codehub/repo/<id>`. It
 reaches the policy service as a direct caller owning a `Codehub`
 namespace
 ([ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)).
 
-Built, as cowork's principal is (§cowork's principal):
+Built, as cowork's installation is (§cowork's principal):
 
-- **The record.** `codehub` is the second name on the closed list in
-  code, so a new organization is written with its principal and
-  cowork's, and migration `000074` wrote it for each organization that
-  existed. The organization's deletion removes it by cascade.
-- **One deployment key for every organization**, in the same service
-  keys file under the name `codehub`, at most two keys, RS256 as
-  §cowork's principal states it. A deployment that configures no
-  codehub key authenticates no codehub principal, and nothing else
-  about the listener differs.
-- **The exchange** answers a codehub principal's assertion, with
-  `audience` `policy`, the issuer's JWT whose `sub` is its principal.
-  Cowork's key, an unconfigured key, a replayed jti and any other
-  audience are refused.
-- **Introspection** answers a codehub principal for the tokens issued
+- **The record.** A new organization is written with codehub's
+  installation and cowork's, and migration `000097` wrote them for each
+  organization that existed. The organization's deletion removes them by
+  cascade.
+- **One deployment key for every organization**, in the service keys
+  file under the name `codehub`, at most two keys, RS256 as §cowork's
+  principal states it. A deployment that configures no codehub key
+  authenticates no codehub installation, and nothing else about the
+  listener differs.
+- **The exchange** answers a codehub installation's assertion, with
+  `audience` `policy`, the issuer's JWT whose `sub` is the
+  installation. Cowork's key, an unconfigured key, a replayed jti and
+  any other audience are refused.
+- **Introspection** answers a codehub installation for the tokens issued
   for the `codehub` audience, and reads one issued for `policy` as
   inactive.
-- **The policy service accepts the principal as a caller.** `Codehub`
+- **The policy service accepts the installation as a caller.** `Codehub`
   is a `Caller` (`policy/crates/server/src/caller.rs`), bound to the
   organization its `sub` names and writing the types whose `@caller` is
   `codehub`, `Codehub::Repo` among them
@@ -784,8 +769,5 @@ Built, as cowork's principal is (§cowork's principal):
 
 Unbuilt:
 
-- **codehub as an app** (ADR-0192): its principal becomes its
-  automatic installation, `grn:<org>/iam/installation/codehub`, and
-  its deployment key its app key, as §cowork's principal states.
 - **An authorization-code flow** for codehub.
 - **The chart rendering the issuer's settings.**

@@ -25,6 +25,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
 	"github.com/garamsh/garam/platform/internal/api"
+	"github.com/garamsh/garam/platform/internal/app"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 	"github.com/garamsh/garam/platform/internal/identity"
 	identitypg "github.com/garamsh/garam/platform/internal/identity/postgres"
@@ -39,12 +40,11 @@ const issuerURL = "https://garam.test/api"
 
 // issuerStack is the device stack with garam's OIDC issuer on its
 // browser listener and a machine listener beside it that authenticates
-// service principals, as `serve api` and `serve machine` wire them
-// (ADR-0141, ADR-0129). The keys are generated here. The organization
-// "globex" holds a principal of cowork and of codehub, which are
-// first-party, and of policy, an audience no first-party service is
-// yet, built through the org store's seam so that introspection has a
-// caller to be tested with.
+// installations, as `serve api` and `serve machine` wire them
+// (ADR-0141, ADR-0192). The keys are generated here. The organization
+// "globex" holds the installations of cowork and codehub every
+// organization is created with, and one of an app named policy, written
+// here, so that introspection of the policy audience has a caller.
 type issuerStack struct {
 	*deviceStack
 	key       *signer.Key
@@ -76,20 +76,42 @@ func newIssuerStack(t *testing.T) *issuerStack {
 		require.NoError(t, err)
 		srv.WithIdentity(s.issuer)
 	})
-	require.NoError(t, orgpg.New(s.pool).WithServices(identity.AudiencePolicy, identity.ServiceCowork, identity.ServiceCodehub).
-		CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
-	s.policyID = identity.PrincipalGRN(s.globex, identity.AudiencePolicy)
-	s.coworkID = identity.PrincipalGRN(s.globex, identity.ServiceCowork)
-	s.codehubID = identity.PrincipalGRN(s.globex, identity.ServiceCodehub)
+	require.NoError(t, orgpg.New(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
+	// A platform app outlives the truncation between tests, so it is
+	// taken out with this one.
+	t.Cleanup(func() {
+		execSQL(t, s.pool, `DELETE FROM installations WHERE app_grn = 'grn:root/iam/app/policy'`)
+		execSQL(t, s.pool, `DELETE FROM apps WHERE grn = 'grn:root/iam/app/policy'`)
+	})
+	execSQL(t, s.pool, `INSERT INTO apps (grn, slug, org_grn, name, visibility, instances, delivery,
+		issuer_audiences, introspects_own)
+		VALUES ('grn:root/iam/app/policy', 'policy', NULL, 'Policy', 'public', 'none', 'pull', '{policy}', true)`)
+	s.policyID = installationOf(s.globex, identity.AudiencePolicy)
+	execSQL(t, s.pool, `INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
+		VALUES ($1, $2, 'grn:root/iam/app/policy', 'organization', 'grn:root/iam/app/policy', now())`,
+		s.policyID.String(), orgRootGRN(s.globex).String())
+	s.coworkID = installationOf(s.globex, coworkSlug)
+	s.codehubID = installationOf(s.globex, codehubSlug)
 
 	s.policy, s.cowork, s.codehub = serviceKey(t), serviceKey(t), serviceKey(t)
 	s.keys = identity.ServiceKeys{
 		identity.AudiencePolicy: {publicKey(t, s.policy)},
-		identity.ServiceCowork:  {publicKey(t, s.cowork)},
-		identity.ServiceCodehub: {publicKey(t, s.codehub)},
+		coworkSlug:              {publicKey(t, s.cowork)},
+		codehubSlug:             {publicKey(t, s.codehub)},
 	}
 	s.machine = s.machineListener(t, s.issuer)
 	return s
+}
+
+// The slugs of the two automatically installed platform apps.
+const (
+	coworkSlug  = "cowork"
+	codehubSlug = "codehub"
+)
+
+// installationOf names org's installation of the platform app slug.
+func installationOf(orgName, slug string) grn.GRN {
+	return grn.New(orgName, app.InstallationType, slug)
 }
 
 func serviceKey(t *testing.T) *rsa.PrivateKey {
@@ -167,7 +189,7 @@ func bodyOf(dump string) string {
 }
 
 // principalAssertion signs the client assertion RFC 10070 §4 gives a
-// service principal, `aud` the issuer identifier under typ
+// installation, `aud` the issuer identifier under typ
 // `client-authentication+jwt`, with the jti given or a fresh one.
 func principalAssertion(t *testing.T, private *rsa.PrivateKey, principal grn.GRN, jti string) string {
 	t.Helper()
@@ -225,7 +247,7 @@ func (s *issuerStack) introspectAs(t *testing.T, listener string, private *rsa.P
 	})
 }
 
-// introspect asks as the principal of policy, which is the audience
+// introspect asks as the installation of policy, which is the audience
 // the tokens of the issuer's exchange are for.
 func (s *issuerStack) introspect(t *testing.T, token string) (int, string) {
 	t.Helper()

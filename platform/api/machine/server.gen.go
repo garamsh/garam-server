@@ -837,7 +837,7 @@ type IntrospectionRequest struct {
 	ClientAssertion     string                                  `json:"client_assertion"`
 	ClientAssertionType IntrospectionRequestClientAssertionType `json:"client_assertion_type"`
 
-	// ClientId The calling service principal's GRN, `grn:<org>/iam/service/<audience>`.
+	// ClientId The calling installation's GRN, `grn:<org>/iam/installation/<audience>`.
 	ClientId string `json:"client_id"`
 
 	// Token The compact JWT garam issued.
@@ -960,12 +960,12 @@ type MessageSubmission struct {
 
 // OAuthError RFC 6749's error response (ADR-0102).
 type OAuthError struct {
-	// Error `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or service principal; `unauthorized_client` for an assertion of a service principal that authenticated, signed by a key of its service and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
+	// Error `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or service principal; `unauthorized_client` for an assertion of a service principal that authenticated, signed by a key of its service and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
+// OAuthErrorError `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
 type OAuthErrorError string
 
 // OAuthToken RFC 6749's successful token response (ADR-0102), and RFC 8693's for a bot token exchange (ADR-0189).
@@ -1118,7 +1118,7 @@ type TokenRequest struct {
 	ActorToken     *string                     `json:"actor_token,omitempty"`
 	ActorTokenType *TokenRequestActorTokenType `json:"actor_token_type,omitempty"`
 
-	// Audience For `client_credentials`, the GRN of another operator of the caller's organization the token is to be shown to, and `policy` for a service principal; absent, the token is garam's. For the bot token exchange, garam's audience, this endpoint's URL, or absent.
+	// Audience For `client_credentials`, the GRN of another operator of the caller's organization the token is to be shown to, and `policy` for an installation; absent, the token is garam's. For the bot token exchange, garam's audience, this endpoint's URL, or absent.
 	Audience *string `json:"audience,omitempty"`
 
 	// ClientAssertion One compact RS256 JWT the operator's private key signed; never the key itself.

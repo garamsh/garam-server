@@ -8,24 +8,16 @@ carries them as data and stores them, and nothing collects them into a
 decision: a policy reaches a subject through an attachment the authz
 engine owns (ADR-0008), not through this list.
 
-**An organization's cowork principal is unbuilt (#1664).**
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-has the platform write one, `grn:<org>/iam/service/cowork`, in the
-transaction that creates the organization, and a migration write one
-for each organization that exists. Deleting the organization takes it
-by the cascade below. No member manages it: a server command of the
-deployment revokes and re-issues it, and while it is revoked every
-`cowork:` action on the organization is refused
+**An organization is written with its automatic installations**
+([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)):
+`grn:<org>/iam/installation/cowork` and `…/codehub`, in the transaction
+that creates the organization, and by migration `000097` for each that
+existed, with the fixed policies their app records name. Deleting the
+organization takes them by the cascade below. No member manages them: a
+server command of the deployment revokes and re-issues one
 ([machine-identity.md](./machine-identity.md) §cowork's principal).
-
-**Unbuilt, decided by
-[ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md):
-an organization is written with its automatic installations.** The
-cowork and codehub principals above become
-`grn:<org>/iam/installation/cowork` and `…/codehub`, written in the
-same transaction and taken by the same cascade, with the fixed
-policies their app records name. Every other app is installed in an
-organization by its owner ([apps.md](./apps.md)).
+Every other app is installed in an organization by its owner
+([apps.md](./apps.md)).
 
 **What a store writes and reads back is an exported field on the
 aggregate**

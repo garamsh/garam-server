@@ -117,7 +117,17 @@ type App struct {
 	// installation of it exchanges an app key's assertion for
 	// (ADR-0192 decision 7).
 	IssuerAudiences []string
+	// AutomaticInstall is whether every organization holds an
+	// installation of it that no route installs or deletes (ADR-0192
+	// decision 4).
+	AutomaticInstall bool
 }
+
+// ErrAutomaticInstallation refuses installing or uninstalling an app
+// every organization holds: only a server command revokes and re-issues
+// one organization's installation.
+var ErrAutomaticInstallation = errorx.New(errorx.KindPermissionDenied,
+	"app: the platform installs this app in every organization, and no route installs or deletes it")
 
 // InstallableIn reports whether an organization may install the app:
 // any may install a public app, and only its owner a private one.
@@ -186,6 +196,9 @@ type Installation struct {
 func NewInstallation(orgGRN grn.GRN, a *App, createdBy grn.GRN, scope Scope) (*Installation, error) {
 	if !a.InstallableIn(orgGRN) {
 		return nil, ErrAppNotFound
+	}
+	if a.AutomaticInstall {
+		return nil, ErrAutomaticInstallation
 	}
 	g, err := InstallationGRN(orgGRN, a.Slug)
 	if err != nil {

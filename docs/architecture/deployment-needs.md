@@ -252,7 +252,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | no | issuer and principal exchange off; the exchange answers 503 |
 | `GARAM_POLICY_TOKEN_ISSUER` | no | read only for the equality check (`identity.go:26-56`) |
-| `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no first-party service principal (`identity.go:65-86`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
+| `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no platform app's installation authenticates (`identity.go:65-86`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
 
 - **Files**, eight, by rule
   (`platform/internal/keyfile/keyfile.go:20-47`; owner-only means no
@@ -286,7 +286,7 @@ owner's states the rule on what may stand in front of it.
   `/oauth/introspect` (§codehub as a caller).
   `GARAM_MACHINE_HEALTH_ADDR`: HTTP, plaintext, `/healthz`, `/readyz`
   (database) and `/metrics` (`machine.go:146-155`).
-- **Assertion audience.** A service principal's assertion names as `aud`
+- **Assertion audience.** An installation's assertion names as `aud`
   `GARAM_IDENTITY_ISSUER` as the only value, with `typ`
   `client-authentication+jwt` or `JWT`. An `aud` naming the endpoint's
   URL, a list or another string is refused as a bad client, and the
@@ -590,7 +590,7 @@ leave the cluster.
 ## codehub as a caller
 
 codehub is a service garam does not deploy. It acts in an organization
-as `grn:<org>/iam/service/codehub`
+as `grn:<org>/iam/installation/codehub`
 ([machine-identity.md](./machine-identity.md) §codehub's principal). It
 may run beside garam or apart from it, so this section states what
 codehub must reach and leaves where it runs to the deployment. codehub
@@ -611,28 +611,27 @@ has three places to reach, each served by a process above:
   `GET /.well-known/authzen-configuration` and
   `POST /garam/policy/v1/entity-changes`
   (`policy/crates/server/src/http.rs:26-29`). codehub's `sub` is
-  `grn:<org>/iam/service/codehub`, bound to that organization, which
-  may not be `root`. The certificate the listener presents is the
-  pair named by `POLICY_TLS_CERT_FILE`; codehub must trust it, and
-  where it runs apart the certificate must name the host codehub
-  reaches. The metadata names its endpoints under the host the client
-  reached, and a request naming no host is a 400 (`policy/README.md`
-  §AuthZEN binding). The policy-side support is built at this commit
+  `grn:<org>/iam/installation/codehub`, bound to that organization,
+  which may not be `root`. The certificate the listener presents is the
+  pair named by `POLICY_TLS_CERT_FILE`; codehub must trust it, and where
+  it runs apart the certificate must name the host codehub reaches. The
+  metadata names its endpoints under the host the client reached, and a
+  request naming no host is a 400 (`policy/README.md` §AuthZEN binding).
+  The policy-side support is built at this commit
   (`policy/schema/codehub.cedarschema`, `policy/README.md:68`);
   `machine-identity.md` §codehub's principal and the body of ADR-0149
   still call it unbuilt, and the source is followed here.
 - **Token endpoint and introspection.** codehub asks the machine
-  listener's `/oauth/token` with its principal's GRN as `client_id` and
-  `audience` `policy`, and its assertion's `aud` is the endpoint's own
-  URL or `GARAM_IDENTITY_ISSUER`
+  listener's `/oauth/token` with its installation's GRN as `client_id`
+  and `audience` `policy`, and its assertion's `aud` is the endpoint's
+  own URL or `GARAM_IDENTITY_ISSUER`
   (`platform/internal/operator/assertion.go:169-170,233-256`). The
-  exchange answers only where `GARAM_IDENTITY_SERVICE_KEYS_FILE` holds
-  a key for the name `codehub`, at most two, RS256; with none, no
-  codehub principal authenticates. Introspection answers for tokens
-  issued for the `codehub` audience and reads a `policy` one as
-  inactive. Both are on the machine listener, whose certificate codehub
-  must trust (`GARAM_MACHINE_SERVER_ROOT_FILE` is the root garam names
-  for it).
+  exchange answers only where `GARAM_IDENTITY_SERVICE_KEYS_FILE` holds a
+  key for the name `codehub`, at most two, RS256; with none, no codehub
+  installation authenticates. Introspection answers for tokens issued
+  for the `codehub` audience and reads a `policy` one as inactive. Both
+  are on the machine listener, whose certificate codehub must trust
+  (`GARAM_MACHINE_SERVER_ROOT_FILE` is the root garam names for it).
 - **Discovery and JWKS.** `<issuer>/.well-known/openid-configuration`
   and `<issuer>/oauth/jwks` need no credential
   ([api-surface.md](./api-surface.md) §The issuer's endpoints). They

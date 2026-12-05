@@ -424,6 +424,15 @@ func (s *Server) DeleteInstallation(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, errorx.New(errorx.KindUnavailable, "policy service is not configured"))
 		return
 	}
+	a, err := stores.records.GetApp(r.Context(), installation.App)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if a.AutomaticInstall {
+		writeError(w, app.ErrAutomaticInstallation)
+		return
+	}
 	// The deletion takes the installation's instances, and each of
 	// those marks its instance, so the answer waits for those it took.
 	removed, err := s.uninstall(r.Context(), stores, u.GRN, installation)

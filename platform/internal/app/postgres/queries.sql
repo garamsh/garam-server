@@ -190,3 +190,13 @@ SELECT EXISTS (SELECT 1 FROM instance_keys WHERE instance_grn = sqlc.arg('instan
 
 -- name: DeleteInstanceKeyTokens :exec
 DELETE FROM instance_tokens WHERE key_id = $1;
+
+-- Revokes (true) or re-issues (false) one organization's installation
+-- of an automatically installed app, keeping the first revocation's
+-- time. Any other installation, and one that does not exist, updates no
+-- row.
+-- name: SetInstallationRevoked :execrows
+UPDATE installations AS n
+SET revoked_at = CASE WHEN sqlc.arg('revoked')::boolean THEN COALESCE(n.revoked_at, now()) END
+FROM apps AS a
+WHERE n.grn = sqlc.arg('grn') AND a.grn = n.app_grn AND a.automatic_install;

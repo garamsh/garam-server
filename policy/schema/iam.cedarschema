@@ -50,8 +50,6 @@ namespace Iam {
   // a supervisor stored without one holds none.
   @grn("supervisor") @caller("platform")
   entity Supervisor in [OrgMembers, Org] { org: Org, agent?: Agent, bot?: Bot };
-  @grn("service") @caller("none")
-  entity Service in [Org] { org: Org };
   // An app (ADR-0192), `grn:root/iam/app/<slug>` for the platform's
   // own. Reading one is decided on the reader's organization, so no
   // decision names one and nothing feeds it.
@@ -60,9 +58,12 @@ namespace Iam {
   // An app installed in an organization (ADR-0192). It sits in its
   // organization's OrgMembers, as an agent does, which is what tenant
   // isolation reads of a principal, and an instance holds what it
-  // holds by sitting in it.
+  // holds by sitting in it. `operations` are the fixed policies its
+  // app's record names (ADR-0192 decision 7), the actions a system
+  // `permit` reads off it; it is optional so one that holds none stores
+  // none.
   @grn("installation") @caller("platform")
-  entity Installation in [OrgMembers, Org] { org: Org };
+  entity Installation in [OrgMembers, Org] { org: Org, operations?: Set<String> };
   // One running copy of an installation's app, its token decided with
   // the instance as principal (ADR-0192 decision 6).
   @grn("instance") @caller("platform")
@@ -248,5 +249,5 @@ namespace Iam {
     appliesTo { principal: [User, Agent, Bot, Operator], resource: [Org] };
 
   action "message.send"
-    appliesTo { principal: [Agent, Bot], resource: [Agent, Bot] };
+    appliesTo { principal: [Agent, Bot, Installation], resource: [Agent, Bot] };
 }

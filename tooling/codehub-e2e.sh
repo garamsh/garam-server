@@ -2,7 +2,7 @@
 # Runs garam's side of "codehub takes garam as its issuer and decision
 # point" against a stack of its own and prints what happened. A stand-in
 # plays codehub's token client, adapter and outbox: it signs the
-# assertions codehub's service principal would, asks garam's issuer for
+# assertions codehub's installation would, asks garam's issuer for
 # tokens, feeds a repository to the policy service and asks it to
 # decide. Each step prints its request and the answer's status and
 # body, a token shortened to its header, claims and the first 12
@@ -353,8 +353,8 @@ expect "the policy service trusts that key" "$(jget '.keys[0].kid')" "$issuer_ki
 cp "$tmp/body" "$tmp/issuer-jwks.json"
 
 # ---------------------------------------------------------------------
-step 4 "codehub's principal exchanges an assertion for a token"
-principal=grn:$org/iam/service/codehub
+step 4 "codehub's installation exchanges an assertion for a token"
+principal=grn:$org/iam/installation/codehub
 exchange() {
 	curl_extra=$machine_curl
 	call POST "$machine/oauth/token" form "grant_type=client_credentials client_id=$1 client_assertion_type=$assertion_type client_assertion=$2 audience=policy"
@@ -387,11 +387,11 @@ expect "control: signature against a different key" "$verdict" "does not verify"
 # ---------------------------------------------------------------------
 step 5 "an assertion that must be refused"
 say "a nonexistent organization, signed by codehub's key:"
-ghost=grn:0000000000000000/iam/service/codehub
+ghost=grn:0000000000000000/iam/installation/codehub
 exchange "$ghost" "$(assertion "$tmp/codehub.pem" "$codehub_kid" "$ghost")"
 expect "status" "$status" 400
 expect "error" "$(jget .error)" unauthorized_client
-say "the principal of the real organization, signed by another key:"
+say "the installation of the real organization, signed by another key:"
 exchange "$principal" "$(assertion "$tmp/other.pem" "$codehub_kid" "$principal")"
 expect "status" "$status" 400
 expect "error" "$(jget .error)" invalid_client

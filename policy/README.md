@@ -21,11 +21,12 @@ it through `garam policy-feed` (#1689, #1888).
   an audience of the platform names no manifest service and is not
   `policy`.
 - `system-policies/` — the system tier: tenant isolation and its one
-  exception, an agent's sending, a hosted operator's ten delegated
-  operations (`operator-<type>-<verb>`), a supervisor's activation of
-  the agent it holds (`supervisor-agent-activate`), and the role
-  templates. One policy per file, and the file's
-  stem is the id a decision's reasons name. Their tests sit in
+  exception, an agent's sending, the sending of an installation whose
+  app holds it (`installation-message-send`), a hosted operator's ten
+  delegated operations (`operator-<type>-<verb>`), a supervisor's
+  activation of the agent it holds (`supervisor-agent-activate`), and
+  the role templates. One policy per file, and the file's stem is the
+  id a decision's reasons name. Their tests sit in
   `crates/decision/tests/`.
 - `migrations/` — the service's own database.
 - `crates/decision/` — decides a request against the system tier, an
@@ -63,21 +64,20 @@ it through `garam policy-feed` (#1689, #1888).
   `@caller` annotations, and a test holds each to that list: every
   entity type names a `Caller`'s name, or `none`.
 - **A `sub` names a caller in one of two forms.** The platform is the
-  bare `platform`. Any other caller is a service principal's GRN,
-  `grn:<org>/iam/service/<name>`, where `<name>` is the caller's name
-  in the table and `<org>` a slug other than `root`: the caller is then
-  bound to that organization. The bare name of a bound caller, a
-  principal named `platform`, a GRN of another service or type, and a
+  bare `platform`. Any other caller is an installation's GRN,
+  `grn:<org>/iam/installation/<name>`, where `<name>` is the caller's
+  name in the table and `<org>` a slug other than `root`: the caller is
+  then bound to that organization. The bare name of a bound caller, an
+  installation named `platform`, a GRN of another service or type, and a
   name outside the list are each an unknown caller.
 
 | `sub` | Writes | Asks |
 |-------|--------|------|
 | `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Agent`, `Iam::Operator`, `Iam::Supervisor` | anything |
-| `grn:<org>/iam/service/cowork` | the types whose `@caller` is `cowork`: `Cowork::Channel`, `Cowork::Page`, `Cowork::Task`, `Cowork::Artifact`, into `<org>` alone | `cowork:` actions on resources of `<org>` |
-| `grn:<org>/iam/service/codehub` | the types whose `@caller` is `codehub`: `Codehub::Repo`, into `<org>` alone | `codehub:` actions on resources of `<org>` |
+| `grn:<org>/iam/installation/cowork` | the types whose `@caller` is `cowork`: `Cowork::Channel`, `Cowork::Page`, `Cowork::Task`, `Cowork::Artifact`, into `<org>` alone | `cowork:` actions on resources of `<org>` |
+| `grn:<org>/iam/installation/codehub` | the types whose `@caller` is `codehub`: `Codehub::Repo`, into `<org>` alone | `codehub:` actions on resources of `<org>` |
 
-- **No caller writes the rest.** `@caller("none")` holds `Iam::Policy`
-  and `Iam::Service`.
+- **No caller writes the rest.** `@caller("none")` holds `Iam::Policy`.
 - **A caller bound to an organization writes only into it.** Every
   entity of its `ApplyEntityChanges` is of a type it owns, has a GRN
   beginning `grn:<org>/`, names `<org>`'s own `Iam::Org` as its `org`,
@@ -333,8 +333,9 @@ solver and fetches it under `target/`. They hold that:
   `message.send` to an agent of an organization that consents to each
   other, and a second proof names that send as the only request
   members alone do not cover;
-- the tier alone allows an agent's sending and an operator's ten
-  delegable operations, and denies every other request.
+- the tier alone allows an agent's sending, an installation's sending
+  where its app holds it, an operator's ten delegable operations and a
+  supervisor's activation, and denies every other request.
 
 `make -C policy ci` is the fast gate, and `make -C policy stack-up
 suites` runs the store tests against Postgres and the analysis.
