@@ -204,6 +204,52 @@ func TestBotMailbox_ResumesFromItsCursorAfterADroppedConnection(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, status, "an acknowledged message is not handed out again")
 }
 
+// ack is b's acknowledgement of cursor on its own mailbox.
+func (b placedBot) ack(t *testing.T, base, cursor string) int {
+	t.Helper()
+	client, _ := tokenClient(t)
+	path := mailboxPath(b.g) + "/ack"
+	req, err := http.NewRequest(http.MethodPost, base+path+"?cursor="+url.QueryEscape(cursor), nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "DPoP "+b.token)
+	req.Header.Set("DPoP", b.key.Proof(t, http.MethodPost, string(testIssuer)+path, "", b.token))
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	return resp.StatusCode
+}
+
+// TestBotMailbox_AcknowledgesWithoutClaimingTheNext holds ADR-0205:
+// the acknowledgement completes its cursor's message, spends no
+// attempt of the next, and answers the same when repeated. A cursor
+// naming no hand-out of the bot is refused.
+func TestBotMailbox_AcknowledgesWithoutClaimingTheNext(t *testing.T) {
+	p := pool(t)
+	bots, _ := placedBots(t, p, "reviewer")
+	b := bots[0]
+	_, sealer := keyEncryptionKey(t)
+	base := machineListener(t, p, sealer)
+	first := sendTo(t, p, b.g, "key-1", "first")
+	second := sendTo(t, p, b.g, "key-2", "second")
+	status, delivery := b.poll(t, base, "")
+	require.Equal(t, http.StatusOK, status)
+
+	assert.Equal(t, http.StatusConflict, b.ack(t, base, "no-such-cursor"))
+	_, acknowledged := handOuts(t, p, first)
+	require.False(t, acknowledged)
+
+	assert.Equal(t, http.StatusNoContent, b.ack(t, base, delivery.Cursor))
+	assert.Equal(t, http.StatusNoContent, b.ack(t, base, delivery.Cursor), "a repeated acknowledgement")
+	_, acknowledged = handOuts(t, p, first)
+	assert.True(t, acknowledged)
+	attempts, _ := handOuts(t, p, second)
+	assert.Zero(t, attempts, "the acknowledgement claimed the next message")
+
+	status, next := b.poll(t, base, "")
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, string(second.ID), next.Message.Id, "the acknowledged message is not handed out again")
+}
+
 // TestBotMailbox_RefusesEveryTokenButTheBotsOwn holds ADR-0191
 // decision 6 at the first route that accepts a bot's token: no
 // token, a token sent as Bearer, a cluster's token, an expired token,

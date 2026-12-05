@@ -286,21 +286,28 @@ receives them
   does, naming that key on the claim, under the queue's wait and
   attempt bound and signed as every hand-out is. A cursor whose
   message was handed out again is refused 409.
+- **`ackBotMailbox` acknowledges and claims nothing**
+  ([ADR-0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md)),
+  for a bot that is to take no further message. It completes the claim
+  its cursor names as a poll does, answers 204 again for one already
+  completed and 409 for one handed out again, and authenticates as the
+  poll does.
 - **A process reads what it was handed.** A claim under another key,
   another process of the bot, is left to its lease and handed on once
   it lapses, so two processes overlapping in a rolling update take no
   message from each other at once. `messages.claim_holder`
   (`platform/migrations/000093_message_claim_holder.up.sql`) holds the
   key; an agent's claim names none.
-- **Each replica bounds a bot's polls**: two held at once and 300 a
-  minute, past which a poll is answered 429 (`bot.HoldMailboxPoll`).
+- **Each replica bounds a bot's calls**: two polls held at once
+  (`bot.HoldMailboxPoll`), and 300 polls and acknowledgements a minute
+  together (`bot.AdmitMailboxAck`), past either answered 429.
   A held poll re-reads the queue as a claim does, and nothing wakes it
   on a write yet (#2125).
 - **A message to a bot that never polls** is kept as any undelivered
   message is, and deleted by the thirty-day sweep; its sender's status
   read then answers 404, as for every swept message.
-- `platform/api/machine.yaml` §pollBotMailbox is authoritative for the
-  route's members, statuses and challenge.
+- `platform/api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
+  authoritative for the routes' members, statuses and challenge.
 
 ## Delivery from cowork
 

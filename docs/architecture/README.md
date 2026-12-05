@@ -1814,6 +1814,12 @@ ADRs:
   machine routes and the token lifetime setting keep deprecated
   aliases; token prefixes and `Garam-Execution` stay; accepted, not
   built (#2156)
+- [0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md)
+  — `ackBotMailbox` completes the message a bot's cursor names and
+  claims nothing, under the poll's token and proof, answering 204 again
+  when repeated; it counts against the poll's rate bound and takes no
+  held slot; the next poll's cursor still acknowledges; accepted, built
+  (#2185); stands beside 0194
 - [0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
   — codehub asks `codehub:repo.run`, `repo.release` and
   `repo.delete`, which covers a restore, each of a whole repository and

@@ -1299,6 +1299,12 @@ type PollBotMailboxParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// AckBotMailboxParams defines parameters for AckBotMailbox.
+type AckBotMailboxParams struct {
+	// Cursor The `cursor` a poll for this bot answered.
+	Cursor string `form:"cursor" json:"cursor"`
+}
+
 // IntrospectOperationAuthorityParams defines parameters for IntrospectOperationAuthority.
 type IntrospectOperationAuthorityParams struct {
 	// ContractVersion `operation-authority.v2` (ADR-0079, ADR-0100, ADR-0118); any other value is refused with 400 naming it.
@@ -1439,6 +1445,9 @@ type ServerInterface interface {
 	// PollBotMailbox Long-poll the next message addressed to a bot, acknowledging the last.
 	// (POST /bots/{bot}/mailbox)
 	PollBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params PollBotMailboxParams)
+	// AckBotMailbox Acknowledge a bot's message without claiming the next.
+	// (POST /bots/{bot}/mailbox/ack)
+	AckBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params AckBotMailboxParams)
 	// GetIdentity Return the identity the connection authenticated as.
 	// (GET /identity)
 	GetIdentity(w http.ResponseWriter, r *http.Request)
@@ -2180,6 +2189,48 @@ func (siw *ServerInterfaceWrapper) PollBotMailbox(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// AckBotMailbox operation middleware
+func (siw *ServerInterfaceWrapper) AckBotMailbox(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AckBotMailboxParams
+
+	// ------------- Required query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AckBotMailbox(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIdentity operation middleware
 func (siw *ServerInterfaceWrapper) GetIdentity(w http.ResponseWriter, r *http.Request) {
 
@@ -2709,6 +2760,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/turn-events", wrapper.ForwardTurnEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/claims/{claim}/completion", wrapper.CompleteClaim)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox", wrapper.PollBotMailbox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox/ack", wrapper.AckBotMailbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operation-references/{ref}", wrapper.CheckOperationReference)

@@ -349,7 +349,7 @@ listener.
 
 **The exchange is built (#2049) and binds the token to the bot's
 process's key (#2078); the bot's mailbox alone accepts the token
-(#2075).** A bot
+(#2075, #2185).** A bot
 garam declares and places on a connected cluster is
 `grn:<org>/iam/bot/<declaration id>`
 ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)),
@@ -424,8 +424,10 @@ and its place's connector obtains its token. The claims are garam-bot's
   under its identifier, revoking the connector key it was minted
   under, registering the record again, and deleting the record each
   delete it. A record's expired tokens are swept at its next exchange.
-- **The resource side is reached by `pollBotMailbox`**
+- **The resource side is reached by `pollBotMailbox` and
+  `ackBotMailbox`**
   ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md),
+  [ADR-0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md),
   [messaging.md](./messaging.md) §A bot's mailbox). The bot
   domain's `ResolveBotToken` reads a live token with the key it is
   bound to, refusing one malformed, past its expiry or whose

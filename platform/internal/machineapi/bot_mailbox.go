@@ -61,6 +61,31 @@ func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN m
 	})
 }
 
+// AckBotMailbox acknowledges the message a bot's cursor names and
+// claims nothing, so a bot that is stopping is not handed its last
+// message again (ADR-0205). It authenticates as PollBotMailbox does,
+// and the queue refuses a caller that is not the recipient.
+func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.AckBotMailboxParams) {
+	caller, ok := s.botCaller(w, r)
+	if !ok {
+		return
+	}
+	if err := s.bots.AdmitMailboxAck(caller.Bot); err != nil {
+		writeError(w, err)
+		return
+	}
+	recipient, err := grn.Parse(botGRN)
+	if err != nil {
+		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
+		return
+	}
+	if err := s.messages.Complete(r.Context(), caller.Bot, recipient, message.ClaimID(params.Cursor), nil); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // botCaller answers the bot token a request presents as DPoP once
 // its proof verified, and writes the refusal itself, with the
 // challenge RFC 9449 §7.1 names, where it does not.

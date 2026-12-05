@@ -163,9 +163,11 @@ so a deleted operator, a withdrawn key, a reassignment or a recovery is
 refused from the next request on a connection already open
 ([machine-identity.md](./machine-identity.md) §Tokens). One route is
 outside that: a bot's process presents its token as `Authorization:
-DPoP` with a proof of its key at `pollBotMailbox` alone, which reads
-the token itself
+DPoP` with a proof of its key at `pollBotMailbox` and
+`ackBotMailbox` alone, which read
+the token themselves
 ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md),
+[ADR-0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md),
 [machine-identity.md](./machine-identity.md) §A declared bot's token),
 and no other route accepts it. The read is
 bounded by a ten-second deadline, past which the request is answered

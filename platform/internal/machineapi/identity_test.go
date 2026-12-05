@@ -69,6 +69,11 @@ func machineRoutes(t *testing.T, values map[string]string) map[string]machineRou
 		method, path, ok := strings.Cut(pattern, " ")
 		require.True(t, ok, "the pattern %q names no method", pattern)
 		routes[pattern] = machineRoute{method: method, path: fillPath(t, path, values)}
+		// The one route that requires a query parameter, which is read
+		// before any boundary refuses the caller.
+		if pattern == botMailboxAckRoute {
+			routes[pattern] = machineRoute{method: method, path: routes[pattern].path + "?cursor=c-1"}
+		}
 	}
 	operations := reflect.TypeOf((*machinegen.ServerInterface)(nil)).Elem().NumMethod()
 	require.Len(t, routes, operations,
@@ -110,6 +115,7 @@ const (
 	keySetRoute               = http.MethodGet + " /message-signing-keys"
 	introspectionRoute        = http.MethodPost + " /oauth/introspect"
 	botMailboxRoute           = http.MethodPost + " /bots/{bot}/mailbox"
+	botMailboxAckRoute        = http.MethodPost + " /bots/{bot}/mailbox/ack"
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
@@ -182,6 +188,14 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 	require.True(t, ok, "the exemption names no operation the specification declares")
 	delete(routes, botMailboxRoute)
 	status, body = send(t, client, mailbox.method, url+mailbox.path, "")
+	assert.Equal(t, http.StatusUnauthorized, status)
+	assert.Contains(t, body, "DPoP")
+
+	// So is its acknowledgement.
+	ack, ok := routes[botMailboxAckRoute]
+	require.True(t, ok, "the exemption names no operation the specification declares")
+	delete(routes, botMailboxAckRoute)
+	status, body = send(t, client, ack.method, url+ack.path, "")
 	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.Contains(t, body, "DPoP")
 

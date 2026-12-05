@@ -15,9 +15,9 @@ const (
 	// process's own, and one more so that a process replacing it, or a
 	// poll retried before the server saw the last one end, is answered.
 	MailboxPollsHeld = 2
-	// MailboxPollsPerBot bounds the polls one bot sends per
-	// operator.ExchangeWindow: five a second, far past one held poll's
-	// pace and a message a poll.
+	// MailboxPollsPerBot bounds the polls and acknowledgements one bot
+	// sends per operator.ExchangeWindow: five a second, far past one
+	// held poll's pace and a message a poll.
 	MailboxPollsPerBot = 300
 	// mailboxRetryAfter is what a poll refused for the held bound is
 	// told to wait: one held poll's wait is the longest the slot stays
@@ -62,4 +62,11 @@ func (s *service) HoldMailboxPoll(g grn.GRN) (func(), error) {
 	}
 	var once sync.Once
 	return func() { once.Do(func() { s.polls.give(g) }) }, nil
+}
+
+// AdmitMailboxAck admits an acknowledgement on g's mailbox, refusing
+// one past MailboxPollsPerBot a window with *operator.Exceeded. It
+// takes no held slot, so a poll still held cannot refuse it.
+func (s *service) AdmitMailboxAck(g grn.GRN) error {
+	return s.mailboxLimit.Check(g.String())
 }

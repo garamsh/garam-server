@@ -63,7 +63,8 @@ type connectionClusters struct {
 	// held is the live bot token each value is, as ResolveBotToken
 	// answers it; a value it does not name is not live.
 	held map[string]bot.HeldBotToken
-	// holdErr is what HoldMailboxPoll answers; nil holds the poll.
+	// holdErr is what HoldMailboxPoll and AdmitMailboxAck answer; nil
+	// admits the call.
 	holdErr error
 }
 
@@ -119,6 +120,10 @@ func (c *connectionClusters) HoldMailboxPoll(grn.GRN) (func(), error) {
 		return nil, c.holdErr
 	}
 	return func() {}, nil
+}
+
+func (c *connectionClusters) AdmitMailboxAck(grn.GRN) error {
+	return c.holdErr
 }
 
 func (c *connectionClusters) Rotate(_ context.Context, caller grn.GRN, jwk []byte, _, _ string) (app.Rotation, error) {

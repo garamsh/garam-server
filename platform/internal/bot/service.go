@@ -79,6 +79,11 @@ type Service interface {
 	// the hold; past either it answers *operator.Exceeded (ADR-0194
 	// decision 3).
 	HoldMailboxPoll(g grn.GRN) (func(), error)
+	// AdmitMailboxAck admits an acknowledgement on the bot g's
+	// mailbox, which counts against MailboxPollsPerBot with its polls
+	// and holds none of MailboxPollsHeld; past the bound it answers
+	// *operator.Exceeded (ADR-0205).
+	AdmitMailboxAck(g grn.GRN) error
 }
 
 type service struct {
@@ -92,8 +97,8 @@ type service struct {
 	watches       *operator.Limiter
 	reportsLimit  *operator.Limiter
 	botTokenLimit *operator.Limiter
-	// mailboxLimit bounds each bot's mailbox polls, and polls counts
-	// the ones it holds.
+	// mailboxLimit bounds each bot's mailbox polls and
+	// acknowledgements, and polls counts the polls it holds.
 	mailboxLimit *operator.Limiter
 	polls        *heldPolls
 }

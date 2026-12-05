@@ -128,3 +128,41 @@ func TestPollBotMailbox_AnswersAPollPastTheBotsBound429(t *testing.T) {
 	assert.Equal(t, "30", retryAfter)
 	assert.Empty(t, m.messages.calls, "a poll past the bound reached the queue")
 }
+
+// TestAckBotMailbox_CompletesTheCursorsClaimAndClaimsNothing holds
+// that an acknowledgement completes the claim its cursor names, as the
+// token's bot, asks the queue nothing else and answers 204. A proof
+// for the poll's URL is refused and reaches the queue not at all.
+func TestAckBotMailbox_CompletesTheCursorsClaimAndClaimsNothing(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	key := dpoptest.NewKey(t)
+	m := serveMailbox(t, g, key)
+	ack := mailboxOf(g) + "/ack"
+
+	status, _, _ := m.poll(t, ack+"?cursor=c-1",
+		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", botValue), "DPoP "+botValue)
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof for the poll's URL")
+	assert.Empty(t, m.messages.calls, "a refused acknowledgement reached the queue")
+
+	status, _, _ = m.poll(t, ack+"?cursor=c-1",
+		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", botValue), "DPoP "+botValue)
+	assert.Equal(t, http.StatusNoContent, status)
+	assert.Equal(t, []messageCall{{method: "complete", caller: g, recipient: g, claim: "c-1"}}, m.messages.calls)
+}
+
+// TestAckBotMailbox_AnswersAnAcknowledgementPastTheBotsBound429 holds
+// that one the bot domain does not admit is answered 429 with its
+// Retry-After, and asks the queue nothing.
+func TestAckBotMailbox_AnswersAnAcknowledgementPastTheBotsBound429(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	key := dpoptest.NewKey(t)
+	m := serveMailbox(t, g, key)
+	m.bots.holdErr = &operator.Exceeded{RetryAfter: 30 * time.Second}
+	ack := mailboxOf(g) + "/ack"
+
+	status, _, retryAfter := m.poll(t, ack+"?cursor=c-1",
+		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", botValue), "DPoP "+botValue)
+	assert.Equal(t, http.StatusTooManyRequests, status)
+	assert.Equal(t, "30", retryAfter)
+	assert.Empty(t, m.messages.calls, "an acknowledgement past the bound reached the queue")
+}

@@ -56,3 +56,20 @@ func TestHoldMailboxPoll_IsBoundedPerBot(t *testing.T) {
 	_, err = svc.HoldMailboxPoll(other)
 	assert.NoError(t, err, "the control: another bot's poll")
 }
+
+// TestAdmitMailboxAck_SharesThePollsBoundAndHoldsNoSlot holds
+// ADR-0205: an acknowledgement is admitted while the bot's held slots
+// are taken, and counts against the same bound a window as its polls.
+func TestAdmitMailboxAck_SharesThePollsBoundAndHoldsNoSlot(t *testing.T) {
+	svc := bot.NewService(nil, nil, nil, nil, bot.Config{})
+	g := bot.BotGRN("acme", "decl-a")
+	for range bot.MailboxPollsHeld {
+		_, err := svc.HoldMailboxPoll(g)
+		require.NoError(t, err)
+	}
+	for range bot.MailboxPollsPerBot - bot.MailboxPollsHeld {
+		require.NoError(t, svc.AdmitMailboxAck(g))
+	}
+	var exceeded *operator.Exceeded
+	assert.ErrorAs(t, svc.AdmitMailboxAck(g), &exceeded)
+}

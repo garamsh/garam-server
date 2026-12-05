@@ -39,8 +39,9 @@ info:
     read. `exchangeClientAssertion` is authenticated by the client
     assertion in its body (ADR-0102). `exchangeToken` is authenticated
     by a supervisor's credential under `machineCredential`.
-    `pollBotMailbox` is authenticated by a bot's token bound to its
-    process's key, under `botDPoP` (ADR-0191). Every other operation
+    `pollBotMailbox` and `ackBotMailbox` are authenticated by a
+    bot's token bound to its process's key, under `botDPoP`
+    (ADR-0191). Every other operation
     requires a token. Every caller verifies garam against the
     garam server root, which it holds before it calls: the listener
     presents that root's leaf to everyone (ADR-0040), and a caller that
@@ -1144,9 +1145,12 @@ paths:
         under another key, is left to that process until its lease
         lapses, 30 seconds by default, and is then handed on. Each
         garam replica holds at most two polls of one bot at once and
-        admits 300 of one bot's polls a minute; past either a poll is
-        answered 429 with `Retry-After`, acknowledging and claiming
-        nothing.
+        admits 300 of one bot's polls and acknowledgements a minute;
+        past either a poll is answered 429 with `Retry-After`,
+        acknowledging and claiming nothing.
+
+        A bot that is to take no further message acknowledges its
+        last one with `ackBotMailbox` instead of polling.
 
         A cursor whose message was handed out again since is answered
         409 `failed_precondition`, nothing is acknowledged and nothing
@@ -1217,6 +1221,63 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           description: Too many polls of this bot held or sent; try again after `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bots/{bot}/mailbox/ack:
+    post:
+      operationId: ackBotMailbox
+      tags: [message]
+      security:
+        - botDPoP: []
+      summary: Acknowledge a bot's message without claiming the next.
+      description: >-
+        Acknowledges the message `cursor` names and hands out nothing
+        (ADR-0205): a bot that stops after the message in hand calls
+        this, so that message is not handed out again. The message is
+        completed and its body dropped, as a poll naming the cursor
+        does.
+
+        A cursor already acknowledged is answered 204 again, so a call
+        whose answer was lost is sent again with the same cursor. A
+        cursor whose message was handed out again since, or that names
+        no hand-out of this bot, is answered 409
+        `failed_precondition`, and nothing is acknowledged.
+
+        The token and the proof are sent as `pollBotMailbox` takes
+        them, the proof's `htu` this route's URL at garam's machine
+        origin, without the query, and are refused as it refuses them.
+        A token of another bot is 403. Each garam replica admits 300
+        of one bot's polls and acknowledgements a minute, past which
+        either is answered 429 with `Retry-After`. An acknowledgement
+        takes none of the two polls held at once. A listener with no
+        bot tokens configured, and a store it cannot reach, answer
+        503, which the caller retries after a pause.
+      parameters:
+        - $ref: '#/components/parameters/bot'
+        - name: cursor
+          in: query
+          required: true
+          description: The `cursor` a poll for this bot answered.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The message is acknowledged.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/BotTokenRefused'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          description: Too many calls on this bot's mailbox; try again after `Retry-After`.
           headers:
             Retry-After:
               $ref: '#/components/headers/RetryAfter'
@@ -3462,8 +3523,8 @@ components:
         A bot's token, which the bot token exchange answered, as
         `Authorization: DPoP <token>`, with a `DPoP` header carrying a
         proof signed by the key the token is bound to (RFC 9449,
-        ADR-0191). `pollBotMailbox` alone accepts it, and refuses it
-        sent as `Bearer`. garam stores only its hash.
+        ADR-0191). `pollBotMailbox` and `ackBotMailbox` alone accept
+        it, and refuse it sent as `Bearer`. garam stores only its hash.
     machineCredential:
       type: http
       scheme: Garam-Credential
