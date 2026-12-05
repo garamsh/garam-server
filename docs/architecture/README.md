@@ -518,8 +518,8 @@ Responsibility documents:
   not decide
 - [desktop-app.md](./desktop-app.md) — the Linux desktop app: its two
   paths to the PC's daemon and to garam's public API, what it must not
-  hold, the releases it requires and its packages; the PC's place
-  and the account path are built, the packages are not
+  hold, the releases it requires and its packages; the PC's place,
+  the account path and the packages are built
 
 ADRs:
 
@@ -1806,7 +1806,7 @@ ADRs:
   API, are packages that import neither each other nor the other's
   module; it holds no bot's token; it requires interface 12
   `v1alpha1` 0.1 and the garam release of its own tag; `.deb`, `.rpm`
-  and AppImage, no updater of its own; accepted, not built (#2128)
+  and AppImage, no updater of its own; accepted, partly built (#2128)
 - [0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)
   — stored `iam/agent` GRNs and policy text are rewritten to `bot`, not
   aliased; actions are renamed, `iam:agent.read` merging into

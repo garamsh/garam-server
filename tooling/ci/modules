@@ -64,4 +64,4 @@ garam-desktop/frontend
 # The app's core embeds the page's build, links WebKitGTK, and its
 # client of interface 12 runs garam-bot's suite against its reference
 # daemon, which the Go module cache supplies.
-garam-desktop garam-desktop/frontend
+garam-desktop garam-desktop/frontend site-web

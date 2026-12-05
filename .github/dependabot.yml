@@ -14,7 +14,7 @@
 # the list, correctly recording nothing, while the alpine image beside
 # them in the same file is on it.
 #
-# Nine pins meet both tests. Six record the absence at their own site,
+# Thirteen pins meet both tests. Ten record the absence at their own site,
 # so the list is checked against the tree rather than trusted:
 #
 #   - HELM in deploy/charts/Makefile and CNPG_MANIFEST in
@@ -25,10 +25,12 @@
 #     deploy/local/minikube/garam.yaml
 #   - imageName in deploy/local/minikube/postgres.yaml
 #   - CVC5_VERSION and its digests in policy/Makefile
+#   - NFPM, linuxdeploy, the AppImage runtime and FEDORA_IMAGE, the
+#     last three with a digest, in garam-desktop/Makefile
 #
 # Each says at the pin that no bot proposes a bump and no scheduled
-# review is named, so it is the PM's to move under AGENTS.md §Roles. A
-# seventh such record, or a pin without one, is what this list going
+# review is named, so it is the PM's to move under AGENTS.md §Roles. An
+# eleventh such record, or a pin without one, is what this list going
 # stale looks like.
 #
 # Three record it here instead: platform/go.mod's `go` directive, which
