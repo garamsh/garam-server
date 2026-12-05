@@ -1,4 +1,5 @@
 import { agentChoiceLabel, directoryAgents } from "./agent-directory";
+import type { Bot } from "./api/bots";
 import type { Agent, Group, Member, Project } from "./api/orgs";
 import { slugFromGrn } from "@/lib/grn";
 
@@ -6,13 +7,13 @@ import { slugFromGrn } from "@/lib/grn";
 export type RoleLinkChoice = {
   value: string;
   label: string;
-  group: "Teams" | "Agents" | "People" | "Projects";
+  group: "Teams" | "Agents" | "Bots" | "People" | "Projects";
 };
 
 /**
  * Who and what the role form offers, which is what the relay accepts
- * (ADR-0173): at organization scope an agent or a team as principal,
- * never a user, whose organization role is its membership's; at
+ * (ADR-0173): at organization scope an agent, a bot or a team as
+ * principal, never a user, whose organization role is its membership's; at
  * team-or-project scope a user as principal and a team or a project as
  * resource. A list that was not read offers nothing, and each field
  * names the kinds it could not list, so a refused read is not said as
@@ -37,6 +38,7 @@ export type RoleLinkChoices = {
 export type RoleLinkSources = {
   teams: readonly Group[] | null;
   agents: readonly Agent[] | null;
+  bots: readonly Bot[] | null;
   members: readonly Member[] | null;
   projects: readonly Project[] | null;
 };
@@ -45,6 +47,7 @@ export type RoleLinkSources = {
 export function roleLinkChoices({
   teams,
   agents,
+  bots,
   members,
   projects,
 }: RoleLinkSources): RoleLinkChoices {
@@ -63,6 +66,11 @@ export function roleLinkChoices({
     label: agentChoiceLabel(agent),
     group: "Agents",
   }));
+  const botChoices = (bots ?? []).map((bot): RoleLinkChoice => ({
+    value: bot.grn,
+    label: `${bot.name} (${slugFromGrn(bot.grn)})`,
+    group: "Bots",
+  }));
   const refused = (list: unknown, noun: string) =>
     list === null ? [noun] : [];
   return {
@@ -70,6 +78,7 @@ export function roleLinkChoices({
       organizationPrincipals: [
         ...refused(teams, "teams"),
         ...refused(agents, "agents"),
+        ...refused(bots, "bots"),
       ],
       scopedPrincipals: refused(members, "people"),
       scopedResources: [
@@ -77,7 +86,7 @@ export function roleLinkChoices({
         ...refused(projects, "projects"),
       ],
     },
-    organizationPrincipals: [...teamChoices, ...agentChoices],
+    organizationPrincipals: [...teamChoices, ...agentChoices, ...botChoices],
     scopedPrincipals: (members ?? []).map((member): RoleLinkChoice => ({
       value: member.userGrn,
       label: `${member.nickname ?? "No name on record"} (${slugFromGrn(member.userGrn)})`,

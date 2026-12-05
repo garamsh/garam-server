@@ -73,7 +73,8 @@ namespace Iam {
   // The bot an agent record is renamed to (ADR-0203), which a bot
   // garam declares (ADR-0189) is too. It sits where an agent sits and
   // takes every action an agent takes under its `bot` name, until the
-  // `agent` names are removed. Nothing feeds it yet.
+  // `agent` names are removed. The platform feeds a declared bot, in
+  // its organization alone; no agent record's rename is fed yet.
   @grn("bot") @caller("platform")
   entity Bot in [OrgMembers, Org, Team, Project] { org: Org };
   @grn("user") @caller("platform")

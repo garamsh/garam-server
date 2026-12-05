@@ -287,7 +287,7 @@ test.describe("permissions", () => {
     await page.getByRole("option", { name: "admin", exact: true }).click();
     // A person is not offered over the organization: its role there is
     // its membership's.
-    await page.getByRole("combobox", { name: "Team or agent" }).click();
+    await page.getByRole("combobox", { name: "Team, agent or bot" }).click();
     await expect(page.getByRole("group", { name: "Teams" })).toHaveCount(1);
     await expect(
       page.getByRole("option", { name: new RegExp(signedIn.nickname) }),

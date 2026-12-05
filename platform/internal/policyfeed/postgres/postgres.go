@@ -33,15 +33,16 @@ func New(pool *pgxpool.Pool) *Switch {
 const lockSources = `LOCK TABLE agents, group_members, groups, operators,
 	message_consents, operator_delegations, org_members, orgs,
 	project_members, projects, users, agent_supervisors,
-	agent_assignments, installations, instances IN SHARE MODE`
+	agent_assignments, installations, instances,
+	bot_declarations IN SHARE MODE`
 
 // backfill marks what policy_outbox_track marks for each insert into
 // the six tables that own an entity. A member's row marks its user or
 // agent, which those tables already name, each organization
 // membership marks its role link, each group and project marks its
 // scoped link, each registration, ended or not, marks its supervisor
-// (an ended one is delivered as a delete), and each installation and
-// instance marks itself.
+// (an ended one is delivered as a delete), each installation and
+// instance marks itself, and so does each live declared bot.
 const backfill = `
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT t, id FROM (
@@ -55,6 +56,8 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Supervisor', grn FROM agent_supervisors
 	UNION ALL SELECT 'Iam::Installation', grn FROM installations
 	UNION ALL SELECT 'Iam::Instance', grn FROM instances
+	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
+		FROM bot_declarations WHERE kind = 'Bot' AND NOT tombstoned
 	UNION ALL SELECT 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM groups
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM projects

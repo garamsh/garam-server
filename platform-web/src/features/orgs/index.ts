@@ -30,6 +30,7 @@ export {
   type Instance,
   type InstanceKey,
 } from "./api/apps";
+export { lookupBots, type Bot } from "./api/bots";
 export {
   getInvitationPreview,
   joinedOrgPath,

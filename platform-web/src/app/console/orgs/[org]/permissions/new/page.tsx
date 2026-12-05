@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Banner } from "@garam/design/components/banner";
 import {
   lookupAgents,
+  lookupBots,
   lookupGroups,
   lookupOrgMembers,
   lookupProjects,
@@ -31,14 +32,15 @@ function held<T>(read: RefusableRead<T>): T | null {
  * organization, which kinds the caller may create, and only an
  * explicit deny withdraws one (ADR-0103); the policy service enforces
  * the write either way. The role form's choices are read from the
- * organization's teams, agents, people and projects.
+ * organization's teams, agents, bots, people and projects.
  */
 export default async function NewPolicyPage({ params }: Params) {
   const { org } = await params;
-  const [offered, teams, agents, members, projects] = await Promise.all([
+  const [offered, teams, agents, bots, members, projects] = await Promise.all([
     creatableKinds(org),
     lookupGroups(org),
     lookupAgents(org),
+    lookupBots(org),
     lookupOrgMembers(org),
     lookupProjects(org),
   ]);
@@ -62,6 +64,7 @@ export default async function NewPolicyPage({ params }: Params) {
                 choices={roleLinkChoices({
                   teams: held(teams),
                   agents: held(agents),
+                  bots: held(bots),
                   members: held(members),
                   projects: held(projects),
                 })}

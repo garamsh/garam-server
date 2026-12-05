@@ -440,16 +440,18 @@ describe("roleLinkChoices", () => {
   const sources = {
     teams: [engineering],
     agents: [reportedAgent],
+    bots: [{ grn: "grn:acme/iam/bot/decl-1", name: "reviewer" }],
     members: [aliceMembership],
     projects: [frontend],
   };
 
-  it("offers a team or an agent over the organization, never a person", () => {
+  it("offers a team, an agent or a bot over the organization, never a person", () => {
     const { organizationPrincipals } = roleLinkChoices(sources);
 
     expect(organizationPrincipals.map(({ group }) => group)).toEqual([
       "Teams",
       "Agents",
+      "Bots",
     ]);
     expect(organizationPrincipals.map(({ value }) => value)).not.toContain(
       alice.grn,
@@ -478,6 +480,7 @@ describe("roleLinkChoices", () => {
       roleLinkChoices({
         teams: null,
         agents: null,
+        bots: null,
         members: null,
         projects: null,
       }),
@@ -486,7 +489,7 @@ describe("roleLinkChoices", () => {
       scopedPrincipals: [],
       scopedResources: [],
       unlisted: {
-        organizationPrincipals: ["teams", "agents"],
+        organizationPrincipals: ["teams", "agents", "bots"],
         scopedPrincipals: ["people"],
         scopedResources: ["teams", "projects"],
       },
@@ -495,7 +498,7 @@ describe("roleLinkChoices", () => {
 
   it("does not call an empty list unlisted", () => {
     expect(
-      roleLinkChoices({ ...sources, teams: [], agents: [] }).unlisted
+      roleLinkChoices({ ...sources, teams: [], agents: [], bots: [] }).unlisted
         .organizationPrincipals,
     ).toEqual([]);
   });

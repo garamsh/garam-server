@@ -12,7 +12,9 @@ import {
   CREATED_POLICY_ID,
   aliceMembership,
   answerPermissionChecks,
+  botConnectorInstallation,
   engineering,
+  fieldBot,
   frontend,
   reportedAgent,
 } from "@/testing/mocks/handlers";
@@ -59,9 +61,15 @@ function renderNewPolicy() {
   );
 }
 
+const reviewer = {
+  grn: "grn:acme/iam/bot/decl-5f60710a1b2c3d4e",
+  name: "reviewer",
+};
+
 const HELD: RoleLinkSources = {
   teams: [engineering],
   agents: [reportedAgent],
+  bots: [reviewer],
   members: [aliceMembership],
   projects: [frontend],
 };
@@ -100,7 +108,7 @@ async function sendTeamLink(user: UserEvent) {
   await user.click(screen.getByRole("radio", { name: /Role link/ }));
   await user.type(screen.getByLabelText("Name"), "Eng admins");
   await pick(user, "Role", "admin");
-  await pick(user, "Team or agent", "Engineering (eng)");
+  await pick(user, "Team, agent or bot", "Engineering (eng)");
   await user.click(screen.getByRole("button", { name: "Create policy" }));
 }
 
@@ -187,15 +195,86 @@ describe("new policy page", () => {
   });
 });
 
+/** A declaration of `kind` placed on `fieldBot`. */
+function declared(id: string, kind: string, name: string) {
+  return {
+    id,
+    instance: fieldBot.grn,
+    generation: 1,
+    object: { kind, metadata: { namespace: "default", name } },
+    createdAt: "2026-11-03T10:00:00Z",
+    updatedAt: "2026-11-03T10:00:00Z",
+  };
+}
+
+describe("new policy page, the bots it offers", () => {
+  const INSTALLATION = `${API_URL}/orgs/acme/installations`;
+
+  async function offered() {
+    const user = userEvent.setup();
+    await renderNewPolicy();
+    await user.click(screen.getByRole("radio", { name: /Role link/ }));
+    return offeredBy(user, "Team, agent or bot");
+  }
+
+  it("offers the bots declared where an installation hosts them, and no secret", async () => {
+    server.use(
+      http.get(INSTALLATION, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(
+        `${INSTALLATION}/garam-bot-connector/instances/i-1a2b3c/declarations`,
+        () =>
+          HttpResponse.json({
+            declarations: [
+              declared("decl-5f60710a1b2c3d4e", "Bot", "reviewer"),
+              declared("decl-0000000000000000", "Secret", "token"),
+            ],
+          }),
+      ),
+    );
+
+    const options = await offered();
+
+    expect(options).toContain("reviewer (decl-5f60710a1b2c3d4e)");
+    expect(options.join()).not.toContain("token");
+  });
+
+  it("says the bots are not listed where the declarations are refused", async () => {
+    server.use(
+      http.get(INSTALLATION, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(
+        `${INSTALLATION}/garam-bot-connector/instances/i-1a2b3c/declarations`,
+        () =>
+          HttpResponse.json(
+            { kind: "permission_denied", message: "refused" },
+            { status: 403 },
+          ),
+      ),
+    );
+
+    const user = userEvent.setup();
+    await renderNewPolicy();
+    await user.click(screen.getByRole("radio", { name: /Role link/ }));
+
+    expect(
+      screen.getByText(/organization's bots are not listed to you/),
+    ).toBeVisible();
+  });
+});
+
 describe("create policy form, the role form", () => {
-  it("offers a team or an agent over the organization, and no person", async () => {
+  it("offers a team, an agent or a bot over the organization, and no person", async () => {
     const user = userEvent.setup();
     renderForm();
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
 
-    expect(await offeredBy(user, "Team or agent")).toEqual([
+    expect(await offeredBy(user, "Team, agent or bot")).toEqual([
       "Engineering (eng)",
       "1c3d5e7f90a2b4c6",
+      "reviewer (decl-5f60710a1b2c3d4e)",
     ]);
     // The control: a person is offered where the platform takes one.
     await user.click(
@@ -221,20 +300,20 @@ describe("create policy form, the role form", () => {
   it("says a list garam refused is not listed, never that the organization holds none", async () => {
     // The control: a list that was read and is empty says so.
     const user = userEvent.setup();
-    const empty = renderForm({ ...HELD, teams: [], agents: [] });
+    const empty = renderForm({ ...HELD, teams: [], agents: [], bots: [] });
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
     expect(
-      screen.getByText("The organization holds no team or agent."),
+      screen.getByText("The organization holds no team, agent or bot."),
     ).toBeVisible();
     expect(screen.queryByText(/not listed to you/)).not.toBeInTheDocument();
     empty.unmount();
 
-    renderForm({ ...HELD, teams: null, agents: null });
+    renderForm({ ...HELD, teams: null, agents: null, bots: null });
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
 
     expect(
       screen.getByText(
-        "This organization's teams and agents are not listed to you, so none of them can be chosen here.",
+        "This organization's teams, agents and bots are not listed to you, so none of them can be chosen here.",
       ),
     ).toBeVisible();
     expect(
@@ -256,7 +335,7 @@ describe("create policy form, the role form", () => {
       "admin",
     );
     expect(
-      screen.getByRole("combobox", { name: "Team or agent" }),
+      screen.getByRole("combobox", { name: "Team, agent or bot" }),
     ).toHaveTextContent("Engineering (eng)");
 
     // The control: the choices kept are accepted as they stand.

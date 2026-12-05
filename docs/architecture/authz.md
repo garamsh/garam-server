@@ -882,6 +882,21 @@ on, raising a mark's generation if it is there. Its down
 removes the triggers and the supervisor marks and leaves the entities
 already written.
 
+#### Declared bots
+
+A bot garam declares is fed as ADR-0189 makes it a principal (migration
+000098): one `Iam::Bot` per live declaration of kind `Bot`, named
+`grn:<org>/iam/bot/<declaration id>` after the organization of the
+instance it is placed on, with parents `Iam::OrgMembers` and
+`Iam::Org` and the `org` attribute. A tombstoned declaration's bot is
+withdrawn. It joins no team and no project.
+
+An organization grants a declared bot as it grants an agent, through its
+iam-policies API: a role link at organization scope, whose `member` role
+carries `codehub:repo.read`, or a permit naming the bot. The console's
+role form offers the bots declared under the installations that host
+them.
+
 ### The signer
 
 `platform/internal/signer` signs the token each call carries under
@@ -903,7 +918,10 @@ makes any evaluation error a deny.
 
 ### A bot's policy
 
-**Unbuilt.**
+**Unbuilt, but for the principal**: a declared bot is fed to the policy
+service, and the organization's role links and permits reach it
+(§Declared bots under Delivery). Nothing reads its `spec.permissions`,
+and no place is sent policies.
 [ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
 puts what a bot garam declares may do under one Cedar policy:
 

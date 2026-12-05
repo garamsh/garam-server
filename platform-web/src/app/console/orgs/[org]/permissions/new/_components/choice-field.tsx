@@ -9,6 +9,9 @@ import {
   SelectValue,
 } from "@garam/design/ui/select";
 
+/** Joins the refused kinds into one phrase. */
+const nouns = new Intl.ListFormat("en-GB");
+
 /** One option of a `ChoiceField`, under the heading of its group. */
 export type Choice = { value: string; label: string; group?: string };
 
@@ -41,7 +44,7 @@ export function ChoiceField({
   const groups = [...new Set(choices.map((choice) => choice.group))];
   const hint =
     unlisted.length > 0
-      ? `This organization's ${unlisted.join(" and ")} are not listed to you, so none of them can be chosen here.`
+      ? `This organization's ${nouns.format(unlisted)} are not listed to you, so none of them can be chosen here.`
       : choices.length === 0
         ? empty
         : undefined;
