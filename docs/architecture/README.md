@@ -519,7 +519,7 @@ Responsibility documents:
 - [desktop-app.md](./desktop-app.md) — the Linux desktop app: its two
   paths to the PC's daemon and to garam's public API, what it must not
   hold, the releases it requires and its packages; the PC's place,
-  the account path and the packages are built
+  the account path, the PC's registration and the packages are built
 
 ADRs:
 
