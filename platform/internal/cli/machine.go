@@ -127,7 +127,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	idKeys, err := identityServiceKeys()
+	idKeys, err := identityServiceKeys(obs.logger)
 	if err != nil {
 		return err
 	}

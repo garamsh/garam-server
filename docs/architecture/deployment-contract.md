@@ -595,11 +595,41 @@ assertions with: RSA keys, at most two per app so that one can be
 replaced beside another. The `kid` is each key's RFC 7638 thumbprint.
 The file holds no secret, so it needs no owner-only mode. It is read and
 parsed at start, which refuses a file that does not parse, and again on
-every authentication, so a change takes no restart and removing a
+every authentication of an app read from it, so a change takes no restart and removing a
 compromised key refuses it from the next request. A file that is gone
-or no longer parses refuses every installation as unavailable, 503
-`temporarily_unavailable`, and not as a bad client. There is no other
-setting and the earlier meaning, a map from audience, is gone.
+or no longer parses refuses the installations it would answer for as
+unavailable, 503 `temporarily_unavailable`, and not as a bad client.
+The earlier meaning, a map from audience, is gone.
+
+**`GARAM_IDENTITY_SERVICE_JWKS_URLS` is where an app publishes the same
+keys**
+([ADR-0208](./adr/0208-a-platform-apps-public-keys-are-read-from-the-jwks-url-it-publishes-and-the-keys-file-stays-for-an-app-with-none.md)).
+It is a JSON object from an app slug to an https URL, with no user
+information or fragment, that answers a JSON Web Key Set (RFC 7517). A
+slug named there is read from its URL and never from the file; a slug
+that is not named is read from the file. `serve` refuses to start on a
+value that does not parse and asks no URL at start.
+
+- A set holds at most two public RSA keys of 2048 to 4096 bits. Each
+  has a `kid` of its own, in the base64url alphabet, which an assertion
+  names; it need not be the thumbprint. `alg` is `RS256` and `use` is
+  `sig` where the key states them. A set with a key outside this is
+  refused whole.
+- A set is held for the `max-age` of the answer's `Cache-Control`,
+  between one minute and one hour; with none, `no-cache` or `no-store`,
+  one minute. An assertion naming a `kid` the held set lacks has it
+  asked for again.
+- One URL is asked at most once a minute by each `serve machine`
+  process, whatever the reason and however it answered.
+- A fetch that fails keeps the last set read, and is logged with the
+  app's slug. It fails on anything but a 200 answering a set as above
+  within 5 seconds and 64 KiB; a redirect is not followed. With no set
+  read since start, the app's installations are refused as unavailable,
+  503 `temporarily_unavailable`.
+- A removed key is refused once the set is asked for again, so within
+  an hour where the URL answers, and for as long as fetches fail it is
+  still admitted. The file takes a removal on the next request.
+  Restarting `serve machine` drops every held set.
 
 Each platform app has one installation per organization,
 `grn:<org>/iam/installation/<slug>`, written with the organization and

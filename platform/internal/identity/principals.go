@@ -75,8 +75,8 @@ func NewPrincipals(cfg PrincipalsConfig) *Principals {
 }
 
 // AuthenticateInstallation returns the installation clientID proved
-// itself as with an assertion signed by a key its app's slug holds in
-// the keys file, for a token of audience (ADR-0192 decision 5). Past
+// itself as with an assertion signed by a key its app's slug holds,
+// for a token of audience (ADR-0192 decision 5). Past
 // the per-source bound, which is an [*operator.Exceeded] and counts
 // before anything else is read, a bad signature, an app with no key, a
 // wrong identity, audience or time, an installation that is gone or
@@ -112,15 +112,19 @@ func (p *Principals) authenticate(ctx context.Context, route Route, source, clie
 	if err := p.perSource[route].Check(source); err != nil {
 		return Principal{}, err
 	}
-	keys, err := p.keys.ServiceKeys()
-	if err != nil {
-		return Principal{}, err
-	}
-	installation, ok := parseInstallation(clientID, func(slug string) bool { return len(keys[slug]) > 0 })
+	installation, ok := parseInstallation(clientID)
 	if !ok {
 		return Principal{}, operator.ErrClientInvalid
 	}
-	verified, err := verify(keys, installation, assertion, p.issuer)
+	parsed, err := operator.ParseServiceAssertion(assertion)
+	if err != nil {
+		return Principal{}, operator.ErrClientInvalid
+	}
+	keys, err := p.keys.Keys(ctx, installation.Service, parsed.KID())
+	if err != nil {
+		return Principal{}, err
+	}
+	verified, err := verify(keys, parsed, installation, p.issuer)
 	if err != nil {
 		return Principal{}, err
 	}
@@ -131,14 +135,10 @@ func (p *Principals) authenticate(ctx context.Context, route Route, source, clie
 }
 
 // verify answers the assertion verified under the key of principal's
-// set its `kid` names, `iss` and `sub` the principal and `aud` the
+// keys its `kid` names, `iss` and `sub` the principal and `aud` the
 // issuer. Every way of failing is the one refusal.
-func verify(keys ServiceKeys, principal Principal, assertion, issuer string) (operator.VerifiedAssertion, error) {
-	parsed, err := operator.ParseServiceAssertion(assertion)
-	if err != nil {
-		return operator.VerifiedAssertion{}, operator.ErrClientInvalid
-	}
-	for _, key := range keys[principal.Service] {
+func verify(keys []operator.Key, parsed *operator.ClientAssertion, principal Principal, issuer string) (operator.VerifiedAssertion, error) {
+	for _, key := range keys {
 		if key.KID != parsed.KID() {
 			continue
 		}

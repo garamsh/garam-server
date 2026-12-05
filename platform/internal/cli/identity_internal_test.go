@@ -34,3 +34,22 @@ func TestIdentityIssuer_RefusesTwoIssuersThatDiffer(t *testing.T) {
 	_, err = identityIssuer(nil, logger)
 	assert.NoError(t, err, "the feed's issuer unset names no second one")
 }
+
+func TestIdentityServiceKeys_ReadTheJWKSURLs(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	t.Setenv(string(envIdentityServiceKeysFile), "")
+
+	t.Setenv(string(envIdentityServiceJWKSURLs), "")
+	keys, err := identityServiceKeys(logger)
+	require.NoError(t, err)
+	assert.Nil(t, keys, "neither set")
+
+	t.Setenv(string(envIdentityServiceJWKSURLs), `{"cowork":"https://cowork.example/jwks"}`)
+	keys, err = identityServiceKeys(logger)
+	require.NoError(t, err)
+	assert.NotNil(t, keys, "the URLs alone are a source")
+
+	t.Setenv(string(envIdentityServiceJWKSURLs), `{"cowork":"http://cowork.example/jwks"}`)
+	_, err = identityServiceKeys(logger)
+	assert.ErrorContains(t, err, string(envIdentityServiceJWKSURLs))
+}

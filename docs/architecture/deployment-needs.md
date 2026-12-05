@@ -248,11 +248,12 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
 | `GARAM_TRANSIT_MOUNT` | no | read with the address (`machine.go:422-462`) |
-| `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; with the service-keys file set it must end in `/oauth/token` (`identity.go:92-99`) |
+| `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; with the service-keys file or the JWKS URLs set it must end in `/oauth/token` (`identity.go:110-121`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | no | issuer and principal exchange off; the exchange answers 503 |
 | `GARAM_POLICY_TOKEN_ISSUER` | no | read only for the equality check (`identity.go:26-56`) |
-| `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no platform app's installation authenticates (`identity.go:65-86`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
+| `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no platform app's installation authenticates (`identity.go:65-100`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
+| `GARAM_IDENTITY_SERVICE_JWKS_URLS` | no | every app is read from the keys file; the chart renders it from `identity.serviceJwksUrls` |
 
 - **Files**, eight, by rule
   (`platform/internal/keyfile/keyfile.go:20-47`; owner-only means no
@@ -275,7 +276,9 @@ owner's states the rule on what may stand in front of it.
     login (`tokens.go:125`).
   - `GARAM_IDENTITY_SERVICE_KEYS_FILE`: public JWKS by service name,
     read at start and again on every authentication
-    (`identity.go:65-86`); no mode is enforced.
+    (`identity.go:65-100`); no mode is enforced.
+  - `GARAM_IDENTITY_SERVICE_JWKS_URLS`: not a file; the process calls
+    each https URL it names, verified against the system roots.
   - `GARAM_TRANSIT_CA_FILE`: a CA file read for Transit's TLS
     (`machine.go:425`); its mode is not established.
 - **Listeners.** `GARAM_MACHINE_ADDR`: HTTPS, which the process
@@ -295,7 +298,7 @@ owner's states the rule on what may stand in front of it.
   [machine-identity.md](./machine-identity.md) §cowork's principal).
   cowork sends the issuer form (`cowork/internal/policy/assertion.go`).
   The token URL must still end in `/oauth/token` where the service keys
-  are set (`identity.go:92-99`). An unknown organization answers 400
+  or the JWKS URLs are set (`identity.go:110-121`). An unknown organization answers 400
   `unauthorized_client`; every other failure is `invalid_client`.
 - **Stop.** The TLS listener through `serveHTTP`, 10s as `serve api`;
   the health listener has no graceful stop (`machine.go:150,157`).
@@ -563,7 +566,7 @@ leave the cluster.
 | The user-content origin | cowork's `COWORK_USERCONTENT_ADDR` listener, port 8092 by default | `COWORK_USERCONTENT_ORIGIN`, in production `https://c-*.garam.run`: one host per result, `c-<artifact id>.garam.run`, so the listener answers a wildcard name. Aurora's part: Cloudflare's Universal SSL certificate for `garam.run` and `*.garam.run` is the edge's, and the Gateway needs a `*.garam.run` listener with the origin certificate for it, routing hosts `c-*.garam.run` to port 8092 (the user-content listener checks the host itself, so it serves nothing under another) |
 | The machine listener | `serve machine`, port 8443, TLS terminated by the process | `GARAM_MACHINE_ISSUER`, an https origin with no path and no trailing slash; the certificate named by `GARAM_MACHINE_TLS_CERT_FILE` and the root in `GARAM_MACHINE_SERVER_ROOT_FILE` |
 | The identity issuer | `serve api` and `serve machine` serving the issuer's four operations | `GARAM_IDENTITY_ISSUER`, exactly `https://<host>/api`, lowercase host, no empty port, no trailing slash (`platform/internal/identity/issuer.go:76-92`); and `GARAM_POLICY_TOKEN_ISSUER`, which where both are set must equal it, as must the policy service's `POLICY_TOKEN_ISSUER` ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
-| The token endpoint | `serve machine`'s `/oauth/token` | `GARAM_MACHINE_TOKEN_URL`, an absolute https URL that ends `/oauth/token` where the service-keys file is set (`identity.go:92-99`, `platform/internal/operator/assertion.go:118-137`); `COWORK_MACHINE_TOKEN_URL` is the one cowork posts to, and the introspection address an assertion names is this value with `/oauth/token` replaced ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
+| The token endpoint | `serve machine`'s `/oauth/token` | `GARAM_MACHINE_TOKEN_URL`, an absolute https URL that ends `/oauth/token` where the service-keys file or the JWKS URLs are set (`identity.go:110-121`, `platform/internal/operator/assertion.go:118-137`); `COWORK_MACHINE_TOKEN_URL` is the one cowork posts to, and the introspection address an assertion names is this value with `/oauth/token` replaced ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
 
 - The browser API's root, without a prefix, is
   `COWORK_PLATFORM_URL` on cowork and the web apps' `GARAM_API_URL`; it
@@ -626,8 +629,9 @@ has three places to reach, each served by a process above:
   and `audience` `policy`, and its assertion's `aud` is the endpoint's
   own URL or `GARAM_IDENTITY_ISSUER`
   (`platform/internal/operator/assertion.go:169-170,233-256`). The
-  exchange answers only where `GARAM_IDENTITY_SERVICE_KEYS_FILE` holds a
-  key for the name `codehub`, at most two, RS256; with none, no codehub
+  exchange answers only where codehub's JWKS URL
+  (`GARAM_IDENTITY_SERVICE_JWKS_URLS`) or
+  `GARAM_IDENTITY_SERVICE_KEYS_FILE` holds a key for the name `codehub`, at most two, RS256; with none, no codehub
   installation authenticates. Introspection answers for tokens issued
   for the `codehub` audience and reads a `policy` one as inactive. Both
   are on the machine listener, whose certificate codehub must trust

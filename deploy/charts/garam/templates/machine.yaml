@@ -105,6 +105,13 @@ spec:
             - name: GARAM_APP_DEPLOYMENTS
               value: {{ toJson . | quote }}
 {{- end }}
+{{- with .Values.identity.serviceJwksUrls }}
+{{- if not (hasSuffix "/oauth/token" $.Values.machine.tokenUrl) }}
+{{- fail "identity.serviceJwksUrls is set and machine.tokenUrl does not end in /oauth/token: serve machine refuses to start holding service keys where the token URL is not the listener's token endpoint (ADR-0129)" }}
+{{- end }}
+            - name: GARAM_IDENTITY_SERVICE_JWKS_URLS
+              value: {{ toJson . | quote }}
+{{- end }}
 {{- $policy := .Values.api.policy }}
             # Every send is the policy service's decision (ADR-0168),
             # so the listener refuses to start without it. It reaches

@@ -171,6 +171,14 @@ identity:
   # {codehub: {server: https://codehub.example.com, audience: codehub}}.
   # Read by `serve machine` (ADR-0207). Empty registers none.
   appDeployments: {}
+  # Where each platform app publishes its public keys: a map from its
+  # slug to an https URL answering a JSON Web Key Set, which `serve
+  # machine` fetches and caches. A slug named here is read from its URL
+  # and not from `serviceKeys`. Off while empty. Set,
+  # `machine.tokenUrl` must end in /oauth/token, which the binary
+  # requires. The certificate behind a URL is verified against the
+  # image's system roots.
+  serviceJwksUrls: {}
 
 # The policy service (ADR-0146): a process that decides every request
 # the listeners take and stores an organization's policies. Its

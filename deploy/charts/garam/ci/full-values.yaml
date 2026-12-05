@@ -83,6 +83,8 @@ identity:
     codehub:
       server: https://codehub.example
       audience: codehub
+  serviceJwksUrls:
+    codehub: https://codehub.example/.well-known/jwks.json
 policy:
   serviceAccount:
     name: garam-policy

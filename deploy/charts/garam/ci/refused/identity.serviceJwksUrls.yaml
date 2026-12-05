@@ -1,0 +1,7 @@
+# A JWKS URL with no token URL ending in /oauth/token. The render must
+# refuse and name identity.serviceJwksUrls: serve machine refuses to
+# start holding service keys where machine.tokenUrl is not its token
+# endpoint (ADR-0129).
+identity:
+  serviceJwksUrls:
+    cowork: https://cowork.example/.well-known/jwks.json

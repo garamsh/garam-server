@@ -39,7 +39,8 @@ on included, and garam issues no PEM for a cluster
 instance of the `garam-bot-connector` app's installation in its
 organization, and its registration, exchange, rotation and revocation
 are every instance's. An installation exchanges an assertion signed by
-a key the service keys file holds under its app's slug for the
+a key its app publishes at its JWKS URL, or the service keys file holds
+under its app's slug, for the
 issuer's JWT of an audience its app lists (apps.md §Current
 decisions). cowork and codehub are platform apps installed in every
 organization, `grn:<org>/iam/installation/<slug>`, and their
@@ -460,8 +461,9 @@ else.
   and a browser session's cookie is refused as any session that is not
   a CLI's. An installation (`grn:<org>/iam/installation/<slug>`)
   authenticates at introspection and at the exchange from the public
-  keys `GARAM_IDENTITY_SERVICE_KEYS_FILE` names under its app's slug,
-  read on every authentication, by an assertion whose jti is spent in
+  keys of its app's slug, from `GARAM_IDENTITY_SERVICE_JWKS_URLS` or
+  `GARAM_IDENTITY_SERVICE_KEYS_FILE` (deployment-contract.md §The
+  identity issuer is off until it is named), by an assertion whose jti is spent in
   the database, so a replay reaching another replica is refused. Each
   route bounds a source by the operator exchange's constants, in a
   limiter of its own in each process. Which audiences it is answered
@@ -757,8 +759,8 @@ Built, as cowork's installation is (§cowork's principal):
   installation and cowork's, and migration `000097` wrote them for each
   organization that existed. The organization's deletion removes them by
   cascade.
-- **One deployment key for every organization**, in the service keys
-  file under the name `codehub`, at most two keys, RS256 as §cowork's
+- **One deployment key for every organization**, published at codehub's
+  JWKS URL or held in the service keys file under the name `codehub`, at most two keys, RS256 as §cowork's
   principal states it. A deployment that configures no codehub key
   authenticates no codehub installation, and nothing else about the
   listener differs.

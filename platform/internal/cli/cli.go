@@ -136,6 +136,10 @@
 //	GARAM_APP_DEPLOYMENTS  where the platform's apps run, JSON, by
 //	                       app slug, each a server URL and the
 //	                       audience of its tokens (serve machine)
+//	GARAM_IDENTITY_SERVICE_JWKS_URLS  where each platform app publishes
+//	                       its public keys, a JSON object from its slug
+//	                       to an https URL; a slug named here is read
+//	                       from the URL and not the file (serve machine)
 package cli
 
 import (
@@ -259,6 +263,7 @@ const (
 	envIdentityIssuer            envName = "GARAM_IDENTITY_ISSUER"
 	envIdentityServiceKeysFile   envName = "GARAM_IDENTITY_SERVICE_KEYS_FILE"
 	envAppDeployments            envName = "GARAM_APP_DEPLOYMENTS"
+	envIdentityServiceJWKSURLs   envName = "GARAM_IDENTITY_SERVICE_JWKS_URLS"
 )
 
 // envOr reads a declared name, or the fallback when it is unset or

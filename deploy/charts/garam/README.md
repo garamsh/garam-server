@@ -784,6 +784,15 @@ update, so a key added or removed in the Secret reaches the running pod
 after the kubelet's next sync. Removing a compromised key refuses it
 from the request after that.
 
+- **`identity.serviceJwksUrls`** renders
+  `GARAM_IDENTITY_SERVICE_JWKS_URLS` on `serve machine` alone, the map
+  as a JSON object from an app slug to an https URL. A slug named there
+  is read from its URL and not from `identity.serviceKeys`, which stays
+  for the slugs it does not name. Set, `machine.tokenUrl` must end in
+  `/oauth/token`, and the render refuses it otherwise. The pod must
+  reach each URL, and the certificate behind it is verified against the
+  image's system roots: no private root can be named for it.
+
 ## Pinning a version
 
 A release also publishes this chart as an OCI artifact

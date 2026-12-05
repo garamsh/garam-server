@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"os"
@@ -30,14 +31,13 @@ type Principal struct {
 }
 
 // parseInstallation reads a client_id as the GRN of an installation in
-// an organization, `grn:<org>/iam/installation/<slug>`, of an app whose
-// slug holds keys, and reports false for any other (ADR-0192 decision
-// 5). The installation's identifier is its app's slug, so the keys are
-// found with no lookup.
-func parseInstallation(clientID string, slugs func(string) bool) (Principal, bool) {
+// an organization, `grn:<org>/iam/installation/<slug>`, and reports
+// false for any other (ADR-0192 decision 5). The installation's
+// identifier is its app's slug, so the keys are found with no lookup.
+func parseInstallation(clientID string) (Principal, bool) {
 	g, err := grn.Parse(clientID)
 	if err != nil || g.Organization == "" || g.Organization == grn.RootOwner ||
-		g != grn.NewIn(g.Organization, installationService, app.InstallationType, g.Identifier) || !slugs(g.Identifier) {
+		g != grn.NewIn(g.Organization, installationService, app.InstallationType, g.Identifier) {
 		return Principal{}, false
 	}
 	return Principal{GRN: g, Service: g.Identifier}, true
@@ -90,27 +90,33 @@ func ParseServiceKeys(raw []byte) (ServiceKeys, error) {
 	return keys, nil
 }
 
-// KeySource answers each platform app's public keys. It is asked on
-// every authentication (ADR-0129 item 2), so removing a
-// compromised key is an edit to the source and not a restart. An error
-// is the source's own failure, of the kind unavailable.
+// KeySource answers the public keys of the platform app slug. It is
+// asked on every authentication with the `kid` the assertion names,
+// which nothing has verified yet; a source may use it to learn that
+// its copy is behind, and answers every key it holds for slug. An app
+// with no key is an empty answer. An error is the source's own
+// failure, of the kind unavailable.
 type KeySource interface {
-	ServiceKeys() (ServiceKeys, error)
+	Keys(ctx context.Context, slug, kid string) ([]operator.Key, error)
 }
 
 // FixedKeys is a [KeySource] that always answers keys.
 type FixedKeys ServiceKeys
 
-// ServiceKeys answers the keys the source holds.
-func (f FixedKeys) ServiceKeys() (ServiceKeys, error) { return ServiceKeys(f), nil }
+// Keys answers the keys the source holds for slug.
+func (f FixedKeys) Keys(_ context.Context, slug, _ string) ([]operator.Key, error) {
+	return f[slug], nil
+}
 
 // KeysFile is a [KeySource] that reads and parses the file at the path
-// on every call. The file holds at most two keys a service, so the
-// read is small. A file that is gone or does not parse is unavailable.
+// on every call (ADR-0129 item 2), so removing a compromised key is an
+// edit to the file and not a restart. The file holds at most two keys
+// an app, so the read is small. A file that is gone or does not parse
+// is unavailable.
 type KeysFile string
 
-// ServiceKeys reads and parses the file.
-func (f KeysFile) ServiceKeys() (ServiceKeys, error) {
+// Keys reads and parses the file and answers slug's keys.
+func (f KeysFile) Keys(_ context.Context, slug, _ string) ([]operator.Key, error) {
 	raw, err := os.ReadFile(string(f))
 	if err != nil {
 		return nil, errorx.Wrap(err, "identity: service keys file", errorx.KindUnavailable)
@@ -119,5 +125,5 @@ func (f KeysFile) ServiceKeys() (ServiceKeys, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "identity: service keys file", errorx.KindUnavailable)
 	}
-	return keys, nil
+	return keys[slug], nil
 }

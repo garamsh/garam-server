@@ -63,27 +63,35 @@ const (
 	clusterRotationPath   = "/cluster-connection/v1alpha1/clusters/self/keys"
 )
 
-// identityServiceKeys names the service keys file: each first-party
-// service's public keys, by service name. It returns nil where
-// GARAM_IDENTITY_SERVICE_KEYS_FILE is unset, and then no service
-// principal can authenticate: no service holds a key to ask with. The
+// identityServiceKeys answers where each platform app's public keys
+// are read from: the URL GARAM_IDENTITY_SERVICE_JWKS_URLS names for its
+// slug, and for a slug with none the file
+// GARAM_IDENTITY_SERVICE_KEYS_FILE names. It returns nil where both are
+// unset, and then no installation can authenticate by an app's key. The
 // file is read and parsed at start, which refuses one that does not
-// parse, and again on every authentication (ADR-0129 item 2), so a
-// changed or removed key takes no restart and a file that is gone or
-// unreadable later refuses every principal as unavailable.
-func identityServiceKeys() (identity.KeySource, error) {
-	file := envOr(envIdentityServiceKeysFile, "")
-	if file == "" {
-		return nil, nil
+// parse, and again on every authentication (ADR-0129 item 2). No URL
+// is asked at start, so an app may start after garam.
+func identityServiceKeys(logger *slog.Logger) (identity.KeySource, error) {
+	var fromFile identity.KeySource
+	if file := envOr(envIdentityServiceKeysFile, ""); file != "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return nil, errorx.Wrap(err, string(envIdentityServiceKeysFile), errorx.KindInvalidArgument)
+		}
+		if _, err := identity.ParseServiceKeys(raw); err != nil {
+			return nil, errorx.Wrap(err, string(envIdentityServiceKeysFile))
+		}
+		fromFile = identity.KeysFile(file)
 	}
-	raw, err := os.ReadFile(file)
+	raw := envOr(envIdentityServiceJWKSURLs, "")
+	if raw == "" {
+		return fromFile, nil
+	}
+	urls, err := identity.ParseJWKSURLs([]byte(raw))
 	if err != nil {
-		return nil, errorx.Wrap(err, string(envIdentityServiceKeysFile), errorx.KindInvalidArgument)
+		return nil, errorx.Wrap(err, string(envIdentityServiceJWKSURLs))
 	}
-	if _, err := identity.ParseServiceKeys(raw); err != nil {
-		return nil, errorx.Wrap(err, string(envIdentityServiceKeysFile))
-	}
-	return identity.KeysFile(file), nil
+	return identity.NewJWKSKeys(identity.JWKSConfig{URLs: urls, Other: fromFile, Logger: logger}), nil
 }
 
 // clusterRotationURL derives the key rotation route's absolute URL,
@@ -106,7 +114,8 @@ func introspectionURL(tokenURL string) (string, error) {
 	origin, ok := strings.CutSuffix(tokenURL, machineTokenPath)
 	if !ok {
 		return "", errorx.New(errorx.KindInvalidArgument,
-			string(envMachineTokenURL)+" ends in "+machineTokenPath+" where "+string(envIdentityServiceKeysFile)+" is set")
+			string(envMachineTokenURL)+" ends in "+machineTokenPath+" where "+string(envIdentityServiceKeysFile)+
+				" or "+string(envIdentityServiceJWKSURLs)+" is set")
 	}
 	return origin + introspectionPathTail, nil
 }

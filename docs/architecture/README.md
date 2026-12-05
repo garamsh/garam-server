@@ -1831,3 +1831,7 @@ ADRs:
   configuration, registered in each organization whose installation of
   the app is not revoked; no table and no per-organization write;
   accepted, built in part (#2190)
+- [0208](./adr/0208-a-platform-apps-public-keys-are-read-from-the-jwks-url-it-publishes-and-the-keys-file-stays-for-an-app-with-none.md)
+  — a platform app's public keys are read from the https JWKS URL set
+  for its slug, cached at most an hour; the keys file stays for a slug
+  with none (#2061)
