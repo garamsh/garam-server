@@ -1864,6 +1864,10 @@ ADRs:
   connector's packages and depend on neither, as the connector's
   recommends the daemon's; supersedes that sentence of ADR-0202
   decision 8; accepted, built (#2207)
+- [0213](./adr/0213-the-host-connector-serves-bot-tokens-on-one-loopback-address-under-a-root-it-makes-per-start-for-the-audience-garam-connector.md)
+  — the host connector serves interface 6 on one loopback address under
+  a root it makes per start, for the audience `garam-connector`;
+  accepted, built (#2207)
 - [0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)
   — the token endpoint also takes `aud`, DPoP `htu` and a rotation's
   `aud` under the machine issuer, and a registration answers the
