@@ -33,6 +33,22 @@ namespace Codehub {
       principal: [Iam::User, Iam::Agent, Iam::Bot],
       resource: [Iam::Org]
     };
+  // Each is asked of a whole repository, so none takes `path`.
+  // `repo.run` runs its code, `repo.release` creates, moves and
+  // deletes its release refs, and `repo.delete` covers restoring it
+  // (ADR-0206).
+  action "repo.run", "repo.release", "repo.delete"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin"]
+    appliesTo {
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
+      resource: [Iam::Org, Repo]
+    };
+  action "org.delete"
+    in [Iam::Action::"role-owner"]
+    appliesTo {
+      principal: [Iam::User, Iam::Agent, Iam::Bot],
+      resource: [Iam::Org]
+    };
   action "org.use"
     in [Iam::Action::"role-owner", Iam::Action::"role-admin",
         Iam::Action::"role-member"]

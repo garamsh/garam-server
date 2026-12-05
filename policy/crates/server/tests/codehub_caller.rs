@@ -203,6 +203,36 @@ async fn a_member_reads_a_fed_repository_and_an_administrator_writes_it(pool: Pg
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn codehub_asks_to_run_release_and_delete_and_only_an_owner_deletes_the_organization(
+    pool: PgPool,
+) {
+    seed(&pool).await;
+    let service = listening(pool).await;
+    feed_repo(&service, "Codehub::Repo").await;
+
+    let cases = [
+        (OWNER, "codehub:repo.run", REPO, true),
+        (ADA, "codehub:repo.run", REPO, true),
+        (LEE, "codehub:repo.run", REPO, false),
+        (ADA, "codehub:repo.run", ORG, true),
+        (OWNER, "codehub:repo.release", REPO, true),
+        (ADA, "codehub:repo.release", REPO, true),
+        (LEE, "codehub:repo.release", REPO, false),
+        (OWNER, "codehub:repo.delete", REPO, true),
+        (ADA, "codehub:repo.delete", REPO, true),
+        (LEE, "codehub:repo.delete", REPO, false),
+        (OWNER, "codehub:org.delete", ORG, true),
+        (ADA, "codehub:org.delete", ORG, false),
+        (LEE, "codehub:org.delete", ORG, false),
+    ];
+    for (who, action, what, expected) in cases {
+        let body = question(who, action, what, None);
+        assert_eq!(allowed(&service, &body).await, expected, "{body}");
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn codehub_is_refused_another_organization_and_another_service(pool: PgPool) {
     seed(&pool).await;
     let service = listening(pool).await;

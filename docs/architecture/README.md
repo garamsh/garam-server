@@ -1814,3 +1814,9 @@ ADRs:
   machine routes and the token lifetime setting keep deprecated
   aliases; token prefixes and `Garam-Execution` stay; accepted, not
   built (#2156)
+- [0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
+  — codehub asks `codehub:repo.run`, `repo.release` and
+  `repo.delete`, which covers a restore, each of a whole repository and
+  held by owners and administrators, and `org.delete` on `Iam::Org`,
+  held by owners alone; accepted, built in the policy service and the
+  platform's role table; supersedes nothing

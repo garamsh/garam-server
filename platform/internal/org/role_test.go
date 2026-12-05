@@ -143,7 +143,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 		[]string{
 			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
 			org.ActionAuditRead, org.ActionPermitWrite, org.ActionInstallationCreate,
-			org.ActionInstallationUpdate, org.ActionOperatorRead, org.ActionOperatorRegister, org.ActionOperatorUpdate,
+			org.ActionInstallationUpdate, org.ActionCodehubOrgDelete, org.ActionOperatorRead, org.ActionOperatorRegister, org.ActionOperatorUpdate,
 			org.ActionOperatorDelete, org.ActionOperatorReissue, org.ActionOperatorDelegate,
 			org.ActionAppRead, org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
@@ -159,6 +159,8 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
+			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
+			org.ActionCodehubRepoRelease,
 		},
 		org.RoleOwner.Actions())
 	assert.Equal(t,
@@ -182,6 +184,8 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
+			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
+			org.ActionCodehubRepoRelease,
 		},
 		org.RoleAdmin.Actions())
 	assert.Equal(t,
@@ -385,6 +389,8 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionAgentTemplatePublish, org.ActionAgentExecutionRead,
 			org.ActionAgentReplace,
 			org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
+			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
+			org.ActionCodehubRepoRelease,
 		},
 		org.ActionsFor([]string{"member", "admin"}))
 	assert.Empty(t, org.ActionsFor([]string{"superuser"}))
@@ -403,11 +409,21 @@ func TestRoleActions_AMemberReadsRepositoriesAndOnlyOwnersAndAdminsWrite(t *test
 	}
 	for _, action := range []string{
 		org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
+		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
+		org.ActionCodehubRepoRelease,
 	} {
 		assert.Contains(t, org.RoleOwner.Actions(), action)
 		assert.Contains(t, org.RoleAdmin.Actions(), action)
 		assert.NotContains(t, org.RoleMember.Actions(), action)
 	}
+}
+
+// TestRoleActions_OnlyAnOwnerDeletesACodehubOrganization pins
+// ADR-0206. The owner is the control for the two refusals.
+func TestRoleActions_OnlyAnOwnerDeletesACodehubOrganization(t *testing.T) {
+	assert.Contains(t, org.RoleOwner.Actions(), org.ActionCodehubOrgDelete)
+	assert.NotContains(t, org.RoleAdmin.Actions(), org.ActionCodehubOrgDelete)
+	assert.NotContains(t, org.RoleMember.Actions(), org.ActionCodehubOrgDelete)
 }
 
 // TestIsAction_NamesNoCodehubAction holds that codehub's actions are
@@ -418,6 +434,8 @@ func TestIsAction_NamesNoCodehubAction(t *testing.T) {
 	assert.True(t, org.IsAction(org.ActionCoworkPageRead))
 	for _, action := range []string{
 		org.ActionCodehubRepoRead, org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate,
+		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete, org.ActionCodehubOrgDelete,
+		org.ActionCodehubRepoRelease,
 		org.ActionCodehubRunnerAdminister, org.ActionCodehubOrgUse,
 	} {
 		assert.False(t, org.IsAction(action), action)

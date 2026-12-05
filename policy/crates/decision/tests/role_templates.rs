@@ -295,6 +295,32 @@ fn writing_a_permit_is_the_owners_and_no_lesser_role_holds_it() {
 }
 
 #[test]
+fn codehub_run_release_and_delete_are_for_administrators_and_org_delete_for_owners() {
+    let world = World::new();
+
+    for (name, role, run, org_delete) in [
+        ("Owner", Role::Owner, Outcome::Allow, Outcome::Allow),
+        ("Admin", Role::Admin, Outcome::Allow, Outcome::Deny),
+        ("Member", Role::Member, Outcome::Deny, Outcome::Deny),
+    ] {
+        let policies = world.compose(&[link(role, RoleScope::Organization, LEE, ACME)], &[]);
+
+        for (action, outcome) in [
+            ("codehub:repo.run", run),
+            ("codehub:repo.release", run),
+            ("codehub:repo.delete", run),
+            ("codehub:org.delete", org_delete),
+        ] {
+            let decision = world.ask(&policies, LEE, action, ACME);
+            assert_eq!(decision.outcome, outcome, "{name} on {action}");
+        }
+        // Control: every role reaches codehub in its organization.
+        let used = world.ask(&policies, LEE, "codehub:org.use", ACME);
+        assert_eq!(used.outcome, Outcome::Allow, "{name} on org.use");
+    }
+}
+
+#[test]
 fn a_type_group_names_its_type_and_no_prefix_of_it() {
     let table = RoleTable::read();
 

@@ -199,8 +199,12 @@ and `runner.administer`, held by owners and administrators, and
 is asked as the exact UTF-8 context key `path` and is no entity.
 The manifest, `Caller::Codehub` (scoped to its organization), the
 declared `path` context on both transports and the HTTP binding's
-type `grn` are built, and the platform's role table holds the five
-actions. A resource's properties are still refused. **Not built:**
+type `grn` are built. A resource's properties are still refused.
+[ADR-0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
+adds `repo.run`, `repo.release` and `repo.delete`, which covers a
+restore, each asked of a whole repository with no `path` and held by
+owners and administrators, and `org.delete`, held by owners alone. The
+platform's role table holds the nine actions. **Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Agent` that codehub registers
 and that holds no role by default.

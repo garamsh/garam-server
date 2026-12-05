@@ -241,6 +241,10 @@ const (
 	ActionCodehubRepoCreate       = "codehub:repo.create"
 	ActionCodehubRunnerAdminister = "codehub:runner.administer"
 	ActionCodehubOrgUse           = "codehub:org.use"
+	ActionCodehubRepoRun          = "codehub:repo.run"
+	ActionCodehubRepoDelete       = "codehub:repo.delete"
+	ActionCodehubOrgDelete        = "codehub:org.delete"
+	ActionCodehubRepoRelease      = "codehub:repo.release"
 )
 
 // actions is every action above: the ones a browser-facing operation
@@ -361,11 +365,12 @@ var coworkActions = []string{
 	ActionCoworkArtifactRead, ActionCoworkArtifactWrite,
 }
 
-// codehubActions is every codehub action, one row each. An owner and
-// an admin hold every row. A member holds the rows marked for it: it
-// reads repositories and uses codehub, and an owner's `permit` says
-// who writes (ADR-0149 item 1). Named one at a time and never as
-// `codehub:*`, as the cowork actions are.
+// codehubActions is every codehub action an admin holds, one row each,
+// and an owner holds them too. A member holds the rows marked for it:
+// it reads repositories and uses codehub, and an owner's `permit` says
+// who writes (ADR-0149 item 1). `codehub:org.delete` is the owner's
+// alone and is named in its case of Actions (ADR-0206). Named one at a
+// time and never as `codehub:*`, as the cowork actions are.
 var codehubActions = []struct {
 	action string
 	member bool
@@ -375,6 +380,9 @@ var codehubActions = []struct {
 	{ActionCodehubRepoWrite, false},
 	{ActionCodehubRepoCreate, false},
 	{ActionCodehubRunnerAdminister, false},
+	{ActionCodehubRepoRun, false},
+	{ActionCodehubRepoDelete, false},
+	{ActionCodehubRepoRelease, false},
 }
 
 // codehubActionsHeld returns the codehub actions an owner or admin
@@ -400,6 +408,7 @@ func (r Role) Actions() []string {
 		return slices.Concat([]string{
 			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
 			ActionAuditRead, ActionPermitWrite, ActionInstallationCreate, ActionInstallationUpdate,
+			ActionCodehubOrgDelete,
 		}, machineActionsHeld(false), coworkActions, codehubActionsHeld(false))
 	case RoleAdmin:
 		return slices.Concat([]string{
