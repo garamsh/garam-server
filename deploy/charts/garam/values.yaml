@@ -166,6 +166,11 @@ identity:
   serviceKeys:
     secretName: ""
     key: service-keys.json
+  # Where the platform's apps run, by app slug, each a `server` (an
+  # https URL) and the `audience` its tokens carry, such as
+  # {codehub: {server: https://codehub.example.com, audience: codehub}}.
+  # Read by `serve machine` (ADR-0207). Empty registers none.
+  appDeployments: {}
 
 # The policy service (ADR-0146): a process that decides every request
 # the listeners take and stores an organization's policies. Its

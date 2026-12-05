@@ -101,6 +101,10 @@ spec:
             - name: GARAM_IDENTITY_SERVICE_KEYS_FILE
               value: {{ printf "/etc/garam/identity/%s" (required "identity.serviceKeys.key is required beside identity.serviceKeys.secretName" $serviceKeys.key) | quote }}
 {{- end }}
+{{- with .Values.identity.appDeployments }}
+            - name: GARAM_APP_DEPLOYMENTS
+              value: {{ toJson . | quote }}
+{{- end }}
 {{- $policy := .Values.api.policy }}
             # Every send is the policy service's decision (ADR-0168),
             # so the listener refuses to start without it. It reaches

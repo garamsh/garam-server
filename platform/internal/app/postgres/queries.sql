@@ -18,6 +18,9 @@ SELECT * FROM installations WHERE grn = $1;
 -- name: ListInstallations :many
 SELECT * FROM installations WHERE org_grn = $1 ORDER BY grn;
 
+-- name: CountLiveInstallations :one
+SELECT count(*)::bigint FROM installations WHERE grn = $1 AND revoked_at IS NULL;
+
 -- Taken before an installation is deleted, so a creation of an
 -- instance of it either commits first, and its instance is among those
 -- DeleteInstallationInstances answers, or waits and finds the

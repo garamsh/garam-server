@@ -79,6 +79,10 @@ identity:
   serviceKeys:
     secretName: garam-service-keys
     key: keys.json
+  appDeployments:
+    codehub:
+      server: https://codehub.example
+      audience: codehub
 policy:
   serviceAccount:
     name: garam-policy

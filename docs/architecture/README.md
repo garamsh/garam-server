@@ -1820,3 +1820,8 @@ ADRs:
   held by owners and administrators, and `org.delete` on `Iam::Org`,
   held by owners alone; accepted, built in the policy service and the
   platform's role table; supersedes nothing
+- [0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)
+  — a platform app's server URL and audience are the platform's
+  configuration, registered in each organization whose installation of
+  the app is not revoked; no table and no per-organization write;
+  accepted, built in part (#2190)

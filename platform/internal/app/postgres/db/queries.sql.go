@@ -63,6 +63,17 @@ func (q *Queries) CountInstances(ctx context.Context, installationGrn string) (i
 	return column_1, err
 }
 
+const countLiveInstallations = `-- name: CountLiveInstallations :one
+SELECT count(*)::bigint FROM installations WHERE grn = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) CountLiveInstallations(ctx context.Context, grn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveInstallations, grn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createInstallation = `-- name: CreateInstallation :one
 INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

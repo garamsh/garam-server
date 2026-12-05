@@ -742,6 +742,13 @@ reaches the policy service as a direct caller owning a `Codehub`
 namespace
 ([ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)).
 
+Where codehub runs is the platform's configuration,
+`GARAM_APP_DEPLOYMENTS`: its server URL and the audience of its tokens,
+read through each organization's installation
+([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md),
+[apps.md](./apps.md) §Current decisions). The exchange that gives a bot
+a token of that audience is unbuilt (#2189).
+
 Built, as cowork's installation is (§cowork's principal):
 
 - **The record.** A new organization is written with codehub's

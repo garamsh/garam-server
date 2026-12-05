@@ -96,6 +96,16 @@ func (s *Store) ListInstallations(ctx context.Context, orgGRN grn.GRN) ([]*app.I
 	return each(rows, rowToInstallation)
 }
 
+// IsInstallationLive reports whether there is an installation under g
+// that is not revoked.
+func (s *Store) IsInstallationLive(ctx context.Context, g grn.GRN) (bool, error) {
+	n, err := s.q.CountLiveInstallations(ctx, g.String())
+	if err != nil {
+		return false, pgxerr.Classify(err, "count live installations", nil, nil)
+	}
+	return n > 0, nil
+}
+
 // SetInstallationRevoked revokes or re-issues the installation of an
 // automatically installed app under g. It is the deployment's act, so
 // no port a route reads declares it. Any other installation is

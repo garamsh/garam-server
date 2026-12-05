@@ -133,6 +133,9 @@
 //	                       public keys, JSON, by service name, at most
 //	                       two each, re-read on every authentication
 //	                       (serve machine)
+//	GARAM_APP_DEPLOYMENTS  where the platform's apps run, JSON, by
+//	                       app slug, each a server URL and the
+//	                       audience of its tokens (serve machine)
 package cli
 
 import (
@@ -255,6 +258,7 @@ const (
 	envPolicyTokenIssuer         envName = "GARAM_POLICY_TOKEN_ISSUER"
 	envIdentityIssuer            envName = "GARAM_IDENTITY_ISSUER"
 	envIdentityServiceKeysFile   envName = "GARAM_IDENTITY_SERVICE_KEYS_FILE"
+	envAppDeployments            envName = "GARAM_APP_DEPLOYMENTS"
 )
 
 // envOr reads a declared name, or the fallback when it is unset or

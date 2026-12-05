@@ -34,6 +34,8 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
 | `Instance` | one running copy of an installation's app under an identifier garam minted, with what the organization calls it, says it is for and says it runs on |
 | `Instances` | an app's instance setting, `none`, `one` or `many`, and whether an installation holding some admits one more |
 | `Scope` | what an installation's grants reach: the whole organization, the zero value, or projects of it |
+| `Deployment` | where an installed app runs: its server URL and the audience of its tokens |
+| `Deployments` | the configured deployments, and which of them an organization's installations register |
 | `Grant` | one `permit` an install writes: its identifier under the installation's incarnation, its name and its Cedar text |
 | `DetailsPatch` | a parsed name, description and kind, each absent where the caller said nothing |
 | `Store` | reads the apps an organization may see, installs and uninstalls, and creates, reads, lists, changes and deletes instances |
@@ -132,6 +134,17 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   there.
   An instance holds what its installation holds and nothing of its
   own, and no grant crosses the organization.
+- **Where a platform app runs is configuration, not a record**
+  ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
+  `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one
+  deployment's server URL and the audience of its tokens
+  (`deploy/charts/garam/README.md` is authoritative for the value). A
+  deployment is registered in an organization while the organization
+  holds an installation of its app that is not revoked
+  (`app.Deployments.Registered`), and no organization writes one. No
+  audience is `policy` or the message issuer, and no two apps share
+  one. Nothing issues a token by it yet: the exchange that asks is
+  unbuilt (#2189).
 - **A token reaches** the app system's own machine routes, the machine
   operations its record lists and nothing else on that listener, the
   issuer's exchange and introspection as its record lists them, the

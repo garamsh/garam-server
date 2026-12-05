@@ -110,6 +110,14 @@ func serveMachine(cmd *cobra.Command) error {
 		return errorx.Wrap(err, string(envMachineTokenURL))
 	}
 
+	// A malformed value stops the start rather than the first exchange
+	// that reads it.
+	deployments, err := app.ParseDeployments([]byte(envOr(envAppDeployments, "")),
+		identity.AudiencePolicy, string(issuer))
+	if err != nil {
+		return errorx.Wrap(err, string(envAppDeployments))
+	}
+
 	trustedProxies, err := machine.ParseTrustedProxies(envOr(envMachineTrustedProxies, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTrustedProxies))
@@ -170,6 +178,7 @@ func serveMachine(cmd *cobra.Command) error {
 		DeclarationWakes:          wakes,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
+		Deployments:               deployments,
 		ServiceKeys:               idKeys,
 		Decisions:                 decisions,
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
@@ -265,6 +274,9 @@ type MachineConfig struct {
 	// principal. ServiceKeys is asked on every authentication.
 	Identity    *identity.Issuer
 	ServiceKeys identity.KeySource
+	// Deployments are where the platform's apps run (ADR-0207). The
+	// zero value registers none.
+	Deployments app.Deployments
 	// Feed holds the answer of a route that creates an agent until the
 	// policy service holds its entity (ADR-0165). This process runs no
 	// delivery loop, so the gate only reads the outbox that the loop of
