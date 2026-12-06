@@ -1,6 +1,8 @@
 # ADR 0128: A cowork channel's participants narrow what the platform allows, and grant nothing
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0215](./0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md)
+> (the narrowing list is a document's, and the channel kinds go)
 > Date: 2026-10-27
 
 Drafted for #1664, which reserves this number. garam is read at

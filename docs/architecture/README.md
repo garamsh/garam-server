@@ -505,11 +505,11 @@ Responsibility documents:
 - [workspace.md](./workspace.md) — the workspace a bot runs in,
   its WorkspaceClass and BotPool resources, the declaration paths,
   and how a workspace reaches models; not yet built
-- [cowork.md](../../cowork/docs/cowork.md) — where people and agents
-  co-edit pages, message each other and keep the record of their work,
-  through tools an AI can use: its binary, its ports and what it asks
-  of the platform; the server's pages and real-time editing are built,
-  the rest is not
+- [cowork.md](../../cowork/docs/cowork.md) — where members, people
+  and bots, write documents together and call each other by mention:
+  teams, documents, mentions, delivery, its binary, ports and what it
+  asks of the platform; pages, messaging, tasks, artifacts and MCP are
+  built, ADR-0215's model is not
 - [ui-words.md](./ui-words.md) — the words the web applications show
   for what the code calls by other names; built in part
 - [web-app.md](./web-app.md) — what the application a person uses garam
@@ -1152,7 +1152,7 @@ ADRs:
   — a cowork channel's participant list only narrows: reading or
   posting needs the platform's allow and, for a private channel or a
   direct message, a place on the list; supersedes 0127 in part, on
-  keeping a list
+  keeping a list; superseded in part by 0215
 - [0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
   — each organization has one cowork principal,
   `grn:<org>/iam/service/cowork`, written with the organization;
@@ -1873,3 +1873,9 @@ ADRs:
   `aud` under the machine issuer, and a registration answers the
   issuer's token URL where its host differs from the configured one's;
   supersedes ADR-0102's one accepted `aud`; accepted, built (#2226)
+- [0215](./adr/0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md)
+  — cowork is members, documents and mentions: teams with one lead,
+  pages extended into documents, the mention as the only call with a
+  receipt and a work record, a bot's token on `/mcp`, and channels and
+  tasks migrated; accepted, not yet built; supersedes 0127 and 0128 in
+  part

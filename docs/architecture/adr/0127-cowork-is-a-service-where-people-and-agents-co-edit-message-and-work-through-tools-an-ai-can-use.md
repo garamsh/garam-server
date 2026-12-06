@@ -8,7 +8,11 @@
 > [ADR-0128](./0128-a-cowork-channels-participants-narrow-what-the-platform-allows-and-grant-nothing.md);
 > the client commands in the `cowork` binary (point 1) and
 > `cowork mcp` (point 7) are superseded by
-> [ADR-0133](./0133-garam-is-the-one-client-cli-and-carries-every-services-commands-from-garam-cli.md)
+> [ADR-0133](./0133-garam-is-the-one-client-cli-and-carries-every-services-commands-from-garam-cli.md);
+> point 4's channels, direct messages and tasks, point 6's delivery of
+> an unmentioned direct message and point 7's tool list and agent token
+> are superseded in part by
+> [ADR-0215](./0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md)
 > Date: 2026-10-27
 
 Drafted for #1662, which reserves this number. The direction is the
