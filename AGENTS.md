@@ -168,6 +168,13 @@ the pull request shows.
 
 ## This project
 
+- `bot/` is garam-bot's tree, merged with its history (ADR-0218) and a
+  domain of its own. Work under it follows `bot/AGENTS.md` and
+  `bot/docs/convention/`, not this file's conventions, and its own
+  workflows run for a `bot/**` change while garam's `ci.yml` ignores it.
+  The boundary is enforced (`tooling/ci/bot-boundary.sh`): code under
+  `bot/` imports no garam package outside `bot/`, and garam outside
+  `bot/` imports `bot/api` alone.
 - Secrets never enter a commit. `ci.md` covers them once they reach a
   pipeline; before that, the `.gitignore` and your own attention are the
   whole defence.

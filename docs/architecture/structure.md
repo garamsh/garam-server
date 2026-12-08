@@ -67,18 +67,27 @@ Beside it:
   place's (`cmd/host`); the cluster's (`cmd/cluster`) is not built
   (#2133), nor are its tags `connector/vX.Y.Z` and their
   `connector-release.yml`, apart from garam's `vX.Y.Z`. It requires
-  garam-bot's `api` module at a released tag and no other garam-bot
-  module
+  `bot/api` through a `replace` to `bot/api` and no other `bot/` module
   ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
   [ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
+- **`bot/`**, garam-bot's tree, merged with its history (ADR-0218): the
+  runtime and `garam-bot daemon` (the root module
+  `github.com/garamsh/garam/bot`, interface 12's server), the published
+  interfaces (`bot/api`, tagged `bot/api/vX.Y.Z`) and the Kubernetes
+  operator and cluster connector (`bot/operator`, tagged
+  `bot/operator/vX.Y.Z`), whose images release under `bot/vX.Y.Z` and
+  `bot/operator/vX.Y.Z`. It keeps its own `AGENTS.md`, its own `docs/`
+  and its own workflows, imports no garam package outside `bot/`, and
+  is imported by garam through `bot/api` alone.
 - **`lib/cluster-connection/`**, not built (#2133): interface 4, its
   specification, `openapi.yaml`, suites and reference server, a
   library the platform and the connector require (ADR-0196); until
-  then the connector takes interface 4 from garam-bot's `api`
+  then the connector takes interface 4 from `bot/api`
   (ADR-0210).
 - **`go.work`** at the root, naming `platform/`, `garam-cli/`,
-  `cowork/`, `connector/` and each Go library under `lib/`. Every Go
-  entry point in the `Makefile` covers every module it names.
+  `cowork/`, `connector/`, `bot/`, `bot/api/`, `bot/operator/` and
+  each Go library under `lib/`. Every Go entry point in the `Makefile`
+  covers every module it names.
 
 Above the boundaries inside garam sits a coarser unit: the service.
 Each top-level folder is one service or one supporting
