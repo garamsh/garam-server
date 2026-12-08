@@ -169,7 +169,7 @@ BUNDLE_OUT := packaging/out
 BUNDLE_DIST := $(BUNDLE_OUT)/dist
 BUNDLE_FILES := $(BUNDLE_OUT)/files
 BUNDLE_DAEMON := $(BUNDLE_OUT)/garam-bot
-GARAM_BOT_VERSION ?= v0.13.1-0.20261208040755-140be99d8b58
+GARAM_BOT_VERSION ?= v0.13.1-0.20261208073401-6003d77c9be0
 ARCH_TEST_IMAGE := archlinux:base@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
 NFPM := go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
 
