@@ -1,0 +1,2 @@
+[env]
+SCCACHE_BASEDIRS = { value = "", relative = true }
