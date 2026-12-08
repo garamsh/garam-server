@@ -1808,7 +1808,8 @@ ADRs:
   module; it holds no bot's token; it requires interface 12
   `v1alpha1` 0.1, superseded in part by 0211, and the garam release of
   its own tag; `.deb`, `.rpm`
-  and AppImage, no updater of its own; its packages' dependency on the
+  and AppImage, no updater of its own, its artifact list superseded by
+  0216; its packages' dependency on the
   daemon's and the connector's superseded by 0212; accepted, partly
   built (#2128)
 - [0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)
@@ -1862,7 +1863,8 @@ ADRs:
 - [0212](./adr/0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)
   — the desktop app's `.deb` and `.rpm` recommend the daemon's and the
   connector's packages and depend on neither, as the connector's
-  recommends the daemon's; supersedes that sentence of ADR-0202
+  recommends the daemon's; the Arch package names them as optdepends
+  (0216); supersedes that sentence of ADR-0202
   decision 8; accepted, built (#2207)
 - [0213](./adr/0213-the-host-connector-serves-bot-tokens-on-one-loopback-address-under-a-root-it-makes-per-start-for-the-audience-garam-connector.md)
   — the host connector serves interface 6 on one loopback address under
@@ -1879,3 +1881,9 @@ ADRs:
   receipt and a work record, a bot's token on `/mcp`, and channels and
   tasks migrated; accepted, not yet built; supersedes 0127 and 0128 in
   part
+- [0216](./adr/0216-the-desktop-apps-linux-artifacts-include-an-arch-package.md)
+  — the desktop app's Linux artifacts include an Arch package, a
+  `.pkg.tar.zst` built beside the `.deb`, the `.rpm` and the AppImage,
+  with the daemon's and the connector's packages as optdepends and an
+  epoch of 0 so a prerelease orders before its release; supersedes
+  ADR-0202 decision 8's artifact list; accepted, built (#2246)

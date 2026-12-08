@@ -145,7 +145,9 @@ jobs:
 
   # Builds the desktop app's packages and installs them, as a check. It
   # uploads nothing: this repository is public, so an artifact of a run
-  # is a distribution.
+  # is a distribution. The Arch package is installed in an unprivileged
+  # Arch container by test-package-arch, in the same invocation so the
+  # build runs once.
   desktop-package:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.ci), 'garam-desktop')
@@ -168,7 +170,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - env:
           VERSION: 0.0.0-pr.${{ github.event.pull_request.number }}
-        run: make -C garam-desktop package VERSION="$VERSION"
+        run: make -C garam-desktop package test-package-arch VERSION="$VERSION"
 
   # The one check branch protection needs (#1661). It fails when a job
   # above failed or was cancelled, and when one was skipped although
