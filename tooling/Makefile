@@ -6,7 +6,7 @@
 
 include make/go.mk
 
-.PHONY: ci lint test check-toolchain check-compose-ports
+.PHONY: ci lint test check-toolchain check-compose-ports check-bot-boundary
 
 # Two more tool directives, pinned and moved on the terms go.mk states
 # and named beside them in `.github/dependabot.yml`. Neither writes
@@ -17,7 +17,7 @@ include make/go.mk
 ACTIONLINT := go tool actionlint
 SHFMT := go tool shfmt
 
-ci: lint test check-toolchain check-compose-ports
+ci: lint test check-toolchain check-compose-ports check-bot-boundary
 
 # What actionlint and shfmt will read, counted on lint's line.
 # actionlint given no path finds the workflows itself and shfmt given a
@@ -81,3 +81,9 @@ check-toolchain:
 check-compose-ports:
 	@cd $(REPO_ROOT) && tooling/check-compose-ports.sh \
 		$$(git ls-files --cached --others --exclude-standard -- '*compose*.yml' '*compose*.yaml')
+
+# The module boundary under bot/ (ADR-0218): code under bot/ imports
+# nothing of garam outside bot/, and garam outside bot/ imports only
+# bot/api from it. tooling/ci/bot-boundary.sh states how it reads.
+check-bot-boundary:
+	@cd $(REPO_ROOT) && tooling/ci/bot-boundary.sh
