@@ -29,6 +29,12 @@ test -n "$base" || { echo 'affected: no base — usage: tooling/ci/affected.sh <
 table=tooling/ci/modules
 test -f "$table" || { echo "affected: $table not found — run from the repository root" >&2; exit 2; }
 
+# Workspace modules this selection does not cover, each with why. bot/
+# is a tree of its own with its own workflows (.github/workflows/bot-*),
+# so a change under it selects no module here and no garam module is
+# said to depend on it: the two are kept apart on purpose (ADR-0218).
+WORKSPACE_EXCLUDE='bot bot/api bot/operator'
+
 fail() { echo "affected: $*" >&2; exit 1; }
 
 # The table, comments dropped: one "module dep dep" line each.
@@ -50,6 +56,7 @@ done
 workspace="$(sed -n 's|^[[:space:]]*\./\([^[:space:])]*\).*|\1|p' go.work 2>/dev/null || true)
 $(sed -n 's|^[[:space:]]*-[[:space:]]*\([^[:space:]#]*\).*|\1|p' pnpm-workspace.yaml 2>/dev/null || true)"
 for w in $workspace; do
+	case " $WORKSPACE_EXCLUDE " in *" $w "*) continue ;; esac
 	listed "$w" || fail "$w is a workspace module and $table does not list it"
 done
 
