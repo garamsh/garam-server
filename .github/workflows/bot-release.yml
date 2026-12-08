@@ -1,0 +1,231 @@
+name: bot release
+
+# Action pins take the form ci.md §Pinning states — a full commit SHA, with the
+# version it resolved to beside it — and .github/dependabot.yml is what moves
+# them.
+#
+# The trigger is the release tag and nothing else: no branch, no pull request.
+# A tag filter is a glob, so `bot/v*` is as narrow as the trigger itself goes.
+# The push role, github-actions-garam-bot-push (ADR 0041), matches the subject
+# `repo:garamsh@307152666/garam-bot@1311139677:ref:refs/tags/v*` and the
+# operator's `.../ref:refs/tags/operator/v*` and nothing else, so a run on a
+# branch or a pull request receives no credential even if something else starts
+# one. The tag namespace moved to `bot/v*` and `bot/operator/v*` when bot/
+# joined garam (ADR-0218); that role's subject is garamsh/aurora's to move, and
+# until it does this workflow runs prerequisite steps but no AWS call
+# succeeds. What `bot/v*`
+# admits and the scheme does not is refused by the first step below, before any
+# AWS call: every repository pushed to here is IMMUTABLE and a wrong name is
+# permanent.
+#
+# Nothing here creates a tag. The tag is pushed by hand and this workflow reads
+# it.
+on:
+  push:
+    tags: ["bot/v*"]
+
+permissions: read-all
+
+defaults:
+  run:
+    working-directory: bot
+
+# No concurrency group, and the absence is the guard rather than an omission. A
+# group cancels a queued run when a newer one arrives, whichever way
+# `cancel-in-progress` is set, so a `bot/vX.Y.Z` tag could publish nothing; and a
+# run cancelled between the pushes leaves the version part-published, which no
+# re-push repairs because the name is already taken.
+
+jobs:
+  publish:
+    # The same image bot-ci.yml names, for its reason: the images are built here on
+    # the host bot-ci.yml's `docker` job checks them on (#1069).
+    runs-on: ubuntu-24.04
+    permissions:
+      # A job's block replaces the workflow's rather than adding to it, so the
+      # read the checkout needs is written here beside the federated push
+      # credential — the one job that needs write holds it (ci.md §Security
+      # baseline). This job writes nothing back to the repository.
+      contents: read
+      id-token: write
+    # The images this job publishes, each `<local name>=<repository>`: the
+    # local name is the one `make build-images` writes, tagged with the
+    # revision, and the repository is the one it is pushed to. The three steps
+    # below read this one list, so an image cannot be pushed and left unread.
+    # The order is the push order. A repository no earlier release pushed to,
+    # as garam-bot/mcp-reference is at first, has no push grant an earlier run
+    # has shown, so it goes last; the read-back below the push is what shows
+    # it.
+    env:
+      IMAGES: garam-bot-runtime=garam-bot/runtime garam-bot-workspace=garam-bot/workspace garam-bot-workspacefile=garam-bot/workspacefile garam-bot-claude-code=garam-bot/claude-code garam-bot-mcp-reference=garam-bot/mcp-reference
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # deployment.md §Images and tags: a `bot/v`-prefixed git tag publishes the
+      # image tagged without the `bot/v`. This step stands before the credential
+      # exists, so a tag the scheme does not name costs nothing at all. The tag
+      # name reaches the shell through the environment rather than being
+      # interpolated into the command text (ci.md §Security baseline).
+      - id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s' "$REF_NAME" | grep -Eq '^bot/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "tag $REF_NAME is not bot/vX.Y.Z: nothing published" >&2
+            exit 1
+          fi
+          echo "version=${REF_NAME#bot/v}" >> "$GITHUB_OUTPUT"
+
+      # Every image is built before any is pushed, and one command builds them
+      # all. That is the binding constraint of this workflow (#758, #770): the
+      # two are a set that has to agree (ADR 0017, ADR 0021), every repository
+      # is IMMUTABLE, and a version whose later image failed after an earlier one
+      # was pushed is repaired only by abandoning the name. Building through
+      # `docker/buildx-push-action` with `push: true`, once per image, is the
+      # shape that cannot hold that property, so this workflow does not use it.
+      #
+      # The runtime image runs one Bot (ADR 0033).
+      #
+      # Each image has one repository, `$IMAGES` above: the account names a
+      # repository `<publishing repository>/<image>`, and the image name never
+      # repeats the prefix (ADR 0020). Releases and development builds
+      # share it and are told apart by tag. Release tags are semver (`0.1.0`,
+      # `0.1.1`, ...) — a `bot/v`-prefixed git tag with the `bot/v` stripped — and
+      # only this workflow pushes one. Development tags are the commit short
+      # SHA; those go in by hand, not through this workflow (deployment.md
+      # §Images and tags).
+      #
+      # The name invoked is the one a contributor invokes and the `docker` job
+      # in bot-ci.yml already invokes (ci.md §One entry point per task); the
+      # Makefile owns the commands behind it and pushes nothing.
+      #
+      # No buildx builder is set up, deliberately: `docker build` on the
+      # default driver writes each image into the local image store, which is
+      # where the push below finds it. Selecting a `docker-container` builder
+      # would leave the result in a build cache with nothing for `docker push`
+      # to take. That what it writes is one manifest and not an index is the
+      # Makefile's doing — it turns off the attestations buildx attaches by
+      # default, which would otherwise be carried in an index over the image —
+      # and the last step of this job reads the registry back to check it.
+      #
+      # REVISION is passed, so each image is labelled and tagged with the
+      # commit the tag points at, and the Makefile's dirty-tree comparison —
+      # a contributor's guard, not a pipeline's — does not run (deployment.md
+      # §Images and tags).
+      - run: make build-images REVISION="$GITHUB_SHA"
+
+      # Every step above this line is reversible, so the credential is obtained
+      # after them: a build that fails, on any image, fails before this
+      # workflow is able to push anything.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::486152169996:role/github-actions-garam-bot-push
+          aws-region: ap-northeast-2
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      # Still reversible: before the first push, each repository is asked for
+      # the version's tag, and only the answer "no such tag" lets the run go
+      # on. That answer needs the repository to exist and the role to read it,
+      # so a repository that is missing (RepositoryNotFoundException), a read
+      # the role is refused (AccessDeniedException), and a version a repository
+      # already holds each stop the run while nothing is published. It proves
+      # the read and not the push grant; the order of `$IMAGES` covers that.
+      # ECR has answered a missing tag with both ImageTagDoesNotExist (v0.10.0)
+      # and ImageNotFound (v0.11.0), so either is "no such tag".
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for image in $IMAGES; do
+            repository="${image#*=}"
+            if ! answer=$(aws ecr batch-get-image \
+              --repository-name "$repository" \
+              --image-ids imageTag="$VERSION" \
+              --query '[length(images), failures[0].failureCode]' \
+              --output text 2>&1); then
+              echo "$repository: the registry refused the read, so nothing was published: $answer" >&2
+              exit 1
+            fi
+            case "$answer" in
+              "$(printf '0\tImageTagDoesNotExist')" | "$(printf '0\tImageNotFound')") ;;
+              *)
+                echo "$repository:$VERSION: want no such tag (0, ImageTagDoesNotExist or ImageNotFound), got [$answer]: nothing was published" >&2
+                exit 1
+                ;;
+            esac
+          done
+
+      # The only irreversible step. Every local image is renamed first, so a
+      # reference this cannot form fails before any upload begins.
+      #
+      # `<local name>:<revision>` is the name the Makefile writes for each
+      # image. It is not re-derived here: a rename there leaves `docker tag`
+      # with no such image, which fails this step rather than pushing something
+      # else.
+      - id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for image in $IMAGES; do
+            docker tag "${image%%=*}:$GITHUB_SHA" "$REGISTRY/${image#*=}:$VERSION"
+          done
+          for image in $IMAGES; do
+            docker push "$REGISTRY/${image#*=}:$VERSION"
+          done
+
+      # What the registry holds, read back from the registry rather than from a
+      # local rebuild (#756). Two things: the digest each reference resolves to,
+      # which is what a consumer pins (ADR 0020) and what this run has no other
+      # place to publish; and that the object behind it is a single manifest and
+      # not an index, so that digest names the image.
+      #
+      # It necessarily runs after the irreversible step, because there is
+      # nothing to read before it. A failure here therefore reads "the registry
+      # does not hold what this run meant to publish", never "nothing was
+      # published": the version is already taken and the repair is the next one.
+      #
+      # The read is `aws ecr batch-get-image`, which needs `ecr:BatchGetImage`
+      # alone — an action the push role holds because the push calls it.
+      # `docker buildx imagetools inspect` also downloads a blob, which needs
+      # `ecr:GetDownloadUrlForLayer`, and the role lacks that (#960). A tag that
+      # resolves to nothing returns no image, only a `failures` entry, so a
+      # missing digest is refused before the media type is read.
+      #
+      # It runs whenever the push step ran and the run was not cancelled, a
+      # failed push included: an earlier image may already hold the version
+      # then, and its digest is still recorded. The list is read in push
+      # order, so the first image that holds nothing ends the pushed images
+      # and fails the step there.
+      - if: ${{ !cancelled() && (steps.push.outcome == 'success' || steps.push.outcome == 'failure') }}
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for image in $IMAGES; do
+            repository="${image#*=}"
+            ref="$REGISTRY/$repository:$VERSION"
+            fields=$(aws ecr batch-get-image \
+              --repository-name "$repository" \
+              --image-ids imageTag="$VERSION" \
+              --query 'images[0].[imageManifestMediaType, imageId.imageDigest]' \
+              --output text)
+            read -r media digest <<<"$fields"
+            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              echo "$ref: the registry returned no image for that tag" >&2
+              exit 1
+            fi
+            case "$media" in
+              application/vnd.docker.distribution.manifest.v2+json | application/vnd.oci.image.manifest.v1+json) ;;
+              *)
+                echo "$ref: the registry holds $media, so that digest names an index and not the image" >&2
+                exit 1
+                ;;
+            esac
+            printf '%s@%s\n' "$ref" "$digest"
+            printf -- '- `%s@%s`\n' "$ref" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done

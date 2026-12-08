@@ -1889,8 +1889,15 @@ ADRs:
   ADR-0202 decision 8's artifact list; accepted, built (#2246)
 - [0217](./adr/0217-one-garam-package-carries-the-desktop-app-the-connector-and-the-daemon.md)
   — one `garam` package carries the desktop app, the host connector and
-  garam-bot's daemon, built by one target from a pinned garam-bot module
-  build, and enables and starts both services on install; the three
+  the daemon, built by one target from the daemon's in-tree `bot/` build
+  (ADR-0218), and enables and starts both services on install; the three
   separate packages stay for headless installs and ADR-0212 governs
   them; the bundle replaces and conflicts with them; accepted, built
   (#2235)
+- [0218](./adr/0218-garam-absorbs-garam-bot-under-bot-and-the-daemon-boundary-becomes-a-module-boundary.md)
+  — garam-bot merges into garam under `bot/` with its history, its
+  modules take `github.com/garamsh/garam/bot` paths, and the daemon's
+  API boundary becomes a module boundary (code under `bot/` imports no
+  garam package outside it, and garam imports `bot/api` alone); the two
+  CI domains and release tag namespaces stay apart; accepted, built
+  (sauce 2026-12-08)

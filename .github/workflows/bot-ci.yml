@@ -1,0 +1,182 @@
+name: bot-ci
+
+# The checks of the modules under bot/ (ADR-0218), run for a change that
+# touches bot/. garam's own ci.yml covers the rest of the tree and never
+# selects bot/ (tooling/ci/affected.sh excludes it), so the two domains
+# do not run each other's jobs. A change to bot/api is the one that runs
+# both, because garam's modules require it and ci.yml selects them.
+#
+# One workflow holds every bot/ check, so one job, `bot-ok`, can gate
+# them: the operator's checks and e2e suite are the reusable workflows
+# operator-checks.yml and operator-test-e2e.yml, called from here. A
+# workflow-level path filter would start nothing for a change outside
+# bot/ and leave a required check pending, so this one runs on every pull
+# request and `changes` decides what it runs, the way ci.yml does.
+on:
+  pull_request:
+    branches: [main, dev, "goal/**"]
+
+permissions: read-all
+
+defaults:
+  run:
+    working-directory: bot
+
+# A push that supersedes a head cancels the run reading the old one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job names its runner image rather than taking `ubuntu-latest`, because
+# what the privileged job and the user-namespace cases in `make ci` observe is
+# the host kernel's: the clone and unshare calls ADR 0008 and ADR 0010 rest on,
+# under the image's AppArmor and the container runtime's seccomp. A label that
+# moves on GitHub's schedule would move that with no change here, and the next
+# result would read as a verdict on whatever pull request was open (#1069).
+jobs:
+  # What this change touches, read from the pull request's merge ref
+  # whose first parent is the base (ci.yml's `changes` states why).
+  # `bot` is any file under bot/ or this workflow; `operator` is what
+  # the operator's own checks read: its tree, bot/api it requires, and
+  # the workflows that define them.
+  changes:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      bot: ${{ steps.read.outputs.bot }}
+      operator: ${{ steps.read.outputs.operator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: read
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD --)"
+          bot=false operator=false
+          while IFS= read -r f; do
+            case $f in
+            .github/workflows/bot-ci.yml) bot=true operator=true ;;
+            .github/workflows/operator-checks.yml | .github/workflows/operator-test-e2e.yml | bot/operator/* | bot/api/*) bot=true operator=true ;;
+            bot/*) bot=true ;;
+            esac
+          done <<EOF
+          $files
+          EOF
+          echo "bot=$bot" >>"$GITHUB_OUTPUT"
+          echo "operator=$operator" >>"$GITHUB_OUTPUT"
+
+  ci:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # go.mod's go directive owns the toolchain version; a second
+          # copy here is the shape #633 records.
+          go-version-file: bot/go.mod
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          setup_only: true
+          version: "1.72.0"
+      - run: make proto
+      # Ubuntu 24.04 defaults kernel.apparmor_restrict_unprivileged_userns to 1,
+      # which transitions an unconfined process that creates a user namespace into
+      # the unprivileged_userns profile and denies CAP_NET_ADMIN inside it. The
+      # workspacefile filter installs nftables in such a namespace, so with the
+      # restriction on the runner cannot exercise that boundary; this lifts it, the
+      # standard way on this image (#1465).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The runner is not root, so the user-namespace cases in `make ci`
+      # take the unprivileged NoNetwork path (ADR 0010), and on a contributor's
+      # host that refuses the clone they skip. Here a refusal would leave the
+      # job green with that path untested, so the variable makes those cases
+      # fail and name the refusal instead (#1077).
+      - run: make ci
+        env:
+          GARAM_BOT_REQUIRE_USERNS: "1"
+
+  # The image the privileged job runs in, read out of the Dockerfile that owns
+  # the pin. A job's `container.image` cannot read a file, but it can read the
+  # `needs` context, so the read happens in a job ahead of it — the one place
+  # Actions makes that value computable. `make toolchain-image` is the same
+  # command a contributor runs, and it refuses to emit an empty or doubled
+  # read, so a Dockerfile this can no longer parse stops the job below rather
+  # than pointing it somewhere else (#633).
+  toolchain:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.read.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        run: |
+          image="$(make -s toolchain-image)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  # The shell and shipped-binary families (ADR 0008, ADR 0010) assert the drop to
+  # the exec UID and the empty network namespace. Neither can be observed
+  # without euid 0 and CAP_SYS_ADMIN, so on the default runner every one of
+  # those cases skips and `go test` still prints ok — which is how deleting
+  # the drop left the suite green (#604). A step cannot ask for a capability,
+  # so the job runs in a container that holds one.
+  privileged:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.toolchain.outputs.image }}
+      options: --cap-add=SYS_ADMIN
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The image carries the toolchain, so no setup step runs here; the
+      # target refuses to run at all without root, refuses to run wider than
+      # the deployment, and the family reports an unreachable boundary instead
+      # of skipping past it.
+      - name: Exercise shell and shipped-binary privileged Exec
+        run: make test-privileged
+
+  docker:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bot/go.mod
+      # Build-only smoke check of the platform images (ADR 0017);
+      # nothing is pushed.
+      - run: make build-images REVISION="$GITHUB_SHA"
+      # The deployment deploy/local/README.md documents must start and
+      # run its checks; the step fails if the workspace does not.
+      - run: deploy/local/smoke.sh
+
+  operator-checks:
+    needs: changes
+    if: needs.changes.outputs.operator == 'true'
+    uses: ./.github/workflows/operator-checks.yml
+
+  operator-e2e:
+    needs: changes
+    if: needs.changes.outputs.operator == 'true'
+    uses: ./.github/workflows/operator-test-e2e.yml
+
+  # The one check branch protection can require for bot/: it passes when
+  # every job above passed or was skipped because the change did not
+  # touch what it checks, and fails on a failure or a cancellation. A
+  # `changes` that failed fails it, since its dependents then skip with
+  # no reason a skip is allowed for.
+  bot-ok:
+    if: always()
+    needs: [changes, ci, toolchain, privileged, docker, operator-checks, operator-e2e]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: ${{ needs.changes.outputs.bot != 'true' && 'ci,toolchain,privileged,docker,' || '' }}${{ needs.changes.outputs.operator != 'true' && 'operator-checks,operator-e2e' || '' }}
+          jobs: ${{ toJSON(needs) }}

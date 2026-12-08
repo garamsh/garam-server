@@ -1,6 +1,7 @@
 # ADR 0217: One `garam` package carries the desktop app, the connector and the daemon
 
-> Status: accepted
+> Status: accepted; decision 4 superseded by
+> [ADR-0218](./0218-garam-absorbs-garam-bot-under-bot-and-the-daemon-boundary-becomes-a-module-boundary.md)
 > Date: 2026-12-08
 
 Introduces the bundle beside the three packages

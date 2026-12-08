@@ -1,0 +1,54 @@
+name: operator checks
+
+# The operator's checks, under bot/operator (ADR-0218). Unlike
+# garam-bot's operator-checks.yml, which ran only on the dev -> main
+# promotion (operator ADR 0028), this is called from bot-ci.yml for a pull request that
+# touches operator/, api/ or this file, because bot/ is one domain
+# with its own checks and garam's ci.yml never selects it
+# (tooling/ci/affected.sh).
+on:
+  workflow_call:
+
+permissions: {}
+
+# bot-ci.yml calls this workflow and holds the concurrency group: a
+# newer push supersedes the run in progress there.
+
+defaults:
+  run:
+    working-directory: bot/operator
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+    name: operator checks
+    runs-on: ubuntu-24.04
+    steps:
+      # Dependabot moves the action pins below, rewriting the version comment with
+      # the SHA (`.github/dependabot.yml`) — but only while the two already agree,
+      # and only while the version is the last word on the line. `make verify-pins`
+      # fails when either stops holding.
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bot/operator/go.mod
+
+      - name: Run the check set
+        run: make ci
+
+      # `git diff --exit-code` would miss a newly generated file, because an
+      # untracked path is not a diff. The first `kubebuilder create api` writes
+      # new manifests under config/crd/bases, so the check has to read status.
+      - name: Verify generated and formatted output is committed
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Working tree is dirty after 'make ci' — generated or formatted output is not committed:"
+            git status --porcelain
+            exit 1
+          fi

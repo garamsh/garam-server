@@ -33,6 +33,14 @@ rather than the line that stands, so an artifact no pull request may
 write again is held to them as they stood when it was written and to
 nothing added since.
 
+**The tree under `bot/` is a domain of its own.** garam-bot merged into
+this repository under `bot/` with its history (ADR-0218), and it keeps
+its own conventions: `bot/AGENTS.md` is its orientation and
+`bot/docs/convention/` its rule set. Work under `bot/` reads those;
+work in the rest of the repository reads these. A rule question about a
+file under `bot/` is settled by `bot/docs/convention/`, and the same
+question about a file outside `bot/` by these files.
+
 ## Stack-neutral
 
 | File | Governs |

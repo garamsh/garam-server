@@ -1,0 +1,45 @@
+name: operator e2e tests
+
+# The operator's e2e suite, under bot/operator (ADR-0218), run on every
+# pull request that touches operator/, api/ or this file, beside
+# operator-checks.yml. garam-bot ran it once per promotion (operator
+# ADR 0028); here it runs per pull request, as the other bot checks do.
+on:
+  workflow_call:
+
+permissions: {}
+
+# bot-ci.yml calls this workflow and holds the concurrency group: a
+# newer push supersedes the run in progress there.
+
+defaults:
+  run:
+    working-directory: bot/operator
+
+jobs:
+  test-e2e:
+    permissions:
+      contents: read
+    name: operator e2e
+    runs-on: ubuntu-24.04
+    steps:
+      # Dependabot moves the action pins below, rewriting the version comment with
+      # the SHA (`.github/dependabot.yml`) — but only while the two already agree,
+      # and only while the version is the last word on the line. `make verify-pins`
+      # fails when either stops holding.
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bot/operator/go.mod
+
+      # `make test-e2e` installs kind itself, at the version the Makefile pins, so
+      # this job holds no kind version of its own. helm/kind-action would put that
+      # version and the cluster back here, where a contributor's command cannot
+      # reach either.
+      - name: Run the e2e tests
+        run: make test-e2e

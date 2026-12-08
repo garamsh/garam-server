@@ -1,6 +1,8 @@
 # ADR 0196: garam's connectors are the module connector/, tagged and released on their own, and interface 4 is garam's lib/cluster-connection
 
-> Status: accepted; superseded in part by ADR-0210
+> Status: accepted; superseded in part by ADR-0210 and by
+> [ADR-0218](./0218-garam-absorbs-garam-bot-under-bot-and-the-daemon-boundary-becomes-a-module-boundary.md)
+> (garam-bot's repository and its released `api` tag)
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later
