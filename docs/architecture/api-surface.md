@@ -254,14 +254,14 @@ The identifier is the path's and not a field, so the update moves no key
 or token.
 
 **`getAgent` and `listAgents` answer the generation garam last
-activated for each agent**, on `iam:agent.read`, beside the assignment
+activated for each agent**, on `iam:bot.read`, beside the assignment
 that holds it; [agents.md](./agents.md) §Separated execution states what
 the field does and does not say.
 
 **No operation serves an agent definition or names an agent**: garam
 holds neither ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 **No operation serves a template of garam's own**: they are gone
-([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)). `iam:agent-template.read` authorizes reading the templates the
+([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)). `iam:bot-template.read` authorizes reading the templates the
 control service publishes, on the organization.
 
 **`deleteOperator` is on the same listener and is the one operation
@@ -311,10 +311,10 @@ answer that cannot be decided from current state is the listener's
 **Standalone enrollment is a versioned contract on both listeners**
 (ADR-0082). `approveAgentEnrollment`, `withdrawAgentEnrollment` and
 `revokeAgentSupervisor` on the browser-facing listener are each
-decided on `iam:agent.enroll` from current state and carry no contract
+decided on `iam:bot.enroll` from current state and carry no contract
 version, as an operator's registration does not, and
 `listAgentEnrollments` and `listAgentSupervisors` beside them are
-decided on `iam:agent.read` the same way and answer no secret, hash, key
+decided on `iam:bot.read` the same way and answer no secret, hash, key
 fingerprint, certificate or credential; on the machine
 listener `enrollStandaloneAgent` requires and answers
 `Garam-Contract-Version: standalone-enrollment.v2`, and an approval
@@ -435,8 +435,8 @@ and not in the same place on every surface.
   read.** `listCredentialEvents` answers what garam issued, renewed and
   refused of one operator's, agent's or supervisor's credentials,
   newest first and paged like any list, on `iam:operator.read` on the
-  organization for an operator, `iam:agent.read` on the agent for an
-  agent and `iam:agent.read` on the organization for a supervisor
+  organization for an operator, `iam:bot.read` on the agent for an
+  agent and `iam:bot.read` on the organization for a supervisor
   ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
   No event carries a key, token, credential or certificate
   ([machine-identity.md](./machine-identity.md) §Credential events).
@@ -547,10 +547,10 @@ and not in the same place on every surface.
     missing group or project answers as a denied one, so the answer
     tells no one what exists.
   - **deny or unknown** for an action a mint decides together with a
-    delegation grant: `iam:agent.create`, `iam:agent.configure`,
-    `iam:agent.recover`, `iam:agent.replace`,
-    `iam:agent-template.publish`,
-    `iam:execution-profile.read` and `iam:agent.execution-read`
+    delegation grant: `iam:bot.create`, `iam:bot.configure`,
+    `iam:bot.recover`, `iam:bot.replace`,
+    `iam:bot-template.publish`,
+    `iam:execution-profile.read` and `iam:bot.execution-read`
     ([ADR-0078](./adr/0078-a-lifecycle-authority-activates-a-runtime-generation-and-old-generations-and-lineages-are-fenced.md)).
     The pair is put to the check the mint runs, through the one
     function both call
@@ -563,7 +563,7 @@ and not in the same place on every surface.
     through the one function they all call
     (`platform/internal/operator/authority_service.go`,
     `AuthorizeDelegation`), and that check is all of their authority.
-  - **allow or deny** for `iam:agent.enroll`. It is put to the check
+  - **allow or deny** for `iam:bot.enroll`. It is put to the check
     every approval, withdrawal and revoke of a standalone host runs, on
     the policy service's current decision, through the one function
     they all call (`platform/internal/agent/standalone_service.go`,
@@ -598,7 +598,7 @@ and not in the same place on every surface.
     is named by its identifier alone.
   - **An action decided past the check is explained no further than
     its decision**: the mint-decided actions, `iam:operator.delegate`
-    and `iam:agent.enroll` answer `checkPermissions`' decision with no
+    and `iam:bot.enroll` answer `checkPermissions`' decision with no
     grounds, since their operation is what decides. An action garam
     does not define is answered deny as such.
 - **Who holds an action is a list read on `iam:org.member-list`.**
@@ -608,7 +608,7 @@ and not in the same place on every surface.
   which holds no role, with its groups alone. It is authorized on
   `iam:org.member-list`, the action `listOrgMembers` is, because the
   answer names members; agents are asked only where the caller also
-  holds `iam:agent.read`. A page asks at most fifty candidates —
+  holds `iam:bot.read`. A page asks at most fifty candidates —
   members, then agents, each in GRN order — and answers those the
   service allows with the offset of the next page, so one request costs
   the service what one `checkPermissions` request does. Its `limit` is
@@ -1054,7 +1054,7 @@ document owes an update.
 - [ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)
   — a managed agent carries a name on its own record, set at creation
   on both machine routes and renamed on the browser surface under
-  `iam:agent.rename`, authorized on the agent itself
+  `iam:bot.rename`, authorized on the agent itself
 - [ADR-0120](./adr/0120-a-person-signs-the-cli-in-by-the-device-grant-and-holds-a-server-side-session-as-a-bearer.md)
   — the CLI signs in by the device grant, and the browser API accepts
   its session as a bearer wherever it accepts the cookie

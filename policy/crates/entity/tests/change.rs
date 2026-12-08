@@ -146,7 +146,7 @@ fn an_organization_states_the_organizations_it_consents_to() {
 
     // A consent names an organization: an agent in its place is not
     // one the schema admits.
-    let bot = uid("Iam::Agent", "grn:acme/iam/agent/bot");
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
     let refused = put(uid("Iam::Org", ACME), organization(vec![bot]));
     assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
 }
@@ -154,7 +154,7 @@ fn an_organization_states_the_organizations_it_consents_to() {
 #[test]
 fn consents_belong_to_an_organization_alone() {
     let globex = uid("Iam::Org", "grn:root/iam/org/globex");
-    let bot = uid("Iam::Agent", "grn:acme/iam/agent/bot");
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
     let with = |consents: Vec<EntityUid>| Upsert {
         org: acme(),
         parents: vec![uid("Iam::OrgMembers", ACME)],
@@ -175,24 +175,24 @@ fn consents_belong_to_an_organization_alone() {
 fn an_operator_states_the_operations_its_delegation_holds() {
     let hosting = uid("Iam::Operator", "grn:acme/iam/operator/hosting");
 
-    let held = put(hosting.clone(), operator(&["iam:agent.activate"]));
+    let held = put(hosting.clone(), operator(&["iam:bot.activate"]));
     assert!(held.is_ok(), "{held:?}");
 
-    let wire_form = put(hosting.clone(), operator(&["agent.activate"]));
+    let wire_form = put(hosting.clone(), operator(&["bot.activate"]));
     assert!(
         matches!(wire_form, Err(Error::NotDelegable(_))),
         "{wire_form:?}"
     );
-    let refused = put(hosting, operator(&["iam:agent.read"]));
+    let refused = put(hosting, operator(&["iam:bot.read"]));
     assert!(
-        matches!(refused, Err(Error::NotDelegable(ref name)) if name == "iam:agent.read"),
+        matches!(refused, Err(Error::NotDelegable(ref name)) if name == "iam:bot.read"),
         "{refused:?}"
     );
 }
 
 #[test]
 fn operations_belong_to_an_operator_alone() {
-    let bot = uid("Iam::Agent", "grn:acme/iam/agent/bot");
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
     let with = |operations: Vec<String>| Upsert {
         org: acme(),
         parents: vec![uid("Iam::OrgMembers", ACME)],
@@ -200,7 +200,7 @@ fn operations_belong_to_an_operator_alone() {
         ..Upsert::default()
     };
 
-    let refused = put(bot.clone(), with(vec!["iam:agent.activate".to_owned()]));
+    let refused = put(bot.clone(), with(vec!["iam:bot.activate".to_owned()]));
     assert!(
         matches!(refused, Err(Error::Attribute("operations"))),
         "{refused:?}"
@@ -212,7 +212,7 @@ fn operations_belong_to_an_operator_alone() {
 #[test]
 fn a_supervisor_states_the_agent_it_holds_and_no_other_type_does() {
     let host = uid("Iam::Supervisor", "grn:acme/iam/supervisor/host");
-    let bot = uid("Iam::Agent", "grn:acme/iam/agent/bot");
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
     let with = |agent: Option<EntityUid>| Upsert {
         org: acme(),
         parents: vec![uid("Iam::OrgMembers", ACME), uid("Iam::Org", ACME)],
@@ -231,5 +231,20 @@ fn a_supervisor_states_the_agent_it_holds_and_no_other_type_does() {
         "{on_an_agent:?}"
     );
     let control = put(bot, with(None));
+    assert!(control.is_ok(), "{control:?}");
+}
+
+#[test]
+fn an_agent_is_refused_as_the_bot_it_was_renamed_to_is_not() {
+    let members = vec![uid("Iam::OrgMembers", ACME), uid("Iam::Org", ACME)];
+
+    let refused = change(
+        uid("Iam::Agent", "grn:acme/iam/agent/bot"),
+        acme(),
+        members.clone(),
+    );
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+
+    let control = change(uid("Iam::Bot", "grn:acme/iam/bot/bot"), acme(), members);
     assert!(control.is_ok(), "{control:?}");
 }

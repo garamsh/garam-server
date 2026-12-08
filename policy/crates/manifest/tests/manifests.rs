@@ -97,30 +97,30 @@ fn a_type_group_missing_one_of_its_types_actions_is_named() {
 #[test]
 fn a_type_group_holding_an_action_of_another_type_is_named() {
     let manifests = iam_with(
-        "  action \"agent.watch\"\n",
-        "  action \"agent.watch\" in [\"org.*\"]\n",
+        "  action \"bot.watch\"\n",
+        "  action \"bot.watch\" in [\"org.*\"]\n",
     );
 
     assert_eq!(
         manifests.problems(),
-        ["iam:org.*: holds iam:agent.watch, which is not of type org"]
+        ["iam:org.*: holds iam:bot.watch, which is not of type org"]
     );
 }
 
 #[test]
 fn a_group_is_no_wider_than_its_type_even_where_a_prefix_would_match() {
-    // `agent-template.read` is not of type `agent`, whatever a prefix
-    // match on `agent` says, so `agent.*` may not hold it.
+    // `bot-template.read` is not of type `bot`, whatever a prefix
+    // match on `bot` says, so `bot.*` may not hold it.
     let manifests = iam_with(
-        r#"action "agent-template.read", "execution-profile.read""#,
-        r#"action "agent.*";
-  action "agent-template.read", "execution-profile.read""#,
+        r#"action "bot-template.read", "execution-profile.read""#,
+        r#"action "bot.*";
+  action "bot-template.read", "execution-profile.read""#,
     );
     assert!(
         manifests
             .problems()
             .iter()
-            .all(|p| !p.contains("agent-template.read")),
+            .all(|p| !p.contains("bot-template.read")),
         "{:?}",
         manifests.problems()
     );
@@ -222,27 +222,15 @@ fn what_an_action_applies_to_is_read_and_a_group_applies_to_nothing() {
 #[test]
 fn an_operator_may_hold_the_ten_delegable_operations_and_no_other_action() {
     const TEN: [&str; 10] = [
-        "iam:agent.create",
-        "iam:agent.configure",
-        "iam:agent.activate",
-        "iam:agent.recover",
-        "iam:agent-template.read",
-        "iam:agent-template.publish",
-        "iam:execution-profile.read",
-        "iam:agent.execution-read",
-        "iam:operator.read",
-        "iam:agent.replace",
-    ];
-    // The `bot` names of the eight of them that are an agent's
-    // (ADR-0203).
-    const BOT_NAMES: [&str; 8] = [
         "iam:bot.create",
         "iam:bot.configure",
         "iam:bot.activate",
         "iam:bot.recover",
         "iam:bot-template.read",
         "iam:bot-template.publish",
+        "iam:execution-profile.read",
         "iam:bot.execution-read",
+        "iam:operator.read",
         "iam:bot.replace",
     ];
     let manifests = Manifests::load().unwrap();
@@ -257,12 +245,12 @@ fn an_operator_may_hold_the_ten_delegable_operations_and_no_other_action() {
     let mut found = delegable.clone();
     found.sort_unstable();
     found.dedup();
-    let mut expected = [TEN.as_slice(), &BOT_NAMES].concat();
+    let mut expected = TEN.to_vec();
     expected.sort_unstable();
     assert_eq!(found, expected);
 
     for not in [
-        "iam:agent.read",
+        "iam:bot.read",
         "iam:message.send",
         "iam:role-owner",
         "nope:x.y",

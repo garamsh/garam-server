@@ -336,12 +336,12 @@ func TestCheckPermissions_AnswersUnknownWhereCheckIsNotTheDecision(t *testing.T)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	results := decodeBody[apigen.PermissionCheckAnswer](t, rec).Results
 	require.Len(t, results, 2)
-	assert.Equal(t, apigen.DecisionUnknown, results[0].Decision, "a delegation grant decides iam:agent.create")
+	assert.Equal(t, apigen.DecisionUnknown, results[0].Decision, "a delegation grant decides iam:bot.create")
 	assert.Equal(t, apigen.DecisionAllow, results[1].Decision, "Check alone decides iam:operator.register")
 }
 
 // TestCheckPermissions_AnswersAgentEnrollAsItsWritesDecide holds that
-// iam:agent.enroll is put to the check every approval, withdrawal and
+// iam:bot.enroll is put to the check every approval, withdrawal and
 // revoke runs, with the caller, the organization and the object the
 // pair names. That check allows the organization and refuses the
 // agent here, so the two answers differ by the object alone; a check
@@ -350,7 +350,7 @@ func TestCheckPermissions_AnswersAgentEnrollAsItsWritesDecide(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	agentGRN := grn.New(slug, "agent", "a1")
+	agentGRN := grn.New(slug, "bot", "a1")
 	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, userGRNOf("owner-sub"), orgGRNOf(slug), orgGRNOf(slug)).
 		Return(nil).Once()
 	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, userGRNOf("owner-sub"), orgGRNOf(slug), agentGRN).
@@ -609,7 +609,7 @@ func TestCheckPermissions_AMissingResourceAnswersAsADeniedOne(t *testing.T) {
 // iam:operator.read as an action Check decides, though a console may
 // also hand a hosted operator an authority for it (#1374): garam's own
 // operator reads are enforced by Check alone, as
-// iam:agent-template.read's are, and a mint the grant does not cover is
+// iam:bot-template.read's are, and a mint the grant does not cover is
 // refused at the mint. The engine allowing the read and then refusing
 // it are both answered as decided.
 func TestCheckPermissions_DecidesOperatorReadByCheck(t *testing.T) {

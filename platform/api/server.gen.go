@@ -441,14 +441,14 @@ func (e DeclarationOutcomeOutcome) Valid() bool {
 
 // Defines values for DelegatedOperation.
 const (
-	DelegatedOperationIamAgentActivate        DelegatedOperation = "iam:agent.activate"
-	DelegatedOperationIamAgentConfigure       DelegatedOperation = "iam:agent.configure"
-	DelegatedOperationIamAgentCreate          DelegatedOperation = "iam:agent.create"
-	DelegatedOperationIamAgentExecutionRead   DelegatedOperation = "iam:agent.execution-read"
-	DelegatedOperationIamAgentRecover         DelegatedOperation = "iam:agent.recover"
-	DelegatedOperationIamAgentReplace         DelegatedOperation = "iam:agent.replace"
-	DelegatedOperationIamAgentTemplatePublish DelegatedOperation = "iam:agent-template.publish"
-	DelegatedOperationIamAgentTemplateRead    DelegatedOperation = "iam:agent-template.read"
+	DelegatedOperationIamBotActivate          DelegatedOperation = "iam:bot.activate"
+	DelegatedOperationIamBotConfigure         DelegatedOperation = "iam:bot.configure"
+	DelegatedOperationIamBotCreate            DelegatedOperation = "iam:bot.create"
+	DelegatedOperationIamBotExecutionRead     DelegatedOperation = "iam:bot.execution-read"
+	DelegatedOperationIamBotRecover           DelegatedOperation = "iam:bot.recover"
+	DelegatedOperationIamBotReplace           DelegatedOperation = "iam:bot.replace"
+	DelegatedOperationIamBotTemplatePublish   DelegatedOperation = "iam:bot-template.publish"
+	DelegatedOperationIamBotTemplateRead      DelegatedOperation = "iam:bot-template.read"
 	DelegatedOperationIamExecutionProfileRead DelegatedOperation = "iam:execution-profile.read"
 	DelegatedOperationIamOperatorRead         DelegatedOperation = "iam:operator.read"
 )
@@ -456,21 +456,21 @@ const (
 // Valid indicates whether the value is a known member of the DelegatedOperation enum.
 func (e DelegatedOperation) Valid() bool {
 	switch e {
-	case DelegatedOperationIamAgentActivate:
+	case DelegatedOperationIamBotActivate:
 		return true
-	case DelegatedOperationIamAgentConfigure:
+	case DelegatedOperationIamBotConfigure:
 		return true
-	case DelegatedOperationIamAgentCreate:
+	case DelegatedOperationIamBotCreate:
 		return true
-	case DelegatedOperationIamAgentExecutionRead:
+	case DelegatedOperationIamBotExecutionRead:
 		return true
-	case DelegatedOperationIamAgentRecover:
+	case DelegatedOperationIamBotRecover:
 		return true
-	case DelegatedOperationIamAgentReplace:
+	case DelegatedOperationIamBotReplace:
 		return true
-	case DelegatedOperationIamAgentTemplatePublish:
+	case DelegatedOperationIamBotTemplatePublish:
 		return true
-	case DelegatedOperationIamAgentTemplateRead:
+	case DelegatedOperationIamBotTemplateRead:
 		return true
 	case DelegatedOperationIamExecutionProfileRead:
 		return true
@@ -840,13 +840,13 @@ func (e OAuthErrorError) Valid() bool {
 
 // Defines values for OperationAuthorityRequestOperation.
 const (
-	OperationAuthorityRequestOperationIamAgentConfigure       OperationAuthorityRequestOperation = "iam:agent.configure"
-	OperationAuthorityRequestOperationIamAgentCreate          OperationAuthorityRequestOperation = "iam:agent.create"
-	OperationAuthorityRequestOperationIamAgentExecutionRead   OperationAuthorityRequestOperation = "iam:agent.execution-read"
-	OperationAuthorityRequestOperationIamAgentRecover         OperationAuthorityRequestOperation = "iam:agent.recover"
-	OperationAuthorityRequestOperationIamAgentReplace         OperationAuthorityRequestOperation = "iam:agent.replace"
-	OperationAuthorityRequestOperationIamAgentTemplatePublish OperationAuthorityRequestOperation = "iam:agent-template.publish"
-	OperationAuthorityRequestOperationIamAgentTemplateRead    OperationAuthorityRequestOperation = "iam:agent-template.read"
+	OperationAuthorityRequestOperationIamBotConfigure         OperationAuthorityRequestOperation = "iam:bot.configure"
+	OperationAuthorityRequestOperationIamBotCreate            OperationAuthorityRequestOperation = "iam:bot.create"
+	OperationAuthorityRequestOperationIamBotExecutionRead     OperationAuthorityRequestOperation = "iam:bot.execution-read"
+	OperationAuthorityRequestOperationIamBotRecover           OperationAuthorityRequestOperation = "iam:bot.recover"
+	OperationAuthorityRequestOperationIamBotReplace           OperationAuthorityRequestOperation = "iam:bot.replace"
+	OperationAuthorityRequestOperationIamBotTemplatePublish   OperationAuthorityRequestOperation = "iam:bot-template.publish"
+	OperationAuthorityRequestOperationIamBotTemplateRead      OperationAuthorityRequestOperation = "iam:bot-template.read"
 	OperationAuthorityRequestOperationIamExecutionProfileRead OperationAuthorityRequestOperation = "iam:execution-profile.read"
 	OperationAuthorityRequestOperationIamOperatorRead         OperationAuthorityRequestOperation = "iam:operator.read"
 )
@@ -854,19 +854,19 @@ const (
 // Valid indicates whether the value is a known member of the OperationAuthorityRequestOperation enum.
 func (e OperationAuthorityRequestOperation) Valid() bool {
 	switch e {
-	case OperationAuthorityRequestOperationIamAgentConfigure:
+	case OperationAuthorityRequestOperationIamBotConfigure:
 		return true
-	case OperationAuthorityRequestOperationIamAgentCreate:
+	case OperationAuthorityRequestOperationIamBotCreate:
 		return true
-	case OperationAuthorityRequestOperationIamAgentExecutionRead:
+	case OperationAuthorityRequestOperationIamBotExecutionRead:
 		return true
-	case OperationAuthorityRequestOperationIamAgentRecover:
+	case OperationAuthorityRequestOperationIamBotRecover:
 		return true
-	case OperationAuthorityRequestOperationIamAgentReplace:
+	case OperationAuthorityRequestOperationIamBotReplace:
 		return true
-	case OperationAuthorityRequestOperationIamAgentTemplatePublish:
+	case OperationAuthorityRequestOperationIamBotTemplatePublish:
 		return true
-	case OperationAuthorityRequestOperationIamAgentTemplateRead:
+	case OperationAuthorityRequestOperationIamBotTemplateRead:
 		return true
 	case OperationAuthorityRequestOperationIamExecutionProfileRead:
 		return true
@@ -1706,7 +1706,7 @@ type DeclarationWrite struct {
 // DeclaredObject An object of a kind cluster-connection v1alpha1 declares (DECL-7): `apiVersion`, `kind`, `metadata.namespace`, `metadata.name`, optional `metadata.labels` and `metadata.annotations`, and `spec`. garam keeps these members alone. The object must be one the parser of garam-bot's interface 1 admits, which refuses an unknown field, a field naming an image (DECL-9) and a secret named other than as `<secret-name>/<key>` (DECL-8). At most 65536 bytes once kept.
 type DeclaredObject = json.RawMessage
 
-// DelegatedOperation `iam:agent.activate` bounds the hosted operator's own lifecycle authority; no user mints it. `iam:agent-template.read`, `iam:agent-template.publish`, `iam:execution-profile.read` and `iam:operator.read` act on what the Operator holds for the organization and name no controller, so a grant covers them whatever controllers it lists.
+// DelegatedOperation `iam:bot.activate` bounds the hosted operator's own lifecycle authority; no user mints it. `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read` act on what the Operator holds for the organization and name no controller, so a grant covers them whatever controllers it lists.
 type DelegatedOperation string
 
 // Delegation defines model for Delegation.
@@ -2289,15 +2289,15 @@ type OperationAuthorityRequest struct {
 	// BodySha256 Lowercase hexadecimal SHA-256 of the exact request body the Operator receives; for a GET, that of the empty body.
 	BodySha256 string `json:"bodySha256"`
 
-	// Destination Required for `iam:agent.replace` and refused with 400 for every other operation: the GRN of the controller of this organization the replacement moves the agent to (ADR-0107).
+	// Destination Required for `iam:bot.replace` and refused with 400 for every other operation: the GRN of the controller of this organization the replacement moves the agent to (ADR-0107).
 	Destination *string                            `json:"destination,omitempty"`
 	Operation   OperationAuthorityRequestOperation `json:"operation"`
 	RequestId   RequestId                          `json:"requestId"`
 
-	// RequestTarget Required for `iam:agent-template.read`, `iam:agent-template.publish`, `iam:execution-profile.read`, `iam:agent.execution-read` and `iam:operator.read`, and refused with 400 for every other operation. The exact origin-form request target the route will receive: the escaped path and raw query, with no scheme or authority and no empty, `.` or `..` path segment, taken from the same URL the request is sent to. garam binds it as given and decodes nothing.
+	// RequestTarget Required for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read`, `iam:bot.execution-read` and `iam:operator.read`, and refused with 400 for every other operation. The exact origin-form request target the route will receive: the escaped path and raw query, with no scheme or authority and no empty, `.` or `..` path segment, taken from the same URL the request is sent to. garam binds it as given and decodes nothing.
 	RequestTarget *string `json:"requestTarget,omitempty"`
 
-	// Target Controller GRN for `iam:agent.create`; agent GRN for `iam:agent.configure`, `iam:agent.recover`, `iam:agent.execution-read` and `iam:agent.replace`; this organization's GRN for `iam:agent-template.read`, `iam:agent-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
+	// Target Controller GRN for `iam:bot.create`; agent GRN for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace`; this organization's GRN for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
 	Target string `json:"target"`
 }
 
@@ -3309,19 +3309,19 @@ type ServerInterface interface {
 	// UpdateOrg Update an organization. Requires the `admin` role.
 	// (PATCH /orgs/{org})
 	UpdateOrg(w http.ResponseWriter, r *http.Request, org Org)
-	// ListAgentEnrollments List the organization's standalone approvals. Requires `iam:agent.read`.
+	// ListAgentEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
 	// (GET /orgs/{org}/agent-enrollments)
 	ListAgentEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListAgentEnrollmentsParams)
-	// ApproveAgentEnrollment Approve a standalone host's enrollment. Requires current `iam:agent.enroll`.
+	// ApproveAgentEnrollment Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
 	// (POST /orgs/{org}/agent-enrollments)
 	ApproveAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org)
-	// WithdrawAgentEnrollment Withdraw an unspent standalone approval. Requires current `iam:agent.enroll`.
+	// WithdrawAgentEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
 	// (DELETE /orgs/{org}/agent-enrollments/{enrollment})
 	WithdrawAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
-	// ListAgentSupervisors List the organization's standalone supervisors. Requires `iam:agent.read`.
+	// ListAgentSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
 	// (GET /orgs/{org}/agent-supervisors)
 	ListAgentSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListAgentSupervisorsParams)
-	// RevokeAgentSupervisor Revoke a standalone host's supervisor. Requires current `iam:agent.enroll`.
+	// RevokeAgentSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
 	// (DELETE /orgs/{org}/agent-supervisors/{supervisor})
 	RevokeAgentSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
 	// ListAgents List an organization's agents. Requires the `member` role.
@@ -3330,10 +3330,10 @@ type ServerInterface interface {
 	// GetAgent Get an agent. Requires the `member` role.
 	// (GET /orgs/{org}/agents/{agent})
 	GetAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
-	// RenameAgent Rename an agent. Requires `iam:agent.rename`.
+	// RenameAgent Rename an agent. Requires `iam:bot.rename`.
 	// (PATCH /orgs/{org}/agents/{agent})
 	RenameAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
-	// WatchAgent Watch an agent work. Requires the `iam:agent.watch` action.
+	// WatchAgent Watch an agent work. Requires the `iam:bot.watch` action.
 	// (GET /orgs/{org}/agents/{agent}/watch)
 	WatchAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// ListApps List the apps an organization may install. Requires the `member` role.

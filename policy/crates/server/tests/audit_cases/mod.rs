@@ -102,11 +102,11 @@ async fn a_denial_is_recorded_naming_its_policies_and_an_allow_or_a_probe_leaves
     let mut service = platform(pool).await;
     let denials = |records| of_kind(records, pb::AuditRecordKind::Denial);
 
-    assert!(service.asks(LEE, "iam:agent.read", false).await);
+    assert!(service.asks(LEE, "iam:bot.read", false).await);
     assert!(
         denials(service.audit(Some(OWEN), ACME).await.unwrap())
             .iter()
-            .all(|r| r.action != "iam:agent.read"),
+            .all(|r| r.action != "iam:bot.read"),
         "an allow leaves no record"
     );
 
@@ -115,20 +115,20 @@ async fn a_denial_is_recorded_naming_its_policies_and_an_allow_or_a_probe_leaves
         .await
         .unwrap();
     service.activate(Some(OWEN), "nobody").await.unwrap();
-    assert!(!service.asks(LEE, "iam:agent.read", true).await);
+    assert!(!service.asks(LEE, "iam:bot.read", true).await);
     assert!(
         denials(service.audit(Some(OWEN), ACME).await.unwrap())
             .iter()
-            .all(|r| r.action != "iam:agent.read"),
+            .all(|r| r.action != "iam:bot.read"),
         "a probe is not recorded"
     );
-    assert!(!service.asks(LEE, "iam:agent.read", false).await);
-    assert!(!service.asks(LEE, "iam:agent.read", false).await);
+    assert!(!service.asks(LEE, "iam:bot.read", false).await);
+    assert!(!service.asks(LEE, "iam:bot.read", false).await);
 
     let recorded = denials(service.audit(Some(OWEN), ACME).await.unwrap());
     let [read] = recorded
         .iter()
-        .filter(|r| r.action == "iam:agent.read")
+        .filter(|r| r.action == "iam:bot.read")
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();
@@ -188,7 +188,7 @@ async fn a_batch_of_denied_entries_is_answered_while_the_record_s_store_is_block
     let batch = pb::EvaluationsRequest {
         subject: None,
         action: Some(Action {
-            name: "iam:agent.read".into(),
+            name: "iam:bot.read".into(),
         }),
         resource: Some(Resource {
             r#type: BOT.0.into(),
@@ -288,8 +288,8 @@ async fn a_failing_record_changes_no_answer_and_stops_a_write(pool: PgPool) {
         .unwrap();
     service.activate(Some(OWEN), "nobody").await.unwrap();
     let before = (
-        service.asks(LEE, "iam:agent.read", false).await,
-        service.asks(LEE, "iam:agent.watch", false).await,
+        service.asks(LEE, "iam:bot.read", false).await,
+        service.asks(LEE, "iam:bot.watch", false).await,
     );
 
     sqlx::query("ALTER TABLE audit_records ADD CONSTRAINT refuse CHECK (false) NOT VALID")
@@ -298,8 +298,8 @@ async fn a_failing_record_changes_no_answer_and_stops_a_write(pool: PgPool) {
         .unwrap();
 
     let after = (
-        service.asks(LEE, "iam:agent.read", false).await,
-        service.asks(LEE, "iam:agent.watch", false).await,
+        service.asks(LEE, "iam:bot.read", false).await,
+        service.asks(LEE, "iam:bot.watch", false).await,
     );
     assert_eq!(before, after, "a denial is answered as without a record");
     assert_eq!(after, (false, false));
@@ -323,7 +323,7 @@ async fn a_failing_record_changes_no_answer_and_stops_a_write(pool: PgPool) {
 /// `User` declares no `nickname`, so this `forbid` errors when read.
 const ERRORING_FORBID: &str = r#"forbid (
     principal is Iam::User,
-    action == Iam::Action::"agent.read",
+    action == Iam::Action::"bot.read",
     resource
 ) when { principal.nickname == "x" };"#;
 
@@ -352,7 +352,7 @@ async fn a_decision_that_fails_closed_is_recorded_as_a_fault_and_not_as_its_erro
         .await
         .unwrap();
 
-    assert!(!service.asks(LEE, "iam:agent.read", false).await);
+    assert!(!service.asks(LEE, "iam:bot.read", false).await);
 
     let recorded = of_kind(
         service.audit(Some(OWEN), ACME).await.unwrap(),
@@ -360,7 +360,7 @@ async fn a_decision_that_fails_closed_is_recorded_as_a_fault_and_not_as_its_erro
     );
     let [read] = recorded
         .iter()
-        .filter(|r| r.action == "iam:agent.read")
+        .filter(|r| r.action == "iam:bot.read")
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();

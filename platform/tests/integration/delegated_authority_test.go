@@ -192,13 +192,13 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
 
-	body := `{"requestId":"m-1","controllers":["` + s.controller.String() + `"],"operations":["iam:agent.create"],"expiresAt":"` +
+	body := `{"requestId":"m-1","controllers":["` + s.controller.String() + `"],"operations":["iam:bot.create"],"expiresAt":"` +
 		time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`
 	status, got := call(t, http.DefaultClient, http.MethodPut, s.delegationPath(), s.member, body)
 	assert.Equal(t, http.StatusForbidden, status, "a member does not delegate: %s", got)
-	d := s.grant(t, "g-1", nil, "iam:agent.create", "iam:agent.configure")
+	d := s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
 
-	status, got = s.mint(t, s.member, "iam:agent.create", s.controller.String(), "req-1")
+	status, got = s.mint(t, s.member, "iam:bot.create", s.controller.String(), "req-1")
 	require.Equal(t, http.StatusCreated, status, got)
 	minted := authorityOf(t, got)
 	assert.Equal(t, d.GrantId, minted.GrantId)
@@ -219,9 +219,9 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status)
 
 	agentGRN := s.provisionAgent(t)
-	status, got = s.mint(t, s.member, "iam:agent.configure", agentGRN, "req-2")
+	status, got = s.mint(t, s.member, "iam:bot.configure", agentGRN, "req-2")
 	assert.Equal(t, http.StatusForbidden, status, "a member does not configure: %s", got)
-	status, got = s.mint(t, s.owner, "iam:agent.configure", agentGRN, "req-2")
+	status, got = s.mint(t, s.owner, "iam:bot.configure", agentGRN, "req-2")
 	require.Equal(t, http.StatusCreated, status, got)
 	configure := authorityOf(t, got)
 
@@ -235,7 +235,7 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	assert.Contains(t, got, `"assignment":{"epoch":"`)
 
 	status, got = call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.member,
-		`{"audience":"grn:globex/iam/operator/hosted","operation":"iam:agent.create","target":"`+s.controller.String()+
+		`{"audience":"grn:globex/iam/operator/hosted","operation":"iam:bot.create","target":"`+s.controller.String()+
 			`","requestId":"req-3","bodySha256":"`+strings.Repeat("c", 64)+`"}`)
 	assert.Equal(t, http.StatusBadRequest, status, "another organization's audience: %s", got)
 
@@ -268,19 +268,19 @@ func (s *authorityStack) provisionAgent(t *testing.T) string {
 func TestDelegatedAuthority_RefusesWhatTheServiceNowDenies(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	s.grant(t, "g-1", nil, "iam:agent.create")
-	status, got := s.mint(t, s.member, "iam:agent.create", s.controller.String(), "req-1")
+	s.grant(t, "g-1", nil, "iam:bot.create")
+	status, got := s.mint(t, s.member, "iam:bot.create", s.controller.String(), "req-1")
 	require.Equal(t, http.StatusCreated, status, got)
 	minted := authorityOf(t, got)
-	status, got = s.mint(t, s.owner, "iam:agent.create", s.controller.String(), "req-2")
+	status, got = s.mint(t, s.owner, "iam:bot.create", s.controller.String(), "req-2")
 	require.Equal(t, http.StatusCreated, status, got)
 	ownerMinted := authorityOf(t, got)
 
-	s.decisions.forbid(s.memberGRN, "iam:agent.create")
+	s.decisions.forbid(s.memberGRN, "iam:bot.create")
 
 	status, _ = s.introspect(t, s.hostedTLS, minted.Authority)
 	assert.Equal(t, http.StatusForbidden, status)
-	status, _ = s.mint(t, s.member, "iam:agent.create", s.controller.String(), "req-1")
+	status, _ = s.mint(t, s.member, "iam:bot.create", s.controller.String(), "req-1")
 	assert.Equal(t, http.StatusForbidden, status)
 	status, got = s.introspect(t, s.hostedTLS, ownerMinted.Authority)
 	assert.Equal(t, http.StatusOK, status, "the owner is not forbidden: %s", got)
@@ -302,7 +302,7 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 	s := newAuthorityStack(t, p)
 	orgs := orgpg.New(p)
 	users := userpg.New(p)
-	s.grant(t, "g-1", nil, "iam:agent.create", "iam:agent.configure")
+	s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
 	agentGRN := s.provisionAgent(t)
 
 	cookieFor := func(g grn.GRN) *http.Cookie {
@@ -320,8 +320,8 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 		require.Equal(t, http.StatusCreated, status, got)
 		return authorityOf(t, got).Authority
 	}
-	byAdmin := minted(cookieFor(admin), "iam:agent.configure", agentGRN, "admin-1")
-	ownerConfigure := minted(s.owner, "iam:agent.configure", agentGRN, "owner-1")
+	byAdmin := minted(cookieFor(admin), "iam:bot.configure", agentGRN, "admin-1")
+	ownerConfigure := minted(s.owner, "iam:bot.configure", agentGRN, "owner-1")
 	for _, a := range []string{byAdmin, ownerConfigure} {
 		status, got := s.introspect(t, s.hostedTLS, a)
 		require.Equal(t, http.StatusOK, status, got)
@@ -349,7 +349,7 @@ func TestDelegatedAuthority_AServiceFailureRefuses(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, status, "control: with the service answering, the read reaches the store: %s", got)
 	s.decisions.failWith(errorx.New(errorx.KindPermissionDenied, "the service refused this caller"))
 
-	body := `{"requestId":"g-1","controllers":["` + s.controller.String() + `"],"operations":["iam:agent.create"],"expiresAt":"` +
+	body := `{"requestId":"g-1","controllers":["` + s.controller.String() + `"],"operations":["iam:bot.create"],"expiresAt":"` +
 		time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`
 	status, got = call(t, http.DefaultClient, http.MethodPut, s.delegationPath(), s.owner, body)
 	assert.Equal(t, http.StatusServiceUnavailable, status, got)

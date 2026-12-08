@@ -48,7 +48,7 @@ fn ask(action: &str, resource_type: &str, resource: &str) -> Value {
 }
 
 fn agent_read() -> Value {
-    ask("iam:agent.read", "Iam::Agent", "grn:acme/iam/agent/bot")
+    ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot")
 }
 
 #[tokio::test]
@@ -155,7 +155,7 @@ async fn a_scoped_caller_asking_outside_its_bound_is_answered_as_grpc_answers() 
             "Cowork::Channel",
             "grn:globex/cowork/project/web/channel/general",
         ),
-        ask("iam:agent.read", "Iam::Agent", "grn:acme/iam/agent/bot"),
+        ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot"),
     ];
 
     let mut grpc = PolicyServiceClient::new(trusting(&service.cert, service.address).await);
@@ -339,10 +339,10 @@ async fn a_request_over_the_bound_is_a_bad_request() {
     let service = serving().await;
     let token = token_of("platform");
     let entries = |count: usize| {
-        let entry = json!({"action": {"name": "iam:agent.read"}});
+        let entry = json!({"action": {"name": "iam:bot.read"}});
         json!({
             "subject": {"type": "Iam::User", "id": "grn:acme/iam/user/lee"},
-            "resource": {"type": "Iam::Agent", "id": "grn:acme/iam/agent/bot"},
+            "resource": {"type": "Iam::Bot", "id": "grn:acme/iam/bot/bot"},
             "evaluations": vec![entry; count],
         })
     };
@@ -412,7 +412,7 @@ async fn the_type_grn_is_resolved_before_the_store_is_reached() {
 async fn the_codehub_caller_is_scoped_to_its_service_and_its_type() {
     let service = serving().await;
     let token = token_of(CODEHUB);
-    let iam = ask("iam:agent.read", "Iam::Agent", "grn:acme/iam/agent/bot");
+    let iam = ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot");
     let cowork = ask(
         "cowork:channel.post",
         "Cowork::Channel",

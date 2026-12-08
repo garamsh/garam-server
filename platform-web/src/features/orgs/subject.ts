@@ -25,7 +25,7 @@ export function kindFromGrn(grn: string): SubjectKind | "unknown" {
       return "team";
     case "user":
       return "person";
-    case "agent":
+    case "bot":
       return "agent";
     default:
       return "unknown";

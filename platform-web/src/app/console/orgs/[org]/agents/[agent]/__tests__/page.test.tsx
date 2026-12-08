@@ -77,10 +77,10 @@ describe("agent page", () => {
     );
   });
 
-  it("offers no rename where iam:agent.rename is denied on the agent", async () => {
+  it("offers no rename where iam:bot.rename is denied on the agent", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:agent.rename" ? "deny" : "allow",
+        action === "iam:bot.rename" ? "deny" : "allow",
       ),
     );
     await renderAgent();
@@ -180,7 +180,7 @@ describe("agent page", () => {
           grantId: "grant-1",
           operatorGrn: hosted,
           controllers: [fieldOne.grn],
-          operations: ["iam:agent.execution-read"],
+          operations: ["iam:bot.execution-read"],
           expiresAt: "2099-01-01T00:00:00Z",
           grantedBy: "grn:root/iam/user/alice",
           grantedAt: "2026-10-01T00:00:00Z",
@@ -518,11 +518,11 @@ describe("stopping a bot on its PC", () => {
     await vi.waitFor(() => expect(revoked).toEqual(["build-07"]));
   });
 
-  it("keeps the item, inactive with the reason, where iam:agent.enroll is denied", async () => {
+  it("keeps the item, inactive with the reason, where iam:bot.enroll is denied", async () => {
     heldByPc("active");
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:agent.enroll" ? "deny" : "allow",
+        action === "iam:bot.enroll" ? "deny" : "allow",
       ),
     );
     const user = userEvent.setup();

@@ -17,7 +17,7 @@ const actionDelegate = "iam:operator.delegate"
 
 // agentServiceType is the GRN service type of an agent, which a
 // configuration change targets. internal/agent owns it.
-const agentServiceType = "agent"
+const agentServiceType = "bot"
 
 // AuthorityService is what delegated operation authority goes through
 // on both listeners (ADR-0078): an administrator's grant to a hosted

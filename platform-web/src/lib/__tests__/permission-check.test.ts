@@ -28,7 +28,7 @@ describe("checkPermissions", () => {
       answerPermissionChecks((action) =>
         action === "iam:operator.read"
           ? "allow"
-          : action === "iam:agent.create"
+          : action === "iam:bot.create"
             ? "unknown"
             : "deny",
       ),
@@ -37,7 +37,7 @@ describe("checkPermissions", () => {
     const permissions = await checkPermissions("acme", {
       register: { action: "iam:operator.register" },
       read: { action: "iam:operator.read" },
-      create: { action: "iam:agent.create" },
+      create: { action: "iam:bot.create" },
     });
 
     expect(permissions.get("register")).toBe("denied");

@@ -146,7 +146,7 @@ fn role_go_is_read_rather_than_parsed_into_nothing() {
     let table = RoleTable::read();
 
     assert!(table.actions.len() > 50, "{} actions", table.actions.len());
-    assert_eq!(table.actions["ActionAgentWatch"], "iam:agent.watch");
+    assert_eq!(table.actions["ActionAgentWatch"], "iam:bot.watch");
     assert_eq!(
         table.roles.keys().map(String::as_str).collect::<Vec<_>>(),
         vec!["Admin", "Member", "Owner"]
@@ -160,12 +160,6 @@ fn role_go_is_read_rather_than_parsed_into_nothing() {
     assert!(!grants(table.patterns("Member"), "iam:operator.register"));
 }
 
-/// The `bot` name of an `agent` action, or `None` for any other.
-fn bot_name(action: &str) -> Option<String> {
-    let rest = action.strip_prefix("iam:agent")?;
-    (rest.starts_with('.') || rest.starts_with('-')).then(|| format!("iam:bot{rest}"))
-}
-
 #[test]
 fn the_schema_names_every_action_role_go_defines_and_no_other() {
     let world = World::new();
@@ -173,19 +167,15 @@ fn the_schema_names_every_action_role_go_defines_and_no_other() {
 
     let mut expected: BTreeSet<String> = table.actions.values().cloned().collect();
     // No role.go constant: `iam:message.send` is the platform's own,
-    // `iam:agent.activate` is a delegated operation no role holds, and
+    // `iam:bot.activate` is a delegated operation no role holds, and
     // `iam:bot.host` is an installation's, by its owner's grant.
     // role.go defines `iam:permit.write` and `iam:audit.read`, so the
     // table already holds them.
     expected.insert("iam:message.send".to_string());
     expected.insert("iam:permit.write".to_string());
     expected.insert("iam:audit.read".to_string());
-    expected.insert("iam:agent.activate".to_string());
+    expected.insert("iam:bot.activate".to_string());
     expected.insert("iam:bot.host".to_string());
-    // role.go holds the `agent` names; the schema declares each one's
-    // `bot` name too (ADR-0203).
-    let twins: Vec<String> = expected.iter().filter_map(|name| bot_name(name)).collect();
-    expected.extend(twins);
 
     let declared: BTreeSet<String> = world
         .engine
@@ -224,47 +214,24 @@ fn each_organization_role_grants_exactly_what_role_go_grants() {
 }
 
 #[test]
-fn each_role_grants_a_bot_name_as_it_grants_the_agent_name() {
-    let world = World::new();
-    let table = RoleTable::read();
-
-    for (name, role) in ROLES {
-        let policies = world.compose(&[link(role, RoleScope::Organization, LEE, ACME)], &[]);
-        let mut asked = 0;
-        for action in table.actions.values() {
-            let Some(twin) = bot_name(action) else {
-                continue;
-            };
-            asked += 1;
-            assert_eq!(
-                world.ask(&policies, LEE, &twin, ACME).outcome,
-                world.ask(&policies, LEE, action, ACME).outcome,
-                "{name} on {twin}"
-            );
-        }
-        assert!(asked > 0, "no agent action was asked");
-    }
-}
-
-#[test]
 fn no_role_reaches_agent_watch_and_a_grant_written_for_it_does() {
     let world = World::new();
     let owner = link(Role::Owner, RoleScope::Organization, LEE, ACME);
 
     let policies = world.compose(std::slice::from_ref(&owner), &[]);
-    let refused = world.ask(&policies, LEE, "iam:agent.watch", BOT);
+    let refused = world.ask(&policies, LEE, "iam:bot.watch", BOT);
     assert_eq!(refused.outcome, Outcome::Deny);
 
     let watch = policy(
         "lee-watches",
         r#"permit (
             principal == Iam::User::"grn:acme/iam/user/lee",
-            action == Iam::Action::"agent.watch",
+            action == Iam::Action::"bot.watch",
             resource
         );"#,
     );
     let policies = world.compose(&[owner], &[watch]);
-    let control = world.ask(&policies, LEE, "iam:agent.watch", BOT);
+    let control = world.ask(&policies, LEE, "iam:bot.watch", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -328,11 +295,11 @@ fn a_type_group_names_its_type_and_no_prefix_of_it() {
     // `iam:permit.write`, and the control is the group's own action.
     assert!(!grants(table.patterns("Admin"), "iam:permit.write"));
     assert!(grants(table.patterns("Admin"), "iam:policy.create"));
-    // `iam:agent.*` is not a prefix of an `agent-template` action, and
-    // the control is an action of type `agent`.
-    let agent = ["iam:agent.*".to_string()];
-    assert!(!grants(&agent, "iam:agent-template.read"));
-    assert!(grants(&agent, "iam:agent.read"));
+    // `iam:bot.*` is not a prefix of an `bot-template` action, and
+    // the control is an action of type `bot`.
+    let agent = ["iam:bot.*".to_string()];
+    assert!(!grants(&agent, "iam:bot-template.read"));
+    assert!(grants(&agent, "iam:bot.read"));
 }
 
 #[test]
@@ -342,7 +309,7 @@ fn every_organization_role_reaches_what_the_organization_contains() {
     for (name, role) in ROLES {
         let policies = world.compose(&[link(role, RoleScope::Organization, LEE, ACME)], &[]);
         for (action, what) in [
-            ("iam:agent.read", BOT),
+            ("iam:bot.read", BOT),
             ("iam:group.read", ENG),
             ("iam:project.read", WEB),
         ] {
@@ -362,7 +329,7 @@ fn every_scoped_role_reaches_its_team_and_no_member_agent() {
         let control = world.ask(&policies, LEE, "iam:group.read", ENG);
         assert_eq!(control.outcome, Outcome::Allow, "{name} on its team");
 
-        let refused = world.ask(&policies, LEE, "iam:agent.read", BOT);
+        let refused = world.ask(&policies, LEE, "iam:bot.read", BOT);
         assert_eq!(refused.outcome, Outcome::Deny, "{name} on a member agent");
     }
 }

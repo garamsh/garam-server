@@ -143,7 +143,7 @@ impl Engine {
     /// Composes for one principal. No organization `permit` reaches an
     /// `Iam::Operator`, whose reach is its delegation alone (ADR-0146
     /// §A hosted operator's delegation), or an `Iam::Supervisor`, whose
-    /// reach is the agent it holds (ADR-0164), so their composition
+    /// reach is the bot it holds (ADR-0164), so their composition
     /// holds the organization's `forbid`s and no `permit`, whatever the
     /// text of a `permit` says.
     pub fn compose_for(

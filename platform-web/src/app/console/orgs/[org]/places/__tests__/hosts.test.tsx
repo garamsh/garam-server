@@ -234,10 +234,10 @@ describe("the places list's PCs", () => {
     await vi.waitFor(() => expect(withdrawn).toEqual([pendingApproval.id]));
   });
 
-  it("keeps adding and cancelling on the page, inactive, where the server denies iam:agent.enroll", async () => {
+  it("keeps adding and cancelling on the page, inactive, where the server denies iam:bot.enroll", async () => {
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:agent.enroll" ? "deny" : "allow",
+        action === "iam:bot.enroll" ? "deny" : "allow",
       ),
     );
 

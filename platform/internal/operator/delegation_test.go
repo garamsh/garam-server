@@ -25,7 +25,7 @@ var (
 func TestParseGrantTerms_BoundsWhatAGrantCanReach(t *testing.T) {
 	now := time.Date(2026, time.October, 4, 12, 0, 0, 0, time.UTC)
 	valid := func() ([]string, []string, time.Time) {
-		return []string{controller.String()}, []string{"iam:agent.configure", "iam:agent.create"}, now.Add(30 * 24 * time.Hour)
+		return []string{controller.String()}, []string{"iam:bot.configure", "iam:bot.create"}, now.Add(30 * 24 * time.Hour)
 	}
 	controllers, operations, expiresAt := valid()
 	terms, err := operator.ParseGrantTerms(acme, hosted, controllers, operations, expiresAt, now)
@@ -45,7 +45,7 @@ func TestParseGrantTerms_BoundsWhatAGrantCanReach(t *testing.T) {
 		},
 		"not an operator": func() ([]string, []string, time.Time) {
 			_, o, e := valid()
-			return []string{"grn:acme/iam/agent/c"}, o, e
+			return []string{"grn:acme/iam/bot/c"}, o, e
 		},
 		"the hosted operator itself": func() ([]string, []string, time.Time) { _, o, e := valid(); return []string{hosted.String()}, o, e },
 		"a controller twice": func() ([]string, []string, time.Time) {
@@ -53,7 +53,7 @@ func TestParseGrantTerms_BoundsWhatAGrantCanReach(t *testing.T) {
 			return []string{controller.String(), controller.String()}, o, e
 		},
 		"no operation":         func() ([]string, []string, time.Time) { c, _, e := valid(); return c, nil, e },
-		"an unknown operation": func() ([]string, []string, time.Time) { c, _, e := valid(); return c, []string{"iam:agent.*"}, e },
+		"an unknown operation": func() ([]string, []string, time.Time) { c, _, e := valid(); return c, []string{"iam:bot.*"}, e },
 		"already expired":      func() ([]string, []string, time.Time) { c, o, _ := valid(); return c, o, now },
 		"past thirty days": func() ([]string, []string, time.Time) {
 			c, o, _ := valid()
@@ -149,7 +149,7 @@ func TestParseRequestTarget_AcceptsOnlyOriginForm(t *testing.T) {
 	for _, ok := range []string{
 		"/v1/orgs/acme/templates",
 		"/prefix/v1/orgs/acme/templates/web%20agent/versions/3",
-		"/v1/orgs/acme/agents/grn:acme/iam/agent/9f2a/execution",
+		"/v1/orgs/acme/agents/grn:acme/iam/bot/9f2a/execution",
 		"/v1/orgs/acme/templates?after=b&after=a",
 		"/v1/orgs/acme/templates?next=../a",
 		"/v1/orgs/acme/templates/v1.2",

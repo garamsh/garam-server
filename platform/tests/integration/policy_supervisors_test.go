@@ -24,10 +24,18 @@ type supervisorSeed struct {
 	org        string // the organization's slug
 	agent      string // the agent's slug
 	supervisor string // the supervisor's slug
+	// former names the agent as it was before the bot rename
+	// (ADR-0203), for a schema older than 000100.
+	former bool
 }
 
-func (s supervisorSeed) orgGRN() string   { return "grn:root/iam/org/" + s.org }
-func (s supervisorSeed) agentGRN() string { return "grn:" + s.org + "/iam/agent/" + s.agent }
+func (s supervisorSeed) orgGRN() string { return "grn:root/iam/org/" + s.org }
+func (s supervisorSeed) agentGRN() string {
+	if s.former {
+		return "grn:" + s.org + "/iam/agent/" + s.agent
+	}
+	return "grn:" + s.org + "/iam/bot/" + s.agent
+}
 func (s supervisorSeed) supervisorGRN() string {
 	return "grn:" + s.org + "/iam/supervisor/" + s.supervisor
 }
@@ -77,7 +85,7 @@ func (s supervisorSeed) exec(t *testing.T, p *pgxpool.Pool, queries ...string) {
 
 // supervisorMark and agentMark are the outbox keys of the entities.
 func supervisorMark(grn string) string { return "Iam::Supervisor " + grn }
-func agentMark(grn string) string      { return "Iam::Agent " + grn }
+func agentMark(grn string) string      { return "Iam::Bot " + grn }
 
 // readAgentOf is the agent policy_entity_state says a supervisor
 // holds, and whether the state has a row at all.
@@ -249,7 +257,7 @@ func TestPolicyEntityState_ASupervisorHoldsTheAgentItsAssignmentNames(t *testing
 
 	var held *string
 	require.NoError(t, p.QueryRow(context.Background(),
-		`SELECT agent FROM policy_entity_state('Iam::Agent', $1)`, g.agentGRN()).Scan(&held))
+		`SELECT agent FROM policy_entity_state('Iam::Bot', $1)`, g.agentGRN()).Scan(&held))
 	assert.Nil(t, held, "an agent holds none: the column is a supervisor's alone")
 }
 
@@ -305,7 +313,7 @@ func TestPolicyDelivery_ASupervisorIsDeliveredWithItsAgentAndItsEndAsADelete(t *
 	require.NotNil(t, got, "the service was sent the supervisor")
 	assert.Equal(t, delivered{org: "Iam::Org " + a.orgGRN(),
 		parents: []string{"Iam::Org " + a.orgGRN(), "Iam::OrgMembers " + a.orgGRN()},
-		agent:   "Iam::Agent " + a.agentGRN()}, *got)
+		agent:   "Iam::Bot " + a.agentGRN()}, *got)
 	got, _ = read(idle)
 	require.NotNil(t, got)
 	assert.Equal(t, delivered{org: "Iam::Org " + idle.orgGRN(),
@@ -315,7 +323,7 @@ func TestPolicyDelivery_ASupervisorIsDeliveredWithItsAgentAndItsEndAsADelete(t *
 	require.NotNil(t, got)
 	assert.Equal(t, delivered{org: "Iam::Org " + g.orgGRN(),
 		parents: []string{"Iam::Org " + g.orgGRN(), "Iam::OrgMembers " + g.orgGRN()},
-		agent:   "Iam::Agent " + g.agentGRN()}, *got, "another organization's, under its own")
+		agent:   "Iam::Bot " + g.agentGRN()}, *got, "another organization's, under its own")
 
 	execSQL(t, p, `SELECT policy_outbox_mark('Iam::User', 'grn:acme/iam/user/lee')`)
 	execSQL(t, p, `UPDATE agent_supervisors SET ended_at = now() WHERE grn = $1`, a.supervisorGRN())
@@ -327,7 +335,7 @@ func TestPolicyDelivery_ASupervisorIsDeliveredWithItsAgentAndItsEndAsADelete(t *
 	assert.True(t, deleted, "an ended registration is deleted from the service")
 	got, deleted = read(g)
 	assert.False(t, deleted, "and the other organization's supervisor is not")
-	assert.Equal(t, "Iam::Agent "+g.agentGRN(), got.agent)
+	assert.Equal(t, "Iam::Bot "+g.agentGRN(), got.agent)
 	assert.Empty(t, outboxMarks(t, p))
 }
 
@@ -497,8 +505,8 @@ func TestMigration000080_MarksEverySupervisorThatStandsOfAFeedThatIsOn(t *testin
 			if on {
 				execSQL(t, p, "UPDATE "+schema+".policy_feed SET enabled = true")
 			}
-			standing := supervisorSeed{org: "acme", agent: "a1", supervisor: "s1"}
-			ended := supervisorSeed{org: "acme", agent: "a2", supervisor: "s2"}
+			standing := supervisorSeed{org: "acme", agent: "a1", supervisor: "s1", former: true}
+			ended := supervisorSeed{org: "acme", agent: "a2", supervisor: "s2", former: true}
 			for _, s := range []supervisorSeed{standing, ended} {
 				s.exec(t, p, s.agentSQL(schema+".")...)
 				s.exec(t, p, s.registrationSQL(schema+".")...)

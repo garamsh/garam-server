@@ -31,7 +31,7 @@ func TestMigration000072_RewritesStoredOperationsAndBack(t *testing.T) {
 	assert.Error(t, store("refused-dotted", "iam:agent-template.read", "/v1/orgs/mig/templates"),
 		"at 000071 the dot form is refused")
 
-	require.NoError(t, m.Up(), "000072 applies over the rows 000071 kept")
+	require.NoError(t, m.Migrate(72), "000072 applies over the rows 000071 kept")
 	assert.Equal(t, dotted, storedOperations(t, p, schema), "the grant, in the order it was held")
 	assert.Equal(t, []string{"iam:agent-template.read"}, storedAuthorityOperations(t, p, schema))
 	assert.Error(t, store("refused-hyphen", "iam:agent-template-read", "/v1/orgs/mig/templates"),

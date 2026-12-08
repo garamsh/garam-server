@@ -24,7 +24,7 @@ it through `garam policy-feed` (#1689, #1888).
   exception, an agent's sending, the sending of an installation whose
   app holds it (`installation-message-send`), a hosted operator's ten
   delegated operations (`operator-<type>-<verb>`), a supervisor's
-  activation of the agent it holds (`supervisor-agent-activate`), and
+  activation of the agent it holds (`supervisor-bot-activate`), and
   the role templates. One policy per file, and the file's stem is the
   id a decision's reasons name. Their tests sit in
   `crates/decision/tests/`.
@@ -73,7 +73,7 @@ it through `garam policy-feed` (#1689, #1888).
 
 | `sub` | Writes | Asks |
 |-------|--------|------|
-| `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Agent`, `Iam::Operator`, `Iam::Supervisor` | anything |
+| `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Bot`, `Iam::Operator`, `Iam::Supervisor` | anything |
 | `grn:<org>/iam/installation/cowork` | the types whose `@caller` is `cowork`: `Cowork::Channel`, `Cowork::Page`, `Cowork::Task`, `Cowork::Artifact`, into `<org>` alone | `cowork:` actions on resources of `<org>` |
 | `grn:<org>/iam/installation/codehub` | the types whose `@caller` is `codehub`: `Codehub::Repo`, into `<org>` alone | `codehub:` actions on resources of `<org>` |
 
@@ -94,8 +94,8 @@ it through `garam policy-feed` (#1689, #1888).
   `Iam::Org`, and an action `iam:org.read`, which is
   `Iam::Action::"org.read"`. The unqualified form is refused. An
   action id is `<type>.<verb>`, and a `<type>.*` group holds exactly
-  that type's actions, so `iam:agent.*` does not reach
-  `iam:agent-template.read` (ADR-0145). The platform's role table and
+  that type's actions, so `iam:bot.*` does not reach
+  `iam:bot-template.read` (ADR-0145). The platform's role table and
   its calls write the dot form, the names the manifests declare
   (ADR-0143 item 4, ADR-0145).
 - **The platform alone writes a policy, over gRPC.** `CreatePolicy`,
@@ -157,10 +157,10 @@ it through `garam policy-feed` (#1689, #1888).
   `Iam::Org` may name `consents`, the organizations it has granted its
   half of a message toward (ADR-0147), and one of an `Iam::Operator`
   may name `operations`, the actions its current delegation holds as
-  wire-form names, `iam:agent.activate` (ADR-0146). An entity of another
+  wire-form names, `iam:bot.activate` (ADR-0146). An entity of another
   type carrying either, and an operation no manifest declares with
   `Iam::Operator` as a principal, refuse that entry, and each holds at
-  most 1000. An `Iam::Supervisor` may name `agent`, the `Iam::Agent`
+  most 1000. An `Iam::Supervisor` may name `agent`, the `Iam::Bot`
   it holds; no other type may, and an `agent` of another type refuses
   the entry (ADR-0164). `Iam::Org`, `Iam::Operator` and
   `Iam::Supervisor` are the platform's, so a scoped caller writing any
@@ -170,10 +170,10 @@ it through `garam policy-feed` (#1689, #1888).
   `Iam::Org`, as a user is, and the platform's feed does not yet write
   that parent or either attribute.
 - **A supervisor activates the agent it holds and nothing else.**
-  `Iam::Supervisor` is a principal of `iam:agent.activate` alone and
+  `Iam::Supervisor` is a principal of `iam:bot.activate` alone and
   sits in its organization's `Iam::OrgMembers` and `Iam::Org`, as an
-  operator does. Its optional `agent` is the `Iam::Agent` it holds, and
-  `supervisor-agent-activate` permits it where the resource is that
+  operator does. Its optional `bot` is the `Iam::Bot` it holds, and
+  `supervisor-bot-activate` permits it where the resource is that
   agent: a supervisor fed no `agent` is denied, so is one asking for
   another agent of its organization, and tenant isolation denies an
   agent of another organization (ADR-0164). The platform feeds the
@@ -182,7 +182,7 @@ it through `garam policy-feed` (#1689, #1888).
   to.** A `message.send` from an agent to an agent lifts the
   isolation `forbid` when each of their organizations lists the other
   in `consents`, and no other action, principal or resource type does.
-  The send still needs the `permit` of `agent-message-send`, and the
+  The send still needs the `permit` of `bot-message-send`, and the
   engine also reads the sender organization's guardrails (its `forbid`s
   alone), named `<org>/<id>` so that two organizations' ids never
   collide.

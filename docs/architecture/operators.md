@@ -276,40 +276,40 @@ current grant, the caller's request identifier and the digest of the
 exact body the Operator will receive; garam never sees that body. It
 answers the token once, stores only its hash, and lets it live five
 minutes or until the grant expires. Creation targets the controller
-and is decided on `iam:agent.create` against the organization, and its
+and is decided on `iam:bot.create` against the organization, and its
 reference is what creates a managed agent and may start its first
 generation
 ([agents.md](./agents.md) §Separated execution); configuration
-targets the agent, is decided on `iam:agent.configure` against it, and
+targets the agent, is decided on `iam:bot.configure` against it, and
 records where the agent runs now.
-Recovery targets the agent, is decided on `iam:agent.recover` against
+Recovery targets the agent, is decided on `iam:bot.recover` against
 it, and records where the agent runs now; the recovery it authorizes is
 answered once, and a second recovery under it is refused
 ([agents.md](./agents.md) §Separated execution). Replacement
-targets the agent, is decided on `iam:agent.replace` against it, records
+targets the agent, is decided on `iam:bot.replace` against it, records
 where the agent runs now and binds the controller a managed
 replacement moves it to; the grant must cover both controllers at the
 mint and at every read, and the reference stays current at the
 assignment the replacement writes
 ([ADR-0107](./adr/0107-a-managed-replacement-is-authorized-by-an-agent-replace-reference-naming-the-agent-its-assignment-and-the-controller-it-moves-to.md)).
-Every role holds `iam:agent.create`; only owner and admin hold
-`iam:agent.configure`, `iam:agent.recover` and `iam:agent.replace`,
+Every role holds `iam:bot.create`; only owner and admin hold
+`iam:bot.configure`, `iam:bot.recover` and `iam:bot.replace`,
 because execution settings choose what runs on a host, a recovery fences
 every token the agent held, and a replacement
 moves the agent to another controller and fences its lineage.
-`iam:agent.activate` is a grant operation only, bounding the hosted
+`iam:bot.activate` is a grant operation only, bounding the hosted
 operator's own lifecycle authority; no member mints it.
 
 **A read or a template publication is its own operation, bound to
 its exact request target** (#1170). Reading published templates is
-`iam:agent-template.read` and reading published execution profiles
+`iam:bot-template.read` and reading published execution profiles
 `iam:execution-profile.read`; both target the organization, name no
 controller and are held by every role. Publishing the next immutable
-template version is `iam:agent-template.publish`, also on the
+template version is `iam:bot-template.publish`, also on the
 organization, held by owner and admin. Reading an agent's pending,
-rendered and runtime-reported execution is `iam:agent.execution-read`,
+rendered and runtime-reported execution is `iam:bot.execution-read`,
 which targets the agent, records where it runs now as configuration
-does, and is held by owner and admin; `iam:agent.read` stays identity
+does, and is held by owner and admin; `iam:bot.read` stays identity
 access and grants none of it. Each is minted only under a grant that
 lists it, so a create or configure grant authorizes no read, and a
 policy may delegate any of them to someone else while an explicit
@@ -327,7 +327,7 @@ authoritative for which role holds what.
 
 **Reading what the Operator reports about the organization's
 operators is `iam:operator.read`** (#1374, #1047). The operation is
-delegable and mintable like `iam:agent-template.read`, targets the
+delegable and mintable like `iam:bot-template.read`, targets the
 organization, names no controller, binds the exact request target and
 is held by every role, because it is the action that lists the
 operators garam holds. The status belongs to the control service
@@ -357,7 +357,7 @@ GRN, so moving the endpoint moves no audience of one already minted.
 Allowed browser origins, CORS and what the control service answers are
 the Operator's (`garamsh/garam-agent-operator#220`).
 
-**Recovery from the console is unbuilt.** The `iam:agent.recover`
+**Recovery from the console is unbuilt.** The `iam:bot.recover`
 handoff garam mints is built, and so is the Operator route an
 administrator finalizes a prepared recovery through
 (`garamsh/garam-agent-operator`
@@ -426,12 +426,12 @@ on the request:
 - the forwarded token is live, names the controller and names the
   caller as its audience, and the controller is still registered, which
   the token's read against the registration already decides;
-- the caller's current grant covers `iam:agent.activate` for that
+- the caller's current grant covers `iam:bot.activate` for that
   controller;
 - a named agent belongs to the organization and is currently assigned
   to that controller, and the proof carries the assignment's epoch;
 - the policy service, asked read current whether the caller may take
-  `iam:agent.activate` — on the organization for a session, on the
+  `iam:bot.activate` — on the organization for a session, on the
   agent for that agent's lifecycle — allows it: the caller holds the
   operation among those fed from its grants, and a guardrail of the
   organization that forbids it denies it. The service being

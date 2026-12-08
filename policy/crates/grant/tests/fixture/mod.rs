@@ -23,15 +23,15 @@ pub const OWNER: Named = ("Iam::User", "grn:acme/iam/user/lee");
 pub const ADMIN: Named = ("Iam::User", "grn:acme/iam/user/kim");
 pub const MEMBER: Named = ("Iam::User", "grn:acme/iam/user/pat");
 pub const STRANGER: Named = ("Iam::User", "grn:globex/iam/user/mia");
-pub const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
+pub const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 pub const ENG: Named = ("Iam::Team", "grn:acme/iam/group/eng");
 pub const GLOBEX_ORG: Named = ("Iam::Org", GLOBEX);
 pub const GLOBEX_MEMBERS: Named = ("Iam::OrgMembers", GLOBEX);
 
 pub const WATCH_BOT: &str = r#"permit (
     principal,
-    action == Iam::Action::"agent.watch",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.watch",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 
 pub fn uid(named: Named) -> EntityUid {

@@ -27,14 +27,14 @@ const initialState: DelegationState = { status: "idle" };
  */
 const OPERATIONS: readonly { value: DelegatedOperation; label: string }[] = (
   [
-    "iam:agent.create",
-    "iam:agent.configure",
-    "iam:agent.activate",
-    "iam:agent.recover",
-    "iam:agent-template.read",
-    "iam:agent-template.publish",
+    "iam:bot.create",
+    "iam:bot.configure",
+    "iam:bot.activate",
+    "iam:bot.recover",
+    "iam:bot-template.read",
+    "iam:bot-template.publish",
     "iam:execution-profile.read",
-    "iam:agent.execution-read",
+    "iam:bot.execution-read",
     "iam:operator.read",
   ] as const
 ).map((value) => ({ value, label: DELEGATED_OPERATION_LABEL[value] }));

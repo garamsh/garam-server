@@ -23,7 +23,7 @@ function readCall(): ControlCall<{ name: string }> {
     requestId: "req-1",
     org: "acme",
     audience: "grn:acme/iam/operator/hosted",
-    operation: "iam:agent-template.read",
+    operation: "iam:bot-template.read",
     target: "grn:root/iam/org/acme",
     parser: z.object({ name: z.string() }),
   };
@@ -85,7 +85,7 @@ describe("callControl", () => {
         method: "POST",
         body,
         requestId: "req-2",
-        operation: "iam:agent-template.publish",
+        operation: "iam:bot-template.publish",
         parser: z.unknown(),
       },
       mint,
@@ -105,7 +105,7 @@ describe("callControl", () => {
     const mint = minting();
     answering(
       Response.json({
-        agent: "grn:acme/iam/agent/1",
+        agent: "grn:acme/iam/bot/1",
         revision: "1",
         epoch: "1",
       }),
@@ -118,7 +118,7 @@ describe("callControl", () => {
         method: "POST",
         body: { requestId: "req-3" },
         requestId: "req-3",
-        operation: "iam:agent.create",
+        operation: "iam:bot.create",
         target: "grn:acme/iam/operator/field-one",
         parser: z.unknown(),
       },

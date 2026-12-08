@@ -20,7 +20,7 @@ vi.mock("@/features/orgs/actions", () => ({
 const ENDPOINT = "https://control.example.test/garam";
 const BASE = `${ENDPOINT}/v1/orgs/acme`;
 const CONTROLLER = "grn:acme/iam/operator/field-one";
-const AGENT = "grn:acme/iam/agent/0123456789abcdef";
+const AGENT = "grn:acme/iam/bot/0123456789abcdef";
 
 function hosted(
   operations: DelegatedOperator["delegation"]["operations"],
@@ -105,9 +105,9 @@ function currentStep() {
 describe("new agent wizard", () => {
   it("verifies the created agent by reading its execution back where the grant allows", async () => {
     const read = await createWith([
-      "iam:agent.create",
-      "iam:agent-template.read",
-      "iam:agent.execution-read",
+      "iam:bot.create",
+      "iam:bot-template.read",
+      "iam:bot.execution-read",
     ]);
 
     expect(currentStep()).toHaveTextContent("Verify");
@@ -116,10 +116,7 @@ describe("new agent wizard", () => {
   });
 
   it("names the last step for what it shows where the grant cannot read the agent back", async () => {
-    const read = await createWith([
-      "iam:agent.create",
-      "iam:agent-template.read",
-    ]);
+    const read = await createWith(["iam:bot.create", "iam:bot-template.read"]);
 
     expect(currentStep()).toHaveTextContent("Created");
     expect(currentStep()).not.toHaveTextContent("Verify");

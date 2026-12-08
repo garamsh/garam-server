@@ -87,7 +87,7 @@ func TestDescribeGrn(t *testing.T) {
 		assert.Nil(t, d.Parent, "a name of one pair has no parent")
 		assert.Nil(t, d.Locator)
 		assert.Contains(t, *d.Actions, "iam:group.member-add")
-		assert.NotContains(t, *d.Actions, "iam:agent.read", "an action of another type does not apply")
+		assert.NotContains(t, *d.Actions, "iam:bot.read", "an action of another type does not apply")
 	})
 
 	t.Run("a cowork name nested under a project", func(t *testing.T) {
@@ -140,7 +140,7 @@ func TestDescribeGrn(t *testing.T) {
 
 	t.Run("what applies is what the catalogue says applies", func(t *testing.T) {
 		for _, name := range []string{
-			"grn:root/iam/org/acme", "grn:acme/iam/agent/bot-1", "grn:acme/cowork/task/t1",
+			"grn:root/iam/org/acme", "grn:acme/iam/bot/bot-1", "grn:acme/cowork/task/t1",
 		} {
 			g, err := grn.Parse(name)
 			require.NoError(t, err)

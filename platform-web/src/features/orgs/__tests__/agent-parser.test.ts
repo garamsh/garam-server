@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgentParser } from "@/features/orgs/api/orgs";
 
 const agent = {
-  grn: "grn:acme/iam/agent/9f2ac1b40d8e7a35",
+  grn: "grn:acme/iam/bot/9f2ac1b40d8e7a35",
   orgGrn: "grn:root/iam/org/acme",
   provisioningState: "pending",
   runtimeState: "unknown",

@@ -23,7 +23,7 @@ func TestBodyValidate(t *testing.T) {
 	user := mustGRN(t, "grn:root/iam/user/ada")
 	team := mustGRN(t, "grn:acme/iam/group/ops")
 	project := mustGRN(t, "grn:acme/iam/project/site")
-	agent := mustGRN(t, "grn:acme/iam/agent/bot")
+	agent := mustGRN(t, "grn:acme/iam/bot/bot")
 	orgGRN := mustGRN(t, "grn:root/iam/org/acme")
 
 	link := func(role org.Role, scope policyrelay.Scope, principal, resource grn.GRN) policyrelay.Body {

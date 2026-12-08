@@ -12,7 +12,7 @@ import { InactiveButton } from "../../../../_components/inactive-button";
 /**
  * Cancels a join request, which withdraws its approval, after a dialog saying what ends. `denied` is
  * why the control is inactive, where the server denies
- * `iam:agent.enroll` (ADR-0113).
+ * `iam:bot.enroll` (ADR-0113).
  */
 export function CancelJoinRequest({
   org,

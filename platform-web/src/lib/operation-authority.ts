@@ -30,11 +30,11 @@ export const EMPTY_BODY_SHA256 =
 
 /** The operations the console hands a control service. */
 export type ControlOperation =
-  | "iam:agent.create"
-  | "iam:agent-template.read"
-  | "iam:agent-template.publish"
+  | "iam:bot.create"
+  | "iam:bot-template.read"
+  | "iam:bot-template.publish"
   | "iam:execution-profile.read"
-  | "iam:agent.execution-read"
+  | "iam:bot.execution-read"
   | "iam:operator.read";
 
 /** What a mint needs, as the Server Action takes it. */
@@ -96,7 +96,7 @@ const RefusalKindParser = z.object({
 
 /** Whether an operation's authority binds its request target. */
 function bindsRequestTarget(operation: ControlOperation): boolean {
-  return operation !== "iam:agent.create";
+  return operation !== "iam:bot.create";
 }
 
 /** One call to a control service, described before anything is minted. */

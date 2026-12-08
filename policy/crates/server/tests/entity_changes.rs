@@ -348,7 +348,7 @@ async fn consents_and_operations_are_written_on_their_own_types_and_refused_on_a
     };
     let bot = |consents, operations| {
         with_attributes(
-            named("Iam::Agent", "grn:acme/iam/agent/bot"),
+            named("Iam::Bot", "grn:acme/iam/bot/bot"),
             org(),
             vec![members()],
             consents,
@@ -365,10 +365,10 @@ async fn consents_and_operations_are_written_on_their_own_types_and_refused_on_a
         &mut client,
         vec![
             consenting_org,
-            operator(vec!["iam:agent.activate", "iam:agent.configure"]),
+            operator(vec!["iam:bot.activate", "iam:bot.configure"]),
             bot(globex(), vec![]),
-            bot(vec![], vec!["iam:agent.activate"]),
-            operator(vec!["iam:agent.read"]),
+            bot(vec![], vec!["iam:bot.activate"]),
+            operator(vec!["iam:bot.read"]),
             bot(vec![], vec![]),
         ],
     )
@@ -400,14 +400,14 @@ async fn an_agent_is_written_on_a_supervisor_and_refused_on_any_other_type_or_of
             agent,
         )
     };
-    let bot = || named("Iam::Agent", "grn:acme/iam/agent/bot");
+    let bot = || named("Iam::Bot", "grn:acme/iam/bot/bot");
 
     let answer = apply(
         &mut client,
         vec![
             supervisor(bot()),
             holding(
-                named("Iam::Agent", "grn:acme/iam/agent/peer"),
+                named("Iam::Bot", "grn:acme/iam/bot/peer"),
                 vec![members()],
                 bot(),
             ),
@@ -440,7 +440,7 @@ async fn more_consents_or_operations_than_the_bound_refuse_the_entry() {
             org(),
             vec![named("Iam::OrgMembers", ACME), named("Iam::Org", ACME)],
             vec![],
-            vec!["iam:agent.activate"; count],
+            vec!["iam:bot.activate"; count],
         )
     };
 

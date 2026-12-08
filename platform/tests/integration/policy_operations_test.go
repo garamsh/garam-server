@@ -25,8 +25,8 @@ import (
 // platform stores each of them under that name, so nothing maps one to
 // the other, and this list is what holds the two together.
 var delegableOperations = []string{
-	"iam:agent.activate", "iam:agent.configure", "iam:agent.create", "iam:agent.execution-read",
-	"iam:agent.recover", "iam:agent.replace", "iam:agent-template.publish", "iam:agent-template.read",
+	"iam:bot.activate", "iam:bot.configure", "iam:bot.create", "iam:bot.execution-read",
+	"iam:bot.recover", "iam:bot.replace", "iam:bot-template.publish", "iam:bot-template.read",
 	"iam:execution-profile.read", "iam:operator.read",
 }
 
@@ -141,18 +141,18 @@ func TestPolicyEntityState_AnOperatorHoldsTheOperationsOfItsCurrentDelegationAlo
 
 	first := f.grant(t)
 	ops, _ = read(f.hosted)
-	assert.Equal(t, []string{"iam:agent.configure", "iam:agent.create"}, ops)
+	assert.Equal(t, []string{"iam:bot.configure", "iam:bot.create"}, ops)
 	other, _ := read(f.other)
 	assert.Empty(t, other, "another operator's is not its")
 
 	second := f.replace(t, first, "grant-2", operator.OperationAgentActivate)
 	ops, _ = read(f.hosted)
-	assert.Equal(t, []string{"iam:agent.activate"}, ops, "a replaced grant is what then stands, not both")
+	assert.Equal(t, []string{"iam:bot.activate"}, ops, "a replaced grant is what then stands, not both")
 
 	execSQL(t, f.pool, `UPDATE operator_delegations SET expires_at = now() - interval '1 second'
 		WHERE id = $1`, string(second.ID))
 	ops, _ = read(f.hosted)
-	assert.Equal(t, []string{"iam:agent.activate"}, ops, "a grant that lapsed and was not ended is as stored")
+	assert.Equal(t, []string{"iam:bot.activate"}, ops, "a grant that lapsed and was not ended is as stored")
 
 	f.end(t, second.ID)
 	ops, _ = read(f.hosted)
@@ -171,21 +171,21 @@ func TestPolicyDelivery_ADelegationIsDeliveredAsOperationsAndItsEndAsNone(t *tes
 	_, err := d.pass(t)
 	require.NoError(t, err)
 	ops, _ = operationsOf(t, fake, f.hosted)
-	assert.Equal(t, []string{"iam:agent.configure", "iam:agent.create"}, ops, "a write")
+	assert.Equal(t, []string{"iam:bot.configure", "iam:bot.create"}, ops, "a write")
 	assert.Empty(t, outboxMarks(t, f.pool))
 
 	second := f.replace(t, first, "grant-2", operator.OperationAgentActivate)
 	_, err = d.pass(t)
 	require.NoError(t, err)
 	ops, _ = operationsOf(t, fake, f.hosted)
-	assert.Equal(t, []string{"iam:agent.activate"}, ops, "a replacement is the new set alone")
+	assert.Equal(t, []string{"iam:bot.activate"}, ops, "a replacement is the new set alone")
 
 	execSQL(t, f.pool, `UPDATE operator_delegations SET expires_at = now() - interval '1 second'`)
 	execSQL(t, f.pool, `SELECT policy_outbox_mark('Iam::Operator', $1)`, f.hosted.String())
 	_, err = d.pass(t)
 	require.NoError(t, err)
 	ops, _ = operationsOf(t, fake, f.hosted)
-	assert.Equal(t, []string{"iam:agent.activate"}, ops,
+	assert.Equal(t, []string{"iam:bot.activate"}, ops,
 		"a grant that lapsed and was not ended is fed as stored: the platform refuses it, not the service")
 
 	f.end(t, second.ID)
@@ -232,7 +232,7 @@ func TestPolicyFeedStart_DeliversDelegationsThatExistedBefore(t *testing.T) {
 	require.NoError(t, err)
 
 	ops, _ := operationsOf(t, fake, f.hosted)
-	assert.Equal(t, []string{"iam:agent.configure", "iam:agent.create"}, ops)
+	assert.Equal(t, []string{"iam:bot.configure", "iam:bot.create"}, ops)
 	other, _ := operationsOf(t, fake, f.other)
 	assert.Empty(t, other, "the control: an operator with none is delivered with none")
 }
@@ -250,7 +250,7 @@ func TestPolicyGate_AwaitEntityAnswersOnlyOnceTheDelegationIsInForce(t *testing.
 	require.NoError(t, gate.AwaitEntity(context.Background(), entity))
 
 	ops, _ := operationsOf(t, fake, f.hosted)
-	assert.Equal(t, []string{"iam:agent.configure", "iam:agent.create"}, ops,
+	assert.Equal(t, []string{"iam:bot.configure", "iam:bot.create"}, ops,
 		"the answer comes with the operations in force")
 }
 
@@ -350,7 +350,7 @@ func TestPolicyFeedStart_WaitsOutAWriterOfADelegationThatReadTheFeedAsOff(t *tes
 	t.Cleanup(func() { _ = tx.Rollback(ctx) })
 	_, err = tx.Exec(ctx, `INSERT INTO operator_delegations
 		(id, org_grn, operator_grn, request_id, operations, expires_at, granted_by, granted_at)
-		VALUES ('g-1', $1, $2, 'r-1', ARRAY['iam:agent.create'], now() + interval '1 day', $3, now())`,
+		VALUES ('g-1', $1, $2, 'r-1', ARRAY['iam:bot.create'], now() + interval '1 day', $3, now())`,
 		f.org.String(), f.hosted.String(), f.actor.String())
 	require.NoError(t, err)
 

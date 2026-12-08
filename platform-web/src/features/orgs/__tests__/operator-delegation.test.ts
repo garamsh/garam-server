@@ -24,7 +24,7 @@ describe("getOperatorDelegation", () => {
     server.use(
       http.get(DELEGATION, () =>
         HttpResponse.json(
-          grantOf(["iam:agent-template.read", "iam:operator.read"]),
+          grantOf(["iam:bot-template.read", "iam:operator.read"]),
         ),
       ),
     );
@@ -33,7 +33,7 @@ describe("getOperatorDelegation", () => {
 
     expect(read).toEqual({
       status: "ok",
-      data: grantOf(["iam:agent-template.read", "iam:operator.read"]),
+      data: grantOf(["iam:bot-template.read", "iam:operator.read"]),
     });
 
     // The control: an operation the contract does not name is outside

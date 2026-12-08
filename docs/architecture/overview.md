@@ -88,15 +88,15 @@ garam's retired templates and the browser's `operatorGrn`
   `/orgs/{org}/operation-authorities`, which the operator reads back on
   the machine listener (ADR-0078), where it also proves a controller's
   current authority before each lifecycle decision, creates a managed
-  agent under a member's `iam:agent.create` reference (ADR-0077), and
+  agent under a member's `iam:bot.create` reference (ADR-0077), and
   activates, inspects,
   deactivates and recovers an agent's execution. A grant is
   immutable and a replacement or withdrawal is final for what was
   minted under it; every mint, read back and proof is decided from
   current state. Delegating is `iam:operator.delegate`, creating
-  `iam:agent.create`, configuring `iam:agent.configure`, recovering
-  `iam:agent.recover` and moving one to another controller
-  `iam:agent.replace` (ADR-0107). Reading the operator's published
+  `iam:bot.create`, configuring `iam:bot.configure`, recovering
+  `iam:bot.recover` and moving one to another controller
+  `iam:bot.replace` (ADR-0107). Reading the operator's published
   templates and profiles, publishing a template version and reading an
   agent's execution are each an operation of their own, bound to the
   exact request target, and the console sends every one only to the
@@ -115,7 +115,7 @@ garam's retired templates and the browser's `operatorGrn`
   with, and activates that one agent on the execution routes with
   (ADR-0100).
   No operator, grant or hosted service is involved. Approving,
-  withdrawing and revoking are `iam:agent.enroll`;
+  withdrawing and revoking are `iam:bot.enroll`;
   [agents.md](./agents.md) §Standalone hosts holds the rest, and what
   supervises the host's runtime is `garam standalone run`
   (ADR-0085), and its joint acceptance with garam and Sherlock is

@@ -14,7 +14,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/user"
 )
 
-// enrollOn is the iam:agent.enroll pair on the organization, or on
+// enrollOn is the iam:bot.enroll pair on the organization, or on
 // agent where one is given.
 func enrollOn(agent *grn.GRN) apigen.PermissionCheck {
 	check := apigen.PermissionCheck{Action: org.ActionAgentEnroll}
@@ -25,14 +25,14 @@ func enrollOn(agent *grn.GRN) apigen.PermissionCheck {
 }
 
 // TestCheckPermissions_AnswersAgentEnrollAsAnApprovalDecides holds each
-// iam:agent.enroll answer beside the approval it describes, over the
+// iam:bot.enroll answer beside the approval it describes, over the
 // standalone service `serve api` composes. The owner is answered allow
 // on the organization and on an agent, and both approvals succeed; the
-// member, whose role holds no iam:agent.enroll, is answered deny and
+// member, whose role holds no iam:bot.enroll, is answered deny and
 // refused, which is the control that the check is not answering allow
 // to everyone. The policy service then denying the owner the action
 // turns both answers to deny, and the replacement and a new host are
-// each refused. iam:agent.create, which a delegation grant also
+// each refused. iam:bot.create, which a delegation grant also
 // decides, is still answered unknown.
 func TestCheckPermissions_AnswersAgentEnrollAsAnApprovalDecides(t *testing.T) {
 	p := pool(t)
@@ -61,5 +61,5 @@ func TestCheckPermissions_AnswersAgentEnrollAsAnApprovalDecides(t *testing.T) {
 
 	require.Equal(t, []apigen.PermissionDecision{apigen.DecisionUnknown},
 		checkedDecisions(t, s.browser, s.owner, apigen.PermissionCheck{Action: org.ActionAgentCreate}),
-		"a delegation grant still decides iam:agent.create")
+		"a delegation grant still decides iam:bot.create")
 }

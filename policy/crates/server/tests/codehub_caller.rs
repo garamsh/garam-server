@@ -31,7 +31,7 @@ const MEMBERS: Named = ("Iam::OrgMembers", ACME);
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const ADA: Named = ("Iam::User", "grn:acme/iam/user/ada");
 const OWNER: Named = ("Iam::User", "grn:acme/iam/user/owen");
-const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
+const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const REPO_ID: &str = "grn:acme/codehub/repo/4821";
 const REPO: Named = ("Codehub::Repo", REPO_ID);
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
@@ -242,7 +242,7 @@ async fn codehub_is_refused_another_organization_and_another_service(pool: PgPoo
         ("Codehub::Repo", "grn:globex/codehub/repo/9"),
         None,
     );
-    let iam = question(LEE, "iam:agent.read", BOT, None);
+    let iam = question(LEE, "iam:bot.read", BOT, None);
 
     for body in [foreign, iam] {
         let reply = post(&service, EVALUATION, &body).await;

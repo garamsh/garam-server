@@ -63,7 +63,7 @@ fn both_halves_lift_isolation_for_a_send_and_for_no_other_action() {
     let everything = policy("everything", "permit (principal, action, resource);");
     let policies = world.compose(&[], &[everything]);
     let mut asked = 0;
-    for action in ["iam:agent.read", "iam:agent.configure", "iam:agent.watch"] {
+    for action in ["iam:bot.read", "iam:bot.configure", "iam:bot.watch"] {
         let Ok(request) = world.engine.request(&evaluation(BOT, action, RIVAL)) else {
             continue;
         };
@@ -146,7 +146,7 @@ async fn the_senders_guardrail_forbids_a_send_the_recipient_would_take() {
 
     let keep_quiet = policy(
         "keep-bot-quiet",
-        r#"forbid (principal == Iam::Agent::"grn:acme/iam/agent/bot",
+        r#"forbid (principal == Iam::Bot::"grn:acme/iam/bot/bot",
             action == Iam::Action::"message.send", resource);"#,
     );
     let refused = send(vec![keep_quiet], vec![]).await;
@@ -162,7 +162,7 @@ async fn the_recipients_guardrail_forbids_a_send_the_sender_would_make() {
     let keep_out = policy(
         "keep-bot-out",
         r#"forbid (principal, action == Iam::Action::"message.send",
-            resource == Iam::Agent::"grn:globex/iam/agent/rival");"#,
+            resource == Iam::Bot::"grn:globex/iam/bot/rival");"#,
     );
     let refused = send(vec![], vec![keep_out]).await;
     assert_eq!(refused.outcome, Outcome::Deny, "{refused:?}");
@@ -173,13 +173,13 @@ async fn the_recipients_guardrail_forbids_a_send_the_sender_would_make() {
 async fn two_organizations_may_name_a_guardrail_alike() {
     let acme = policy(
         "no-send",
-        r#"forbid (principal == Iam::Agent::"grn:acme/iam/agent/bot",
+        r#"forbid (principal == Iam::Bot::"grn:acme/iam/bot/bot",
             action == Iam::Action::"message.send", resource);"#,
     );
     let globex = policy(
         "no-send",
         r#"forbid (principal, action == Iam::Action::"message.send",
-            resource == Iam::Agent::"grn:globex/iam/agent/rival");"#,
+            resource == Iam::Bot::"grn:globex/iam/bot/rival");"#,
     );
     let refused = send(vec![acme], vec![globex]).await;
     assert_eq!(refused.outcome, Outcome::Deny, "{refused:?}");

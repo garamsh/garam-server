@@ -12,11 +12,11 @@ use decision::{EntityRef, Evaluation, Outcome, Reason};
 use fixture::*;
 use serde_json::json;
 
-const ACTIVATE: &str = "iam:agent.activate";
+const ACTIVATE: &str = "iam:bot.activate";
 const PERMIT_ID: &str = "grn:acme/iam/policy/anyone-activates";
 const ANYONE_ACTIVATES_ACME: &str = r#"permit (
     principal,
-    action == Iam::Action::"agent.activate",
+    action == Iam::Action::"bot.activate",
     resource in Iam::Org::"grn:root/iam/org/acme"
 );"#;
 
@@ -31,7 +31,7 @@ fn a_supervisor_activates_the_agent_it_holds_and_no_other_agent_of_its_organizat
 
     let held = world.ask(&policies, SUPERVISOR, ACTIVATE, BOT);
     assert_eq!(held.outcome, Outcome::Allow, "{held:?}");
-    assert_eq!(held.reasons, vec![reason("supervisor-agent-activate")]);
+    assert_eq!(held.reasons, vec![reason("supervisor-bot-activate")]);
 
     // Same organization, the same system tier, an agent it does not
     // hold: only the policy's own condition refuses it.
@@ -76,7 +76,7 @@ fn a_guardrail_forbids_a_supervisor_as_it_forbids_any_principal() {
     let world = World::new();
     let guardrail = policy(
         "no-activation",
-        r#"forbid (principal, action == Iam::Action::"agent.activate", resource);"#,
+        r#"forbid (principal, action == Iam::Action::"bot.activate", resource);"#,
     );
     let policies = world.compose(&[], &[guardrail]);
 
@@ -108,11 +108,10 @@ fn no_organization_permit_reaches_a_supervisor() {
     );
     let held = world.ask(&for_supervisor, SUPERVISOR, ACTIVATE, BOT);
     assert_eq!(held.outcome, Outcome::Allow);
-    assert_eq!(held.reasons, vec![reason("supervisor-agent-activate")]);
+    assert_eq!(held.reasons, vec![reason("supervisor-bot-activate")]);
 }
 
-/// The manifests admit a supervisor as a principal of one action, under
-/// both its names. For
+/// The manifests admit a supervisor as a principal of one action. For
 /// every other action, the question is refused with a principal the
 /// action admits asked beside it, so nothing but the supervisor's type
 /// separates the two.
@@ -172,11 +171,7 @@ fn a_supervisor_is_no_principal_of_any_other_action() {
             }
         }
     }
-    admitting.sort();
-    assert_eq!(
-        admitting,
-        vec![ACTIVATE.to_owned(), "iam:bot.activate".to_owned()]
-    );
+    assert_eq!(admitting, vec![ACTIVATE.to_owned()]);
     assert!(others > 50, "only {others} other actions were checked");
 }
 
@@ -214,7 +209,7 @@ fn a_supervisor_is_denied_the_organization_it_serves_and_allowed_the_agent_it_ho
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    // `agent.activate` admits an `Iam::Org` as its resource, and the
+    // `bot.activate` admits an `Iam::Org` as its resource, and the
     // held agent is not one.
     let org = world.ask(&policies, SUPERVISOR, ACTIVATE, ACME);
     assert_eq!(org.outcome, Outcome::Deny);

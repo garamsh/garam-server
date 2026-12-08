@@ -49,8 +49,8 @@ func TestEventAudit_ReadsOnAuditRead(t *testing.T) {
 	slug := createOrg(t, f, reader, "acme")
 	member := f.sessionCookieFor(t, "member-sub", "Member")
 
-	sender := grn.New(slug, "agent", "one")
-	recipient := grn.New("globex", "agent", "two")
+	sender := grn.New(slug, "bot", "one")
+	recipient := grn.New("globex", "bot", "two")
 	stored := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	at := stored.Add(time.Second)
 	authorized, err := audit.ReconstructSend(sender, recipient, audit.DecisionAuthorized, "msg-1", stored, at)

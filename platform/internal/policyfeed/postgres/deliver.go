@@ -317,7 +317,7 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 		state.Org = &policyfeed.Entity{Type: "Iam::Org", ID: *org}
 	}
 	if agent != nil {
-		state.Agent = &policyfeed.Entity{Type: "Iam::Agent", ID: *agent}
+		state.Agent = &policyfeed.Entity{Type: "Iam::Bot", ID: *agent}
 	}
 	if members != nil {
 		state.Members = &policyfeed.Entity{Type: "Iam::OrgMembers", ID: *members}

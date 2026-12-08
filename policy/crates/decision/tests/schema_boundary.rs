@@ -46,26 +46,26 @@ fn a_context_attribute_the_schema_does_not_name_is_refused() {
 fn an_action_that_does_not_apply_to_the_principals_type_is_named_apart() {
     let engine = engine();
 
-    // `iam:agent.read` declares no `Operator` among its principals.
-    let named = engine.request(&evaluation(OPERATOR, "iam:agent.read", ACME));
+    // `iam:bot.read` declares no `Operator` among its principals.
+    let named = engine.request(&evaluation(OPERATOR, "iam:bot.read", ACME));
     assert!(
         matches!(named, Err(Error::PrincipalNotApplicable(_))),
         "{named:?}"
     );
 
     // The same operator asked an action it is a principal of is decided.
-    let control = engine.request(&evaluation(OPERATOR, "iam:agent.create", ACME));
+    let control = engine.request(&evaluation(OPERATOR, "iam:bot.create", ACME));
     assert!(control.is_ok(), "{control:?}");
 
     // Every other refusal of a question stays the evaluation's.
     let unknown = engine.request(&evaluation(OPERATOR, "iam:org.rename", ACME));
     assert!(matches!(unknown, Err(Error::Evaluation(_))), "{unknown:?}");
-    let wrong_resource = engine.request(&evaluation(OPERATOR, "iam:agent.create", WEB));
+    let wrong_resource = engine.request(&evaluation(OPERATOR, "iam:bot.create", WEB));
     assert!(
         matches!(wrong_resource, Err(Error::Evaluation(_))),
         "{wrong_resource:?}"
     );
-    let mut context = evaluation(OPERATOR, "iam:agent.create", ACME);
+    let mut context = evaluation(OPERATOR, "iam:bot.create", ACME);
     context.context = json!({"hour": 3});
     let bad_context = engine.request(&context);
     assert!(

@@ -40,10 +40,6 @@ const (
 	BotTokensPerInstance = 600
 )
 
-// agentServiceType is the GRN type ADR-0179 renames to BotServiceType;
-// an agent record's identifier is held in the space a declaration's is.
-const agentServiceType = "agent"
-
 var (
 	// ErrBotNotPlaced answers a bot no live Bot declaration places on
 	// the exchanging record (AUTH-5): one never declared, declared as
@@ -70,12 +66,6 @@ var (
 // BotGRN is the GRN of the bot declaration id places in organization.
 func BotGRN(organization, id string) grn.GRN {
 	return grn.New(organization, BotServiceType, id)
-}
-
-// AgentGRN is the GRN an agent record of organization under id holds
-// until ADR-0179's migration moves it to BotGRN.
-func AgentGRN(organization, id string) grn.GRN {
-	return grn.New(organization, agentServiceType, id)
 }
 
 // BotToken is a bot's token as issued: its value, shown once, and what

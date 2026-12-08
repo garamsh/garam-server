@@ -105,3 +105,18 @@ garam is read at
 - The rewrite changes text in `policy_versions` and in audit records,
   which are otherwise never rewritten. This once, the rename is the
   reason.
+
+## Errata
+
+- 2026-12-05 — Decision 5 names the routes the machine API aliases, but
+  not the body field names those routes carry, and decision 6 names
+  the opaque wire values that stay, but not the
+  `agent-enrollment.v1` contract string. Neither was settled when
+  written; #2158 settles both without changing a decision. A machine
+  API body field changes its name with the route the step renaming it
+  moves (#2159, #2160, #2161), and an `/agents…` alias route of
+  decision 5 keeps the old field names, since the caller it exists for
+  reads them. `agent-enrollment.v1` stays, as the token prefixes do:
+  it is an opaque wire value under decision 6. The migrations of
+  decision 1 are one-way: neither carries a down file, as 000095 has
+  none, since an `agent` name is what the rewrite exists to end.

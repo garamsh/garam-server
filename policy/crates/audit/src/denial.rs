@@ -408,11 +408,11 @@ mod tests {
     #[test]
     fn a_resource_belongs_to_the_organization_its_grn_names_and_an_org_to_itself() {
         let acme = Some("grn:root/iam/org/acme".to_owned());
-        assert_eq!(organization_of("grn:acme/iam/agent/bot"), acme);
+        assert_eq!(organization_of("grn:acme/iam/bot/bot"), acme);
         assert_eq!(organization_of("grn:root/iam/org/acme"), acme);
         assert_eq!(organization_of("grn:root/iam/org/"), None);
         assert_eq!(organization_of("grn:root/iam/user/x"), None);
-        assert_eq!(organization_of("grn:/iam/agent/bot"), None);
+        assert_eq!(organization_of("grn:/iam/bot/bot"), None);
         assert_eq!(organization_of("not-a-grn"), None);
     }
 }

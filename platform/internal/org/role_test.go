@@ -100,19 +100,19 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 		{org.ActionBotPlace, "iam:bot.place"},
 		{org.ActionBotRead, "iam:bot.read"},
 
-		{org.ActionAgentRead, "iam:agent.read"},
-		{org.ActionAgentWatch, "iam:agent.watch"},
-		{org.ActionAgentRename, "iam:agent.rename"},
-		{org.ActionAgentCreate, "iam:agent.create"},
-		{org.ActionAgentConfigure, "iam:agent.configure"},
-		{org.ActionAgentRecover, "iam:agent.recover"},
-		{org.ActionAgentReplace, "iam:agent.replace"},
+		{org.ActionAgentRead, "iam:bot.read"},
+		{org.ActionAgentWatch, "iam:bot.watch"},
+		{org.ActionAgentRename, "iam:bot.rename"},
+		{org.ActionAgentCreate, "iam:bot.create"},
+		{org.ActionAgentConfigure, "iam:bot.configure"},
+		{org.ActionAgentRecover, "iam:bot.recover"},
+		{org.ActionAgentReplace, "iam:bot.replace"},
 
-		{org.ActionAgentEnroll, "iam:agent.enroll"},
-		{org.ActionAgentTemplateRead, "iam:agent-template.read"},
-		{org.ActionAgentTemplatePublish, "iam:agent-template.publish"},
+		{org.ActionAgentEnroll, "iam:bot.enroll"},
+		{org.ActionAgentTemplateRead, "iam:bot-template.read"},
+		{org.ActionAgentTemplatePublish, "iam:bot-template.publish"},
 		{org.ActionExecutionProfileRead, "iam:execution-profile.read"},
-		{org.ActionAgentExecutionRead, "iam:agent.execution-read"},
+		{org.ActionAgentExecutionRead, "iam:bot.execution-read"},
 
 		{org.ActionCoworkPageRead, "cowork:page.read"},
 		{org.ActionCoworkPageWrite, "cowork:page.write"},
@@ -151,7 +151,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAppRead, org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionAgentRead,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate,
 			org.ActionAgentConfigure, org.ActionAgentRecover, org.ActionAgentEnroll, org.ActionAgentTemplateRead,
 			org.ActionAgentTemplatePublish,
@@ -177,7 +177,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAppRead, org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionAgentRead,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate,
 			org.ActionAgentConfigure, org.ActionAgentRecover, org.ActionAgentEnroll, org.ActionAgentTemplateRead,
 			org.ActionAgentTemplatePublish,
@@ -199,7 +199,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionGroupRead, org.ActionGroupMemberList,
 			org.ActionProjectRead, org.ActionProjectMemberList,
 			org.ActionOperatorRead, org.ActionAppRead, org.ActionInstallationRead, org.ActionInstanceRead,
-			org.ActionBotRead, org.ActionAgentRead,
+			org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,
@@ -213,8 +213,8 @@ func TestRoleActions_GrantSets(t *testing.T) {
 }
 
 // TestRoleActions_NoRoleReachesAgentWatch pins what the grant sets
-// above leave implicit: no role names `iam:agent.watch`, and none
-// carries the `iam:agent.*` that would reach it without naming it.
+// above leave implicit: no role names `iam:bot.watch`, and none
+// carries the `iam:bot.*` that would reach it without naming it.
 // ADR-0022 separates watching from reading so an organization may give
 // one and withhold the other, and ADR-0012 keeps provisioning out of a
 // wildcard; both make an agent action a role grants a deliberate one.
@@ -225,19 +225,19 @@ func TestRoleActions_GrantSets(t *testing.T) {
 func TestRoleActions_NoRoleReachesAgentWatch(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
 		assert.NotContains(t, r.Actions(), org.ActionAgentWatch, string(r))
-		assert.NotContains(t, r.Actions(), "iam:agent.*", string(r))
+		assert.NotContains(t, r.Actions(), "iam:bot.*", string(r))
 		assert.Contains(t, r.Actions(), org.ActionAgentRead, string(r))
 		assert.Contains(t, r.Actions(), org.ActionAgentRename, string(r))
 	}
 }
 
 // TestRoleActions_NoRoleDefinesAnAgent pins ADR-0090: garam accepts no
-// desired value, so no role grants the `iam:agent.define` a definition
+// desired value, so no role grants the `iam:bot.define` a definition
 // was written under. Creating through the control service is the
 // control: every role still reaches an agent's creation.
 func TestRoleActions_NoRoleDefinesAnAgent(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.NotContains(t, r.Actions(), "iam:agent.define", string(r))
+		assert.NotContains(t, r.Actions(), "iam:bot.define", string(r))
 		assert.Contains(t, r.Actions(), org.ActionAgentCreate, string(r))
 	}
 }
@@ -376,7 +376,7 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionGroupRead, org.ActionGroupMemberList,
 			org.ActionProjectRead, org.ActionProjectMemberList,
 			org.ActionOperatorRead, org.ActionAppRead, org.ActionInstallationRead, org.ActionInstanceRead,
-			org.ActionBotRead, org.ActionAgentRead,
+			org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,

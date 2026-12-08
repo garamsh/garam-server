@@ -15,7 +15,7 @@ fn an_agent_sends_inside_its_organization_with_no_policy_written() {
     assert_eq!(decision.outcome, Outcome::Allow);
     assert_eq!(
         decision.reasons,
-        vec![Reason::Policy(PolicyId::new("agent-message-send"))]
+        vec![Reason::Policy(PolicyId::new("bot-message-send"))]
     );
 }
 
@@ -38,7 +38,7 @@ fn an_organization_narrows_sending_with_a_forbid() {
     let guardrail = policy(
         "keep-bot-quiet",
         r#"forbid (
-            principal == Iam::Agent::"grn:acme/iam/agent/bot",
+            principal == Iam::Bot::"grn:acme/iam/bot/bot",
             action == Iam::Action::"message.send",
             resource
         );"#,

@@ -18,7 +18,7 @@ const MEMBERS: Named = ("Iam::OrgMembers", ACME);
 const ENG: Named = ("Iam::Team", "grn:acme/iam/group/eng");
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const OUTSIDER: Named = ("Iam::User", "grn:acme/iam/user/outsider");
-const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
+const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const CHANNEL: Named = ("Cowork::Channel", "grn:acme/cowork/channel/general");
 const GONE: Named = ("Cowork::Channel", "grn:acme/cowork/channel/gone");
 
@@ -139,8 +139,8 @@ async fn a_slice_holds_each_resources_org_and_org_members(pool: PgPool) {
 async fn a_slice_decides_a_member_in_and_a_team_only_user_out(pool: PgPool) {
     let store = store(pool).await;
     let engine = Engine::load().unwrap();
-    let peer: Named = ("Iam::Agent", "grn:acme/iam/agent/peer");
-    let stranger: Named = ("Iam::Agent", "grn:acme/iam/agent/stranger");
+    let peer: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
+    let stranger: Named = ("Iam::Bot", "grn:acme/iam/bot/stranger");
     let more = [
         upsert(peer, 1, Some(ORG), &[MEMBERS, ORG]),
         upsert(stranger, 1, Some(ORG), &[ENG]),
@@ -267,7 +267,7 @@ async fn a_slice_holds_no_parent_the_store_has_deleted(pool: PgPool) {
 
 const GLOBEX: Named = ("Iam::Org", "grn:root/iam/org/globex");
 const GLOBEX_MEMBERS: Named = ("Iam::OrgMembers", "grn:root/iam/org/globex");
-const RIVAL: Named = ("Iam::Agent", "grn:globex/iam/agent/rival");
+const RIVAL: Named = ("Iam::Bot", "grn:globex/iam/bot/rival");
 
 /// An organization that states its consents.
 fn consenting(org: Named, members: Named, sequence: i64, consents: &[Named]) -> EntityChange {
@@ -351,7 +351,7 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
             entity_type: hosting.0,
             id: hosting.1,
         },
-        action: "iam:agent.activate",
+        action: "iam:bot.activate",
         resource: EntityRef {
             entity_type: BOT.0,
             id: BOT.1,
@@ -367,7 +367,7 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
     assert_eq!(none.outcome, Outcome::Deny, "{none:?}");
 
     store
-        .apply(&[operator(2, &["iam:agent.activate"])])
+        .apply(&[operator(2, &["iam:bot.activate"])])
         .await
         .unwrap();
     let held = engine
@@ -383,7 +383,7 @@ async fn a_slice_carries_the_agent_a_supervisor_holds(pool: PgPool) {
     let store = store(pool).await;
     let engine = Engine::load().unwrap();
     let host: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
-    let peer: Named = ("Iam::Agent", "grn:acme/iam/agent/peer");
+    let peer: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
     store
         .apply(&[upsert(peer, 1, Some(ORG), &[MEMBERS, ORG])])
         .await
@@ -407,7 +407,7 @@ async fn a_slice_carries_the_agent_a_supervisor_holds(pool: PgPool) {
             entity_type: host.0,
             id: host.1,
         },
-        action: "iam:agent.activate",
+        action: "iam:bot.activate",
         resource: EntityRef {
             entity_type: agent.0,
             id: agent.1,

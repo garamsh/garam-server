@@ -111,7 +111,7 @@ describe("team page", () => {
 
   it("tells two agents apart by their rows and removes the one chosen", async () => {
     const first = reportedAgent.grn;
-    const second = "grn:acme/iam/agent/0a1b2c3d4e5f6071";
+    const second = "grn:acme/iam/bot/0a1b2c3d4e5f6071";
     const removed: string[] = [];
     server.use(
       membersAre(first, second),
@@ -189,7 +189,7 @@ describe("team page", () => {
       membersAre(
         alice.grn,
         "grn:root/iam/user/gone",
-        "grn:acme/iam/agent/retired",
+        "grn:acme/iam/bot/retired",
         "grn:acme/iam/project/frontend",
       ),
     );

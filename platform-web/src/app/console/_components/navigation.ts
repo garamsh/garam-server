@@ -69,7 +69,7 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     segment: "agents",
     label: "Bots",
     icon: Bot,
-    reads: ["iam:agent.read"],
+    reads: ["iam:bot.read"],
     items: { create: "New bot", fallback: "Bot" },
   },
   {
@@ -98,7 +98,7 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     segment: "places",
     label: "Places",
     icon: Server,
-    reads: ["iam:operator.read", "iam:agent.read", "iam:app.read"],
+    reads: ["iam:operator.read", "iam:bot.read", "iam:app.read"],
     // A cluster's identifier is typed, and `new` is one: registering
     // stays on the list page rather than taking that segment
     // (ADR-0074). `connect` is its setup and `keys` is reserved beside

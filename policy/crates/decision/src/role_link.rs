@@ -34,7 +34,7 @@ pub struct RoleLink {
     pub role: Role,
     /// The template set.
     pub scope: RoleScope,
-    /// Who holds it: a user, an agent, or a team or project whose
+    /// Who holds it: a user, a bot, or a team or project whose
     /// members hold it.
     pub principal: EntityUid,
     /// What it is held on.
@@ -61,14 +61,14 @@ impl RoleLink {
     }
 
     /// Refuses a link its templates would misread: an organization
-    /// template on a team would reach the team's member agents, and an
+    /// template on a team would reach the team's member bots, and an
     /// organization as principal would grant through containment what
     /// only `OrgMembers` may state (ADR-0137).
     pub(crate) fn check_scope(&self) -> Result<(), Error> {
         let principal = self.principal.type_name().to_string();
         if !matches!(
             principal.as_str(),
-            "Iam::User" | "Iam::Agent" | "Iam::Bot" | "Iam::Team" | "Iam::Project"
+            "Iam::User" | "Iam::Bot" | "Iam::Team" | "Iam::Project"
         ) {
             return Err(Error::RoleLinkPrincipal {
                 link: self.id.to_string(),

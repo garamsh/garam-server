@@ -17,7 +17,7 @@ vi.mock("@/features/orgs/actions", () => ({
 }));
 
 const ENDPOINT = "https://control.example.test/garam";
-const AGENT = "grn:acme/iam/agent/0123456789abcdef";
+const AGENT = "grn:acme/iam/bot/0123456789abcdef";
 const GENERATION = "0123456789abcdef0123456789abcdef";
 
 const hosted: DelegatedOperator = {
@@ -29,7 +29,7 @@ const hosted: DelegatedOperator = {
     grantId: "grant-1",
     operatorGrn: "grn:acme/iam/operator/hosted",
     controllers: [],
-    operations: ["iam:agent.execution-read"],
+    operations: ["iam:bot.execution-read"],
     expiresAt: "2099-01-01T00:00:00Z",
     grantedBy: "grn:acme/iam/user/alice",
     grantedAt: "2026-10-01T00:00:00Z",

@@ -28,7 +28,7 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, elsewhere := grnOf("agent", "bot"), grnOf("agent", "elsewhere")
+	bot, elsewhere := grnOf("bot", "bot"), grnOf("bot", "elsewhere")
 	ada := grnOf("user", "ada")
 	// Wide enough that nothing here is refused for want of attempts;
 	// what the bound does is TestMessageStore_StopsRedeliveringAnExhaustedMessage.
@@ -93,7 +93,7 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	const queued, readers = 8, 8
 	writer := messagepg.New(p)
@@ -153,7 +153,7 @@ func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	m, err := message.New(bot, ada, "key-1", "hello")
 	require.NoError(t, err)
@@ -200,7 +200,7 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	// The lease is what the claim would lapse under; the ceiling is how
 	// far renewals may carry it. Both are wide enough that a stalled
 	// machine renews late rather than failing.
@@ -263,7 +263,7 @@ func TestMessageStore_StopsRedeliveringAnExhaustedMessage(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const attempts = 2
 	const lease = 200 * time.Millisecond
 
@@ -381,7 +381,7 @@ func TestMessageStore_CompletionDropsTheBodyAndKeepsTheKey(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	m, err := message.New(bot, ada, "key-1", "hello")
 	require.NoError(t, err)
@@ -419,7 +419,7 @@ func TestMessageStore_EnqueueSweepsWhatOutlivedTheWindow(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	post := func(key string) message.ID {
 		m, err := message.New(bot, ada, key, "hello")
@@ -479,7 +479,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const lag, margin = time.Second, time.Hour
 
 	dbNow := func() time.Time {
@@ -533,7 +533,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 func TestMessage_BodyAndCompletionAreOneState(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bot, ada := grnOf("agent", "bot"), grnOf("user", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	rejected := []struct {
 		name string

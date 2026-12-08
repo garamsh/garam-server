@@ -388,7 +388,7 @@ func refusal(t *testing.T, reason string) error {
 }
 
 func TestClient_ReadsAPrincipalTheActionDoesNotApplyToAsADenial(t *testing.T) {
-	q := policydecision.Question{Subject: ada, Action: "iam:agent.read", Resource: acme}
+	q := policydecision.Question{Subject: ada, Action: "iam:bot.read", Resource: acme}
 	refused := &policyv1.EvaluateResponse{Context: &policyv1.DecisionContext{Reasons: []*policyv1.Reason{
 		{Error: "the evaluation does not fit the schema"}}}}
 	f := &fakeService{
@@ -462,7 +462,7 @@ func TestClient_AnEntryAskedAgainWhoseServiceFailsFailsTheCall(t *testing.T) {
 	c := start(t, f)
 
 	got, err := c.Evaluations(context.Background(), []policydecision.Question{
-		{Subject: ada, Action: "iam:agent.read", Resource: acme}})
+		{Subject: ada, Action: "iam:bot.read", Resource: acme}})
 
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), err.Error())

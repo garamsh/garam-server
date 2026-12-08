@@ -78,7 +78,7 @@ func (o outbox) age(t *testing.T, id message.ID, d time.Duration) {
 // key that answers whatever it is sent.
 func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("agent", "bot"), grnOf("agent", "ada"), grnOf("agent", "eve")
+	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 
 	before := o.clock(t)
 	created := before.Add(-time.Minute)
@@ -110,7 +110,7 @@ func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(
 // entry inside the budget is the control for both refusals.
 func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada := grnOf("agent", "bot"), grnOf("agent", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 
 	now := o.clock(t)
 	_, err := o.submit(t, bot, ada, "ahead", "hello", now.Add(time.Minute), nil)
@@ -140,7 +140,7 @@ func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t
 func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 	ctx := context.Background()
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("agent", "bot"), grnOf("agent", "ada"), grnOf("agent", "eve")
+	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	const elapsed = message.SubmissionBudget + time.Hour
 
 	created := o.clock(t).Add(-time.Minute)
@@ -186,7 +186,7 @@ func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 // fresh entry stored by a retry in the same state is the control.
 func TestOutbox_AKeyTheSweepEmptiedStoresNothingAgain(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada := grnOf("agent", "bot"), grnOf("agent", "ada")
+	bot, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 	const elapsed = message.RetentionWindow + time.Hour
 
 	created := o.clock(t).Add(-time.Minute)
@@ -219,7 +219,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 	hash := token.Hash()
 	fence := &message.Fence{Agent: f.agent, Serial: c.Serial, NotBefore: c.NotBefore, NotAfter: c.NotAfter, TokenHash: hash[:]}
 	o := newOutbox(t, f.p)
-	ada := scopedGRN("acme", "agent", "ada")
+	ada := scopedGRN("acme", "bot", "ada")
 	const delay = 900 * time.Millisecond
 
 	for _, tc := range []struct {
@@ -318,7 +318,7 @@ func TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite
 	recipientGRN, _ := provisioned(t, url, operator)
 	o := newOutbox(t, p)
 
-	witness, err := message.New(recipientGRN, grnOf("agent", "witness"), "witness", "old")
+	witness, err := message.New(recipientGRN, grnOf("bot", "witness"), "witness", "old")
 	require.NoError(t, err)
 	witness, err = o.s.Enqueue(ctx, witness, nil)
 	require.NoError(t, err)

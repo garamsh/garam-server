@@ -205,7 +205,7 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
     stored(&pool, &own, stored_link(Role::Owner, KIM)).await;
 
     let mut service = platform(pool).await;
-    assert!(service.asks(LEE, "iam:agent.read", true).await);
+    assert!(service.asks(LEE, "iam:bot.read", true).await);
     let writes = [
         (&guard, role_link(Role::Admin, LEE)),
         (&other_role, role_link(Role::Admin, KIM)),
@@ -222,7 +222,7 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
     // The guardrail was not made effective as the member's link, and
     // nothing was removed.
     assert!(
-        service.asks(LEE, "iam:agent.read", true).await,
+        service.asks(LEE, "iam:bot.read", true).await,
         "the guardrail is not in force"
     );
     let found = policies(&mut service).await;

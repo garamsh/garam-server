@@ -29,18 +29,18 @@ pub const OUTSIDER: Named = ("Iam::User", "grn:acme/iam/user/outsider");
 /// In acme's web project and in no organization.
 pub const STRANGER: Named = ("Iam::User", "grn:acme/iam/user/stranger");
 /// Acme's agent, in the eng team.
-pub const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
-pub const PEER: Named = ("Iam::Agent", "grn:acme/iam/agent/peer");
-pub const RIVAL: Named = ("Iam::Agent", "grn:globex/iam/agent/rival");
+pub const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+pub const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
+pub const RIVAL: Named = ("Iam::Bot", "grn:globex/iam/bot/rival");
 
-/// Acme's hosted operator, holding `agent.activate` and
-/// `agent.configure`.
+/// Acme's hosted operator, holding `bot.activate` and
+/// `bot.configure`.
 pub const OPERATOR: Named = ("Iam::Operator", "grn:acme/iam/operator/hosting");
 /// Globex's hosted operator, holding the same two.
 pub const GLOBEX_OPERATOR: Named = ("Iam::Operator", "grn:globex/iam/operator/hosting");
 /// Acme's operator with no delegation: the store holds no `operations`.
 pub const IDLE_OPERATOR: Named = ("Iam::Operator", "grn:acme/iam/operator/idle");
-/// Acme's operator holding `agent.configure` alone.
+/// Acme's operator holding `bot.configure` alone.
 pub const CONFIGURE_ONLY: Named = ("Iam::Operator", "grn:acme/iam/operator/configure");
 /// Acme's cowork installation, holding `message.send` as its app's
 /// fixed policy.
@@ -48,7 +48,7 @@ pub const COWORK: Named = ("Iam::Installation", "grn:acme/iam/installation/cowor
 /// Acme's installation with no fixed policy.
 pub const BARE_APP: Named = ("Iam::Installation", "grn:acme/iam/installation/bare");
 /// What `OPERATOR` and `GLOBEX_OPERATOR` hold.
-pub const HELD: [&str; 2] = ["iam:agent.activate", "iam:agent.configure"];
+pub const HELD: [&str; 2] = ["iam:bot.activate", "iam:bot.configure"];
 
 /// Acme's supervisor, holding `BOT`.
 pub const SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
@@ -57,7 +57,7 @@ pub const IDLE_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/
 /// Acme's supervisor fed holding `RIVAL`, an agent of globex.
 pub const MISFED_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/misfed");
 /// An agent of acme the store holds no entity for.
-pub const GHOST: Named = ("Iam::Agent", "grn:acme/iam/agent/ghost");
+pub const GHOST: Named = ("Iam::Bot", "grn:acme/iam/bot/ghost");
 /// Acme's supervisor fed holding `GHOST`.
 pub const GHOST_HOLDER: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/ghost");
 /// Globex's supervisor, holding `RIVAL`.
@@ -197,7 +197,7 @@ fn installation(named: Named, operations: Option<&[&str]>) -> Value {
 fn supervisor(named: Named, org: Named, members: Named, agent: Option<Named>) -> Value {
     let mut attrs = json!({"org": {"__entity": parent(org)}});
     if let Some(agent) = agent {
-        attrs["agent"] = json!({"__entity": parent(agent)});
+        attrs["bot"] = json!({"__entity": parent(agent)});
     }
     entity(named, attrs, &[members, org])
 }
@@ -234,7 +234,7 @@ fn directory_with_orgs(acme: Value, globex: Value) -> Value {
             CONFIGURE_ONLY,
             ACME,
             ACME_MEMBERS,
-            Some(&["iam:agent.configure"]),
+            Some(&["iam:bot.configure"]),
         ),
         installation(COWORK, Some(&["iam:message.send"])),
         installation(BARE_APP, None),

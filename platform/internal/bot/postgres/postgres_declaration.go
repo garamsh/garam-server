@@ -46,7 +46,7 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 			// since deleted, or is new. It may still name an agent
 			// record of the organization, whose identifier space a
 			// declared bot shares (ADR-0189 decision 1).
-			agent, err := q.AgentRecordExists(ctx, bot.AgentGRN(g.Organization, id).String())
+			agent, err := q.AgentRecordExists(ctx, bot.BotGRN(g.Organization, id).String())
 			if err != nil {
 				return pgxerr.Classify(err, "read agent record", nil, nil)
 			}

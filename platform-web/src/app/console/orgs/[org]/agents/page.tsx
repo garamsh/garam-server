@@ -57,7 +57,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       lookupOperators(org),
       lookupAgentSupervisors(org),
       readMemberChoices(org, query.team, {
-        create: { action: "iam:agent.create" },
+        create: { action: "iam:bot.create" },
       }),
     ]);
 

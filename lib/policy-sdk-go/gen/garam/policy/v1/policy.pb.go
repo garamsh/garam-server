@@ -1094,13 +1094,14 @@ type EntityUpsert struct {
 	Consents []*EntityRef `protobuf:"bytes,4,rep,name=consents,proto3" json:"consents,omitempty"`
 	// operations holds the operations an `Operator`'s current delegation
 	// grants, as action names in their wire form, such as
-	// `iam:agent.activate` (ADR-0146). Each is an action `Iam::Operator`
+	// `iam:bot.activate` (ADR-0146). Each is an action `Iam::Operator`
 	// may be the principal of, and an upsert of any other type that
 	// holds one is refused. Left empty, the `Operator` holds none.
 	Operations []string `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
-	// agent is the agent a `Supervisor` holds (ADR-0164). It is an
-	// `Agent`, and an upsert of any other type that names one is refused.
-	// Left unset, the `Supervisor` holds none.
+	// agent is the bot a `Supervisor` holds (ADR-0164), stored as its
+	// `bot` attribute (ADR-0203). It is a `Bot`, and an upsert of any
+	// other type that names one is refused. Left unset, the `Supervisor`
+	// holds none.
 	Agent         *EntityRef `protobuf:"bytes,6,opt,name=agent,proto3" json:"agent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

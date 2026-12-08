@@ -138,7 +138,7 @@ fn a_guardrail_the_schema_does_not_admit_is_refused() {
     let control = Body::guardrail(
         &engine,
         &acme(),
-        r#"forbid (principal is Iam::Agent, action == Iam::Action::"message.send", resource is Iam::Agent)
+        r#"forbid (principal is Iam::Bot, action == Iam::Action::"message.send", resource is Iam::Bot)
            when { principal.org != resource.org };"#,
     );
     assert!(control.is_ok(), "{control:?}");
@@ -176,7 +176,7 @@ fn a_link_naming_another_organizations_entity_is_refused() {
         link(user(), their_team.clone(), RoleScope::TeamOrProject),
         link(their_team, org(), RoleScope::Organization),
         link(
-            uid("Iam::Agent", "grn:globex/iam/agent/rival"),
+            uid("Iam::Bot", "grn:globex/iam/bot/rival"),
             org(),
             RoleScope::Organization,
         ),

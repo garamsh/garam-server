@@ -18,7 +18,7 @@ pub struct PermitRight {
 
 impl PermitRight {
     /// Evaluates `iam:permit.write` on `org`'s `Org` for `writer`, a
-    /// user or an agent, against the system tier, the organization's
+    /// user or a bot, against the system tier, the organization's
     /// role links and `forbid` guardrails and its entities. Its
     /// `permit`s are left out, so the right comes from the role alone:
     /// no `permit` confers it, and a guardrail can take it away.

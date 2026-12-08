@@ -127,7 +127,7 @@ func (s *Server) searchPeople(r *http.Request, c *caller, n listfilter.Needle) (
 }
 
 // searchAgents finds the org's agents by their identifier or name,
-// leaving out each one whose iam:agent.read c is denied, as listAgents
+// leaving out each one whose iam:bot.read c is denied, as listAgents
 // does.
 func (s *Server) searchAgents(r *http.Request, c *caller, n listfilter.Needle) ([]apigen.FoundObject, error) {
 	agents, err := s.agents.SearchByOrg(r.Context(), c.org, n)

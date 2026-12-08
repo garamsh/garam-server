@@ -11,56 +11,56 @@ const POLICIES: [(&str, &str); 14] = [
         include_str!("../../../system-policies/tenant-isolation.cedar"),
     ),
     (
-        "agent-message-send",
-        include_str!("../../../system-policies/agent-message-send.cedar"),
+        "bot-message-send",
+        include_str!("../../../system-policies/bot-message-send.cedar"),
     ),
     (
         "installation-message-send",
         include_str!("../../../system-policies/installation-message-send.cedar"),
     ),
     (
-        "operator-agent-create",
-        include_str!("../../../system-policies/operator-agent-create.cedar"),
+        "operator-bot-create",
+        include_str!("../../../system-policies/operator-bot-create.cedar"),
     ),
     (
-        "operator-agent-configure",
-        include_str!("../../../system-policies/operator-agent-configure.cedar"),
+        "operator-bot-configure",
+        include_str!("../../../system-policies/operator-bot-configure.cedar"),
     ),
     (
-        "operator-agent-activate",
-        include_str!("../../../system-policies/operator-agent-activate.cedar"),
+        "operator-bot-activate",
+        include_str!("../../../system-policies/operator-bot-activate.cedar"),
     ),
     (
-        "operator-agent-recover",
-        include_str!("../../../system-policies/operator-agent-recover.cedar"),
+        "operator-bot-recover",
+        include_str!("../../../system-policies/operator-bot-recover.cedar"),
     ),
     (
-        "operator-agent-template-read",
-        include_str!("../../../system-policies/operator-agent-template-read.cedar"),
+        "operator-bot-template-read",
+        include_str!("../../../system-policies/operator-bot-template-read.cedar"),
     ),
     (
-        "operator-agent-template-publish",
-        include_str!("../../../system-policies/operator-agent-template-publish.cedar"),
+        "operator-bot-template-publish",
+        include_str!("../../../system-policies/operator-bot-template-publish.cedar"),
     ),
     (
         "operator-execution-profile-read",
         include_str!("../../../system-policies/operator-execution-profile-read.cedar"),
     ),
     (
-        "operator-agent-execution-read",
-        include_str!("../../../system-policies/operator-agent-execution-read.cedar"),
+        "operator-bot-execution-read",
+        include_str!("../../../system-policies/operator-bot-execution-read.cedar"),
     ),
     (
         "operator-operator-read",
         include_str!("../../../system-policies/operator-operator-read.cedar"),
     ),
     (
-        "operator-agent-replace",
-        include_str!("../../../system-policies/operator-agent-replace.cedar"),
+        "operator-bot-replace",
+        include_str!("../../../system-policies/operator-bot-replace.cedar"),
     ),
     (
-        "supervisor-agent-activate",
-        include_str!("../../../system-policies/supervisor-agent-activate.cedar"),
+        "supervisor-bot-activate",
+        include_str!("../../../system-policies/supervisor-bot-activate.cedar"),
     ),
 ];
 

@@ -185,7 +185,7 @@ export async function seedSignedInOrg(): Promise<Seed> {
       `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
        VALUES ($1, $2, $3, $4, now(), now())`,
       [
-        formatGrn(seed.orgSlug, "iam", "agent", seed.agentIdentifier),
+        formatGrn(seed.orgSlug, "iam", "bot", seed.agentIdentifier),
         orgGrn,
         seed.agentProvisioningState,
         seed.agentRuntimeState,
@@ -334,10 +334,7 @@ export async function seedHostedOperator(
     await client.query(
       `INSERT INTO agent_assignments (agent_grn, assignee_grn, epoch, created_at, updated_at)
        VALUES ($1, $2, 1, now(), now())`,
-      [
-        formatGrn(seed.orgSlug, "iam", "agent", seed.agentIdentifier),
-        controller,
-      ],
+      [formatGrn(seed.orgSlug, "iam", "bot", seed.agentIdentifier), controller],
     );
     await client.query("COMMIT");
     await awaitDelivery(client, seed.orgSlug);
@@ -568,9 +565,9 @@ export async function seedHosts(seed: Seed): Promise<SeededHosts> {
   await client.connect();
   try {
     await client.query("BEGIN");
-    await approve(client, hosts.pending, grnOf("agent"));
+    await approve(client, hosts.pending, grnOf("bot"));
 
-    const agentGrn = grnOf("agent");
+    const agentGrn = grnOf("bot");
     await client.query(
       `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
        VALUES ($1, $2, 'ready', 'connected', now(), now())`,

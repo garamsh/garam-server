@@ -104,7 +104,6 @@ type's names.
 | Service | Type | Domain | Example |
 |---------|------|--------|---------|
 | `iam` | `user` | person identity | `grn:acme/iam/user/alice` |
-| `iam` | `agent` | autonomous actor | `grn:acme/iam/agent/bot-1` |
 | `iam` | `org` | organization, owned by `root` | `grn:root/iam/org/acme` |
 | `iam` | `group` | user/agent bundle | `grn:acme/iam/group/eng` |
 | `iam` | `project` | unit of work | `grn:acme/iam/project/frontend` |
@@ -114,7 +113,7 @@ type's names.
 | `iam` | `app` | a system that connects to garam, registered by the platform under `root` or by an organization, its identifier a slug unique across every owner (built, `platform/internal/app`, ADR-0192; registration by an organization planned, #2083) | `grn:root/iam/app/garam-bot-connector` |
 | `iam` | `installation` | one app installed in one organization, its identifier the app's slug; the principal of the grants its install wrote (the record built, `platform/internal/app`; its grants planned, ADR-0192) | `grn:acme/iam/installation/garam-bot-connector` |
 | `iam` | `instance` | one running copy of an installation's app, registered with a one-time token and a key it generated; garam mints the identifier, and its installation is its parent in policy (built, `platform/internal/app`, ADR-0192) | `grn:acme/iam/instance/5f60710a1b2c3d4e` |
-| `iam` | `bot` | a bot garam declares, its identifier the declaration's; the agent records ADR-0179 renames move here and share its identifier space (its token exchange built, `platform/internal/bot/bot.go`; the agent records' move planned, ADR-0189) | `grn:acme/iam/bot/decl-0a1b2c3d4e5f6071` |
+| `iam` | `bot` | a bot garam declares, its identifier the declaration's; the agent records ADR-0179 renamed, which share its identifier space (its token exchange built, `platform/internal/bot/bot.go`; the agent records moved here by migration 000100, ADR-0203) | `grn:acme/iam/bot/decl-0a1b2c3d4e5f6071` |
 | `iam` | `tool` | an MCP server a bot may call (planned, ADR-0189) | `grn:acme/iam/tool/github` |
 | `iam` | `model-provider` | a provider a bot's model calls reach through ai-gateway (planned, ADR-0189) | `grn:acme/iam/model-provider/openrouter` |
 | `iam` | `workspace` | the workspace a bot runs in (planned, ADR-0189, ADR-0180) | `grn:acme/iam/workspace/game-team` |
@@ -202,10 +201,12 @@ grammar as follows.
 | `grn:<org>:<project>:<type>:<id>` | `grn:<org>/<service>/project/<project>/<type>/<id>` |
 | `grn:root:default:org:<slug>` | `grn:root/iam/org/<slug>` |
 
-The `agent` type is to be renamed `bot`
-([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md),
-not built): a migration rewrites every stored `iam/agent` name to
-`iam/bot`, and after it the old name is refused.
+The `agent` type is renamed `bot`
+([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)):
+platform migration 000100 and policy migration 000005 rewrite every
+stored `iam/agent` name to `iam/bot`, and the old name is refused
+after them. No manifest declares the type, so neither the platform nor
+the policy service reads one.
 
 ## Open questions
 

@@ -29,7 +29,7 @@ fn ask(who: Named) -> Evaluation<'static> {
             entity_type: who.0,
             id: who.1,
         },
-        action: "iam:agent.watch",
+        action: "iam:bot.watch",
         resource: EntityRef {
             entity_type: BOT.0,
             id: BOT.1,

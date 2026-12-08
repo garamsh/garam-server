@@ -120,7 +120,7 @@ async function appPlaces(org: string): Promise<{
  * the server answers that denial. `?connect` opens its dialog, which is
  * where a cluster's own setup sends a person to connect its second
  * identity, and `?connect=<id>` chooses that manager. Where the server
- * denies `iam:agent.enroll`, adding a PC and cancelling its join request
+ * denies `iam:bot.enroll`, adding a PC and cancelling its join request
  * stay on the page, inactive, with the reason (ADR-0113). When each cluster
  * last made contact is its hosted control service's to answer (#1047),
  * read in the browser under `iam:operator.read`.
@@ -147,7 +147,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     checkPermissions(org, {
       register: { action: "iam:operator.register" },
       readReports: { action: "iam:operator.read" },
-      enroll: { action: "iam:agent.enroll" },
+      enroll: { action: "iam:bot.enroll" },
     }),
   ]);
 

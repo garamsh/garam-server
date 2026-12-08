@@ -44,14 +44,14 @@ fn a_principal_missing_from_the_store_is_denied_by_isolation_itself() {
     let member = link(Role::Member, RoleScope::Organization, LEE, ACME);
     let policies = world.compose(&[ghost, member], &[]);
 
-    let decision = world.ask(&policies, GHOST, "iam:agent.read", BOT);
+    let decision = world.ask(&policies, GHOST, "iam:bot.read", BOT);
     assert_eq!(decision.outcome, Outcome::Deny);
     assert_eq!(
         decision.reasons,
         vec![Reason::Policy(PolicyId::new("tenant-isolation"))]
     );
 
-    let control = world.ask(&policies, LEE, "iam:agent.read", BOT);
+    let control = world.ask(&policies, LEE, "iam:bot.read", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 

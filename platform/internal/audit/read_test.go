@@ -15,8 +15,8 @@ import (
 // invariant Send keeps over what is read back: an authorized event
 // names its message and a refused one names none.
 func TestReconstructSend_RefusesARowTheWriteSideCannotProduce(t *testing.T) {
-	sender := grn.New("acme", "agent", "one")
-	recipient := grn.New("globex", "agent", "two")
+	sender := grn.New("acme", "bot", "one")
+	recipient := grn.New("globex", "bot", "two")
 	stored := time.Unix(100, 0)
 	at := time.Unix(101, 0)
 

@@ -183,8 +183,8 @@ mod tests {
         let denial = Denial {
             service: "platform",
             subject: "grn:acme/iam/user/lee",
-            action: "iam:agent.read",
-            resource: "grn:acme/iam/agent/bot",
+            action: "iam:bot.read",
+            resource: "grn:acme/iam/bot/bot",
             policies: &[],
         };
         assert_eq!(recorder.note(&denial), Noted::Queued);

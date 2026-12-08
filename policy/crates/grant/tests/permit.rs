@@ -201,7 +201,7 @@ async fn the_decision_and_the_refusal_a_report_prints() {
             entity_type: who.0,
             id: who.1,
         },
-        action: "iam:agent.watch",
+        action: "iam:bot.watch",
         resource: EntityRef {
             entity_type: BOT.0,
             id: BOT.1,

@@ -40,11 +40,11 @@ fn question() -> EvaluateRequest {
             id: "grn:acme/iam/user/lee".into(),
         }),
         action: Some(Action {
-            name: "iam:agent.read".into(),
+            name: "iam:bot.read".into(),
         }),
         resource: Some(Resource {
-            r#type: "Iam::Agent".into(),
-            id: "grn:acme/iam/agent/bot".into(),
+            r#type: "Iam::Bot".into(),
+            id: "grn:acme/iam/bot/bot".into(),
             properties: None,
         }),
         context: None,

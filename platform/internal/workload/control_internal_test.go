@@ -35,7 +35,7 @@ func (fixedTokens) Current(context.Context) (string, error) { return "", nil }
 // constant-time comparison alone would accept them. A well-formed
 // token matching the record is the control.
 func TestCaller_RefusesAControlTokenThatIsNotOneBeforeComparing(t *testing.T) {
-	agent := grn.New("acme", "agent", "0a1b2c3d4e5f6071")
+	agent := grn.New("acme", "bot", "0a1b2c3d4e5f6071")
 	s := &Supervisor{cfg: Config{Tokens: fixedTokens{}, Desired: Desired{Agent: agent}}}
 	wellFormed := controlTokenPrefix + strings.Repeat("a", 64)
 	for name, c := range map[string]struct {

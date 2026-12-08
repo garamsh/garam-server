@@ -42,7 +42,7 @@ func TestPolicyRaised_ACascadingDeleteRecordsEveryMarkItRaised(t *testing.T) {
 	}{
 		{"an organization", func(ctx context.Context, s *orgpg.Store) error {
 			return s.DeleteOrg(ctx, mustGRN(t, outboxOrg))
-		}, "Iam::Agent " + outboxAgent, "Iam::Org " + outboxOrg},
+		}, "Iam::Bot " + outboxAgent, "Iam::Org " + outboxOrg},
 		{"a group", func(ctx context.Context, s *orgpg.Store) error {
 			return s.DeleteGroup(ctx, mustGRN(t, outboxTeam))
 		}, "Iam::Team " + outboxTeam, "Iam::Team " + outboxTeam},

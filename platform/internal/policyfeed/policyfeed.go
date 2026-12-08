@@ -54,7 +54,7 @@ const (
 	TeamType       = "Iam::Team"
 	ProjectType    = "Iam::Project"
 	UserType       = "Iam::User"
-	AgentType      = "Iam::Agent"
+	AgentType      = "Iam::Bot"
 	OperatorType   = "Iam::Operator"
 	SupervisorType = "Iam::Supervisor"
 	// An app's installation and an instance of it (ADR-0192).

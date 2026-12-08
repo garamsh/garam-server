@@ -247,7 +247,7 @@ func TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt(t *testing.T) {
 // stores its message and records it.
 func TestSendAudit_ARefusedSubmissionWritesNoEvent(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("agent", "bot"), grnOf("agent", "ada"), grnOf("agent", "eve")
+	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	now := o.clock(t)
 
 	stored, err := o.submit(t, bot, ada, "inside", "hello", now.Add(-time.Minute), nil)

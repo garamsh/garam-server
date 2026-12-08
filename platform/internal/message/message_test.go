@@ -13,7 +13,7 @@ import (
 )
 
 func recipientGRN() grn.GRN {
-	return grn.New("acme", "agent", "bot")
+	return grn.New("acme", "bot", "bot")
 }
 
 func senderGRN() grn.GRN {

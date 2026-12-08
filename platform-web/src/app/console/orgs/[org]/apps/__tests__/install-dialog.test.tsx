@@ -81,7 +81,7 @@ describe("install dialog", () => {
       dialog.getByRole("heading", { name: "Install Deploy helper" }),
     ).toBeInTheDocument();
     expect(dialog.getByText("iam:project.read")).toBeInTheDocument();
-    expect(dialog.getByText("iam:agent.read")).toBeInTheDocument();
+    expect(dialog.getByText("iam:bot.read")).toBeInTheDocument();
     expect(
       dialog.getByRole("radio", { name: "The whole organization" }),
     ).toBeChecked();

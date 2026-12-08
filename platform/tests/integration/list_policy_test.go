@@ -49,7 +49,7 @@ func listedKinds() []listedKind {
 				require.NoError(t, s.orgs.CreateProject(context.Background(), org.NewProject(g, id, s.acme, string(org.RoleAdmin))))
 				return g
 			}},
-		{"agents", "agent", "/orgs/acme/agents", "Iam::Agent", org.ActionAgentRead,
+		{"agents", "agent", "/orgs/acme/agents", "Iam::Bot", org.ActionAgentRead,
 			func(t *testing.T, s *enforcementStack, id string) grn.GRN {
 				g := grn.New("acme", agent.ServiceType, id)
 				a, err := agent.New(g, s.acme)

@@ -136,7 +136,7 @@ func (b placedBot) poll(t *testing.T, base, cursor string) (int, machinegen.BotD
 // organization, as postMessage admits one, and answers it.
 func sendTo(t *testing.T, p *pgxpool.Pool, recipient grn.GRN, key, body string) *message.Message {
 	t.Helper()
-	m, err := message.New(recipient, grnOf("agent", "sender"), key, body)
+	m, err := message.New(recipient, grnOf("bot", "sender"), key, body)
 	require.NoError(t, err)
 	stored, err := messagepg.New(p).Enqueue(context.Background(), m, nil)
 	require.NoError(t, err)
@@ -408,7 +408,7 @@ func TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims(t *testing.T) {
 	base := machineListener(t, p, sealer)
 	store := messagepg.New(p)
 	holder := b.key.Thumbprint(t)
-	worker := grnOf("agent", "worker")
+	worker := grnOf("bot", "worker")
 
 	leases := map[string]time.Time{}
 	for _, recipient := range []grn.GRN{worker, other.g} {

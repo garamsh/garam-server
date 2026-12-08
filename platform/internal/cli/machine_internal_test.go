@@ -30,7 +30,7 @@ import (
 )
 
 func machineGRN(org, id string) grn.GRN {
-	return grn.New(org, "agent", id)
+	return grn.New(org, "bot", id)
 }
 
 func orgGRN(org string) grn.GRN {

@@ -34,8 +34,10 @@ func TestMigration000069_RestatesTheChecksInTheGrammarAndRewritesNoRow(t *testin
 	formerAgent := formerGRN("grm", "agent", "9f2ac1b40d8e7a35")
 	org := grn.New(grn.RootOwner, "org", "grm2")
 	other := grn.New(grn.RootOwner, "org", "grm3")
-	agent := grn.New("grm2", "agent", "9f2ac1b40d8e7a35")
-	crossing := grn.New("grm3", "agent", "9f2ac1b40d8e7a35")
+	// The agent type left the catalogue with the bot rename (ADR-0203),
+	// so the service is named for the schema this test migrates to.
+	agent := grn.NewIn("grm2", "iam", "agent", "9f2ac1b40d8e7a35")
+	crossing := grn.NewIn("grm3", "iam", "agent", "9f2ac1b40d8e7a35")
 	wrongType := grn.New("grm2", "operator", "9f2ac1b40d8e7a35")
 
 	insertAgent := func(agentName, orgName string) error {
@@ -90,7 +92,7 @@ func TestGRNFunctions_AgreeWithLibGRN(t *testing.T) {
 	for _, name := range []string{
 		"grn:root/iam/org/acme",
 		"grn:acme/iam/user/alice",
-		"grn:acme/iam/agent/9f2ac1b40d8e7a35",
+		"grn:acme/iam/bot/9f2ac1b40d8e7a35",
 		"grn:acme/iam/project/frontend",
 		"grn:acme/cowork/project/frontend/channel/general",
 		"grn:acme/cowork/page/home#refs/heads/main:cmd/main.go",

@@ -146,7 +146,6 @@ var actionRules = map[string]actionRule{
 	org.ActionInstanceReissue:    {on: []apigen.PermissionResourceType{kindInstallation}},
 	org.ActionInstanceDelete:     {on: []apigen.PermissionResourceType{kindInstallation}},
 	org.ActionBotPlace:           {on: []apigen.PermissionResourceType{kindInstance}},
-	org.ActionBotRead:            {on: []apigen.PermissionResourceType{onOrg}},
 
 	org.ActionAgentRead:            {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
 	org.ActionAgentWatch:           {on: []apigen.PermissionResourceType{kindAgent}},
@@ -180,7 +179,7 @@ var actionRules = map[string]actionRule{
 // answers allow or deny and never why. An action a delegation grant
 // also decides is denied where its mint's check denies and unknown
 // where only the grant is left. iam:operator.delegate and
-// iam:agent.enroll are each answered by the check their writes run.
+// iam:bot.enroll are each answered by the check their writes run.
 // Requires membership.
 func (s *Server) CheckPermissions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.currentUser(r)
@@ -283,7 +282,7 @@ func (s *Server) decideAsDelegation(r *http.Request, c *caller) (apigen.Permissi
 	return "", err
 }
 
-// decideAsEnroll answers iam:agent.enroll with the check every
+// decideAsEnroll answers iam:bot.enroll with the check every
 // approval, withdrawal and revoke of a standalone host runs, for the
 // same actor and object. That check is all of their authority, so it
 // answers allow or deny.

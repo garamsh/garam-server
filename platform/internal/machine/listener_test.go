@@ -48,7 +48,7 @@ func identityHandler() http.Handler {
 func certPath(dir string) string { return filepath.Join(dir, "tls.crt") }
 func keyPath(dir string) string  { return filepath.Join(dir, "tls.key") }
 
-func agentGRN(org, id string) grn.GRN      { return grn.New(org, "agent", id) }
+func agentGRN(org, id string) grn.GRN      { return grn.New(org, "bot", id) }
 func operatorGRNOf(org, id string) grn.GRN { return grn.New(org, "operator", id) }
 
 // serverRoot is a garam server certificate authority as these tests

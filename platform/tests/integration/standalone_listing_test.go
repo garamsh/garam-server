@@ -120,9 +120,9 @@ func TestStandaloneListing_ListsSupervisorsActiveAndRevoked(t *testing.T) {
 }
 
 // TestStandaloneListing_IsReadOnAgentRead has the policy service deny
-// the member iam:agent.read: both lists refuse it with 403. The member
+// the member iam:bot.read: both lists refuse it with 403. The member
 // before the denial is the control, so what refuses is the denial of
-// iam:agent.read and not a gate that refuses members; the owner after
+// iam:bot.read and not a gate that refuses members; the owner after
 // it is the control that the denial reached the member alone.
 func TestStandaloneListing_IsReadOnAgentRead(t *testing.T) {
 	p := pool(t)

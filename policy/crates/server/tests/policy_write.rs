@@ -46,7 +46,7 @@ const ADA: Named = ("Iam::User", "grn:acme/iam/user/ada");
 const OWEN: Named = ("Iam::User", "grn:acme/iam/user/owen");
 const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
-const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
+const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const PLATFORM: &str = "platform";
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 const COWORK: &str = "grn:acme/iam/installation/cowork";
@@ -58,23 +58,23 @@ const LEE_ADMIN: &str = "link-admin-fadf4f482ade12a917dd444d084659a0";
 
 const LEE_WATCHES_BOT: &str = r#"permit (
     principal == Iam::User::"grn:acme/iam/user/lee",
-    action == Iam::Action::"agent.watch",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.watch",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 const KIM_WATCHES_BOT: &str = r#"permit (
     principal == Iam::User::"grn:acme/iam/user/kim",
-    action == Iam::Action::"agent.watch",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.watch",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 const NO_ONE_READS_BOT: &str = r#"forbid (
     principal,
-    action == Iam::Action::"agent.read",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.read",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 const NO_ONE_WATCHES_BOT: &str = r#"forbid (
     principal,
-    action == Iam::Action::"agent.watch",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.watch",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 
 static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
@@ -428,7 +428,7 @@ impl Platform {
         let request = self.request(EvaluateRequest {
             subject: subject(who),
             action: Some(Action {
-                name: "iam:agent.watch".into(),
+                name: "iam:bot.watch".into(),
             }),
             resource: Some(Resource {
                 r#type: BOT.0.into(),

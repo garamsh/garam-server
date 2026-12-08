@@ -45,7 +45,7 @@ func TestAgentStore_RoundTrip(t *testing.T) {
 	assert.WithinDuration(t, a.CreatedAt, got.CreatedAt, time.Microsecond)
 	assert.WithinDuration(t, a.UpdatedAt, got.UpdatedAt, time.Microsecond)
 
-	_, err = s.Get(ctx, grnOf("agent", "missing"))
+	_, err = s.Get(ctx, grnOf("bot", "missing"))
 	assert.ErrorIs(t, err, agent.ErrAgentNotFound)
 
 	// Assignment is a relation, so an unassigned agent is a stored
@@ -124,7 +124,7 @@ func TestAgentStore_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, agent.RuntimeStateDisconnected, current.RuntimeState)
 
-	_, err = s.ReportRuntimeState(ctx, grnOf("agent", "missing"), 1, agent.RuntimeStateConnected, tokenless(grnOf("agent", "missing")))
+	_, err = s.ReportRuntimeState(ctx, grnOf("bot", "missing"), 1, agent.RuntimeStateConnected, tokenless(grnOf("bot", "missing")))
 	assert.ErrorIs(t, err, agent.ErrAgentNotFound)
 
 	// An agent belongs to its org and disappears with it, assignment

@@ -12,7 +12,7 @@ func operatorGRN(org, id string) grn.GRN {
 }
 
 func agentGRN(org, id string) grn.GRN {
-	return grn.New(org, "agent", id)
+	return grn.New(org, "bot", id)
 }
 
 // clock is a time a test holds still and moves itself.

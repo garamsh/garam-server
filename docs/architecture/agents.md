@@ -8,9 +8,9 @@ harness a bot uses. This document and the code it describes use
 How the migration runs is decided and not built
 ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
 Stored `iam/agent` GRNs and policy text are rewritten to `bot`, after
-which an old GRN is refused. `iam:agent.*` becomes `iam:bot.*` and
-`iam:agent-template.*` becomes `iam:bot-template.*`, with no alias;
-`iam:agent.read` merges into `iam:bot.read`. `platform/internal/agent`
+which an old GRN is refused. `iam:bot.*` becomes `iam:bot.*` and
+`iam:bot-template.*` becomes `iam:bot-template.*`, with no alias;
+`iam:bot.read` merges into `iam:bot.read`. `platform/internal/agent`
 merges into `platform/internal/bot`. The machine API's agent routes and
 the token lifetime setting keep deprecated aliases; the token prefixes
 and the `Garam-Execution` header do not change.
@@ -31,7 +31,7 @@ garam keeps no template of its own and no browser `operatorGrn`
 | `Service` | records the state each party reports (ADR-0053), and mints an agent's tokens for the operator or supervisor holding it (ADR-0100) |
 | `ExecutionService` | what a lifecycle authority does to an agent's execution — creates a managed agent, activates a generation, deactivates it, inspects a forwarded token and a generation, and recovers the credential lineage (ADR-0077, ADR-0078) |
 | `ExecutionStore` | the execution row every agent has, its activations and its credential lineage, written under the row's lock (ADR-0080), and a managed agent's creation, which opens its lineage |
-| `ManagedCreation` | an agent the hosted control service created: its GRN, the controller and epoch of its first assignment, the `iam:agent.create` reference and request identifier that authorized it, and the lineage it was born into |
+| `ManagedCreation` | an agent the hosted control service created: its GRN, the controller and epoch of its first assignment, the `iam:bot.create` reference and request identifier that authorized it, and the lineage it was born into |
 | `Enrollment` | an administrator's approval of a standalone host: the hash of the host's bootstrap secret, its request identifier, the agent and supervisor GRNs it binds, the assignment a replacement expects, and the public result once spent (ADR-0082) |
 | `Supervisor` | a standalone host's current supervisor registration: the one agent it holds |
 | `StandaloneService` | how an administrator approves a host, withdraws an unspent approval and revokes a supervisor, each decided from current authority; it signs nothing |
@@ -88,7 +88,7 @@ and nothing an operator reads
   first asked for one, is a conflict. A replacement binding carries no
   name, since the agent it moves keeps its own.
 - **Renamed.** `Store.Rename` sets or clears it under
-  `iam:agent.rename`, checked on the agent's own GRN, and moves nothing
+  `iam:bot.rename`, checked on the agent's own GRN, and moves nothing
   else, the agent's `updatedAt` included.
 - **Shown.** Where an agent has no name, the console shows its
   identifier in its place.
@@ -235,7 +235,7 @@ whose Errata record that the wire is this one). §Separated execution
 and §Standalone hosts describe the older cohorts, which stay served.
 
 - **What is built.** The hosted control service prepares an approval
-  under a member's `iam:agent.create` reference, then admits the agent
+  under a member's `iam:bot.create` reference, then admits the agent
   it binds; `platform/api/machine.yaml` §prepareAgentEnrollment and
   §admitAgentEnrollment are authoritative for the wire and the
   refusal reasons. Credential delivery is `mintAgentToken` and
@@ -245,7 +245,7 @@ and §Standalone hosts describe the older cohorts, which stay served.
   reason `direct_placement_gated`, permanently: a direct agent's
   authority is an administrator and a one-agent supervisor, never an
   operator.
-- **A managed replacement rests on `iam:agent.replace`.** An owner's or
+- **A managed replacement rests on `iam:bot.replace`.** An owner's or
   administrator's reference names the agent, the assignment it is on
   and the controller it moves to, and the hosted service's grant
   covers both controllers
@@ -437,7 +437,7 @@ in #1157.
   table by migration 000057, which refuses to run while one is held; a
   new agent starts from a template the control service published.
 - **A managed agent is created by request, not by claim.** The control
-  service presents a member's `iam:agent.create` reference and the
+  service presents a member's `iam:bot.create` reference and the
   request identifier it binds; garam rechecks the reference from current
   state before it creates or answers an earlier creation, and reads no
   lifecycle authority to create. The identity, its first assignment to
@@ -465,7 +465,7 @@ in #1157.
   lock in its own transaction, which is what orders a replacement
   against writes already admitted (ADR-0078, ADR-0080). A restart is a
   new activation, not a new credential; a revision still pending
-  carries a durable `iam:agent.configure` reference, rechecked fresh,
+  carries a durable `iam:bot.configure` reference, rechecked fresh,
   and one the runtime already applied needs none. A managed agent's
   first activation carries its own creation's reference or such a
   configure reference, and an activation carrying no reference is
@@ -490,7 +490,7 @@ in #1157.
 - **A lost credential is recovered for the same GRN**, replacing its
   lineage and fencing the old one, rather than by recreating the agent
   (ADR-0078). It is built: the control service presents an
-  administrator's `iam:agent.recover` handoff for the exact request
+  administrator's `iam:bot.recover` handoff for the exact request
   body, in a `Garam-Operation` header under `execution-fence.v2`. It
   answers what may have been taken rather than what was lost: it signs
   nothing, ends the lineage and opens the next, so every token minted
@@ -517,7 +517,7 @@ restart that keeps memory, joined to garam, are unverified (#1180,
   generates a bootstrap secret before it asks, and keeps it with a
   request identifier; the approval binds the secret's hash and that
   identifier to one organization, host name and agent, expiring within
-  a day, on `iam:agent.enroll` read from current state (ADR-0082), and
+  a day, on `iam:bot.enroll` read from current state (ADR-0082), and
   binds no key (ADR-0118). An identical approval retry answers the same
   binding; a withdrawn or expired one is not revived.
 - **Spending is one transaction and retryable.** The host presents the
@@ -545,7 +545,7 @@ restart that keeps memory, joined to garam, are unverified (#1180,
 - **The supervisor activates its own agent and nothing else.** On the
   execution routes it is authorized by its current registration, its
   being the agent's assignee and current policy, read per request; it
-  holds `iam:agent.activate` alone. Its registration is read again under
+  holds `iam:bot.activate` alone. Its registration is read again under
   the execution lock beside the assignment, so an activation queued
   behind a revocation or a replacement is refused rather than
   installing a token. Its first activation rests on the approval,
@@ -585,7 +585,7 @@ restart that keeps memory, joined to garam, are unverified (#1180,
   withdrawn or expired, and `listAgentSupervisors` every registration,
   active or revoked, with its host, agent, epoch and the latest
   activation of its agent at that epoch. Both are paged like any list
-  and decided on `iam:agent.read` from current state, as the writes
+  and decided on `iam:bot.read` from current state, as the writes
   beside them are. The store reads them into summary types
   (`platform/internal/agent/standalone.go`, `EnrollmentSummary` and
   `SupervisorSummary`) with no field for a secret's hash, a request

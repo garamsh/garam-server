@@ -125,7 +125,7 @@ describe("new agent page", () => {
   });
 
   it("links to the operator whose grant lacks creating", async () => {
-    server.use(...hostedWith(["iam:agent-template.read"]));
+    server.use(...hostedWith(["iam:bot-template.read"]));
 
     await renderServerComponent(page());
 
@@ -141,7 +141,7 @@ describe("new agent page", () => {
   });
 
   it("resumes at the template step once a control service can create", async () => {
-    server.use(...hostedWith(["iam:agent.create", "iam:agent-template.read"]));
+    server.use(...hostedWith(["iam:bot.create", "iam:bot-template.read"]));
 
     await renderServerComponent(page());
 
@@ -151,9 +151,9 @@ describe("new agent page", () => {
 
   it("says creating is denied where the server denies it", async () => {
     server.use(
-      ...hostedWith(["iam:agent.create", "iam:agent-template.read"]),
+      ...hostedWith(["iam:bot.create", "iam:bot-template.read"]),
       answerPermissionChecks((action) =>
-        action === "iam:agent.create" ? "deny" : "allow",
+        action === "iam:bot.create" ? "deny" : "allow",
       ),
     );
 
@@ -165,7 +165,7 @@ describe("new agent page", () => {
 
   it("lets creating through where the server cannot answer whether it may", async () => {
     server.use(
-      ...hostedWith(["iam:agent.create", "iam:agent-template.read"]),
+      ...hostedWith(["iam:bot.create", "iam:bot-template.read"]),
       answerPermissionChecks(() => "unknown"),
     );
 

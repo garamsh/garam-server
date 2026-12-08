@@ -271,7 +271,7 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
     stored(&pool, &own, stored_scoped(Role::Owner, WEB)).await;
 
     let mut service = platform(pool).await;
-    assert!(service.asks(LEE, "iam:agent.read", true).await);
+    assert!(service.asks(LEE, "iam:bot.read", true).await);
     let writes = [
         (&guard, own_role(Role::Admin, ENG)),
         (&other_role, own_role(Role::Owner, ENG)),
@@ -285,7 +285,7 @@ async fn the_platform_makes_effective_or_removes_only_a_policy_whose_every_versi
         refused(service.delete(None, slug).await, Code::PermissionDenied);
     }
     assert!(
-        service.asks(LEE, "iam:agent.read", true).await,
+        service.asks(LEE, "iam:bot.read", true).await,
         "the guardrail is not in force"
     );
     let found = policies(&mut service).await;

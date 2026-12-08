@@ -51,7 +51,7 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Team', grn FROM groups
 	UNION ALL SELECT 'Iam::Project', grn FROM projects
 	UNION ALL SELECT 'Iam::User', grn FROM users
-	UNION ALL SELECT 'Iam::Agent', grn FROM agents
+	UNION ALL SELECT 'Iam::Bot', grn FROM agents
 	UNION ALL SELECT 'Iam::Operator', grn FROM operators
 	UNION ALL SELECT 'Iam::Supervisor', grn FROM agent_supervisors
 	UNION ALL SELECT 'Iam::Installation', grn FROM installations

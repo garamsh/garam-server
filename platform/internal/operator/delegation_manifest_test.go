@@ -11,7 +11,7 @@ import (
 
 // TestParseOperation_NamesActionsTheManifestsDeclare holds each
 // operation a grant may carry to an action grn.Actions holds, with an
-// undeclared name as the control. `iam:agent.activate` bounds the
+// undeclared name as the control. `iam:bot.activate` bounds the
 // hosted operator's own lifecycle authority and no member mints it
 // (ADR-0145 declares it), so it is among them.
 func TestParseOperation_NamesActionsTheManifestsDeclare(t *testing.T) {
@@ -30,5 +30,5 @@ func TestParseOperation_NamesActionsTheManifestsDeclare(t *testing.T) {
 		assert.NoError(t, err, string(o))
 		assert.True(t, declared[string(o)], string(o))
 	}
-	assert.False(t, declared["iam:agent.no-such-verb"])
+	assert.False(t, declared["iam:bot.no-such-verb"])
 }

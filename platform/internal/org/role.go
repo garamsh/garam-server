@@ -149,51 +149,52 @@ const (
 	// owns the constants for the reason it owns the policy ones: the
 	// api server enforces them, and internal/agent does not import
 	// this package — it derives an org's GRN through lib/grn
-	// rather than depend on it.
-	ActionAgentRead = "iam:agent.read"
+	// rather than depend on it. Reading an agent is ActionBotRead,
+	// which `iam:agent.read` merged into (ADR-0203).
+	ActionAgentRead = ActionBotRead
 	// ActionAgentWatch is watching an agent work (ADR-0022). Reading an
 	// agent reports that it exists and what two parties say about its
 	// state; watching exposes the content of its work, which an
 	// organization may withhold from someone it lets read. No role
 	// grants it: a policy carries it or nothing does.
-	ActionAgentWatch = "iam:agent.watch"
+	ActionAgentWatch = "iam:bot.watch"
 	// ActionAgentRename is changing what the org calls an agent
 	// (ADR-0119). It moves no value an operator reads.
-	ActionAgentRename = "iam:agent.rename"
+	ActionAgentRename = "iam:bot.rename"
 	// ActionAgentCreate is asking a delegated operator to create an agent
 	// from an immutable template or profile it already allows
 	// (ADR-0078). It chooses no execution setting.
-	ActionAgentCreate = "iam:agent.create"
+	ActionAgentCreate = "iam:bot.create"
 	// ActionAgentConfigure is asking a delegated operator to change an
 	// agent's execution settings or profile: what runs on a host, which
 	// membership alone does not grant (ADR-0078).
-	ActionAgentConfigure = "iam:agent.configure"
+	ActionAgentConfigure = "iam:bot.configure"
 	// ActionAgentRecover is asking a delegated operator to replace an
 	// agent's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
-	ActionAgentRecover = "iam:agent.recover"
+	ActionAgentRecover = "iam:bot.recover"
 	// ActionAgentEnroll is approving a standalone host's keys for one
 	// agent, withdrawing that approval and revoking the supervisor it
 	// registered (ADR-0082). It stands a machine identity up with
 	// lifecycle authority over an agent, and a replacement fences every
 	// certificate that agent held, so membership alone does not grant
 	// it.
-	ActionAgentEnroll = "iam:agent.enroll"
+	ActionAgentEnroll = "iam:bot.enroll"
 	// ActionAgentReplace is asking a delegated operator to move an
 	// existing agent to another controller under its GRN (ADR-0107).
 	// It ends the agent's activation and fences every token and
 	// certificate of its lineage, so membership alone does not grant
 	// it.
-	ActionAgentReplace = "iam:agent.replace"
+	ActionAgentReplace = "iam:bot.replace"
 
 	// ActionAgentTemplateRead is reading the templates the delegated
 	// Operator has published (#1170). garam keeps no template of its own
 	// (ADR-0117).
-	ActionAgentTemplateRead = "iam:agent-template.read"
+	ActionAgentTemplateRead = "iam:bot-template.read"
 	// ActionAgentTemplatePublish is publishing the next immutable
 	// version of a template the delegated Operator holds (#1170). It
 	// edits no agent created from an earlier version.
-	ActionAgentTemplatePublish = "iam:agent-template.publish"
+	ActionAgentTemplatePublish = "iam:bot-template.publish"
 
 	// ActionExecutionProfileRead is reading the execution profiles the
 	// delegated Operator has published. Publishing one stays with the
@@ -203,7 +204,7 @@ const (
 	// and runtime-reported execution from the delegated Operator
 	// (#1170). Reading an agent is reading its identity, and grants
 	// none of this.
-	ActionAgentExecutionRead = "iam:agent.execution-read"
+	ActionAgentExecutionRead = "iam:bot.execution-read"
 
 	// Reading and writing the organization's cowork pages (ADR-0127).
 	// cowork asks for them through checkPermissions; nothing here
@@ -270,7 +271,7 @@ var actions = []string{
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
 	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead,
-	ActionAgentRead, ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
+	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
 	ActionExecutionProfileRead, ActionAgentExecutionRead,
@@ -335,7 +336,6 @@ var machineActions = []struct {
 	{ActionInstanceDelete, false},
 	{ActionBotPlace, false},
 	{ActionBotRead, true},
-	{ActionAgentRead, true},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

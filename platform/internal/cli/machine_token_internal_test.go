@@ -135,7 +135,7 @@ func TestCountMachineRequests_CountsEachRequestByHowItAuthenticated(t *testing.T
 	obs := recordingObservability(&out)
 	counter, err := newMachineRequestCounter(obs.registry)
 	require.NoError(t, err)
-	subject := grn.New("acme", "agent", "bot-1")
+	subject := grn.New("acme", "bot", "bot-1")
 	url, _ := machineListenerAround(t, obs, subject,
 		countMachineRequests(counter)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
@@ -270,7 +270,7 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 	until := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
 	operatorGRN := grn.New("acme", "operator", "manager")
 	supervisorGRN := grn.New("acme", "supervisor", "host-1")
-	agentGRN := grn.New("acme", "agent", "bot-1")
+	agentGRN := grn.New("acme", "bot", "bot-1")
 	reports := map[string]*machine.Issuance{}
 	answer := func(w http.ResponseWriter, r *http.Request) {
 		if issued := reports[r.Header.Get("X-Case")]; issued != nil {

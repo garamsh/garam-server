@@ -276,7 +276,7 @@ describe("command palette", () => {
               kind: "agent",
               objects: [
                 {
-                  grn: "grn:acme/iam/agent/1c3d5e7f90a2b4c6",
+                  grn: "grn:acme/iam/bot/1c3d5e7f90a2b4c6",
                   name: "Sherlock",
                 },
               ],

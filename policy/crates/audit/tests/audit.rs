@@ -16,7 +16,7 @@ static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
 const ACME: &str = "grn:root/iam/org/acme";
 const GLOBEX: &str = "grn:root/iam/org/globex";
 const LEE: &str = "grn:acme/iam/user/lee";
-const BOT: &str = "grn:acme/iam/agent/bot";
+const BOT: &str = "grn:acme/iam/bot/bot";
 
 async fn hold(pool: &PgPool, org: &str) {
     sqlx::query(
@@ -56,7 +56,7 @@ fn denial<'a>(subject: &'a str, policies: &'a [String]) -> Denial<'a> {
     Denial {
         service: "platform",
         subject,
-        action: "iam:agent.watch",
+        action: "iam:bot.watch",
         resource: BOT,
         policies,
     }
@@ -85,7 +85,7 @@ async fn a_denial_leaves_a_record_naming_the_policies_of_its_reasons_by_id(pool:
     let [record] = records(&recorder, ACME).await.try_into().unwrap();
     assert_eq!(record.kind, Kind::Denial);
     assert_eq!(record.subject.as_deref(), Some(LEE));
-    assert_eq!(record.action.as_deref(), Some("iam:agent.watch"));
+    assert_eq!(record.action.as_deref(), Some("iam:bot.watch"));
     assert_eq!(record.resource.as_deref(), Some(BOT));
     assert_eq!(
         record.policy_ids,
@@ -134,7 +134,7 @@ async fn a_denial_of_an_organization_the_store_does_not_hold_is_omitted_and_coun
     let recorder = Recorder::new(pool);
     let none = ids(&[]);
     let foreign = Denial {
-        resource: "grn:globex/iam/agent/bot",
+        resource: "grn:globex/iam/bot/bot",
         ..denial(LEE, &none)
     };
 
@@ -160,7 +160,7 @@ async fn past_the_cap_a_new_denial_is_counted_in_the_overflow_and_a_matching_one
              (org_grn, kind, service, subject, action, resource, outcome,
               policy_ids, identity, bucket)
          SELECT $1, 'denial', 'platform', 'grn:acme/iam/user/u' || n,
-                'iam:agent.watch', $2, 'deny', '{}', 'seed' || n, 0
+                'iam:bot.watch', $2, 'deny', '{}', 'seed' || n, 0
          FROM generate_series(1, $3) AS n",
     )
     .bind(ACME)
@@ -256,7 +256,7 @@ async fn deleting_an_organization_removes_its_records_and_no_other(pool: PgPool)
     recorder.deny(&denial(LEE, &none)).await;
     recorder
         .deny(&Denial {
-            resource: "grn:globex/iam/agent/bot",
+            resource: "grn:globex/iam/bot/bot",
             ..denial("grn:globex/iam/user/gil", &none)
         })
         .await;
@@ -388,7 +388,7 @@ async fn a_denial_with_a_field_past_the_bound_is_answered_and_left_unrecorded(po
             ..denial(LEE, &none)
         },
         Denial {
-            resource: &format!("grn:acme/iam/agent/{long}"),
+            resource: &format!("grn:acme/iam/bot/{long}"),
             ..denial(LEE, &none)
         },
     ] {
@@ -409,7 +409,7 @@ async fn the_store_itself_refuses_a_denial_field_past_the_bound(pool: PgPool) {
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
               identity, bucket)
-         VALUES ($1, 'denial', 'platform', $2, 'iam:agent.read', $3, 'deny', 'x', 0)",
+         VALUES ($1, 'denial', 'platform', $2, 'iam:bot.read', $3, 'deny', 'x', 0)",
     )
     .bind(ACME)
     .bind(&long)

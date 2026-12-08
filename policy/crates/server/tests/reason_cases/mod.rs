@@ -8,7 +8,7 @@ use super::*;
 const ZED: Named = ("Iam::User", "grn:acme/iam/user/zed");
 const DUO: Named = ("Iam::User", "grn:acme/iam/user/duo");
 const ENG: Named = ("Iam::Team", "grn:acme/iam/group/eng");
-const RIVAL: Named = ("Iam::Agent", "grn:globex/iam/agent/rival");
+const RIVAL: Named = ("Iam::Bot", "grn:globex/iam/bot/rival");
 const ISOLATION: &str = "tenant-isolation";
 
 /// The decision and the reasons of one answer, ordered, since the
@@ -143,11 +143,11 @@ async fn an_allow_by_a_members_link_names_the_identifier_the_platform_stores_it_
     let mut service = platform(pool).await;
 
     // Control: before the link, the member is denied by nothing.
-    let before = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let before = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert_eq!((before.allowed, before.policies), (false, vec![]));
 
     service.links(ZED).await;
-    let allowed = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let allowed = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert!(allowed.allowed, "{allowed:?}");
     assert_eq!(allowed.policies, [member_link(ZED)]);
     assert_eq!(allowed.errors, [""]);
@@ -198,19 +198,19 @@ async fn an_allow_two_policies_permit_names_both_in_no_stated_order(pool: PgPool
     with_users(&pool).await;
     let mut service = platform(pool).await;
     service.links(ZED).await;
-    let alone = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let alone = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert_eq!(alone.policies, [member_link(ZED)]);
 
     let permit_source = r#"permit (
     principal == Iam::User::"grn:acme/iam/user/zed",
-    action == Iam::Action::"agent.read",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.read",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
     let permitted = service
         .writes(OWEN, "zed-reads-bot", permit(permit_source))
         .await;
 
-    let both = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let both = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert!(both.allowed, "{both:?}");
     assert_eq!(
         both.policies,
@@ -224,13 +224,13 @@ async fn a_deny_by_a_guardrail_names_the_guardrail_and_not_the_link_it_overrode(
     with_users(&pool).await;
     let mut service = platform(pool).await;
     service.links(ZED).await;
-    let before = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let before = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert_eq!(before.policies, [member_link(ZED)], "control: allowed");
 
     let guard = service
         .writes(ADA, "nobody-reads-bot", guardrail(NO_ONE_READS_BOT))
         .await;
-    let denied = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let denied = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert!(!denied.allowed, "{denied:?}");
     assert_eq!(denied.policies, [guard]);
     assert_eq!(denied.errors, [""]);
@@ -248,10 +248,10 @@ async fn a_deny_by_tenant_isolation_names_it_and_not_the_link_the_other_organiza
     service.links(ZED).await;
     service.links(GIL).await;
 
-    let member = service.reasons(ZED, "iam:agent.read", BOT).await;
+    let member = service.reasons(ZED, "iam:bot.read", BOT).await;
     assert_eq!(member.policies, [member_link(ZED)], "control: allowed");
 
-    let outsider = service.reasons(GIL, "iam:agent.read", BOT).await;
+    let outsider = service.reasons(GIL, "iam:bot.read", BOT).await;
     assert!(!outsider.allowed, "{outsider:?}");
     assert_eq!(outsider.policies, [ISOLATION]);
     assert_eq!(outsider.errors, [""]);
@@ -288,10 +288,10 @@ async fn a_fault_is_a_deny_naming_only_what_failed_and_a_refused_entry_names_no_
     with_users(&pool).await;
     let mut service = platform(pool).await;
     service.links(ZED).await;
-    let ghost = ("Iam::Agent", "grn:acme/iam/agent/ghost");
+    let ghost = ("Iam::Bot", "grn:acme/iam/bot/ghost");
 
     // A resource the store lacks is denied by isolation erroring.
-    let missing = service.reasons(ZED, "iam:agent.read", ghost).await;
+    let missing = service.reasons(ZED, "iam:bot.read", ghost).await;
     assert!(!missing.allowed, "{missing:?}");
     assert!(missing.errors.iter().any(|e| !e.is_empty()), "{missing:?}");
 
@@ -299,7 +299,7 @@ async fn a_fault_is_a_deny_naming_only_what_failed_and_a_refused_entry_names_no_
     let batch = service.request(pb::EvaluationsRequest {
         subject: subject(ZED),
         action: Some(Action {
-            name: "iam:agent.read".into(),
+            name: "iam:bot.read".into(),
         }),
         resource: Some(Resource {
             r#type: BOT.0.into(),
@@ -363,10 +363,10 @@ async fn a_deny_by_the_senders_guardrail_across_organizations_names_it_under_its
     // system-tier permit.
     let sent = service.reasons(BOT, "iam:message.send", RIVAL).await;
     assert!(sent.allowed, "{sent:?}");
-    assert_eq!(sent.policies, ["agent-message-send"]);
+    assert_eq!(sent.policies, ["bot-message-send"]);
 
     let source = r#"forbid (
-    principal == Iam::Agent::"grn:acme/iam/agent/bot",
+    principal == Iam::Bot::"grn:acme/iam/bot/bot",
     action == Iam::Action::"message.send",
     resource
 );"#;

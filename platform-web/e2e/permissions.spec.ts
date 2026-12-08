@@ -41,7 +41,7 @@ async function createGuardrail(
   request: APIRequestContext,
   seed: Seed,
   name: string,
-  action = "agent.activate",
+  action = "bot.activate",
 ): Promise<string> {
   const created = await request.post(`/api/orgs/${seed.orgSlug}/iam-policies`, {
     data: { name, body: { kind: "guardrail", text: forbid(action) } },
@@ -126,7 +126,7 @@ test.describe("permissions", () => {
       page.getByRole("heading", { level: 1, name: "Deny project deletion" }),
     ).toBeVisible();
     await expect(page.getByLabel("Cedar text")).toContainText(
-      forbid("agent.activate"),
+      forbid("bot.activate"),
     );
   });
 
@@ -168,7 +168,7 @@ test.describe("permissions", () => {
       signedIn,
       "Deny project deletion",
     );
-    await storeVersion(page.request, signedIn, policy, "agent.configure");
+    await storeVersion(page.request, signedIn, policy, "bot.configure");
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions/${policy}`);
     await expectHydrated(page);
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
@@ -225,7 +225,7 @@ test.describe("permissions", () => {
     await expect(editor).toHaveValue("not cedar");
 
     // The control: Cedar the service parses is stored, as a draft.
-    await editor.fill(forbid("agent.activate"));
+    await editor.fill(forbid("bot.activate"));
     await page.getByRole("button", { name: "Create policy" }).click();
     await expect(page).toHaveURL(new RegExp(`${base}/p-[0-9a-f]+$`));
     await expect(
@@ -238,8 +238,8 @@ test.describe("permissions", () => {
     await expect(page).toHaveURL(`${base}/${policy}/new-version`);
     await expectHydrated(page);
     const next = page.getByLabel("Cedar text");
-    await expect(next).toHaveValue(forbid("agent.activate"));
-    await next.fill(forbid("agent.configure"));
+    await expect(next).toHaveValue(forbid("bot.activate"));
+    await next.fill(forbid("bot.configure"));
     await page.getByRole("button", { name: "Store version" }).click();
     await expect(page.getByRole("status")).toContainText(
       "Stored as v2. It is not the default yet",
@@ -464,7 +464,7 @@ test.describe("permissions accessibility", () => {
       signedIn,
       "Deny project deletion",
     );
-    await storeVersion(request, signedIn, policy, "agent.configure");
+    await storeVersion(request, signedIn, policy, "bot.configure");
     return { base: `/console/orgs/${signedIn.orgSlug}/permissions`, policy };
   }
 
@@ -516,8 +516,8 @@ test.describe("permissions accessibility", () => {
           .getByRole("button", { name: /^Compare/ })
           .click();
         const diff = page.getByRole("dialog").getByRole("figure");
-        await expect(diff).toContainText("agent.configure");
-        await expect(diff).toContainText("agent.activate");
+        await expect(diff).toContainText("bot.configure");
+        await expect(diff).toContainText("bot.activate");
       },
       include: ['[role="dialog"]'],
     },

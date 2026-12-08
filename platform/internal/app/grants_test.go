@@ -16,7 +16,7 @@ import (
 // lists the installation and the instance among its principals, so
 // the requestable one is this test's own.
 var declared = []grn.ActionInfo{
-	{Name: "iam:org.read", Principals: []string{"Iam::User", "Iam::Agent", "Iam::Installation", "Iam::Instance"},
+	{Name: "iam:org.read", Principals: []string{"Iam::User", "Iam::Bot", "Iam::Installation", "Iam::Instance"},
 		Resources: []string{"Iam::Org"}},
 	{Name: "iam:project.read", Principals: []string{"Iam::User", "Iam::Installation", "Iam::Instance"},
 		Resources: []string{"Iam::Org", "Iam::Project"}},
@@ -101,8 +101,8 @@ func TestFloor_EveryActionAnAppCouldRequestWasReviewed(t *testing.T) {
 // activating an agent each make or change a principal or its
 // credentials.
 func TestFloor_HoldsTheAgentLifecycleActions(t *testing.T) {
-	for _, action := range []string{"iam:agent.create", "iam:agent.enroll", "iam:agent.recover",
-		"iam:agent.replace", "iam:agent.activate"} {
+	for _, action := range []string{"iam:bot.create", "iam:bot.enroll", "iam:bot.recover",
+		"iam:bot.replace", "iam:bot.activate"} {
 		assert.Contains(t, app.Floor, action)
 	}
 }

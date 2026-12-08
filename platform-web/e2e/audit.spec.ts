@@ -27,7 +27,7 @@ test.describe("audit", () => {
           name: "Deny agent activation",
           body: {
             kind: "guardrail",
-            text: 'forbid (principal, action == Iam::Action::"agent.activate", resource);',
+            text: 'forbid (principal, action == Iam::Action::"bot.activate", resource);',
           },
         },
       },

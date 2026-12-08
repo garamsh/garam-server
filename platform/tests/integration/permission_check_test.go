@@ -221,7 +221,7 @@ func TestCheckPermissions_AnswersDelegationAsItsWritesDecide(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
 	endpointPath := s.browser + "/orgs/acme/operators/hosted/control-endpoint"
-	grantBody := `{"requestId":"m-1","controllers":["` + s.controller.String() + `"],"operations":["iam:agent.create"],"expiresAt":"` +
+	grantBody := `{"requestId":"m-1","controllers":["` + s.controller.String() + `"],"operations":["iam:bot.create"],"expiresAt":"` +
 		time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`
 
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionDeny},
@@ -279,7 +279,7 @@ func TestCheckPermissions_AnswersDelegationOnOperatorDelegateAlone(t *testing.T)
 // mint decides it. The owner's check on each of two agents of one
 // controller is answered unknown and each is minted, the control; the
 // policy service asked about each agent by name. Denying the owner
-// iam:agent.configure then answers both deny and refuses both mints.
+// iam:bot.configure then answers both deny and refuses both mints.
 func TestCheckPermissions_AsksAnAgentActionOnTheAgentNamed(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
@@ -313,10 +313,10 @@ func TestCheckPermissions_AsksAnAgentActionOnTheAgentNamed(t *testing.T) {
 // TestCheckPermissions_DeniesAGrantActionItsMintDenies holds the check
 // beside the mint it describes, over the authority service both serve
 // commands compose and a grant covering both operations. A member's
-// role does not hold iam:agent-template.publish, so the check answers
+// role does not hold iam:bot-template.publish, so the check answers
 // deny and the mint refuses. The owner's is the control: the check
 // answers unknown, since it reads no grant, and the mint, which reads
-// one, succeeds. iam:agent.create, which a member's role holds, is the
+// one, succeeds. iam:bot.create, which a member's role holds, is the
 // control for the member: unknown, and minted.
 func TestCheckPermissions_DeniesAGrantActionItsMintDenies(t *testing.T) {
 	p := pool(t)
@@ -324,7 +324,7 @@ func TestCheckPermissions_DeniesAGrantActionItsMintDenies(t *testing.T) {
 	s.grant(t, "g-1", nil, org.ActionAgentTemplatePublish, org.ActionAgentCreate)
 	publish := func(cookie *http.Cookie, requestID string) int {
 		status, _ := call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie,
-			`{"audience":"`+s.hosted.String()+`","operation":"iam:agent-template.publish","target":"`+s.acme.String()+
+			`{"audience":"`+s.hosted.String()+`","operation":"iam:bot-template.publish","target":"`+s.acme.String()+
 				`","requestId":"`+requestID+`","bodySha256":"`+strings.Repeat("c", 64)+
 				`","requestTarget":"/agent-templates/web/versions"}`)
 		return status

@@ -134,7 +134,7 @@ func grns(holders []apigen.PermissionHolder) []string {
 // TestExplainPermission_LeavesOperationDecidedActionsToTheOperation
 // explains to the owner the actions checkPermissions puts to more than
 // the policy service's Evaluate — one a delegation grant decides,
-// iam:agent.enroll and iam:operator.delegate, each decided by the check
+// iam:bot.enroll and iam:operator.delegate, each decided by the check
 // its writes run — and one garam does not define. Each carries
 // checkPermissions' decision and no grounds. iam:operator.register,
 // which the service alone decides, is the control: it is explained by
@@ -198,7 +198,7 @@ func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 }
 
 // TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem denies
-// iam:agent.read to bob: the agent holding iam:consent.read is listed
+// iam:bot.read to bob: the agent holding iam:consent.read is listed
 // to carol, the control, and not to bob, so what leaves it out is bob's
 // read.
 func TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem(t *testing.T) {

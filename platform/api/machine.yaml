@@ -114,7 +114,7 @@ tags:
     description: >-
       How the hosted Operator control service creates a managed agent
       (ADR-0077, ADR-0078). Creation is authorized by a member's
-      `iam:agent.create` reference alone and registers the identity, its
+      `iam:bot.create` reference alone and registers the identity, its
       first assignment, an execution fenced from birth and the
       agent's first credential lineage in one transaction, and a retry
       under the same request identifier answers what the first request
@@ -128,8 +128,8 @@ tags:
       starts the agent fenced with no active generation and creates no
       workload, and a retry under the same request identifier answers
       what the first request did. Only `managed` placement admits
-      today, a new agent under an `iam:agent.create` reference and a
-      replacement under an `iam:agent.replace` one (ADR-0107). Every refusal the contract names carries `reason` in its
+      today, a new agent under an `iam:bot.create` reference and a
+      replacement under an `iam:bot.replace` one (ADR-0107). Every refusal the contract names carries `reason` in its
       Error body.
   - name: standalone
     description: >-
@@ -1494,9 +1494,9 @@ paths:
         token is still live and its registration is still held; the
         forwarded token is live, names `controller` and names the caller
         as its audience, and the controller is still registered; the
-        caller's current grant covers `iam:agent.activate` for that
+        caller's current grant covers `iam:bot.activate` for that
         controller; and current policy for the caller and its current
-        groups, beside an Allow of `iam:agent.activate` on the organization
+        groups, beside an Allow of `iam:bot.activate` on the organization
         (or, with `agent`, on that agent) that the grant contributes,
         does not deny it. With `agent`, the agent must currently be
         assigned to `controller`, and the answer carries that
@@ -1555,7 +1555,7 @@ paths:
         proven the placement and that the previous writer stopped
         before it calls. Per request, garam reads the caller's
         registration, its current grant, which must cover
-        `iam:agent.activate` for the agent's current assignee, and current
+        `iam:bot.activate` for the agent's current assignee, and current
         policy on the agent, where an explicit Deny wins. The caller
         presents its own token and forwards `token`: the agent's token
         its assignee minted to be shown to the caller, or, where the
@@ -1577,19 +1577,19 @@ paths:
 
 
         `operationRef` is null for the revision the runtime last
-        reported as effective, and is a durable `iam:agent.configure`
+        reported as effective, and is a durable `iam:bot.configure`
         reference for a pending revision. garam rechecks that reference
         as current and requires it to bind this caller, this agent and
         its current assignment. Whether one is needed is the caller's to
         decide: garam keeps no revision. The one exception is an agent
         `createManagedAgent` made: until an activation of it has
         succeeded, a null `operationRef` is 403, and the reference is
-        either such an `iam:agent.configure` reference or the
-        `iam:agent.create` reference of that agent's own creation, while it
-        is still assigned where that creation put it. An `iam:agent.create`
+        either such an `iam:bot.configure` reference or the
+        `iam:bot.create` reference of that agent's own creation, while it
+        is still assigned where that creation put it. An `iam:bot.create`
         reference is accepted for that first activation alone, with a
         null `replacesActivationId`, and for its identical retry; any
-        other `iam:agent.create` reference is 403.
+        other `iam:bot.create` reference is 403.
 
 
         The same `requestId` with the same request answers the same
@@ -1739,8 +1739,8 @@ paths:
       description: >-
         For an agent whose credential is lost or compromised. The
         agent keeps its GRN and everything bound to it. Authorized as
-        `activateAgent` is, with `iam:agent.recover` in place of
-        `iam:agent.activate`, and with an `iam:agent.recover` handoff an
+        `activateAgent` is, with `iam:bot.recover` in place of
+        `iam:bot.activate`, and with an `iam:bot.recover` handoff an
         administrator minted for exactly this request body: the handoff
         must bind this caller, this agent and its current assignment,
         and the SHA-256 of the received body must equal its digest, or
@@ -1798,16 +1798,16 @@ paths:
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Create an agent assigned to a controller, under a member's iam:agent.create reference.
+      summary: Create an agent assigned to a controller, under a member's iam:bot.create reference.
       description: >-
         The caller is the hosted Operator control service, the
         reference's audience. Before anything is created or an earlier
         creation answered, garam rechecks `operationRef` from current
-        state: it must be an `iam:agent.create` reference handed to this
+        state: it must be an `iam:bot.create` reference handed to this
         caller in its own organization, its grant must still cover
-        `iam:agent.create` for `controller`, the controller must still be
+        `iam:bot.create` for `controller`, the controller must still be
         registered, and the member it was minted for must still hold
-        `iam:agent.create`. The reference must bind this `controller` and
+        `iam:bot.create`. The reference must bind this `controller` and
         this `requestId`. No lifecycle authority is read: creating an
         inactive identity is not activating one.
 
@@ -1889,7 +1889,7 @@ paths:
         `approveAgentEnrollment` together with the `requestId` this body
         carries. An unknown, withdrawn or expired secret, and one of
         another organization's approval, are one 401. The approving
-        administrator's `iam:agent.enroll` is read again from current state
+        administrator's `iam:bot.enroll` is read again from current state
         on every call: denied is 403, and authority garam cannot read as
         current is 503.
 
@@ -1992,8 +1992,8 @@ paths:
         is the hosted Operator control service and presents its own
         token. It binds one approval to its
         organization, `requestId`, `placement`, `assignee` and the
-        member's `iam:agent.create` reference, rechecked from current state
-        as `createManagedAgent` rechecks it: an `iam:agent.create`
+        member's `iam:bot.create` reference, rechecked from current state
+        as `createManagedAgent` rechecks it: an `iam:bot.create`
         reference handed to this caller in its own organization, minted
         under this `requestId` for this `assignee`. Nothing is admitted
         and no agent exists yet.
@@ -2012,12 +2012,12 @@ paths:
 
         A body naming `replaces` binds a replacement, which moves
         `replaces.agent` to `assignee` under its GRN (ADR-0107). Its
-        `operationRef` is an owner's or administrator's `iam:agent.replace`
+        `operationRef` is an owner's or administrator's `iam:bot.replace`
         reference instead, handed to this caller in its own
         organization and minted under this `requestId` for
         `replaces.agent`, at `replaces.expectedAssignee` and
         `replaces.expectedEpoch`, with `assignee` as its destination;
-        the caller's current grant covers `iam:agent.replace` for both
+        the caller's current grant covers `iam:bot.replace` for both
         controllers. One minted for another agent, assignment,
         destination or request identifier is 409 with reason
         `binding_conflict`, and one the agent has moved away from is
@@ -2028,7 +2028,7 @@ paths:
         whatever else the body says. The name is the one this contract
         shipped with, and the refusal is permanent: `agent-enrollment.v1`
         never admits direct placement. A direct agent's authority is an
-        administrator's `iam:agent.enroll` approval and a supervisor
+        administrator's `iam:bot.enroll` approval and a supervisor
         registered for that one agent, never an operator (ADR-0111). The
         browser surface's `approveAgentEnrollment` with
         `placement: direct` is that approval, and the host spends it
@@ -2314,7 +2314,7 @@ components:
       properties:
         grn:
           type: string
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
     ProvisioningState:
       type: string
       description: >-
@@ -2599,7 +2599,7 @@ components:
         grn:
           type: string
           description: The agent the token authenticates as.
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         epoch:
           type: integer
           description: The assignment epoch the token was minted at.
@@ -2623,7 +2623,7 @@ components:
           description: >-
             GRN of the identity the message is addressed to. It does
             not have to name an agent garam knows.
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         idempotencyKey:
           type: string
           description: >-
@@ -2654,7 +2654,7 @@ components:
           description: >-
             GRN of the identity the message is addressed to. It does
             not have to name an agent garam knows.
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         idempotencyKey:
           type: string
           description: >-
@@ -2688,10 +2688,10 @@ components:
             and not a GRN.
         recipient:
           type: string
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         sender:
           type: string
-          example: grn:acme/iam/agent/9f8e7d6c5b4a3021
+          example: grn:acme/iam/bot/9f8e7d6c5b4a3021
         idempotencyKey:
           type: string
         body:
@@ -2961,7 +2961,7 @@ components:
           type: string
         operation:
           type: string
-          enum: [iam:agent.create, iam:agent.configure, iam:agent.recover, iam:agent-template.read, iam:agent-template.publish, iam:execution-profile.read, iam:agent.execution-read, iam:operator.read, iam:agent.replace]
+          enum: [iam:bot.create, iam:bot.configure, iam:bot.recover, iam:bot-template.read, iam:bot-template.publish, iam:execution-profile.read, iam:bot.execution-read, iam:operator.read, iam:bot.replace]
           description: >-
             Each operation is served on one route with one fixed HTTP
             method. A release that does not know an operation refuses
@@ -2969,19 +2969,19 @@ components:
         targetGrn:
           type: string
           description: >-
-            The controller for `iam:agent.create`; the agent for
-            `iam:agent.configure`, `iam:agent.recover`,
-            `iam:agent.execution-read` and `iam:agent.replace`; the
+            The controller for `iam:bot.create`; the agent for
+            `iam:bot.configure`, `iam:bot.recover`,
+            `iam:bot.execution-read` and `iam:bot.replace`; the
             organization
             for
-            `iam:agent-template.read`, `iam:agent-template.publish`,
+            `iam:bot-template.read`, `iam:bot-template.publish`,
             `iam:execution-profile.read` and `iam:operator.read`.
         assignment:
           $ref: '#/components/schemas/BoundAssignment'
         destinationGrn:
           type: string
           description: >-
-            Present for `iam:agent.replace` alone: the controller the
+            Present for `iam:bot.replace` alone: the controller the
             replacement moves the agent to, which
             `admitAgentEnrollment` compares with the binding's assignee
             (ADR-0107).
@@ -2993,8 +2993,8 @@ components:
           type: string
           maxLength: 2048
           description: >-
-            Present for `iam:agent-template.read`, `iam:agent-template.publish`,
-            `iam:execution-profile.read`, `iam:agent.execution-read` and
+            Present for `iam:bot-template.read`, `iam:bot-template.publish`,
+            `iam:execution-profile.read`, `iam:bot.execution-read` and
             `iam:operator.read`, absent for every other operation. It is
             the exact origin-form
             request target the console sent: the escaped path and the
@@ -3012,8 +3012,8 @@ components:
       required: [operatorGrn, epoch]
       description: >-
         Where the agent ran when an operation on it was authorized.
-        Present for `iam:agent.configure`, `iam:agent.recover`,
-        `iam:agent.execution-read` and `iam:agent.replace` only.
+        Present for `iam:bot.configure`, `iam:bot.recover`,
+        `iam:bot.execution-read` and `iam:bot.replace` only.
       properties:
         operatorGrn:
           type: string
@@ -3080,8 +3080,8 @@ components:
         operationRef:
           type: [string, 'null']
           description: >-
-            A durable `iam:agent.configure` reference for a pending
-            revision, or a managed agent's own `iam:agent.create` reference
+            A durable `iam:bot.configure` reference for a pending
+            revision, or a managed agent's own `iam:bot.create` reference
             for its first activation; null otherwise.
         token:
           type: string
@@ -3200,8 +3200,8 @@ components:
         operationRef:
           type: string
           description: >-
-            The member's durable `iam:agent.create` reference, or for a
-            replacement its `iam:agent.replace` reference.
+            The member's durable `iam:bot.create` reference, or for a
+            replacement its `iam:bot.replace` reference.
         replaces:
           $ref: '#/components/schemas/AgentEnrollmentReplacement'
         name:
@@ -3253,7 +3253,7 @@ components:
       properties:
         grn:
           type: string
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         placement:
           type: string
           enum: [managed]
@@ -3285,10 +3285,10 @@ components:
         requestId:
           type: string
           pattern: '^[A-Za-z0-9._~-]{1,128}$'
-          description: The request identifier the member's `iam:agent.create` reference was minted under.
+          description: The request identifier the member's `iam:bot.create` reference was minted under.
         operationRef:
           type: string
-          description: The member's durable `iam:agent.create` reference.
+          description: The member's durable `iam:bot.create` reference.
         name:
           type: string
           minLength: 1
@@ -3303,7 +3303,7 @@ components:
       properties:
         grn:
           type: string
-          example: grn:acme/iam/agent/0a1b2c3d4e5f6071
+          example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         epoch:
           type: string
           description: The first assignment's epoch. Opaque.

@@ -14,7 +14,7 @@ async function seedPolicy(request: APIRequestContext, signedIn: Seed) {
         name: "Deny project deletion",
         body: {
           kind: "guardrail",
-          text: 'forbid (principal, action == Iam::Action::"agent.activate", resource);',
+          text: 'forbid (principal, action == Iam::Action::"bot.activate", resource);',
         },
       },
     },

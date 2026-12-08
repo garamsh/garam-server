@@ -67,7 +67,7 @@ func summary(kind policyv1.PolicyKind, status policyv1.PolicyStatus) *policyv1.P
 func roleLinkBody(role policyv1.Role, scope policyv1.RoleScope) *policyv1.PolicyBody {
 	return &policyv1.PolicyBody{Body: &policyv1.PolicyBody_RoleLink{RoleLink: &policyv1.RoleLink{
 		Role: role, Scope: scope,
-		Principal: &policyv1.EntityRef{Type: "Iam::Agent", Id: "grn:acme/iam/agent/bot"},
+		Principal: &policyv1.EntityRef{Type: "Iam::Bot", Id: "grn:acme/iam/bot/bot"},
 		Resource:  &policyv1.EntityRef{Type: "Iam::Org", Id: "grn:root/iam/org/acme"},
 	}}}
 }

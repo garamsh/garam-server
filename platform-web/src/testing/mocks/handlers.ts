@@ -116,7 +116,7 @@ export const deployHelper: App = {
   name: "Deploy helper",
   description: "Rolls a service out.",
   visibility: "private",
-  requestedActions: ["iam:project.read", "iam:agent.read"],
+  requestedActions: ["iam:project.read", "iam:bot.read"],
   requestsBotHosting: true,
   instances: "one",
   delivery: "pull",
@@ -156,7 +156,7 @@ export const fieldBotKey: InstanceKey = {
 
 /** The single agent Acme holds. */
 export const reportedAgent: Agent = {
-  grn: "grn:acme/iam/agent/1c3d5e7f90a2b4c6",
+  grn: "grn:acme/iam/bot/1c3d5e7f90a2b4c6",
   orgGrn: acme.grn,
   provisioningState: "failed",
   runtimeState: "disconnected",
@@ -415,7 +415,7 @@ export const pendingApproval: AgentEnrollmentListing = {
   id: "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f",
   placement: "standalone",
   state: "pending",
-  agentGrn: "grn:acme/iam/agent/5a6b7c8d9e0f1a2b",
+  agentGrn: "grn:acme/iam/bot/5a6b7c8d9e0f1a2b",
   supervisorGrn: "grn:acme/iam/supervisor/build-08",
   hostName: "build-08",
   approvedBy: alice.grn,
@@ -426,7 +426,7 @@ export const pendingApproval: AgentEnrollmentListing = {
 /** The supervisor of a standalone host running Scout, at epoch 2. */
 export const buildHost: AgentSupervisor = {
   grn: "grn:acme/iam/supervisor/build-07",
-  agentGrn: "grn:acme/iam/agent/9f2ac1b40d8e7a35",
+  agentGrn: "grn:acme/iam/bot/9f2ac1b40d8e7a35",
   enrollmentId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
   placement: "standalone",
   state: "active",

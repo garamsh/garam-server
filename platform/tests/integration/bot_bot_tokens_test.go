@@ -215,7 +215,7 @@ func TestBotTokens_ADeclarationIDNamingAnAgentRecordIsRefused(t *testing.T) {
 	g := declarationRecords(t, p, 1)[0]
 	_, err := p.Exec(ctx, `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
 		VALUES ($1, $2, 'pending', 'unknown', now(), now())`,
-		bot.AgentGRN(g.Organization, "mira").String(), orgRootGRN(g.Organization).String())
+		bot.BotGRN(g.Organization, "mira").String(), orgRootGRN(g.Organization).String())
 	require.NoError(t, err)
 
 	_, _, err = s.Declare(ctx, g, "mira", object(t, "mira"))

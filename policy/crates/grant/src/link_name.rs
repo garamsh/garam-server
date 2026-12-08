@@ -194,7 +194,7 @@ mod tests {
             link(
                 Role::Member,
                 RoleScope::Organization,
-                ("Iam::Agent", LEE),
+                ("Iam::Bot", LEE),
                 ACME,
             ),
             link(
@@ -310,7 +310,7 @@ mod tests {
             (ENG, WEB),
             (team_of_project, WEB),
             (user, ENG),
-            (("Iam::Agent", LEE), ENG),
+            (("Iam::Bot", LEE), ENG),
             (user, user),
             (("Iam::Org", ACME), ("Iam::Org", ACME)),
         ] {

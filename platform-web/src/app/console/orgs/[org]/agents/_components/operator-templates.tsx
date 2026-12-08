@@ -46,8 +46,8 @@ type Published = VersionRef & { profile: VersionRef };
  * The templates and profiles a hosted operator's control service has
  * published (#1170). Each version is immutable and an agent copies the
  * one it was created from once, so publishing a new version changes no
- * existing agent. Reading needs `iam:agent-template.read`, publishing
- * `iam:agent-template.publish`, and the profiles `iam:execution-profile.read`;
+ * existing agent. Reading needs `iam:bot-template.read`, publishing
+ * `iam:bot-template.publish`, and the profiles `iam:execution-profile.read`;
  * publishing is also left out where the server denies the caller it.
  */
 export function OperatorTemplates({
@@ -79,21 +79,21 @@ export function OperatorTemplates({
         }
       : null;
 
-  const read = controlReach(hosted, "iam:agent-template.read");
+  const read = controlReach(hosted, "iam:bot-template.read");
   const templates = useControlRead(
     org,
-    "iam:agent-template.read",
-    reach("iam:agent-template.read", `${base}/templates`),
+    "iam:bot-template.read",
+    reach("iam:bot-template.read", `${base}/templates`),
     TemplatesParser,
     generation,
   );
   const detail = useControlRead(
     org,
-    "iam:agent-template.read",
+    "iam:bot-template.read",
     selected === null
       ? null
       : reach(
-          "iam:agent-template.read",
+          "iam:bot-template.read",
           `${base}/templates/${segment(selected.name)}/versions/${segment(selected.version)}`,
         ),
     TemplateVersionParser,
@@ -121,13 +121,13 @@ export function OperatorTemplates({
     return (
       <ControlNotice
         operatorsHref={orgHref(org, "places")}
-        reason={controlFailureCopy(templates, "iam:agent-template.read")}
+        reason={controlFailureCopy(templates, "iam:bot-template.read")}
         fix={NO_FIX}
       />
     );
   }
 
-  const publish = controlReach(hosted, "iam:agent-template.publish");
+  const publish = controlReach(hosted, "iam:bot-template.publish");
   const canPublish = publish.status === "ready" && !publishDenied;
   const profileBlock = controlBlocker(hosted, "iam:execution-profile.read");
   const columns: ColumnDef<Published, unknown>[] = [
@@ -265,7 +265,7 @@ export function OperatorTemplates({
             </>
           ) : (
             <Refusal>
-              {controlFailureCopy(detail, "iam:agent-template.read")}
+              {controlFailureCopy(detail, "iam:bot-template.read")}
             </Refusal>
           )}
         </DialogContent>

@@ -29,7 +29,7 @@ const hosted: DelegatedOperator = {
     grantId: "grant-1",
     operatorGrn: "grn:acme/iam/operator/hosted",
     controllers: [FIRST, SECOND],
-    operations: ["iam:agent.create", "iam:agent-template.read"],
+    operations: ["iam:bot.create", "iam:bot-template.read"],
     expiresAt: "2099-01-01T00:00:00Z",
     grantedBy: "grn:acme/iam/user/alice",
     grantedAt: "2026-10-01T00:00:00Z",
@@ -75,7 +75,7 @@ describe("create from template", () => {
       ]),
       http.post(`${ENDPOINT}/v1/orgs/acme/agents`, () =>
         HttpResponse.json({
-          agent: "grn:acme/iam/agent/0123456789abcdef",
+          agent: "grn:acme/iam/bot/0123456789abcdef",
           revision: "1",
           epoch: "1",
         }),
@@ -93,7 +93,7 @@ describe("create from template", () => {
     await vi.waitFor(() =>
       expect(created).toEqual([
         expect.objectContaining({
-          agent: "grn:acme/iam/agent/0123456789abcdef",
+          agent: "grn:acme/iam/bot/0123456789abcdef",
           revision: "1",
         }),
       ]),

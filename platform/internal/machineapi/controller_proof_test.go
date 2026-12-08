@@ -102,7 +102,7 @@ func TestIntrospectController_ProvesWhatTheForwardedTokenNames(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, operator.TokenAuthorityContractVersion, version)
 	assert.JSONEq(t, `{"operator":"grn:acme/iam/operator/controller","org":"grn:root/iam/org/acme",
-		"agent":{"grn":"grn:acme/iam/agent/0a1b2c3d4e5f6071","epoch":"7"}}`, body)
+		"agent":{"grn":"grn:acme/iam/bot/0a1b2c3d4e5f6071","epoch":"7"}}`, body)
 	assert.Equal(t, hosted, p.audience)
 	require.NotNil(t, p.agent)
 	assert.Equal(t, agent, *p.agent)
@@ -146,7 +146,7 @@ func TestIntrospectController_RefusesMalformedInputUnread(t *testing.T) {
 		{"a controller that is not a GRN", "/operators/controller/introspection", v2, accepted, http.StatusBadRequest},
 		{"another organization's controller", "/operators/grn:globex%2Fiam%2Foperator%2Fcontroller/introspection",
 			v2, accepted, http.StatusNotFound},
-		{"an agent named as the controller", "/operators/grn:acme%2Fiam%2Fagent%2Fbot/introspection",
+		{"a bot named as the controller", "/operators/grn:acme%2Fiam%2Fbot%2Fbot/introspection",
 			v2, accepted, http.StatusNotFound},
 	}
 	for _, tt := range tests {

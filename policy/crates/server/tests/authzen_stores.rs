@@ -25,8 +25,8 @@ const ORG: Named = ("Iam::Org", ACME);
 const MEMBERS: Named = ("Iam::OrgMembers", ACME);
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const MIA: Named = ("Iam::User", "grn:globex/iam/user/mia");
-const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
-const PEER: Named = ("Iam::Agent", "grn:acme/iam/agent/peer");
+const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
 const COWORK: &str = "grn:acme/iam/installation/cowork";
 
 static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
@@ -118,7 +118,7 @@ async fn decide(service: &Listening, who: Named, what: Named) -> Value {
             "/access/v1/evaluation",
             Some(&token_of("platform")),
             &[],
-            Some(&question(who, "iam:agent.read", what)),
+            Some(&question(who, "iam:bot.read", what)),
         )
         .await;
     assert_eq!(reply.status, 200, "{}", reply.body);
@@ -161,7 +161,7 @@ async fn evaluations_sharing_a_resource_are_answered_one_by_one_and_in_order(poo
     let service = listening(pool).await;
     let entry = |who: Named| json!({"subject": entity(who)});
     let body = json!({
-        "action": {"name": "iam:agent.read"},
+        "action": {"name": "iam:bot.read"},
         "resource": entity(BOT),
         "evaluations": [entry(MIA), entry(LEE), entry(MIA), entry(LEE)],
     });

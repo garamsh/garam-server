@@ -19,7 +19,7 @@ const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const ENG: Named = ("Iam::Team", "grn:acme/iam/group/eng");
 const OPS: Named = ("Iam::Team", "grn:acme/iam/group/ops");
-const BOT: Named = ("Iam::Agent", "grn:acme/iam/agent/bot");
+const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const WEB: Named = ("Iam::Project", "grn:acme/iam/project/web");
 const RIVALS: Named = ("Iam::Team", "grn:globex/iam/group/secret");
 const ORG: Named = ("Iam::Org", ACME);
@@ -27,18 +27,18 @@ const MEMBERS: Named = ("Iam::OrgMembers", ACME);
 
 const ON_ENG: &str =
     r#"forbid (principal in Iam::Team::"grn:acme/iam/group/eng", action, resource);"#;
-const ON_OPS_IN_CONDITION: &str = r#"forbid (principal, action, resource is Iam::Agent)
+const ON_OPS_IN_CONDITION: &str = r#"forbid (principal, action, resource is Iam::Bot)
     when { principal in Iam::Team::"grn:acme/iam/group/ops" };"#;
 const EVERYONE: &str = "forbid (principal, action, resource);";
 const ON_ENG_ALONE: &str =
     r#"forbid (principal == Iam::Team::"grn:acme/iam/group/eng", action, resource);"#;
-const ON_AGENTS: &str = "forbid (principal is Iam::Agent, action, resource);";
+const ON_AGENTS: &str = "forbid (principal is Iam::Bot, action, resource);";
 const ON_LEE: &str =
     r#"forbid (principal == Iam::User::"grn:acme/iam/user/lee", action, resource);"#;
 const ENG_WATCHES_BOT: &str = r#"permit (
     principal in Iam::Team::"grn:acme/iam/group/eng",
-    action == Iam::Action::"agent.watch",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.watch",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 
 fn uid(named: Named) -> EntityUid {

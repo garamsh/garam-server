@@ -23,8 +23,8 @@ import (
 // consoleOperations is every operation a console read or publication is
 // minted for (#1170), granted beside create.
 var consoleOperations = []string{
-	"iam:agent.create", "iam:agent-template.read", "iam:agent-template.publish",
-	"iam:execution-profile.read", "iam:agent.execution-read",
+	"iam:bot.create", "iam:bot-template.read", "iam:bot-template.publish",
+	"iam:execution-profile.read", "iam:bot.execution-read",
 }
 
 // mintTarget asks for an authority binding requestTarget, or none where
@@ -71,7 +71,7 @@ func TestConsoleAuthority_ReadsAndPublicationBindTheirRequestTarget(t *testing.T
 	orgTarget := s.acme.String()
 	const templates = "/prefix/v1/orgs/acme/templates?after=web%20agent"
 
-	status, got := s.mintTarget(t, s.member, "iam:agent-template.read", orgTarget, "read-1", templates)
+	status, got := s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-1", templates)
 	require.Equal(t, http.StatusCreated, status, got)
 	read := authorityOf(t, got)
 	status, got = s.introspect(t, s.hostedTLS, read.Authority)
@@ -79,25 +79,25 @@ func TestConsoleAuthority_ReadsAndPublicationBindTheirRequestTarget(t *testing.T
 	b := bindingOf(t, got)
 	require.NotNil(t, b.RequestTarget)
 	assert.Equal(t, templates, *b.RequestTarget, "bound byte for byte, escapes and query kept")
-	assert.Equal(t, machinegen.OperationBindingOperation("iam:agent-template.read"), b.Operation)
+	assert.Equal(t, machinegen.OperationBindingOperation("iam:bot-template.read"), b.Operation)
 	assert.Equal(t, orgTarget, b.TargetGrn)
 	assert.Equal(t, emptyBodySHA256, b.BodySha256)
 	assert.Nil(t, b.Assignment, "an organization operation binds no placement")
 
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", orgTarget, "read-2", "")
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-2", "")
 	assert.Equal(t, http.StatusBadRequest, status, "a read without its request target: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:agent.create", s.controller.String(), "create-1", templates)
+	status, got = s.mintTarget(t, s.member, "iam:bot.create", s.controller.String(), "create-1", templates)
 	assert.Equal(t, http.StatusBadRequest, status, "create binds no request target: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:agent.create", s.controller.String(), "create-1", "")
+	status, got = s.mintTarget(t, s.member, "iam:bot.create", s.controller.String(), "create-1", "")
 	assert.Equal(t, http.StatusCreated, status, "the create control: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", s.controller.String(), "read-3", templates)
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", s.controller.String(), "read-3", templates)
 	assert.Equal(t, http.StatusBadRequest, status, "an organization operation targets the organization: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", orgTarget, "read-4", "https://control.example.com"+templates)
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-4", "https://control.example.com"+templates)
 	assert.Equal(t, http.StatusBadRequest, status, "a request target carries no origin: %s", got)
 
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", orgTarget, "read-1", templates+"&x=1")
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-1", templates+"&x=1")
 	assert.Equal(t, http.StatusConflict, status, "the request id is bound to another query: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", orgTarget, "read-1", templates)
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-1", templates)
 	require.Equal(t, http.StatusCreated, status, "the same binding remints: %s", got)
 	assert.Equal(t, read.OperationRef, authorityOf(t, got).OperationRef)
 
@@ -105,16 +105,16 @@ func TestConsoleAuthority_ReadsAndPublicationBindTheirRequestTarget(t *testing.T
 	assert.Equal(t, http.StatusCreated, status, "a member reads profiles: %s", got)
 
 	const publish = "/v1/orgs/acme/templates/web/versions"
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.publish", orgTarget, "publish-1", publish)
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.publish", orgTarget, "publish-1", publish)
 	assert.Equal(t, http.StatusForbidden, status, "a member does not publish: %s", got)
-	status, got = s.mintTarget(t, s.owner, "iam:agent-template.publish", orgTarget, "publish-1", publish)
+	status, got = s.mintTarget(t, s.owner, "iam:bot-template.publish", orgTarget, "publish-1", publish)
 	assert.Equal(t, http.StatusCreated, status, "the owner publishes: %s", got)
 
 	agentGRN := s.provisionAgent(t)
 	execution := "/v1/orgs/acme/agents/" + agentGRN + "/execution"
-	status, got = s.mintTarget(t, s.member, "iam:agent.execution-read", agentGRN, "execution-1", execution)
-	assert.Equal(t, http.StatusForbidden, status, "iam:agent.read is identity access, not execution: %s", got)
-	status, got = s.mintTarget(t, s.owner, "iam:agent.execution-read", agentGRN, "execution-1", execution)
+	status, got = s.mintTarget(t, s.member, "iam:bot.execution-read", agentGRN, "execution-1", execution)
+	assert.Equal(t, http.StatusForbidden, status, "iam:bot.read is identity access, not execution: %s", got)
+	status, got = s.mintTarget(t, s.owner, "iam:bot.execution-read", agentGRN, "execution-1", execution)
 	require.Equal(t, http.StatusCreated, status, got)
 	status, got = s.introspect(t, s.hostedTLS, authorityOf(t, got).Authority)
 	require.Equal(t, http.StatusOK, status, got)
@@ -163,7 +163,7 @@ func TestConsoleAuthority_OperatorReadBindsTheOrganization(t *testing.T) {
 	status, got = s.mintTarget(t, s.owner, "iam:operator.read", orgTarget, "operators-5", operators)
 	assert.Equal(t, http.StatusCreated, status, "the owner, whom the Deny does not reach: %s", got)
 
-	s.grant(t, "g-2", &d.GrantId, "iam:agent-template.read")
+	s.grant(t, "g-2", &d.GrantId, "iam:bot-template.read")
 	status, got = s.mintTarget(t, s.owner, "iam:operator.read", orgTarget, "operators-6", operators)
 	assert.Equal(t, http.StatusForbidden, status, "a grant that does not list iam:operator.read: %s", got)
 }
@@ -176,14 +176,14 @@ func TestConsoleAuthority_OperatorReadBindsTheOrganization(t *testing.T) {
 func TestConsoleAuthority_RefusesWhatAnOperationDoesNotBind(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	s.grant(t, "g-1", nil, append([]string{"iam:agent.configure", "iam:agent.recover"}, consoleOperations...)...)
+	s.grant(t, "g-1", nil, append([]string{"iam:bot.configure", "iam:bot.recover"}, consoleOperations...)...)
 	agentGRN := s.provisionAgent(t)
 	const target = "/v1/orgs/acme/agents/x/revisions"
 
 	// A request identifier takes no colon, so each is the operation's
 	// name with its colon replaced.
 	id := func(prefix, operation string) string { return prefix + strings.ReplaceAll(operation, ":", "-") }
-	for _, operation := range []string{"iam:agent.configure", "iam:agent.recover"} {
+	for _, operation := range []string{"iam:bot.configure", "iam:bot.recover"} {
 		status, got := s.mintTarget(t, s.owner, operation, agentGRN, id("", operation), target)
 		assert.Equal(t, http.StatusBadRequest, status, "%s binds no request target: %s", operation, got)
 		assert.Contains(t, got, "binds no request_target", "refused for the target and not another field")
@@ -192,25 +192,25 @@ func TestConsoleAuthority_RefusesWhatAnOperationDoesNotBind(t *testing.T) {
 	}
 
 	const globex = "grn:globex/iam/operator/hosted"
-	for _, operation := range []string{"iam:agent-template.read", "iam:agent-template.publish", "iam:execution-profile.read"} {
+	for _, operation := range []string{"iam:bot-template.read", "iam:bot-template.publish", "iam:execution-profile.read"} {
 		status, got := s.mintBound(t, s.owner, globex, operation, s.acme.String(), id("tenant-", operation), emptyBodySHA256, "/v1/orgs/acme/templates")
 		assert.Equal(t, http.StatusBadRequest, status, "%s for another organization's audience: %s", operation, got)
 		assert.Contains(t, got, "another organization", "refused for the audience and not another field")
 		status, got = s.mintBound(t, s.owner, s.hosted.String(), operation, s.acme.String(), id("tenant-", operation), emptyBodySHA256, "/v1/orgs/acme/templates")
 		assert.Equal(t, http.StatusCreated, status, "the %s control: %s", operation, got)
 	}
-	status, got := s.mintBound(t, s.owner, globex, "iam:agent.execution-read", agentGRN, "tenant-execution", emptyBodySHA256, "/v1/orgs/acme/agents/x/execution")
+	status, got := s.mintBound(t, s.owner, globex, "iam:bot.execution-read", agentGRN, "tenant-execution", emptyBodySHA256, "/v1/orgs/acme/agents/x/execution")
 	assert.Equal(t, http.StatusBadRequest, status, "execution read for another organization's audience: %s", got)
 	assert.Contains(t, got, "another organization")
 
 	const publish = "/v1/orgs/acme/templates/web/versions"
 	first, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:agent-template.publish", s.acme.String(), "publish-1", first, publish)
+	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:bot-template.publish", s.acme.String(), "publish-1", first, publish)
 	require.Equal(t, http.StatusCreated, status, got)
 	ref := authorityOf(t, got).OperationRef
-	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:agent-template.publish", s.acme.String(), "publish-1", other, publish)
+	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:bot-template.publish", s.acme.String(), "publish-1", other, publish)
 	assert.Equal(t, http.StatusConflict, status, "the request id is bound to another body: %s", got)
-	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:agent-template.publish", s.acme.String(), "publish-1", first, publish)
+	status, got = s.mintBound(t, s.owner, s.hosted.String(), "iam:bot-template.publish", s.acme.String(), "publish-1", first, publish)
 	require.Equal(t, http.StatusCreated, status, "the same body remints: %s", got)
 	assert.Equal(t, ref, authorityOf(t, got).OperationRef)
 }
@@ -222,14 +222,14 @@ func TestConsoleAuthority_RefusesWhatAnOperationDoesNotBind(t *testing.T) {
 func TestConsoleAuthority_EachReadNeedsItsOwnDelegation(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	d := s.grant(t, "g-1", nil, "iam:agent.create", "iam:agent.configure")
+	d := s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
 
-	status, got := s.mintTarget(t, s.owner, "iam:agent-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
+	status, got := s.mintTarget(t, s.owner, "iam:bot-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
 	assert.Equal(t, http.StatusForbidden, status, "a create and configure grant covers no read: %s", got)
-	s.grant(t, "g-2", &d.GrantId, "iam:agent.create", "iam:agent.configure", "iam:agent-template.read")
-	status, got = s.mintTarget(t, s.owner, "iam:agent-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
+	s.grant(t, "g-2", &d.GrantId, "iam:bot.create", "iam:bot.configure", "iam:bot-template.read")
+	status, got = s.mintTarget(t, s.owner, "iam:bot-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
 	assert.Equal(t, http.StatusCreated, status, got)
-	status, got = s.mintTarget(t, s.owner, "iam:agent-template.publish", s.acme.String(), "publish-1", "/v1/orgs/acme/templates/web/versions")
+	status, got = s.mintTarget(t, s.owner, "iam:bot-template.publish", s.acme.String(), "publish-1", "/v1/orgs/acme/templates/web/versions")
 	assert.Equal(t, http.StatusForbidden, status, "the read grant covers no publication: %s", got)
 }
 
@@ -246,7 +246,7 @@ func TestConsoleAuthority_RechecksBeforeTheOperatorAnswers(t *testing.T) {
 	s := newAuthorityStack(t, p)
 	d := s.grant(t, "g-1", nil, consoleOperations...)
 	minted := func(cookie *http.Cookie, requestID string) string {
-		status, got := s.mintTarget(t, cookie, "iam:agent-template.read", s.acme.String(), requestID, "/v1/orgs/acme/templates")
+		status, got := s.mintTarget(t, cookie, "iam:bot-template.read", s.acme.String(), requestID, "/v1/orgs/acme/templates")
 		require.Equal(t, http.StatusCreated, status, got)
 		a := authorityOf(t, got).Authority
 		status, got = s.introspect(t, s.hostedTLS, a)
@@ -267,7 +267,7 @@ func TestConsoleAuthority_RechecksBeforeTheOperatorAnswers(t *testing.T) {
 	status, got = s.introspect(t, s.hostedTLS, byMember)
 	require.Equal(t, http.StatusOK, status, "membership restored, so the refusal above was its: %s", got)
 
-	s.decisions.forbid(s.memberGRN, "iam:agent-template.read")
+	s.decisions.forbid(s.memberGRN, "iam:bot-template.read")
 	status, _ = s.introspect(t, s.hostedTLS, byMember)
 	assert.Equal(t, http.StatusForbidden, status, "the service's denial wins over the member default")
 	status, got = s.introspect(t, s.hostedTLS, byOwner)
@@ -321,7 +321,7 @@ func TestControlEndpoint_IsTheDelegatingActNotARename(t *testing.T) {
 	status, got = call(t, http.DefaultClient, http.MethodPut, endpointPath, s.member, `{"url":"https://evil.example.com"}`)
 	assert.Equal(t, http.StatusForbidden, status, "renaming is not the delegating act: %s", got)
 
-	status, got = s.mintTarget(t, s.member, "iam:agent-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
+	status, got = s.mintTarget(t, s.member, "iam:bot-template.read", s.acme.String(), "read-1", "/v1/orgs/acme/templates")
 	require.Equal(t, http.StatusCreated, status, got)
 	before := authorityOf(t, got)
 
@@ -416,7 +416,9 @@ func TestMigration000032_ReappliesOverRowsARollbackKept(t *testing.T) {
 	m, err := migrate.New("file://"+migrationsDir(t), isolatedSchema(t, p, schema))
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Up())
+	// The rows are written as the schema before the bot rename names
+	// them, since 000100 has no down file to take back.
+	require.NoError(t, m.Migrate(beforeRename))
 
 	store := migrationRows(t, p, schema, []string{"iam:agent.create", "iam:agent-template.read"})
 	require.NoError(t, store("kept", "iam:agent-template.read", "/v1/orgs/mig/templates"))

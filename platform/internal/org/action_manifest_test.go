@@ -21,13 +21,6 @@ func declared() []string {
 	return names
 }
 
-// isBotName reports whether name is the `bot` name of a declared
-// `agent` action.
-func isBotName(name string) bool {
-	rest, ok := strings.CutPrefix(name, "iam:bot")
-	return ok && slices.Contains(declared(), "iam:agent"+rest)
-}
-
 // undeclared returns the patterns that name no declared action: a
 // literal the manifests do not hold, or a wildcard matching none.
 func undeclared(patterns, declared []string) []string {
@@ -70,17 +63,15 @@ func TestActions_AreDeclaredByTheManifests(t *testing.T) {
 // TestActions_OmitNoActionTheIamManifestDeclaresButThree holds that
 // the actions of the `iam` service role.go does not define are the
 // three named here and no other. `iam:message.send` is the platform's
-// own and belongs to no role; `iam:agent.activate` is a delegated
+// own and belongs to no role; `iam:bot.activate` is a delegated
 // operation the operator package names and no role holds;
-// `iam:bot.host` is an installation's, by its owner's grant. A `bot`
-// name of a declared `agent` action is not counted: role.go holds the
-// `agent` name until the platform switches (ADR-0203).
+// `iam:bot.host` is an installation's, by its owner's grant.
 func TestActions_OmitNoActionTheIamManifestDeclaresButThree(t *testing.T) {
 	var omitted []string
 	for _, name := range declared() {
-		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) && !isBotName(name) {
+		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) {
 			omitted = append(omitted, name)
 		}
 	}
-	assert.Equal(t, []string{"iam:agent.activate", "iam:bot.host", "iam:message.send"}, omitted)
+	assert.Equal(t, []string{"iam:bot.activate", "iam:bot.host", "iam:message.send"}, omitted)
 }

@@ -38,9 +38,9 @@ func TestGate_AwaitMarksReadsEachKindByItsOwnRead(t *testing.T) {
 			}},
 		{"scoped link", policyfeed.Entity{Type: policyfeed.ScopedRoleLinkType, ID: "grn:acme/iam/group/g"},
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/group/g", s.owner) }},
-		{"entity", policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/agent/a"},
+		{"entity", policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/bot/a"},
 			func(t *testing.T, s *pendingStore) {
-				assert.Equal(t, policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/agent/a"}, s.entity)
+				assert.Equal(t, policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/bot/a"}, s.entity)
 			}},
 	}
 	for _, c := range cases {

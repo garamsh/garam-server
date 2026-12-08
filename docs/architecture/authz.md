@@ -206,7 +206,7 @@ restore, each asked of a whole repository with no `path` and held by
 owners and administrators, and `org.delete`, held by owners alone. The
 platform's role table holds the nine actions. **Not built:**
 codehub's outbox with a sequence per entity, which feeds its
-repositories, and the runner as an `Iam::Agent` that codehub registers
+repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
 
 **The platform's outbox, its delivery and its signer are built.** Under
@@ -282,7 +282,7 @@ true of the platform.
   supervisor is the second such identity
   ([ADR-0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)):
   `Iam::Supervisor` is an entity the platform feeds, carrying the
-  optional `agent` it holds, a principal of `iam:agent.activate` alone,
+  optional `agent` it holds, a principal of `iam:bot.activate` alone,
   and a system policy permits it that action where the resource is that
   agent. The policy service holds this half (#1905), correcting row 6
   of ADR-0146's inventory. The service also declares each of these
@@ -771,7 +771,7 @@ its own.
 
 The names are the wire form already. `operator_delegations.operations`
 holds the ten `iam:` names of the policy service's Iam manifest
-(`iam:agent.create` and the rest, since migration 000072), which are
+(`iam:bot.create` and the rest, since migration 000072), which are
 the actions `Iam::Operator` is principal of, so nothing maps one to the
 other. A test holds the platform's names to the manifest's list of ten.
 A name stored that the service does not list as delegable is refused
@@ -829,15 +829,16 @@ authority).
 A standalone host's supervisor is fed as ADR-0164 states (migration
 000080): one `Iam::Supervisor` per registration in
 `agent_supervisors`, with parents `Iam::OrgMembers` and `Iam::Org`,
-the `org` attribute, and `agent`, the agent it holds.
+the `org` attribute, and `bot`, the agent it holds.
 `policy_entity_state` reads all of it back from the relations at each
-delivery, and the pass sends `agent` as `EntityUpsert.agent`.
+delivery, and the pass sends it as `EntityUpsert.agent`, a field name
+the rename leaves (ADR-0203).
 
-**What `agent` is.** The agent the registration names
+**What `bot` is.** The agent the registration names
 (`agent_supervisors.agent_grn`), while the registration is current
 (`ended_at` is null) and `agent_assignments` assigns that agent to this
 supervisor. A current registration whose agent is assigned elsewhere
-(an operator took it by a replacement) is fed with no `agent`, so the
+(an operator took it by a replacement) is fed with no `bot`, so the
 policy service allows it nothing. This is the test
 `lifecycleAuthorization.supervising` applies, which still decides: no
 request asks the policy service about a supervisor yet, and its tests

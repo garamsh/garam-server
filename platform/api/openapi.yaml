@@ -817,9 +817,9 @@ paths:
 
         Some actions are decided by more than the policy service's
         decision.
-        `iam:agent.create`, `iam:agent.configure`, `iam:agent.recover`,
-        `iam:agent.replace`, `iam:agent-template.publish`,
-        `iam:execution-profile.read` and `iam:agent.execution-read` are minted
+        `iam:bot.create`, `iam:bot.configure`, `iam:bot.recover`,
+        `iam:bot.replace`, `iam:bot-template.publish`,
+        `iam:execution-profile.read` and `iam:bot.execution-read` are minted
         through `mintOperationAuthority`, which reads a delegation grant
         to the operator (ADR-0078), holds the operation against it, and
         decides the caller's authority last. Each is put to that last
@@ -833,7 +833,7 @@ paths:
         `writeOperatorDelegation`, `endOperatorDelegation`,
         `setOperatorControlEndpoint` and `clearOperatorControlEndpoint`
         run, on the same current policy, and that check is all of their
-        authority, so it is answered `allow` or `deny`. `iam:agent.enroll`
+        authority, so it is answered `allow` or `deny`. `iam:bot.enroll`
         is put to the check `approveAgentEnrollment`,
         `withdrawAgentEnrollment` and `revokeAgentSupervisor` run, on
         the same current policy, on the organization for a new host and
@@ -957,7 +957,7 @@ paths:
 
         It requires `iam:org.member-list` on the organization, the check
         `listOrgMembers` makes, since the answer names members. Agents
-        are asked only where the caller also holds `iam:agent.read` on the
+        are asked only where the caller also holds `iam:bot.read` on the
         organization, the check `listAgents` makes; otherwise none is
         listed.
 
@@ -1020,7 +1020,7 @@ paths:
 
         Each kind is authorized as its list is: people on
         `iam:org.member-list`, as `listOrgMembers` is; agents on
-        `iam:agent.read`, teams on `iam:group.read`, policies on `iam:policy.read`
+        `iam:bot.read`, teams on `iam:group.read`, policies on `iam:policy.read`
         and projects on `iam:project.read`, each on the organization. A kind
         the caller may not list is left out of the answer. Agents,
         teams, policies and projects then leave out each object whose
@@ -1507,8 +1507,8 @@ paths:
       tags: [agent]
       summary: List an organization's agents. Requires the `member` role.
       description: >-
-        Authorized on `iam:agent.read` on the organization. Leaves out each
-        agent whose own `iam:agent.read` the caller is denied. The page is
+        Authorized on `iam:bot.read` on the organization. Leaves out each
+        agent whose own `iam:bot.read` the caller is denied. The page is
         filtered as read: `limit` and `offset` count stored entries, so
         a page can hold fewer than `limit` with more after it, and only
         an empty page is the end.
@@ -1557,13 +1557,13 @@ paths:
     patch:
       operationId: renameAgent
       tags: [agent]
-      summary: Rename an agent. Requires `iam:agent.rename`.
+      summary: Rename an agent. Requires `iam:bot.rename`.
       description: >-
         Sets what the organization calls the agent, or clears it with
         `null`, and nothing else (ADR-0119). Its GRN, assignment,
         lineage and tokens stand as they were, and no operator is told:
         a name is not configuration. It is authorized on the agent's own
-        GRN, so a policy denying `iam:agent.rename` on that agent refuses
+        GRN, so a policy denying `iam:bot.rename` on that agent refuses
         it (ADR-0115).
       parameters:
         - $ref: '#/components/parameters/org'
@@ -1593,11 +1593,11 @@ paths:
     get:
       operationId: watchAgent
       tags: [agent]
-      summary: Watch an agent work. Requires the `iam:agent.watch` action.
+      summary: Watch an agent work. Requires the `iam:bot.watch` action.
       description: >-
         What the agent is saying now, as server-sent events, for as long
         as the caller holds the response open (ADR-0022). Watching is
-        granted separately from reading: `iam:agent.read` says an agent
+        granted separately from reading: `iam:bot.read` says an agent
         exists and reports the states two parties report about it, and
         this exposes the content of its work, so a caller holding only
         the read is refused here.
@@ -1636,7 +1636,7 @@ paths:
     get:
       operationId: listAgentEnrollments
       tags: [agent]
-      summary: List the organization's standalone approvals. Requires `iam:agent.read`.
+      summary: List the organization's standalone approvals. Requires `iam:bot.read`.
       description: >-
         Lists every approval the organization holds, oldest first:
         pending, spent, withdrawn and expired, for standalone and direct
@@ -1651,7 +1651,7 @@ paths:
         certificate and no credential.
 
 
-        Authorization is `iam:agent.read` on the organization, decided from
+        Authorization is `iam:bot.read` on the organization, decided from
         current membership, roles, groups and persisted policies, as the
         writes beside it are decided; an explicit Deny wins. Paged by
         `limit` and `offset` like every other list.
@@ -1677,7 +1677,7 @@ paths:
     post:
       operationId: approveAgentEnrollment
       tags: [agent]
-      summary: Approve a standalone host's enrollment. Requires current `iam:agent.enroll`.
+      summary: Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
       description: >-
         Approves what a standalone host prepared before asking: the
         SHA-256 of a bootstrap secret it keeps and the request
@@ -1731,7 +1731,7 @@ paths:
     delete:
       operationId: withdrawAgentEnrollment
       tags: [agent]
-      summary: Withdraw an unspent standalone approval. Requires current `iam:agent.enroll`.
+      summary: Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
       description: >-
         Withdraws an approval no host has spent. Spending it afterwards
         is refused as an unknown bootstrap would be, and a withdrawal
@@ -1766,7 +1766,7 @@ paths:
     get:
       operationId: listAgentSupervisors
       tags: [agent]
-      summary: List the organization's standalone supervisors. Requires `iam:agent.read`.
+      summary: List the organization's standalone supervisors. Requires `iam:bot.read`.
       description: >-
         Lists every supervisor registration the organization holds,
         oldest first: `active` while current, `revoked` once ended by
@@ -1801,7 +1801,7 @@ paths:
     delete:
       operationId: revokeAgentSupervisor
       tags: [agent]
-      summary: Revoke a standalone host's supervisor. Requires current `iam:agent.enroll`.
+      summary: Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
       description: >-
         Ends the supervisor's registration, the agent's current
         activation and every unspent approval for that agent, in one
@@ -1863,8 +1863,8 @@ paths:
 
 
         It is authorized on the subject's own read: `iam:operator.read` on
-        the organization for an operator, `iam:agent.read` on the agent for
-        an agent, and `iam:agent.read` on the organization for a supervisor.
+        the organization for an operator, `iam:bot.read` on the agent for
+        an agent, and `iam:bot.read` on the organization for a supervisor.
         A subject of another organization, or of any other kind, is
         refused with 400.
       parameters:
@@ -3467,22 +3467,22 @@ paths:
         is first.
 
 
-        `iam:agent.create` targets the controller that will run the agent
-        and is authorized on the organization; `iam:agent.configure` and
-        `iam:agent.recover` target the agent, are authorized on it, and
-        bind where it runs now. `iam:agent.recover` authorizes one exact
+        `iam:bot.create` targets the controller that will run the agent
+        and is authorized on the organization; `iam:bot.configure` and
+        `iam:bot.recover` target the agent, are authorized on it, and
+        bind where it runs now. `iam:bot.recover` authorizes one exact
         credential recovery, whose request body `bodySha256` digests
-        (ADR-0078). `iam:agent.replace` targets the agent, is authorized on
+        (ADR-0078). `iam:bot.replace` targets the agent, is authorized on
         it, binds where it runs now and binds `destination`, the
         controller a replacement under `agent-enrollment.v1` moves it to
-        (ADR-0107). `iam:agent-template.read`, `iam:agent-template.publish`,
+        (ADR-0107). `iam:bot-template.read`, `iam:bot-template.publish`,
         `iam:execution-profile.read` and `iam:operator.read` target this
         organization and are authorized on it; `iam:operator.read` reads
         what the Operator reports for every operator of it (#1374).
-        `iam:agent.execution-read` targets the agent, is
+        `iam:bot.execution-read` targets the agent, is
         authorized on it and binds where it runs now. The audience's
         current grant must cover the operation and, where it names one,
-        the controller; for `iam:agent.replace`, both the controller the
+        the controller; for `iam:bot.replace`, both the controller the
         agent is on and `destination`.
 
 
@@ -5568,7 +5568,7 @@ components:
       properties:
         grn:
           type: string
-          example: grn:acme/iam/agent/9f2ac1b40d8e7a35
+          example: grn:acme/iam/bot/9f2ac1b40d8e7a35
         name:
           type: string
           description: >-
@@ -6536,11 +6536,11 @@ components:
           format: date-time
     DelegatedOperation:
       type: string
-      enum: [iam:agent.create, iam:agent.configure, iam:agent.activate, iam:agent.recover, iam:agent-template.read, iam:agent-template.publish, iam:execution-profile.read, iam:agent.execution-read, iam:operator.read, iam:agent.replace]
+      enum: [iam:bot.create, iam:bot.configure, iam:bot.activate, iam:bot.recover, iam:bot-template.read, iam:bot-template.publish, iam:execution-profile.read, iam:bot.execution-read, iam:operator.read, iam:bot.replace]
       description: >-
-        `iam:agent.activate` bounds the hosted operator's own lifecycle
-        authority; no user mints it. `iam:agent-template.read`,
-        `iam:agent-template.publish`, `iam:execution-profile.read` and
+        `iam:bot.activate` bounds the hosted operator's own lifecycle
+        authority; no user mints it. `iam:bot-template.read`,
+        `iam:bot-template.publish`, `iam:execution-profile.read` and
         `iam:operator.read` act on what the Operator holds for the
         organization and name no controller, so a grant covers them
         whatever controllers it lists.
@@ -6556,14 +6556,14 @@ components:
           description: GRN of the hosted operator that will act.
         operation:
           type: string
-          enum: [iam:agent.create, iam:agent.configure, iam:agent.recover, iam:agent-template.read, iam:agent-template.publish, iam:execution-profile.read, iam:agent.execution-read, iam:operator.read, iam:agent.replace]
+          enum: [iam:bot.create, iam:bot.configure, iam:bot.recover, iam:bot-template.read, iam:bot-template.publish, iam:execution-profile.read, iam:bot.execution-read, iam:operator.read, iam:bot.replace]
         target:
           type: string
           description: >-
-            Controller GRN for `iam:agent.create`; agent GRN for
-            `iam:agent.configure`, `iam:agent.recover`, `iam:agent.execution-read`
-            and `iam:agent.replace`; this organization's GRN for
-            `iam:agent-template.read`, `iam:agent-template.publish`,
+            Controller GRN for `iam:bot.create`; agent GRN for
+            `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read`
+            and `iam:bot.replace`; this organization's GRN for
+            `iam:bot-template.read`, `iam:bot-template.publish`,
             `iam:execution-profile.read` and `iam:operator.read`.
         requestId:
           $ref: '#/components/schemas/RequestId'
@@ -6578,8 +6578,8 @@ components:
           minLength: 1
           maxLength: 2048
           description: >-
-            Required for `iam:agent-template.read`, `iam:agent-template.publish`,
-            `iam:execution-profile.read`, `iam:agent.execution-read` and
+            Required for `iam:bot-template.read`, `iam:bot-template.publish`,
+            `iam:execution-profile.read`, `iam:bot.execution-read` and
             `iam:operator.read`, and refused with 400 for every other
             operation. The exact origin-form request target the route
             will receive: the escaped path and raw query, with no scheme
@@ -6589,7 +6589,7 @@ components:
         destination:
           type: string
           description: >-
-            Required for `iam:agent.replace` and refused with 400 for every
+            Required for `iam:bot.replace` and refused with 400 for every
             other operation: the GRN of the controller of this
             organization the replacement moves the agent to (ADR-0107).
     OperationAuthority:

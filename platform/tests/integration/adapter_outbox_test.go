@@ -72,7 +72,7 @@ func TestAdapterOutbox_ForwardsARepliesUnderDurableDeliveryAndRemovesItOnItsAckn
 
 	writeOutboxEntry(t, dir, "entry-lost", s.agent, s.peer, "the reply whose answer was lost", now.Add(-time.Hour))
 	writeOutboxEntry(t, dir, "entry-reply", s.agent, s.peer, `{"looks":"like json"}`, now.Add(-time.Minute))
-	writeOutboxEntry(t, dir, "entry-refused", s.agent, scopedGRN("globex", "agent", "0f0e0d0c0b0a0908"), "across", now.Add(-time.Minute))
+	writeOutboxEntry(t, dir, "entry-refused", s.agent, scopedGRN("globex", "bot", "0f0e0d0c0b0a0908"), "across", now.Add(-time.Minute))
 	writeOutboxEntry(t, dir, "entry-expired", s.agent, s.peer, "too late", now.Add(-8*24*time.Hour))
 	writeOutboxEntry(t, dir, "entry-future", s.agent, s.peer, "too early", now.Add(time.Hour))
 	// The control replaces that process's activation with the next one.

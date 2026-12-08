@@ -19,10 +19,10 @@ fn an_operator_does_what_it_holds_in_its_own_organization() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    let activated = world.ask(&policies, OPERATOR, "iam:agent.activate", BOT);
+    let activated = world.ask(&policies, OPERATOR, "iam:bot.activate", BOT);
     assert_eq!(activated.outcome, Outcome::Allow, "{activated:?}");
-    assert_eq!(activated.reasons, vec![reason("operator-agent-activate")]);
-    let configured = world.ask(&policies, OPERATOR, "iam:agent.configure", BOT);
+    assert_eq!(activated.reasons, vec![reason("operator-bot-activate")]);
+    let configured = world.ask(&policies, OPERATOR, "iam:bot.configure", BOT);
     assert_eq!(configured.outcome, Outcome::Allow, "{configured:?}");
 }
 
@@ -31,11 +31,11 @@ fn an_operator_is_denied_a_delegable_operation_it_does_not_hold() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    let recovered = world.ask(&policies, OPERATOR, "iam:agent.recover", BOT);
+    let recovered = world.ask(&policies, OPERATOR, "iam:bot.recover", BOT);
     assert_eq!(recovered.outcome, Outcome::Deny);
     assert_eq!(recovered.reasons, Vec::new());
     // The control: the same operator, an operation it holds.
-    let control = world.ask(&policies, OPERATOR, "iam:agent.configure", BOT);
+    let control = world.ask(&policies, OPERATOR, "iam:bot.configure", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -44,10 +44,10 @@ fn an_operator_holding_another_operation_is_denied_this_one() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    let refused = world.ask(&policies, CONFIGURE_ONLY, "iam:agent.activate", BOT);
+    let refused = world.ask(&policies, CONFIGURE_ONLY, "iam:bot.activate", BOT);
     assert_eq!(refused.outcome, Outcome::Deny);
     assert_eq!(refused.reasons, Vec::new());
-    let control = world.ask(&policies, CONFIGURE_ONLY, "iam:agent.configure", BOT);
+    let control = world.ask(&policies, CONFIGURE_ONLY, "iam:bot.configure", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -56,10 +56,10 @@ fn an_operator_holding_no_operations_is_denied_every_one() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    let idle = world.ask(&policies, IDLE_OPERATOR, "iam:agent.activate", BOT);
+    let idle = world.ask(&policies, IDLE_OPERATOR, "iam:bot.activate", BOT);
     assert_eq!(idle.outcome, Outcome::Deny);
     assert_eq!(idle.reasons, Vec::new());
-    let control = world.ask(&policies, OPERATOR, "iam:agent.activate", BOT);
+    let control = world.ask(&policies, OPERATOR, "iam:bot.activate", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -68,13 +68,13 @@ fn an_operator_is_denied_in_an_organization_that_is_not_its_own() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    let foreign = world.ask(&policies, OPERATOR, "iam:agent.activate", RIVAL);
+    let foreign = world.ask(&policies, OPERATOR, "iam:bot.activate", RIVAL);
     assert_eq!(foreign.outcome, Outcome::Deny);
     assert_eq!(foreign.reasons, vec![reason("tenant-isolation")]);
-    let other = world.ask(&policies, GLOBEX_OPERATOR, "iam:agent.activate", BOT);
+    let other = world.ask(&policies, GLOBEX_OPERATOR, "iam:bot.activate", BOT);
     assert_eq!(other.outcome, Outcome::Deny);
     assert_eq!(other.reasons, vec![reason("tenant-isolation")]);
-    let control = world.ask(&policies, GLOBEX_OPERATOR, "iam:agent.activate", RIVAL);
+    let control = world.ask(&policies, GLOBEX_OPERATOR, "iam:bot.activate", RIVAL);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -83,14 +83,14 @@ fn a_guardrail_forbids_an_operator_as_it_forbids_any_principal() {
     let world = World::new();
     let guardrail = policy(
         "no-activation",
-        r#"forbid (principal, action == Iam::Action::"agent.activate", resource);"#,
+        r#"forbid (principal, action == Iam::Action::"bot.activate", resource);"#,
     );
     let policies = world.compose(&[], &[guardrail]);
 
-    let refused = world.ask(&policies, OPERATOR, "iam:agent.activate", BOT);
+    let refused = world.ask(&policies, OPERATOR, "iam:bot.activate", BOT);
     assert_eq!(refused.outcome, Outcome::Deny);
     assert_eq!(refused.reasons, vec![reason("no-activation")]);
-    let control = world.ask(&policies, OPERATOR, "iam:agent.configure", BOT);
+    let control = world.ask(&policies, OPERATOR, "iam:bot.configure", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
@@ -98,9 +98,9 @@ fn a_guardrail_forbids_an_operator_as_it_forbids_any_principal() {
 fn an_operator_is_no_principal_of_an_operation_that_is_not_delegable() {
     let world = World::new();
     for action in [
-        "iam:agent.read",
-        "iam:agent.rename",
-        "iam:agent.enroll",
+        "iam:bot.read",
+        "iam:bot.rename",
+        "iam:bot.enroll",
         "iam:message.send",
         "iam:org.delete",
     ] {
@@ -112,7 +112,7 @@ fn an_operator_is_no_principal_of_an_operation_that_is_not_delegable() {
     assert!(
         world
             .engine
-            .request(&evaluation(OPERATOR, "iam:agent.activate", BOT))
+            .request(&evaluation(OPERATOR, "iam:bot.activate", BOT))
             .is_ok()
     );
 }

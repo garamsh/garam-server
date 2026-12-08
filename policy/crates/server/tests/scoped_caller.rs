@@ -274,7 +274,7 @@ async fn a_scoped_caller_writes_neither_a_consent_nor_an_operators_operations() 
         operation: Some(Operation::Upsert(EntityUpsert {
             org: org(),
             parents: vec![named("Iam::OrgMembers", ACME)],
-            operations: vec!["iam:agent.activate".to_owned()],
+            operations: vec!["iam:bot.activate".to_owned()],
             ..EntityUpsert::default()
         })),
     };
@@ -294,7 +294,7 @@ async fn a_scoped_caller_does_not_write_a_supervisor_the_platform_does() {
         operation: Some(Operation::Upsert(EntityUpsert {
             org: Some(named("Iam::Org", ACME)),
             parents: vec![named("Iam::OrgMembers", ACME), named("Iam::Org", ACME)],
-            agent: Some(named("Iam::Agent", "grn:acme/iam/agent/bot")),
+            agent: Some(named("Iam::Bot", "grn:acme/iam/bot/bot")),
             ..EntityUpsert::default()
         })),
     };
@@ -401,7 +401,7 @@ async fn a_scoped_caller_asks_its_services_actions_of_its_organization() {
 
 #[tokio::test]
 async fn a_scoped_caller_is_denied_what_is_not_its_services_or_organization() {
-    let iam = question("iam:agent.read", "Iam::Agent", "grn:acme/iam/agent/bot");
+    let iam = question("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot");
     assert_eq!(evaluate(COWORK, iam).await, Err(Code::PermissionDenied));
 
     let foreign = question(
@@ -418,7 +418,7 @@ async fn a_scoped_caller_is_denied_what_is_not_its_services_or_organization() {
     );
 
     // Control: the platform asks the same of any organization.
-    let iam = question("iam:agent.read", "Iam::Agent", "grn:acme/iam/agent/bot");
+    let iam = question("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot");
     assert_eq!(evaluate("platform", iam).await, Ok(false));
 }
 

@@ -20,12 +20,12 @@ const ACTIONS: AccessAction[] = [
   {
     key: "rename",
     label: "Rename it",
-    check: { action: "iam:agent.rename", resource: AGENT },
+    check: { action: "iam:bot.rename", resource: AGENT },
   },
   {
     key: "replace",
     label: "Replace its host",
-    check: { action: "iam:agent.replace", resource: AGENT },
+    check: { action: "iam:bot.replace", resource: AGENT },
   },
 ];
 
@@ -84,7 +84,7 @@ describe("Your access", () => {
     const panel = await renderPanel(ACTIONS.slice(0, 1));
 
     const rename = row(panel, "Rename it");
-    expect(rename).toHaveTextContent("Missing iam:agent.rename");
+    expect(rename).toHaveTextContent("Missing iam:bot.rename");
     expect(rename).toHaveTextContent("Denied by Guardrail no-renames");
     expect(rename).toHaveTextContent("forbid (principal, action, resource);");
   });
@@ -136,7 +136,7 @@ describe("Your access", () => {
     expect(panel).toHaveTextContent("You can't rename it.");
     const rename = row(panel, "Rename it");
     expect(rename).toHaveTextContent("Not allowed");
-    expect(rename).toHaveTextContent("Missing iam:agent.rename");
+    expect(rename).toHaveTextContent("Missing iam:bot.rename");
     // The reason sits beside the inactive control, not here (ADR-0116).
     expect(rename).not.toHaveTextContent(/grants it to you/);
     expect(rename).toHaveTextContent(/Who can:.*Minji/);
@@ -187,10 +187,10 @@ describe("Your access", () => {
     let holdersAsked = 0;
     server.use(
       answerPermissionChecks((action) =>
-        action === "iam:agent.replace" ? "unknown" : "allow",
+        action === "iam:bot.replace" ? "unknown" : "allow",
       ),
       answerExplanations((action) =>
-        action === "iam:agent.replace"
+        action === "iam:bot.replace"
           ? { decision: "unknown", basis: "operation", grounds: [] }
           : {
               decision: "allow",

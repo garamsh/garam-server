@@ -9,17 +9,17 @@ mod fixture;
 use decision::Outcome;
 use fixture::*;
 
-const CONFIGURE: &str = "iam:agent.configure";
+const CONFIGURE: &str = "iam:bot.configure";
 const PERMIT_ID: &str = "grn:acme/iam/policy/anyone-configures";
 const ANYONE_CONFIGURES_ACME: &str = r#"permit (
     principal,
-    action == Iam::Action::"agent.configure",
+    action == Iam::Action::"bot.configure",
     resource in Iam::Org::"grn:root/iam/org/acme"
 );"#;
 const NO_ONE_CONFIGURES_BOT: &str = r#"forbid (
     principal,
-    action == Iam::Action::"agent.configure",
-    resource == Iam::Agent::"grn:acme/iam/agent/bot"
+    action == Iam::Action::"bot.configure",
+    resource == Iam::Bot::"grn:acme/iam/bot/bot"
 );"#;
 
 #[test]

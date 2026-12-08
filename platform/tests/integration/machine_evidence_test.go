@@ -66,7 +66,7 @@ func TestMachineEvidence_RecordsTheFirstAndLastSightingAndARefresh(t *testing.T)
 	store := machinepg.New(p)
 	refreshing := scopedGRN("acme", operator.ServiceType, "refreshing")
 	lapsed := scopedGRN("acme", operator.ServiceType, "lapsed")
-	presenting := scopedGRN("acme", "agent", "bot-1")
+	presenting := scopedGRN("acme", "bot", "bot-1")
 
 	require.NoError(t, store.Record(ctx, machine.Sighting{Caller: presenting, Path: machine.PathToken}))
 	first, ok := evidenceOf(t, p, presenting, machine.PathToken)
