@@ -1,6 +1,9 @@
 go 1.27.4
 
 use (
+	./bot
+	./bot/api
+	./bot/operator
 	./connector
 	./cowork
 	./garam-cli
@@ -9,7 +12,7 @@ use (
 	./lib/errorx
 	./lib/grn
 	./lib/platform-sdk-go
-	./lib/session
 	./lib/policy-sdk-go
+	./lib/session
 	./platform
 )

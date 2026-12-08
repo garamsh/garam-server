@@ -156,20 +156,16 @@ test-image-pin:
 # runs it and test-package-arch in one invocation so the build runs
 # once. Nothing uploads what it builds.
 #
-# The daemon's files are a pinned module build: the module
-# GARAM_BOT_VERSION names is fetched, cmd/garam-bot is built from it,
-# and its packaging/ is staged beside the binary. A garam-bot release
-# artifact is the alternative, and garam-bot publishes none.
+# The daemon's files build from the in-tree module under bot/: cmd/garam-bot
+# is built there and its packaging/ is staged beside the binary.
 #
-# No bot proposes a bump of GARAM_BOT_VERSION, nfpm or the Arch test
-# image and no scheduled review is named, so they are the PM's to move
-# (garam-desktop/Makefile).
+# No bot proposes a bump of nfpm or the Arch test image and no scheduled
+# review is named, so they are the PM's to move (garam-desktop/Makefile).
 VERSION ?= 0.0.0-dev
 BUNDLE_OUT := packaging/out
 BUNDLE_DIST := $(BUNDLE_OUT)/dist
 BUNDLE_FILES := $(BUNDLE_OUT)/files
 BUNDLE_DAEMON := $(BUNDLE_OUT)/garam-bot
-GARAM_BOT_VERSION ?= v0.13.1-0.20261208073401-6003d77c9be0
 ARCH_TEST_IMAGE := archlinux:base@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
 NFPM := go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
 
@@ -197,11 +193,9 @@ package: bundle-deps
 	cp garam-desktop/packaging/garam-desktop.desktop $(BUNDLE_FILES)/usr/share/applications/garam-desktop.desktop
 	cp site-web/src/app/icon.svg $(BUNDLE_FILES)/usr/share/icons/hicolor/scalable/apps/garam-desktop.svg
 	cd connector && CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags='-w -s -X main.version=$(VERSION)' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-connector ./cmd/host
-	@dir=$$(go mod download -json github.com/garamsh/garam-bot@$(GARAM_BOT_VERSION) | awk -F'"' '/"Dir":/{print $$4}'); \
-	test -n "$$dir" || { echo 'package: github.com/garamsh/garam-bot@$(GARAM_BOT_VERSION) did not resolve'; exit 1; }; \
-	(cd "$$dir" && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags='-s -w' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-bot ./cmd/garam-bot); \
-	mkdir -p $(BUNDLE_DAEMON); \
-	cp -r "$$dir/packaging/." $(BUNDLE_DAEMON)/ && chmod -R u+w $(BUNDLE_DAEMON)
+	cd bot && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags='-s -w' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-bot ./cmd/garam-bot
+	mkdir -p $(BUNDLE_DAEMON)
+	cp -r bot/packaging/. $(BUNDLE_DAEMON)/ && chmod -R u+w $(BUNDLE_DAEMON)
 	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager deb --target '$(BUNDLE_DIST)/garam_$(VERSION)_amd64.deb'
 	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager rpm --target '$(BUNDLE_DIST)/garam-$(VERSION).x86_64.rpm'
 	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager archlinux --target '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst'
