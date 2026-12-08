@@ -31,9 +31,13 @@ test -f "$table" || { echo "affected: $table not found — run from the reposito
 
 # Workspace modules this selection does not cover, each with why. bot/
 # is a tree of its own with its own workflows (.github/workflows/bot-*),
-# so a change under it selects no module here and no garam module is
-# said to depend on it: the two are kept apart on purpose (ADR-0218).
+# so a change under it selects no module here: the two are kept apart on
+# purpose (ADR-0218). The one edge across is bot/api, the module garam
+# reaches a bot through: a change under bot/api selects every module
+# here whose go.mod requires it, so a breaking change to it is tested
+# where it breaks (BOT_API below).
 WORKSPACE_EXCLUDE='bot bot/api bot/operator'
+BOT_API=github.com/garamsh/garam/bot/api
 
 fail() { echo "affected: $*" >&2; exit 1; }
 
@@ -127,6 +131,15 @@ else
 			for m in $modules; do select_module "$m" "root file $f"; done
 			continue
 		fi
+		case $f in
+		bot/api/*)
+			for n in $modules; do
+				test -f "$n/go.mod" || continue
+				grep -Eq "^([[:space:]]|require[[:space:]]+)$BOT_API[[:space:]]+v" "$n/go.mod" \
+					&& select_module "$n" "requires bot/api, changed ($f)"
+			done
+			;;
+		esac
 		m="$(module_of "$f")"
 		if test -n "$m"; then
 			select_module "$m" "changed ($f)"

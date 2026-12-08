@@ -2,26 +2,17 @@ name: operator checks
 
 # The operator's checks, under bot/operator (ADR-0218). Unlike
 # garam-bot's operator-checks.yml, which ran only on the dev -> main
-# promotion (operator ADR 0028), this runs on every pull request that
+# promotion (operator ADR 0028), this is called from bot-ci.yml for a pull request that
 # touches operator/, api/ or this file, because bot/ is one domain
 # with its own checks and garam's ci.yml never selects it
 # (tooling/ci/affected.sh).
 on:
-  pull_request:
-    branches: [main, dev, "goal/**"]
-    paths:
-      - "bot/operator/**"
-      - "bot/api/**"
-      - ".github/workflows/operator-checks.yml"
+  workflow_call:
 
 permissions: {}
 
-# A newer push to the same pull request supersedes the run in progress, so
-# only the latest head is checked. The release workflows keep none, for the
-# reason operator-release.yml gives.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+# bot-ci.yml calls this workflow and holds the concurrency group: a
+# newer push supersedes the run in progress there.
 
 defaults:
   run:

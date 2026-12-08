@@ -81,6 +81,20 @@ decision 4 and ADR-0196 decision 1's released-tag requirement.
   and the tag namespaces change to `bot/…`. The IAM subject that trusts
   the tag push lives in `garamsh/aurora` and names the old repository
   and namespace, so no release publishes until it moves.
+- garam-bot's `.github/` is not carried (`bot/.github` is removed).
+  Its CODEOWNERS, issue templates and pull request template are
+  replaced by the root ones, whose owners and fields govern a `bot/`
+  change as they do any other. Its `dependabot.yml` is replaced by
+  nothing yet: the root `.github/dependabot.yml` names no `bot/`
+  directory, so the three Go modules, the docker directories and the
+  actions it listed under `bot/` get no bump proposals until the PM
+  adds them (`.github/` is the PM's).
+- `bot/` checks run in `bot-ci.yml`, which also calls the operator's
+  workflows, so `bot-ci / bot-ok` is the one check that can be
+  required for `bot/`. A change to `bot/api` also selects the garam
+  modules that require it (`tooling/ci/affected.sh`), and
+  `tooling/ci/bot-boundary.sh` fails an import or a `go.mod` require
+  that crosses the boundary in either direction.
 - garam-bot's `research/` is not carried. It stays in the archived
   repository.
 

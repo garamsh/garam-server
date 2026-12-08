@@ -7,7 +7,7 @@ name: images
 # runner at all, where a job held back by an `if:` has already started
 # one and billed a minute.
 #
-# `docs/**` is the whole ignore list because it is the only path the
+# `docs/**` is the whole ignore list outside bot/ because it is the only path the
 # build itself keeps out of every image: `.dockerignore` names `docs`,
 # and Dockerfile.web.dockerignore, Dockerfile.cowork.dockerignore and
 # Dockerfile.policy.dockerignore leave it out of the contexts they
@@ -24,8 +24,14 @@ name: images
 on:
   pull_request:
     branches: [main, dev]
-    paths-ignore:
-      - "docs/**"
+    # Order matters: a later pattern overrides an earlier one. bot/** is
+    # bot's own domain (bot-ci.yml checks it), but bot/api is a module
+    # every garam image builds with, so it is put back.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!bot/**"
+      - "bot/api/**"
 
 permissions: read-all
 

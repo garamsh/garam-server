@@ -5,21 +5,12 @@ name: operator e2e tests
 # operator-checks.yml. garam-bot ran it once per promotion (operator
 # ADR 0028); here it runs per pull request, as the other bot checks do.
 on:
-  pull_request:
-    branches: [main, dev, "goal/**"]
-    paths:
-      - "bot/operator/**"
-      - "bot/api/**"
-      - ".github/workflows/operator-test-e2e.yml"
+  workflow_call:
 
 permissions: {}
 
-# A newer push to the same pull request supersedes the run in progress, so
-# only the latest head is checked. The release workflows keep none, for the
-# reason operator-release.yml gives.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+# bot-ci.yml calls this workflow and holds the concurrency group: a
+# newer push supersedes the run in progress there.
 
 defaults:
   run:

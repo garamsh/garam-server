@@ -45,7 +45,8 @@ lint:
 # tooling/release-version-test.sh (ADR-0157),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/image-test-ecr-test.sh (ADR-0093) and
-# tooling/ci/affected-test.sh (#1661) and
+# tooling/ci/affected-test.sh (#1661),
+# tooling/ci/bot-boundary-test.sh (ADR-0218) and
 # tooling/check-compose-ports-test.sh.
 test:
 	@cd $(REPO_ROOT) && tooling/image-build-test.sh
@@ -53,6 +54,7 @@ test:
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/image-test-ecr-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/affected-test.sh
+	@cd $(REPO_ROOT) && tooling/ci/bot-boundary-test.sh
 	@cd $(REPO_ROOT) && tooling/check-compose-ports-test.sh
 
 # The pairs check-toolchain holds together, written as the site

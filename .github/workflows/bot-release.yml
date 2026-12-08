@@ -1,4 +1,4 @@
-name: release
+name: bot release
 
 # Action pins take the form ci.md §Pinning states — a full commit SHA, with the
 # version it resolved to beside it — and .github/dependabot.yml is what moves

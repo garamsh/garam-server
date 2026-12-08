@@ -1,19 +1,20 @@
 name: bot-ci
 
-# The checks of the modules under bot/ (ADR-0218), run when a change
-# touches bot/ alone. garam's own ci.yml covers the rest of the tree
-# and never selects bot/ (tooling/ci/affected.sh excludes it), so the
-# two domains do not run each other's jobs.
+# The checks of the modules under bot/ (ADR-0218), run for a change that
+# touches bot/. garam's own ci.yml covers the rest of the tree and never
+# selects bot/ (tooling/ci/affected.sh excludes it), so the two domains
+# do not run each other's jobs. A change to bot/api is the one that runs
+# both, because garam's modules require it and ci.yml selects them.
 #
-# A change to operator/ alone is the operator's, which
-# operator-checks.yml runs; a change to api/ runs both, because the
-# operator requires api.
+# One workflow holds every bot/ check, so one job, `bot-ok`, can gate
+# them: the operator's checks and e2e suite are the reusable workflows
+# operator-checks.yml and operator-test-e2e.yml, called from here. A
+# workflow-level path filter would start nothing for a change outside
+# bot/ and leave a required check pending, so this one runs on every pull
+# request and `changes` decides what it runs, the way ci.yml does.
 on:
   pull_request:
     branches: [main, dev, "goal/**"]
-    paths:
-      - "bot/**"
-      - ".github/workflows/bot-ci.yml"
 
 permissions: read-all
 
@@ -33,7 +34,42 @@ concurrency:
 # moves on GitHub's schedule would move that with no change here, and the next
 # result would read as a verdict on whatever pull request was open (#1069).
 jobs:
+  # What this change touches, read from the pull request's merge ref
+  # whose first parent is the base (ci.yml's `changes` states why).
+  # `bot` is any file under bot/ or this workflow; `operator` is what
+  # the operator's own checks read: its tree, bot/api it requires, and
+  # the workflows that define them.
+  changes:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      bot: ${{ steps.read.outputs.bot }}
+      operator: ${{ steps.read.outputs.operator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: read
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD --)"
+          bot=false operator=false
+          while IFS= read -r f; do
+            case $f in
+            .github/workflows/bot-ci.yml) bot=true operator=true ;;
+            .github/workflows/operator-checks.yml | .github/workflows/operator-test-e2e.yml | bot/operator/* | bot/api/*) bot=true operator=true ;;
+            bot/*) bot=true ;;
+            esac
+          done <<EOF
+          $files
+          EOF
+          echo "bot=$bot" >>"$GITHUB_OUTPUT"
+          echo "operator=$operator" >>"$GITHUB_OUTPUT"
+
   ci:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +107,8 @@ jobs:
   # read, so a Dockerfile this can no longer parse stops the job below rather
   # than pointing it somewhere else (#633).
   toolchain:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
     runs-on: ubuntu-24.04
     outputs:
       image: ${{ steps.read.outputs.image }}
@@ -103,6 +141,8 @@ jobs:
         run: make test-privileged
 
   docker:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,3 +155,28 @@ jobs:
       # The deployment deploy/local/README.md documents must start and
       # run its checks; the step fails if the workspace does not.
       - run: deploy/local/smoke.sh
+
+  operator-checks:
+    needs: changes
+    if: needs.changes.outputs.operator == 'true'
+    uses: ./.github/workflows/operator-checks.yml
+
+  operator-e2e:
+    needs: changes
+    if: needs.changes.outputs.operator == 'true'
+    uses: ./.github/workflows/operator-test-e2e.yml
+
+  # The one check branch protection can require for bot/: it passes when
+  # every job above passed or was skipped because the change did not
+  # touch what it checks, and fails on a failure or a cancellation. A
+  # `changes` that failed fails it, since its dependents then skip with
+  # no reason a skip is allowed for.
+  bot-ok:
+    if: always()
+    needs: [changes, ci, toolchain, privileged, docker, operator-checks, operator-e2e]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: ${{ needs.changes.outputs.bot != 'true' && 'ci,toolchain,privileged,docker,' || '' }}${{ needs.changes.outputs.operator != 'true' && 'operator-checks,operator-e2e' || '' }}
+          jobs: ${{ toJSON(needs) }}
