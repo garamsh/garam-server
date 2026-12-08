@@ -15,6 +15,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/app"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
@@ -82,6 +83,17 @@ func oauthError(t *testing.T, body string) string {
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &e), body)
 	return e.Error
+}
+
+// oauthReason reads the reason an OAuth error body carries, empty where
+// it carries none.
+func oauthReason(t *testing.T, body string) string {
+	t.Helper()
+	var e struct {
+		Reason string `json:"reason"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &e), body)
+	return e.Reason
 }
 
 // TestExchangeClientAssertion_AnswersRFC6749sTokenForm is the success
@@ -178,13 +190,15 @@ func TestExchangeClientAssertion_TranslatesTheDomainsRefusals(t *testing.T) {
 		err    error
 		status int
 		code   string
+		reason string
 	}{
-		{"an assertion that authenticates nothing", operator.ErrClientInvalid, http.StatusBadRequest, "invalid_client"},
-		{"an audience outside the organization", operator.ErrAudienceInvalid, http.StatusBadRequest, "invalid_request"},
-		{"the profile unconfigured", operator.ErrAssertionProfileUnavailable, http.StatusServiceUnavailable, "temporarily_unavailable"},
-		{"a store that cannot be read", errorx.New(errorx.KindUnavailable, "postgres down"), http.StatusServiceUnavailable, "temporarily_unavailable"},
-		{"a defect", errorx.New(errorx.KindInternal, "bug"), http.StatusInternalServerError, "server_error"},
-		{"the bound exceeded", &operator.Exceeded{RetryAfter: 1500 * time.Millisecond}, http.StatusTooManyRequests, "temporarily_unavailable"},
+		{"an assertion that authenticates nothing", operator.ErrClientInvalid, http.StatusBadRequest, "invalid_client", ""},
+		{"a key garam withdrew on a record it holds", app.ErrClientRevoked, http.StatusBadRequest, "invalid_client", app.ReasonClientRevoked},
+		{"an audience outside the organization", operator.ErrAudienceInvalid, http.StatusBadRequest, "invalid_request", ""},
+		{"the profile unconfigured", operator.ErrAssertionProfileUnavailable, http.StatusServiceUnavailable, "temporarily_unavailable", ""},
+		{"a store that cannot be read", errorx.New(errorx.KindUnavailable, "postgres down"), http.StatusServiceUnavailable, "temporarily_unavailable", ""},
+		{"a defect", errorx.New(errorx.KindInternal, "bug"), http.StatusInternalServerError, "server_error", ""},
+		{"the bound exceeded", &operator.Exceeded{RetryAfter: 1500 * time.Millisecond}, http.StatusTooManyRequests, "temporarily_unavailable", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,6 +207,7 @@ func TestExchangeClientAssertion_TranslatesTheDomainsRefusals(t *testing.T) {
 			resp, body := exchangeForm(t, anonymous(t), base, validForm().Encode(), nil)
 			assert.Equal(t, tc.status, resp.StatusCode, body)
 			assert.Equal(t, tc.code, oauthError(t, body))
+			assert.Equal(t, tc.reason, oauthReason(t, body))
 			assert.NotContains(t, body, "postgres", "a cause is never answered")
 			if tc.status == http.StatusTooManyRequests {
 				assert.Equal(t, "2", resp.Header.Get("Retry-After"), "rounded up to whole seconds")

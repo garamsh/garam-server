@@ -393,7 +393,11 @@ paths:
         is wrong. It is given only after the signature verified, so a
         caller without the service's key learns of no organization.
         A principal gone from an organization that exists is not this
-        case and stays `invalid_client`. A token is refused
+        case and stays `invalid_client`. An assertion of an instance
+        that names a record garam still holds, and is signed by a key
+        it withdrew, is `invalid_client` with `reason` `client_revoked`,
+        which the connector reads as a registration to replace rather
+        than retry. A token is refused
         from the next request once its key is withdrawn. A process
         answers at most 60 exchanges per client address, counted before
         anything is read, and 10 verified ones per `client_id`, each per
@@ -2566,6 +2570,17 @@ components:
             with 429 or 503; `server_error` with 500.
         error_description:
           type: string
+        reason:
+          type: string
+          description: >-
+            Which refusal this is, where `error` alone does not say, set
+            only on a route whose contract lists its reasons and absent
+            everywhere else. The token exchange sets `client_revoked` on
+            an `invalid_client` whose instance assertion was signed by a
+            key garam withdrew on a record it still holds, which no
+            retry of the same client repairs; every other
+            `invalid_client` carries none. Branch on it only on that
+            route; a new reason is a new contract value.
     MachineToken:
       type: object
       required: [token, grn, expiresAt]

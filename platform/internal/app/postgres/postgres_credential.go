@@ -312,6 +312,10 @@ func storedKey(id int64, instanceGRN, kid, jwk string, createdAt, retiresAt, rev
 		RetiresAt: pgxtype.Time(retiresAt), RevokedAt: pgxtype.Time(revokedAt)}
 	switch {
 	case !live:
+		// A withdrawn key and one past its rollover both read
+		// revoked (api/openapi.yaml `InstanceKeyState`); RevokedAt
+		// tells them apart, which the exchange's client_revoked
+		// rests on.
 		k.State = app.KeyStateRevoked
 	case retiresAt.Valid:
 		k.State = app.KeyStateRetiring

@@ -102,6 +102,11 @@ type credentials struct {
 	recorded []*app.Token
 	// bindErr is what BindKey answers.
 	bindErr error
+	// revoked is set to answer a withdrawn key, which no live read
+	// returns; retired answers a key past its rollover, which is not
+	// withdrawn.
+	revoked bool
+	retired bool
 }
 
 func (c *credentials) SpendRegistrationToken(_ context.Context, hash string) (grn.GRN, error) {
@@ -118,10 +123,30 @@ func (c *credentials) BindKey(_ context.Context, g grn.GRN, key app.PublicKey) e
 }
 
 func (c *credentials) VerificationKey(_ context.Context, g grn.GRN, kidValue string) (app.Key, error) {
-	if g != self || kidValue != kid(c.t, current) {
+	if g != self || kidValue != kid(c.t, current) || c.revoked || c.retired {
 		return app.Key{}, operator.ErrClientInvalid
 	}
 	return app.Key{ID: 7, Instance: self, KID: kidValue, Public: &current.PublicKey, State: app.KeyStateActive}, nil
+}
+
+// ListKeys answers every key the record held, a withdrawn or
+// past-rollover one included, which is what tells a record garam still
+// holds from an unknown one.
+func (c *credentials) ListKeys(_ context.Context, g grn.GRN) ([]app.Key, error) {
+	if g != self {
+		return nil, app.ErrInstanceNotFound
+	}
+	key := app.Key{ID: 7, Instance: self, KID: kid(c.t, current),
+		Public: &current.PublicKey, State: app.KeyStateActive}
+	switch {
+	case c.revoked:
+		withdrawn := time.Now()
+		key.State, key.RevokedAt = app.KeyStateRevoked, &withdrawn
+	case c.retired:
+		past := time.Now().Add(-time.Hour)
+		key.State, key.RetiresAt = app.KeyStateRevoked, &past
+	}
+	return []app.Key{key}, nil
 }
 
 func (c *credentials) Rotate(_ context.Context, _ grn.GRN, authorizedBy int64, successor app.PublicKey, signed []operator.VerifiedAssertion) (app.Rotation, error) {
@@ -327,6 +352,47 @@ func TestExchangeAssertion_AnswersAnInstanceAndNoOtherIdentity(t *testing.T) {
 	_, err = svc.ExchangeAssertion(context.Background(), "192.0.2.1", grn.New("acme", "operator", "one"), assertion)
 	assert.ErrorIs(t, err, operator.ErrClientInvalid)
 	assert.Len(t, store.recorded, 1)
+}
+
+// TestExchangeAssertion_TellsAWithdrawnKeyFromAnUnknownOne holds the
+// signal a connector reads to replace a registration rather than retry
+// it: a key the record held and garam withdrew is
+// *app.ErrClientRevoked, while an instance garam holds no record of is
+// plain *operator.ErrClientInvalid.
+func TestExchangeAssertion_TellsAWithdrawnKeyFromAnUnknownOne(t *testing.T) {
+	svc, store := newService(t)
+	assertion := sign(t, current, kid(t, current), "JWT", requestClaims(tokenURL, nil))
+
+	// The record's own key, withdrawn: told apart.
+	store.revoked = true
+	_, err := svc.ExchangeAssertion(context.Background(), "192.0.2.1", self, assertion)
+	require.ErrorIs(t, err, app.ErrClientRevoked)
+
+	// An instance garam holds no record of, in the well-formed shape
+	// an instance's GRN has: not told apart.
+	unknown := grn.New("acme", app.InstanceType, "0000000000000001")
+	_, err = svc.ExchangeAssertion(context.Background(), "192.0.2.1", unknown, assertion)
+	require.ErrorIs(t, err, operator.ErrClientInvalid)
+	assert.NotErrorIs(t, err, app.ErrClientRevoked)
+}
+
+// TestExchangeAssertion_AnswersAKeyPastItsRolloverAsInvalid holds that
+// a key retired past its rollover on a record garam still holds is not
+// told apart: it authenticates nothing, so it is plain
+// *operator.ErrClientInvalid (machine.yaml). The record's withdrawn
+// key, the control, is *app.ErrClientRevoked.
+func TestExchangeAssertion_AnswersAKeyPastItsRolloverAsInvalid(t *testing.T) {
+	svc, store := newService(t)
+	assertion := sign(t, current, kid(t, current), "JWT", requestClaims(tokenURL, nil))
+
+	store.retired = true
+	_, err := svc.ExchangeAssertion(context.Background(), "192.0.2.1", self, assertion)
+	require.ErrorIs(t, err, operator.ErrClientInvalid)
+	assert.NotErrorIs(t, err, app.ErrClientRevoked)
+
+	store.retired, store.revoked = false, true
+	_, err = svc.ExchangeAssertion(context.Background(), "192.0.2.1", self, assertion)
+	require.ErrorIs(t, err, app.ErrClientRevoked)
 }
 
 // TestRegister_RefusesARecordDeletedBeforeItsKeyIsBound holds that a
