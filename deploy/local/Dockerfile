@@ -29,6 +29,7 @@ COPY platform/go.mod platform/go.sum ./platform/
 COPY lib/errorx/go.mod lib/errorx/go.sum ./lib/errorx/
 COPY lib/grn/go.mod lib/grn/go.sum ./lib/grn/
 COPY lib/policy-sdk-go/go.mod lib/policy-sdk-go/go.sum ./lib/policy-sdk-go/
+COPY bot/api/go.mod bot/api/go.sum ./bot/api/
 RUN for attempt in 1 2 3; do \
       go -C platform mod download && exit 0; \
       [ "$attempt" = 3 ] && exit 1; \
