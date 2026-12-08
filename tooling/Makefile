@@ -23,10 +23,10 @@ ci: lint test check-toolchain check-compose-ports
 # actionlint given no path finds the workflows itself and shfmt given a
 # directory walks it, and either sweep coming back empty exits zero
 # reading exactly like the run that read every file — so the paths are
-# listed here and an empty list fails below. The shell sweep takes two
-# roots: `tooling/` and the repository root.
+# listed here and an empty list fails below. The shell sweep takes three
+# roots: `tooling/`, `packaging/` and the repository root.
 WORKFLOW_FILES = $(shell cd $(REPO_ROOT) && find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \))
-SHELL_SCRIPTS = $(shell cd $(REPO_ROOT) && { find . -maxdepth 1 -type f -name '*.sh'; find tooling -type f -name '*.sh'; })
+SHELL_SCRIPTS = $(shell cd $(REPO_ROOT) && { find . -maxdepth 1 -type f -name '*.sh'; find tooling packaging -type f -name '*.sh'; })
 
 # actionlint runs with shellcheck and pyflakes named off, so it is one
 # check on every machine, and its ref-keyed checks reach no action

@@ -172,6 +172,40 @@ jobs:
           VERSION: 0.0.0-pr.${{ github.event.pull_request.number }}
         run: make -C garam-desktop package test-package-arch VERSION="$VERSION"
 
+  # Builds the one-install `garam` package and installs it, as a check
+  # (ADR-0217). It carries the desktop app, the connector and
+  # garam-bot's daemon, so it runs when either module is affected, and
+  # builds garam-bot's daemon from the pinned module. It uploads
+  # nothing. The Arch package is installed in an unprivileged Arch
+  # container by test-package-arch, and the .deb and .rpm in
+  # unprivileged Debian and Fedora containers by test-packages — over
+  # the three separate packages and then fresh — in the same invocation
+  # so the build runs once. No container is privileged and none runs
+  # systemd.
+  bundle-package:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.ci), 'garam-desktop') || contains(fromJSON(needs.changes.outputs.ci), 'connector')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: platform/go.mod
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          package-json-file: package.json
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: platform-web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - env:
+          VERSION: 0.0.0-pr.${{ github.event.pull_request.number }}
+        run: make package test-package-arch test-packages VERSION="$VERSION"
+
   # The one check branch protection needs (#1661). It fails when a job
   # above failed or was cancelled, and when one was skipped although
   # `changes` selected modules for it; a job is skipped rightly only
@@ -179,10 +213,10 @@ jobs:
   # `needs`.
   ci-ok:
     if: always()
-    needs: [changes, ci, suites, desktop-package]
+    needs: [changes, ci, suites, desktop-package, bundle-package]
     runs-on: ubuntu-24.04
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: ${{ needs.changes.outputs.ci == '[]' && 'ci,' || '' }}${{ needs.changes.outputs.suites == '[]' && 'suites,' || '' }}${{ !contains(fromJSON(needs.changes.outputs.ci || '[]'), 'garam-desktop') && 'desktop-package' || '' }}
+          allowed-skips: ${{ needs.changes.outputs.ci == '[]' && 'ci,' || '' }}${{ needs.changes.outputs.suites == '[]' && 'suites,' || '' }}${{ !contains(fromJSON(needs.changes.outputs.ci || '[]'), 'garam-desktop') && 'desktop-package,' || '' }}${{ (contains(fromJSON(needs.changes.outputs.ci || '[]'), 'garam-desktop') || contains(fromJSON(needs.changes.outputs.ci || '[]'), 'connector')) && '' || 'bundle-package' }}
           jobs: ${{ toJSON(needs) }}

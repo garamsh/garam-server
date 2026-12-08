@@ -91,11 +91,12 @@ on are boundaries inside a service.
     `platform/` and `cowork/`. `policy/` is the Rust one, whose binary
     is to sit at `crates/server/` (ADR-0130);
   - **an executable unit named `<service>-<surface>`**: `platform-web/`
-    (the console), `site-web/` (the site) and `cowork-web/`. The one
-    client spanning services is named for the product, `garam-cli/`
+    (the console), `site-web/` (the site), `cowork-web/` and
+    `garam-desktop/` (the desktop app, ADR-0202). The one client
+    spanning services is named for the product, `garam-cli/`
     (ADR-0133);
-  - **a supporting responsibility**: `lib/`, `tooling/`, `deploy/` and
-    `docs/`.
+  - **a supporting responsibility**: `lib/`, `tooling/`, `deploy/`,
+    `packaging/` (the one-install bundle, ADR-0217) and `docs/`.
 - **`lib/` holds code libraries, and no binary.** Each package in it is
   named for what it is and is linked by more than one unit:
   `lib/design/`, `lib/platform-sdk-ts/`, `lib/platform-sdk-go/`,

@@ -1887,3 +1887,10 @@ ADRs:
   with the daemon's and the connector's packages as optdepends and an
   epoch of 0 so a prerelease orders before its release; supersedes
   ADR-0202 decision 8's artifact list; accepted, built (#2246)
+- [0217](./adr/0217-one-garam-package-carries-the-desktop-app-the-connector-and-the-daemon.md)
+  — one `garam` package carries the desktop app, the host connector and
+  garam-bot's daemon, built by one target from a pinned garam-bot module
+  build, and enables and starts both services on install; the three
+  separate packages stay for headless installs and ADR-0212 governs
+  them; the bundle replaces and conflicts with them; accepted, built
+  (#2235)
