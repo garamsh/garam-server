@@ -116,8 +116,28 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
 
-  # The action pins in .github/workflows/ — eleven actions across ci.yml,
-  # images.yml and release.yml, one of which all three files use.
+  # bot/build/*.Dockerfile, bot/operator/Dockerfile and
+  # bot/operator/build/*.Dockerfile (ADR-0218), the images the bot
+  # release publishes, and bot/operator/test/e2e/connector/peers.Dockerfile,
+  # the end-to-end suite's stand-ins, which no release carries.
+  #
+  # Covers and does not cover what the first docker entry states: the
+  # tag-moved case only, with no security-update channel and no
+  # guaranteed digest refresh under an unchanged tag
+  # (bot/docs/architecture/deployment.md §Images and tags carries the
+  # gap). Each directory is its own, because the ecosystem does not
+  # search subdirectories.
+  - package-ecosystem: "docker"
+    directories:
+      - "/bot/build"
+      - "/bot/operator"
+      - "/bot/operator/build"
+      - "/bot/operator/test/e2e/connector"
+    schedule:
+      interval: "weekly"
+
+  # The action pins in .github/workflows/, bot-ci.yml, bot-release.yml
+  # and the operator-*.yml workflows among them.
   #
   # Covers a newer release for an action pinned by full commit SHA,
   # rewriting the SHA and the trailing version comment together.
@@ -203,6 +223,28 @@ updates:
       - "/garam-cli"
     schedule:
       interval: "weekly"
+
+  # The three Go modules under bot/ (ADR-0218): bot/go.mod, which
+  # covers cmd/, internal/ and pkg/, bot/api/go.mod, the public
+  # interfaces garam imports, and
+  # bot/operator/go.mod, the operator.
+  #
+  # Covers every module requirement, in one pull request a week for the
+  # three modules together: a group spans the entry's directories.
+  # Grouped because separate pull requests edit adjacent go.mod lines
+  # and go.sum, so each merge would conflict the rest. Does not cover
+  # go.mod's `go` directive, which this ecosystem never edits.
+  - package-ecosystem: "gomod"
+    directories:
+      - "/bot"
+      - "/bot/api"
+      - "/bot/operator"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"
 
   # policy/Cargo.toml's [workspace.dependencies], with the Cargo.lock
   # beside it.

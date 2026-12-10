@@ -109,3 +109,13 @@ decision 4 and ADR-0196 decision 1's released-tag requirement.
 - The merged tree's `bot/` diverges from the archived repository's
   conventions, so a worker follows `bot/AGENTS.md` for a rule garam's
   `docs/convention/` has since changed.
+
+## Errata
+
+- 2026-12-10 — §Consequences says garam-bot's `dependabot.yml` is
+  replaced by nothing yet. #2335 falsified that: the root
+  `.github/dependabot.yml` now has a docker entry for `bot/build`,
+  `bot/operator`, `bot/operator/build` and
+  `bot/operator/test/e2e/connector`, and a gomod entry for `bot/`,
+  `bot/api` and `bot/operator`. The root github-actions entry reads the
+  actions under `.github/workflows/`. No decision changes.
