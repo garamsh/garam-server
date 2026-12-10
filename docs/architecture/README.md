@@ -520,6 +520,9 @@ Responsibility documents:
   paths to the PC's daemon and to garam's public API, what it must not
   hold, the releases it requires and its packages; the PC's place,
   the account path, the PC's registration and the packages are built
+- [desktop-hub.md](./desktop-hub.md) — the desktop app's local hub:
+  participants, a bot's creation, chat, mail and the permission check,
+  products, connectors, automations and documents; not yet built
 
 ADRs:
 
@@ -1901,3 +1904,9 @@ ADRs:
   garam package outside it, and garam imports `bot/api` alone); the two
   CI domains and release tag namespaces stay apart; accepted, built
   (sauce 2026-12-08)
+- [0219](./adr/0219-the-first-release-is-a-local-hub-in-the-desktop-core-that-treats-bots-and-the-owner-as-participants.md)
+  — the first release is a local hub in the desktop core (Go, SQLite)
+  that treats bots and the owner as one participant type: chat, mail
+  and a permission check, products, personal connectors, automations
+  and documents; supersedes ADR-0202 decision 6 in part; accepted, not
+  yet built

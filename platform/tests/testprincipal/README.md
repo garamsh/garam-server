@@ -80,15 +80,20 @@ directory, and nothing verifies that a module cache copy serves.
 ## The test image
 
 The test image holds this command, `garam` and the migrations of one
-Garam commit, for a CI that cannot read this repository (ADR-0092). An
-operator pushes it to an ECR repository of its own, which
-`garamsh/aurora`'s `infrastructure/aws/main.tf` declares at
-`4df93d567fddb9afe9e5120449053222dee2b7c7`; no workflow publishes
-it (ADR-0093):
+Garam commit, for a CI that cannot read this repository (ADR-0092).
+**No registry holds it.** The account's ECR repositories for it,
+`garam-dev/garam-test` and `garam/test`, and the role a consumer's CI
+assumed to pull from them, were deleted on 2026-12-09
+(`garamsh/aurora` commit
+`5fe18a2418dece5d672746a60efac29d3103444e`), with every image and pin
+in them. `make test-image-push` and `make test-image-pin`
+(ADR-0093) therefore have nowhere to push; publishing the image again
+takes a new decision.
 
-```sh
-REPOSITORY=486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/test
-```
+It still builds from a checkout, and CI checks it
+(`.github/workflows/images.yml`): `make test-image` builds it from
+`platform/tests/testprincipal/Dockerfile`, and `make test-image-e2e`
+checks its paths, the linking and the label.
 
 It is a file source: copy the paths out and never run the image.
 
@@ -99,19 +104,9 @@ It is a file source: copy the paths out and never run the image.
 | `/migrations/` | the repository's `platform/migrations/`, verbatim |
 
 Its label `org.opencontainers.image.revision` names the full commit.
-`make test-image` builds it from
-`platform/tests/testprincipal/Dockerfile`, and `make test-image-e2e`
-checks those paths, the linking and the label.
-
-**Pin the digest, not the tag.** An image is tagged with its commit's
-first twelve hex digits, `<tag>` below. The repository holds that tag
-immutable, but immutability is a setting of the repository and not of
-the reference; the digest cannot name other bytes:
 
 ```sh
-docker buildx imagetools inspect --format '{{.Manifest.Digest}}' \
-  "$REPOSITORY:<tag>"
-id=$(docker create "$REPOSITORY@<digest>")
+id=$(docker create garam-test:<tag>)
 docker cp "$id:/garam" . && docker cp "$id:/testprincipal" . \
   && docker cp "$id:/migrations" .
 docker rm "$id"
@@ -119,65 +114,9 @@ docker rm "$id"
 
 Then run them as §Invocation says, with `-migrations ./migrations`.
 
-- **Access.** The repository is private to the account. A consumer
-  pulls with an AWS role whose own policy grants reads on it.
-  `garamsh/aurora`'s `infrastructure/modules/aws/ecr-ci-pull.tf`
-  declares that role at
-  `4df93d567fddb9afe9e5120449053222dee2b7c7`:
-  `arn:aws:iam::486152169996:role/github-actions-garam-agent-operator-pull`,
-  the role `garamsh/garam-agent-operator`'s promotion suite assumes.
-- **Retention.** The repository's lifecycle policy, declared in
-  `garamsh/aurora`'s `infrastructure/modules/aws/ecr-repositories.tf`
-  at `4df93d567fddb9afe9e5120449053222dee2b7c7`, keeps an image
-  tagged `pinned-<consumer>` whatever its age, up to 50 pins; expires
-  any other tagged image 90 days after it was pushed; and expires an
-  untagged one after a day (ADR-0093).
-  A pin therefore holds its image until it moves. To move it to
-  another commit, ask the Garam PM, and an operator pushes that
-  commit's image and moves `pinned-<consumer>` to it
-  (§Pushing and pinning).
-- **The GHCR package.** Images published before ADR-0093 were in
-  `ghcr.io/garamsh/garam-test`. It was deleted on 2026-10-09, once
-  the ECR repository held a pinned image that its one consumer pulls
-  by digest, and nothing reads it any longer.
-- **No image per commit.** Nothing pushes one on a push to `dev`. A
-  commit's image exists once an operator has pushed it, which happens
-  when a pin moves to it.
-- **What it refuses outside a test database.** `/testprincipal` is
-  this command at that commit, and refuses everything
-  §What it refuses lists: a server off the machine, a database it did
-  not create, and a partial database. `/garam` is the ordinary server
-  and refuses nothing of its own here; it serves whatever database it is
-  given, so give it the `databaseUrl` `prepare` printed.
-
-### Pushing and pinning
-
-An operator runs both from a Garam checkout, under their own AWS
-credentials, with Docker and the AWS CLI on PATH; neither is in
-`make ci`. First the image, from a clean checkout of the commit:
-
-```sh
-git switch --detach <commit>
-make test-image-push
-```
-
-`tooling/image-test-push.sh` refuses a working tree that differs from
-HEAD, logs Docker in with `aws ecr get-login-password`, builds the
-image and runs `make test-image-e2e`'s checks on it, pushes
-`$REPOSITORY:<tag>`, and prints the digest it reads back from the
-registry. A commit already in the repository is reported with its
-digest, and nothing is built.
-
-Then the pin, from a checkout that has this target:
-
-```sh
-make test-image-pin COMMIT=<commit> CONSUMER=<consumer>
-```
-
-`tooling/image-test-pin.sh` refuses a commit that is not 12 to 40
-lowercase hex digits and a consumer name of anything but lowercase
-letters, digits and inner hyphens, puts the commit's manifest under
-`pinned-<consumer>` with the digest it was read with, and prints the
-digest the tag reads back as. Where the registry refuses moving an
-existing pin, it names tag immutability without the `pinned-*`
-exclusion as the likely cause.
+`/testprincipal` is this command at that commit, and refuses
+everything §What it refuses lists: a server off the machine, a
+database it did not create, and a partial database. `/garam` is the
+ordinary server and refuses nothing of its own here; it serves
+whatever database it is given, so give it the `databaseUrl` `prepare`
+printed.

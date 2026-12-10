@@ -5,9 +5,12 @@
 > (decision 7's interface 12 bullet), by
 > [ADR-0212](./0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)
 > (decision 8's dependency on the daemon's and the connector's
-> packages), and by
+> packages), by
 > [ADR-0216](./0216-the-desktop-apps-linux-artifacts-include-an-arch-package.md)
-> (decision 8's artifact list); every other decision stands
+> (decision 8's artifact list), and by
+> [ADR-0219](./0219-the-first-release-is-a-local-hub-in-the-desktop-core-that-treats-bots-and-the-owner-as-participants.md)
+> (decision 6, for the local hub's records and connector tokens); every
+> other decision stands
 > Date: 2026-11-29
 
 Drafted for #2128, which reserves this number (comment 7256421436).

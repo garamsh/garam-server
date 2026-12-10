@@ -163,3 +163,10 @@ release image carries what it holds.**
   `.github/workflows/release.yml` assumes since #1229. The decision
   stands: no AWS identity, under either name, is assumed for the test
   image.
+- 2026-12-10 — the status line says an operator pushes the test image
+  to the account's ECR. No repository holds it:
+  `garam-dev/garam-test` and `garam/test`, and the role a consumer's CI
+  assumed to pull from them, were deleted on 2026-12-09
+  (`garamsh/aurora` commit
+  `5fe18a2418dece5d672746a60efac29d3103444e`). Publishing the image
+  again takes a new decision; the rest stands.

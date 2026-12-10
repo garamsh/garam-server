@@ -233,3 +233,10 @@ workflow holds a credential for it.**
   `garam-dev/garam-test@sha256:7a8fc22f7abb7fc653241a1eb1d0779eab41e97f9f26419de9f0ba201f1dc328`,
   revision label `d6874d21faf3582ffe4e814643f5b15068333622`. The
   decision stands: the consumer pulls with its own role.
+- 2026-12-10 — §Decision's "The test image is pushed to an ECR
+  repository of its own" no longer has a repository:
+  `garam-dev/garam-test` and `garam/test`, and the role a consumer's CI
+  assumed to pull from them, were deleted on 2026-12-09
+  (`garamsh/aurora` commit
+  `5fe18a2418dece5d672746a60efac29d3103444e`). Publishing the image
+  again takes a new decision; the rest stands.
