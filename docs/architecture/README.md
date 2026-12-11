@@ -341,6 +341,14 @@ on hosted runners.
   hosted runners share. Its `429 toomanyrequests: Data limit exceeded`
   failed both attempts of the release run 39120748198 of
   `v0.1.0-dev.4` (then `v0.4.0`) (#1532).
+- **The package-install tests pull their base images from
+  `mirror.gcr.io` too.** `desktop-package` and `bundle-package` run
+  `test-package-arch` and `test-packages` (ADR-0217), installing the
+  built packages in unprivileged Arch, Debian and Fedora containers
+  whose images — Docker's official `archlinux:base`,
+  `debian:trixie-slim` and `fedora:44`, by the digests Docker Hub has —
+  are defined once in `tooling/make/test-images.mk` and pulled from
+  Google's mirror for the reason above (#1337, #1532).
 - **No run here reaches a deployment, so `main` is not what a caller
   meets.** `release.yml` publishes six images on a release tag
   (ADR-0157) and no other workflow pushes one, so a merge to

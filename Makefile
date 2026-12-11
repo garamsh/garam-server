@@ -7,6 +7,7 @@
 # repository's own utilities.
 
 include tooling/make/stack.mk
+include tooling/make/test-images.mk
 
 # The modules, in the order tooling/ci/modules lists them, and the
 # ones whose Makefile defines a verb. A module leaves out a verb it has
@@ -160,14 +161,15 @@ test-image-pin:
 # and cmd/claude-adapter, the host sandbox's entrypoint, are built
 # there and its packaging/ is staged beside the binaries.
 #
-# No bot proposes a bump of nfpm or the Arch test image and no scheduled
-# review is named, so they are the PM's to move (garam-desktop/Makefile).
+# No bot proposes a bump of nfpm and no scheduled review is named, so it
+# is the PM's to move (garam-desktop/Makefile). The Arch, Debian and
+# Fedora test images are in tooling/make/test-images.mk, which records
+# the same for them.
 VERSION ?= 0.0.0-dev
 BUNDLE_OUT := packaging/out
 BUNDLE_DIST := $(BUNDLE_OUT)/dist
 BUNDLE_FILES := $(BUNDLE_OUT)/files
 BUNDLE_DAEMON := $(BUNDLE_OUT)/garam-bot
-ARCH_TEST_IMAGE := archlinux:base@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
 NFPM := go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
 
 # What the bundle needs beyond the three modules' own builds: the
@@ -254,9 +256,6 @@ separate-packages: package
 # privileged container, or systemd inside one, crashed this host (sauce,
 # 2026-12-08); neither is needed to install with dpkg/apt and rpm/dnf
 # and read what they wrote. It is not part of `make ci` either.
-DEBIAN_TEST_IMAGE := debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
-FEDORA_TEST_IMAGE := fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
-
 test-packages: separate-packages
 	@deb=$$(cd $(BUNDLE_DIST) && ls *.deb); \
 	docker run --rm \
