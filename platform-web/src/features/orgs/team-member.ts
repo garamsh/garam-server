@@ -163,7 +163,7 @@ export function memberName(member: TeamMember): string {
     return "Name not available";
   }
   if (member.lookup === "missing") {
-    return member.kind === "agent" ? "Unknown agent" : "Unknown person";
+    return member.kind === "agent" ? "Unknown agent" : "Unknown member";
   }
   return member.kind === "agent" ? member.identifier : "No name on record";
 }
@@ -174,7 +174,7 @@ export function memberName(member: TeamMember): string {
  */
 export function memberLabel(member: TeamMember): string {
   if (member.label !== null) return member.label;
-  const noun = member.kind === "agent" ? "agent" : "person";
+  const noun = member.kind === "agent" ? "agent" : "member";
   if (member.kind === "unknown") return "an unknown member";
   if (member.lookup === "refused" || !member.nameRead) {
     return `${member.kind === "agent" ? "an" : "a"} ${noun} whose name is not available`;
@@ -184,5 +184,5 @@ export function memberLabel(member: TeamMember): string {
   }
   return member.kind === "agent"
     ? "an unnamed agent"
-    : "a person with no name on record";
+    : "a member with no name on record";
 }

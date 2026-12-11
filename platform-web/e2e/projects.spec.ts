@@ -79,7 +79,7 @@ test.describe("projects", () => {
     expect(await axeViolations(page)).toEqual([]);
 
     await page
-      .getByRole("combobox", { name: "Person or agent", exact: true })
+      .getByRole("combobox", { name: "Member or agent", exact: true })
       .click();
     await page
       .getByRole("option", {

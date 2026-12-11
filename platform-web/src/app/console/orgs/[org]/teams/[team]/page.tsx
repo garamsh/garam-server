@@ -33,7 +33,7 @@ export const metadata: Metadata = { title: "Team — garam" };
 
 type Params = { params: Promise<{ org: string; team: string }> };
 
-const FALLBACK_TITLE = "Team";
+const FALLBACK_TITLE = "Group";
 const FALLBACK_DESCRIPTION = "A team of this organization.";
 
 /**
@@ -139,7 +139,7 @@ export default async function TeamPage({ params }: Params) {
             named: member.label !== null,
             sentence: memberLabel(member),
             lookup: member.lookup,
-            listed: member.kind === "agent" ? "agents" : "people",
+            listed: member.kind === "agent" ? "agents" : "members",
           }))}
         />
       </section>

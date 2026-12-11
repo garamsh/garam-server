@@ -21,7 +21,7 @@ const initialState: CreatePolicyState = { status: "idle" };
 const KIND_NOTE: Record<IamPolicyKind, string> = {
   guardrail: "Cedar that forbids, whoever else permits.",
   permit: "Cedar that permits. Only an owner writes one.",
-  "role-link": "Who holds a role over the organization, a team or a project.",
+  "role-link": "Who holds a role over the organization, a group or a project.",
 };
 
 /**

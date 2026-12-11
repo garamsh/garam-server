@@ -33,7 +33,7 @@ export async function addGroupMember(
     member: formData.get("member"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "Choose a person or an agent to add." };
+    return { status: "error", message: "Choose a member or an agent to add." };
   }
 
   const { org, group, member } = parsed.data;
@@ -56,7 +56,7 @@ export async function addGroupMember(
       revalidatePath(`/console/orgs/${org}/teams/${group}`);
       return {
         status: "error",
-        message: "Already a member of this team. The list now shows it.",
+        message: "Already a member of this group. The list now shows it.",
       };
     }
     return refusal(error);

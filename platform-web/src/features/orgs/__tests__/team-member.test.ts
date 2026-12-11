@@ -35,16 +35,16 @@ describe("team member names", () => {
       "an agent no longer in this organization",
     ],
     [
-      "a person with no name on record",
+      "a member with no name on record",
       { kind: "person" as const },
       "No name on record",
-      "a person with no name on record",
+      "a member with no name on record",
     ],
     [
-      "a person whose list was refused",
+      "a member whose list was refused",
       { kind: "person" as const, lookup: "refused" as const },
       "Name not available",
-      "a person whose name is not available",
+      "a member whose name is not available",
     ],
     [
       "an identity of neither type",

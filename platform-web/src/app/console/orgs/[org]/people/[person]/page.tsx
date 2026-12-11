@@ -50,7 +50,7 @@ export default async function PersonPage({ params }: Params) {
   ]);
 
   const fallback = (
-    <PageHeader title="Person" description="A person of this organization." />
+    <PageHeader title="Member" description="A member of this organization." />
   );
   if (
     organization.status === "unreachable" ||

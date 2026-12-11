@@ -79,14 +79,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "Members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
-    items: { fallback: "Person" },
+    items: { fallback: "Member" },
   },
   {
     segment: "teams",
     label: "Groups and leads",
     icon: UsersRound,
     reads: ["iam:group.read"],
-    items: { create: "New team", fallback: "Team" },
+    items: { create: "New group", fallback: "Group" },
   },
   {
     segment: "settings",

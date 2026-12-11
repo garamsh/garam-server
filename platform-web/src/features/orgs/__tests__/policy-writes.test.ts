@@ -449,7 +449,7 @@ describe("roleLinkChoices", () => {
     const { organizationPrincipals } = roleLinkChoices(sources);
 
     expect(organizationPrincipals.map(({ group }) => group)).toEqual([
-      "Teams",
+      "Groups",
       "Agents",
       "Bots",
     ]);
@@ -489,9 +489,9 @@ describe("roleLinkChoices", () => {
       scopedPrincipals: [],
       scopedResources: [],
       unlisted: {
-        organizationPrincipals: ["teams", "agents", "bots"],
-        scopedPrincipals: ["people"],
-        scopedResources: ["teams", "projects"],
+        organizationPrincipals: ["groups", "agents", "bots"],
+        scopedPrincipals: ["members"],
+        scopedResources: ["groups", "projects"],
       },
     });
   });

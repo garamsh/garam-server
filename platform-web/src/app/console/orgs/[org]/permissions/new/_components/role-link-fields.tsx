@@ -14,11 +14,11 @@ const ROLES = ["owner", "admin", "member"].map((role) => ({
 const SCOPES = [
   {
     value: "organization",
-    label: "An agent, a bot or a team over the organization",
+    label: "An agent, a bot or a group over the organization",
   },
   {
     value: "team-or-project",
-    label: "A person over a team or a project",
+    label: "A member over a group or a project",
   },
 ] as const;
 
@@ -27,8 +27,8 @@ type Scope = (typeof SCOPES)[number]["value"];
 /**
  * The fields of a role link: the role, the scope and so who holds it
  * over what. Only links the platform does not derive from a membership
- * are offered (ADR-0173): an agent, a bot or a team over the
- * organization, or a person over a team or a project. A person's own organization role
+ * are offered (ADR-0173): an agent, a bot or a group over the
+ * organization, or a member over a group or a project. A member's own organization role
  * is its membership's, so no choice here names one. A change of scope
  * clears the principal and the resource, whose choices differ.
  */
@@ -82,7 +82,7 @@ export function RoleLinkFields({
         ))}
       </fieldset>
       <ChoiceField
-        label={organization ? "Team, agent or bot" : "Person"}
+        label={organization ? "Group, agent or bot" : "Member"}
         name="principal"
         value={principal}
         onChange={setPrincipal}
@@ -98,21 +98,21 @@ export function RoleLinkFields({
         }
         empty={
           organization
-            ? "The organization holds no team, agent or bot."
-            : "The organization holds no person."
+            ? "The organization holds no group, agent or bot."
+            : "The organization holds no member."
         }
       />
       {organization ? (
         <input type="hidden" name="resource" value={orgGrn} />
       ) : (
         <ChoiceField
-          label="Team or project"
+          label="Group or project"
           name="resource"
           value={resource}
           onChange={setResource}
           choices={choices.scopedResources}
           unlisted={choices.unlisted.scopedResources}
-          empty="The organization holds no team or project."
+          empty="The organization holds no group or project."
         />
       )}
     </div>

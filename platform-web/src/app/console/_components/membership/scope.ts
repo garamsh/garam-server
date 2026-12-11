@@ -5,7 +5,7 @@ import {
   removeProjectMember,
 } from "@/features/orgs/actions";
 
-/** What holds memberships: a team or a project, by id and name. */
+/** What holds memberships: a group or a project, by id and name. */
 export type MembershipScope = {
   kind: "team" | "project";
   id: string;
@@ -18,8 +18,8 @@ export type MembershipScope = {
  */
 export const SCOPE_KIND = {
   team: {
-    noun: "team",
-    plural: "teams",
+    noun: "group",
+    plural: "groups",
     field: "group",
     add: addGroupMember,
     remove: removeGroupMember,

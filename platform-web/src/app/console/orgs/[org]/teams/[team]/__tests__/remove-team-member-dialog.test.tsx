@@ -43,11 +43,11 @@ describe("remove team member dialog", () => {
         name: "Remove Alice from Engineering?",
       }),
     ).toHaveAccessibleDescription(
-      "Only this team membership goes. Nothing else changes in the organization or in other teams.",
+      "Only this group membership goes. Nothing else changes in the organization or in other groups.",
     );
     expect(removed).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Remove from team" }));
+    await user.click(screen.getByRole("button", { name: "Remove from group" }));
 
     await vi.waitFor(() =>
       expect(removed).toEqual([
@@ -99,7 +99,7 @@ describe("remove team member dialog", () => {
     await user.click(
       screen.getByRole("button", { name: "Remove Alice from Engineering" }),
     );
-    await user.click(screen.getByRole("button", { name: "Remove from team" }));
+    await user.click(screen.getByRole("button", { name: "Remove from group" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,
@@ -109,7 +109,7 @@ describe("remove team member dialog", () => {
     // The control: the same dialog garam accepts removes the member and
     // closes.
     refusing = false;
-    await user.click(screen.getByRole("button", { name: "Remove from team" }));
+    await user.click(screen.getByRole("button", { name: "Remove from group" }));
     // The dialog stays until the action answers, so its going is the
     // answer rendered; the request is recorded before that.
     await waitFor(() =>
@@ -132,7 +132,7 @@ describe("remove team member dialog", () => {
     await user.click(
       screen.getByRole("button", { name: "Remove Alice from Engineering" }),
     );
-    await user.click(screen.getByRole("button", { name: "Remove from team" }));
+    await user.click(screen.getByRole("button", { name: "Remove from group" }));
     // The control: the refusal is shown in the dialog that asked.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,

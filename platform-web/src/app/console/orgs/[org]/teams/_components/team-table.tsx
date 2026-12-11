@@ -23,7 +23,7 @@ function columns(org: string): ColumnDef<TeamRow, unknown>[] {
   return [
     {
       id: "team",
-      header: "Team",
+      header: "Group",
       accessorFn: (team) => `${team.name} ${team.identifier}`,
       sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
       cell: ({ row: { original: team } }) => (

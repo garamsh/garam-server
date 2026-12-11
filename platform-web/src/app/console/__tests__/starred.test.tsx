@@ -9,6 +9,16 @@ import { SidebarProvider } from "@garam/design/ui/sidebar";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
+// jsdom has no ResizeObserver; the tooltip's positioning asks for one.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
+
 const route = vi.hoisted(() => ({ pathname: "" }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
@@ -16,7 +26,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 const ALICE = { grn: "grn:root/iam/user/alice", nickname: "Alice" };
 const BOB = { grn: "grn:root/iam/user/bob", nickname: "Bob" };
 
-async function renderStarred({ user = ALICE, name = "Reviewer" } = {}) {
+async function renderStarred({
+  user = ALICE as typeof ALICE | null,
+  name = "Reviewer",
+} = {}) {
   let view!: ReturnType<typeof render>;
   await act(async () => {
     view = render(
@@ -101,6 +114,19 @@ describe("starred bots", () => {
     await renderStarred({ name: "Editor" });
 
     expect(screen.getByRole("link", { name: /Editor/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Reviewer/ })).toBeNull();
+  });
+
+  it("says why it cannot star when the session read failed", async () => {
+    const user = userEvent.setup();
+    await renderStarred({ user: null });
+    const button = screen.getByRole("button", { name: "Star Reviewer" });
+
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(
+      "Your session could not be read. Reload to star this bot.",
+    );
+    await user.click(button);
     expect(screen.queryByRole("link", { name: /Reviewer/ })).toBeNull();
   });
 

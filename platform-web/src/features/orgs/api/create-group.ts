@@ -37,7 +37,7 @@ export async function createGroup(
     name: formData.get("name"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "Give the team a name." };
+    return { status: "error", message: "Give the group a name." };
   }
 
   const { org, name } = parsed.data;

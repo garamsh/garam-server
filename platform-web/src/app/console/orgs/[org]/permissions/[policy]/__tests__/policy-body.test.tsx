@@ -62,7 +62,7 @@ describe("PolicyBody", () => {
       />,
     );
 
-    expect(screen.getByText("Team or project")).toBeInTheDocument();
+    expect(screen.getByText("Group or project")).toBeInTheDocument();
     expect(screen.queryByText("Organization")).not.toBeInTheDocument();
   });
 

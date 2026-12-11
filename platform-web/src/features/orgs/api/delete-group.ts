@@ -31,7 +31,7 @@ export async function deleteGroup(
     group: formData.get("group"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "Name the team to delete." };
+    return { status: "error", message: "Name the group to delete." };
   }
 
   const { org, group } = parsed.data;

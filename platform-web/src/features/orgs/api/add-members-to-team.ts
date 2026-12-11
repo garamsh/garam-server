@@ -28,7 +28,7 @@ export async function addMembersToTeam(
   const group = formData.get("group");
   const members = formData.getAll("member").map(String);
   if (typeof org !== "string" || typeof group !== "string" || !group) {
-    return { status: "error", message: "Choose a team to add them to." };
+    return { status: "error", message: "Choose a group to add them to." };
   }
   if (members.length === 0) {
     return { status: "error", message: "Choose who to add." };

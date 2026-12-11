@@ -7,14 +7,14 @@ import { slugFromGrn } from "@/lib/grn";
 export type RoleLinkChoice = {
   value: string;
   label: string;
-  group: "Teams" | "Agents" | "Bots" | "People" | "Projects";
+  group: "Groups" | "Agents" | "Bots" | "Members" | "Projects";
 };
 
 /**
  * Who and what the role form offers, which is what the relay accepts
- * (ADR-0173): at organization scope an agent, a bot or a team as
+ * (ADR-0173): at organization scope an agent, a bot or a group as
  * principal, never a user, whose organization role is its membership's; at
- * team-or-project scope a user as principal and a team or a project as
+ * group-or-project scope a user as principal and a group or a project as
  * resource. A list that was not read offers nothing, and each field
  * names the kinds it could not list, so a refused read is not said as
  * an empty one.
@@ -54,7 +54,7 @@ export function roleLinkChoices({
   const teamChoices = (teams ?? []).map((team): RoleLinkChoice => ({
     value: team.grn,
     label: `${team.name} (${slugFromGrn(team.grn)})`,
-    group: "Teams",
+    group: "Groups",
   }));
   const agentChoices = directoryAgents({
     agents:
@@ -76,13 +76,13 @@ export function roleLinkChoices({
   return {
     unlisted: {
       organizationPrincipals: [
-        ...refused(teams, "teams"),
+        ...refused(teams, "groups"),
         ...refused(agents, "agents"),
         ...refused(bots, "bots"),
       ],
-      scopedPrincipals: refused(members, "people"),
+      scopedPrincipals: refused(members, "members"),
       scopedResources: [
-        ...refused(teams, "teams"),
+        ...refused(teams, "groups"),
         ...refused(projects, "projects"),
       ],
     },
@@ -90,7 +90,7 @@ export function roleLinkChoices({
     scopedPrincipals: (members ?? []).map((member): RoleLinkChoice => ({
       value: member.userGrn,
       label: `${member.nickname ?? "No name on record"} (${slugFromGrn(member.userGrn)})`,
-      group: "People",
+      group: "Members",
     })),
     scopedResources: [
       ...teamChoices,

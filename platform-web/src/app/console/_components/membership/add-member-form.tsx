@@ -28,8 +28,8 @@ type Pick = { grn: string; at: AddGroupMemberState };
 type Sent = { name: string; at: AddGroupMemberState };
 
 /**
- * Adds a person or an agent of this organization to a team or a
- * project, chosen by name under its type. Only people and agents it
+ * Adds a member or an agent of this organization to a group or a
+ * project, chosen by name under its type. Only members and agents it
  * does not already hold are offered, so a member cannot be chosen
  * twice.
  *
@@ -70,7 +70,7 @@ export function AddMemberForm({
       : null;
   const groups = [
     {
-      label: "People",
+      label: "Members",
       entries: candidates.filter((candidate) => candidate.kind === "person"),
     },
     {
@@ -103,7 +103,7 @@ export function AddMemberForm({
           <p>
             {notes.length > 0
               ? `No one you can list is outside this ${kind.noun}.`
-              : `Every person and agent of this organization is already in this ${kind.noun}.`}
+              : `Every member and agent of this organization is already in this ${kind.noun}.`}
           </p>
         </div>
       ) : (
@@ -119,7 +119,7 @@ export function AddMemberForm({
           <input type="hidden" name={kind.field} value={scope.id} />
           <input type="hidden" name="member" value={choice} />
           <FormField
-            label="Person or agent"
+            label="Member or agent"
             hint={notes.length > 0 ? notes.join(" ") : undefined}
             error={state.status === "error" ? state.message : undefined}
             className="min-w-0 sm:max-w-sm"

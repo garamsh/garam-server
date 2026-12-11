@@ -24,10 +24,10 @@ function memberRow(page: Page, text: string): Locator {
 async function addMember(page: Page, name: string): Promise<void> {
   await expectHydrated(page);
   await page
-    .getByRole("combobox", { name: "Person or agent", exact: true })
+    .getByRole("combobox", { name: "Member or agent", exact: true })
     .click();
   await page.getByRole("option", { name, exact: true }).click();
-  await page.getByRole("button", { name: "Add to team", exact: true }).click();
+  await page.getByRole("button", { name: "Add to group", exact: true }).click();
 }
 
 /** Opens the Settings tab of the team page on screen. */
@@ -118,7 +118,7 @@ test.describe("teams", () => {
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(page.getByText("No members", { exact: true })).toBeVisible();
     await addMember(page, person);
-    await expect(memberRow(page, signedIn.nickname)).toContainText("Person");
+    await expect(memberRow(page, signedIn.nickname)).toContainText("Member");
     await addMember(page, agent);
     await expect(memberRow(page, signedIn.agentIdentifier)).toContainText(
       "Agent",
@@ -126,13 +126,13 @@ test.describe("teams", () => {
     // Neither can be chosen again: the seed holds one of each.
     await expect(
       page.getByText(
-        "Every person and agent of this organization is already in this team.",
+        "Every member and agent of this organization is already in this group.",
         { exact: true },
       ),
     ).toBeVisible();
 
     await page.reload();
-    await expect(memberRow(page, signedIn.nickname)).toContainText("Person");
+    await expect(memberRow(page, signedIn.nickname)).toContainText("Member");
 
     // Removing the agent from this team leaves its other membership.
     // The sentence names the agent without its identifier, so its row
@@ -145,7 +145,7 @@ test.describe("teams", () => {
       },
     );
     const confirm = page.getByRole("button", {
-      name: "Remove from team",
+      name: "Remove from group",
       exact: true,
     });
     await expectHydrated(page);
@@ -159,7 +159,7 @@ test.describe("teams", () => {
     ).toBeVisible();
     await confirm.click();
     await expect(memberRow(page, signedIn.agentIdentifier)).toHaveCount(0);
-    await expect(memberRow(page, signedIn.nickname)).toContainText("Person");
+    await expect(memberRow(page, signedIn.nickname)).toContainText("Member");
 
     await page.goto(operations);
     await expect(memberRow(page, signedIn.agentIdentifier)).toContainText(
@@ -196,13 +196,13 @@ test.describe("teams", () => {
     await addMember(page, person);
 
     await expect(
-      page.getByText("Already a member of this team. The list now shows it.", {
+      page.getByText("Already a member of this group. The list now shows it.", {
         exact: true,
       }),
     ).toBeVisible();
     // The refusal is the choice's error.
     await expect(
-      page.getByRole("combobox", { name: "Person or agent", exact: true }),
+      page.getByRole("combobox", { name: "Member or agent", exact: true }),
     ).toHaveAttribute("aria-invalid", "true");
     // Recovered: the refusal leaves one membership, which the page
     // shows without a reload.
@@ -224,13 +224,13 @@ test.describe("teams", () => {
     await page.goto(teamUrl(signedIn.orgSlug));
     const row = memberRow(page, "departed");
     await expect(row).toContainText("Not found in this organization");
-    await expect(row).toContainText("Person");
+    await expect(row).toContainText("Member");
 
     // A pattern on purpose: the button's name goes on to name the
     // member and the team, and the row already fixes which member.
     const remove = row.getByRole("button", { name: /^Remove / });
     const confirm = page.getByRole("button", {
-      name: "Remove from team",
+      name: "Remove from group",
       exact: true,
     });
     await expectHydrated(page);
@@ -310,7 +310,7 @@ test.describe("teams", () => {
     ).toBeVisible();
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(
-      page.getByRole("combobox", { name: "Person or agent", exact: true }),
+      page.getByRole("combobox", { name: "Member or agent", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("tab", { name: "Settings", exact: true }),
@@ -342,7 +342,7 @@ test.describe("teams", () => {
       page.getByRole("tab", { name: "Overview", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("combobox", { name: "Person or agent", exact: true }),
+      page.getByRole("combobox", { name: "Member or agent", exact: true }),
     ).toBeHidden();
     await expect(
       page.getByRole("tab", { name: "Settings", exact: true }),

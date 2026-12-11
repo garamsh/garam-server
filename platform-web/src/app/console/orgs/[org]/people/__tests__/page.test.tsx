@@ -304,14 +304,14 @@ describe("people", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select Alice" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Bob" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add to team" }));
+    await user.click(screen.getByRole("button", { name: "Add to group" }));
     const dialog = screen.getByRole("alertdialog", {
       name: "Add Alice and Bob to a team?",
     });
-    await user.click(within(dialog).getByRole("combobox", { name: "Team" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
     await user.click(screen.getByRole("option", { name: "Engineering" }));
     await user.click(
-      within(dialog).getByRole("button", { name: "Add to team" }),
+      within(dialog).getByRole("button", { name: "Add to group" }),
     );
 
     expect(await screen.findByText("Added 2 members")).toBeInTheDocument();
@@ -330,15 +330,14 @@ describe("people", () => {
 
     await renderPeople();
     // Nothing to add until a row is selected.
-    expect(screen.queryByRole("button", { name: "Add to team" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to group" })).toBeNull();
     await userEvent
       .setup()
       .click(screen.getAllByRole("checkbox", { name: /^Select / })[1]!);
 
     // Engineering is the only team, so adding is kept, inactive.
-    expect(screen.getByRole("button", { name: "Add to team" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Add to group" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 });

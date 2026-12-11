@@ -34,8 +34,8 @@ export function kindFromGrn(grn: string): SubjectKind | "unknown" {
 
 /** The word a subject's type is shown as. */
 export const KIND_LABEL: Record<SubjectKind | "unknown", string> = {
-  team: "Team",
-  person: "Person",
+  team: "Group",
+  person: "Member",
   agent: "Agent",
   unknown: "Unknown",
 };

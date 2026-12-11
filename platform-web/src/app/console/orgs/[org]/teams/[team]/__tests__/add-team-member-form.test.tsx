@@ -33,7 +33,7 @@ const candidates: Candidate[] = [
  * Presence: an option's name goes on to carry the identifier.
  */
 async function choose(user: UserEvent, name: string) {
-  await user.click(screen.getByRole("combobox", { name: "Person or agent" }));
+  await user.click(screen.getByRole("combobox", { name: "Member or agent" }));
   await user.click(
     await screen.findByRole("option", { name: new RegExp(`^${name} `) }),
   );
@@ -56,14 +56,14 @@ describe("add team member form", () => {
     const user = userEvent.setup();
     renderForm({});
 
-    await user.click(screen.getByRole("combobox", { name: "Person or agent" }));
+    await user.click(screen.getByRole("combobox", { name: "Member or agent" }));
 
     expect(
       (await screen.findAllByRole("option")).map(
         (option) => option.textContent,
       ),
     ).toEqual(["Alice alice", "field-agent fa01"]);
-    expect(screen.getByRole("group", { name: "People" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Members" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Agents" })).toBeInTheDocument();
   });
 
@@ -79,7 +79,7 @@ describe("add team member form", () => {
     renderForm({});
 
     await choose(user, "field-agent");
-    await user.click(screen.getByRole("button", { name: "Add to team" }));
+    await user.click(screen.getByRole("button", { name: "Add to group" }));
 
     // The status line is always there, empty until the action answers,
     // so the wait is on what it says.
@@ -92,7 +92,7 @@ describe("add team member form", () => {
     // The choice goes back to the prompt even while the member is still
     // offered, as it is here with no page to refresh the list.
     expect(
-      screen.getByRole("combobox", { name: "Person or agent" }),
+      screen.getByRole("combobox", { name: "Member or agent" }),
     ).toHaveTextContent("Choose who to add");
   });
 
@@ -108,12 +108,12 @@ describe("add team member form", () => {
     renderForm({});
 
     // The button is live before a choice, as it is before hydration.
-    await user.click(screen.getByRole("button", { name: "Add to team" }));
+    await user.click(screen.getByRole("button", { name: "Add to group" }));
 
-    const choice = screen.getByRole("combobox", { name: "Person or agent" });
+    const choice = screen.getByRole("combobox", { name: "Member or agent" });
     await waitFor(() => expect(choice).toHaveAttribute("aria-invalid", "true"));
     expect(choice).toHaveAccessibleDescription(
-      "Choose a person or an agent to add.",
+      "Choose a member or an agent to add.",
     );
     expect(posted).toEqual([]);
     expect(screen.getByRole("status")).toHaveTextContent("");
@@ -139,9 +139,9 @@ describe("add team member form", () => {
     // Not the first offered, so a reset to it would show as well as a
     // reset to the prompt.
     await choose(user, "field-agent");
-    await user.click(screen.getByRole("button", { name: "Add to team" }));
+    await user.click(screen.getByRole("button", { name: "Add to group" }));
 
-    const choice = screen.getByRole("combobox", { name: "Person or agent" });
+    const choice = screen.getByRole("combobox", { name: "Member or agent" });
     await waitFor(() => expect(choice).toHaveAttribute("aria-invalid", "true"));
     expect(choice).toHaveAccessibleDescription(REFUSAL_COPY.permissionDenied);
     // Presence: the trigger shows the option's name and identifier.
@@ -151,7 +151,7 @@ describe("add team member form", () => {
     // The control: submitted again untouched, garam accepts the same
     // choice and the error clears.
     refusing = false;
-    await user.click(screen.getByRole("button", { name: "Add to team" }));
+    await user.click(screen.getByRole("button", { name: "Add to group" }));
     await waitFor(() => expect(choice).not.toHaveAttribute("aria-invalid"));
     expect(posted).toEqual([
       { memberGrn: reportedAgent.grn },
@@ -164,7 +164,7 @@ describe("add team member form", () => {
 
     expect(
       screen.getByText(
-        "Every person and agent of this organization is already in this team.",
+        "Every member and agent of this organization is already in this group.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
@@ -179,11 +179,11 @@ describe("add team member form", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("No one you can list is outside this team."),
+      screen.getByText("No one you can list is outside this group."),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(
-        "Every person and agent of this organization is already in this team.",
+        "Every member and agent of this organization is already in this group.",
       ),
     ).not.toBeInTheDocument();
   });

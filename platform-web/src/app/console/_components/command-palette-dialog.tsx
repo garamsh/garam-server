@@ -204,7 +204,7 @@ export function CommandPaletteDialog({
           <DialogPrimitive.Description className="sr-only">
             {actionsOnly
               ? "Choose what to do here; each says what follows from it."
-              : "Find a person, agent, team or project, go to a section, act on this page, switch organization, or change the theme."}
+              : "Find a member, agent, group or project, go to a section, act on this page, switch organization, or change the theme."}
           </DialogPrimitive.Description>
           <Command filter={paletteFilter} className="rounded-none! p-0">
             <div className="flex items-center gap-2 border-b px-4">
@@ -215,7 +215,7 @@ export function CommandPaletteDialog({
                 placeholder={
                   actionsOnly
                     ? "Actions on this page…"
-                    : "Find a person, agent or team…"
+                    : "Find a member, agent or group…"
                 }
                 className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-0"
               />

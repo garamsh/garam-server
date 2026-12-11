@@ -94,7 +94,7 @@ describe("route breadcrumb", () => {
     );
 
     expect(screen.queryByText("Engineering")).not.toBeInTheDocument();
-    expect(screen.getByText("Team")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Group")).toHaveAttribute("aria-current", "page");
   });
 
   it("carries no GRN", () => {
@@ -150,6 +150,6 @@ describe("route breadcrumb", () => {
     // Control: the same route without the not-found page's marker.
     renderBreadcrumb("/console/orgs/acme/teams/gone");
 
-    expect(screen.getByText("Team")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Group")).toHaveAttribute("aria-current", "page");
   });
 });

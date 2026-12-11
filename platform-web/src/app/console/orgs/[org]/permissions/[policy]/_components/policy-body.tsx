@@ -3,7 +3,7 @@ import type { IamPolicyBody, IamRoleLink } from "@/features/orgs";
 /** Where a role link reaches, as the word the console shows. */
 const SCOPE_LABEL: Record<IamRoleLink["scope"], string> = {
   organization: "Organization",
-  "team-or-project": "Team or project",
+  "team-or-project": "Group or project",
 };
 
 /**

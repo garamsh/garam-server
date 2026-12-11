@@ -138,7 +138,7 @@ describe("consoleCrumbs", () => {
       orgs,
     );
 
-    expect(crumbs.at(-1)).toEqual({ label: "Team" });
+    expect(crumbs.at(-1)).toEqual({ label: "Group" });
   });
 
   it("names the page that creates a team", () => {
@@ -148,7 +148,7 @@ describe("consoleCrumbs", () => {
       "Engineering",
     );
 
-    expect(crumbs.at(-1)).toEqual({ label: "New team" });
+    expect(crumbs.at(-1)).toEqual({ label: "New group" });
   });
 
   it("links Bots above a bot and names the page that creates one", () => {
@@ -202,7 +202,7 @@ describe("consoleCrumbs", () => {
         orgs,
         "x",
       ).at(-1),
-    ).toEqual({ label: "New team" });
+    ).toEqual({ label: "New group" });
   });
 
   it("falls back to the slug for an organization not in the list", () => {

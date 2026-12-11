@@ -98,7 +98,7 @@ test.describe("an agent as a member", () => {
     await page.goto(team);
     await expectHydrated(page);
     await page
-      .getByRole("combobox", { name: "Person or agent", exact: true })
+      .getByRole("combobox", { name: "Member or agent", exact: true })
       .click();
     await page
       .getByRole("option", {
@@ -107,7 +107,7 @@ test.describe("an agent as a member", () => {
       })
       .click();
     await page
-      .getByRole("button", { name: "Add to team", exact: true })
+      .getByRole("button", { name: "Add to group", exact: true })
       .click();
     const row = page.getByRole("row", { name: new RegExp(identifier) });
     await expect(row).toContainText("Agent");

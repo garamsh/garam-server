@@ -33,7 +33,7 @@ export async function addProjectMember(
     member: formData.get("member"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "Choose a person or an agent to add." };
+    return { status: "error", message: "Choose a member or an agent to add." };
   }
 
   const { org, project, member } = parsed.data;

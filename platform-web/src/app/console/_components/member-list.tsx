@@ -275,12 +275,12 @@ export function MemberList({
       clear();
     };
     return teamChoices.length === 0 ? (
-      <InactiveButton reason="No team you may add to.">
-        Add to team
+      <InactiveButton reason="No group you may add to.">
+        Add to group
       </InactiveButton>
     ) : (
       <Button type="button" variant="outline" size="sm" onClick={open}>
-        Add to team
+        Add to group
       </Button>
     );
   };
@@ -298,7 +298,7 @@ export function MemberList({
         filters={
           <>
             <FilterSelect
-              label="Team"
+              label="Group"
               value={filters.team}
               choices={filters.teams}
               onChange={(value) => setFilter("team", value)}
@@ -324,7 +324,7 @@ export function MemberList({
         action={addMembersToTeam}
         initialState={{ status: "idle" }}
         fields={{ org }}
-        confirmLabel="Add to team"
+        confirmLabel="Add to group"
         pendingLabel="Adding…"
         done={(state) => state.status === "done" && state.refused.length === 0}
         outcome={(state) =>
@@ -335,7 +335,7 @@ export function MemberList({
       >
         {(state) => (
           <>
-            <ChoiceField name="team" label="Team" choices={teamChoices} />
+            <ChoiceField name="team" label="Group" choices={teamChoices} />
             <MemberFields rows={target} />
             {state.status === "done" && (
               <Refused rows={target} refused={state.refused} />

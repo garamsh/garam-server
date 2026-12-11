@@ -19,7 +19,7 @@ test.describe("console shell", () => {
     await expect(
       breadcrumb.getByText("Not found", { exact: true }),
     ).toBeVisible();
-    await expect(breadcrumb.getByText("Team", { exact: true })).toHaveCount(0);
+    await expect(breadcrumb.getByText("Group", { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole("navigation", { name: "Organization sections" }),
     ).toBeVisible();

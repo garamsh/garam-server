@@ -50,7 +50,7 @@ describe("createGroup", () => {
 
     await expect(createGroup({ status: "idle" }, form("  "))).resolves.toEqual({
       status: "error",
-      message: "Give the team a name.",
+      message: "Give the group a name.",
     });
     expect(posted).toEqual([]);
 

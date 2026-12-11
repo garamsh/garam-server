@@ -27,15 +27,20 @@ function parseStarred(raw: string | null): readonly StarredBot[] {
  * The bots the signed-in person has starred in `org` in this browser,
  * with the ways to star or unstar one and to keep its name current.
  * `known` is false until the organization's layout has said who is
- * signed in; nothing is read or written before that.
+ * signed in; nothing is read or written before that. `unreadable` is
+ * true when the layout has answered and could not say who: the session
+ * read failed, so no star can be kept.
  */
 export function useStarred(org: string): {
   known: boolean;
+  unreadable: boolean;
   starred: readonly StarredBot[];
   toggle: (bot: StarredBot) => void;
   rename: (bot: StarredBot) => void;
 } {
-  const user = useOrgShell()?.user?.grn;
+  const shell = useOrgShell();
+  const user = shell?.user?.grn;
+  const unreadable = shell !== undefined && shell.user === null;
   const known = user !== undefined;
   const [raw, store] = useStoredItem(
     `garam-console-starred:${org}:${user ?? ""}`,
@@ -59,5 +64,5 @@ export function useStarred(org: string): {
       keep(starred.map((other) => (other.id === bot.id ? bot : other)));
     }
   }
-  return { known, starred, toggle, rename };
+  return { known, unreadable, starred, toggle, rename };
 }

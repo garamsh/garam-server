@@ -25,7 +25,7 @@ export type MemberRow = {
   sentence: string;
   lookup: Lookup;
   /** The list the member's name would come from, as a plural noun. */
-  listed: "people" | "agents";
+  listed: "members" | "agents";
 };
 
 function columns(
@@ -102,7 +102,7 @@ function columns(
 }
 
 /**
- * A team's or a project's members by name, type and whether the
+ * A group's or a project's members by name, type and whether the
  * organization still holds them, each removable from it where the
  * server allows it.
  *

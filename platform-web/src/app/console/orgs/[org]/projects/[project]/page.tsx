@@ -139,7 +139,7 @@ export default async function ProjectPage({ params }: Params) {
             named: member.label !== null,
             sentence: memberLabel(member),
             lookup: member.lookup,
-            listed: member.kind === "agent" ? "agents" : "people",
+            listed: member.kind === "agent" ? "agents" : "members",
           }))}
         />
       </section>

@@ -7,7 +7,7 @@ import { SettingsPage } from "../../../../_components/templates/settings-page";
 import { CreateTeamForm } from "./_components/create-team-form";
 
 /** Head metadata for the create-team route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "New team — garam" };
+export const metadata: Metadata = { title: "New group — garam" };
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -25,7 +25,7 @@ export default async function NewTeamPage({ params }: Params) {
 
   return (
     <SettingsPage
-      title="New team"
+      title="New group"
       description="You add its members on the next page."
       sections={[
         {

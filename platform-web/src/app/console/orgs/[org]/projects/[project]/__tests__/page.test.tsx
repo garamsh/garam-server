@@ -60,7 +60,7 @@ describe("a project's page", () => {
     const user = userEvent.setup();
     await renderProject();
 
-    await user.click(screen.getByRole("combobox", { name: "Person or agent" }));
+    await user.click(screen.getByRole("combobox", { name: "Member or agent" }));
     // Presence: an option's name goes on to carry the identifier.
     await user.click(
       await screen.findByRole("option", { name: /^1c3d5e7f90a2b4c6 / }),
@@ -111,7 +111,7 @@ describe("a project's page", () => {
     await renderProject();
 
     expect(
-      screen.queryByRole("combobox", { name: "Person or agent" }),
+      screen.queryByRole("combobox", { name: "Member or agent" }),
     ).not.toBeInTheDocument();
     const access = screen.getByRole("region", { name: "Your access" });
     expect(access).toHaveTextContent(/Delete it.*Not allowed/);
