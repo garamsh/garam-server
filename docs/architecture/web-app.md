@@ -113,6 +113,7 @@ probes and the `/api/*` proxy rewrite.
 | Path | For | Served by | Reached by |
 |---|---|---|---|
 | `/` | the public landing page | site | anyone |
+| `/desktop` | the first release, the `garam` desktop package for Linux: what it does and how to build, install and remove it, its commands those of `packaging/README.md`; it links no download, since none is published | site | anyone |
 | `/login` | sign in — a password form, and a provider button only where the backend answers with that provider; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it | site | anyone |
 | `/register` | turn an invitation into a password account ([ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)), landing in the organization it joined; reached from an invitation link the token is filled in, and one no longer usable is said instead of the form | site | anyone holding an invitation token |
 | `/abuse` | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time | site | anyone |

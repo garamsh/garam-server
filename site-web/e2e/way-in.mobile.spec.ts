@@ -9,10 +9,11 @@ function fitsTheScreen() {
   );
 }
 
-// The pages that lead into the console, at 390px in both themes.
+// The pages that lead into the console, and the desktop release page,
+// at 390px in both themes.
 test.describe("the way in, on a phone", () => {
   for (const theme of ["light", "dark"] as const) {
-    for (const path of ["/", "/login", "/register"]) {
+    for (const path of ["/", "/desktop", "/login", "/register"]) {
       test(`${path} passes axe in the ${theme} theme`, async ({ page }) => {
         await useTheme(page, theme);
         await page.goto(path);
