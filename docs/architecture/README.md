@@ -1918,3 +1918,9 @@ ADRs:
   override it, and an unsandboxed host only in developer mode; amends
   bot ADRs 0034, 0039, 0055 and 0056 and ADR-0219; accepted, not yet
   built
+- [0221](./adr/0221-a-documents-html-is-kept-to-an-allowlist-in-the-core-and-shown-in-a-frame-sandboxed-of-everything.md)
+  — a document's `md` is rendered and its HTML kept to an allowlist in
+  the desktop core (goldmark, bluemonday: no script, handler, sheet,
+  form, frame or URL but a `data:` image), and the page shows it only
+  in a frame `sandbox=""` from `srcdoc` under a policy that loads and
+  runs nothing; accepted, built
