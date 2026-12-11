@@ -26,15 +26,19 @@
 # pulls an image.
 image:
   server:
+    repository: registry.example/garam/server
     tag: "0.0.0-ci"
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   web:
+    repository: registry.example/garam/console
     tag: "0.0.0-ci"
     digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
   site:
+    repository: registry.example/garam/site
     tag: "0.0.0-ci"
     digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
   policy:
+    repository: registry.example/garam/policy
     tag: "0.0.0-ci"
     digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
   pullPolicy: Always
@@ -48,7 +52,7 @@ api:
     name: garam-api
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-api
+      example.com/workload-identity: ci/garam-ci-api
   sessionTTL: 24h
   cookieSecure: true
   google:
@@ -90,7 +94,7 @@ policy:
     name: garam-policy
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-policy
+      example.com/workload-identity: ci/garam-ci-policy
   database:
     secretName: garam-policy-database
     secretKey: dsn
@@ -106,13 +110,13 @@ policyMigrate:
     name: garam-policy-migrate
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-policy-migrate
+      example.com/workload-identity: ci/garam-ci-policy-migrate
 machine:
   serviceAccount:
     name: garam-machine
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-machine
+      example.com/workload-identity: ci/garam-ci-machine
   # The split layout: three files from the Secret an issuer writes and
   # the key-encryption key from the one that holds it alone.
   keyMaterial:
@@ -150,7 +154,7 @@ web:
     name: garam-web
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-web
+      example.com/workload-identity: ci/garam-ci-web
   apiUrl: https://garam.example/api
   siteUrl: https://garam.example
 site:
@@ -158,7 +162,7 @@ site:
     name: garam-site
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-site
+      example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
   coworkUrl: https://cowork.garam.example
@@ -167,4 +171,4 @@ migrate:
     name: garam-migrate
     create: true
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::000000000000:role/garam-ci-migrate
+      example.com/workload-identity: ci/garam-ci-migrate

@@ -6,17 +6,14 @@ name: bot release
 #
 # The trigger is the release tag and nothing else: no branch, no pull request.
 # A tag filter is a glob, so `bot/v*` is as narrow as the trigger itself goes.
-# The push role, github-actions-garam-bot-push (ADR 0041), matches the subject
-# `repo:garamsh@307152666/garam-bot@1311139677:ref:refs/tags/v*` and the
-# operator's `.../ref:refs/tags/operator/v*` and nothing else, so a run on a
-# branch or a pull request receives no credential even if something else starts
-# one. The tag namespace moved to `bot/v*` and `bot/operator/v*` when bot/
-# joined garam (ADR-0218); that role's subject is garamsh/aurora's to move, and
-# until it does this workflow runs prerequisite steps but no AWS call
-# succeeds. What `bot/v*`
-# admits and the scheme does not is refused by the first step below, before any
-# AWS call: every repository pushed to here is IMMUTABLE and a wrong name is
-# permanent.
+# The registry credential is the secrets OCI_REGISTRY_USERNAME and
+# OCI_REGISTRY_PASSWORD of the GitHub environment `releases`, which the job
+# declares and which only release tags may use, so a run on a branch or a pull
+# request receives no credential even if something else starts one. The
+# registry is the repository variable OCI_REGISTRY (host or host/prefix). What
+# `bot/v*` admits and the scheme does not is refused by the first step below,
+# before any registry call: every repository pushed to here is immutable and a
+# wrong name is permanent.
 #
 # Nothing here creates a tag. The tag is pushed by hand and this workflow reads
 # it.
@@ -42,12 +39,10 @@ jobs:
     # the host bot-ci.yml's `docker` job checks them on (#1069).
     runs-on: ubuntu-24.04
     permissions:
-      # A job's block replaces the workflow's rather than adding to it, so the
-      # read the checkout needs is written here beside the federated push
-      # credential — the one job that needs write holds it (ci.md §Security
-      # baseline). This job writes nothing back to the repository.
+      # A job's block replaces the workflow's rather than adding to it. This
+      # job writes nothing back to the repository (ci.md §Security baseline).
       contents: read
-      id-token: write
+    environment: releases
     # The images this job publishes, each `<local name>=<repository>`: the
     # local name is the one `make build-images` writes, tagged with the
     # revision, and the repository is the one it is pushed to. The three steps
@@ -75,6 +70,18 @@ jobs:
             exit 1
           fi
           echo "version=${REF_NAME#bot/v}" >> "$GITHUB_OUTPUT"
+
+      # The registry and its credential come from configuration alone: the
+      # variable OCI_REGISTRY (host or host/prefix) and the secrets
+      # OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD of the `releases`
+      # environment, which only release tags may use. An unset value fails
+      # here, before any build, naming what is missing.
+      - id: registry
+        env:
+          OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
+          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+        run: "$GITHUB_WORKSPACE/tooling/registry-config.sh"
 
       # Every image is built before any is pushed, and one command builds them
       # all. That is the binding constraint of this workflow (#758, #770): the
@@ -117,44 +124,34 @@ jobs:
       # Every step above this line is reversible, so the credential is obtained
       # after them: a build that fails, on any image, fails before this
       # workflow is able to push anything.
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          role-to-assume: arn:aws:iam::486152169996:role/github-actions-garam-bot-push
-          aws-region: ap-northeast-2
-
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
 
       # Still reversible: before the first push, each repository is asked for
       # the version's tag, and only the answer "no such tag" lets the run go
-      # on. That answer needs the repository to exist and the role to read it,
-      # so a repository that is missing (RepositoryNotFoundException), a read
-      # the role is refused (AccessDeniedException), and a version a repository
-      # already holds each stop the run while nothing is published. It proves
-      # the read and not the push grant; the order of `$IMAGES` covers that.
-      # ECR has answered a missing tag with both ImageTagDoesNotExist (v0.10.0)
-      # and ImageNotFound (v0.11.0), so either is "no such tag".
+      # on. A version a repository already holds, and any other answer (the
+      # registry unreachable, a read refused), each stop the run while nothing
+      # is published. It proves the read and not the push grant; the order of
+      # `$IMAGES` covers that. The read is the standard OCI manifest read, so
+      # no registry's own API is involved.
       - env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           for image in $IMAGES; do
             repository="${image#*=}"
-            if ! answer=$(aws ecr batch-get-image \
-              --repository-name "$repository" \
-              --image-ids imageTag="$VERSION" \
-              --query '[length(images), failures[0].failureCode]' \
-              --output text 2>&1); then
-              echo "$repository: the registry refused the read, so nothing was published: $answer" >&2
+            if answer=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$REGISTRY/$repository:$VERSION" 2>&1); then
+              echo "$REGISTRY/$repository:$VERSION: already published as $answer: nothing was published" >&2
               exit 1
             fi
-            case "$answer" in
-              "$(printf '0\tImageTagDoesNotExist')" | "$(printf '0\tImageNotFound')") ;;
-              *)
-                echo "$repository:$VERSION: want no such tag (0, ImageTagDoesNotExist or ImageNotFound), got [$answer]: nothing was published" >&2
-                exit 1
-                ;;
-            esac
+            if ! printf '%s' "$answer" | grep -Eqi 'not found|manifest unknown|name unknown|no such manifest|404'; then
+              echo "$REGISTRY/$repository:$VERSION: the registry did not answer that the tag does not exist, so nothing was published: $answer" >&2
+              exit 1
+            fi
           done
 
       # The only irreversible step. Every local image is renamed first, so a
@@ -166,7 +163,7 @@ jobs:
       # else.
       - id: push
         env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REGISTRY: ${{ steps.registry.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -188,11 +185,9 @@ jobs:
       # does not hold what this run meant to publish", never "nothing was
       # published": the version is already taken and the repair is the next one.
       #
-      # The read is `aws ecr batch-get-image`, which needs `ecr:BatchGetImage`
-      # alone — an action the push role holds because the push calls it.
-      # `docker buildx imagetools inspect` also downloads a blob, which needs
-      # `ecr:GetDownloadUrlForLayer`, and the role lacks that (#960). A tag that
-      # resolves to nothing returns no image, only a `failures` entry, so a
+      # The read is the standard OCI manifest read, `docker buildx imagetools
+      # inspect`, which prints the media type and the digest of the manifest the
+      # registry stores. A tag that resolves to nothing fails the read, so a
       # missing digest is refused before the media type is read.
       #
       # It runs whenever the push step ran and the run was not cancelled, a
@@ -202,18 +197,17 @@ jobs:
       # and fails the step there.
       - if: ${{ !cancelled() && (steps.push.outcome == 'success' || steps.push.outcome == 'failure') }}
         env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REGISTRY: ${{ steps.registry.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           for image in $IMAGES; do
             repository="${image#*=}"
             ref="$REGISTRY/$repository:$VERSION"
-            fields=$(aws ecr batch-get-image \
-              --repository-name "$repository" \
-              --image-ids imageTag="$VERSION" \
-              --query 'images[0].[imageManifestMediaType, imageId.imageDigest]' \
-              --output text)
+            if ! fields=$(docker buildx imagetools inspect --format '{{.Manifest.MediaType}} {{.Manifest.Digest}}' "$ref"); then
+              echo "$ref: the registry could not be read for that tag" >&2
+              exit 1
+            fi
             read -r media digest <<<"$fields"
             if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
               echo "$ref: the registry returned no image for that tag" >&2

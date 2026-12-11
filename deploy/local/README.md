@@ -345,7 +345,7 @@ project, its volumes and the keys are removed at every exit.
 `garam-codehub-e2e`); the script refuses `garam-local`, the dev
 stack's.
 
-The images are built from the checkout. Nothing is pulled from ECR.
+The images are built from the checkout. Nothing is pulled from a registry.
 
 What the platform's feed writes. `garam policy-feed start` delivers
 entities (the organization, its members, its teams, projects, users,

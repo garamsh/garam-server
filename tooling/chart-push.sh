@@ -15,10 +15,11 @@
 # repairs; nothing else about the release depends on this job.
 #
 # The digest is read back from the registry after the push, as
-# tooling/image-push.sh reads an image's, with `docker buildx imagetools
-# inspect` (which needs BatchGetImage and not ecr:DescribeImages, which
-# the push role lacks), and the run fails if it differs from the one
-# `helm push` printed.
+# tooling/image-push.sh reads an image's, with the standard OCI manifest
+# read, `docker buildx imagetools inspect`, and the run fails if it
+# differs from the one `helm push` printed. Nothing here is specific to
+# one registry: `<registry>` is the configured OCI_REGISTRY, `host` or
+# `host/prefix`.
 #
 # HELM names the helm command, CHART_DIR the chart, INSPECT the command
 # that reads a reference's digest back (default `docker buildx
@@ -47,7 +48,7 @@ reference="$registry/garam/charts/garam"
 if ! $HELM push "$1" "oci://$registry/garam/charts" >"$out/push" 2>&1; then
 	cat "$out/push" >&2
 	if grep -qiE 'does not exist|name unknown|not found' "$out/push"; then
-		echo "::error::chart-push: the repository $reference was not found: it is created by the infrastructure repository, and this job is re-run once it exists"
+		echo "::error::chart-push: the repository $reference was not found: it is created by whoever runs the registry, and this job is re-run once it exists"
 	fi
 	exit 1
 fi

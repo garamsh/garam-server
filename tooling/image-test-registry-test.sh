@@ -1,12 +1,12 @@
 #!/bin/sh
 # Checks what tooling/image-test-push.sh and tooling/image-test-pin.sh
-# refuse (ADR-0093), and that each refusal made before AWS is called
-# calls neither `aws` nor `docker`. Each case runs the scripts in a
-# scratch repository holding this tree's copies of them, committed
-# once, with stand-ins for the build and its check, and an `aws` and a
-# `docker` on PATH that record their arguments and answer from a
-# directory standing in for the registry: nothing reaches AWS or a
-# daemon, and the tree is clean whatever state this one is in.
+# refuse (ADR-0093), and that each refusal made before the registry is
+# read calls no `docker`. Each case runs the scripts in a scratch
+# repository holding this tree's copies of them, committed once, with
+# stand-ins for the build and its check, and a `docker` on PATH that
+# records its arguments and answers from a directory standing in for
+# the registry: nothing reaches a registry or a daemon, and the tree is
+# clean whatever state this one is in.
 #
 # Every refusal is read beside a control the same script accepts, so
 # a script refusing everything fails here as surely as one refusing
@@ -40,59 +40,41 @@ git -C "$repo" -c user.name=test -c user.email=test@invalid commit -qm scratch
 head=$(git -C "$repo" rev-parse HEAD)
 short=$(printf '%s' "$head" | cut -c1-12)
 
-# A tag in the registry is three files: <tag>.digest, <tag>.media and
-# <tag>.manifest. AWS_FAILS makes every call fail as a missing
-# credential does; PUT_FAILS makes put-image fail as an immutable tag
-# does, and PUT_STORES stores another digest than the one asked for.
-# MANIFEST_FAILS fails reading a manifest, and READBACK_FAILS fails
-# every read once a push or a put has written the .written marker.
-cat >"$bin/aws" <<'EOF'
-#!/bin/sh
-echo "aws $*" >>"$CALLS"
-[ -z "${AWS_FAILS:-}" ] || { echo 'Unable to locate credentials' >&2; exit 253; }
-op=$2
-tag= query= digest=
-while [ $# -gt 0 ]; do
-	case $1 in
-	--image-ids) tag=${2#imageTag=} ;;
-	--image-tag) tag=$2 ;;
-	--query) query=$2 ;;
-	--image-digest) digest=$2 ;;
-	esac
-	shift
-done
-case $op in
-get-login-password) echo password ;;
-batch-get-image)
-	[ -z "${READBACK_FAILS:-}" ] || [ ! -f "$REGISTRY/.written" ] || exit 254
-	case $query in
-	*.imageManifest) [ -z "${MANIFEST_FAILS:-}" ] || exit 254 ;;
-	esac
-	case $query in
-	*.imageDigest) file=$REGISTRY/$tag.digest ;;
-	*.imageManifestMediaType) file=$REGISTRY/$tag.media ;;
-	*.imageManifest) file=$REGISTRY/$tag.manifest ;;
-	esac
-	if [ -f "$file" ]; then cat "$file"; else echo None; fi
-	;;
-put-image)
-	[ -z "${PUT_FAILS:-}" ] || { echo 'ImageTagAlreadyExistsException' >&2; exit 254; }
-	echo "${PUT_STORES:-$digest}" >"$REGISTRY/$tag.digest"
-	: >"$REGISTRY/.written"
-	;;
-*) exit 252 ;;
-esac
-EOF
-# A push stores sha256:pushed under the tag it names, and the local
-# image reports PUSH_REPORTS as its repository digest. LOGIN_FAILS
-# fails the login.
+# A tag in the registry is a file <tag>.digest. READ_FAILS makes every
+# read fail as a registry that cannot be reached or a missing login
+# does; READ_MISSING_AS names the text a read of an absent tag fails
+# with. CREATE_FAILS makes the tag move fail as an immutable tag does,
+# and CREATE_STORES stores another digest than the source's.
+# READBACK_FAILS fails every read once a push or a create has written
+# the .written marker. A push stores sha256:pushed under the tag it
+# names, and the local image reports PUSH_REPORTS as its repository
+# digest.
 cat >"$bin/docker" <<'EOF'
 #!/bin/sh
 echo "docker $*" >>"$CALLS"
 case $1 in
-login)
-	cat >/dev/null
-	[ -z "${LOGIN_FAILS:-}" ]
+buildx)
+	case $3 in
+	inspect)
+		eval "ref=\${$#}"
+		tag=${ref##*:}
+		[ -z "${READ_FAILS:-}" ] || { echo 'error: failed to do request: dial tcp: connection refused' >&2; exit 1; }
+		[ -z "${READBACK_FAILS:-}" ] || [ ! -f "$REGISTRY/.written" ] || { echo 'error: connection reset' >&2; exit 1; }
+		if [ -f "$REGISTRY/$tag.digest" ]; then
+			cat "$REGISTRY/$tag.digest"
+		else
+			echo "${READ_MISSING_AS:-$ref: not found}" >&2
+			exit 1
+		fi
+		;;
+	create)
+		[ -z "${CREATE_FAILS:-}" ] || { echo 'denied: tag is immutable' >&2; exit 1; }
+		new=${5##*:}
+		src=${6##*:}
+		echo "${CREATE_STORES:-$(cat "$REGISTRY/$src.digest")}" >"$REGISTRY/$new.digest"
+		: >"$REGISTRY/.written"
+		;;
+	esac
 	;;
 push)
 	echo sha256:pushed >"$REGISTRY/${2##*:}.digest"
@@ -102,11 +84,15 @@ image)
 	eval "ref=\${$#}"
 	echo "${ref%:*}@${PUSH_REPORTS:-sha256:pushed}"
 	;;
+login)
+	[ -z "${LOGIN_FAILS:-}" ]
+	;;
 esac
 EOF
-chmod +x "$bin/aws" "$bin/docker"
+chmod +x "$bin/docker"
 
-ecr=486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/test
+registry_host=registry.example:5000/prefix
+ecr=$registry_host/garam/test
 want=sha256:want
 cases=0
 failed=0
@@ -119,18 +105,16 @@ reset() {
 	rm -f "$registry"/* "$registry/.written"
 	[ "${1:-}" = empty ] && return
 	echo "$want" >"$registry/$short.digest"
-	echo application/vnd.oci.image.manifest.v1+json >"$registry/$short.media"
-	echo '{"schemaVersion":2}' >"$registry/$short.manifest"
 }
 
 run() {
 	: >"$calls"
 	(cd "$repo" && PATH="$bin:$PATH" CALLS="$calls" REGISTRY="$registry" \
-		"$@") >"$out" 2>&1
+		OCI_REGISTRY="${OCI_REGISTRY-$registry_host}" "$@") >"$out" 2>&1
 }
 
 fail() {
-	echo "image-test-ecr-test: $1" >&2
+	echo "image-test-registry-test: $1" >&2
 	sed 's/^/  | /' "$out" >&2
 	failed=$((failed + 1))
 }
@@ -148,7 +132,7 @@ refused() {
 }
 
 # untouched <reason in output> <command...>: refused before either
-# `aws` or `docker` is called.
+# `docker` is called.
 untouched() {
 	before=$failed
 	refused "$@"
@@ -193,25 +177,26 @@ cases=$((cases + 1))
 called "^check $ecr:$head\$" && called "^docker push $ecr:$short\$" \
 	|| fail "the push control did not check $ecr:$head and push $ecr:$short: $(cat "$calls")"
 
-# Every call names the one repository: its account, its region and
-# its name, and Docker logs in to and pushes to its host alone.
+# Every registry call names the one repository, under the configured
+# registry, and nothing else is pushed.
 cases=$((cases + 1))
-aws_calls=$(grep '^aws ecr batch-get-image ' "$calls" | wc -l)
-aws_ours=$(grep -c -- '--region ap-northeast-2 --registry-id 486152169996 --repository-name garam/test ' "$calls" || true)
-[ "$aws_calls" -gt 0 ] && [ "$aws_ours" -eq "$aws_calls" ] \
-	&& called '^aws ecr get-login-password --region ap-northeast-2$' \
-	&& called '^docker login --username AWS --password-stdin 486152169996\.dkr\.ecr\.ap-northeast-2\.amazonaws\.com$' \
+reads=$(grep -c '^docker buildx imagetools inspect ' "$calls" || true)
+ours=$(grep '^docker buildx imagetools inspect ' "$calls" | grep -c -- " $ecr:$short\$" || true)
+[ "$reads" -gt 0 ] && [ "$ours" -eq "$reads" ] \
 	&& [ "$(grep -c '^docker push ' "$calls")" -eq 1 ] \
 	|| fail "the push control reached another repository: $(cat "$calls")"
 
-# A repository named on the command line is refused, whatever it is:
-# another account, another region, the release namespace, the names
-# this repository had before ADR-0134, or this one.
-untouched 'usage: tooling/image-test-push.sh' $push 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/garam/test
-untouched 'usage: tooling/image-test-push.sh' $push 486152169996.dkr.ecr.us-east-1.amazonaws.com/garam/test
-untouched 'usage: tooling/image-test-push.sh' $push 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam-dev/garam-test
-untouched 'usage: tooling/image-test-push.sh' $push 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/garam-test
+# Another registry is the configuration alone: the same script, run
+# with another OCI_REGISTRY, reads and pushes under that one, and a
+# trailing slash does not change the name.
+reset empty
+OCI_REGISTRY=other.example/team/ accepted "image-test-push: pushed other.example/team/garam/test:$short ($head), sha256:pushed" $push
+
+# No registry configured is refused before anything is called, and so
+# is an argument: the repository is not taken from the command line.
+untouched 'OCI_REGISTRY (host or host/prefix) is not set' env OCI_REGISTRY= $push
 untouched 'usage: tooling/image-test-push.sh' $push "$ecr"
+untouched 'usage: tooling/image-test-push.sh' $push other.example/garam/test
 
 touch "$repo/untracked"
 reset empty
@@ -233,15 +218,23 @@ chmod +x "$bin/git"
 untouched 'git status failed' $push
 rm "$bin/git"
 
+# A registry that cannot be read is refused, and never read as an
+# absent tag: nothing is built or pushed.
 reset empty
-with AWS_FAILS=1 refused "could not be read with the caller's AWS credentials" $push
+with READ_FAILS=1 refused "could not be read; log in to the registry" $push
 cases=$((cases + 1))
-! called '^docker ' || fail "a push without credentials called docker: $(cat "$calls")"
+! called '^(docker push|build) ' || fail "a push to an unreadable registry built or pushed: $(cat "$calls")"
 
 reset
 accepted "image-test-push: $ecr:$short is already in the repository, $want; nothing built" $push
 cases=$((cases + 1))
-! called '^(docker|build) ' || fail "a commit already pushed was built or pushed again: $(cat "$calls")"
+! called '^(docker push|build) ' || fail "a commit already pushed was built or pushed again: $(cat "$calls")"
+
+# Registries word an absent tag differently; each wording is one.
+for missing in 'MANIFEST_UNKNOWN: manifest unknown' 'name unknown: repository not found' 'unexpected status 404 Not Found'; do
+	reset empty
+	READ_MISSING_AS=$missing accepted "image-test-push: pushed $ecr:$short ($head), sha256:pushed" $push
+done
 
 reset empty
 with CHECK_FAILS=1 refused 'test-image-e2e: stand-in check failed' $push
@@ -252,35 +245,22 @@ reset empty
 with PUSH_REPORTS=sha256:other refused 'but the push reported sha256:other' $push
 
 reset empty
-with LOGIN_FAILS=1 refused 'docker could not log in to' $push
-cases=$((cases + 1))
-! called '^(build|docker push) ' || fail "a push whose login failed built or pushed: $(cat "$calls")"
-
-reset empty
 with READBACK_FAILS=1 refused 'was pushed as sha256:pushed and could not be read back' $push
 
-# test-image-pin: the control moves the tag with the commit's manifest
-# under the digest it was read with, the commit named in full or by
-# the twelve digits it is pushed under.
+# test-image-pin: the control makes the tag from the commit's manifest,
+# the commit named in full or by the twelve digits it is pushed under.
 reset
 accepted "image-test-pin: $ecr:pinned-consumer is $short, $want" $pin "$head" consumer
 cases=$((cases + 1))
-grep -Fq -- "--image-tag pinned-consumer --image-manifest {\"schemaVersion\":2} --image-manifest-media-type application/vnd.oci.image.manifest.v1+json --image-digest $want" "$calls" \
-	|| fail "the pin control put another image: $(cat "$calls")"
+called "^docker buildx imagetools create --tag $ecr:pinned-consumer $ecr:$short\$" \
+	|| fail "the pin control tagged another image: $(cat "$calls")"
 
 cases=$((cases + 1))
-aws_calls=$(grep -c '^aws ecr ' "$calls" || true)
-aws_ours=$(grep -c -- '--region ap-northeast-2 --registry-id 486152169996 --repository-name garam/test ' "$calls" || true)
-[ "$aws_calls" -gt 0 ] && [ "$aws_ours" -eq "$aws_calls" ] && ! called '^docker ' \
+! grep 'imagetools' "$calls" | grep -vq "$ecr" \
 	|| fail "the pin control reached another repository: $(cat "$calls")"
 
 untouched 'usage: tooling/image-test-pin.sh' $pin "$head"
-for other in 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/garam/test \
-	486152169996.dkr.ecr.us-east-1.amazonaws.com/garam/test \
-	486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam-dev/garam-test \
-	486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/garam-test "$ecr"; do
-	untouched 'usage: tooling/image-test-pin.sh' $pin "$other" "$head" consumer
-done
+untouched 'OCI_REGISTRY (host or host/prefix) is not set' env OCI_REGISTRY= $pin "$head" consumer
 reset
 accepted "image-test-pin: $ecr:pinned-consumer is $short, $want" $pin "$short" consumer
 for commit in "$(printf '%s' "$head" | cut -c1-11)" "$(printf '%s' "$head" | tr a-f A-F)" "${head}0" ''; do
@@ -295,38 +275,33 @@ accepted "image-test-pin: $ecr:pinned-$(printf 'a%.0s' $(seq 121)) is $short, $w
 
 reset empty
 refused 'push it first with make test-image-push' $pin "$head" consumer
-with AWS_FAILS=1 refused "could not be read with the caller's AWS credentials" $pin "$head" consumer
+with READ_FAILS=1 refused "could not be read; log in to the registry" $pin "$head" consumer
 
 reset
 echo "$want" >"$registry/pinned-consumer.digest"
 accepted "image-test-pin: $ecr:pinned-consumer is already $short, $want" $pin "$head" consumer
 cases=$((cases + 1))
-! called put-image || fail "a pin already in place was put again: $(cat "$calls")"
+! called 'imagetools create' || fail "a pin already in place was made again: $(cat "$calls")"
 
 reset
 echo sha256:older >"$registry/pinned-consumer.digest"
-with PUT_FAILS=1 refused 'moving pinned-consumer from sha256:older to' $pin "$head" consumer
+with CREATE_FAILS=1 refused 'moving pinned-consumer from sha256:older to' $pin "$head" consumer
 cases=$((cases + 1))
-grep -Fq 'tag immutability without the pinned-* exclusion filter' "$out" \
+grep -Fq 'tag immutability without an exception for pinned-* tags' "$out" \
 	|| fail 'a refused move does not name tag immutability'
 reset
-with PUT_FAILS=1 refused "the registry refused tagging $short as pinned-consumer" $pin "$head" consumer
+with CREATE_FAILS=1 refused "the registry refused tagging $short as pinned-consumer" $pin "$head" consumer
 cases=$((cases + 1))
 ! grep -Fq 'immutability' "$out" || fail 'a refused first pin names tag immutability'
-
-reset
-with MANIFEST_FAILS=1 refused "$ecr:$short's manifest could not be read" $pin "$head" consumer
-cases=$((cases + 1))
-! called put-image || fail "a pin whose manifest read failed was put: $(cat "$calls")"
 
 reset
 with READBACK_FAILS=1 refused "$ecr:pinned-consumer could not be read back" $pin "$head" consumer
 
 reset
-with PUT_STORES=sha256:other refused "pinned-consumer resolves to sha256:other, not $short's $want" $pin "$head" consumer
+with CREATE_STORES=sha256:other refused "pinned-consumer resolves to sha256:other, not $short's $want" $pin "$head" consumer
 
 [ "$failed" -eq 0 ] || {
-	echo "image-test-ecr-test: $failed of $cases cases failed" >&2
+	echo "image-test-registry-test: $failed of $cases cases failed" >&2
 	exit 1
 }
-echo "image-test-ecr-test: $cases cases passed, read against $root/tooling/image-test-push.sh and $root/tooling/image-test-pin.sh"
+echo "image-test-registry-test: $cases cases passed, read against $root/tooling/image-test-push.sh and $root/tooling/image-test-pin.sh"

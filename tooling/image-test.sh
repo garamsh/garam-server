@@ -3,7 +3,7 @@
 # platform/tests/testprincipal/Dockerfile as `<repository>:<commit>`,
 # the commit being HEAD's full hash, which the revision label records as
 # well. The repository defaults to `garam-test`;
-# tooling/image-test-push.sh names the ECR repository's (ADR-0093).
+# tooling/image-test-push.sh names the registry repository's (ADR-0093).
 # Nothing is pushed.
 #
 # The tag and the label both name HEAD, so a working tree that differs

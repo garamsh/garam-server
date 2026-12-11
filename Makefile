@@ -93,7 +93,7 @@ image_ref = $(or $(shell tooling/image-build.sh --names $(IMAGE_BUILD_ARGS) | aw
 # Each check's subject is the image image-build produced, the one a
 # release publishes, rather than the app. GARAM_WEB_IMAGE, COWORK_IMAGE
 # or COWORK_WEB_IMAGE names one to check instead, which is how an image
-# pulled from ECR by digest is verified, and then nothing is built here.
+# pulled from the registry by digest is verified, and then nothing is built here.
 # Named in one `make` call, as images.yml names them, they share one
 # image-build.
 #
@@ -137,8 +137,9 @@ test-image:
 test-image-e2e: test-image
 	platform/tests/image/test-image.sh '$(TEST_IMAGE_REPOSITORY):$(shell git rev-parse HEAD)'
 
-# An operator pushes the test image to ECR and moves a consumer's pin
-# under their own AWS credentials (ADR-0093), so neither target is in
+# An operator pushes the test image to the configured OCI registry
+# (OCI_REGISTRY) and moves a consumer's pin, logged in with docker
+# login (ADR-0093), so neither target is in
 # `ci`. test-image-push checks HEAD as test-image-e2e does and pushes it
 # under its first twelve hex digits (ADR-0071); test-image-pin moves
 # `pinned-$(CONSUMER)` to the image of $(COMMIT). Both scripts hold the

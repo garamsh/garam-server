@@ -482,7 +482,7 @@ below; this section records what each item is and how to check it.
 | A second database for the policy service, in the Secret `policy.database.secretName` names, under `policy.database.secretKey` (`uri`). It is a database of its own (ADR-0130) | the same command on `garam-policy-db` |
 | TLS passthrough from `machine.garam.garam.sh` to the Service `garam-machine` on 8443. Nothing that terminates TLS may stand in front of it (§Exposure is the cluster owner's) | `openssl s_client -connect machine.garam.garam.sh:<port> -showcerts`, on the port the cluster publishes the passthrough on, presents a certificate that chains to `server-root.pem` from §Producing the Secrets for a cluster |
 | An ordinary TLS-terminating route from `garam.garam.sh` to `garam-web` on 3000 (the console proxies `/api/*` to `web.apiUrl`, §Choosing a release name) and from `www.garam.garam.sh` to `garam-site` on 3000 | both hosts answer over https; the chart renders no route (§Exposure is the cluster owner's) |
-| Pull of the four images from ECR, through `image.pullSecrets` (`ecr-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
+| Pull of the four images from the configured OCI registry, through `image.pullSecrets` (`registry-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
 | The Secrets in the table under §Producing the Secrets for a cluster, filled before the first install | `kubectl -n garam get secret` lists each name |
 | At least two schedulable Nodes, and a `max_connections` on each database that fits two replicas of every workload that uses it (§What it renders) | `kubectl get nodes` lists two `Ready` Nodes that the workloads can run on; the database's `SHOW max_connections` is read against the pools |
 | A namespace whose PodSecurity level admits `restricted` Pods, which the chart's pods meet (`chart-security`, §What keeps it true) | every Pod is admitted |
@@ -505,11 +505,11 @@ holds:
 | `garam-policy-ca` | `ca.crt`: the root the callers verify the policy service against | `api.policy.caSecretName` | the script below |
 | `garam-policy-jwks` | `jwks.json`: the public half of the token signing key | `policy.jwks.secretName` | the script below |
 | `garam-policy-signing-key` | `signing.pem`: the RSA private key the api and the machine listener sign their calls to the policy service with | `api.policy.signingKey.secretName` and `machine.policy.signingKey.secretName` | the script below |
-| `ecr-pull` | the registry credential | `image.pullSecrets` | the cluster's registry federation |
+| `registry-pull` | the registry credential | `image.pullSecrets` | the cluster's registry credential store |
 | `garam-service-keys`, optional | `service-keys.json`: the first-party services' public keys, no secret (§The identity issuer) | `identity.serviceKeys.secretName` | the service that owns the keys |
 
 The Secret names are this section's proposal, as the discussion above
-agreed `garam-db`, `garam-policy-db` and `ecr-pull` only; a deployment
+agreed `garam-db`, `garam-policy-db` and the registry pull Secret only; a deployment
 that names another sets the value that reads it. The optional Google
 sign-in secret and the Transit token and CA are named by their own
 values (`api.google`, `machine.transit`) and produced by whoever owns

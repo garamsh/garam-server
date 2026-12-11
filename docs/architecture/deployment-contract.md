@@ -931,11 +931,10 @@ that would assert one:
   and no deployment runs it; its registry, its commit tag and its
   publishing from `dev` are superseded by ADR-0093
 - [ADR-0093](./adr/0093-an-operator-pushes-the-test-image-to-the-accounts-ecr.md)
-  — an operator pushes the test image to its ECR repository in the
-  account, no workflow holds a credential for it, and its retention is
-  that repository's lifecycle policy, which `garamsh/aurora`'s
-  `infrastructure/modules/aws/ecr-repositories.tf` declares at
-  `4df93d567fddb9afe9e5120449053222dee2b7c7`
+  — an operator pushes the test image to its repository, no workflow
+  holds a credential for it, and its retention is that repository's
+  own policy; the registry is the configured OCI registry, not the
+  ECR account it named ([ADR-0232](./adr/0232-images-and-charts-are-published-to-the-oci-registry-the-deployment-configures-and-no-address-or-cloud-account-is-written-in-the-repository.md))
 - [ADR-0040](./adr/0040-a-pinned-garam-server-certificate-that-rotates-without-a-restart.md)
   — the listener presents one certificate signed by a garam server
   authority the deployment holds, every caller pins that root, and a

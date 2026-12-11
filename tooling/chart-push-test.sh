@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests tooling/chart-push.sh with a stand-in for helm that records what
-# it was asked and answers as helm and ECR do: a push that succeeds with
+# it was asked and answers as helm and an OCI registry do: a push that succeeds with
 # a digest, a push to a repository that does not exist, and one that
 # answers no digest.
 set -eu

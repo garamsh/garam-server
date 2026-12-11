@@ -18,12 +18,14 @@
 # runtime rather than at apply.
 
 image:
-  # Both tags are required: the version a deployment runs is its own to
-  # name, and a default would go on naming one release after the next
-  # lands (ADR-0039). Both repositories carry a default and neither may
-  # be emptied: an empty one renders `image: :<tag>`, which no registry
-  # resolves and `helm lint` accepts, so the render refuses it as it
-  # refuses a missing tag.
+  # Every tag and every repository is required. The version a
+  # deployment runs is its own to name, and a default would go on naming
+  # one release after the next lands (ADR-0039). The registry is its own
+  # to name too, so no repository carries a default: a deployment sets
+  # each to `<registry>/garam/<image>`, the path a release publishes
+  # under in the registry OCI_REGISTRY names. An empty one renders
+  # `image: :<tag>`, which no registry resolves and `helm lint`
+  # accepts, so the render refuses it as it refuses a missing tag.
   #
   # A digest is optional and renders after the tag, never in place of
   # it, so the tag goes on naming the version and the digest decides
@@ -37,14 +39,14 @@ image:
   # image, so a deployment running it under another account moves one
   # pair rather than four.
   server:
-    repository: 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/server
+    repository: ""
     tag: ""
     digest: ""
     # `USER garam`, the uid and gid deploy/local/Dockerfile creates.
     runAsUser: 10001
     runAsGroup: 10001
   web:
-    repository: 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/console
+    repository: ""
     tag: ""
     digest: ""
     # `USER node`, the uid and gid the node base image carries
@@ -57,7 +59,7 @@ image:
   # release publishes this repository yet, so the tag a deployment
   # names is a build it pushed itself.
   policy:
-    repository: 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/policy
+    repository: ""
     tag: ""
     digest: ""
     runAsUser: 10001
@@ -65,14 +67,14 @@ image:
   # The site (ADR-0131), built from the same Dockerfile as `web` with
   # `APP=site-web`, so it runs as the same account.
   site:
-    repository: 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam/site
+    repository: ""
     tag: ""
     digest: ""
     runAsUser: 1000
     runAsGroup: 1000
   pullPolicy: IfNotPresent
-  # Secret names, never a credential. How a node obtains the one ECR
-  # requires is the deployment's to decide.
+  # Secret names, never a credential. How a node obtains the one the
+  # registry requires is the deployment's to decide.
   pullSecrets: []
 
 database:

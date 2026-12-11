@@ -136,9 +136,13 @@ e2e:
 # refuses a positional argument (#1568). The PM moves both images
 # together to a published release (AGENTS.md §Roles). Either
 # GARAM_TEST_*_IMAGE in the environment overrides it.
-SHERLOCK_REGISTRY := 486152169996.dkr.ecr.ap-northeast-2.amazonaws.com/garam
-GARAM_TEST_RUNTIME_IMAGE ?= $(SHERLOCK_REGISTRY)/sherlock-agent:0.9.0@sha256:1bb1ee0b5464b8d166c2948f3feae0dd217649a9e94cdb7655175c8789ecae2a
-GARAM_TEST_WORKSPACE_IMAGE ?= $(SHERLOCK_REGISTRY)/sherlock-workspace:0.9.0@sha256:da953edcd972aa325a37bce801de324a4c4ac576077807af13724041dce984f6
+# The registry holding them is the configured OCI registry,
+# OCI_REGISTRY (host or host/prefix), read when a target needs an image;
+# with it unset the images are empty and the suites that need them stop
+# at once, naming the variable.
+SHERLOCK_REGISTRY = $(OCI_REGISTRY)/garam
+GARAM_TEST_RUNTIME_IMAGE ?= $(if $(OCI_REGISTRY),$(SHERLOCK_REGISTRY)/sherlock-agent:0.9.0@sha256:1bb1ee0b5464b8d166c2948f3feae0dd217649a9e94cdb7655175c8789ecae2a)
+GARAM_TEST_WORKSPACE_IMAGE ?= $(if $(OCI_REGISTRY),$(SHERLOCK_REGISTRY)/sherlock-workspace:0.9.0@sha256:da953edcd972aa325a37bce801de324a4c4ac576077807af13724041dce984f6)
 export GARAM_TEST_RUNTIME_IMAGE GARAM_TEST_WORKSPACE_IMAGE
 
 # workload-integration runs a standalone host's supervisor against a

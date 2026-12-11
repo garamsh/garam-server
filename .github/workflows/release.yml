@@ -4,9 +4,12 @@ name: release
 
 # ADR-0039 fixes this trigger: a merge to `main` publishes nothing, so
 # the registry holds released versions and no build residue. It is also
-# the only trigger the push role admits — its trust policy matches the
-# subject `repo:garamsh@307152666/garam@1307729369:ref:refs/tags/v*`,
-# and a run on any other ref gets no credential.
+# the only trigger the registry credential admits: the secrets
+# OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD live in the GitHub
+# environment `releases`, which only `v*` tags may use, so a run on any
+# other ref gets no credential. The registry itself is the repository
+# variable OCI_REGISTRY (host or host/prefix); no address is written in
+# this file.
 on:
   push:
     tags: ["v*"]
@@ -25,16 +28,16 @@ jobs:
   images:
     runs-on: ubuntu-24.04
     permissions:
-      # A job's block replaces the workflow's rather than adding to it,
-      # so the read the checkout needs is written here beside the
-      # federated push credential. This job writes nothing back.
+      # A job's block replaces the workflow's rather than adding to it.
+      # This job writes nothing back.
       contents: read
-      id-token: write
+    environment: releases
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       make-latest: ${{ steps.version.outputs.make_latest }}
-      registry: ${{ steps.ecr.outputs.registry }}
+      registry: ${{ steps.registry.outputs.registry }}
+      registry-host: ${{ steps.registry.outputs.host }}
       server-digest: ${{ steps.push.outputs.server-digest }}
       console-digest: ${{ steps.push.outputs.console-digest }}
       site-digest: ${{ steps.push.outputs.site-digest }}
@@ -71,24 +74,23 @@ jobs:
       - id: revision
         run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The push role, as `garam-dev-ecr-push`, was assumed once, by
-      # `v0.1.0-dev.1` (then `v0.1.0`) on 2026-09-01, and it succeeded
-      # — so no failure of the step below has been seen, and a
-      # successful AssumeRoleWithWebIdentity event does not record the
-      # subject presented. Printing the presented subject makes such a
-      # failure readable by eye against the pattern quoted at the top
-      # of this file. It verifies nothing, it calls no AWS API, and it
-      # stands after the version guard so a malformed tag still costs
-      # nothing.
-      - run: tooling/oidc-subject.sh
+      # The registry and its credential come from configuration alone
+      # (tooling/registry-config.sh): the variable OCI_REGISTRY and the
+      # secrets OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD. A value
+      # that is unset fails the job here, after the version guard and
+      # before any build, naming what is missing.
+      - id: registry
+        env:
+          OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
+          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+        run: tooling/registry-config.sh
 
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          role-to-assume: arn:aws:iam::486152169996:role/github-actions-garam
-          aws-region: ap-northeast-2
-
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -121,7 +123,7 @@ jobs:
           build-args: |
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
 
       - id: console
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -140,7 +142,7 @@ jobs:
             APP=platform-web
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
 
       - id: site
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -158,7 +160,7 @@ jobs:
             APP=site-web
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
 
       - id: cowork
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -173,7 +175,7 @@ jobs:
           build-args: |
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
 
       - id: cowork-web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -191,7 +193,7 @@ jobs:
             APP=cowork-web
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
 
       - id: policy
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -206,7 +208,7 @@ jobs:
           build-args: |
             IMAGE_REVISION=${{ steps.revision.outputs.revision }}
             IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.ecr.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
 
       # All six images are in the runner's image store and no
       # repository has been written to yet. Each reference is named
@@ -217,21 +219,20 @@ jobs:
       # fails this step before it pushes anything.
       - id: push
         env:
-          SERVER: ${{ steps.ecr.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
-          CONSOLE: ${{ steps.ecr.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
-          SITE: ${{ steps.ecr.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
-          COWORK: ${{ steps.ecr.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
-          COWORK_WEB: ${{ steps.ecr.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
-          POLICY: ${{ steps.ecr.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          SERVER: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
+          CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
+          SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
+          COWORK: ${{ steps.registry.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
+          COWORK_WEB: ${{ steps.registry.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
+          POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
         run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "cowork=$COWORK" "cowork-web=$COWORK_WEB" "policy=$POLICY"
 
   # The chart is published beside the images, under the release's
-  # version, to the repository the infrastructure repository creates
-  # (README §Pinning a version). A job of its own, and `release` does
-  # not wait for it: the repository may not exist yet, and a missing
-  # repository must not hold back the release. Its failure is the whole
-  # report of that, and re-running the job once the repository exists
-  # publishes the chart. The push role is the images' own.
+  # version, to the configured registry (README §Pinning a version). A job of
+  # its own, and `release` does not wait for it: a registry that refuses
+  # the chart must not hold back the release. Its failure is the whole
+  # report of that, and re-running the job publishes the chart. The
+  # credential is the images' own.
   chart:
     needs: images
     runs-on: ubuntu-24.04
@@ -240,20 +241,20 @@ jobs:
       chart-digest: ${{ steps.push.outputs.chart-digest }}
     permissions:
       contents: read
-      id-token: write
+    environment: releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: platform/go.mod
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: arn:aws:iam::486152169996:role/github-actions-garam
-          aws-region: ap-northeast-2
       # helm pushes with the credential this step leaves in the docker
       # config.
-      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ needs.images.outputs.registry-host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
       - id: push
         env:
           CHART_REGISTRY: ${{ needs.images.outputs.registry }}

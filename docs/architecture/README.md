@@ -353,7 +353,7 @@ on hosted runners.
   meets.** `release.yml` publishes six images on a release tag
   (ADR-0157) and no other workflow pushes one, so a merge to
   `main` publishes nothing; an operator pushes the test image, from a
-  checkout, to an ECR repository no deployment pulls (ADR-0092,
+  checkout, to a repository of the configured OCI registry no deployment pulls (ADR-0092,
   ADR-0093);
   the only cluster a recipe here reaches is the local minikube, and
   what it runs there it built from the working tree (`Makefile`,
@@ -1995,3 +1995,10 @@ ADRs:
   the site lists it at `/releases` and `/download` with the signing
   key's fingerprint, and packages declare the license `Proprietary`;
   accepted, built (#2486)
+- [0232](./adr/0232-images-and-charts-are-published-to-the-oci-registry-the-deployment-configures-and-no-address-or-cloud-account-is-written-in-the-repository.md)
+  — images and charts are published to the OCI registry the variable
+  `OCI_REGISTRY` and the secrets `OCI_REGISTRY_USERNAME` and
+  `OCI_REGISTRY_PASSWORD` name, from jobs in the `releases`
+  environment, and no registry address or cloud account is written in
+  the repository; supersedes the ECR clauses of 0039 and 0093;
+  accepted (#2559)

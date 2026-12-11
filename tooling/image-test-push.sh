@@ -1,9 +1,15 @@
 #!/bin/sh
 # Builds the test image of HEAD, checks it as `make test-image-e2e`
-# does, and pushes it to its ECR repository (ADR-0093), for
-# `make test-image-push`, under the caller's AWS credentials. No
-# workflow holds a credential for that repository, so this is the only
-# way an image reaches it.
+# does, and pushes it to the test repository of the configured OCI
+# registry (ADR-0093), for `make test-image-push`, under the caller's
+# own `docker login` to that registry. No workflow holds a credential
+# for that repository, so this is the only way an image reaches it.
+#
+# OCI_REGISTRY (host or host/prefix) names the registry and is the one
+# thing that moves the image to another: the repository is
+# `$OCI_REGISTRY/garam/test`. The registry is read with the standard
+# OCI manifest read, `docker buildx imagetools inspect`, so no
+# registry's own API or command line is involved.
 #
 # The pushed tag is HEAD's first twelve hex digits, the commit-derived
 # form ADR-0071 gives a development build at its default length. The
@@ -25,12 +31,14 @@ set -eu
 
 # The one repository the test image goes to (ADR-0093). It is held
 # here rather than taken as an argument, so no invocation can point the
-# image or a pin at another account, region or repository.
-account=486152169996
-region=ap-northeast-2
-name=garam/test
-host=$account.dkr.ecr.$region.amazonaws.com
-repository=$host/$name
+# image or a pin at another repository; the registry it lives in is the
+# configured one.
+[ -n "${OCI_REGISTRY:-}" ] || {
+	echo 'image-test-push: OCI_REGISTRY (host or host/prefix) is not set; nothing pushed' >&2
+	exit 1
+}
+registry=${OCI_REGISTRY%/}
+repository=$registry/garam/test
 
 refuse() {
 	echo "image-test-push: $1; nothing pushed" >&2
@@ -38,7 +46,7 @@ refuse() {
 }
 
 # tooling/image-test.sh refuses this too; it is read here as well so a
-# dirty tree reaches neither AWS nor the build.
+# dirty tree reaches neither the registry nor the build.
 revision=$(git rev-parse --verify HEAD) \
 	|| refuse "no commit to tag the image with"
 status=$(git status --porcelain) \
@@ -49,22 +57,23 @@ status=$(git status --porcelain) \
 tag=$(printf '%s' "$revision" | cut -c1-12)
 image=$repository:$tag
 
+# Answers the digest of the manifest a tag holds, `None` for an absent
+# tag, and fails for any other answer (no login, no route).
 digest() {
-	aws ecr batch-get-image --region "$region" --registry-id "$account" \
-		--repository-name "$name" --image-ids "imageTag=$tag" \
-		--accepted-media-types application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json \
-		--query 'images[0].imageId.imageDigest' --output text
+	if answer=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$repository:$tag" 2>&1); then
+		printf '%s\n' "$answer"
+	elif printf '%s' "$answer" | grep -Eqi 'not found|manifest unknown|name unknown|no such manifest|404'; then
+		echo None
+	else
+		return 1
+	fi
 }
 
-held=$(digest) || refuse "$repository could not be read with the caller's AWS credentials"
+held=$(digest) || refuse "$repository could not be read; log in to the registry with docker login first"
 if [ "$held" != None ]; then
 	echo "image-test-push: $image is already in the repository, $held; nothing built"
 	exit 0
 fi
-
-aws ecr get-login-password --region "$region" \
-	| docker login --username AWS --password-stdin "$host" \
-	|| refuse "docker could not log in to $host with the caller's AWS credentials"
 
 tooling/image-test.sh "$repository"
 platform/tests/image/test-image.sh "$repository:$revision"

@@ -18,16 +18,13 @@ name: operator release
 # The trigger is the release tag and nothing else. A tag filter is a glob and
 # cannot spell those three forms, so `bot/operator/v*` is as narrow as the trigger goes;
 # bot-release.yml's `bot/v*`, the runtime's release, does not match it, since a glob's
-# `*` stops at `/`. The push role,
-# arn:aws:iam::486152169996:role/github-actions-garam-bot-push (garamsh/aurora#866,
-# garam-bot ADR 0041), trusts the subject
-# `repo:garamsh@307152666/garam-bot@1311139677:ref:refs/tags/operator/v*` and the
-# runtime's `.../ref:refs/tags/v*` and nothing else, so a run on a branch or a pull
-# request gets no credential. The tag namespace moved to `bot/operator/v*` and
-# `bot/v*` when bot/ joined garam (ADR-0218); that role's subject is
-# garamsh/aurora's to move, and until it does this workflow runs prerequisite
-# steps but no AWS call succeeds. What `bot/operator/v*` admits and the scheme does not is refused by the
-# version step, before any AWS call: every repository is IMMUTABLE and a wrong
+# `*` stops at `/`. The registry credential is the secrets
+# OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD of the GitHub environment
+# `releases`, which the job declares and which only release tags may use, so a
+# run on a branch or a pull request gets no credential. The registry is the
+# repository variable OCI_REGISTRY (host or host/prefix). What
+# `bot/operator/v*` admits and the scheme does not is refused by the version
+# step, before any registry call: every repository is immutable and a wrong
 # name is permanent.
 #
 # Nothing here creates a tag. A person tags main's tip after a promotion and pushes
@@ -59,12 +56,10 @@ jobs:
       # fails at `docker tag` before anything is pushed.
       OPERATOR_IMAGES: manager connector model-gateway tool-proxy
     permissions:
-      # A job's block replaces the workflow's rather than adding to it, so the read
-      # the checkout needs is written here beside the federated push credential:
-      # the one job that needs a write holds it (ci.md §Security baseline). This
-      # job writes nothing back to the repository.
+      # A job's block replaces the workflow's rather than adding to it. This job
+      # writes nothing back to the repository (ci.md §Security baseline).
       contents: read
-      id-token: write
+    environment: releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,6 +88,18 @@ jobs:
           version=$(go run ./hack/releasetag "$REF_NAME")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The registry and its credential come from configuration alone: the
+      # variable OCI_REGISTRY (host or host/prefix) and the secrets
+      # OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD of the `releases`
+      # environment, which only release tags may use. An unset value fails
+      # here, before any build, naming what is missing.
+      - id: registry
+        env:
+          OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
+          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+        run: "$GITHUB_WORKSPACE/tooling/registry-config.sh"
+
       # A release is a tag on main, placed after the promotion that put the commit
       # there (ADR 0051, integration.md). A tag on a commit main does not hold —
       # one only dev carries — is refused here, still before any credential.
@@ -109,15 +116,13 @@ jobs:
       # with the commit the tag names.
       - run: make build-images REVISION="$GITHUB_SHA"
 
-      # Every step above is reversible, so the credential is obtained after them: a
+      # Every step above is reversible, so the registry login comes after them: a
       # build that fails, on any image, fails before anything can be pushed.
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          role-to-assume: arn:aws:iam::486152169996:role/github-actions-garam-bot-push
-          aws-region: ap-northeast-2
-
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
 
       # The only irreversible step. Every reference passes the rule every push here
       # passes (#325) and every image is renamed first, so a reference that cannot
@@ -125,7 +130,7 @@ jobs:
       # the ones build-images writes; a rename there leaves `docker tag` with no
       # such image, which fails here rather than pushing something else.
       - env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REGISTRY: ${{ steps.registry.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -145,24 +150,21 @@ jobs:
       # nothing to read before it, so a failure here means the registry does not
       # hold what this run meant to publish, never that nothing was published.
       #
-      # `aws ecr batch-get-image` needs ecr:BatchGetImage alone, which the push
-      # role holds because a push calls it; reading through `docker buildx
-      # imagetools` would also need ecr:GetDownloadUrlForLayer (garam-bot#960). A
-      # tag that resolves to nothing returns no image, so a missing digest is
+      # The read is the standard OCI manifest read, `docker buildx imagetools
+      # inspect`. A tag that resolves to nothing fails it, so a missing digest is
       # refused before the media type is read.
       - env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REGISTRY: ${{ steps.registry.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           read -ra images <<<"$OPERATOR_IMAGES"
           for image in "${images[@]}"; do
             ref="$REGISTRY/garam-bot/operator-$image:$VERSION"
-            fields=$(aws ecr batch-get-image \
-              --repository-name "garam-bot/operator-$image" \
-              --image-ids imageTag="$VERSION" \
-              --query 'images[0].[imageManifestMediaType, imageId.imageDigest]' \
-              --output text)
+            if ! fields=$(docker buildx imagetools inspect --format '{{.Manifest.MediaType}} {{.Manifest.Digest}}' "$ref"); then
+              echo "$ref: the registry could not be read for that tag" >&2
+              exit 1
+            fi
             read -r media digest <<<"$fields"
             if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
               echo "$ref: the registry returned no image for that tag" >&2

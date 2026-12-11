@@ -73,7 +73,7 @@ func required(t *testing.T, name string) string {
 	t.Helper()
 	v := os.Getenv(name)
 	if v == "" {
-		t.Fatalf("%s is required: run this suite through make -C platform standalone-e2e", name)
+		t.Fatalf("%s is required: run this suite through make -C platform standalone-e2e, with OCI_REGISTRY set to the registry holding the Sherlock images or the variable set directly", name)
 	}
 	return v
 }

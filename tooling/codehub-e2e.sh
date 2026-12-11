@@ -227,7 +227,7 @@ git diff --quiet HEAD -- . 2>/dev/null || dirty=" (working tree differs from it)
 
 step 1 "the stack: issuer on, a service key for codehub, delivery on"
 say "commit: $commit$dirty"
-say "images: built from this checkout by compose; none pulled from ECR"
+say "images: built from this checkout by compose; none pulled from a registry"
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$tmp/signing.pem" 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$tmp/codehub.pem" 2>/dev/null

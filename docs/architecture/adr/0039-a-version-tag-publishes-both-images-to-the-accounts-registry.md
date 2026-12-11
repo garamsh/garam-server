@@ -16,6 +16,10 @@
 > part until launch by
 > [ADR-0157](./0157-until-launch-a-release-is-v0-1-0-dev-n-or-v0-1-0-rc-n-and-no-development-build-takes-those-tags.md)
 > Date: 2026-08-22
+>
+> Its ECR account, push role and `aws` commands are superseded by
+> [ADR-0232](./0232-images-and-charts-are-published-to-the-oci-registry-the-deployment-configures-and-no-address-or-cloud-account-is-written-in-the-repository.md),
+> which publishes to the configured OCI registry.
 
 ## Contents
 - Context

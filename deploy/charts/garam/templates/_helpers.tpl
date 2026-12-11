@@ -59,7 +59,7 @@ the digest decides which bytes that name resolves to.
 */}}
 {{- define "garam.image" -}}
 {{- $image := index .root.Values.image .name -}}
-{{- $repository := required (printf "image.%s.repository is required: an empty one renders `image: :<tag>`, which is not a reference any registry resolves" .name) $image.repository -}}
+{{- $repository := required (printf "image.%s.repository is required: the chart names no registry, so a deployment sets it to <registry>/garam/<image> (an empty one renders `image: :<tag>`, which is not a reference any registry resolves)" .name) $image.repository -}}
 {{- $tag := required (printf "image.%s.tag is required: the version a deployment runs is its own to name, and a default would go on naming one release after the next lands (ADR-0039)" .name) $image.tag -}}
 {{- printf "%s:%s" $repository $tag -}}
 {{- with $image.digest -}}@{{ . }}{{- end -}}

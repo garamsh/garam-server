@@ -3,12 +3,16 @@
 # default.
 image:
   server:
+    repository: registry.example/garam/server
     tag: "0.0.0-ci"
   web:
+    repository: registry.example/garam/console
     tag: "0.0.0-ci"
   site:
+    repository: registry.example/garam/site
     tag: "0.0.0-ci"
   policy:
+    repository: registry.example/garam/policy
     tag: "0.0.0-ci"
 database:
   secretName: garam-database
