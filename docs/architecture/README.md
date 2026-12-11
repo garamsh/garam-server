@@ -2008,3 +2008,8 @@ ADRs:
   environment, and no registry address or cloud account is written in
   the repository; supersedes the ECR clauses of 0039 and 0093;
   accepted (#2559)
+- [0233](./adr/0233-the-app-shows-a-bots-memory-and-changes-or-forgets-one-line-of-it-through-the-daemon-which-writes-the-file-the-bot-reads-next.md)
+  — the app reads a bot's memory and asks the daemon to change or drop
+  one line of it, which the daemon writes in the bot's home for its next
+  task; the hub writes nothing in the volume; amends 0219 decision 6 in
+  part; accepted, backend built (#2489)
