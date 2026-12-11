@@ -5,13 +5,15 @@ packages:
   - platform-web
   - cowork/engine
   - cowork-web
+  - garam-desktop/engine
   - garam-desktop/frontend
   - lib/design
   - lib/platform-sdk-ts
   - site-web
 # sharp backs Next.js image optimisation; unrs-resolver backs the ESLint
-# import resolver; esbuild bundles cowork/engine. Each ships a native
-# binary through an install script, which has to run.
+# import resolver; esbuild bundles cowork/engine and
+# garam-desktop/engine. Each ships a native binary through an install
+# script, which has to run.
 # msw's postinstall only writes the browser service worker; the tests
 # mock in Node, so it stays off.
 allowBuilds:
