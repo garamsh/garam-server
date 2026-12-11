@@ -90,6 +90,10 @@ jobs:
       # restriction on the runner cannot exercise that boundary; this lifts it, the
       # standard way on this image (#1465).
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The host sandbox provider (pkg/hostworkspace, ADR 0220) runs each
+      # workspace in bubblewrap; its conformance and isolation tests need it, and
+      # with GARAM_BOT_REQUIRE_USERNS below they fail rather than skip without it.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap
       # The runner is not root, so the user-namespace cases in `make ci`
       # take the unprivileged NoNetwork path (ADR 0010), and on a contributor's
       # host that refuses the clone they skip. Here a refusal would leave the
