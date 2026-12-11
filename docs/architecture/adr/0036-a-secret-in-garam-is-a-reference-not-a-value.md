@@ -2,6 +2,9 @@
 
 > Status: accepted; where a provider key may be held is superseded by
 > [ADR-0126](./0126-agents-reach-models-through-an-ai-gateway-on-openrouter-routed-by-jev.md)
+> in part; "no surface serves a secret's value" is narrowed for the
+> desktop's environment-variable use by
+> [ADR-0227](./0227-a-desktop-secret-is-a-keyring-value-with-its-sites-and-a-bot-sends-with-it-through-the-hub-or-is-given-it-as-an-unprotected-environment-variable.md)
 > Date: 2026-08-19
 
 ## Contents

@@ -614,7 +614,8 @@ ADRs:
   — a cross-organization message needs both organizations' consent;
   the send-path precondition is superseded by 0147
 - [0036](./adr/0036-a-secret-in-garam-is-a-reference-not-a-value.md) — a
-  secret in garam is a reference, not a value
+  secret in garam is a reference, not a value; narrowed for the
+  desktop's environment-variable use by 0227
 - [0037](./adr/0037-the-machine-listener-presents-a-per-organization-certificate.md)
   — the machine listener presents a per-organization certificate
   (superseded by 0040)
@@ -1959,3 +1960,9 @@ ADRs:
   harness after the current task and keeps the SOUL and home, and each
   conversation moves by a hand-off file the bot keeps; amends ADR-0219;
   accepted, built (#2476)
+- [0227](./adr/0227-a-desktop-secret-is-a-keyring-value-with-its-sites-and-a-bot-sends-with-it-through-the-hub-or-is-given-it-as-an-unprotected-environment-variable.md)
+  — a desktop secret is a name and its sites in `hub.db` and a value in
+  the keyring alone; a bot given it (`secret.use`) sends with it
+  through the hub's `send_with_secret`, to its sites only, never
+  seeing the value, or is given it as an environment variable listed
+  as not protected; narrows ADR-0036; accepted, built (#2478)
