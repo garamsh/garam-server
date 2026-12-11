@@ -157,7 +157,8 @@ test-image-pin:
 # once. Nothing uploads what it builds.
 #
 # The daemon's files build from the in-tree module under bot/: cmd/garam-bot
-# is built there and its packaging/ is staged beside the binary.
+# and cmd/claude-adapter, the host sandbox's entrypoint, are built
+# there and its packaging/ is staged beside the binaries.
 #
 # No bot proposes a bump of nfpm or the Arch test image and no scheduled
 # review is named, so they are the PM's to move (garam-desktop/Makefile).
@@ -185,7 +186,7 @@ bundle-deps:
 package-files: bundle-deps
 	chmod -R u+w $(BUNDLE_OUT) 2>/dev/null || true
 	rm -rf $(BUNDLE_OUT)
-	mkdir -p $(BUNDLE_DIST) $(BUNDLE_FILES)/usr/bin \
+	mkdir -p $(BUNDLE_DIST) $(BUNDLE_FILES)/usr/bin $(BUNDLE_FILES)/usr/lib/garam-bot \
 		$(BUNDLE_FILES)/usr/share/applications \
 		$(BUNDLE_FILES)/usr/share/icons/hicolor/scalable/apps
 	@$(MAKE) --no-print-directory -C garam-desktop/frontend install build
@@ -194,6 +195,7 @@ package-files: bundle-deps
 	cp site-web/src/app/icon.svg $(BUNDLE_FILES)/usr/share/icons/hicolor/scalable/apps/garam-desktop.svg
 	cd connector && CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags='-w -s -X main.version=$(VERSION)' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-connector ./cmd/host
 	cd bot && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags='-s -w' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-bot ./cmd/garam-bot
+	cd bot && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags='-s -w' -o $(CURDIR)/$(BUNDLE_FILES)/usr/lib/garam-bot/claude-adapter ./cmd/claude-adapter
 	mkdir -p $(BUNDLE_DAEMON)
 	cp -r bot/packaging/. $(BUNDLE_DAEMON)/ && chmod -R u+w $(BUNDLE_DAEMON)
 
