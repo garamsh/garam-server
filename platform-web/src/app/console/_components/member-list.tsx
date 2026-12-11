@@ -153,7 +153,7 @@ function columns(
             <Link href={row.href}>Open</Link>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => addToTeam([row])}>
-            Add to a team…
+            Add to a group…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -233,7 +233,7 @@ function Refused({
 }
 
 /**
- * The organization's people, or its agents, as a table (ADR-0116), with
+ * The organization's members, or its agents, as a table (ADR-0116), with
  * filters kept in the URL so a filtered list can be shared, and the
  * write that acts on members: adding them to a team, for the rows
  * chosen or from one row's menu.
@@ -319,8 +319,8 @@ export function MemberList({
       <ActionDialog<AddMembersToTeamState>
         open={adding !== null}
         onOpenChange={(open) => !open && setAdding(null)}
-        title={`Add ${whom(target, kind)} to a team?`}
-        description={<p>Each gains what the team&apos;s policies grant.</p>}
+        title={`Add ${whom(target, kind)} to a group?`}
+        description={<p>Each gains what the group&apos;s policies grant.</p>}
         action={addMembersToTeam}
         initialState={{ status: "idle" }}
         fields={{ org }}

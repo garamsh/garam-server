@@ -33,7 +33,7 @@ describe("a person's page", () => {
       screen.getByRole("heading", { level: 1, name: "Alice" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("group", { name: "Person identifier" }),
+      screen.getByRole("group", { name: "Member identifier" }),
     ).toHaveTextContent("alice");
     expect(container.textContent).not.toContain("grn:");
   });
@@ -42,7 +42,7 @@ describe("a person's page", () => {
     await renderPerson();
 
     const panel = screen.getByRole("region", { name: "Your access" });
-    expect(panel).toHaveTextContent("Invite people");
+    expect(panel).toHaveTextContent("Invite members");
     expect(panel).toHaveTextContent("Your organization role owner");
   });
 
@@ -63,7 +63,7 @@ describe("a person's page", () => {
     await renderPerson();
 
     expect(
-      screen.getByText("You can't view this organization's people"),
+      screen.getByText("You can't view this organization's members"),
     ).toBeInTheDocument();
   });
 });

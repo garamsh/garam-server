@@ -15,7 +15,7 @@ import { DetailPage } from "../../../../_components/templates/detail-page";
 import { YourAccess, readAccess } from "../../../../_components/your-access";
 
 /** Head metadata for a person's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Person — garam" };
+export const metadata: Metadata = { title: "Member — garam" };
 
 type Params = { params: Promise<{ org: string; person: string }> };
 
@@ -40,7 +40,7 @@ export default async function PersonPage({ params }: Params) {
     },
     {
       key: "invite",
-      label: "Invite people",
+      label: "Invite members",
       check: { action: "iam:org.invite" },
     },
   ]);
@@ -59,7 +59,7 @@ export default async function PersonPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <ApiUnreachable subject="this person" />
+        <ApiUnreachable subject="this member" />
       </>
     );
   }
@@ -67,7 +67,7 @@ export default async function PersonPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <RefusedRead subject="this organization's people" />
+        <RefusedRead subject="this organization's members" />
       </>
     );
   }
@@ -85,7 +85,7 @@ export default async function PersonPage({ params }: Params) {
       <DetailPage
         mark={<MemberMark kind="person" name={name} className="size-7" />}
         name={name}
-        idLabel="Person identifier"
+        idLabel="Member identifier"
         id={person}
         status={<StatusDot {...role} />}
         facts={[

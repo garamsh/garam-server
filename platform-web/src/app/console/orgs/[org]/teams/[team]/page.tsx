@@ -29,18 +29,18 @@ import { RenameTeamForm } from "./_components/rename-team-form";
 import { MemberTable } from "../../../../_components/membership/member-table";
 
 /** Head metadata for a team's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Team — garam" };
+export const metadata: Metadata = { title: "Group — garam" };
 
 type Params = { params: Promise<{ org: string; team: string }> };
 
 const FALLBACK_TITLE = "Group";
-const FALLBACK_DESCRIPTION = "A team of this organization.";
+const FALLBACK_DESCRIPTION = "A group of this organization.";
 
 /**
  * One team: who is in it and who can be added, then its settings, with
  * deleting it in the danger zone.
  *
- * The organization's people and agents are read beside the team so
+ * The organization's members and agents are read beside the team so
  * each membership, which is a bare GRN, can be shown by name and type.
  * The organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011). Inside one it can read, a refused team says
@@ -97,7 +97,7 @@ export default async function TeamPage({ params }: Params) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title={FALLBACK_TITLE} description={FALLBACK_DESCRIPTION} />
-        <ApiUnreachable subject="this team" />
+        <ApiUnreachable subject="this group" />
       </div>
     );
   }
@@ -105,7 +105,7 @@ export default async function TeamPage({ params }: Params) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title={FALLBACK_TITLE} description={FALLBACK_DESCRIPTION} />
-        <RefusedRead subject="this team" />
+        <RefusedRead subject="this group" />
       </div>
     );
   }
@@ -115,7 +115,7 @@ export default async function TeamPage({ params }: Params) {
   const resolved = resolveTeamMembers(members.data, people, directory);
   const agentsUnlisted = agents.status === "forbidden";
   const unlisted = [
-    ...(people.status === "forbidden" ? ["people"] : []),
+    ...(people.status === "forbidden" ? ["members"] : []),
     ...(agentsUnlisted ? ["agents"] : []),
   ];
   const memberships =
@@ -164,7 +164,7 @@ export default async function TeamPage({ params }: Params) {
           Name
         </h2>
         <p className="text-muted-foreground">
-          The team&apos;s identifier and members stay as they are.
+          The group&apos;s identifier and members stay as they are.
         </p>
       </div>
       <div className="p-4">
@@ -179,7 +179,7 @@ export default async function TeamPage({ params }: Params) {
       <ItemCrumb label={name} />
       <DetailPage
         name={name}
-        idLabel="Team identifier"
+        idLabel="Group identifier"
         id={team}
         tabs={[
           { value: "overview", label: "Overview", content: overview },
@@ -191,7 +191,7 @@ export default async function TeamPage({ params }: Params) {
           deletable
             ? [
                 {
-                  title: "Delete team",
+                  title: "Delete group",
                   control: (
                     <DeleteTeamDialog
                       org={org}

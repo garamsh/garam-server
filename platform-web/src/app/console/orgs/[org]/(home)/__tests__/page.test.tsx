@@ -78,7 +78,7 @@ describe("Home", () => {
   it("lists the caller's teams with the people and agents in each", async () => {
     await renderServerComponent(HomePage(params("acme")));
 
-    const teams = screen.getByRole("region", { name: /^Your teams/ });
+    const teams = screen.getByRole("region", { name: /^Your groups/ });
     expect(
       within(teams).getByRole("link", { name: /Engineering/ }),
     ).toHaveAttribute("href", "/console/orgs/acme/teams/eng");
@@ -111,9 +111,11 @@ describe("Home", () => {
 
     // One request names the caller's own teams (#1562).
     expect(asked).toBe("?member=me");
-    const teams = screen.getByRole("region", { name: /^Your teams/ });
-    expect(teams).toHaveTextContent("You are in no team in this organization.");
-    expect(lede()).toHaveTextContent("You are in no team here.");
+    const teams = screen.getByRole("region", { name: /^Your groups/ });
+    expect(teams).toHaveTextContent(
+      "You are in no group in this organization.",
+    );
+    expect(lede()).toHaveTextContent("You are in no group here.");
   });
 
   it("keeps a team whose members it could not read, saying so", async () => {
@@ -121,7 +123,7 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const teams = screen.getByRole("region", { name: /^Your teams/ });
+    const teams = screen.getByRole("region", { name: /^Your groups/ });
     expect(
       within(teams).getByRole("link", { name: /Engineering/ }),
     ).toBeInTheDocument();
@@ -177,8 +179,8 @@ describe("Home", () => {
 
     expect(lede()).toHaveTextContent(/^Nothing is waiting on you\.$/);
     expect(
-      within(screen.getByRole("region", { name: /^Your teams/ })).getByText(
-        "You can't view this organization's teams",
+      within(screen.getByRole("region", { name: /^Your groups/ })).getByText(
+        "You can't view this organization's groups",
       ),
     ).toBeInTheDocument();
     expect(
@@ -206,6 +208,6 @@ describe("Home", () => {
     await renderServerComponent(HomePage(params("acme")));
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /^Your teams/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Your groups/ })).toBeNull();
   });
 });

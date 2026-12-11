@@ -35,7 +35,7 @@ export function RenameTeamForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="group" value={team} />
       <FormField
-        label="Team name"
+        label="Group name"
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (

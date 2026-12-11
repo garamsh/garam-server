@@ -15,7 +15,7 @@ describe("reading access from the root down", () => {
     expect(lines.map((line) => line.text)).toEqual([
       "Your organization role member",
       "Project web's role owner",
-      "Team eng's role admin",
+      "Group eng's role admin",
       "System policy tenant-isolation",
       "Permit p-ops",
     ]);
@@ -29,8 +29,8 @@ describe("reading access from the root down", () => {
     ]);
 
     expect(lines.map((line) => line.text)).toEqual([
-      "Team ops's role member",
-      "Team eng's role admin",
+      "Group ops's role member",
+      "Group eng's role admin",
       "Guardrail p-b",
     ]);
   });

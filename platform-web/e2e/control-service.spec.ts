@@ -615,7 +615,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await seedHostedOperator(signedIn, ENDPOINT, READS);
     await stubControl(page, new URL(baseURL!).origin, () => "unreachable");
     const unavailable = page.getByText(
-      "The control service is unavailable, so its controls are disabled. Teams, people and agents are unaffected.",
+      "The control service is unavailable, so its controls are disabled. Groups, members and agents are unaffected.",
       { exact: true },
     );
 

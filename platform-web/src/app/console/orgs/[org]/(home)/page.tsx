@@ -185,17 +185,17 @@ export default async function HomePage({ params }: Params) {
       </Section>
 
       <Section
-        title="Your teams"
+        title="Your groups"
         count={teams.status === "ok" ? teams.data.length : undefined}
         region
       >
         {teams.status === "unreachable" ? (
-          <ApiUnreachable subject="your teams" />
+          <ApiUnreachable subject="your groups" />
         ) : teams.status === "forbidden" ? (
-          <RefusedRead subject="this organization's teams" />
+          <RefusedRead subject="this organization's groups" />
         ) : teams.data.length === 0 ? (
           <p className="text-muted-foreground">
-            You are in no team in this organization.
+            You are in no group in this organization.
           </p>
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2">

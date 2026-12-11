@@ -72,7 +72,7 @@ function HoldersLine({ holders }: { holders: Holders }) {
         {holders.holders.map((holder) => {
           const name =
             holder.type === "user"
-              ? (holder.nickname ?? "A person with no name on record")
+              ? (holder.nickname ?? "A member with no name on record")
               : slugFromGrn(holder.grn);
           return (
             <li key={holder.grn} className="flex items-center gap-1.5">

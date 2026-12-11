@@ -48,7 +48,7 @@ test.describe("signed in", () => {
     await expect(breadcrumb).toContainText(signedIn.orgName);
     await expect(breadcrumb).toContainText("Home");
     await expect(
-      page.getByRole("region", { name: /^Your teams/ }),
+      page.getByRole("region", { name: /^Your groups/ }),
     ).toBeVisible();
   });
 

@@ -30,7 +30,7 @@ describe("Home's lede", () => {
     });
 
     expect(read(parts)).toBe(
-      "Nothing is waiting on you. You are in no team here. These need a look: [a], [b], [c] and 2 more.",
+      "Nothing is waiting on you. You are in no group here. These need a look: [a], [b], [c] and 2 more.",
     );
   });
 
@@ -42,7 +42,7 @@ describe("Home's lede", () => {
     );
     // Control: read and empty is said.
     expect(read(homeLede({ teams: [], attention: [] }))).toBe(
-      "Nothing is waiting on you. You are in no team here. Nothing you can read is failing.",
+      "Nothing is waiting on you. You are in no group here. Nothing you can read is failing.",
     );
   });
 });

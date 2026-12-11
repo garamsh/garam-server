@@ -32,7 +32,7 @@ function held<T>(read: RefusableRead<T>): T | null {
  * organization, which kinds the caller may create, and only an
  * explicit deny withdraws one (ADR-0103); the policy service enforces
  * the write either way. The role form's choices are read from the
- * organization's teams, agents, bots, people and projects.
+ * organization's groups, agents, bots, people and projects.
  */
 export default async function NewPolicyPage({ params }: Params) {
   const { org } = await params;

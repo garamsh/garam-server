@@ -53,7 +53,7 @@ beforeEach(() => {
 function renderPalette(list: typeof orgs | null = orgs) {
   return render(
     <>
-      <input aria-label="Team name" />
+      <input aria-label="Group name" />
       <CommandPalette orgs={list} />
     </>,
   );
@@ -103,10 +103,12 @@ describe("command palette", () => {
     const user = userEvent.setup();
     renderPalette();
 
-    await user.click(screen.getByRole("textbox", { name: "Team name" }));
+    await user.click(screen.getByRole("textbox", { name: "Group name" }));
     await user.keyboard("/");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Team name" })).toHaveValue("/");
+    expect(screen.getByRole("textbox", { name: "Group name" })).toHaveValue(
+      "/",
+    );
 
     // Control: the same key away from a field opens it.
     await user.click(document.body);
@@ -361,27 +363,27 @@ describe("command palette", () => {
     const action = vi.fn(async () => ({ status: "idle" }));
     render(
       <>
-        <input aria-label="Team name" />
+        <input aria-label="Group name" />
         <ActionDialog
-          trigger={<Button type="button">Delete team</Button>}
+          trigger={<Button type="button">Delete group</Button>}
           title="Delete Engineering?"
           description={<p>This removes the team.</p>}
           action={action}
           initialState={{ status: "idle" }}
           fields={{}}
-          confirmLabel="Delete team"
+          confirmLabel="Delete group"
           pendingLabel="Deleting…"
           done={() => false}
           command={{
-            label: "Delete team",
-            consequence: "Removes the team and its memberships.",
+            label: "Delete group",
+            consequence: "Removes the group and its memberships.",
           }}
         />
         <CommandPalette orgs={orgs} />
       </>,
     );
 
-    await user.click(screen.getByRole("textbox", { name: "Team name" }));
+    await user.click(screen.getByRole("textbox", { name: "Group name" }));
     await user.keyboard(".");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
@@ -391,12 +393,12 @@ describe("command palette", () => {
     const palette = await screen.findByRole("dialog", {
       name: "Actions on this page",
     });
-    expect(palette).toHaveTextContent("Removes the team and its memberships.");
+    expect(palette).toHaveTextContent("Removes the group and its memberships.");
     expect(
       screen.queryByRole("option", { name: "Use dark theme" }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("option", { name: /^Delete team/ }));
+    await user.click(screen.getByRole("option", { name: /^Delete group/ }));
 
     expect(
       await screen.findByRole("alertdialog", { name: "Delete Engineering?" }),

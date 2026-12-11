@@ -96,7 +96,7 @@ function names(): string[] {
 }
 
 describe("people", () => {
-  it("lists the organization's people alone, each linked to their page (ADR-0116)", async () => {
+  it("lists the organization's members alone, each linked to their page (ADR-0116)", async () => {
     await renderPeople();
 
     // The organization also holds agents; they are Agents' to list.
@@ -117,7 +117,7 @@ describe("people", () => {
     await renderPeople();
 
     expect(
-      screen.getByText("You can't view this organization's people"),
+      screen.getByText("You can't view this organization's members"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
@@ -128,7 +128,7 @@ describe("people", () => {
     await renderPeople({ team: "eng" });
 
     expect(
-      screen.getByText("You can't view this team's members"),
+      screen.getByText("You can't view this group's members"),
     ).toBeInTheDocument();
     expect(names()).toEqual(["Alice"]);
   });
@@ -142,10 +142,10 @@ describe("people", () => {
 
     await renderPeople();
 
-    const invite = screen.getByRole("button", { name: "Invite people" });
+    const invite = screen.getByRole("button", { name: "Invite members" });
     expect(invite).toHaveAttribute("aria-disabled", "true");
     expect(invite).toHaveAccessibleDescription(
-      "No policy lets you invite people.",
+      "No policy lets you invite members.",
     );
   });
 
@@ -154,7 +154,7 @@ describe("people", () => {
     await renderPeople();
 
     expect(
-      screen.getByRole("button", { name: "Invite people" }),
+      screen.getByRole("button", { name: "Invite members" }),
     ).not.toHaveAttribute("aria-disabled");
   });
 
@@ -306,7 +306,7 @@ describe("people", () => {
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add to group" }));
     const dialog = screen.getByRole("alertdialog", {
-      name: "Add Alice and Bob to a team?",
+      name: "Add Alice and Bob to a group?",
     });
     await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
     await user.click(screen.getByRole("option", { name: "Engineering" }));

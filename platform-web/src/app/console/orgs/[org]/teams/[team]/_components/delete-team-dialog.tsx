@@ -28,7 +28,7 @@ export function DeleteTeamDialog({
     <ActionDialog
       trigger={
         <Button type="button" variant="destructive">
-          Delete team
+          Delete group
         </Button>
       }
       title={`Delete ${teamName}?`}
@@ -37,11 +37,11 @@ export function DeleteTeamDialog({
       initialState={initialState}
       fields={{ org, group: team }}
       command={{
-        label: "Delete team",
+        label: "Delete group",
         consequence:
-          "Removes the team and its memberships, for good; its members stay.",
+          "Removes the group and its memberships, for good; its members stay.",
       }}
-      confirmLabel="Delete team"
+      confirmLabel="Delete group"
       pendingLabel="Deleting…"
       destructive
       done={(state) => state.status !== "error"}

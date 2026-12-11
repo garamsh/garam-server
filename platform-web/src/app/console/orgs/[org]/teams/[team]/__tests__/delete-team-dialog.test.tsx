@@ -65,7 +65,7 @@ describe("delete team dialog", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
 
     expect(
       screen.getByRole("alertdialog", { name: "Delete Engineering?" }),
@@ -73,10 +73,9 @@ describe("delete team dialog", () => {
       "Removes its 2 memberships. Its members stay.",
     );
     // The act is named on the button that does it, not "Confirm".
-    expect(screen.getByRole("button", { name: "Delete team" })).toHaveAttribute(
-      "type",
-      "submit",
-    );
+    expect(
+      screen.getByRole("button", { name: "Delete group" }),
+    ).toHaveAttribute("type", "submit");
     expect(deleted).toEqual([]);
   });
 
@@ -95,8 +94,8 @@ describe("delete team dialog", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,
@@ -106,7 +105,7 @@ describe("delete team dialog", () => {
     // The control: the same dialog garam accepts returns to the list,
     // so staying above is garam's refusal and not the dialog.
     refusing = false;
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
     expect(
       await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/teams"),
     ).toBeInTheDocument();
@@ -123,15 +122,15 @@ describe("delete team dialog", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
     // The control: the refusal is shown in the dialog that asked.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,
     );
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(screen.getByRole("button", { name: "Delete team" }));
+    await user.click(screen.getByRole("button", { name: "Delete group" }));
 
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

@@ -65,7 +65,7 @@ function lookUp<T>(
 }
 
 /**
- * Reads each membership against the organization's people and agents.
+ * Reads each membership against the organization's members and agents.
  * A GRN no list holds stays in the result, marked missing, so a
  * membership that names nobody any more is still visible and
  * removable; one whose list was refused is marked refused instead. An

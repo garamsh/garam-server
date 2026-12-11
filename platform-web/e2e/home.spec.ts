@@ -27,7 +27,7 @@ test.describe("Home", () => {
       .getByRole("main")
       .getByText(/^Nothing is waiting on you\./);
     await expect(lede).toHaveText(
-      `Nothing is waiting on you. You are in no team here. ${signedIn.agentIdentifier} needs a look.`,
+      `Nothing is waiting on you. You are in no group here. ${signedIn.agentIdentifier} needs a look.`,
     );
     await lede.getByRole("link", { name: signedIn.agentIdentifier }).click();
 
@@ -153,9 +153,9 @@ test.describe("command palette", () => {
       name: "Actions on this page",
     });
     await expect(palette).toContainText(
-      "Removes the team and its memberships, for good; its members stay.",
+      "Removes the group and its memberships, for good; its members stay.",
     );
-    await palette.getByRole("option", { name: /^Delete team/ }).click();
+    await palette.getByRole("option", { name: /^Delete group/ }).click();
 
     await expect(
       page.getByRole("alertdialog", {

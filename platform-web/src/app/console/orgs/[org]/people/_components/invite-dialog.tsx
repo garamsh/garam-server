@@ -52,12 +52,12 @@ export function InviteDialog({ org }: { org: string }) {
       <DialogTrigger asChild>
         <Button>
           <UserPlus />
-          Invite people
+          Invite members
         </Button>
       </DialogTrigger>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Invite a person</DialogTitle>
+          <DialogTitle>Invite a member</DialogTitle>
           <DialogDescription>The link is shown once.</DialogDescription>
         </DialogHeader>
         <InviteForm org={org} onDone={() => setOpen(false)} />
@@ -124,7 +124,7 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
         open={issued !== null}
         title="Invitation link"
         description={
-          issued && `Admits one person as ${ROLE_LABEL[issued.role]}, once.`
+          issued && `Admits one member as ${ROLE_LABEL[issued.role]}, once.`
         }
         secret={
           issued

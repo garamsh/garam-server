@@ -40,7 +40,7 @@ const FALLBACK_DESCRIPTION = "A project of this organization.";
  * with deleting it, once its name is typed, in the danger zone. It is
  * laid out as a team's page is, on the same membership parts.
  *
- * The organization's people and agents are read beside the project so
+ * The organization's members and agents are read beside the project so
  * each membership, which is a bare GRN, can be shown by name and type.
  * The organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011). Inside one it can read, a refused project
@@ -115,7 +115,7 @@ export default async function ProjectPage({ params }: Params) {
   const resolved = resolveTeamMembers(members.data, people, directory);
   const agentsUnlisted = agents.status === "forbidden";
   const unlisted = [
-    ...(people.status === "forbidden" ? ["people"] : []),
+    ...(people.status === "forbidden" ? ["members"] : []),
     ...(agentsUnlisted ? ["agents"] : []),
   ];
   const memberships =

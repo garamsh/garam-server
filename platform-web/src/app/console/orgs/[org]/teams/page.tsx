@@ -18,7 +18,7 @@ type Params = { params: Promise<{ org: string }> };
 
 const TITLE = "Groups and leads";
 /**
- * The organization's teams, each opening a page of its own. A team is
+ * The organization's groups, each opening a page of its own. A team is
  * how the console presents a group (ADR-0072): the API, its GRN and its
  * permissions are the group's.
  *
@@ -38,21 +38,21 @@ export default async function TeamsPage({ params }: Params) {
 
   const create = permissions.get("create") !== "denied" && (
     <Button asChild>
-      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>Create team</Link>
+      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>Create group</Link>
     </Button>
   );
 
   if (organization.status === "unreachable" || teams.status === "unreachable") {
     return (
       <ListPage title={TITLE}>
-        <ApiUnreachable subject="this organization's teams" />
+        <ApiUnreachable subject="this organization's groups" />
       </ListPage>
     );
   }
   if (teams.status === "forbidden") {
     return (
       <ListPage title={TITLE} primaryAction={create}>
-        <RefusedRead subject="this organization's teams" />
+        <RefusedRead subject="this organization's groups" />
       </ListPage>
     );
   }

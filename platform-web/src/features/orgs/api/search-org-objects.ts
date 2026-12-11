@@ -66,7 +66,7 @@ const OrgSearchParser = parserFor<components["schemas"]["OrgSearch"]>()(
 );
 
 /**
- * Finds the organization's people, agents, teams and projects whose
+ * Finds the organization's members, agents, teams and projects whose
  * name or identifier holds what was typed, case aside,
  * for the command palette (ADR-0113). garam matches them
  * (`searchOrg`), so only the first few of each kind cross to the web

@@ -38,8 +38,8 @@ function refused() {
 }
 
 async function open(user: UserEvent) {
-  await user.click(screen.getByRole("button", { name: "Invite people" }));
-  return screen.getByRole("dialog", { name: "Invite a person" });
+  await user.click(screen.getByRole("button", { name: "Invite members" }));
+  return screen.getByRole("dialog", { name: "Invite a member" });
 }
 
 async function chooseRole(user: UserEvent, role: string) {
@@ -71,7 +71,7 @@ describe("invite dialog", () => {
     ).toBeInTheDocument();
     // Presence: the dialog's own note on keeping it follows.
     expect(reveal).toHaveAccessibleDescription(
-      /^Admits one person as Admin, once\./,
+      /^Admits one member as Admin, once\./,
     );
     // Shown once: nothing dismisses it before it is kept.
     expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();

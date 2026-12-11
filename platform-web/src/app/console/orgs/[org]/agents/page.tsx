@@ -148,8 +148,8 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   return (
     <ListPage title={TITLE} count={all.length} primaryAction={create}>
       {choices.teamUnread && (
-        <RefusedRead subject="this team's members">
-          The team filter is not applied.
+        <RefusedRead subject="this group's members">
+          The group filter is not applied.
         </RefusedRead>
       )}
       <MemberList

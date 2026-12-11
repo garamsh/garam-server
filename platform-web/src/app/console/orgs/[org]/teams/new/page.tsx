@@ -33,7 +33,7 @@ export default async function NewTeamPage({ params }: Params) {
           title: "Name",
           content:
             permissions.get("create") === "denied" ? (
-              <Banner tone="info" title="No policy lets you create teams" />
+              <Banner tone="info" title="No policy lets you create groups" />
             ) : (
               <CreateTeamForm org={org} />
             ),

@@ -38,7 +38,7 @@ export function homeLede({
   if (teams !== null) {
     parts.push(
       ...(teams.length === 0
-        ? [" You are in no team here."]
+        ? [" You are in no group here."]
         : [" You are in ", ...names(teams), "."]),
     );
   }

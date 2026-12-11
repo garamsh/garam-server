@@ -32,7 +32,7 @@ export type ControlRefusalKind = (typeof CONTROL_REFUSAL_KINDS)[number];
 
 /** What a person reads where the control service did not answer. */
 export const CONTROL_UNAVAILABLE =
-  "The control service is unavailable, so its controls are disabled. Teams, people and agents are unaffected.";
+  "The control service is unavailable, so its controls are disabled. Groups, members and agents are unaffected.";
 
 /** What a person reads for a refusal no entry maps. */
 export const CONTROL_REFUSED =

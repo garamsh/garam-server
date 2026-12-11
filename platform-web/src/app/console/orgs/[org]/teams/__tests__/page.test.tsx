@@ -25,7 +25,7 @@ function params(org: string) {
 }
 
 describe("teams section", () => {
-  it("lists the organization's teams, each linking to its own page", async () => {
+  it("lists the organization's groups, each linking to its own page", async () => {
     const { container } = await renderServerComponent(
       TeamsPage(params("acme")),
     );
@@ -43,7 +43,7 @@ describe("teams section", () => {
   it("offers team creation as a page of its own", async () => {
     await renderServerComponent(TeamsPage(params("acme")));
 
-    expect(screen.getByRole("link", { name: "Create team" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Create group" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/teams/new",
     );
@@ -56,9 +56,9 @@ describe("teams section", () => {
 
     await renderServerComponent(TeamsPage(params("acme")));
 
-    expect(screen.getByText("No teams")).toBeInTheDocument();
+    expect(screen.getByText("No groups")).toBeInTheDocument();
     // One line and the page's action, the header's repeated (ADR-0116).
-    expect(screen.getAllByRole("link", { name: "Create team" })).toHaveLength(
+    expect(screen.getAllByRole("link", { name: "Create group" })).toHaveLength(
       2,
     );
   });
@@ -94,9 +94,9 @@ describe("teams section", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       // Presence: the notice goes on to say where access comes from.
-      /^You can't view this organization's teams/,
+      /^You can't view this organization's groups/,
     );
-    expect(screen.queryByText("No teams")).not.toBeInTheDocument();
+    expect(screen.queryByText("No groups")).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
     ).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("teams section", () => {
   it("leaves out the create action only when the server denies it", async () => {
     server.use(answerPermissionChecks(() => "unknown"));
     const unknown = await renderServerComponent(TeamsPage(params("acme")));
-    expect(screen.getByRole("link", { name: "Create team" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Create group" })).toBeVisible();
     unknown.unmount();
 
     server.use(
@@ -116,7 +116,7 @@ describe("teams section", () => {
     await renderServerComponent(TeamsPage(params("acme")));
 
     expect(
-      screen.queryByRole("link", { name: "Create team" }),
+      screen.queryByRole("link", { name: "Create group" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Engineering" })).toBeVisible();
   });
@@ -129,7 +129,7 @@ describe("teams section", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No teams")).not.toBeInTheDocument();
+    expect(screen.queryByText("No groups")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable when a dependency garam needs is down", async () => {
@@ -165,7 +165,7 @@ describe("teams section", () => {
     // The control: refused the list but allowed to create, the action
     // stays beside the notice.
     const allowed = await renderServerComponent(TeamsPage(params("acme")));
-    expect(screen.getByRole("link", { name: "Create team" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Create group" })).toBeVisible();
     allowed.unmount();
 
     server.use(
@@ -177,10 +177,10 @@ describe("teams section", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       // Presence: the notice goes on to say where access comes from.
-      /^You can't view this organization's teams/,
+      /^You can't view this organization's groups/,
     );
     expect(
-      screen.queryByRole("link", { name: "Create team" }),
+      screen.queryByRole("link", { name: "Create group" }),
     ).not.toBeInTheDocument();
   });
 });

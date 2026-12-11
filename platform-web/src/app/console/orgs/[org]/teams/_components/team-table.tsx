@@ -63,7 +63,7 @@ function columns(org: string): ColumnDef<TeamRow, unknown>[] {
 }
 
 /**
- * The organization's teams by name, each linking to its own page, with
+ * The organization's groups by name, each linking to its own page, with
  * the identifier beneath to copy and the roles each grants its members.
  */
 export function TeamTable({
@@ -82,9 +82,9 @@ export function TeamTable({
       columns={columns(org)}
       data={[...teams]}
       getRowId={(team) => team.identifier}
-      search={{ placeholder: "Search teams" }}
+      search={{ placeholder: "Search groups" }}
       empty={
-        <EmptyState icon={UsersRound} title="No teams" action={emptyAction} />
+        <EmptyState icon={UsersRound} title="No groups" action={emptyAction} />
       }
     />
   );

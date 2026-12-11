@@ -8,9 +8,9 @@ import { seedMember } from "./seed";
 async function inviteMember(page: Page) {
   await expectHydrated(page);
   await page
-    .getByRole("button", { name: "Invite people", exact: true })
+    .getByRole("button", { name: "Invite members", exact: true })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Invite a person" });
+  const dialog = page.getByRole("dialog", { name: "Invite a member" });
   await dialog.getByRole("combobox", { name: "Role", exact: true }).click();
   await page.getByRole("option", { name: "Member", exact: true }).click();
   await dialog
@@ -20,7 +20,7 @@ async function inviteMember(page: Page) {
 }
 
 test.describe("people", () => {
-  test("lists the organization's people alone, and invites through a dialog", async ({
+  test("lists the organization's members alone, and invites through a dialog", async ({
     page,
     signedIn,
   }) => {
@@ -39,7 +39,7 @@ test.describe("people", () => {
     const reveal = await inviteMember(page);
     await expect(reveal).toHaveAccessibleDescription(
       // Presence: the dialog's note on keeping it follows.
-      /^Admits one person as Member, once\./,
+      /^Admits one member as Member, once\./,
     );
     await expect(reveal.locator("pre")).toHaveText(
       new RegExp(`/console/invitations/[^/]+$`),
@@ -124,7 +124,7 @@ test.describe("people", () => {
   }) => {
     const members = `/console/orgs/${signedIn.orgSlug}/people`;
     const invite = page.getByRole("button", {
-      name: "Invite people",
+      name: "Invite members",
       exact: true,
     });
 
@@ -142,7 +142,7 @@ test.describe("people", () => {
     ).toContainText("Member");
     await expect(invite).toHaveAttribute("aria-disabled", "true");
     await expect(invite).toHaveAccessibleDescription(
-      "No policy lets you invite people.",
+      "No policy lets you invite members.",
     );
   });
 
@@ -157,10 +157,10 @@ test.describe("people", () => {
       expect(await axeViolations(page)).toEqual([]);
 
       await page
-        .getByRole("button", { name: "Invite people", exact: true })
+        .getByRole("button", { name: "Invite members", exact: true })
         .click();
       await expect(
-        page.getByRole("dialog", { name: "Invite a person" }),
+        page.getByRole("dialog", { name: "Invite a member" }),
       ).toBeVisible();
       expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
 

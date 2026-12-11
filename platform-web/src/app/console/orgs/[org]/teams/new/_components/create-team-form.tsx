@@ -31,7 +31,7 @@ export function CreateTeamForm({ org }: { org: string }) {
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="org" value={org} />
       <FormField
-        label="Team name"
+        label="Group name"
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -48,7 +48,7 @@ export function CreateTeamForm({ org }: { org: string }) {
       </FormField>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create team"}
+          {pending ? "Creating…" : "Create group"}
         </Button>
         <Button asChild variant="ghost">
           <Link href={orgHref(org, "teams")}>Cancel</Link>

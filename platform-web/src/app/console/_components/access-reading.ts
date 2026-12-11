@@ -37,7 +37,7 @@ function line(ground: ExplainedGround): GrantLine {
       const role = `role ${ground.role}`;
       switch (ground.path) {
         case "team":
-          return { scope: "team", text: `Team ${ground.team}'s ${role}` };
+          return { scope: "team", text: `Group ${ground.team}'s ${role}` };
         case "project":
           return {
             scope: "project",

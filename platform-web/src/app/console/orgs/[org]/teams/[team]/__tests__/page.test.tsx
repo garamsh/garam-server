@@ -300,7 +300,7 @@ describe("team page", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       // Presence: the notice goes on to say where access comes from.
-      /^You can't view this team/,
+      /^You can't view this group/,
     );
     expect(screen.queryByText("Engineering")).not.toBeInTheDocument();
   });
@@ -370,10 +370,10 @@ describe("team page", () => {
     await user.click(settings);
 
     expect(settings).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Team name")).toHaveValue("Engineering");
+    expect(screen.getByLabelText("Group name")).toHaveValue("Engineering");
     const danger = screen.getByRole("region", { name: "Danger zone" });
     expect(
-      within(danger).getByRole("button", { name: "Delete team" }),
+      within(danger).getByRole("button", { name: "Delete group" }),
     ).toBeInTheDocument();
   });
 
@@ -412,7 +412,7 @@ describe("team page", () => {
     // Presence: a row's accessible name is all of its cells.
     expect(screen.getByRole("row", { name: /Alice/ })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    expect(screen.getByLabelText("Team name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Group name")).toBeInTheDocument();
   });
 
   it("drops the Settings tab when the server denies renaming and deleting", async () => {
@@ -451,7 +451,7 @@ describe("team page", () => {
       screen.getAllByRole("button", { name: /^Remove / }).length,
     ).toBeGreaterThan(0);
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    expect(screen.getByLabelText("Team name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Group name")).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Danger zone" }),
     ).toBeInTheDocument();
@@ -503,7 +503,7 @@ describe("team page", () => {
 
     await user.click(screen.getByRole("tab", { name: "Settings" }));
 
-    expect(screen.queryByLabelText("Team name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Group name")).not.toBeInTheDocument();
     // The control: the delete, answered apart, stays.
     expect(
       screen.getByRole("region", { name: "Danger zone" }),
@@ -525,7 +525,7 @@ describe("team page", () => {
       screen.queryByRole("region", { name: "Danger zone" }),
     ).not.toBeInTheDocument();
     // The control: the rename, answered apart, stays.
-    expect(screen.getByLabelText("Team name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Group name")).toBeInTheDocument();
   });
   it("keeps an unsaved rename and the add choice across a tab switch", async () => {
     server.use(membersAre(alice.grn));
@@ -538,7 +538,7 @@ describe("team page", () => {
       await screen.findByRole("option", { name: /^1c3d5e7f90a2b4c6 / }),
     );
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    const name = screen.getByLabelText("Team name");
+    const name = screen.getByLabelText("Group name");
     await user.clear(name);
     await user.type(name, "Platform");
 
@@ -548,6 +548,6 @@ describe("team page", () => {
       screen.getByRole("combobox", { name: "Member or agent" }),
     ).toHaveTextContent(/^1c3d5e7f90a2b4c6/);
     await user.click(screen.getByRole("tab", { name: "Settings" }));
-    expect(screen.getByLabelText("Team name")).toHaveValue("Platform");
+    expect(screen.getByLabelText("Group name")).toHaveValue("Platform");
   });
 });

@@ -73,7 +73,7 @@ function PendingPart({
 }
 
 /**
- * The organization's people (ADR-0116), filtered by team, added to a
+ * The organization's members (ADR-0116), filtered by team, added to a
  * team several at once, offered only for the teams the server does not
  * deny. Inviting is the page's one
  * primary action, and whoever may invite sees the invitations still
@@ -96,9 +96,9 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     choices.may.get("invite") === "denied" ? (
       <InactiveButton
         variant="default"
-        reason="No policy lets you invite people."
+        reason="No policy lets you invite members."
       >
-        Invite people
+        Invite members
       </InactiveButton>
     ) : (
       <InviteDialog org={org} />
@@ -118,14 +118,14 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   ) {
     return (
       <ListPage title={TITLE} primaryAction={invite}>
-        <ApiUnreachable subject="this organization's people" />
+        <ApiUnreachable subject="this organization's members" />
       </ListPage>
     );
   }
   if (people.status === "forbidden") {
     return (
       <ListPage title={TITLE} primaryAction={invite}>
-        <RefusedRead subject="this organization's people" />
+        <RefusedRead subject="this organization's members" />
         {pendingPart}
       </ListPage>
     );
@@ -152,8 +152,8 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   return (
     <ListPage title={TITLE} primaryAction={invite}>
       {choices.teamUnread && (
-        <RefusedRead subject="this team's members">
-          The team filter is not applied.
+        <RefusedRead subject="this group's members">
+          The group filter is not applied.
         </RefusedRead>
       )}
       <MemberList

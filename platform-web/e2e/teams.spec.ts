@@ -34,7 +34,7 @@ async function addMember(page: Page, name: string): Promise<void> {
 async function openSettings(page: Page): Promise<void> {
   await expectHydrated(page);
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await expect(page.getByLabel("Team name", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Group name", { exact: true })).toBeVisible();
 }
 
 test.describe("teams", () => {
@@ -97,10 +97,10 @@ test.describe("teams", () => {
 
     // A second team, created through the console, holding the agent.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await page.getByRole("link", { name: "Create team", exact: true }).click();
-    await page.getByLabel("Team name", { exact: true }).fill("Operations");
+    await page.getByRole("link", { name: "Create group", exact: true }).click();
+    await page.getByLabel("Group name", { exact: true }).fill("Operations");
     await page
-      .getByRole("button", { name: "Create team", exact: true })
+      .getByRole("button", { name: "Create group", exact: true })
       .click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Operations", exact: true }),
@@ -247,7 +247,7 @@ test.describe("teams", () => {
   }) => {
     await page.goto(teamUrl(signedIn.orgSlug));
     await openSettings(page);
-    await page.getByLabel("Team name", { exact: true }).fill("Platform");
+    await page.getByLabel("Group name", { exact: true }).fill("Platform");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Platform", exact: true }),
@@ -262,15 +262,15 @@ test.describe("teams", () => {
     });
     await page
       .getByRole("region", { name: "Danger zone", exact: true })
-      .getByRole("button", { name: "Delete team", exact: true })
+      .getByRole("button", { name: "Delete group", exact: true })
       .click();
     await expect(dialog).toBeVisible();
     await dialog
-      .getByRole("button", { name: "Delete team", exact: true })
+      .getByRole("button", { name: "Delete group", exact: true })
       .click();
 
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await expect(page.getByText("No teams", { exact: true })).toBeVisible();
+    await expect(page.getByText("No groups", { exact: true })).toBeVisible();
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(
       page.getByRole("heading", { name: "Platform", exact: true }),
@@ -306,7 +306,7 @@ test.describe("teams", () => {
     // The control: the owner is offered each write on the same pages.
     await page.goto(teams);
     await expect(
-      page.getByRole("link", { name: "Create team", exact: true }),
+      page.getByRole("link", { name: "Create group", exact: true }),
     ).toBeVisible();
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(
@@ -327,7 +327,7 @@ test.describe("teams", () => {
       page.getByRole("link", { name: signedIn.groupName, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Create team", exact: true }),
+      page.getByRole("link", { name: "Create group", exact: true }),
     ).toBeHidden();
 
     await page.goto(teamUrl(signedIn.orgSlug));
@@ -350,9 +350,9 @@ test.describe("teams", () => {
 
     await page.goto(`${teams}/new`);
     await expect(
-      page.getByText("No policy lets you create teams", { exact: true }),
+      page.getByText("No policy lets you create groups", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByLabel("Team name", { exact: true })).toBeHidden();
+    await expect(page.getByLabel("Group name", { exact: true })).toBeHidden();
   });
 
   // One test reads one of these: a route, the team page's Settings
@@ -387,7 +387,7 @@ test.describe("teams", () => {
         await openSettings(page);
         await page
           .getByRole("region", { name: "Danger zone", exact: true })
-          .getByRole("button", { name: "Delete team", exact: true })
+          .getByRole("button", { name: "Delete group", exact: true })
           .click();
         await expect(page.getByRole("alertdialog")).toBeVisible();
       },

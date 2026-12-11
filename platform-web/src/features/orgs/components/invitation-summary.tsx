@@ -26,7 +26,7 @@ export function unusableInvitation(
   if (read.status === "not-found") {
     return {
       title: "This invitation link isn't valid",
-      body: "Check that you opened the whole link, or ask the person who invited you for a new one.",
+      body: "Check that you opened the whole link, or ask the member who invited you for a new one.",
     };
   }
   if (read.status !== "found") return null;
