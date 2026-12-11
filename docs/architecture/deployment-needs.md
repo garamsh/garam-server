@@ -366,6 +366,8 @@ image shape on port 3000.
 | `GARAM_API_URL` | yes | as the console (`env.ts:9-12`) |
 | `GARAM_CONSOLE_URL` | yes | as the console (`env.ts:17-20`) |
 | `GARAM_COWORK_URL` | yes | as the console (`env.ts:23-26`) |
+| `GARAM_RELEASES_URL` | no | the download page says no release is published yet |
+| `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
 
 - **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
 - **Probes.** As the console (`src/app/healthz/route.ts`,

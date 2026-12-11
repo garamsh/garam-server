@@ -27,6 +27,9 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
           <Button asChild variant="ghost" size="sm">
+            <Link href="/download">Download</Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
             <Link href="/login">Sign in</Link>
           </Button>
           {/* A document navigation: `/console` is the console's origin

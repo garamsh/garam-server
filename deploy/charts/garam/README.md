@@ -281,6 +281,12 @@ fails without them:
   hands back, and every address under `/console`, to the console. Both
   are read when a request arrives, so the published images name no
   deployment's hosts.
+- `site.releasesUrl` and `site.signingKeyFingerprint` — where the
+  download page reads the release list from (the release storage's
+  address, with `index.json` under it) and the package signing key's
+  fingerprint it shows (ADR-0231). Both are optional: unset, the page
+  says no release is published yet and links the issue that publishes
+  the fingerprint.
 - `site.coworkUrl` — where the site sends a sign-in for cowork
   (ADR-0135), on the same terms. The site will not start without it,
   and this chart deploys no cowork: the address is cowork's host, and

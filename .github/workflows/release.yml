@@ -260,6 +260,57 @@ jobs:
           CHART_VERSION: ${{ needs.images.outputs.version }}
         run: make -C deploy/charts chart-publish
 
+  # ADR-0231: the release's packages are published on garam.sh's
+  # release storage, not as GitHub release assets. The storage is
+  # RustFS on aurora, spoken to through its S3 API by the runner's S3
+  # client, configured by endpoint alone, so another S3-compatible store
+  # replaces it by changing the values below. Its write-only key is the
+  # `releases` environment's secrets, which only a `v*` tag may use; the
+  # job fails at its first step while they are unset. Files go to
+  # garam/<version>/ and are never overwritten; `garam/index.json` goes
+  # last, so the index never names a file the storage lacks. `mvmd`
+  # builds and uploads its own packages under its own prefix from its
+  # own repository.
+  packages:
+    needs: images
+    runs-on: ubuntu-24.04
+    environment: releases
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.images.outputs.version }}
+      PRERELEASE: ${{ needs.images.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: platform/go.mod
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          package-json-file: package.json
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: platform-web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: make package VERSION="$VERSION"
+      # The write-only key is in this step's environment and no other's.
+      # tooling/release-publish.sh refuses before sending anything, and
+      # names which secret is unset when one is.
+      - env:
+          RELEASES_ENDPOINT: https://releases-s3.garam.sh
+          RELEASES_BUCKET: releases
+          RELEASES_PUBLIC: https://dl.garam.sh
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: tooling/release-publish.sh "$VERSION" "$PRERELEASE" packaging/out/dist
+
   release:
     needs: images
     runs-on: ubuntu-24.04

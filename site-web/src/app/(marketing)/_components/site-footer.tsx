@@ -6,6 +6,7 @@ import { SECTIONS } from "./sections";
 
 const PRODUCT_LINKS = [
   { href: "/console", label: "Open the console" },
+  { href: "/download", label: "Download" },
   { href: "/login", label: "Sign in" },
   { href: "/abuse", label: "Report abuse" },
 ];

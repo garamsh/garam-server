@@ -24,6 +24,17 @@ const schema = z.object({
     process.env.NODE_ENV === "production"
       ? z.url()
       : z.url().default("http://cowork.garam.localhost:3100"),
+  // Where the release storage is served: `index.json`, each release's
+  // package files and `signing-key.asc` sit under it. Unset, the
+  // download page says no release is published yet.
+  GARAM_RELEASES_URL: z.url().optional(),
+  // The package signing key's fingerprint, 40 hex digits, spaces
+  // allowed. Unset, the page links the issue that publishes it rather
+  // than showing a value.
+  GARAM_SIGNING_KEY_FINGERPRINT: z
+    .string()
+    .regex(/^([0-9A-Fa-f]{4} ?){10}$|^[0-9A-Fa-f]{40}$/u)
+    .optional(),
 });
 
 /**
@@ -34,4 +45,7 @@ export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
   GARAM_COWORK_URL: process.env.GARAM_COWORK_URL,
+  GARAM_RELEASES_URL: process.env.GARAM_RELEASES_URL || undefined,
+  GARAM_SIGNING_KEY_FINGERPRINT:
+    process.env.GARAM_SIGNING_KEY_FINGERPRINT || undefined,
 });

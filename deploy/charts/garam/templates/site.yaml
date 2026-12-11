@@ -39,6 +39,15 @@ spec:
             # Where a sign-in for cowork is sent (ADR-0135).
             - name: GARAM_COWORK_URL
               value: {{ required "site.coworkUrl is required: without it the site cannot start" .Values.site.coworkUrl | quote }}
+            {{- with .Values.site.releasesUrl }}
+            # Where the download page reads the release list (ADR-0231).
+            - name: GARAM_RELEASES_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.site.signingKeyFingerprint }}
+            - name: GARAM_SIGNING_KEY_FINGERPRINT
+              value: {{ . | quote }}
+            {{- end }}
           # PORT=3000 is set in the image (deploy/local/Dockerfile.web);
           # the chart does not set it, so the port below is the image's.
           ports:

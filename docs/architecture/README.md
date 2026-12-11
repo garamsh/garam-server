@@ -1989,3 +1989,9 @@ ADRs:
   pass 32 pages, 1000 elements a page or 16 KiB a line, drawn by the hub
   as SVG a page and read and exported by a bot's `read_canvas` and
   `export_canvas_page`; adds a format to 0228; accepted, built (#2480)
+- [0231](./adr/0231-releases-are-published-on-garam-sh-from-a-release-storage-that-ci-writes-and-the-site-lists.md)
+  — releases are published on garam.sh: a release tag uploads the
+  `garam` packages to a release storage and rewrites its `index.json`,
+  the site lists it at `/releases` and `/download` with the signing
+  key's fingerprint, and packages declare the license `Proprietary`;
+  accepted, built (#2486)
