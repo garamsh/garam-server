@@ -1924,3 +1924,10 @@ ADRs:
   form, frame or URL but a `data:` image), and the page shows it only
   in a frame `sandbox=""` from `srcdoc` under a policy that loads and
   runs nothing; accepted, built
+- [0222](./adr/0222-a-personal-connector-signs-in-with-the-device-flow-of-a-client-garamsh-registers-and-keeps-its-refresh-token-in-the-keyring.md)
+  — a personal connector of a service is signed in to with OAuth's
+  device flow through a public client the garamsh organization
+  registers (GitHub's OAuth App "Garam Desktop" first), with no
+  listener; its refresh token is kept in the keyring and a refused
+  token is refreshed once; supersedes ADR-0219 decisions 16 and 1 in
+  part; accepted, built
