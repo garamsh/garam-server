@@ -37,7 +37,8 @@ is an OCI registry inside aurora, which Ian installs; the issue is #2559.
    `<OCI_REGISTRY>/garam/charts/garam:<version>`; bot images keep their
    `garam-bot/...` repository paths under the same registry. Moving to
    another registry changes these three values and nothing in the
-   repository.
+   repository. The deployed value of `OCI_REGISTRY` is `registry.garam.sh`,
+   set by Infra, not by the repository.
 2. **A job that pushes declares `environment: releases` and runs on a
    release tag only.** The secrets live in that GitHub environment,
    which only `v*` tags may use, so a branch or a pull request receives

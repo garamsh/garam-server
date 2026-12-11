@@ -302,7 +302,7 @@ jobs:
       # tooling/release-publish.sh refuses before sending anything, and
       # names which secret is unset when one is.
       - env:
-          RELEASES_ENDPOINT: https://releases-s3.garam.sh
+          RELEASES_ENDPOINT: https://s3.garam.sh
           RELEASES_BUCKET: releases
           RELEASES_PUBLIC: https://dl.garam.sh
           AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_ACCESS_KEY_ID }}

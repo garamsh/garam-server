@@ -25,7 +25,7 @@ after 0230 in the open pull requests.
 ## Decision
 
 1. **The release storage is an S3-compatible object store.** It is
-   RustFS on aurora (#2554), written at `https://releases-s3.garam.sh`
+   RustFS on aurora (#2554), written at `https://s3.garam.sh`
    (bucket `releases`, path-style) and read publicly at
    `https://dl.garam.sh`. Under the `garam/` prefix, `<version>/<file>`
    holds a release's packages and their `.sig` files, `index.json` lists
