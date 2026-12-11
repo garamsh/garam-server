@@ -1975,3 +1975,9 @@ ADRs:
   a folder's rules say who edits and who only suggests, and
   suggestions and draft copies are merged the same way; supersedes
   ADR-0219 decision 18 in part; accepted, built (#2479)
+- [0229](./adr/0229-a-canvas-is-a-document-of-pages-and-excalidraw-element-lines-that-the-hub-reads-draws-as-svg-and-keeps-within-limits.md)
+  — a canvas is a document in format `canvas`: pages and Excalidraw
+  element lines in the one `Y.Text`, refused when they do not read or
+  pass 32 pages, 1000 elements a page or 16 KiB a line, drawn by the hub
+  as SVG a page and read and exported by a bot's `read_canvas` and
+  `export_canvas_page`; adds a format to 0228; accepted, built (#2480)
