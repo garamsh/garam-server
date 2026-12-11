@@ -293,7 +293,7 @@ const DESKTOP_CLAIMS: Claim[] = [
       {
         kind: "text",
         path: HUB,
-        text: "A person is notified once for each reply kept for them",
+        text: "A person is notified once for each chat a bot sends them, a task's reply among them",
       },
       { kind: "text", path: ADR_0219, text: "wakes and notifies nobody" },
     ],
