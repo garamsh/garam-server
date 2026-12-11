@@ -92,7 +92,7 @@ EOF
 chmod +x "$bin/docker"
 
 registry_host=registry.example:5000/prefix
-ecr=$registry_host/garam/test
+repo_ref=$registry_host/garam/test
 want=sha256:want
 cases=0
 failed=0
@@ -172,16 +172,16 @@ pin=tooling/image-test-pin.sh
 # test-image-push: the control checks HEAD under its full hash, pushes
 # it under the first twelve digits, and reads the digest back.
 reset empty
-accepted "image-test-push: pushed $ecr:$short ($head), sha256:pushed" $push
+accepted "image-test-push: pushed $repo_ref:$short ($head), sha256:pushed" $push
 cases=$((cases + 1))
-called "^check $ecr:$head\$" && called "^docker push $ecr:$short\$" \
-	|| fail "the push control did not check $ecr:$head and push $ecr:$short: $(cat "$calls")"
+called "^check $repo_ref:$head\$" && called "^docker push $repo_ref:$short\$" \
+	|| fail "the push control did not check $repo_ref:$head and push $repo_ref:$short: $(cat "$calls")"
 
 # Every registry call names the one repository, under the configured
 # registry, and nothing else is pushed.
 cases=$((cases + 1))
 reads=$(grep -c '^docker buildx imagetools inspect ' "$calls" || true)
-ours=$(grep '^docker buildx imagetools inspect ' "$calls" | grep -c -- " $ecr:$short\$" || true)
+ours=$(grep '^docker buildx imagetools inspect ' "$calls" | grep -c -- " $repo_ref:$short\$" || true)
 [ "$reads" -gt 0 ] && [ "$ours" -eq "$reads" ] \
 	&& [ "$(grep -c '^docker push ' "$calls")" -eq 1 ] \
 	|| fail "the push control reached another repository: $(cat "$calls")"
@@ -195,7 +195,7 @@ OCI_REGISTRY=other.example/team/ accepted "image-test-push: pushed other.example
 # No registry configured is refused before anything is called, and so
 # is an argument: the repository is not taken from the command line.
 untouched 'OCI_REGISTRY (host or host/prefix) is not set' env OCI_REGISTRY= $push
-untouched 'usage: tooling/image-test-push.sh' $push "$ecr"
+untouched 'usage: tooling/image-test-push.sh' $push "$repo_ref"
 untouched 'usage: tooling/image-test-push.sh' $push other.example/garam/test
 
 touch "$repo/untracked"
@@ -226,14 +226,14 @@ cases=$((cases + 1))
 ! called '^(docker push|build) ' || fail "a push to an unreadable registry built or pushed: $(cat "$calls")"
 
 reset
-accepted "image-test-push: $ecr:$short is already in the repository, $want; nothing built" $push
+accepted "image-test-push: $repo_ref:$short is already in the repository, $want; nothing built" $push
 cases=$((cases + 1))
 ! called '^(docker push|build) ' || fail "a commit already pushed was built or pushed again: $(cat "$calls")"
 
 # Registries word an absent tag differently; each wording is one.
 for missing in 'MANIFEST_UNKNOWN: manifest unknown' 'name unknown: repository not found' 'unexpected status 404 Not Found'; do
 	reset empty
-	READ_MISSING_AS=$missing accepted "image-test-push: pushed $ecr:$short ($head), sha256:pushed" $push
+	READ_MISSING_AS=$missing accepted "image-test-push: pushed $repo_ref:$short ($head), sha256:pushed" $push
 done
 
 reset empty
@@ -250,19 +250,19 @@ with READBACK_FAILS=1 refused 'was pushed as sha256:pushed and could not be read
 # test-image-pin: the control makes the tag from the commit's manifest,
 # the commit named in full or by the twelve digits it is pushed under.
 reset
-accepted "image-test-pin: $ecr:pinned-consumer is $short, $want" $pin "$head" consumer
+accepted "image-test-pin: $repo_ref:pinned-consumer is $short, $want" $pin "$head" consumer
 cases=$((cases + 1))
-called "^docker buildx imagetools create --tag $ecr:pinned-consumer $ecr:$short\$" \
+called "^docker buildx imagetools create --tag $repo_ref:pinned-consumer $repo_ref:$short\$" \
 	|| fail "the pin control tagged another image: $(cat "$calls")"
 
 cases=$((cases + 1))
-! grep 'imagetools' "$calls" | grep -vq "$ecr" \
+! grep 'imagetools' "$calls" | grep -vq "$repo_ref" \
 	|| fail "the pin control reached another repository: $(cat "$calls")"
 
 untouched 'usage: tooling/image-test-pin.sh' $pin "$head"
 untouched 'OCI_REGISTRY (host or host/prefix) is not set' env OCI_REGISTRY= $pin "$head" consumer
 reset
-accepted "image-test-pin: $ecr:pinned-consumer is $short, $want" $pin "$short" consumer
+accepted "image-test-pin: $repo_ref:pinned-consumer is $short, $want" $pin "$short" consumer
 for commit in "$(printf '%s' "$head" | cut -c1-11)" "$(printf '%s' "$head" | tr a-f A-F)" "${head}0" ''; do
 	untouched 'is not 12 to 40 lowercase hex digits' $pin "$commit" consumer
 done
@@ -270,7 +270,7 @@ long=$(printf 'a%.0s' $(seq 122))
 for consumer in Consumer -consumer consumer- 'consumer/x' '' "$long"; do
 	untouched 'is not lowercase letters, digits and inner hyphens' $pin "$head" "$consumer"
 done
-accepted "image-test-pin: $ecr:pinned-$(printf 'a%.0s' $(seq 121)) is $short, $want" \
+accepted "image-test-pin: $repo_ref:pinned-$(printf 'a%.0s' $(seq 121)) is $short, $want" \
 	$pin "$head" "$(printf 'a%.0s' $(seq 121))"
 
 reset empty
@@ -279,7 +279,7 @@ with READ_FAILS=1 refused "could not be read; log in to the registry" $pin "$hea
 
 reset
 echo "$want" >"$registry/pinned-consumer.digest"
-accepted "image-test-pin: $ecr:pinned-consumer is already $short, $want" $pin "$head" consumer
+accepted "image-test-pin: $repo_ref:pinned-consumer is already $short, $want" $pin "$head" consumer
 cases=$((cases + 1))
 ! called 'imagetools create' || fail "a pin already in place was made again: $(cat "$calls")"
 
@@ -295,7 +295,7 @@ cases=$((cases + 1))
 ! grep -Fq 'immutability' "$out" || fail 'a refused first pin names tag immutability'
 
 reset
-with READBACK_FAILS=1 refused "$ecr:pinned-consumer could not be read back" $pin "$head" consumer
+with READBACK_FAILS=1 refused "$repo_ref:pinned-consumer could not be read back" $pin "$head" consumer
 
 reset
 with CREATE_STORES=sha256:other refused "pinned-consumer resolves to sha256:other, not $short's $want" $pin "$head" consumer
