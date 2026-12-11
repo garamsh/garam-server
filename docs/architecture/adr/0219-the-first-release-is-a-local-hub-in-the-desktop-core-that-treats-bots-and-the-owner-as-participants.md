@@ -6,7 +6,8 @@
 > part by
 > [ADR-0222](./0222-a-personal-connector-signs-in-with-the-device-flow-of-a-client-garamsh-registers-and-keeps-its-refresh-token-in-the-keyring.md);
 > decision 3's owner signed in to nothing amended in part by
-> [ADR-0225](./0225-a-pc-joins-an-organization-as-a-record-of-its-hub-and-shows-it-one-representative-bot.md)
+> [ADR-0225](./0225-a-pc-joins-an-organization-as-a-record-of-its-hub-and-shows-it-one-representative-bot.md); a bot's engine, and decision 6's note after the SOUL, amended by
+> [ADR-0226](./0226-a-bot-runs-on-the-engine-its-owner-picks-from-the-desktop-cores-catalog-and-a-change-of-engine-carries-the-conversation-by-a-hand-off-file.md)
 > Date: 2026-12-10
 
 Drafted for #2343, which reserves no number: 0219 is the next free one
