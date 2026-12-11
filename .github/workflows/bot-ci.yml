@@ -160,6 +160,22 @@ jobs:
       # run its checks; the step fails if the workspace does not.
       - run: deploy/local/smoke.sh
 
+  # The ACP bridge against the real Codex and opencode (internal/acpadapter,
+  # ADR 0048): each engine runs the agent interface's conformance suite and a
+  # chat through the bridge's proxies, against stand-ins of its provider and of
+  # an MCP server, so no login or key is needed (garam#2477). The runner's own
+  # Node installs the engines' npm packages at the versions the Makefile pins.
+  acp-engines:
+    needs: changes
+    if: needs.changes.outputs.bot == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bot/go.mod
+      - run: make test-acp-engines
+
   operator-checks:
     needs: changes
     if: needs.changes.outputs.operator == 'true'
@@ -177,10 +193,10 @@ jobs:
   # no reason a skip is allowed for.
   bot-ok:
     if: always()
-    needs: [changes, ci, toolchain, privileged, docker, operator-checks, operator-e2e]
+    needs: [changes, ci, toolchain, privileged, docker, acp-engines, operator-checks, operator-e2e]
     runs-on: ubuntu-24.04
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: ${{ needs.changes.outputs.bot != 'true' && 'ci,toolchain,privileged,docker,' || '' }}${{ needs.changes.outputs.operator != 'true' && 'operator-checks,operator-e2e' || '' }}
+          allowed-skips: ${{ needs.changes.outputs.bot != 'true' && 'ci,toolchain,privileged,docker,acp-engines,' || '' }}${{ needs.changes.outputs.operator != 'true' && 'operator-checks,operator-e2e' || '' }}
           jobs: ${{ toJSON(needs) }}
