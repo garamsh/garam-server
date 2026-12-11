@@ -1910,3 +1910,11 @@ ADRs:
   and a permission check, products, personal connectors, automations
   and documents; supersedes ADR-0202 decision 6 in part; accepted, not
   yet built
+- [0220](./adr/0220-a-bots-work-runs-on-the-host-in-an-os-sandbox-by-default-and-a-container-or-a-microvm-is-a-choice.md)
+  — a bot's work at a PC runs on the host inside an OS sandbox by
+  default (bubblewrap with Landlock on Linux, writing only in its work
+  folder, its network through an allow-list proxy); a container or a
+  microVM is a choice, the daemon holds the default and each bot can
+  override it, and an unsandboxed host only in developer mode; amends
+  bot ADRs 0034, 0039, 0055 and 0056 and ADR-0219; accepted, not yet
+  built

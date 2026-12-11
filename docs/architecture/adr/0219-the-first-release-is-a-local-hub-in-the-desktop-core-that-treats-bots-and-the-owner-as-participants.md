@@ -1,6 +1,8 @@
 # ADR 0219: The first release is a local hub in the desktop core that treats bots and the owner as participants
 
-> Status: accepted
+> Status: accepted; where a bot's work runs at the PC, a host sandbox
+> by default, amended by
+> [ADR-0220](./0220-a-bots-work-runs-on-the-host-in-an-os-sandbox-by-default-and-a-container-or-a-microvm-is-a-choice.md)
 > Date: 2026-12-10
 
 Drafted for #2343, which reserves no number: 0219 is the next free one
