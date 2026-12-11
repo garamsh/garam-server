@@ -46,8 +46,8 @@ after 0230 in the open pull requests.
    list, a 200 that is empty or not an index stops the run, and the
    storage is never listed. Files are written first and the index last,
    so the index never names a file the storage lacks. The credential is
-   a write-only key in the secrets `RELEASES_S3_ACCESS_KEY_ID` and
-   `RELEASES_S3_SECRET_ACCESS_KEY` of the GitHub environment `releases`,
+   a write-only key in the secrets `RELEASES_ACCESS_KEY_ID` and
+   `RELEASES_SECRET_ACCESS_KEY` of the GitHub environment `releases`,
    which only `v*` tags may use; it is in the environment of the upload
    step alone, and the script stops, before sending, while either is
    unset. A version already listed is merged per product, since garam
