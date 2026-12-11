@@ -1931,3 +1931,9 @@ ADRs:
   listener; its refresh token is kept in the keyring and a refused
   token is refreshed once; supersedes ADR-0219 decisions 16 and 1 in
   part; accepted, built
+- [0223](./adr/0223-a-bot-lists-the-tools-of-each-connector-it-was-given-under-the-connectors-name-and-the-hub-checks-every-call.md)
+  — a bot's tool list holds, after the hub's own, the tools of each
+  connector the owner gave it, named after the connector and kept
+  current within 2 seconds of a grant; the hub checks every call as the
+  bot the daemon names, and a bot asks for a connector it lacks with a
+  tool; accepted, built (#2386)
