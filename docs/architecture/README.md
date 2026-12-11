@@ -1989,6 +1989,12 @@ ADRs:
   pass 32 pages, 1000 elements a page or 16 KiB a line, drawn by the hub
   as SVG a page and read and exported by a bot's `read_canvas` and
   `export_canvas_page`; adds a format to 0228; accepted, built (#2480)
+- [0230](./adr/0230-a-bot-has-a-default-conversation-and-topic-conversations-that-each-keep-their-own-messages-and-hand-off-while-soul-and-memory-stay-the-bots.md)
+  — a bot has a default conversation and topic conversations, each a
+  thread of the owner's chat with its own messages, hand-off and task
+  input, while SOUL and memory stay the bot's; the owner opens, lists,
+  retitles and closes topics and a bot's `send_chat` names the one it
+  answers; accepted, built (#2487)
 - [0231](./adr/0231-releases-are-published-on-garam-sh-from-a-release-storage-that-ci-writes-and-the-site-lists.md)
   — releases are published on garam.sh: a release tag uploads the
   `garam` packages to a release storage and rewrites its `index.json`,
