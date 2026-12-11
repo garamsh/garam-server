@@ -192,7 +192,7 @@ package-files: bundle-deps
 		$(BUNDLE_FILES)/usr/share/applications \
 		$(BUNDLE_FILES)/usr/share/icons/hicolor/scalable/apps
 	@$(MAKE) --no-print-directory -C garam-desktop/frontend install build
-	cd garam-desktop && go build -tags production -trimpath -buildvcs=false -ldflags='-w -s' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-desktop ./cmd/garam-desktop
+	cd garam-desktop && go build -tags production -trimpath -buildvcs=false -ldflags='-w -s -X github.com/garamsh/garam/garam-desktop/internal/app.Version=$(VERSION)' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-desktop ./cmd/garam-desktop
 	cp garam-desktop/packaging/garam-desktop.desktop $(BUNDLE_FILES)/usr/share/applications/garam-desktop.desktop
 	cp site-web/src/app/icon.svg $(BUNDLE_FILES)/usr/share/icons/hicolor/scalable/apps/garam-desktop.svg
 	cd connector && CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags='-w -s -X main.version=$(VERSION)' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-connector ./cmd/host
