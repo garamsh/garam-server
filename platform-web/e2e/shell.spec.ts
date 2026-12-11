@@ -14,7 +14,7 @@ test.describe("console shell", () => {
     ).toBeVisible();
     const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
     await expect(
-      breadcrumb.getByRole("link", { name: "Teams", exact: true }),
+      breadcrumb.getByRole("link", { name: "Groups and leads", exact: true }),
     ).toBeVisible();
     await expect(
       breadcrumb.getByText("Not found", { exact: true }),
@@ -25,8 +25,9 @@ test.describe("console shell", () => {
     ).toBeVisible();
     // The organization's layout stayed mounted, so its role read did
     // too.
+    await page.getByRole("button", { name: /Switch organization/ }).click();
     await expect(
-      page.getByRole("button", { name: /Switch organization/ }),
+      page.getByRole("menuitem", { name: signedIn.orgName }),
     ).toContainText("Owner");
   });
 

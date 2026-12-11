@@ -1,9 +1,11 @@
 import {
   Blocks,
   Bot,
+  FileText,
   FolderGit2,
   Handshake,
   House,
+  MessageSquare,
   Server,
   ScrollText,
   Settings,
@@ -74,14 +76,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   },
   {
     segment: "people",
-    label: "People",
+    label: "Members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
     items: { fallback: "Person" },
   },
   {
     segment: "teams",
-    label: "Teams",
+    label: "Groups and leads",
     icon: UsersRound,
     reads: ["iam:group.read"],
     items: { create: "New team", fallback: "Team" },
@@ -153,26 +155,53 @@ export type NavEntry = {
   sections: readonly string[];
 };
 
-/** The sidebar's entries, in order (ADR-0204). */
-export const CONSOLE_NAV: readonly NavEntry[] = [
-  { label: "Home", icon: House, sections: [""] },
-  { label: "Projects", icon: FolderGit2, sections: ["projects"] },
-  { label: "Bots", icon: Bot, sections: ["agents"] },
+/**
+ * One entry of the sidebar's menu: a section of the console, or a
+ * screen of the organization's cowork workspace, named by its path
+ * below the workspace.
+ */
+export type MenuEntry =
+  | (NavEntry & { id: "bots" })
+  | {
+      id: "chat" | "documents";
+      label: string;
+      icon: LucideIcon;
+      coworkPath: string;
+    };
+
+/** The sidebar's menu, in the order it starts in (ADR-0224). */
+export const CONSOLE_MENU: readonly MenuEntry[] = [
   {
-    label: "People & teams",
-    icon: UsersRound,
-    sections: ["people", "teams"],
+    id: "chat",
+    label: "Chat",
+    icon: MessageSquare,
+    coworkPath: "/channels",
   },
+  { id: "documents", label: "Documents", icon: FileText, coworkPath: "" },
+  { id: "bots", label: "Bots", icon: Bot, sections: ["agents"] },
 ];
 
-/** The sidebar footer's entry, over every organization setting. */
+/**
+ * The sidebar footer's entry, over every organization setting, in the
+ * order Settings lists them.
+ */
 export const SETTINGS_ENTRY: NavEntry = {
-  label: "Organization settings",
+  label: "Settings",
   icon: Settings,
-  sections: ["settings", "places", "apps", "permissions", "consents", "audit"],
+  sections: [
+    "settings",
+    "people",
+    "teams",
+    "projects",
+    "permissions",
+    "places",
+    "apps",
+    "consents",
+    "audit",
+  ],
 };
 
-/** What Organization settings' own navigation calls a section. */
+/** What Settings' own navigation calls a section. */
 export function settingsLabel(section: ConsoleSection): string {
   return section.segment === "settings" ? "General" : section.label;
 }

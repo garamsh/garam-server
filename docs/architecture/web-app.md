@@ -137,23 +137,33 @@ declared in one place,
 `platform-web/src/app/console/_components/navigation.ts`, which is what
 the sidebar, the breadcrumb, the command palette and the active marking
 all read. The sidebar is
-[ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md):
-Home, Projects, Bots and People & teams, People and Teams being two
-tabs of that last entry, and at its foot Organization settings:
-General, Places, Apps, Permissions, App access and Audit log, listed
-beside each of those pages
-(`platform-web/src/app/console/_components/section-frame.tsx`). The
-same file's `CONSOLE_NAV` and `SETTINGS_ENTRY` are where each one is
+[ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md):
+the organization switcher, then Chat, Documents and Bots, then Starred,
+and at its foot Settings and the account. Chat and Documents are the
+organization's workspace in cowork, below `COWORK_WEB_URL/{org}`, and
+are offered where that variable is set; cowork is another app, so each
+is a plain link and no section
+([ADR-0127](./adr/0127-cowork-is-a-service-where-people-and-agents-co-edit-message-and-work-through-tools-an-ai-can-use.md)
+§10). A reader reorders and hides entries, and stars a bot from its
+page; the browser keeps both, the stars apart per organization and per
+signed-in person (`menu-prefs.ts`, `starred.ts` beside
+`navigation.ts`). The sidebar is resized by its edge and collapses to a
+rail (`sidebar-resize-handle.tsx`, whose limits are
+`sidebar-width.ts`'s).
+
+Settings lists, beside each of its pages, the visitor's Sessions and
+then the organization's General, Members, Groups and leads, Projects,
+Permissions, Places, Apps, App access and Audit log, and names the
+organization at the top right
+(`platform-web/src/app/console/_components/section-frame.tsx`). Members
+and Groups and leads are the routes `people` and `teams`. Home is
+in neither: the switcher and the breadcrumb lead to it. `CONSOLE_MENU`
+and `SETTINGS_ENTRY` in `navigation.ts` are where each section is
 placed, with a link only for a route that exists, and
 `CONSOLE_SECTIONS` names the actions each section's lists are read
 under; adding one is an entry there, a place in an entry and a route
 folder. Activity is not listed: garam records nothing it would show
-(§Not established). Below the entries the sidebar links the
-organization's workspace in cowork, at `COWORK_WEB_URL/{org}`, where
-that variable is set; cowork is another app, so it is a plain link and
-no section
-([ADR-0127](./adr/0127-cowork-is-a-service-where-people-and-agents-co-edit-message-and-work-through-tools-an-ai-can-use.md)
-§10).
+(§Not established).
 
 A section is left out of the sidebar and the palette where the server
 denies the caller every one of its reads. The organization's layout
@@ -237,8 +247,8 @@ API behind it rather than of the console:
 | Section | What the console does with it |
 |---|---|
 | Home | **On Roster.** The organization as the person signed in meets it (ADR-0113): a sentence generated from what follows, its names linked; Needs you, which says nothing waits on them while garam has no work items; their teams, which `listGroups` answers in one request with `member=me`, with the people and agents in each read per team; and the agents they can read that are failing. A part whose read was refused or not answered is said and never shown as empty, and the sentence leaves it out |
-| Teams | **On the design system.** The organization's groups, presented as teams ([ADR-0072](./adr/0072-the-console-presents-a-group-as-a-team-with-a-page-of-its-own.md)): lists them, creates one, and on a team's page reads its members, adds and removes people and agents, renames it and deletes it. A member is shown by the name and type the organization's people and agents give it, and one neither holds stays listed and removable, marked as not found; where the caller is refused the people or agents list, those members are marked not checked and the team stays readable. An agent is offered and shown by its name, or by its identifier where it has none, with the identifier beside it ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)) |
-| People | **On Roster.** The organization's people, apart from its agents ([ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)), each with their role, filtered by team, kept in the address. People and Teams stand as tabs under one title, "People & teams". The chosen people, offered once rows are selected, or one row's, are added to a team, one request each since garam takes one member per request, offered only for the teams the server does not deny, asked in one check. Inviting a person ([ADR-0006](./adr/0006-invitation-tokens.md)) is the header's one action, kept there inactive with the reason where the server denies it. Where it is not denied, Pending invitations lists those that can still be accepted, by role, who sent each, and when it was sent and expires, each cancelled from a confirmation; a link is never shown again, none pending shows no such part, and a read refused or unanswered is said ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)). A person's page names their role and since when. A list the caller is refused is said, never shown as empty |
+| Groups and leads | **On the design system.** The organization's groups, presented as teams ([ADR-0072](./adr/0072-the-console-presents-a-group-as-a-team-with-a-page-of-its-own.md)): lists them, creates one, and on a team's page reads its members, adds and removes people and agents, renames it and deletes it. A member is shown by the name and type the organization's people and agents give it, and one neither holds stays listed and removable, marked as not found; where the caller is refused the people or agents list, those members are marked not checked and the team stays readable. An agent is offered and shown by its name, or by its identifier where it has none, with the identifier beside it ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)) |
+| Members | **On Roster.** The organization's people, apart from its agents ([ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)), each with their role, filtered by team, kept in the address. The chosen people, offered once rows are selected, or one row's, are added to a team, one request each since garam takes one member per request, offered only for the teams the server does not deny, asked in one check. Inviting a person ([ADR-0006](./adr/0006-invitation-tokens.md)) is the header's one action, kept there inactive with the reason where the server denies it. Where it is not denied, Pending invitations lists those that can still be accepted, by role, who sent each, and when it was sent and expires, each cancelled from a confirmation; a link is never shown again, none pending shows no such part, and a read refused or unanswered is said ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)). A person's page names their role and since when. A list the caller is refused is said, never shown as empty |
 | Bots | **On Roster.** The organization's agents, apart from its people (ADR-0116), each shown by the name the organization gave it or by its identifier where it has none ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)), failing ones first, each reading as one state derived from its two reports, in [ui-words.md](./ui-words.md) §Bot state's words, with the sentence its page gives under it, no identifier beside a name, filtered by team and by what runs it, read from the assignment's assignee, kept in the address, and added to a team as People's are. Creating one is the header's one action, and the empty state's, kept inactive with the reason where the server denies it. An agent's page, titled by its name or identifier, for every agent the agents list holds, shows under its header, above its tabs, that same one state with a sentence for it and a link to the cluster running it, and folded under "Status details", open where the state needs attention, the two states its operator and the agent itself report ([ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)), with when it last reported; and in a "Details" panel beside them its identifier, what holds it, a cluster or a PC ([ADR-0082](./adr/0082-a-standalone-host-runs-its-agent-under-a-supervisor-an-administrator-approves-by-its-keys.md)), the generation garam last activated where the agent read answers one and nothing where it does not (#1576). The header's menu offers "Rename…" and "Move to another PC…", which approves a new PC for a bot a PC holds, from exactly the assignment the page read, so garam refuses it if the bot has moved since; each stays inactive with the reason where it cannot apply or the server denies it. While that PC's supervisor is active, the menu offers "Stop running on <host>…", which revokes it after a dialog saying what ends and what stays, inactive with the reason where the server denies `iam:bot.enroll`; once revoked the page says the PC is stopped. A new agent is created on its own page from a template the control service published, and no form there sends garam a definition or a value ([ADR-0090](./adr/0090-garam-accepts-no-new-agent-definition-and-keeps-the-ones-it-holds.md)); below the wizard, Templates lists the control service's published templates and profiles and publishes a template version, shown only where a hosted operator's grant reads them. An agent's Overview says its operator's control service created it or the PC it joined from; its name is renamed or cleared from the menu, which keeps the item with the reason where the server denies `iam:bot.rename` on that agent; a refused agents list is said rather than shown as none. The hosted operator's control service is reached for its published templates and profiles, publishing a template version, creating an agent from one, and an agent's pending, rendered and runtime-reported execution (§How it reaches a control service). garam's retired templates are not shown (ADR-0116) |
 | Projects | **On the design system.** Lists the projects the organization owns, each with its identifier, and creates one from a dialog the list's header opens, which is also its empty state's next step — an agent's GRN names the project it was minted in ([ADR-0001](./adr/0001-grn-segments.md)), so an organization holding none cannot reach that path from the console. A project's page reads its members by name, adds and removes people and agents, renames it and deletes it once its name is typed, on the same membership parts a team's page uses (`platform-web/src/app/console/_components/membership/`), with Your access. A list the caller is refused is said, never shown as empty |
 | Places | **On Roster.** Where the organization's bots run, one list ([ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)): a row per cluster, per standalone or direct host, per host approval still pending and per app instance, each with its kind and status. A source refused or unanswered is said, and the page then shows no count. Each row is the place's name over how many bots it runs, and one state with a short sentence; no identifier is listed, and search still matches it. A PC's state says its last activation ([ADR-0082](./adr/0082-a-standalone-host-runs-its-agent-under-a-supervisor-an-administrator-approves-by-its-keys.md), [ADR-0111](./adr/0111-a-directly-attached-runtime-is-activated-by-a-one-agent-host-authority-on-the-generation-it-reports-and-its-store-lock.md)). A host is approved from the output of `garam standalone prepare` pasted whole, read against what that command prints and never said back, with the host's name, how it runs its agent and how long the approval lasts, at most the day garam allows. A join request is cancelled after a dialog saying what ends, and where the server denies `iam:bot.enroll` the control stays, inactive, with the reason; a PC's row stops nothing, which is its bot's page's. A list the caller is refused is said, never shown as empty |
@@ -486,7 +496,9 @@ of a denied action, and
 [ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)
 replaces its Members list and its sidebar, which
 [ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
-replaces in turn. Built (§What it serves):
+replaces in turn, as
+[ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md)
+replaces that one. Built (§What it serves):
 - the sidebar, Home in place of the overview, and the palette that
   finds objects and the page's actions;
 - People and Agents, two lists, each member's kind told by the shape
@@ -545,8 +557,8 @@ it is under Roster.
   secondary text 13px, a group title 13px semibold in normal case, and
   the 12px caption is for number badges alone.
 - **Shell.** It is ADR-0011's shell, extended:
-  - a collapsible sidebar holding the org switcher with the caller's
-    role;
+  - a collapsible, resizable sidebar holding the org switcher, whose
+    menu names the caller's role;
   - Roster's navigation (§What it serves);
   - the user and the theme control at the bottom;
   - a top bar holding the breadcrumb and the command palette, which
@@ -758,9 +770,11 @@ These decide the application itself:
   what is not self-evident, with one primary action; it supersedes
   ADR-0113's Members list and its sidebar
 - [ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
-  — the sidebar is Home, Projects, Bots and People & teams, the rest
-  sits in Organization settings, and operators, hosts and app
-  instances are one list of places; it supersedes ADR-0116's sidebar
+  — operators, hosts and app instances are one list of places; its
+  sidebar, which superseded ADR-0116's, is superseded by ADR-0224
+- [ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md)
+  — the sidebar is Chat, Documents and Bots, and Settings holds every
+  other section; it supersedes ADR-0204's sidebar
 
 The rest bear on it without being about it:
 

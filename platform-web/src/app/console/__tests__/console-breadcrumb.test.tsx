@@ -24,6 +24,6 @@ describe("console breadcrumb", () => {
     await renderServerComponent(ConsoleBreadcrumb());
 
     expect(screen.getByRole("link", { name: "acme" })).toBeInTheDocument();
-    expect(screen.getByText("People")).toBeInTheDocument();
+    expect(screen.getByText("Members")).toBeInTheDocument();
   });
 });

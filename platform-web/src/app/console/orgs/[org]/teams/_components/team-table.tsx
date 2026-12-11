@@ -78,7 +78,7 @@ export function TeamTable({
 }) {
   return (
     <DataTable
-      label="Teams"
+      label="Groups and leads"
       columns={columns(org)}
       data={[...teams]}
       getRowId={(team) => team.identifier}

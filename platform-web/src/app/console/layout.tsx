@@ -36,10 +36,10 @@ export default function ConsoleLayout({
           <ItemCrumbProvider>
             <SidebarInset className="min-w-0">
               <header className="sticky top-0 z-10 flex h-topbar shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:px-4">
-                <SidebarTrigger className="-ml-1" />
+                <SidebarTrigger className="-ml-1 md:hidden" />
                 <Separator
                   orientation="vertical"
-                  className="mr-1 data-vertical:h-4 data-vertical:self-auto"
+                  className="mr-1 data-vertical:h-4 data-vertical:self-auto md:hidden"
                 />
                 <div className="flex min-w-0 flex-1 items-center">
                   <Suspense fallback={<Skeleton className="h-4 w-40" />}>

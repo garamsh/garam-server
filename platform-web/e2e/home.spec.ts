@@ -54,13 +54,12 @@ test.describe("Home", () => {
       ),
     ).toBeVisible();
     // The control: what the member role reads is still listed.
-    await expect(
-      nav.getByRole("link", { name: "People & teams" }),
-    ).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Bots" })).toBeVisible();
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     const settings = page.getByRole("navigation", {
-      name: "Organization settings",
+      name: "Settings",
+      exact: true,
     });
     await expect(settings.getByRole("link", { name: "General" })).toBeVisible();
     await expect(
@@ -76,7 +75,8 @@ test.describe("Home", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     const nav = page.getByRole("navigation", { name: "Organization sections" });
     const settings = page.getByRole("navigation", {
-      name: "Organization settings",
+      name: "Settings",
+      exact: true,
     });
 
     await expect(

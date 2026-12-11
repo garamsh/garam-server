@@ -290,7 +290,7 @@ export function MemberList({
   return (
     <div className="flex flex-col gap-4">
       <DataTable
-        label={kind === "person" ? "People" : "Bots"}
+        label={kind === "person" ? "Members" : "Bots"}
         columns={columns(kind, setAdding)}
         data={rows}
         getRowId={(row) => row.grn}

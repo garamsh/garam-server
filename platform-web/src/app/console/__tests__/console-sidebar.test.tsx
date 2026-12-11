@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { ConsoleSidebar } from "@/app/console/_components/console-sidebar";
-import { SidebarProvider } from "@garam/design/ui/sidebar";
+import { ResizableSidebarProvider } from "@/app/console/_components/resizable-sidebar-provider";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
@@ -25,7 +25,9 @@ vi.mock("next/navigation", () => ({
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider>
-      <SidebarProvider>{children}</SidebarProvider>
+      <ResizableSidebarProvider defaultOpen defaultWidth={248}>
+        {children}
+      </ResizableSidebarProvider>
     </TooltipProvider>
   );
 }
@@ -41,12 +43,18 @@ describe("console sidebar", () => {
     // Presence: the switcher's name is the sr-only "Switch
     // organization", the org's name and its slug.
     expect(screen.getByRole("button", { name: /Acme/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents",
+    );
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/settings",
+    );
+    expect(screen.getByRole("button", { name: "Starred" })).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "People & teams" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/people");
-    expect(
-      screen.getByRole("link", { name: "Organization settings" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/settings");
+      screen.getByRole("separator", { name: "Resize sidebar" }),
+    ).toBeInTheDocument();
     // Presence: the account menu's name is the sr-only "Open account
     // menu", the avatar's initials, the nickname and "Signed in".
     expect(screen.getByRole("button", { name: /Alice/ })).toBeInTheDocument();
@@ -57,9 +65,7 @@ describe("console sidebar", () => {
 
     // The control for the search: the sidebar rendered, so what is
     // absent is the GRN and not the whole tree.
-    expect(
-      screen.getByRole("link", { name: "People & teams" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
     expect(container.textContent).not.toContain("grn:");
   });
 
@@ -90,9 +96,7 @@ describe("console sidebar", () => {
 
     await renderSidebar();
 
-    expect(
-      screen.getByRole("link", { name: "People & teams" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
     // Presence: the sr-only label opens the trigger's name, and the
     // slug and the reason follow it.
     const switcher = screen.getByRole("button", {

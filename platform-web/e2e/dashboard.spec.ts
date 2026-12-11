@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { expectHydrated } from "./axe";
 import { SITE_URL, expect, holdSession, test } from "./fixtures";
 
 /**
@@ -57,23 +58,33 @@ test.describe("signed in", () => {
   }) => {
     const nav = page.getByRole("navigation", { name: "Organization sections" });
     const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
+    const footer = page.locator('[data-slot="sidebar-footer"]');
+    const settings = page.getByRole("navigation", {
+      name: "Settings",
+      exact: true,
+    });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await nav.getByRole("link", { name: "People & teams" }).click();
-    const tabs = page.getByRole("navigation", { name: "People & teams" });
-    await tabs.getByRole("link", { name: "Teams" }).click();
+    await nav.getByRole("link", { name: "Bots", exact: true }).click();
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
+
+    await footer.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/settings`);
+    await settings
+      .getByRole("link", { name: "Groups and leads", exact: true })
+      .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
 
-    await nav.getByRole("link", { name: "Projects" }).click();
+    await settings.getByRole("link", { name: "Projects", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/projects`);
     await expect(
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();
 
-    await nav.getByRole("link", { name: "People & teams" }).click();
+    await settings.getByRole("link", { name: "Members", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
     // Substring on purpose: a row's accessible name is all of its
     // cells, and the assertion asks which role one of them shows.
@@ -81,10 +92,10 @@ test.describe("signed in", () => {
       page.getByRole("row", { name: signedIn.userSlug }),
     ).toContainText("Owner");
 
-    await expect(breadcrumb).toContainText("People");
+    await expect(breadcrumb).toContainText("Members");
     await expect(
-      nav.getByRole("link", { name: "People & teams" }),
-    ).toHaveAttribute("aria-current", "page");
+      footer.getByRole("link", { name: "Settings", exact: true }),
+    ).toHaveAttribute("aria-current", "location");
   });
 
   test("switches organizations from the sidebar header", async ({
@@ -97,27 +108,26 @@ test.describe("signed in", () => {
     await expect(
       page.getByRole("menuitem", { name: signedIn.orgName }),
     ).toHaveAttribute("aria-current", "true");
-    await page.getByRole("menuitem", { name: "New organization" }).click();
+    await page
+      .getByRole("menuitem", { name: "Join or create an organization" })
+      .click();
 
-    await expect(page).toHaveURL("/console/orgs/new");
+    await expect(page).toHaveURL("/console/orgs");
   });
 
   test("collapses the sidebar to icons", async ({ page, signedIn }) => {
     const nav = page.getByRole("navigation", { name: "Organization sections" });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-    await expect(
-      nav.getByRole("link", { name: "People & teams" }),
-    ).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Bots" })).toBeVisible();
+    await expectHydrated(page);
 
-    await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+    await page.keyboard.press("Control+b");
 
     await expect(
       page.locator('[data-slot="sidebar"][data-state="collapsed"]'),
     ).toHaveCount(1);
     // Collapsing to icons hides the labels, not the links.
-    await expect(
-      nav.getByRole("link", { name: "People & teams" }),
-    ).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Bots" })).toBeVisible();
   });
 
   test("keeps the collapsed sidebar collapsed across a reload", async ({
@@ -132,10 +142,9 @@ test.describe("signed in", () => {
     // not queued, so repeat it until the sidebar reports collapsed: the
     // state the reload has to carry is set by a click that landed.
     await expect(async () => {
-      await page
-        .getByRole("button", { name: "Toggle Sidebar" })
-        .first()
-        .click();
+      if ((await collapsed.count()) === 0) {
+        await page.getByRole("button", { name: "Hide sidebar" }).click();
+      }
       await expect(collapsed).toHaveCount(1, { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
 

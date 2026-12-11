@@ -1827,7 +1827,7 @@ ADRs:
   Organization settings holds Places, Apps, Permissions, App access
   and Audit log; Places lists clusters, PCs and app instances as one
   and replaces the operators and hosts addresses; supersedes 0116 in
-  part
+  part; its sidebar is superseded by 0224
 - [0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md)
   — `ackBotMailbox` completes the message a bot's cursor names and
   claims nothing, under the poll's token and proof, answering 204 again
@@ -1937,3 +1937,8 @@ ADRs:
   current within 2 seconds of a grant; the hub checks every call as the
   bot the daemon names, and a bot asks for a connector it lacks with a
   tool; accepted, built (#2386)
+- [0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md)
+  — the console's sidebar is Chat, Documents and Bots, arranged by the
+  reader, over Starred bots, Settings and the account; Settings holds
+  every other section in one list; supersedes 0204 in part; accepted,
+  built (#2460)

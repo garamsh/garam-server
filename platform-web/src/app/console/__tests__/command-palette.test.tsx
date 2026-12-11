@@ -206,7 +206,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Teams" }),
+      screen.queryByRole("option", { name: "Groups and leads" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Acme" })).toBeInTheDocument();
   });
@@ -219,7 +219,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Teams" }),
+      screen.queryByRole("option", { name: "Groups and leads" }),
     ).not.toBeInTheDocument();
   });
 
@@ -323,7 +323,9 @@ describe("command palette", () => {
 
     await screen.findByRole("option", { name: /^Sam 0/ });
     expect(screen.getAllByRole("option", { name: /^Sam \d/ })).toHaveLength(5);
-    await user.click(screen.getByRole("option", { name: "2 more in people…" }));
+    await user.click(
+      screen.getByRole("option", { name: "2 more in members…" }),
+    );
 
     expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/people");
   });
@@ -332,7 +334,13 @@ describe("command palette", () => {
     const user = userEvent.setup();
     render(
       <>
-        <ReportOrgShell org="acme" role={null} hidden={["permissions"]} />
+        <ReportOrgShell
+          org="acme"
+          name={null}
+          user={null}
+          role={null}
+          hidden={["permissions"]}
+        />
         <CommandPalette orgs={orgs} />
       </>,
     );
@@ -343,7 +351,9 @@ describe("command palette", () => {
       screen.queryByRole("option", { name: "Permissions" }),
     ).not.toBeInTheDocument();
     // Control: a section the server allows is still offered.
-    expect(screen.getByRole("option", { name: "Teams" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Groups and leads" }),
+    ).toBeInTheDocument();
   });
 
   it("opens on . with the page's actions alone, each with its consequence", async () => {

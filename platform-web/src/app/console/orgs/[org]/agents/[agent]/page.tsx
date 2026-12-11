@@ -21,6 +21,7 @@ import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Section } from "../../../../_components/section";
+import { StarButton } from "../../../../_components/star-button";
 import {
   DetailPage,
   type DetailTab,
@@ -171,33 +172,36 @@ export default async function AgentPage({ params }: Params) {
       <DetailPage
         name={name}
         actions={
-          <BotMenu
-            org={org}
-            agent={agent}
-            botName={name}
-            name={reported.name ?? null}
-            renameDenied={
-              decisions.get("rename") === "denied"
-                ? "No policy lets you rename this bot."
-                : null
-            }
-            move={moveOf(
-              agentGrn,
-              name,
-              holder,
-              reported.assignment?.assigneeGrn,
-              denied,
-            )}
-            stop={
-              pc?.state === "active"
-                ? {
-                    supervisor: slugFromGrn(pc.grn),
-                    hostName: pc.hostName,
-                    denied: denied ? "No policy lets you manage PCs." : null,
-                  }
-                : undefined
-            }
-          />
+          <>
+            <StarButton org={org} id={agent} name={name} />
+            <BotMenu
+              org={org}
+              agent={agent}
+              botName={name}
+              name={reported.name ?? null}
+              renameDenied={
+                decisions.get("rename") === "denied"
+                  ? "No policy lets you rename this bot."
+                  : null
+              }
+              move={moveOf(
+                agentGrn,
+                name,
+                holder,
+                reported.assignment?.assigneeGrn,
+                denied,
+              )}
+              stop={
+                pc?.state === "active"
+                  ? {
+                      supervisor: slugFromGrn(pc.grn),
+                      hostName: pc.hostName,
+                      denied: denied ? "No policy lets you manage PCs." : null,
+                    }
+                  : undefined
+              }
+            />
+          </>
         }
         summary={
           <BotStatusCard

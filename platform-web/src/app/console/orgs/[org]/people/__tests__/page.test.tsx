@@ -82,7 +82,7 @@ function refuse(path: string) {
 
 /** The table's rows' member names, in order. */
 function names(): string[] {
-  const table = screen.getByRole("table", { name: "People" });
+  const table = screen.getByRole("table", { name: "Members" });
   return within(table)
     .getAllByRole("row")
     .slice(1)

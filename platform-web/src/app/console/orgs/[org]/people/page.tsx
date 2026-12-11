@@ -23,14 +23,14 @@ import { InviteDialog } from "./_components/invite-dialog";
 import { PendingInvitations } from "./_components/pending-invitations";
 
 /** Head metadata for the people route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "People — garam" };
+export const metadata: Metadata = { title: "Members — garam" };
 
 type Params = {
   params: Promise<{ org: string }>;
   searchParams: Promise<{ team?: string }>;
 };
 
-const TITLE = "People";
+const TITLE = "Members";
 
 const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member" };
 
@@ -117,14 +117,14 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     people.status === "unreachable"
   ) {
     return (
-      <ListPage tabbed title={TITLE} primaryAction={invite}>
+      <ListPage title={TITLE} primaryAction={invite}>
         <ApiUnreachable subject="this organization's people" />
       </ListPage>
     );
   }
   if (people.status === "forbidden") {
     return (
-      <ListPage tabbed title={TITLE} primaryAction={invite}>
+      <ListPage title={TITLE} primaryAction={invite}>
         <RefusedRead subject="this organization's people" />
         {pendingPart}
       </ListPage>
@@ -150,7 +150,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   );
 
   return (
-    <ListPage tabbed title={TITLE} primaryAction={invite}>
+    <ListPage title={TITLE} primaryAction={invite}>
       {choices.teamUnread && (
         <RefusedRead subject="this team's members">
           The team filter is not applied.

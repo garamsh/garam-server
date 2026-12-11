@@ -1,6 +1,6 @@
 # ADR 0204: The console menu is Home, Projects, Bots and People & teams, and the rest sits in Organization settings
 
-> Status: accepted
+> Status: superseded in part by ADR-0224 (the sidebar)
 > Date: 2026-12-05
 
 Drafted for #2179, which reserved this number. It supersedes

@@ -30,9 +30,8 @@ describe("teams section", () => {
       TeamsPage(params("acme")),
     );
 
-    // The title is the section's, above its tabs.
     expect(
-      screen.getByRole("heading", { level: 2, name: "Teams" }),
+      screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Engineering" })).toHaveAttribute(
       "href",
@@ -99,7 +98,7 @@ describe("teams section", () => {
     );
     expect(screen.queryByText("No teams")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "Teams" }),
+      screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
     ).toBeInTheDocument();
   });
 

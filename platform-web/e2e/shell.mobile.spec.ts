@@ -14,7 +14,9 @@ test.describe("console shell on a phone", () => {
     await expect(
       breadcrumb.getByRole("link", { name: signedIn.orgName, exact: true }),
     ).toBeVisible();
-    await expect(breadcrumb.getByText("Teams", { exact: true })).toBeVisible();
+    await expect(
+      breadcrumb.getByText("Groups and leads", { exact: true }),
+    ).toBeVisible();
     // Control: the crumb above the organization gives way for it.
     await expect(
       breadcrumb.getByRole("link", { name: "Organizations", exact: true }),
@@ -36,9 +38,9 @@ test.describe("console shell on a phone", () => {
     ).toBeEnabled();
     await page.getByRole("button", { name: "Toggle Sidebar" }).first().tap();
     await expect(nav).toBeVisible();
-    await nav.getByRole("link", { name: "People & teams" }).tap();
+    await nav.getByRole("link", { name: "Bots" }).tap();
 
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
   });
 
   test("scrolls no wider than the screen", async ({ page, signedIn }) => {

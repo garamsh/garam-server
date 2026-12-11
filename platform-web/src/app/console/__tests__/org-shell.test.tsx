@@ -7,6 +7,7 @@ import { useOrgShell } from "@/app/console/_components/org-shell";
 import { ROLE_LABEL, useOrgRole } from "@/app/console/_components/org-role";
 import {
   API_URL,
+  acme,
   aliceMembership,
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
@@ -37,7 +38,12 @@ function RoleProbe() {
 
 function ShellProbe() {
   const shell = useOrgShell();
-  return <p>Hidden: {shell?.hidden.join(", ") || "none"}</p>;
+  return (
+    <>
+      <p>Name: {shell?.name ?? "none"}</p>
+      <p>Hidden: {shell?.hidden.join(", ") || "none"}</p>
+    </>
+  );
 }
 
 async function renderRead(pathname = "/console/orgs/acme") {
@@ -147,6 +153,32 @@ describe("the caller's role in an organization", () => {
   });
 });
 
+describe("the organization's name", () => {
+  it("is read from the caller's organizations and handed to the shell", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs`, () =>
+        HttpResponse.json([{ ...acme, name: "Acme Inc" }]),
+      ),
+    );
+
+    await renderRead();
+
+    expect(screen.getByText("Name: Acme Inc")).toBeInTheDocument();
+  });
+
+  it("is left out when that list errors", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs`, () =>
+        HttpResponse.json({ message: "internal" }, { status: 500 }),
+      ),
+    );
+
+    await renderRead();
+
+    expect(screen.getByText("Name: none")).toBeInTheDocument();
+  });
+});
+
 describe("the sections the shell leaves out", () => {
   it("are those whose read the server denies, asked in one check", async () => {
     let requests = 0;
@@ -197,7 +229,7 @@ describe("the sections the shell leaves out", () => {
 });
 
 describe("what the shell reads", () => {
-  it("is the role and one permission check, and no object list", async () => {
+  it("is the organizations, the role and one permission check, and no object list", async () => {
     const asked: string[] = [];
     server.events.on("request:start", ({ request }) => {
       asked.push(`${request.method} ${new URL(request.url).pathname}`);
@@ -207,6 +239,7 @@ describe("what the shell reads", () => {
 
     expect([...asked].sort()).toEqual([
       "GET /me",
+      "GET /orgs",
       "GET /orgs/acme/members",
       "POST /orgs/acme/permission-checks",
     ]);

@@ -44,7 +44,7 @@ const OBJECT_KIND: Record<
   { heading: string; open: (id: string) => string; list: string }
 > = {
   person: {
-    heading: "People",
+    heading: "Members",
     open: (id) => `people/${id}`,
     list: "people",
   },
@@ -53,7 +53,11 @@ const OBJECT_KIND: Record<
     open: (id) => `agents/${id}`,
     list: "agents",
   },
-  team: { heading: "Teams", open: (id) => `teams/${id}`, list: "teams" },
+  team: {
+    heading: "Groups and leads",
+    open: (id) => `teams/${id}`,
+    list: "teams",
+  },
   project: {
     heading: "Projects",
     open: (id) => `projects/${id}`,

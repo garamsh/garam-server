@@ -30,7 +30,10 @@ describe("route breadcrumb", () => {
       "href",
       "/console/orgs/acme",
     );
-    expect(screen.getByText("Teams")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Groups and leads")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("follows the route when it changes", () => {
@@ -63,10 +66,9 @@ describe("route breadcrumb", () => {
       </ItemCrumbProvider>,
     );
 
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/teams",
-    );
+    expect(
+      screen.getByRole("link", { name: "Groups and leads" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/teams");
     expect(screen.getByText("Engineering")).toHaveAttribute(
       "aria-current",
       "page",
@@ -134,10 +136,9 @@ describe("route breadcrumb", () => {
       </>,
     );
 
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/teams",
-    );
+    expect(
+      screen.getByRole("link", { name: "Groups and leads" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/teams");
     expect(screen.getByText("Not found")).toHaveAttribute(
       "aria-current",
       "page",

@@ -7,12 +7,15 @@ import { parseConsolePath } from "./navigation";
 import type { OrgRole } from "./org-role";
 
 /**
- * What the organization's layout read for the shell above it: the
- * caller's role and the sidebar entries the server denies it. A part
- * whose read failed is empty: no role, no entry left out.
+ * What the organization's layout read for the shell around its pages:
+ * its name, who the caller is, their role and the sidebar entries the
+ * server denies them. A part whose read failed is empty: no name, no
+ * user, no role, no entry left out.
  */
 export type OrgShell = {
   org: string;
+  name: string | null;
+  user: { grn: string; nickname: string } | null;
   role: OrgRole | null;
   /** Keys of the sidebar entries whose read the server denied. */
   hidden: readonly string[];
@@ -50,7 +53,14 @@ export function ReportOrgShell(shell: OrgShell) {
     return () => report(null);
     // The props arrive as one serialized object per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shell.org, shell.role, shell.hidden]);
+  }, [
+    shell.org,
+    shell.name,
+    shell.user?.grn,
+    shell.user?.nickname,
+    shell.role,
+    shell.hidden,
+  ]);
   return null;
 }
 

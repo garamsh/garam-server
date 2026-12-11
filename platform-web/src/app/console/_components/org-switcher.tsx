@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, Settings } from "lucide-react";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
@@ -20,41 +19,18 @@ import {
 } from "@garam/design/ui/sidebar";
 import { cn } from "@garam/design/lib/utils";
 
-import { parseConsolePath, type ConsoleOrg } from "./navigation";
+import { orgHref, parseConsolePath, type ConsoleOrg } from "./navigation";
 import { ROLE_LABEL, useOrgRole } from "./org-role";
-
-/** The first letter of a name, as an organization's tile shows it. */
-function initial(name: string): string {
-  return Array.from(name.trim())[0]?.toUpperCase() ?? "?";
-}
-
-/** An organization's tile: its initial, or a building for none. */
-function OrgTile({ name, size }: { name?: string; size: "lg" | "sm" }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex aspect-square shrink-0 items-center justify-center font-semibold",
-        size === "lg"
-          ? "size-8 rounded-lg text-sm"
-          : "size-5 rounded-md text-xs",
-        name
-          ? "bg-sidebar-primary text-sidebar-primary-foreground"
-          : "bg-sidebar-accent text-sidebar-foreground",
-      )}
-    >
-      {name ? initial(name) : <Building2 className="size-4" />}
-    </span>
-  );
-}
+import { OrgTile } from "./org-tile";
 
 /**
  * Moves the console between the caller's organizations, and names the
- * one on screen with the caller's role in it once that has been read.
- * Outside an organization it reads as the organizations list. `orgs` is
- * null when the API did not answer: the organization on screen is then
- * named by its slug, and the menu still leads to the list and the
- * create form.
+ * one on screen. Its menu marks that one, with the caller's role in it
+ * once that has been read, and leads to its settings and to joining or
+ * creating another. Outside an organization it reads as the
+ * organizations list. `orgs` is null when the API did not answer: the
+ * organization on screen is then named by its slug, and the menu still
+ * leads to the list.
  */
 export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
   const { isMobile } = useSidebar();
@@ -70,24 +46,13 @@ export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              size={degradedSlug ? "lg" : "default"}
+              className="group-data-[collapsible=icon]:p-1! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <span className="sr-only">Switch organization</span>
-              <OrgTile name={active?.name} size="lg" />
-              <span className="grid flex-1 text-left leading-tight">
-                {active ? (
-                  <>
-                    <span className="truncate font-medium text-sidebar-accent-foreground">
-                      {active.name}
-                    </span>
-                    {role && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {ROLE_LABEL[role]}
-                      </span>
-                    )}
-                  </>
-                ) : degradedSlug ? (
+              <OrgTile name={active?.name} size="md" />
+              <span className="grid min-w-0 text-left leading-tight group-data-[collapsible=icon]:hidden">
+                {degradedSlug ? (
                   <>
                     <span className="truncate font-mono text-xs text-sidebar-accent-foreground">
                       {degradedSlug}
@@ -98,11 +63,11 @@ export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
                   </>
                 ) : (
                   <span className="truncate font-medium text-sidebar-accent-foreground">
-                    Organizations
+                    {active ? active.name : "Organizations"}
                   </span>
                 )}
               </span>
-              <ChevronsUpDown className="ml-auto" />
+              <ChevronDown className="shrink-0 group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -111,9 +76,6 @@ export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
             side={isMobile ? "bottom" : "right"}
             sideOffset={4}
           >
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Organizations
-            </DropdownMenuLabel>
             {orgs === null ? (
               <DropdownMenuItem disabled>
                 Organizations couldn’t be loaded
@@ -143,16 +105,18 @@ export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
               })
             )}
             <DropdownMenuSeparator />
+            {active && (
+              <DropdownMenuItem asChild>
+                <Link href={orgHref(active.slug, "settings")}>
+                  <Settings />
+                  Organization settings
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild>
               <Link href="/console/orgs">
-                <Building2 />
-                All organizations
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/console/orgs/new">
                 <Plus />
-                New organization
+                Join or create an organization
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>

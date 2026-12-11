@@ -648,7 +648,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
     await expect(
       // Presence: the heading carries the list's count after the title.
-      page.getByRole("heading", { level: 1, name: /^People/ }),
+      page.getByRole("heading", { level: 1, name: /^Members/ }),
     ).toBeVisible();
     await expect(page.getByText(signedIn.nickname).first()).toBeVisible();
   });
