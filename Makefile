@@ -22,7 +22,7 @@ VERBS := ci install format lint test build gen check-gen stack-up suites integra
 
 .PHONY: $(VERBS) affected e2e web-e2e cowork-web-e2e db-up db-down db-prune backend-up
 .PHONY: template-diff search image-build web-image-e2e site-image-e2e cowork-image-e2e cowork-web-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e test-image-push test-image-pin
-.PHONY: bundle-deps package test-package-arch separate-packages test-packages
+.PHONY: bundle-deps package-files package-arch package test-package-arch separate-packages test-packages
 
 $(VERBS):
 	@test -n '$(call modules-with,$@)' || { echo '$@: no module defines it — tooling/ci/modules or a module Makefile is misread'; exit 1; }
@@ -182,7 +182,7 @@ bundle-deps:
 		echo 'bundle-deps: needs $(BUNDLE_PACKAGES), not checked outside CI'; \
 	fi
 
-package: bundle-deps
+package-files: bundle-deps
 	chmod -R u+w $(BUNDLE_OUT) 2>/dev/null || true
 	rm -rf $(BUNDLE_OUT)
 	mkdir -p $(BUNDLE_DIST) $(BUNDLE_FILES)/usr/bin \
@@ -196,15 +196,22 @@ package: bundle-deps
 	cd bot && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags='-s -w' -o $(CURDIR)/$(BUNDLE_FILES)/usr/bin/garam-bot ./cmd/garam-bot
 	mkdir -p $(BUNDLE_DAEMON)
 	cp -r bot/packaging/. $(BUNDLE_DAEMON)/ && chmod -R u+w $(BUNDLE_DAEMON)
+
+# The Arch package alone, for a PC that has bsdtar and neither dpkg-deb
+# nor rpm. `package` builds on it, so CI builds and reads back all three.
+# Each artifact is read back: its metadata, and the files it holds.
+package-arch: package-files
+	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager archlinux --target '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst'
+	bsdtar -xOf '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst' .PKGINFO
+	bsdtar -tf '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst'
+	@echo 'package-arch: $(VERSION)' && ls -l $(BUNDLE_DIST)
+
+package: package-arch
 	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager deb --target '$(BUNDLE_DIST)/garam_$(VERSION)_amd64.deb'
 	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager rpm --target '$(BUNDLE_DIST)/garam-$(VERSION).x86_64.rpm'
-	VERSION='$(VERSION)' $(NFPM) package --config packaging/nfpm.yaml --packager archlinux --target '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst'
-	@# Each artifact is read back: its metadata, and the files it holds.
 	dpkg-deb --info '$(BUNDLE_DIST)/garam_$(VERSION)_amd64.deb'
 	dpkg-deb --contents '$(BUNDLE_DIST)/garam_$(VERSION)_amd64.deb'
 	rpm -qp --info --requires --list '$(BUNDLE_DIST)/garam-$(VERSION).x86_64.rpm'
-	bsdtar -xOf '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst' .PKGINFO
-	bsdtar -tf '$(BUNDLE_DIST)/garam-$(VERSION)-x86_64.pkg.tar.zst'
 	@echo 'package: $(VERSION)' && ls -l $(BUNDLE_DIST)
 
 # Installs the Arch package in an unprivileged container that runs no
