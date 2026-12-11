@@ -1,0 +1,1 @@
+Apple's Sign in with Apple logo files, left-aligned set (the Apple mark only; the button text is drawn by the page), unmodified, from Logo-Sign-in-with-Apple.dmg at https://developer.apple.com/design/resources/ (https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg), downloaded 2026-12-12. Use is governed by the Apple Design Resources License.
