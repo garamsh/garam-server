@@ -4,24 +4,20 @@ import { describe, expect, it } from "vitest";
 import MarketingLayout from "@/app/(marketing)/layout";
 
 describe("marketing layout", () => {
-  it("navigates to the desktop release, the landing sections and the way in", () => {
+  it("navigates to the landing sections and the way in", () => {
     render(<MarketingLayout>{null}</MarketingLayout>);
 
     const nav = screen.getByRole("navigation", { name: "Sections" });
-    expect(within(nav).getByRole("link", { name: "Desktop" })).toHaveAttribute(
-      "href",
-      "/desktop",
-    );
     expect(
       within(nav).getByRole("link", { name: "Organization" }),
-    ).toHaveAttribute("href", "/#organization");
+    ).toHaveAttribute("href", "#organization");
     expect(within(nav).getByRole("link", { name: "Agents" })).toHaveAttribute(
       "href",
-      "/#agents",
+      "#agents",
     );
     expect(
       within(nav).getByRole("link", { name: "Identifiers" }),
-    ).toHaveAttribute("href", "/#identifiers");
+    ).toHaveAttribute("href", "#identifiers");
 
     const header = screen.getByRole("banner");
     expect(
@@ -37,9 +33,6 @@ describe("marketing layout", () => {
 
     const footer = screen.getByRole("contentinfo");
     expect(
-      within(footer).getByRole("link", { name: "Desktop" }),
-    ).toHaveAttribute("href", "/desktop");
-    expect(
       within(footer).getByRole("link", { name: "Open the console" }),
     ).toHaveAttribute("href", "/console");
     expect(
@@ -50,6 +43,6 @@ describe("marketing layout", () => {
     ).toHaveAttribute("href", "/abuse");
     expect(
       within(footer).getByRole("link", { name: "Identifiers" }),
-    ).toHaveAttribute("href", "/#identifiers");
+    ).toHaveAttribute("href", "#identifiers");
   });
 });

@@ -5,7 +5,6 @@ import { BrandMark } from "@garam/design/components/brand-mark";
 import { SECTIONS } from "./sections";
 
 const PRODUCT_LINKS = [
-  { href: "/desktop", label: "Desktop" },
   { href: "/console", label: "Open the console" },
   { href: "/login", label: "Sign in" },
   { href: "/abuse", label: "Report abuse" },
@@ -27,9 +26,9 @@ export function SiteFooter() {
         </div>
         <FooterColumn title="Product" links={PRODUCT_LINKS} />
         <FooterColumn
-          title="Platform"
+          title="On this page"
           links={SECTIONS.map((section) => ({
-            href: `/#${section.id}`,
+            href: `#${section.id}`,
             label: section.label,
           }))}
         />

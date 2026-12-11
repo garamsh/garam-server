@@ -36,14 +36,6 @@ describe("landing page", () => {
     ).toBeInTheDocument();
   });
 
-  it("leads to the desktop release", () => {
-    render(<LandingPage />);
-
-    expect(
-      screen.getByRole("link", { name: "garam for the Linux desktop" }),
-    ).toHaveAttribute("href", "/desktop");
-  });
-
   it("offers the console and the login page as the ways in", () => {
     render(<LandingPage />);
 

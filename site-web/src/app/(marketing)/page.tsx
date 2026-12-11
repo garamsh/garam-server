@@ -1,10 +1,4 @@
-import {
-  ArrowRight,
-  Building2,
-  FileStack,
-  Fingerprint,
-  FolderTree,
-} from "lucide-react";
+import { Building2, FileStack, Fingerprint, FolderTree } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -90,19 +84,10 @@ export default function LandingPage() {
         />
         <div className="relative mx-auto grid w-full max-w-shell gap-14 px-6 pt-20 pb-section lg:grid-cols-2 lg:items-center lg:gap-16 lg:pt-28">
           <div className="flex flex-col items-start gap-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/desktop"
-                className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-background/60 px-3 py-1 text-xs font-semibold transition-colors hover:border-brand"
-              >
-                garam for the Linux desktop
-                <ArrowRight aria-hidden className="size-3.5 text-brand" />
-              </Link>
-              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-semibold text-muted-foreground">
-                <span aria-hidden className="size-1.5 rounded-full bg-brand" />
-                Identity, organization, authorization
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-semibold text-muted-foreground">
+              <span aria-hidden className="size-1.5 rounded-full bg-brand" />
+              Identity, organization, authorization
+            </span>
             <h1 className="font-heading text-display font-semibold text-balance">
               One organization for the people and the agents that work in it.
             </h1>

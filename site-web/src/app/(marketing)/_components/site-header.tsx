@@ -5,10 +5,7 @@ import { Button } from "@garam/design/ui/button";
 
 import { SECTIONS } from "./sections";
 
-/**
- * The landing page's sticky bar: the desktop release, the section
- * anchors and the way in.
- */
+/** The landing page's sticky bar: the section anchors and the way in. */
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
@@ -18,16 +15,10 @@ export function SiteHeader() {
           aria-label="Sections"
           className="hidden items-center gap-6 md:flex"
         >
-          <Link
-            href="/desktop"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Desktop
-          </Link>
           {SECTIONS.map((section) => (
             <Link
               key={section.id}
-              href={`/#${section.id}`}
+              href={`#${section.id}`}
               className="text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               {section.label}

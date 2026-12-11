@@ -16,8 +16,7 @@ Setup, the dev server, and the Playwright run command live in the
 
 ## Layout
 
-- `src/app/(marketing)/` — the landing page, and `desktop/`, the
-  page of the desktop release.
+- `src/app/(marketing)/` — the landing page.
 - `src/app/(auth)/` — `/login` takes a username and a password beside
   the buttons that start the backend OAuth flow, and `/register` turns
   an invitation into an account. Both land on the console.

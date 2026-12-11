@@ -31,54 +31,6 @@ test.describe("signed out", () => {
     ).toBeInViewport();
   });
 
-  test("reaches the desktop release and its install steps from the landing page", async ({
-    page,
-  }) => {
-    await page.goto("/");
-
-    await page
-      .getByRole("navigation", { name: "Sections" })
-      .getByRole("link", { name: "Desktop" })
-      .click();
-
-    await expect(page).toHaveURL("/desktop");
-    await expect(
-      page.getByRole("heading", {
-        name: "Erase the line between bots and people.",
-        exact: true,
-      }),
-    ).toBeVisible();
-
-    await page.getByRole("link", { name: "Build and install" }).click();
-
-    await expect(page).toHaveURL("/desktop#install");
-    await expect(
-      page.getByRole("heading", {
-        name: "Build the package, then install it",
-        exact: true,
-      }),
-    ).toBeInViewport();
-  });
-
-  test("returns from the desktop release to a landing section", async ({
-    page,
-  }) => {
-    await page.goto("/desktop");
-
-    await page
-      .getByRole("navigation", { name: "Sections" })
-      .getByRole("link", { name: "Agents" })
-      .click();
-
-    await expect(page).toHaveURL("/#agents");
-    await expect(
-      page.getByRole("heading", {
-        name: "Reachable, not yet watched",
-        exact: true,
-      }),
-    ).toBeInViewport();
-  });
-
   test("reaches the login page from the landing page", async ({ page }) => {
     await page.goto("/");
 
