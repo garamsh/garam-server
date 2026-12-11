@@ -34,8 +34,9 @@ is an OCI registry inside aurora, which Ian installs; the issue is #2559.
    credential or trailing slash. The secrets `OCI_REGISTRY_USERNAME` and
    `OCI_REGISTRY_PASSWORD` are the login. Every image is
    `<OCI_REGISTRY>/garam/<name>:<version>` and the chart is
-   `<OCI_REGISTRY>/garam/charts/garam:<version>`; bot images keep their
-   `garam-bot/...` repository paths under the same registry. Moving to
+   `<OCI_REGISTRY>/garam/charts/garam:<version>`; bot images are
+   `<OCI_REGISTRY>/garam/bot/<name>:<version>`, not `garam-bot/<name>`.
+   Moving to
    another registry changes these three values and nothing in the
    repository. The deployed value of `OCI_REGISTRY` is `registry.garam.sh`,
    set by Infra, not by the repository.

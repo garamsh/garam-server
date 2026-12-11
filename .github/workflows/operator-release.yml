@@ -1,9 +1,9 @@
 name: operator release
 
-# Publishes a release: the manager's image to garam-bot/operator-manager, the
-# connector's to garam-bot/operator-connector, the model gateway's to
-# garam-bot/operator-model-gateway and the tool proxy's to
-# garam-bot/operator-tool-proxy (garam-bot ADR 0041), each tagged with the version
+# Publishes a release: the manager's image to garam/bot/operator-manager, the
+# connector's to garam/bot/operator-connector, the model gateway's to
+# garam/bot/operator-model-gateway and the tool proxy's to
+# garam/bot/operator-tool-proxy (garam-bot ADR 0041), each tagged with the version
 # its git tag names without the bot/operator/v, from a bot/operator/v0.1.0-dev.N,
 # bot/operator/v0.1.0-rc.N or bot/operator/v0.1.0 tag on main (operator ADR 0051, ADR 0081,
 # operator/docs/architecture/delivery.md). Modelled on the in-house agent's release
@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       # The images this release publishes, by the name that follows
-      # garam-bot/operator-: the one list the tag-and-verify, push and read-back
+      # garam/bot/operator-: the one list the tag-and-verify, push and read-back
       # steps below walk, so a new image is one more word here. Each name must
       # also be one `make build-images` builds, since a name with no local image
       # fails at `docker tag` before anything is pushed.
@@ -136,11 +136,11 @@ jobs:
           set -euo pipefail
           read -ra images <<<"$OPERATOR_IMAGES"
           for image in "${images[@]}"; do
-            make verify-image-ref IMAGE_REF="$REGISTRY/garam-bot/operator-$image:$VERSION"
-            docker tag "garam-bot/operator-$image:$GITHUB_SHA" "$REGISTRY/garam-bot/operator-$image:$VERSION"
+            make verify-image-ref IMAGE_REF="$REGISTRY/garam/bot/operator-$image:$VERSION"
+            docker tag "garam-bot/operator-$image:$GITHUB_SHA" "$REGISTRY/garam/bot/operator-$image:$VERSION"
           done
           for image in "${images[@]}"; do
-            docker push "$REGISTRY/garam-bot/operator-$image:$VERSION"
+            docker push "$REGISTRY/garam/bot/operator-$image:$VERSION"
           done
 
       # What the registry holds, read back from the registry: the digest each
@@ -160,7 +160,7 @@ jobs:
           set -euo pipefail
           read -ra images <<<"$OPERATOR_IMAGES"
           for image in "${images[@]}"; do
-            ref="$REGISTRY/garam-bot/operator-$image:$VERSION"
+            ref="$REGISTRY/garam/bot/operator-$image:$VERSION"
             if ! fields=$(docker buildx imagetools inspect --format '{{.Manifest.MediaType}} {{.Manifest.Digest}}' "$ref"); then
               echo "$ref: the registry could not be read for that tag" >&2
               exit 1
