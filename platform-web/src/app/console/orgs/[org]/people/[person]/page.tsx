@@ -5,14 +5,23 @@ import { DescriptionList } from "@/components/description-list";
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
+import { getSession } from "@/features/auth";
 import { getOrg, lookupOrgMembers, slugFromGrn } from "@/features/orgs";
+import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { ItemCrumb } from "../../../../_components/item-crumb";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { DetailPage } from "../../../../_components/templates/detail-page";
+import type { DangerAction } from "../../../../_components/templates/danger-zone";
 import { YourAccess, readAccess } from "../../../../_components/your-access";
+import {
+  ChangeRole,
+  LeaveOrganization,
+  RemoveMember,
+  TransferOwnership,
+} from "./_components/member-controls";
 
 /** Head metadata for a person's route; Next.js reads it by name. */
 export const metadata: Metadata = { title: "Member — garam" };
@@ -44,9 +53,14 @@ export default async function PersonPage({ params }: Params) {
       check: { action: "iam:org.invite" },
     },
   ]);
-  const [organization, members] = await Promise.all([
+  const [organization, members, session, may] = await Promise.all([
     getOrg(org),
     lookupOrgMembers(org),
+    getSession(),
+    checkPermissions(org, {
+      invite: { action: "iam:org.invite" },
+      owner: { action: "iam:org.delete" },
+    }),
   ]);
 
   const fallback = (
@@ -77,6 +91,52 @@ export default async function PersonPage({ params }: Params) {
   if (member === undefined) notFound();
 
   const name = member.nickname ?? "No name on record";
+  const isSelf =
+    session.status === "signed-in" && session.user.grn === member.userGrn;
+  const mayInvite = may.get("invite") !== "denied";
+  const mayOwn = may.get("owner") !== "denied";
+  // Who may touch an owner, or make one, is an owner's alone
+  // (ADR-0241); an admin changes members and admins.
+  const mayChange = member.role === "owner" ? mayOwn : mayInvite;
+  const roles = (["member", "admin", "owner"] as const).filter(
+    (candidate) =>
+      candidate !== member.role && (candidate === "owner" ? mayOwn : mayChange),
+  );
+  const changeRole = !isSelf && (
+    <>
+      {roles.map((candidate) => (
+        <ChangeRole
+          key={candidate}
+          org={org}
+          member={member.userGrn}
+          name={name}
+          role={candidate}
+        />
+      ))}
+    </>
+  );
+  const danger: DangerAction[] = [];
+  if (isSelf) {
+    danger.push({
+      title: "Leave this organization",
+      control: <LeaveOrganization org={org} />,
+    });
+  } else {
+    if (mayOwn && member.role !== "owner") {
+      danger.push({
+        title: "Hand your ownership to this member",
+        control: (
+          <TransferOwnership org={org} member={member.userGrn} name={name} />
+        ),
+      });
+    }
+    if (mayChange) {
+      danger.push({
+        title: "Remove this member",
+        control: <RemoveMember org={org} member={member.userGrn} name={name} />,
+      });
+    }
+  }
   const role = { tone: "neutral" as const, label: ROLE_LABEL[member.role] };
 
   return (
@@ -88,6 +148,8 @@ export default async function PersonPage({ params }: Params) {
         idLabel="Member identifier"
         id={person}
         status={<StatusDot {...role} />}
+        actions={changeRole || undefined}
+        dangerZone={danger.length > 0 ? danger : undefined}
         facts={[
           { term: "Role", description: role.label },
           { term: "Member since", description: <Time value={member.since} /> },

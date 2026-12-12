@@ -55,6 +55,19 @@ export {
   createInvitation,
   type CreateInvitationState,
 } from "./api/create-invitation";
+export { leaveOrg, type LeaveOrgState } from "./api/leave-org";
+export {
+  removeOrgMember,
+  type RemoveOrgMemberState,
+} from "./api/remove-org-member";
+export {
+  transferOrgOwnership,
+  type TransferOrgOwnershipState,
+} from "./api/transfer-org-ownership";
+export {
+  updateOrgMember,
+  type UpdateOrgMemberState,
+} from "./api/update-org-member";
 export { createOrg, type CreateOrgState } from "./api/create-org";
 export { createProject, type CreateProjectState } from "./api/create-project";
 export { deleteGroup, type DeleteGroupState } from "./api/delete-group";
