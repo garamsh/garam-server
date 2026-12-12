@@ -731,14 +731,9 @@ rather than reopening it (ADR-0019), with one exception.
 serve api` serves (ADR-0004), and `platform/api/machine.yaml` for what
 `garam serve machine` serves (ADR-0019). The exception is the paths
 under `/cluster-connection/v1alpha1/`, which the same listener serves
-from `platform/api/cluster-connection/v1alpha1/openapi.yaml`.
-That file is garam-bot-operator's interface, vendored byte for byte at
-the commit `CLUSTER_CONNECTION_PIN` in `platform/Makefile` names. Its
-refusals carry the interface's `{error, message}` body (T-5), not the
-listener's. `make -C platform check-vendor` fails when the copy is not
-that commit's file, and the PM moves the pin (ADR-0186). From #2133
-the paths are served from garam's own `lib/cluster-connection/`, and
-the copy, the pin and `check-vendor` go (ADR-0196, not built).
+from `bot/api/cluster-connection/v1alpha1/openapi.yaml`, read in
+place by `make -C platform gen`; no copy is kept. Its refusals carry the
+interface's `{error, message}` body (T-5), not the listener's.
 
 Each is also written for the caller its listener admits, and the two
 are not held to agree: a value both files carry is described in each

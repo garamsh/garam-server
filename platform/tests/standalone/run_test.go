@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// mockConfig is a runtime configuration with Sherlock's offline mock
+// mockConfig is a runtime configuration with the runtime's offline mock
 // model, for the cases no model has to answer.
 const mockConfig = "revision: r1\nmodel:\n  provider: mock\n"
 

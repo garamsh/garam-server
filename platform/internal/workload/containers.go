@@ -293,7 +293,7 @@ func (s *Supervisor) spec(in *intent, r Role, genDir string) ContainerSpec {
 		spec.NetworkOf = in.Runtime.ID
 		spec.CapAdd = workspaceCaps
 		spec.Cmd = []string{"workspace"}
-		spec.Env = []string{"SHERLOCK_WORKSPACE=" + workspaceTarget, "SHERLOCK_EXEC_UID=10001"}
+		spec.Env = []string{"GARAM_WORKSPACE=" + workspaceTarget, "GARAM_EXEC_UID=10001"}
 	case RoleAdapter:
 		spec.NetworkOf = in.Runtime.ID
 		spec.User = runtimeUser
@@ -336,15 +336,15 @@ func (s *Supervisor) files(in *intent, r Role, root []byte, agentToken string) [
 	a := s.cfg.Adapter
 	switch r {
 	case RoleRuntime:
-		files := []File{dir("sherlock"), own("sherlock/config.yaml", s.renderedConfig, 0o600)}
+		files := []File{dir("garam"), own("garam/config.yaml", s.renderedConfig, 0o600)}
 		if s.cfg.MessageIssuer != "" {
-			files = append(files, own("sherlock/garam-server-root.pem", a.ServerRootPEM, 0o600))
+			files = append(files, own("garam/garam-server-root.pem", a.ServerRootPEM, 0o600))
 		}
 		if ego := s.cfg.Desired.Ego; ego != nil {
-			files = append(files, own("sherlock/ego.md", ego, 0o600))
+			files = append(files, own("garam/ego.md", ego, 0o600))
 		}
 		if instructions := s.cfg.Desired.Instructions; instructions != nil {
-			files = append(files, own("sherlock/instructions.md", instructions, 0o600))
+			files = append(files, own("garam/instructions.md", instructions, 0o600))
 		}
 		return files
 	case RoleAdapter:
@@ -370,8 +370,8 @@ func own(path string, data []byte, mode os.FileMode) File {
 // outbox makes sure the memory volume's outbox is a directory of its
 // own before the adapter mounts it alone, read through the runtime
 // container that mounts the volume. Where it is absent and create is
-// set, it is made 0700 and owned by the runtime's account, as Sherlock
-// keeps it from v0.5.0 on (sherlock#1025). Anything but a directory
+// set, it is made 0700 and owned by the runtime's account, as the runtime
+// keeps it from v0.5.0 on. Anything but a directory
 // there, a link above all, refuses: a link inside the volume
 // would hand the adapter the whole of it, and the path is never
 // repaired, since replacing it could drop what it holds. No turn runs

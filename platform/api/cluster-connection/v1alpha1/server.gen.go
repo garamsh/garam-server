@@ -70,7 +70,9 @@ type Grn = string
 
 // KeyRotation defines model for KeyRotation.
 type KeyRotation struct {
-	Kid                  string    `json:"kid"`
+	Kid string `json:"kid"`
+
+	// PredecessorRetiresAt When the predecessor stops being live: 24 hours away at least, or the earlier deadline it already had (ROT-3).
 	PredecessorRetiresAt time.Time `json:"predecessorRetiresAt"`
 }
 
@@ -116,7 +118,10 @@ type Report struct {
 	Connector struct {
 		// ClaimedElsewhere Watched namespaces with no claim, or a claim naming another release (CLAIM-2).
 		ClaimedElsewhere *[]string `json:"claimedElsewhere,omitempty"`
-		Mode             any       `json:"mode"`
+
+		// ContactInterval Seconds. The client makes an authenticated request at least this often while it runs (REP-11).
+		ContactInterval *int `json:"contactInterval,omitempty"`
+		Mode            any  `json:"mode"`
 
 		// Namespaces The watched namespaces whose claim names the client's release (CLAIM-2).
 		Namespaces []string `json:"namespaces"`
@@ -124,7 +129,12 @@ type Report struct {
 	} `json:"connector"`
 	Declarations []DeclarationOutcome `json:"declarations"`
 	Objects      []ReportedObject     `json:"objects"`
-	ObservedAt   time.Time            `json:"observedAt"`
+
+	// ObjectsOmitted The degraded form (REP-6): the number of own objects the client left out of a report that would be over 4 MiB. Then objects is empty, and the objects are unknown, not gone.
+	ObjectsOmitted *int `json:"objectsOmitted,omitempty"`
+
+	// ObservedAt When the client observed the view
+	ObservedAt time.Time `json:"observedAt"`
 }
 
 // ReportedObject defines model for ReportedObject.
@@ -141,7 +151,7 @@ type ReportedObject struct {
 	Name          string  `json:"name"`
 	Namespace     string  `json:"namespace"`
 
-	// Orphaned garam-owned objects only (DECL-13).
+	// Orphaned garam-owned objects only (DECL-13). A server that deleted the declaration writes its tombstone again (DECL-16).
 	Orphaned *bool `json:"orphaned,omitempty"`
 	Owner    any   `json:"owner"`
 

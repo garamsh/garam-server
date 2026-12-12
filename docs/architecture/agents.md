@@ -508,7 +508,7 @@ acceptance is not.** A standalone host enrolls with
 `garam standalone run` supervises the runtime, proves the old writer
 exited and hands the adapter its activation
 (`platform/internal/workload`, ADR-0085). The runner is tested against a
-real rootless daemon and the pinned Sherlock images with garam's
+real rootless daemon and the runtime and workspace images named for the run, with garam's
 activation stood in for; enrollment, a message and its reply, and a
 restart that keeps memory, joined to garam, are unverified (#1180,
 #1169).
@@ -636,9 +636,9 @@ supervisor that stops leaves the workload running.
   name that still answers nothing after the bound fails the run as
   unavailable, and restarting it stays the host init's.
 - **A generation is three containers sharing the runtime's network
-  namespace.** The runtime runs the pinned `sherlock-agent` image as
+  namespace.** The runtime runs the runtime image the host names (`--runtime-image`) as
   65532 with no capability, its gateway on loopback and no port
-  published. The workspace runs the pinned `sherlock-workspace` image
+  published. The workspace runs the workspace image the host names (`--workspace-image`)
   with its executor's five capabilities. The adapter runs garam's image
   as 65532 with no capability. Each image is named by a digest or an
   image ID.
@@ -654,7 +654,7 @@ supervisor that stops leaves the workload running.
   65532, and checks it again before the adapter is created; a link or
   anything else there refuses, and the path is never repaired. The
   store files the runtime creates beside it are 0600 and 65532's, the
-  modes Sherlock keeps its state in from v0.5.0 on (sherlock#1025), so
+  modes the runtime keeps its state in from v0.5.0 on, so
   an account other than the runtime's on that volume can neither list
   what the agent is about to send nor read its memory. The adapter
   runs as 65532 and reads the outbox all the same.

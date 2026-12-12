@@ -84,12 +84,12 @@ describe("agents", () => {
   it("shows an agent by its name where it has one (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/agents`, () =>
-        HttpResponse.json([{ ...reportedAgent, name: "Sherlock" }]),
+        HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
       ),
     );
     await renderAgents();
 
-    expect(names()).toEqual(["Sherlock"]);
+    expect(names()).toEqual(["Watson"]);
   });
 
   it("gives each agent one state, saying what makes it so", async () => {

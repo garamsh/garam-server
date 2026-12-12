@@ -33,8 +33,8 @@ import (
 )
 
 const (
-	runtimeImage   = "sherlock-agent@sha256:" + "1111111111111111111111111111111111111111111111111111111111111111"
-	workspaceImage = "sherlock-workspace@sha256:" + "2222222222222222222222222222222222222222222222222222222222222222"
+	runtimeImage   = "garam-agent@sha256:" + "1111111111111111111111111111111111111111111111111111111111111111"
+	workspaceImage = "garam-workspace@sha256:" + "2222222222222222222222222222222222222222222222222222222222222222"
 	adapterImage   = "sha256:" + "33333333333333333333333333333333333333333333333333333333333333cc"
 )
 
@@ -304,7 +304,7 @@ func TestRun_BringsAGenerationUpInTheArrangementsShape(t *testing.T) {
 	memory, space := runtime.spec.Volumes[0].Volume, workspace.spec.Volumes[0].Volume
 	assert.NotEqual(t, memory, space)
 	assert.Equal(t, []workload.VolumeMount{{Volume: memory, Target: "/data"}}, runtime.spec.Volumes)
-	assert.Equal(t, []workload.VolumeMount{{Volume: space, Target: "/var/lib/sherlock-workspace"}}, workspace.spec.Volumes)
+	assert.Equal(t, []workload.VolumeMount{{Volume: space, Target: "/var/lib/garam-workspace"}}, workspace.spec.Volumes)
 	assert.Equal(t, []workload.VolumeMount{{Volume: memory, Target: "/outbox", Subpath: "outbox"}}, adapter.spec.Volumes,
 		"the adapter mounts the memory volume's outbox alone, and not the workspace")
 	assert.Empty(t, runtime.spec.Binds, "the runtime mounts no host directory")
@@ -324,13 +324,16 @@ func TestRun_BringsAGenerationUpInTheArrangementsShape(t *testing.T) {
 	h.engine.mu.Lock()
 	outbox := h.engine.paths[memory]["outbox"]
 	h.engine.mu.Unlock()
-	assert.Equal(t, fs.ModeDir|0o700, outbox.Mode, "the outbox is made owner-only, as Sherlock keeps it from v0.5.0 on")
+	assert.Equal(t, fs.ModeDir|0o700, outbox.Mode, "the outbox is made owner-only, as the runtime keeps it from v0.5.0 on")
 	assert.Contains(t, runtime.spec.Cmd, testAgent.String())
 	assert.NotContains(t, runtime.spec.Cmd, "--require-store", "the first start on a new volume creates the store")
 
-	assert.Contains(t, runtime.files, "/etc/sherlock/config.yaml")
-	assert.Equal(t, 0o600, int(runtime.files["/etc/sherlock/config.yaml"].Mode))
-	for path := range adapter.files {
+	assert.Contains(t, runtime.files, "/etc/garam/config.yaml")
+	assert.Equal(t, 0o600, int(runtime.files["/etc/garam/config.yaml"].Mode))
+	for path, f := range adapter.files {
+		if f.Dir {
+			continue // each container has its own /etc/garam
+		}
 		assert.NotContains(t, runtime.files, path)
 		assert.NotContains(t, workspace.files, path)
 	}
@@ -500,7 +503,7 @@ func TestNewSupervisor_RefusesAnImageThatCanMove(t *testing.T) {
 	_, err := workload.NewSupervisor(h.engine, h.garam, h.config())
 	require.NoError(t, err, "the control: digests and an image ID")
 	_, err = workload.NewSupervisor(h.engine, h.garam, h.config(func(d *workload.Desired) {
-		d.Images.Runtime = "sherlock-agent:v0.2.0"
+		d.Images.Runtime = "garam-agent:v0.2.0"
 	}))
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
@@ -522,7 +525,7 @@ func TestRun_GivesTheRuntimeItsEgoAndInstructions(t *testing.T) {
 			})
 			runtime, _, _ := h.serving()
 			for path, flag := range map[string]string{
-				"/etc/sherlock/ego.md": "--ego-file", "/etc/sherlock/instructions.md": "--instructions-file",
+				"/etc/garam/ego.md": "--ego-file", "/etc/garam/instructions.md": "--instructions-file",
 			} {
 				f, copied := runtime.files[path]
 				assert.Equal(t, named, copied, path)

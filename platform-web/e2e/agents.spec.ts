@@ -57,17 +57,17 @@ test.describe("an agent's name", () => {
       await page.getByRole("menuitem", { name: "Rename…" }).click();
     };
     await openRename();
-    await name.fill("Sherlock");
+    await name.fill("Watson");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Renamed to Sherlock.");
+    await expect(page.getByRole("status")).toHaveText("Renamed to Watson.");
 
     await page.reload();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sherlock", exact: true }),
+      page.getByRole("heading", { level: 1, name: "Watson", exact: true }),
     ).toBeVisible();
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
     await expect(
-      page.getByRole("link", { name: "Sherlock", exact: true }),
+      page.getByRole("link", { name: "Watson", exact: true }),
     ).toBeVisible();
 
     // The control: cleared, the agent is titled by its identifier

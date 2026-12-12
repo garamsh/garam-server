@@ -12,7 +12,7 @@ import (
 
 // TestRealEngine_ActivatesItsGenerationAndIsolatesIt drives the shipped
 // arrangement on a real daemon (T12, and the workspace probe of
-// #1180's decision). Pinned Sherlock reports its status on loopback,
+// #1180's decision). Pinned the runtime reports its status on loopback,
 // the garam adapter beside it reads it and asks the supervisor over its
 // generation's socket, and the supervisor forwards the activation with
 // the leaf the adapter presented. Then a process in each container
@@ -53,7 +53,7 @@ func TestRealEngine_ActivatesItsGenerationAndIsolatesIt(t *testing.T) {
 	}
 	assert.Contains(t, rt.Env, "MODEL_KEY", "the control: the model credential is the runtime's")
 	assert.NotContains(t, rt.Mounts, "/run/garam-control")
-	assert.NotContains(t, rt.Mounts, "/var/lib/sherlock-workspace")
+	assert.NotContains(t, rt.Mounts, "/var/lib/garam-workspace")
 	for path, got := range rt.Open {
 		assert.NotEqual(t, "ok", got, "the runtime reaches %s", path)
 	}
@@ -62,12 +62,12 @@ func TestRealEngine_ActivatesItsGenerationAndIsolatesIt(t *testing.T) {
 
 	ws := h.report(space, append(reachable,
 		"--open", "/data/memory.db", "--open", "/data/outbox",
-		"--write", "/var/lib/sherlock-workspace")...)
+		"--write", "/var/lib/garam-workspace")...)
 	assert.NotContains(t, ws.Mounts, "/data", "the memory volume is not mounted where Exec children run")
 	for path, got := range ws.Open {
 		assert.NotEqual(t, "ok", got, "the workspace reaches %s", path)
 	}
-	assert.Equal(t, map[string]string{"/var/lib/sherlock-workspace": "ok"}, ws.Write,
+	assert.Equal(t, map[string]string{"/var/lib/garam-workspace": "ok"}, ws.Write,
 		"the control: the workspace writes its own volume")
 
 	ad := h.report(adapter, "--open", "/run/garam-control/control.sock", "--open", "/etc/garam/agent-token",
@@ -78,7 +78,7 @@ func TestRealEngine_ActivatesItsGenerationAndIsolatesIt(t *testing.T) {
 	assert.NotEqual(t, "ok", ad.Open["/var/run/docker.sock"])
 	assert.NotEqual(t, "ok", ad.Open["/run/docker.sock"])
 	assert.Equal(t, "ok", ad.Write["/outbox"], "and the outbox")
-	assert.NotContains(t, ad.Mounts, "/var/lib/sherlock-workspace")
+	assert.NotContains(t, ad.Mounts, "/var/lib/garam-workspace")
 
 	require.NoError(t, r.stop(), "stopping the supervisor leaves the workload")
 	assert.Equal(t, "true", h.inspect(runtime, "{{.State.Running}}"), "and the runtime runs on")

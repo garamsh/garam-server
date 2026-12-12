@@ -97,7 +97,7 @@ func TestRealEngine_DrainEndsTheWholeWorkload(t *testing.T) {
 	h.activated(1)
 	runtime, space := h.container(workload.RoleRuntime), h.container(workload.RoleWorkspace)
 	marker := "probe-" + strings.TrimPrefix(h.prefix, testPrefix)
-	memoryFile, workspaceFile := "/data/"+marker, "/var/lib/sherlock-workspace/"+marker
+	memoryFile, workspaceFile := "/data/"+marker, "/var/lib/garam-workspace/"+marker
 	h.mustDocker("exec", runtime, h.probe(runtime), "daemon", memoryFile)
 	h.mustDocker("exec", space, h.probe(space), "daemon", workspaceFile)
 
@@ -182,7 +182,7 @@ func TestRealEngine_StuckTurnKeepsTheDrainPending(t *testing.T) {
 	assert.NotContains(t, h.exitCodes(runtime, since), "137", "the runtime was not killed")
 }
 
-// TestRealEngine_HeldLockKeepsTheSuccessorFromServing holds Sherlock's
+// TestRealEngine_HeldLockKeepsTheSuccessorFromServing holds the runtime's
 // writer lock as the writer check (T3): with the memory store's lock
 // held by a leftover holder, the successor exits before it reports any
 // status, so nothing is activated for it and the generation ends. The
@@ -579,6 +579,6 @@ func TestRealEngine_DrainKeepsTheWorkspaceForTheTurn(t *testing.T) {
 	require.Len(t, spaceSignal, 1)
 	assert.Less(t, runtimeExit[0], spaceSignal[0], "the workspace is signalled after the runtime exited")
 	next := h.container(workload.RoleWorkspace)
-	found := h.mustDocker("exec", next, h.probe(next), "find", "/var/lib/sherlock-workspace", "question.txt")
+	found := h.mustDocker("exec", next, h.probe(next), "find", "/var/lib/garam-workspace", "question.txt")
 	assert.NotEmpty(t, found, "the control: the turn's tool call completed and wrote its result")
 }

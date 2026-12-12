@@ -279,7 +279,7 @@ describe("command palette", () => {
               objects: [
                 {
                   grn: "grn:acme/iam/bot/1c3d5e7f90a2b4c6",
-                  name: "Sherlock",
+                  name: "Watson",
                 },
               ],
               more: 0,
@@ -296,7 +296,7 @@ describe("command palette", () => {
 
     // Presence: the option's name goes on to carry the identifier.
     expect(
-      await screen.findByRole("option", { name: /^Sherlock/ }),
+      await screen.findByRole("option", { name: /^Watson/ }),
     ).toBeVisible();
   });
 

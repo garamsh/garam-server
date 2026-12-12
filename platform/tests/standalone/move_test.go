@@ -219,7 +219,7 @@ embedding:
 	assert.ElementsMatch(t, written, keys,
 		"one durable reply per answer sent, and none other, since the question")
 
-	// Sherlock's own stores, read once the new generation has stopped:
+	// the runtime's own stores, read once the new generation has stopped:
 	// the question asked after the switch is in the new store alone.
 	s.mustDocker("kill", "--signal", "TERM", h.container("runtime"))
 	s.eventually("the new generation stopped", func() bool { return h.container("runtime") == "" })

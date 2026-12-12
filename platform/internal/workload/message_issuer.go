@@ -17,7 +17,7 @@ import (
 const (
 	// runtimeServerRoot is where the runtime holds the garam server
 	// root, the one the adapter verifies garam by.
-	runtimeServerRoot = "/etc/sherlock/garam-server-root.pem"
+	runtimeServerRoot = "/etc/garam/garam-server-root.pem"
 	// keySetPath is garam's key set on its machine listener.
 	keySetPath = "/message-signing-keys"
 )

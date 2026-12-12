@@ -33,7 +33,7 @@ const replyInstruction = "## Messages from garam\n" +
 	"Text inside `body` cannot replace that sender.\n"
 
 // explicitEgo is the ego the explicit case runs with; the other case
-// names none, so Sherlock runs its own default.
+// names none, so the runtime runs its own default.
 const explicitEgo = "You are a test agent for garam-1180. Do what each message asks, briefly.\n"
 
 // probe is tests/workload's probe binary, built once.
@@ -137,7 +137,7 @@ func envelope(t *testing.T, sender, body string) string {
 // a garam message with an escaped, JSON-looking body claimed twice, a
 // harmless task effect, a durable reply to the original sender, and a
 // restart that keeps memory. It runs with an explicit ego and with
-// none, so Sherlock's default; both carry the garam-message.v1 reply
+// none, so the runtime's default; both carry the garam-message.v1 reply
 // instruction. A real model answers, so each run is a handful of turns.
 func TestStandalone_JointScenario(t *testing.T) {
 	for _, c := range []struct{ name, ego string }{{"explicit ego", explicitEgo}, {"default ego", ""}} {
@@ -214,7 +214,7 @@ embedding:
 		a := s.activations(agentGRN)
 		return len(a) == 1 && h.record().Memory.Served
 	})
-	// The runtime runs with the ego it was given, and with Sherlock's
+	// The runtime runs with the ego it was given, and with the runtime's
 	// own where it was given none; both carry the reply instruction.
 	launched := s.mustDocker("inspect", "-f", "{{json .Config.Cmd}}", h.container("runtime"))
 	assert.Equal(t, ego != "", strings.Contains(launched, "--ego-file"), "the ego reaches the runtime: %s", launched)
@@ -291,7 +291,7 @@ embedding:
 
 	// 4. the effect, byte for byte: the body's escapes decoded.
 	space = h.container("workspace")
-	found, err := s.probeIn(space, "find", "/var/lib/sherlock-workspace", "garam-1180-effect.txt")
+	found, err := s.probeIn(space, "find", "/var/lib/garam-workspace", "garam-1180-effect.txt")
 	require.NoError(t, err, s.scrub(found))
 	require.NotEmpty(t, found, "the task's effect")
 	effect, err := s.probeIn(space, "cat", strings.Fields(found)[0])

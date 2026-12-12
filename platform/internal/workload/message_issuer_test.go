@@ -38,7 +38,7 @@ func runtimeConfigOf(t *testing.T, c *stubContainer) (string, []map[string]strin
 		Revision string              `yaml:"revision"`
 		Issuers  []map[string]string `yaml:"issuers"`
 	}
-	require.NoError(t, yaml.Unmarshal(c.files["/etc/sherlock/config.yaml"].Data, &config))
+	require.NoError(t, yaml.Unmarshal(c.files["/etc/garam/config.yaml"].Data, &config))
 	return config.Revision, config.Issuers
 }
 
@@ -57,9 +57,9 @@ func TestRun_RendersGaramsIssuerIntoTheRuntime(t *testing.T) {
 	assert.Equal(t, []map[string]string{{
 		"issuer":       testIssuer,
 		"keys-url":     "https://garam.example/message-signing-keys",
-		"keys-ca-file": "/etc/sherlock/garam-server-root.pem",
+		"keys-ca-file": "/etc/garam/garam-server-root.pem",
 	}}, issuers)
-	root := runtime.files["/etc/sherlock/garam-server-root.pem"]
+	root := runtime.files["/etc/garam/garam-server-root.pem"]
 	assert.Equal(t, h.root.pem, root.Data)
 	assert.Equal(t, 0o600, int(root.Mode))
 	assert.Equal(t, 65532, root.UID)
@@ -76,8 +76,8 @@ func TestRun_RendersNothingWithoutAnIssuer(t *testing.T) {
 	h.start()
 	runtime, _, _ := h.serving()
 
-	assert.Equal(t, "revision: r1\n", string(runtime.files["/etc/sherlock/config.yaml"].Data))
-	assert.NotContains(t, runtime.files, "/etc/sherlock/garam-server-root.pem")
+	assert.Equal(t, "revision: r1\n", string(runtime.files["/etc/garam/config.yaml"].Data))
+	assert.NotContains(t, runtime.files, "/etc/garam/garam-server-root.pem")
 	_, _, adapter := h.serving()
 	assert.NotContains(t, adapter.spec.Env, "GARAM_ADAPTER_SIGN_MESSAGES=true", "the adapter signs nothing")
 }
@@ -227,8 +227,8 @@ func stubGaramKeys(t *testing.T, h *host, keyring message.Keyring) string {
 }
 
 // verifyAsTheRuntime is what the runtime does with garam's entry
-// (Sherlock's gateway.md at v0.3.0, plus keys-ca-file from
-// garamsh/sherlock#1008): it fetches the set at keys-url trusting the
+// (the runtime's gateway.md at v0.3.0, plus keys-ca-file from
+// the runtime's issue 1008): it fetches the set at keys-url trusting the
 // keys-ca-file bundle and nothing else, checks iss against the entry's
 // issuer, and verifies the signature under the key the header names.
 func verifyAsTheRuntime(entry map[string]string, caPEM []byte, signature string) error {
@@ -309,7 +309,7 @@ func garamSignature(t *testing.T, key *ecdsa.PrivateKey, kid string) string {
 // Two controls sit beside it. Fetched trusting the system roots instead
 // of the rendered bundle, the set is unreachable, so the bundle is what
 // reaches it; and a signature under a key garam never published is
-// refused, so the set is what decides. The Sherlock release with
+// refused, so the set is what decides. The the runtime release with
 // keys-ca-file is untagged, so the runtime's own verification is stood
 // in for here (#1269).
 func TestRun_ARuntimeVerifiesGaramsSignatureByTheRenderedEntry(t *testing.T) {
@@ -322,7 +322,7 @@ func TestRun_ARuntimeVerifiesGaramsSignatureByTheRenderedEntry(t *testing.T) {
 	runtime, _, _ := h.serving()
 	_, issuers := runtimeConfigOf(t, runtime)
 	require.Len(t, issuers, 1)
-	entry, caPEM := issuers[0], runtime.files["/etc/sherlock/garam-server-root.pem"].Data
+	entry, caPEM := issuers[0], runtime.files["/etc/garam/garam-server-root.pem"].Data
 
 	require.Len(t, keyring.keys, 1)
 	garamKey, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), keyring.private)

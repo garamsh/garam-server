@@ -24,7 +24,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
-// runtimeDouble is Sherlock v0.1.0's loopback gateway as the adapter
+// runtimeDouble is runtime v0.1.0's loopback gateway as the adapter
 // reads it: its status, its ingress keyed by the caller's identifier,
 // the lookup of one it took, and its event stream. A turn is ended by
 // the test.

@@ -87,9 +87,9 @@ func newStandaloneRunCommand(dirs *hostDirs) *cobra.Command {
 		"garam's machine listener as the adapter reaches it from its container (default --machine-url)")
 	f.StringVar(&s.modelEnv, "model-env-file", "",
 		"KEY=VALUE lines the runtime alone receives, readable by its owner alone (required by the standalone placement)")
-	f.StringVar(&s.images.Runtime, "runtime-image", "", "the sherlock-agent image, by digest (required by the standalone placement)")
+	f.StringVar(&s.images.Runtime, "runtime-image", "", "the garam-agent image, by digest (required by the standalone placement)")
 	f.StringVar(&s.images.Workspace, "workspace-image", "",
-		"the sherlock-workspace image, by digest (required by the standalone placement)")
+		"the garam-workspace image, by digest (required by the standalone placement)")
 	f.StringVar(&s.images.Adapter, "adapter-image", "",
 		"the garam image the adapter runs, by digest (required by the standalone placement)")
 	f.StringVar(&s.runtimeAddress, "runtime-address", "",

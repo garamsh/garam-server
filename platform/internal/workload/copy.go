@@ -13,11 +13,11 @@ import (
 
 // storeFiles is the runtime's memory file and the two sidecars SQLite
 // keeps beside it, which with the outbox are the agent's stored state
-// (Sherlock v0.8.0, docs/architecture/deployment.md §Snapshot and
+// (runtime v0.8.0, docs/architecture/deployment.md §Snapshot and
 // restore). Its writer lock is not state and is not copied.
 var storeFiles = []string{"memory.db", "memory.db-wal", "memory.db-shm"}
 
-// writerLock is the file Sherlock's writer holds an exclusive flock on
+// writerLock is the file the runtime's writer holds an exclusive flock on
 // for as long as it has the store open.
 const writerLock = "memory.db.lock"
 

@@ -63,17 +63,17 @@ describe("agent page", () => {
   it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/agents`, () =>
-        HttpResponse.json([{ ...reportedAgent, name: "Sherlock" }]),
+        HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
       ),
     );
     await renderAgent();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Sherlock" }),
+      screen.getByRole("heading", { level: 1, name: "Watson" }),
     ).toBeInTheDocument();
-    const dialog = await openRename("Sherlock");
+    const dialog = await openRename("Watson");
     expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
-      "Sherlock",
+      "Watson",
     );
   });
 

@@ -15,18 +15,18 @@ import (
 )
 
 // Paths inside the containers. The memory volume goes on /data, the
-// directory Sherlock's agent image makes and gives 65532
+// directory the runtime's agent image makes and gives 65532
 // (build/agent.Dockerfile at v0.8.0); the runtime's other paths and the
-// workspace's are what Sherlock's own fixture mounts
+// workspace's are what the runtime's own fixture mounts
 // (deploy/runtime-fixture at v0.8.0).
 const (
 	memoryTarget    = "/data"
 	outboxDir       = "outbox"
 	outboxTarget    = "/outbox"
-	workspaceTarget = "/var/lib/sherlock-workspace"
-	runtimeConfig   = "/etc/sherlock/config.yaml"
-	runtimeEgo      = "/etc/sherlock/ego.md"
-	runtimeInstr    = "/etc/sherlock/instructions.md"
+	workspaceTarget = "/var/lib/garam-workspace"
+	runtimeConfig   = "/etc/garam/config.yaml"
+	runtimeEgo      = "/etc/garam/ego.md"
+	runtimeInstr    = "/etc/garam/instructions.md"
 	adapterFiles    = "/etc/garam"
 	socketTarget    = "/run/garam-control"
 )
@@ -40,7 +40,7 @@ const (
 )
 
 // workspaceCaps is what the workspace's executor needs to drop each
-// child to its own account and namespace (Sherlock's
+// child to its own account and namespace (the runtime's
 // deploy/local/docker-compose.yml at v0.8.0 records why each).
 var workspaceCaps = []string{"SETUID", "SETGID", "CHOWN", "SYS_ADMIN", "KILL"}
 

@@ -89,7 +89,7 @@ func (s *Supervisor) moveOwed() (bool, error) {
 }
 
 // movable refuses a move from a store whose writer was not positively
-// stopped: exited 0 after its drain, as Sherlock requires of a copy
+// stopped: exited 0 after its drain, as the runtime requires of a copy
 // (deployment.md §Snapshot and restore at v0.8.0). The writer lock,
 // the other half, is the copy's to hold.
 func (s *Supervisor) movable() error {

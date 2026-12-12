@@ -12,13 +12,13 @@ import (
 // (GARAM_MACHINE_ISSUER in stack_test.go).
 const stackIssuer = "https://garam.test"
 
-// signingConfig is a runtime configuration with Sherlock's offline mock
+// signingConfig is a runtime configuration with the runtime's offline mock
 // model that refuses every unsigned message, so a message the runtime
 // takes is one whose signature it verified.
 const signingConfig = "revision: r1\nrequire-signature: true\nmodel:\n  provider: mock\n"
 
 // TestStandalone_SignsWhereTheHostNamesGaramsIssuer holds #1312 end to
-// end against the pinned Sherlock: a host naming garam's issuer has its
+// end against the pinned the runtime: a host naming garam's issuer has its
 // runtime trust garam's key set and its adapter sign, so a message
 // reaches a runtime that refuses anything unsigned, and its turn
 // completes. The control is a second host naming an issuer garam does

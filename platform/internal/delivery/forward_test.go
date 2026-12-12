@@ -340,7 +340,7 @@ func TestRun_SetsAsideEntriesWrittenUnderARuntimesEarlierIDAndLeavesThem(t *test
 	queue := newGaramQueue(t, time.Second)
 	dir := t.TempDir()
 	earlier := entryFor("entry-earlier", "reply written before the restart")
-	earlier["agent_id"] = "sherlock-laptop"
+	earlier["agent_id"] = "watson-laptop"
 	writeEntry(t, dir, earlier)
 	writeEntry(t, dir, entryFor("entry-attached", "reply written under the GRN"))
 	forwarding(t, queue, dir)

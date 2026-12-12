@@ -118,13 +118,14 @@ instance, first met here.
   instance's token, in `platform/internal/app/postgres`, records it in
   `instance_contacts` and skips the write while the kept time is under
   a second old, so a busy record writes once a second.
-- **The wire is the interface's own specification, vendored**
-  ([ADR-0186](./adr/0186-the-cluster-connection-routes-are-served-from-the-interfaces-own-specification-vendored-at-a-pinned-commit.md)).
-  `platform/api/cluster-connection/v1alpha1/openapi.yaml` is
-  authoritative for the shapes, and garam-bot-operator's `README.md`
-  beside the original for the behaviour. The pin is
-  `CLUSTER_CONNECTION_PIN` in `platform/Makefile`. garam serves every
-  route the interface defines.
+- **The wire is the interface's own specification, read in place**
+  ([ADR-0186](./adr/0186-the-cluster-connection-routes-are-served-from-the-interfaces-own-specification-vendored-at-a-pinned-commit.md),
+  superseded in part by ADR-0196).
+  `bot/api/cluster-connection/v1alpha1/openapi.yaml` is authoritative
+  for the shapes, and `README.md` beside it for the behaviour;
+  `make -C platform gen` generates the routes from that file, and no
+  copy, pin or `check-vendor` remains. garam serves every route the
+  interface defines.
 - **A connector is told apart by the address it connects from and by
   its subject**
   ([ADR-0200](./adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)).

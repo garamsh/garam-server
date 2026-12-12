@@ -3,7 +3,7 @@
 // prepares, enrolls and runs the host's supervisor, against a real
 // garam built from this tree — its api and machine listener as
 // containers over a database tests/testprincipal creates — on a real
-// rootless Docker daemon with the pinned Sherlock images.
+// rootless Docker daemon with the runtime and workspace images.
 //
 // `make -C platform standalone-e2e` runs it. It needs:
 //   - GARAM_TEST_DOCKER_HOST: the rootless daemon, unix://…
@@ -11,9 +11,8 @@
 //   - GARAM_TEST_POSTGRES_CONTAINER: that server's container, whose
 //     network the garam containers join
 //   - GARAM_TEST_GARAM_IMAGE: this tree's garam image, by ID
-//   - GARAM_TEST_RUNTIME_IMAGE, GARAM_TEST_WORKSPACE_IMAGE: Sherlock's,
-//     which `make -C platform standalone-e2e` names from the Makefile's
-//     pin
+//   - GARAM_TEST_RUNTIME_IMAGE, GARAM_TEST_WORKSPACE_IMAGE: the runtime and
+//     workspace images, by digest
 //   - GARAM_TEST_POLICY_CA, GARAM_TEST_POLICY_KEY: the root and the key
 //     of the policy service the compose stack runs, which the api and
 //     the machine listener containers reach at policy:8443
@@ -73,7 +72,7 @@ func required(t *testing.T, name string) string {
 	t.Helper()
 	v := os.Getenv(name)
 	if v == "" {
-		t.Fatalf("%s is required: run this suite through make -C platform standalone-e2e, with OCI_REGISTRY set to the registry holding the Sherlock images or the variable set directly", name)
+		t.Fatalf("%s is required: run this suite through make -C platform standalone-e2e, with the variable set in the environment", name)
 	}
 	return v
 }

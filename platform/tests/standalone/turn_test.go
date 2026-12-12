@@ -13,7 +13,7 @@ import (
 // A model turn's outcome is read from where the runtime records it, not
 // from whether the model chose to call message_send (#1207): garam
 // records the message completed once the runtime committed the turn
-// the message began, and Sherlock stores what the turn answered as its
+// the message began, and the runtime stores what the turn answered as its
 // own sources, both what a message_send carried and the reply the turn
 // ended with (internal/agent/service.go at v0.8.0). A reply is asserted
 // only where it is the scenario's claim.

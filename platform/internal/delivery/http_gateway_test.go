@@ -72,12 +72,12 @@ func TestHTTPGateway_PostReportsWhatTheGatewayRefusedWith(t *testing.T) {
 	assert.Contains(t, err.Error(), "id reused with different content")
 }
 
-// TestHTTPGateway_PostCarriesTheSignatureInTheMemberSherlockNames is
-// the ingress body Sherlock v0.4.0 takes (gateway.md, §Signed
+// TestHTTPGateway_PostCarriesTheSignatureInTheMemberTheRuntimeNames is
+// the ingress body runtime v0.4.0 takes (gateway.md, §Signed
 // messages): the signature as the string member signature, beside the
 // content it covers, both as they were handed in. The unsigned post in
 // the test above is the control: it carries no such member at all.
-func TestHTTPGateway_PostCarriesTheSignatureInTheMemberSherlockNames(t *testing.T) {
+func TestHTTPGateway_PostCarriesTheSignatureInTheMemberTheRuntimeNames(t *testing.T) {
 	var sent map[string]any
 	gateway := gatewayAnswering(t, func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&sent))
@@ -91,7 +91,7 @@ func TestHTTPGateway_PostCarriesTheSignatureInTheMemberSherlockNames(t *testing.
 }
 
 // TestHTTPGateway_PostReadsEachSignatureRefusalAsUndelivered holds the
-// refusals Sherlock's ingress answers about a signature to the answer
+// refusals the runtime's ingress answers about a signature to the answer
 // the loop leaves to lapse: each is an unavailable error carrying the
 // runtime's own words, never one that completes or pairs anything.
 func TestHTTPGateway_PostReadsEachSignatureRefusalAsUndelivered(t *testing.T) {

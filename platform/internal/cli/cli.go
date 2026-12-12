@@ -113,7 +113,7 @@
 //	GARAM_ADAPTER_SIGN_MESSAGES  forward garam's signature beside each
 //	                       message (default false; accepts what
 //	                       strconv.ParseBool does). Turned on only once
-//	                       the runtime is Sherlock v0.4.0 or later and
+//	                       the runtime is v0.4.0 or later and
 //	                       trusts garam's issuer (docs/architecture/
 //	                       adapter.md §Foreign facts this rests on)
 //	GARAM_POLICY_ADDR      the policy service's gRPC address (optional;

@@ -155,7 +155,7 @@ func (s *Supervisor) endAttached(ctx context.Context, ctl *controlServer, in *in
 // attached refuses a runtime that does not report, at the attached
 // address, the generation the request names serving under the
 // intent's epoch and revision. It is provenance for a runtime the
-// supervisor did not start: Sherlock mints a generation only once it
+// supervisor did not start: the runtime mints a generation only once it
 // holds its store's lock, so a fresh one serving holds the store
 // (ADR-0111). A status it could not read is KindUnavailable; any other
 // mismatch is KindFailedPrecondition.

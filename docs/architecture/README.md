@@ -1671,8 +1671,9 @@ ADRs:
   connector, each an instance of the `garam-bot-connector` app
 - [0186](./adr/0186-the-cluster-connection-routes-are-served-from-the-interfaces-own-specification-vendored-at-a-pinned-commit.md)
   — the paths under `/cluster-connection/v1alpha1/` are served on the
-  machine listener from garam-bot-operator's specification, vendored
-  byte for byte at a commit the PM pins and `check-vendor` holds;
+  machine listener from the interface's specification, vendored
+  at a pinned commit and, since #2577, read in place from
+  `bot/api/cluster-connection/` with the pin and `check-vendor` gone;
   accepted, built (#2046); supersedes 0019 in part, for those paths
   only; superseded by 0196 from #2133
 - [0187](./adr/0187-a-declaration-placed-on-a-cluster-is-written-under-iam-cluster-declare-into-a-log-per-record-the-connector-long-polls.md)

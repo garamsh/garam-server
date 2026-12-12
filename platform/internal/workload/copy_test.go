@@ -61,7 +61,7 @@ func TestCopyStore_CopiesTheStateAndNothingElse(t *testing.T) {
 }
 
 // TestCopyStore_RefusesAStoreWhoseWriterHoldsItsLock holds the copy to
-// Sherlock's writer lock: held by another open file, as a writer that
+// the runtime's writer lock: held by another open file, as a writer that
 // has not stopped holds it, the copy refuses and writes nothing. The
 // control is the same store once the lock is released.
 func TestCopyStore_RefusesAStoreWhoseWriterHoldsItsLock(t *testing.T) {

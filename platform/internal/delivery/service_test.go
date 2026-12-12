@@ -1163,7 +1163,7 @@ func garamsContent(body string) string {
 // TestRun_ForwardsGaramsContentAndNoSignatureByDefault is ADR-0101
 // step 2 with the switch left off: the runtime is handed the octets
 // garam answered the claim with, unchanged, and no signature member,
-// which a runtime older than Sherlock v0.3.0 refuses and one that does
+// which a runtime older than v0.3.0 refuses and one that does
 // not trust garam's issuer refuses too. The second message is a claim
 // from a garam that predates ADR-0101, which the adapter still encodes
 // itself; the first assertion is what makes the test able to tell the
@@ -1183,7 +1183,7 @@ func TestRun_ForwardsGaramsContentAndNoSignatureByDefault(t *testing.T) {
 }
 
 // TestRun_ForwardsEachAttemptsSignatureOnceSwitchedOn is the switch on:
-// the signature travels in the member Sherlock's ingress names, beside
+// the signature travels in the member the runtime's ingress names, beside
 // the content it covers, and a redelivery carries the signature of its
 // own attempt over the same content. A claim garam answered with no
 // content carries no signature either, which is the control: a
@@ -1219,7 +1219,7 @@ func TestRun_ForwardsEachAttemptsSignatureOnceSwitchedOn(t *testing.T) {
 }
 
 // TestRun_RedeliversAMessageWhoseSignatureTheRuntimeRefused holds the
-// three refusals Sherlock's ingress answers about a signature
+// three refusals the runtime's ingress answers about a signature
 // (gateway.md at v0.4.0, §Signed messages) to the adapter's contract
 // for every answer it cannot use: nothing is paired or completed, the
 // lease lapses, and garam hands the message out again, signed afresh.

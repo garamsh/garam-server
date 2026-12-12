@@ -47,7 +47,7 @@ func beforeLegacyRemoval(t *testing.T, p *pgxpool.Pool, schema string) (*migrate
 	// off for the one this seeds, as a definition written before it.
 	require.NoError(t, exec(`ALTER TABLE §agent_definitions DISABLE TRIGGER agent_definitions_closed`))
 	require.NoError(t, exec(`INSERT INTO §agent_definitions (agent_grn, org_grn, operator_grn, agent_values, defined_by, created_at, name)
-		VALUES ($1, $2, $3, '{}', '`+formerGRN("root", "user", "ada")+`', now(), 'Sherlock')`, legacyAgent, org, operator))
+		VALUES ($1, $2, $3, '{}', '`+formerGRN("root", "user", "ada")+`', now(), 'Watson')`, legacyAgent, org, operator))
 	require.NoError(t, exec(`ALTER TABLE §agent_definitions ENABLE TRIGGER agent_definitions_closed`))
 	require.NoError(t, exec(`INSERT INTO §messages (id, recipient_grn, sender_grn, idempotency_key, body, created_at)
 		VALUES ('m-1', $1, $2, 'k-1', 'hello', now())`, legacyAgent, fencedAgent))

@@ -19,17 +19,17 @@ async function openRename(user: ReturnType<typeof userEvent.setup>) {
     <BotMenu
       org="acme"
       agent="1c3d5e7f90a2b4c6"
-      botName="Sherlock"
-      name="Sherlock"
+      botName="Watson"
+      name="Watson"
       renameDenied={null}
       move={{ reason: "Nothing runs it yet." }}
     />,
   );
   await user.click(
-    screen.getByRole("button", { name: "More actions for Sherlock" }),
+    screen.getByRole("button", { name: "More actions for Watson" }),
   );
   await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
-  return within(screen.getByRole("alertdialog", { name: "Rename Sherlock" }));
+  return within(screen.getByRole("alertdialog", { name: "Rename Watson" }));
 }
 
 describe("renaming a bot", () => {

@@ -30,15 +30,15 @@ import (
 )
 
 // errStoreLocked is a runtime start its store's lock refused, as
-// Sherlock's lockWriter refuses a second opener with ErrStoreLocked.
+// the runtime's lockWriter refuses a second opener with ErrStoreLocked.
 var errStoreLocked = errors.New("another process owns the memory store")
 
-// directRuntime stands in for a Sherlock process on a direct host. It
-// starts in the order Sherlock's serveAgent keeps at
+// directRuntime stands in for a the runtime process on a direct host. It
+// starts in the order the runtime's serveAgent keeps at
 // d63ac48957cea7214cdd4cfb06b45b1b859e3d7d: flock(LOCK_EX|LOCK_NB) on
 // <store>.lock first, then a generation minted, and only then the
 // listener bound. Its drain closes the listener and releases the lock
-// last (Sherlock ADR 0022). A lock is one per open file, so a second
+// last (the runtime ADR 0022). A lock is one per open file, so a second
 // runtime in this process is refused as a second process would be.
 type directRuntime struct {
 	agentID    string
@@ -380,7 +380,7 @@ func TestDirectAttachment_RefusesWhatTheRuntimeDoesNotReport(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, got.status, "nothing answers at the address")
 	assert.Equal(t, "undecided", got.kind)
 
-	own, err := startDirectRuntime(t, h.store, h.address, "sherlock-laptop", h.epoch)
+	own, err := startDirectRuntime(t, h.store, h.address, "watson-laptop", h.epoch)
 	require.NoError(t, err)
 	got = h.activate(t, "own-id", h.epoch, own.generation)
 	assert.Equal(t, http.StatusServiceUnavailable, got.status, "a runtime under its own ID answers the GRN's path 404")
@@ -389,7 +389,7 @@ func TestDirectAttachment_RefusesWhatTheRuntimeDoesNotReport(t *testing.T) {
 
 	rt, err := startDirectRuntime(t, h.store, h.address, h.agent.String(), h.epoch)
 	require.NoError(t, err)
-	rt.reportAs("sherlock-laptop")
+	rt.reportAs("watson-laptop")
 	got = h.activate(t, "other-agent", h.epoch, rt.generation)
 	assert.Equal(t, http.StatusForbidden, got.status, "the status names another agent_id")
 	assert.Equal(t, "placement_not_current", got.kind)

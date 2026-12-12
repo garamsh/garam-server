@@ -82,15 +82,15 @@ func TestAgentName_AManagedCreationNamesTheAgentAndARetryAsksForTheSameName(t *t
 	s := newManagedStack(t)
 	ref := s.creationRef(t, s.member, "named-1")
 	path := "/operators/" + pathEscape(s.controller.String()) + "/managed-agents"
-	got := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "  sherlock  "))
+	got := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "   watson  "))
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	var m machinegen.ManagedAgent
 	require.NoError(t, json.Unmarshal([]byte(got.body), &m))
 	named, err := grn.Parse(m.Grn)
 	require.NoError(t, err)
-	assert.Equal(t, "sherlock", storedName(t, s.pool, named))
+	assert.Equal(t, "watson", storedName(t, s.pool, named))
 
-	again := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "sherlock"))
+	again := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "watson"))
 	assert.Equal(t, http.StatusOK, again.status, "the same name is the same request: %s", again.body)
 	other := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "watson"))
 	assert.Equal(t, http.StatusConflict, other.status, "another name is another request: %s", other.body)
@@ -121,13 +121,13 @@ func namedBindingBody(requestID string, assignee grn.GRN, ref, name string) stri
 func TestAgentName_AnApprovalBindsTheNameAndAdmissionWritesIt(t *testing.T) {
 	s := newTokenStack(t)
 	ref := s.creationRef(t, s.member, "enrol-named")
-	body := namedBindingBody("enrol-named", s.controller, ref, "sherlock")
+	body := namedBindingBody("enrol-named", s.controller, ref, "watson")
 	got := s.prepare(t, body)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	var approval machinegen.AgentEnrollmentApproval
 	require.NoError(t, json.Unmarshal([]byte(got.body), &approval))
 	require.NotNil(t, approval.Name)
-	assert.Equal(t, "sherlock", *approval.Name)
+	assert.Equal(t, "watson", *approval.Name)
 
 	again := s.prepare(t, body)
 	assert.Equal(t, http.StatusOK, again.status, again.body)
@@ -139,7 +139,7 @@ func TestAgentName_AnApprovalBindsTheNameAndAdmissionWritesIt(t *testing.T) {
 	require.Equal(t, http.StatusCreated, admitted.status, admitted.body)
 	g, err := grn.Parse(admissionOf(t, admitted).Grn)
 	require.NoError(t, err)
-	assert.Equal(t, "sherlock", storedName(t, s.pool, g))
+	assert.Equal(t, "watson", storedName(t, s.pool, g))
 }
 
 // TestAgentName_AReplacementCarriesNoName: a replacement moves an
@@ -149,7 +149,7 @@ func TestAgentName_AReplacementCarriesNoName(t *testing.T) {
 	s := newTokenStack(t)
 	raw, _ := json.Marshal(map[string]any{
 		"requestId": "replace-named", "placement": "managed", "assignee": s.controller.String(),
-		"operationRef": "ref", "name": "sherlock",
+		"operationRef": "ref", "name": "watson",
 		"replaces": map[string]string{"agent": s.agent.String(), "expectedAssignee": s.controller.String(), "expectedEpoch": "1"},
 	})
 	got := s.prepare(t, string(raw))
@@ -169,17 +169,17 @@ func TestAgentName_RenameIsAuthorizedOnTheAgentsOwnGRN(t *testing.T) {
 		return browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, cookie, body)
 	}
 
-	status, body := rename(s.ada, denied, `{"name":" sherlock "}`)
+	status, body := rename(s.ada, denied, `{"name":"  watson "}`)
 	require.Equal(t, http.StatusOK, status, body)
-	assert.Equal(t, "sherlock", agentName(t, s.url, s.ada, denied))
+	assert.Equal(t, "watson", agentName(t, s.url, s.ada, denied))
 	status, body = rename(s.ada, denied, `{"name":"`+strings.Repeat("n", 101)+`"}`)
 	assert.Equal(t, http.StatusBadRequest, status, "a name over 100 characters is refused: %s", body)
-	assert.Equal(t, "sherlock", agentName(t, s.url, s.ada, denied), "and changes nothing")
+	assert.Equal(t, "watson", agentName(t, s.url, s.ada, denied), "and changes nothing")
 
 	s.decisions.forbidOn(s.adaGRN, org.ActionAgentRename, denied)
 	status, body = rename(s.ada, denied, `{"name":"watson"}`)
 	assert.Equal(t, http.StatusForbidden, status, "the service forbidding the pair refuses the rename: %s", body)
-	assert.Equal(t, "sherlock", agentName(t, s.url, s.dan, denied))
+	assert.Equal(t, "watson", agentName(t, s.url, s.dan, denied))
 	status, body = rename(s.ada, sibling, `{"name":"watson"}`)
 	assert.Equal(t, http.StatusOK, status, "control: the sibling renames: %s", body)
 	status, body = rename(s.dan, denied, `{"name":null}`)
@@ -201,9 +201,9 @@ func TestAgentName_AMemberRenamesAnAgent(t *testing.T) {
 	member := &http.Cookie{Name: "garam_session", Value: token}
 
 	a := seedAgent(t, s.agents, s.acme)
-	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+a.Identifier, member, `{"name":"sherlock"}`)
+	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+a.Identifier, member, `{"name":"watson"}`)
 	require.Equal(t, http.StatusOK, status, body)
-	assert.Equal(t, "sherlock", agentName(t, s.url, member, a))
+	assert.Equal(t, "watson", agentName(t, s.url, member, a))
 }
 
 // TestAgentName_SearchFindsAnAgentByItsName: the org search matches the
@@ -212,7 +212,7 @@ func TestAgentName_AMemberRenamesAnAgent(t *testing.T) {
 func TestAgentName_SearchFindsAnAgentByItsName(t *testing.T) {
 	s := newListStack(t)
 	g := seedAgent(t, s.agents, s.acme)
-	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, s.ada, `{"name":"Sherlock"}`)
+	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, s.ada, `{"name":"Watson"}`)
 	require.Equal(t, http.StatusOK, status, body)
 
 	for _, q := range []string{"herloc", g.Identifier[:6]} {
@@ -229,6 +229,6 @@ func TestAgentName_SearchFindsAnAgentByItsName(t *testing.T) {
 		require.Len(t, agents, 1, "%q: %s", q, body)
 		assert.Equal(t, g.String(), agents[0].Grn)
 		require.NotNil(t, agents[0].Name)
-		assert.Equal(t, "Sherlock", *agents[0].Name)
+		assert.Equal(t, "Watson", *agents[0].Name)
 	}
 }
