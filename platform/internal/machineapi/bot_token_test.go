@@ -189,6 +189,7 @@ func TestExchangeBotToken_TranslatesTheDomainsRefusals(t *testing.T) {
 	}{
 		{"an actor that authenticates nothing", bot.ErrActorTokenRefused, http.StatusUnauthorized, "invalid_token"},
 		{"a bot not placed on the record", bot.ErrBotNotPlaced, http.StatusBadRequest, "invalid_request"},
+		{"the organization used its bot-hours", bot.ErrUsageLimitReached, http.StatusBadRequest, "invalid_request"},
 		{"an actor whose installation hosts no bots", bot.ErrNotHosting, http.StatusBadRequest, "invalid_request"},
 		{"another audience", bot.ErrAudienceRefused, http.StatusBadRequest, "invalid_target"},
 		{"a scope", bot.ErrScopeUndefined, http.StatusBadRequest, "invalid_scope"},

@@ -331,6 +331,48 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotUsageNoticesKind.
+const (
+	BotUsageNoticesKindLimit   BotUsageNoticesKind = "limit"
+	BotUsageNoticesKindStopped BotUsageNoticesKind = "stopped"
+	BotUsageNoticesKindWarning BotUsageNoticesKind = "warning"
+)
+
+// Valid indicates whether the value is a known member of the BotUsageNoticesKind enum.
+func (e BotUsageNoticesKind) Valid() bool {
+	switch e {
+	case BotUsageNoticesKindLimit:
+		return true
+	case BotUsageNoticesKindStopped:
+		return true
+	case BotUsageNoticesKindWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotUsageState.
+const (
+	BotUsageStateLimit   BotUsageState = "limit"
+	BotUsageStateOk      BotUsageState = "ok"
+	BotUsageStateWarning BotUsageState = "warning"
+)
+
+// Valid indicates whether the value is a known member of the BotUsageState enum.
+func (e BotUsageState) Valid() bool {
+	switch e {
+	case BotUsageStateLimit:
+		return true
+	case BotUsageStateOk:
+		return true
+	case BotUsageStateWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChangeEventChange.
 const (
 	ChangeEventMemberAdded       ChangeEventChange = "member_added"
@@ -1608,6 +1650,33 @@ type BotAvailability struct {
 
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
+
+// BotUsage An organization's month of the default bot cluster (ADR-0237).
+type BotUsage struct {
+	// Hours Bot-hours counted this month.
+	Hours int `json:"hours"`
+
+	// Limit The bot-hours the month allows: the organization's own limit, else the deployment's configured default.
+	Limit int `json:"limit"`
+
+	// Notices What the organization was told this month, once each.
+	Notices []struct {
+		At   time.Time           `json:"at"`
+		Kind BotUsageNoticesKind `json:"kind"`
+	} `json:"notices"`
+
+	// Period The first day of the month, UTC.
+	Period openapi_types.Date `json:"period"`
+
+	// State `warning` from the configured share of the limit, `limit` once the month's hours are all used and the next exchange is refused.
+	State BotUsageState `json:"state"`
+}
+
+// BotUsageNoticesKind defines model for BotUsage.Notices.Kind.
+type BotUsageNoticesKind string
+
+// BotUsageState `warning` from the configured share of the limit, `limit` once the month's hours are all used and the next exchange is refused.
+type BotUsageState string
 
 // ChangeEvent defines model for ChangeEvent.
 type ChangeEvent struct {
@@ -3486,6 +3555,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// GetBotUsage Read the organization's use of the default bot cluster this month. Requires the `member` role.
+	// (GET /orgs/{org}/bot-usage)
+	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
@@ -4956,6 +5028,32 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditRecords(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetBotUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotUsage(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8340,6 +8438,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)

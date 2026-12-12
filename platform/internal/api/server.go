@@ -55,6 +55,8 @@ type Server struct {
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService
+	usage        bot.UsageStore
+	usagePolicy  bot.UsagePolicy
 	cfg          Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).

@@ -129,6 +129,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	usagePolicy, err := botUsagePolicy()
+	if err != nil {
+		return err
+	}
 	// One store keeps the app system's records and an instance's
 	// credentials, another what is declared on an instance and what it
 	// reports.
@@ -166,7 +170,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithPolicyRelay(relay).
 		WithApps(apps, apps, bots, bots, bots).
-		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes}))
+		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
+		WithBotUsage(bots, usagePolicy)
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {

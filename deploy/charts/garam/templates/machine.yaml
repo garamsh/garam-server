@@ -82,6 +82,12 @@ spec:
               value: {{ required "machine.agentTokenLifetime is required" .Values.machine.agentTokenLifetime | quote }}
             - name: GARAM_INSTANCE_REGISTRATION_LIMIT
               value: {{ required "machine.instanceRegistrationLimit is required" .Values.machine.instanceRegistrationLimit | quote }}
+{{- with .Values.botUsage.defaultHours }}
+            - name: GARAM_BOT_USAGE_DEFAULT_HOURS
+              value: {{ . | quote }}
+            - name: GARAM_BOT_USAGE_WARN_PERCENT
+              value: {{ required "botUsage.warnPercent is required with botUsage.defaultHours" $.Values.botUsage.warnPercent | quote }}
+{{- end }}
             - name: GARAM_MACHINE_ISSUER
               value: {{ required "machine.issuer is required" .Values.machine.issuer | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}

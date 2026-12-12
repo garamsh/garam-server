@@ -52,6 +52,11 @@ type Config struct {
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService
+	// Usage counts the bot-hours of the default bot cluster and
+	// UsagePolicy configures its limit and warning (ADR-0237); with
+	// either unset no hour is counted.
+	Usage       UsageStore
+	UsagePolicy UsagePolicy
 }
 
 // Service is how a connector reads what is declared for its instance

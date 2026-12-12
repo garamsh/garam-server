@@ -206,6 +206,17 @@ connector is `garamsh/garam-bot-operator`'s interface
   ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
   CLI's. These are not merged with the agent records the Bots pages
   show.
+- **The default bot cluster is metered at the bot-token exchange.**
+  An exchange that places a bot on an instance flagged `metered` counts
+  one bot-hour of the organization for the UTC month, in the statement
+  that checks the limit (`GARAM_BOT_USAGE_DEFAULT_HOURS`, or the row of
+  `bot_usage_limits`). The exchange past the limit is answered 400
+  `invalid_request` and deletes that organization's metered bot
+  tokens; the warning, the limit and the stop are each kept once a
+  month in `bot_usage_notices`, and `getBotUsage` answers them with the
+  count and the limit. `garam bot-usage` sets the flag and an
+  organization's own limit
+  ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
 
 ## Rationale
 

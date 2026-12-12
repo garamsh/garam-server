@@ -307,6 +307,12 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		// 400.
 		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
 		status, body.Error = http.StatusUnauthorized, machinegen.InvalidToken
+	case errors.Is(err, bot.ErrUsageLimitReached):
+		// The connector refuses the bot on 400, as it does a bot no
+		// declaration places; the description names the limit for the
+		// connector's report (ADR-0237 decision 4).
+		description := bot.ErrUsageLimitReached.Error()
+		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.InvalidRequest, &description
 	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting):
 		// RFC 8693 §2.2.2: a subject unacceptable by policy is
 		// invalid_request.

@@ -83,6 +83,20 @@ database:
   secretName: ""
   secretKey: uri
 
+# What an organization may use of the default bot cluster a calendar
+# month (UTC), in bot-hours, and the share of it at which the
+# organization is warned (ADR-0237). Both go to the api, which answers
+# the usage, and to the machine listener, which counts it. defaultHours
+# is the limit of every organization that has none of its own: 100
+# bot-hours is one bot running about four days, a conservative free
+# allowance that a deployment raises or lowers here, and that
+# `garam bot-usage limit <org> <hours>` replaces for one organization.
+# Emptying defaultHours meters nothing, which a deployment with no
+# default cluster does.
+botUsage:
+  defaultHours: 100
+  warnPercent: 80
+
 api:
   # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
   # deployment with one schedulable Node sets one; zero is refused.

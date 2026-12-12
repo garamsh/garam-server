@@ -177,6 +177,13 @@ func (s *service) MintBotToken(ctx context.Context, exchange BotExchange) (*BotT
 	if err != nil {
 		return nil, err
 	}
+	// The hour is counted once the token is kept, so that a write that
+	// fails spends none (ADR-0237 decision 1). The value is not handed
+	// out until it is counted, and a refusal revokes the token with the
+	// rest of the organization's.
+	if err := s.meter(ctx, place); err != nil {
+		return nil, err
+	}
 	return &BotToken{Value: value, Bot: bot, Place: place, Scope: []string{},
 		KeyThumbprint: exchange.KeyThumbprint, ExpiresAt: expiresAt}, nil
 }

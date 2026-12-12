@@ -2009,6 +2009,14 @@ ADRs:
   product's first process, moves by the existing rules and is delivered
   to its orderer, a participant of this PC, as the item's content kept
   when it is first read done; accepted, built (#2483)
+- [0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)
+  — the default bot cluster counts an organization's bot-hours at the
+  bot-token exchange of a metered instance, by calendar month in UTC,
+  against a limit the deployment configures with an organization's own
+  over it; at the limit the exchange is refused and that organization's
+  metered tokens revoked, and warning, limit and stopped notices are
+  kept once a month and read through `getBotUsage`; accepted, built
+  (#2484)
 - [0231](./adr/0231-releases-are-published-on-garam-sh-from-a-release-storage-that-ci-writes-and-the-site-lists.md)
   — releases are published on garam.sh: a release tag uploads the
   `garam` packages to a release storage and rewrites its `index.json`,

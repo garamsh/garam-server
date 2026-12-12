@@ -2709,6 +2709,34 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/bot-usage:
+    get:
+      operationId: getBotUsage
+      tags: [bot]
+      summary: Read the organization's use of the default bot cluster this month. Requires the `member` role.
+      description: >-
+        The bot-hours the organization's bots used on the default bot
+        cluster this calendar month (UTC), the limit it has, where that
+        stands (`ok`, `warning` or `limit`) and the notices it was told
+        (ADR-0237). A bot-hour is counted when a bot's token is
+        exchanged. Authorized as `iam:bot.read` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The month's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotUsage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/bots/{bot}/availability:
     get:
       operationId: getBotAvailability
@@ -6319,6 +6347,44 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Declaration'
+    BotUsage:
+      type: object
+      description: >-
+        An organization's month of the default bot cluster (ADR-0237).
+      required: [period, hours, limit, state, notices]
+      properties:
+        period:
+          type: string
+          format: date
+          description: The first day of the month, UTC.
+        hours:
+          type: integer
+          description: Bot-hours counted this month.
+        limit:
+          type: integer
+          description: >-
+            The bot-hours the month allows: the organization's own limit,
+            else the deployment's configured default.
+        state:
+          type: string
+          enum: [ok, warning, limit]
+          description: >-
+            `warning` from the configured share of the limit, `limit`
+            once the month's hours are all used and the next exchange is
+            refused.
+        notices:
+          type: array
+          description: What the organization was told this month, once each.
+          items:
+            type: object
+            required: [kind, at]
+            properties:
+              kind:
+                type: string
+                enum: [warning, limit, stopped]
+              at:
+                type: string
+                format: date-time
     BotAvailability:
       type: object
       description: >-

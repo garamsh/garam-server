@@ -55,6 +55,12 @@ spec:
               value: ":8080"
             - name: GARAM_SESSION_TTL
               value: {{ required "api.sessionTTL is required" .Values.api.sessionTTL | quote }}
+{{- with .Values.botUsage.defaultHours }}
+            - name: GARAM_BOT_USAGE_DEFAULT_HOURS
+              value: {{ . | quote }}
+            - name: GARAM_BOT_USAGE_WARN_PERCENT
+              value: {{ required "botUsage.warnPercent is required with botUsage.defaultHours" $.Values.botUsage.warnPercent | quote }}
+{{- end }}
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}

@@ -410,3 +410,29 @@ func TestBoundedBodies_AReportIsReadPastTheListenersBound(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, send("/cluster-connection/v1alpha1/clusters/self/keys", 2*maxRequestBody),
 		"the control: any other body past the listener's bound")
 }
+
+// TestBotUsagePolicy_MetersNothingUnsetAndRefusesWhatIsNotAWholePolicy
+// holds ADR-0237 decision 3: both unset meters nothing, and one alone,
+// a limit that is not positive or a share outside 1 to 99 is refused.
+func TestBotUsagePolicy_MetersNothingUnsetAndRefusesWhatIsNotAWholePolicy(t *testing.T) {
+	set := func(hours, warn string) {
+		t.Setenv(string(envBotUsageDefaultHours), hours)
+		t.Setenv(string(envBotUsageWarnPercent), warn)
+	}
+	set("", "")
+	p, err := botUsagePolicy()
+	require.NoError(t, err)
+	assert.False(t, p.Valid())
+
+	set("100", "80")
+	p, err = botUsagePolicy()
+	require.NoError(t, err)
+	assert.Equal(t, 100, p.DefaultHours)
+	assert.Equal(t, 80, p.WarnPercent)
+
+	for _, c := range [][2]string{{"100", ""}, {"", "80"}, {"0", "80"}, {"x", "80"}, {"100", "0"}, {"100", "100"}} {
+		set(c[0], c[1])
+		_, err := botUsagePolicy()
+		assert.Error(t, err, "%q %q", c[0], c[1])
+	}
+}
