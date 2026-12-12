@@ -150,16 +150,19 @@ instance, first met here.
   instance is metered; both are written with the organization and by
   migration 000106 for those that existed, and the system `permit`
   `installation-bot-host` lets the installation host bots on itself
-  (#2711, built). The organization places bots on it; that it cannot
-  update, delete, re-register or uninstall it is decided, not built
-  (#2722). The operator the
+  (#2711, built). The organization lists it (`defaultCluster: true` on the
+  instance), places and tombstones declarations on it, and gets 403 on
+  updating, deleting, re-registering or issuing or revoking keys of it
+  and on withdrawing its installation's hosting, as `DELETE` of the
+  installation is refused (#2722, built); a `forbid` of `iam:bot.host`
+  stays its one way to stop the cluster. The operator the
   deployment registers as the default cluster's lists those instances
   and obtains a registration token for each, and one connector
   registers a key per instance. A bot, its engine and its tools run in
   one mvmd machine, each organization's declaration objects sit in a
   namespace of its own under a `ResourceQuota` at its plan's cap of
   concurrent bots, and a machine's egress reaches the internet and garam
-  alone. Built by #2722, #2712, #2713, #2723 and #2714.
+  alone. Built by #2712, #2713, #2723 and #2714.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
   sealed**

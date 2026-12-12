@@ -365,6 +365,10 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 		writeError(w, err)
 		return
 	}
+	if installation.IsDefaultCluster() {
+		writeError(w, app.ErrDefaultCluster)
+		return
+	}
 	if s.policyRelay == nil || stores.botTokens == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "the policy service or the bot domain is not configured"))
 		return

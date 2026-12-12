@@ -218,7 +218,8 @@ connector is `garamsh/garam-bot-operator`'s interface
   organization's own limit. The default cluster is each organization's
   one instance of its `garam-default-cluster` installation, written
   metered with the organization and by migration 000106 for those that
-  existed (#2711), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
+  existed (#2711), which the organization sees as an instance with
+  `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
   ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
 
 ## Rationale

@@ -140,6 +140,23 @@ type App struct {
 var ErrAutomaticInstallation = errorx.New(errorx.KindPermissionDenied,
 	"app: the platform installs this app in every organization, and no route installs or deletes it")
 
+// DefaultClusterSlug is the slug of the platform app whose installation
+// every organization holds and whose one instance is the organization's
+// default cluster (ADR-0246).
+const DefaultClusterSlug = "garam-default-cluster"
+
+// ErrDefaultCluster refuses changing the default cluster: garam runs it,
+// and an organization only places bots on it or forbids `iam:bot.host`
+// (ADR-0246 decision 2).
+var ErrDefaultCluster = errorx.New(errorx.KindPermissionDenied,
+	"app: garam runs the default cluster, and an organization cannot change it")
+
+// IsDefaultCluster reports whether the installation is of the platform
+// app that holds the organization's default cluster.
+func (i *Installation) IsDefaultCluster() bool {
+	return i.App == grn.New(grn.RootOwner, AppType, DefaultClusterSlug)
+}
+
 // InstallableIn reports whether an organization may install the app:
 // any may install a public app, only its owner a private one, and none
 // a retiring one.

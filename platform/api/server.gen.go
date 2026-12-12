@@ -2177,6 +2177,9 @@ type Instance struct {
 	// CreatedBy The member that created the record.
 	CreatedBy string `json:"createdBy"`
 
+	// DefaultCluster Whether it is the organization's default cluster, the instance of the `garam-default-cluster` installation. The organization places bots on it and cannot update, delete, re-register or issue or revoke keys of it (ADR-0246 decision 2).
+	DefaultCluster bool `json:"defaultCluster"`
+
 	// Description What the organization says the instance is for, empty where it says nothing.
 	Description string `json:"description"`
 

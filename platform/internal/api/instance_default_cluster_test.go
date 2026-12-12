@@ -1,0 +1,152 @@
+package api_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam/lib/grn"
+	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
+	"github.com/garamsh/garam/platform/internal/org"
+)
+
+// defaultClusterOrg is an organization written with its default-cluster
+// installation and instance, as the organization's creation writes them
+// (ADR-0246, #2711), and the instance's path. Its owner may do every
+// instance action, so the refusals below are the cluster's and not the
+// policy's.
+func defaultClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instancePath string) {
+	t.Helper()
+	owner = f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug = createOrg(t, f, owner, "acme")
+	cluster := connectorApp()
+	cluster.GRN = grn.New(grn.RootOwner, app.AppType, app.DefaultClusterSlug)
+	cluster.Slug = app.DefaultClusterSlug
+	cluster.Name = "garam default cluster"
+	cluster.AutomaticInstall = true
+	cluster.Instances = app.InstancesOne
+	f.apps.addApp(cluster)
+	installation := grn.New(slug, app.InstallationType, app.DefaultClusterSlug)
+	_, err := f.apps.CreateInstallation(testCtx(t), &app.Installation{
+		GRN: installation, Organization: orgGRNOf(slug), App: cluster.GRN, CreatedBy: userGRNOf("owner-sub")})
+	require.NoError(t, err)
+	instance, err := app.NewInstance(&app.Installation{GRN: installation, Organization: orgGRNOf(slug)},
+		userGRNOf("owner-sub"), app.DetailsPatch{})
+	require.NoError(t, err)
+	_, err = f.apps.CreateInstance(testCtx(t), instance)
+	require.NoError(t, err)
+	f.permit(
+		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationRead},
+		permission{userGRNOf("owner-sub"), org.ActionInstallationUpdate},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceRead},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceUpdate},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceReissue},
+		permission{userGRNOf("owner-sub"), org.ActionInstanceDelete},
+		permission{userGRNOf("owner-sub"), org.ActionBotPlace},
+		permission{userGRNOf("owner-sub"), org.ActionPolicyCreate},
+		permission{installation, bot.ActionHost},
+	)
+	return owner, slug, "/orgs/" + slug + "/installations/" + app.DefaultClusterSlug +
+		"/instances/" + instance.GRN.Identifier
+}
+
+// TestDefaultClusterInstance_IsSeenAndHoldsDeclarationsAndNothingElseChanges
+// holds ADR-0246 decision 2: the organization lists its default
+// cluster, places and tombstones a declaration on it, and gets 403 on
+// update, delete, re-register, key revoke and the installation's hosting
+// withdrawal, each leaving the instance as it was.
+func TestDefaultClusterInstance_IsSeenAndHoldsDeclarationsAndNothingElseChanges(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, path := defaultClusterOrg(t, f)
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/installations/"+app.DefaultClusterSlug+"/instances", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	listed := decodeBody[[]apigen.Instance](t, rec)
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].DefaultCluster)
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.True(t, decodeBody[apigen.Instance](t, rec).DefaultCluster)
+
+	rec = f.do(t, "POST", path+"/declarations", declarationWrite("reviewer"), owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	id := decodeBody[apigen.Declaration](t, rec).Id
+	rec = f.do(t, "DELETE", path+"/declarations/"+id, "", owner)
+	assert.Equal(t, http.StatusNoContent, rec.Code, "a declaration is tombstoned")
+
+	rec = f.do(t, "PATCH", path, `{"name":"renamed"}`, owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "update: "+rec.Body.String())
+	rec = f.do(t, "POST", path+"/registration-token", "", owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "re-register: "+rec.Body.String())
+	instanceGRN := "grn:" + slug + "/iam/instance/" + path[strings.LastIndex(path, "/")+1:]
+	f.instanceKeys.place(instanceGRN, app.Key{KID: "held", State: app.KeyStateActive})
+	rec = f.do(t, "DELETE", path+"/keys/held", "", owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "key revoke: "+rec.Body.String())
+	rec = f.do(t, "GET", path+"/keys", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	keys := decodeBody[apigen.InstanceKeyList](t, rec).Keys
+	require.Len(t, keys, 1)
+	assert.Equal(t, apigen.InstanceKeyState(app.KeyStateActive), keys[0].State, "the key stands")
+	rec = f.do(t, "POST", "/orgs/"+slug+"/installations/"+app.DefaultClusterSlug+"/instances", `{}`, owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "register another: "+rec.Body.String())
+	rec = f.do(t, "DELETE", path, "", owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "delete: "+rec.Body.String())
+	rec = f.do(t, "DELETE", "/orgs/"+slug+"/installations/"+app.DefaultClusterSlug+"/bot-hosting", "", owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "withdrawing hosting: "+rec.Body.String())
+	assert.Empty(t, f.botTokens.revoked, "no token was revoked")
+
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, "the instance stands")
+	assert.NotEqual(t, "renamed", decodeBody[apigen.Instance](t, rec).Name)
+}
+
+// TestDefaultClusterInstance_AnOwnConnectorInstanceChangesAsBefore is
+// the control: the instance of the organization's own installation of
+// garam-bot-connector answers `defaultCluster: false` and is updated,
+// re-registered and deleted.
+func TestDefaultClusterInstance_AnOwnConnectorInstanceChangesAsBefore(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, _ := defaultClusterOrg(t, f)
+	installConnector(t, f, slug, owner)
+	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	created := decodeBody[apigen.CreatedInstance](t, rec)
+	assert.False(t, created.Instance.DefaultCluster)
+	path := connectorPath(slug) + "/instances/" + created.Instance.Grn[len(created.Instance.Grn)-16:]
+
+	rec = f.do(t, "PATCH", path, `{"name":"renamed"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.False(t, decodeBody[apigen.Instance](t, rec).DefaultCluster)
+	rec = f.do(t, "POST", path+"/registration-token", "", owner)
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	rec = f.do(t, "DELETE", path, "", owner)
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+// TestDefaultClusterInstance_AForbidOfBotHostStaysWritable holds that the
+// organization's one way to stop its default cluster is a policy write,
+// which the instance routes' refusals do not reach (ADR-0246 decision 2).
+func TestDefaultClusterInstance_AForbidOfBotHostStaysWritable(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, path := defaultClusterOrg(t, f)
+	rec := f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, "the instance is read as before the policy is written")
+	forbid := `forbid (principal, action == Iam::Action::"` + bot.ActionHost + `", resource == Iam::Installation::"` +
+		grn.New(slug, app.InstallationType, app.DefaultClusterSlug).String() + `");`
+	body, err := json.Marshal(map[string]any{"name": "stop-default-cluster",
+		"body": map[string]string{"kind": "guardrail", "text": forbid}})
+	require.NoError(t, err)
+
+	rec = f.do(t, "POST", "/orgs/"+slug+"/iam-policies", string(body), owner)
+
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, f.policies.held(), decodeBody[apigen.IamPolicy](t, rec).Id)
+}
