@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  useRouter: () => ({ push: () => {} }),
 }));
 
 describe("organizations page", () => {
@@ -42,14 +43,25 @@ describe("organizations page", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("shows an empty state when the caller belongs to none", async () => {
-    server.use(http.get(`${API_URL}/orgs`, () => HttpResponse.json([])));
+  // The listing above is the control: there the caller belongs to an
+  // organization, and the two ways into one are not offered.
+  it("offers to create an organization or join one when the caller belongs to none", async () => {
+    const listed = await renderServerComponent(OrgsPage());
+    expect(screen.queryByLabelText("Invitation link")).not.toBeInTheDocument();
+    listed.unmount();
 
+    server.use(http.get(`${API_URL}/orgs`, () => HttpResponse.json([])));
     await renderServerComponent(OrgsPage());
 
-    expect(screen.getByText("No organizations yet")).toBeInTheDocument();
-    // Only the "New organization" link remains.
-    expect(screen.queryAllByRole("link")).toHaveLength(1);
+    expect(screen.getByText("Create an organization")).toBeInTheDocument();
+    expect(screen.getByText("Join an organization")).toBeInTheDocument();
+    // One way to create, in the card rather than also in the header.
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(
+      screen.getByRole("link", { name: "New organization" }),
+    ).toHaveAttribute("href", "/console/orgs/new");
+    expect(screen.getByLabelText("Invitation link")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument();
   });
 
   it("says the API is unreachable rather than reporting no organizations", async () => {
@@ -60,7 +72,9 @@ describe("organizations page", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No organizations yet")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Create an organization"),
+    ).not.toBeInTheDocument();
   });
 
   it("sends a rejected session to the login page, not the error boundary", async () => {

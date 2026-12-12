@@ -113,7 +113,7 @@ probes and the `/api/*` proxy rewrite.
 | Path | For | Served by | Reached by |
 |---|---|---|---|
 | `/` | the public landing page | site | anyone |
-| `/login` | sign in — a password form, and a provider button only where the backend answers with that provider; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it | site | anyone |
+| `/login` | sign in — a provider button for each provider the backend answers with, Apple's above Google's, and the password form and the way to register only where it answers with none; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it | site | anyone |
 | `/register` | turn an invitation into a password account ([ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)), landing in the organization it joined; reached from an invitation link the token is filled in, and one no longer usable is said instead of the form | site | anyone holding an invitation token |
 | `/abuse` | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time | site | anyone |
 | `/.well-known/security.txt` | the RFC 9116 contact file, a static file under `site-web/public/` naming the same address, with an `Expires` a person renews | site | anyone |
@@ -126,9 +126,18 @@ The sign-in page asks `/auth/providers` at runtime and renders a
 provider button only for a name it answers with, so a build cannot
 offer a door the backend would answer 404 for
 (`site-web/src/app/(auth)/login/page.tsx`, reading through
-`site-web/src/features/auth/api/list-providers.ts`). A read that fails
-yields no names, so the password form stays the way in. Which ADR holds
-that decision is open (§Not established).
+`site-web/src/features/auth/api/list-providers.ts`). Where it answers
+with a provider, the buttons are the whole page: the password form and
+the link to `/register` are left off (#2460 §9). A deployment that
+registers none, and a read that fails, yields no names, so the password
+form stays the way in. Which ADR holds that decision is open
+(§Not established).
+
+A signed-in visitor belonging to no organization, as a new account
+does, meets on `/console/orgs` the two ways into one side by side:
+create one (`/console/orgs/new`), or paste the invitation link someone
+sent, whose token alone is carried to `/console/invitations/{token}`
+(`platform-web/src/app/console/orgs/_components/join-by-invitation-form.tsx`).
 
 The console's structure is `Organizations → organization → section`,
 carried by a collapsible sidebar shell over every `/console/*` route

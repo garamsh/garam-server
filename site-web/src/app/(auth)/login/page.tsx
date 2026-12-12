@@ -55,12 +55,14 @@ type Props = {
  *
  * Which provider buttons appear is the backend's answer rather than
  * this build's assumption (ADR-0010): a provider it has not registered
- * has no login route, so a button for one would lead to a 404.
+ * has no login route, so a button for one would lead to a 404. Where it
+ * registered one, the buttons are the whole way in; where none, the
+ * password form and the way to register are.
  *
  * A visitor the proxy sent here carries where they were going as the
  * return path, and signing in lands there. Where that is an invitation,
  * the page names the organization and role it admits to, and the way to
- * register carries the invitation along. Invitations and registering
+ * register, where offered, carries the invitation along. Invitations and registering
  * are the console's alone, so a path of another app's reads no
  * invitation and that link does not carry it.
  */
@@ -82,12 +84,10 @@ export default async function LoginPage({ searchParams }: Props) {
   ]);
   const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
-  // Apple's first, as discussion 9 decided; a name for each the backend
-  // registered, so the copy names no provider it does not offer.
-  const providerNames = [
-    ...(offersApple ? ["Apple"] : []),
-    ...(offersGoogle ? ["Google"] : []),
-  ].join(" or ");
+  // The page is the provider buttons where the backend registered any
+  // (#2460 §9). The password form and the way to register are the
+  // fallback for a deployment that registered none, so it keeps a way in.
+  const offersProvider = offersApple || offersGoogle;
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
       <CardHeader className="gap-2">
@@ -99,56 +99,52 @@ export default async function LoginPage({ searchParams }: Props) {
         <p className="text-pretty text-muted-foreground">
           {/* Only where the backend registered a provider can a
               sign-in create an account, and a failed read is not
-              told apart from none. The membership sentence below
-              holds in every configuration. */}
-          {invitation?.usable
-            ? "Sign in to accept the invitation, or create an account if you don't have one yet."
-            : `${
-                providerNames !== ""
-                  ? `Use the account you registered, or the ${providerNames} account your organization invited. Signing in with ${providerNames} creates an account the first time.`
-                  : "Use the account you registered."
-              } Membership in an organization is by invitation, not by signup.`}
+              told apart from none. */}
+          {offersProvider
+            ? invitation?.usable
+              ? "Sign in to accept the invitation. Your first sign-in creates your account."
+              : "Your first sign-in creates your account."
+            : invitation?.usable
+              ? "Sign in to accept the invitation, or create an account if you don't have one yet."
+              : "Use the account you registered. Membership in an organization is by invitation, not by signup."}
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {invitation !== null && <InvitationContext context={invitation} />}
-        <PasswordSignInForm app={app} returnPath={returnPath} />
-        {providerNames !== "" && (
-          <>
-            <div className="flex items-center gap-3">
-              <span aria-hidden className="h-px flex-1 bg-border" />
-              <span className="text-muted-foreground">or</span>
-              <span aria-hidden className="h-px flex-1 bg-border" />
-            </div>
-            <div className="flex flex-col items-center gap-3">
-              {offersApple && (
-                <AppleSignInButton app={app} returnPath={returnPath} />
-              )}
-              {offersGoogle && (
-                <GoogleSignInButton app={app} returnPath={returnPath} />
-              )}
-            </div>
-          </>
+        {offersProvider ? (
+          // Apple's first, as discussion 9 decided.
+          <div className="flex flex-col items-center gap-3">
+            {offersApple && (
+              <AppleSignInButton app={app} returnPath={returnPath} />
+            )}
+            {offersGoogle && (
+              <GoogleSignInButton app={app} returnPath={returnPath} />
+            )}
+          </div>
+        ) : (
+          <PasswordSignInForm app={app} returnPath={returnPath} />
         )}
       </CardContent>
       <CardFooter className="flex-col gap-2 text-muted-foreground">
-        <p>
-          {invitation?.usable
-            ? "No garam account yet?"
-            : "Holding an invitation and no account yet?"}{" "}
-          <Link
-            href={withReturnPath(
-              "/register",
-              app === "console" ? returnPath : null,
-            )}
-            // The return path can hold an invitation token: a prefetch
-            // would send it in a request nobody asked for.
-            prefetch={false}
-            className="text-foreground underline underline-offset-4"
-          >
-            Create one
-          </Link>
-        </p>
+        {!offersProvider && (
+          <p>
+            {invitation?.usable
+              ? "No garam account yet?"
+              : "Holding an invitation and no account yet?"}{" "}
+            <Link
+              href={withReturnPath(
+                "/register",
+                app === "console" ? returnPath : null,
+              )}
+              // The return path can hold an invitation token: a prefetch
+              // would send it in a request nobody asked for.
+              prefetch={false}
+              className="text-foreground underline underline-offset-4"
+            >
+              Create one
+            </Link>
+          </p>
+        )}
         <Link href="/" className="transition-colors hover:text-foreground">
           Back to the home page
         </Link>
