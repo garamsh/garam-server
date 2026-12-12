@@ -6,6 +6,8 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -94,9 +96,101 @@ func startRealPolicy(t *testing.T, p *pgxpool.Pool) *realPolicy {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	client := policyv1.NewPolicyServiceClient(conn)
-	return &realPolicy{
+	rp := &realPolicy{
 		asked: &askedOf{Service: decisiongrpc.New(client)}, client: client, pool: p,
 		store: feedpg.NewStore(p), sender: feedgrpc.NewSender(client),
+	}
+	// The service outlives the test and keys policies by the
+	// organization's name, which every case of the suites reuses, so
+	// what the case wrote, and what the feed wrote for its members and
+	// teams, is removed when it ends. It runs before the connection
+	// closes.
+	t.Cleanup(func() { rp.removePolicies(t) })
+	return rp
+}
+
+// sweptBy holds, for each case, the organizations a sweep already
+// emptied, so that a case composing two stacks over one database does
+// not sweep an organization twice: its owner's link went with the first.
+var (
+	sweptMu sync.Mutex
+	sweptBy = map[*testing.T]map[string]bool{}
+)
+
+// removePolicies removes every policy the service holds for the
+// organizations of the case's database, each as its owner, and fails
+// the case on a removal the service refuses, and unless the service
+// then lists nothing but role links. A role link the feed wrote is
+// removed as the platform does, naming no writer, after the rest, since
+// the service lists for a writer only and the owner's own link is what
+// gives the owner standing. An organization with no owner is swept as
+// one of its administrators; one with neither holds nothing to list. The suites run one package at a time
+// against the service (`make -C platform policy-service`): the sweep
+// deletes by organization name, so another run against the same
+// service at once would lose its policies.
+func (r *realPolicy) removePolicies(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT ON (o.grn) o.grn, m.user_grn
+		FROM orgs o LEFT JOIN org_members m ON m.org_grn = o.grn AND m.role IN ('owner', 'admin')
+		ORDER BY o.grn, (m.role = 'owner') DESC, m.user_grn`)
+	require.NoError(t, err)
+	type owned struct {
+		org   string
+		owner *string
+	}
+	var all []owned
+	for rows.Next() {
+		var o owned
+		require.NoError(t, rows.Scan(&o.org, &o.owner))
+		all = append(all, o)
+	}
+	rows.Close()
+	require.NoError(t, rows.Err())
+	isLink := func(summary *policyv1.PolicySummary) bool {
+		return strings.HasPrefix(path.Base(summary.GetPolicy()), "link-")
+	}
+	for _, o := range all {
+		sweptMu.Lock()
+		done := sweptBy[t][o.org]
+		if sweptBy[t] == nil {
+			sweptBy[t] = map[string]bool{}
+		}
+		sweptBy[t][o.org] = true
+		sweptMu.Unlock()
+		if done {
+			continue
+		}
+		if o.owner == nil {
+			continue
+		}
+		writer := &policyv1.Subject{Type: "Iam::User", Id: *o.owner}
+		listed, err := r.client.ListPolicies(ctx, &policyv1.ListPoliciesRequest{Writer: writer, Org: o.org})
+		if !assert.NoError(t, err, "listing the policies of %s", o.org) {
+			continue
+		}
+		remove := func(policies []*policyv1.PolicySummary, who *policyv1.Subject) {
+			for _, summary := range policies {
+				_, err := r.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{Writer: who, Org: o.org, Policy: summary.GetPolicy()})
+				assert.NoError(t, err, "removing %s of %s", summary.GetPolicy(), o.org)
+			}
+		}
+		var links, others []*policyv1.PolicySummary
+		for _, summary := range listed.GetPolicies() {
+			if isLink(summary) {
+				links = append(links, summary)
+			} else {
+				others = append(others, summary)
+			}
+		}
+		remove(others, writer)
+		left, err := r.client.ListPolicies(ctx, &policyv1.ListPoliciesRequest{Writer: writer, Org: o.org})
+		if assert.NoError(t, err, "listing what is left of %s", o.org) {
+			for _, summary := range left.GetPolicies() {
+				assert.True(t, isLink(summary), "%s left in %s", summary.GetPolicy(), o.org)
+			}
+		}
+		remove(links, nil)
 	}
 }
 

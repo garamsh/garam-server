@@ -52,7 +52,6 @@ type relayStack struct {
 	// rival owns the organization rival, and is no member of acme.
 	rival    *http.Cookie
 	ownerGRN grn.GRN
-	made     []string
 	origin   string
 }
 
@@ -92,15 +91,6 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 	s.origin = browser.URL + "/orgs/acme"
 	s.url = s.origin + "/iam-policies"
 
-	// The service outlives the test, so what a case made is removed.
-	t.Cleanup(func() {
-		for _, id := range s.made {
-			_, _ = rp.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{
-				Writer: &policyv1.Subject{Type: "Iam::User", Id: s.ownerGRN.String()},
-				Org:    acme.String(), Policy: id,
-			})
-		}
-	})
 	return s
 }
 
@@ -123,17 +113,10 @@ func (s *relayStack) send(t *testing.T, method, path string, cookie *http.Cookie
 	return resp.StatusCode, string(got)
 }
 
-// create writes a policy as cookie, answers its status and body, and
-// removes a policy it made when the case ends.
+// create writes a policy as cookie and answers its status and body.
 func (s *relayStack) create(t *testing.T, cookie *http.Cookie, body string) (int, string) {
 	t.Helper()
-	status, got := s.send(t, http.MethodPost, "", cookie, `{"name":"n","body":`+body+`}`)
-	if status == http.StatusCreated {
-		var made apigen.IamPolicy
-		require.NoError(t, json.Unmarshal([]byte(got), &made))
-		s.made = append(s.made, made.Id)
-	}
-	return status, got
+	return s.send(t, http.MethodPost, "", cookie, `{"name":"n","body":`+body+`}`)
 }
 
 // ids lists the organization's policies as the owner and answers their
