@@ -3008,6 +3008,52 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/bots/{bot}/permission-checks:
+    post:
+      operationId: checkBotPermissions
+      tags: [bot]
+      summary: Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
+      description: >-
+        Answers each pair with the decision the organization's policy
+        reaches with the bot as the principal (ADR-0248): the policy
+        service's decision, asked of it in one batch. The answer is
+        `allow` or `deny` and never why, so no policy is named. A pair
+        is an action a bot takes on its PC and the one thing it is
+        taken on: `tool-call` names a connector's tool, `site-reach` a
+        host and `secret-use` a secret. Where no policy of the
+        organization speaks, the answer is `allow`, since a bot goes on
+        with each inside its organization until a forbid narrows it. It
+        reads a decision and grants nothing: the PC's own rules stand
+        beside it, and a decision can change between this answer and the
+        act. A bot of another organization and one that does not exist
+        are both 404.
+        Authorized as `iam:bot.read` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/botDeclaration'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotPermissionCheckRequest'
+      responses:
+        '200':
+          description: One decision for each pair, in the order asked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotPermissionCheckAnswer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/installations/{installation}/instances/{instance}/report:
     get:
       operationId: getInstanceReport
@@ -5136,6 +5182,50 @@ components:
       properties:
         counts:
           $ref: '#/components/schemas/OrgDeletionCounts'
+    BotPermissionCheckRequest:
+      type: object
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/BotPermissionCheck'
+    BotPermissionCheck:
+      type: object
+      required: [action, target]
+      properties:
+        action:
+          $ref: '#/components/schemas/BotPermissionAction'
+        target:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: The tool, the host or the secret the action is taken on.
+          example: example.com
+    BotPermissionAction:
+      type: string
+      enum: [tool-call, site-reach, secret-use]
+    BotPermissionCheckAnswer:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotPermissionCheckResult'
+    BotPermissionCheckResult:
+      type: object
+      required: [action, target, decision]
+      properties:
+        action:
+          $ref: '#/components/schemas/BotPermissionAction'
+        target:
+          type: string
+        decision:
+          type: string
+          enum: [allow, deny]
     PermissionCheckRequest:
       type: object
       required: [checks]

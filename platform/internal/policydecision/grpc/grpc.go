@@ -9,6 +9,7 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -65,11 +66,24 @@ func (c *Client) evaluate(
 		Subject:  subject,
 		Action:   &policyv1.Action{Name: q.Action},
 		Resource: resource,
+		Context:  contextOf(q.Context),
 		Probe:    q.Probe,
 		Read:     readOf(q.Current),
 		// Without permits is the question's own.
 		WithoutPermits: q.WithoutPermits,
 	})
+}
+
+// contextOf is the context a question states, nil where it states none.
+func contextOf(context map[string]string) *structpb.Struct {
+	if len(context) == 0 {
+		return nil
+	}
+	fields := make(map[string]*structpb.Value, len(context))
+	for name, value := range context {
+		fields[name] = structpb.NewStringValue(value)
+	}
+	return &structpb.Struct{Fields: fields}
 }
 
 // readOf is the read a question states: current when it asks for it,
@@ -104,6 +118,7 @@ func (c *Client) Evaluations(
 			Subject:        subject,
 			Action:         &policyv1.Action{Name: q.Action},
 			Resource:       resource,
+			Context:        contextOf(q.Context),
 			Probe:          &probe,
 			WithoutPermits: &withoutPermits,
 		}

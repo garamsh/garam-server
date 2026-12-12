@@ -60,18 +60,25 @@ func TestActions_AreDeclaredByTheManifests(t *testing.T) {
 	}
 }
 
-// TestActions_OmitNoActionTheIamManifestDeclaresButThree holds that
+// TestActions_OmitNoActionTheIamManifestDeclaresButSix holds that
 // the actions of the `iam` service role.go does not define are the
-// three named here and no other. `iam:message.send` is the platform's
+// six named here and no other. `iam:message.send` is the platform's
 // own and belongs to no role; `iam:bot.activate` is a delegated
 // operation the operator package names and no role holds;
-// `iam:bot.host` is an installation's, by its owner's grant.
-func TestActions_OmitNoActionTheIamManifestDeclaresButThree(t *testing.T) {
+// `iam:bot.host` is an installation's, by its owner's grant; the
+// three a bot takes on its PC, `iam:bot.secret-use`,
+// `iam:bot.site-reach` and `iam:bot.tool-call`, are asked of the
+// organization's policy with the bot as principal and belong to no
+// role (ADR-0248).
+func TestActions_OmitNoActionTheIamManifestDeclaresButSix(t *testing.T) {
 	var omitted []string
 	for _, name := range declared() {
 		if strings.HasPrefix(name, "iam:") && !org.IsAction(name) {
 			omitted = append(omitted, name)
 		}
 	}
-	assert.Equal(t, []string{"iam:bot.activate", "iam:bot.host", "iam:message.send"}, omitted)
+	assert.Equal(t, []string{
+		"iam:bot.activate", "iam:bot.host", "iam:bot.secret-use", "iam:bot.site-reach", "iam:bot.tool-call",
+		"iam:message.send",
+	}, omitted)
 }

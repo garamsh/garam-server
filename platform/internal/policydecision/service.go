@@ -24,6 +24,10 @@ type Question struct {
 	Probe          bool
 	Current        bool
 	WithoutPermits bool
+	// Context is what the action declares beside its parties, such as
+	// the site `iam:bot.site-reach` is asked of (ADR-0248). Nil for an
+	// action that declares none.
+	Context map[string]string
 }
 
 type probeKey struct{}

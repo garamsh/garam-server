@@ -327,6 +327,13 @@ router before a handler runs (`ConfineSupervisors`). The
 specifications are authoritative for their forms, and
 [agents.md](./agents.md) §Standalone hosts for what they decide.
 
+**`checkBotPermissions`** answers, on `iam:bot.read` on the organization,
+what the organization's policy decides for a bot of it taking up to fifty
+actions on its PC (`tool-call`, `site-reach`, `secret-use`, each on a
+named target): the bot is the principal, each pair is a probe, and the
+answer is `allow` or `deny` and never why
+([ADR-0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)).
+
 **Managed enrollment is a third versioned contract on the machine
 listener** (ADR-0077, ADR-0078). Creating a managed agent requires and
 answers `Garam-Contract-Version: managed-enrollment.v2`, and a request

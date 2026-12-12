@@ -131,7 +131,12 @@ fn a_supervisor_is_no_principal_of_any_other_action() {
                 entity_type: resource_type,
                 id: &resource,
             },
-            context: json!({}),
+            context: match action {
+                "iam:bot.tool-call" => json!({"tool": "t"}),
+                "iam:bot.site-reach" => json!({"site": "s"}),
+                "iam:bot.secret-use" => json!({"secret": "k"}),
+                _ => json!({}),
+            },
         })
     };
 

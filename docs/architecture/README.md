@@ -2098,3 +2098,9 @@ ADRs:
   supersedes 0246 decision 8 and in part decisions 5 and 6; accepted,
   not built (#2502, #2595, #2715); its "not protected" label is
   amended by bot ADR 0077 to three where-it-lives labels
+- [0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)
+  — the policy service decides `bot.tool-call`, `bot.site-reach` and
+  `bot.secret-use` with the bot as principal and resource and the tool,
+  site or secret as context, a system permit as the default an
+  organization's forbid narrows, and `checkBotPermissions` asks them in
+  one batch for a person who may read bots; accepted, built (#2760)

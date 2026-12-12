@@ -53,7 +53,7 @@ var feedClassification = map[string]string{
 	"updateOrg":           "writes orgs.name, which no trigger watches",
 	"updateMe":            "writes users.nickname, which no trigger watches",
 	"updateMyPreferences": "writes users.preferences, which no trigger watches",
-	"checkPermissions":    "reads", "renameAgent": "writes agents.name, which no trigger watches",
+	"checkPermissions":    "reads", "checkBotPermissions": "reads", "renameAgent": "writes agents.name, which no trigger watches",
 	"approveAgentEnrollment": "stores an approval", "withdrawAgentEnrollment": "ends an approval",
 	"updateOperator":   "writes the name and description, which no trigger watches",
 	"issueOperatorKey": "writes operator_keys", "revokeOperatorKey": "writes operator_keys",

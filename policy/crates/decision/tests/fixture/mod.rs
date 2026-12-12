@@ -115,6 +115,22 @@ impl World {
             .expect("the policies compose")
     }
 
+    /// Asks with a context, as an action that declares one is asked.
+    pub fn ask_in(
+        &self,
+        policies: &Policies,
+        who: Named,
+        action: &str,
+        what: Named,
+        context: serde_json::Value,
+    ) -> Decision {
+        let request = self
+            .engine
+            .request(&evaluation_in(who, action, what, context))
+            .expect("the question fits the schema");
+        self.engine.decide(&request, policies, &self.entities)
+    }
+
     pub fn ask(&self, policies: &Policies, who: Named, action: &str, what: Named) -> Decision {
         let request = self
             .engine
@@ -125,6 +141,15 @@ impl World {
 }
 
 pub fn evaluation(who: Named, action: &str, what: Named) -> Evaluation<'_> {
+    evaluation_in(who, action, what, json!({}))
+}
+
+pub fn evaluation_in(
+    who: Named,
+    action: &str,
+    what: Named,
+    context: serde_json::Value,
+) -> Evaluation<'_> {
     Evaluation {
         subject: EntityRef {
             entity_type: who.0,
@@ -135,7 +160,7 @@ pub fn evaluation(who: Named, action: &str, what: Named) -> Evaluation<'_> {
             entity_type: what.0,
             id: what.1,
         },
-        context: json!({}),
+        context,
     }
 }
 

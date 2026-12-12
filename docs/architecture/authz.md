@@ -332,6 +332,15 @@ guardrails are read as `forbid`s alone and under ids prefixed by its
 organization, and the exception is read by no other action, since
 an `unless` branch names `message.send` and two agents.
 
+[ADR-0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)
+adds what a bot does on its PC: `bot.tool-call`, `bot.site-reach` and
+`bot.secret-use`, each a `Bot` asking about itself with the tool, the
+host or the secret as the request's context, so a policy names
+`context.site` and the like. No role holds them and the system permit
+`bot-pc-actions` lets a bot do each inside its organization, so an
+organization narrows with a forbid. `policydecision.Question` carries
+the context to the service.
+
 **What a decision's reasons name.** The platform explains a permission
 by recomputing the identifiers of the caller's membership links
 ([ADR-0161](./adr/0161-the-platform-alone-writes-under-the-identifiers-of-a-members-role-links-and-only-that-members-link.md)

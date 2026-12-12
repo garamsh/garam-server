@@ -220,4 +220,19 @@ namespace Iam {
 
   action "message.send"
     appliesTo { principal: [Bot, Installation], resource: [Bot] };
+
+  // What a bot does on a PC, asked of the organization's policy with
+  // the bot as principal and as resource (ADR-0248). The tool, the
+  // site or the secret is the context, not an entity: none of them is
+  // a record the platform keeps, so no feed could hold one, and a
+  // permit or a forbid names it as `context.tool`, `context.site` or
+  // `context.secret`. No role holds them. A system permit lets a bot
+  // do each inside its organization, and an organization narrows that
+  // with a forbid.
+  action "bot.tool-call"
+    appliesTo { principal: [Bot], resource: [Bot], context: { tool: String } };
+  action "bot.site-reach"
+    appliesTo { principal: [Bot], resource: [Bot], context: { site: String } };
+  action "bot.secret-use"
+    appliesTo { principal: [Bot], resource: [Bot], context: { secret: String } };
 }

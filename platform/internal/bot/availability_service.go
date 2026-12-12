@@ -150,6 +150,14 @@ func (a *AvailabilityService) Watch(ctx context.Context, bot grn.GRN, after *int
 	}
 }
 
+// Known answers nil where a live Bot declaration of the bot's
+// organization names bot, and ErrBotNotFound for one of another
+// organization's and one that does not exist.
+func (a *AvailabilityService) Known(ctx context.Context, bot grn.GRN) error {
+	_, err := a.place(ctx, bot)
+	return err
+}
+
 func (a *AvailabilityService) place(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	place, err := a.store.BotPlace(ctx, bot)
 	if err != nil {

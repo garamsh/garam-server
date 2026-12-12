@@ -468,3 +468,25 @@ func TestClient_AnEntryAskedAgainWhoseServiceFailsFailsTheCall(t *testing.T) {
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), err.Error())
 	assert.Empty(t, got)
 }
+
+func TestClient_CarriesTheContextAQuestionStates(t *testing.T) {
+	f := &fakeService{answers: []*policyv1.EvaluateResponse{{}, {}}}
+	c := start(t, f)
+	q := policydecision.Question{
+		Subject: ada, Action: "iam:bot.site-reach", Resource: acme,
+		Context: map[string]string{"site": "example.com"},
+	}
+	bare := policydecision.Question{Subject: ada, Action: "iam:org.read", Resource: acme}
+
+	_, err := c.Evaluate(context.Background(), q)
+	require.NoError(t, err)
+	_, err = c.Evaluations(context.Background(), []policydecision.Question{q, bare})
+	require.NoError(t, err)
+
+	require.Len(t, f.evals, 1)
+	assert.Equal(t, "example.com", f.evals[0].GetContext().GetFields()["site"].GetStringValue())
+	asked := f.batches[0].GetEvaluations()
+	require.Len(t, asked, 2)
+	assert.Equal(t, "example.com", asked[0].GetContext().GetFields()["site"].GetStringValue())
+	assert.Nil(t, asked[1].GetContext(), "control: a question that states none sends none")
+}

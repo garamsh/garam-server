@@ -161,7 +161,9 @@ fn the_schema_names_every_action_role_go_defines_and_no_other() {
     let mut expected: BTreeSet<String> = table.actions.values().cloned().collect();
     // No role.go constant: `iam:message.send` is the platform's own,
     // `iam:bot.activate` is a delegated operation no role holds, and
-    // `iam:bot.host` is an installation's, by its owner's grant.
+    // `iam:bot.host` is an installation's, by its owner's grant, and the
+    // three a bot does on its PC are the platform's own, asked of the
+    // organization's policy with the bot as principal (ADR-0248).
     // role.go defines `iam:permit.write` and `iam:audit.read`, so the
     // table already holds them.
     expected.insert("iam:message.send".to_string());
@@ -169,6 +171,9 @@ fn the_schema_names_every_action_role_go_defines_and_no_other() {
     expected.insert("iam:audit.read".to_string());
     expected.insert("iam:bot.activate".to_string());
     expected.insert("iam:bot.host".to_string());
+    expected.insert("iam:bot.tool-call".to_string());
+    expected.insert("iam:bot.site-reach".to_string());
+    expected.insert("iam:bot.secret-use".to_string());
 
     let declared: BTreeSet<String> = world
         .engine

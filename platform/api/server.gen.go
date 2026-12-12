@@ -349,6 +349,45 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotPermissionAction.
+const (
+	SecretUse BotPermissionAction = "secret-use"
+	SiteReach BotPermissionAction = "site-reach"
+	ToolCall  BotPermissionAction = "tool-call"
+)
+
+// Valid indicates whether the value is a known member of the BotPermissionAction enum.
+func (e BotPermissionAction) Valid() bool {
+	switch e {
+	case SecretUse:
+		return true
+	case SiteReach:
+		return true
+	case ToolCall:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotPermissionCheckResultDecision.
+const (
+	Allow BotPermissionCheckResultDecision = "allow"
+	Deny  BotPermissionCheckResultDecision = "deny"
+)
+
+// Valid indicates whether the value is a known member of the BotPermissionCheckResultDecision enum.
+func (e BotPermissionCheckResultDecision) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotUsageNoticesKind.
 const (
 	BotUsageNoticesKindLimit   BotUsageNoticesKind = "limit"
@@ -1700,6 +1739,39 @@ type BotAvailability struct {
 
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
+
+// BotPermissionAction defines model for BotPermissionAction.
+type BotPermissionAction string
+
+// BotPermissionCheck defines model for BotPermissionCheck.
+type BotPermissionCheck struct {
+	Action BotPermissionAction `json:"action"`
+
+	// Target The tool, the host or the secret the action is taken on.
+	//
+	// Example: example.com
+	Target string `json:"target"`
+}
+
+// BotPermissionCheckAnswer defines model for BotPermissionCheckAnswer.
+type BotPermissionCheckAnswer struct {
+	Results []BotPermissionCheckResult `json:"results"`
+}
+
+// BotPermissionCheckRequest defines model for BotPermissionCheckRequest.
+type BotPermissionCheckRequest struct {
+	Checks []BotPermissionCheck `json:"checks"`
+}
+
+// BotPermissionCheckResult defines model for BotPermissionCheckResult.
+type BotPermissionCheckResult struct {
+	Action   BotPermissionAction              `json:"action"`
+	Decision BotPermissionCheckResultDecision `json:"decision"`
+	Target   string                           `json:"target"`
+}
+
+// BotPermissionCheckResultDecision defines model for BotPermissionCheckResult.Decision.
+type BotPermissionCheckResultDecision string
 
 // BotUsage An organization's month of the default bot cluster (ADR-0237).
 type BotUsage struct {
@@ -3466,6 +3538,9 @@ type UpdateAppJSONRequestBody = AppChange
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
 
+// CheckBotPermissionsJSONRequestBody defines body for CheckBotPermissions for application/json ContentType.
+type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
 
@@ -3699,6 +3774,9 @@ type ServerInterface interface {
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
+	// CheckBotPermissions Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
+	// (POST /orgs/{org}/bots/{bot}/permission-checks)
+	CheckBotPermissions(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
 	// (GET /orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
@@ -5361,6 +5439,41 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, org, botDeclaration, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckBotPermissions operation middleware
+func (siw *ServerInterfaceWrapper) CheckBotPermissions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckBotPermissions(w, r, org, botDeclaration)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8813,6 +8926,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.CreateInstanceDeclaration)
