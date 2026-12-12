@@ -669,6 +669,44 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
+  /me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [auth]
+      summary: Read the signed-in user's preferences.
+      description: >-
+        The preferences of the user the session names, which follow the
+        person to any computer. A person who chose nothing reads every
+        notification as on.
+      responses:
+        '200':
+          description: The preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateMyPreferences
+      tags: [auth]
+      summary: Change the signed-in user's preferences.
+      description: >-
+        Changes the preferences of the user the session names, and no
+        one else's. A field the request leaves out stays as it was.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesPatch'
+      responses:
+        '200':
+          description: The preferences, as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
   /registry:
     get:
       operationId: getRegistry
@@ -4725,6 +4763,42 @@ components:
         nickname:
           type: string
           description: The new nickname, 1 to 100 characters once trimmed.
+    Preferences:
+      type: object
+      required: [notifications]
+      properties:
+        notifications:
+          $ref: '#/components/schemas/Notifications'
+    Notifications:
+      type: object
+      description: Which desktop notifications are raised.
+      required: [chats, handOffs, faults]
+      properties:
+        chats:
+          type: boolean
+          description: A bot writes to the person or replies.
+        handOffs:
+          type: boolean
+          description: An item is handed to the person.
+        faults:
+          type: boolean
+          description: A bot stops responding or fails to start.
+    PreferencesPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        notifications:
+          $ref: '#/components/schemas/NotificationsPatch'
+    NotificationsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        chats:
+          type: boolean
+        handOffs:
+          type: boolean
+        faults:
+          type: boolean
     Registry:
       type: object
       required: [services]

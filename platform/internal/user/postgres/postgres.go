@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -33,12 +34,17 @@ func New(pool *pgxpool.Pool) *Store {
 
 // Create persists a new User.
 func (s *Store) Create(ctx context.Context, u *user.User) error {
-	err := s.q.CreateUser(ctx, db.CreateUserParams{
-		Grn:       u.GRN.String(),
-		Nickname:  u.Nickname,
-		Policies:  strs(u.Policies),
-		CreatedAt: pgxtype.Timestamptz(u.CreatedAt),
-		UpdatedAt: pgxtype.Timestamptz(u.UpdatedAt),
+	prefs, err := json.Marshal(u.Preferences)
+	if err != nil {
+		return errorx.Wrap(err, "user preferences", errorx.KindInternal)
+	}
+	err = s.q.CreateUser(ctx, db.CreateUserParams{
+		Grn:         u.GRN.String(),
+		Nickname:    u.Nickname,
+		Policies:    strs(u.Policies),
+		Preferences: prefs,
+		CreatedAt:   pgxtype.Timestamptz(u.CreatedAt),
+		UpdatedAt:   pgxtype.Timestamptz(u.UpdatedAt),
 	})
 	return pgxerr.Classify(err, "create", nil, nil)
 }
@@ -108,11 +114,19 @@ func (s *Store) SearchByGRNs(ctx context.Context, grns []grn.GRN, n listfilter.N
 
 // Update applies a Patch and returns the updated User.
 func (s *Store) Update(ctx context.Context, g grn.GRN, p user.Patch) (*user.User, error) {
+	var prefs []byte
+	if p.Preferences != nil {
+		var err error
+		if prefs, err = json.Marshal(p.Preferences); err != nil {
+			return nil, errorx.Wrap(err, "user preferences", errorx.KindInternal)
+		}
+	}
 	row, err := s.q.UpdateUser(ctx, db.UpdateUserParams{
-		Grn:       g.String(),
-		Nickname:  text(p.Nickname),
-		Policies:  p.Policies,
-		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+		Grn:         g.String(),
+		Nickname:    text(p.Nickname),
+		Policies:    p.Policies,
+		Preferences: prefs,
+		UpdatedAt:   pgxtype.Timestamptz(time.Now().UTC()),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "update", user.ErrUserNotFound, nil)
@@ -147,12 +161,18 @@ func rowToUser(row db.User) (*user.User, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "user row grn", errorx.KindInternal)
 	}
+	// A key the stored document lacks keeps its default.
+	prefs := user.DefaultPreferences()
+	if err := json.Unmarshal(row.Preferences, &prefs); err != nil {
+		return nil, errorx.Wrap(err, "user row preferences", errorx.KindInternal)
+	}
 	return &user.User{
-		GRN:       g,
-		Nickname:  row.Nickname,
-		Policies:  row.Policies,
-		CreatedAt: row.CreatedAt.Time,
-		UpdatedAt: row.UpdatedAt.Time,
+		GRN:         g,
+		Nickname:    row.Nickname,
+		Policies:    row.Policies,
+		Preferences: prefs,
+		CreatedAt:   row.CreatedAt.Time,
+		UpdatedAt:   row.UpdatedAt.Time,
 	}, nil
 }
 

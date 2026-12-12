@@ -371,6 +371,49 @@ func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apigen.User{Grn: updated.GRN.String(), Nickname: updated.Nickname})
 }
 
+// preferencesOf is the wire form of a person's preferences.
+func preferencesOf(p user.Preferences) apigen.Preferences {
+	return apigen.Preferences{Notifications: apigen.Notifications{
+		Chats: p.Notifications.Chats, HandOffs: p.Notifications.HandOffs, Faults: p.Notifications.Faults,
+	}}
+}
+
+// GetMyPreferences reads the signed-in user's preferences.
+func (s *Server) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preferencesOf(u.Preferences))
+}
+
+// UpdateMyPreferences changes the signed-in user's preferences. A user
+// is named by their session and by nothing in the request, so they can
+// change no one's but their own.
+func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.PreferencesPatch
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	patch := user.PreferencesPatch{}
+	if n := body.Notifications; n != nil {
+		patch.Notifications = &user.NotificationsPatch{Chats: n.Chats, HandOffs: n.HandOffs, Faults: n.Faults}
+	}
+	updated, err := s.users.Update(r.Context(), u.GRN, user.Patch{Preferences: &patch})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preferencesOf(updated.Preferences))
+}
+
 // upsertUser returns the user for the identity provider asserted,
 // creating it on first login. The provider subject becomes the user's
 // GRN identifier.

@@ -1018,10 +1018,62 @@ func TestUpdateMe_RefusesWhatIsNotANickname(t *testing.T) {
 	}
 }
 
+func TestMyPreferences_ReadEveryNotificationAsOnForAPersonWhoChoseNothing(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+
+	rec := f.do(t, "GET", "/me/preferences", "", ada)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, apigen.Notifications{Chats: true, HandOffs: true, Faults: true},
+		decodeBody[apigen.Preferences](t, rec).Notifications)
+}
+
+func TestUpdateMyPreferences_ChangesTheNamedFieldsOfTheSessionsOwnUserOnly(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	bo := f.sessionCookieFor(t, "bo", "Bo")
+
+	rec := f.do(t, "PATCH", "/me/preferences", `{"notifications":{"chats":false}}`, ada)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	want := apigen.Notifications{Chats: false, HandOffs: true, Faults: true}
+	assert.Equal(t, want, decodeBody[apigen.Preferences](t, rec).Notifications)
+	rec = f.do(t, "GET", "/me/preferences", "", ada)
+	assert.Equal(t, want, decodeBody[apigen.Preferences](t, rec).Notifications, "kept")
+	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"faults":false}}`, ada)
+	assert.Equal(t, apigen.Notifications{Chats: false, HandOffs: true, Faults: false},
+		decodeBody[apigen.Preferences](t, rec).Notifications, "a field left out stays as it was")
+	rec = f.do(t, "GET", "/me/preferences", "", bo)
+	assert.Equal(t, apigen.Notifications{Chats: true, HandOffs: true, Faults: true},
+		decodeBody[apigen.Preferences](t, rec).Notifications, "another person's are untouched")
+}
+
+func TestUpdateMyPreferences_RefusesWhatIsNotABoolean(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	for name, body := range map[string]string{
+		"not a boolean": `{"notifications":{"chats":"no"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := f.do(t, "PATCH", "/me/preferences", body, ada)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+		})
+	}
+}
+
 func TestUpdateMe_NeedsASession(t *testing.T) {
 	f := newFixture(t)
 
 	rec := f.do(t, "PATCH", "/me", `{"nickname":"Ada"}`)
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestMyPreferences_NeedASession(t *testing.T) {
+	f := newFixture(t)
+
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", "/me/preferences", "").Code)
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PATCH", "/me/preferences", `{}`).Code)
 }

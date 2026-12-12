@@ -35,3 +35,11 @@ route names no user: the session does, so a person cannot change
 another's. The nickname is trimmed and must keep one to 100
 characters of UTF-8 text without NUL (`user.ParseNickname`). The
 write is a row no outbox trigger watches, so it raises no feed mark.
+
+A person's own settings are kept on the user row, in `preferences`, so
+they follow the person to any computer. `GET /me/preferences` reads them
+and `PATCH /me/preferences` changes the fields it names; both name no
+user, the session does. A key the stored document lacks reads as its
+default, which for the notifications is on: chats, hand-offs and bot
+faults each raise a desktop notification until the person turns that
+kind off. Like the nickname, the write is one no outbox trigger watches.

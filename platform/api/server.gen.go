@@ -2430,6 +2430,25 @@ type MemberUpdate struct {
 	Role Role `json:"role"`
 }
 
+// Notifications Which desktop notifications are raised.
+type Notifications struct {
+	// Chats A bot writes to the person or replies.
+	Chats bool `json:"chats"`
+
+	// Faults A bot stops responding or fails to start.
+	Faults bool `json:"faults"`
+
+	// HandOffs An item is handed to the person.
+	HandOffs bool `json:"handOffs"`
+}
+
+// NotificationsPatch defines model for NotificationsPatch.
+type NotificationsPatch struct {
+	Chats    *bool `json:"chats,omitempty"`
+	Faults   *bool `json:"faults,omitempty"`
+	HandOffs *bool `json:"handOffs,omitempty"`
+}
+
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
 	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141).
@@ -2836,6 +2855,17 @@ type PolicyRollback struct {
 
 // PolicyStatus A policy's lifecycle state. Only an `active` policy contributes its default version to decisions.
 type PolicyStatus string
+
+// Preferences defines model for Preferences.
+type Preferences struct {
+	// Notifications Which desktop notifications are raised.
+	Notifications Notifications `json:"notifications"`
+}
+
+// PreferencesPatch defines model for PreferencesPatch.
+type PreferencesPatch struct {
+	Notifications *NotificationsPatch `json:"notifications,omitempty"`
+}
 
 // Project defines model for Project.
 type Project struct {
@@ -3389,6 +3419,9 @@ type RegisterPasswordJSONRequestBody = PasswordRegistration
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UserPatch
 
+// UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
+type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
+
 // ExchangeSessionTokenFormdataRequestBody defines body for ExchangeSessionToken for application/x-www-form-urlencoded ContentType.
 type ExchangeSessionTokenFormdataRequestBody = TokenExchangeRequest
 
@@ -3550,6 +3583,12 @@ type ServerInterface interface {
 	// UpdateMe Change the signed-in user's nickname.
 	// (PATCH /me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// GetMyPreferences Read the signed-in user's preferences.
+	// (GET /me/preferences)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+	// UpdateMyPreferences Change the signed-in user's preferences.
+	// (PATCH /me/preferences)
+	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
 	// ListMySessions List the signed-in user's sessions, browser and CLI.
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -4235,6 +4274,34 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyPreferences(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8653,6 +8720,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/preferences", wrapper.GetMyPreferences)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/preferences", wrapper.UpdateMyPreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry", wrapper.GetRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry/grn", wrapper.DescribeGrn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs", wrapper.ListOrgs)
