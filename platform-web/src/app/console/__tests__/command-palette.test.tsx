@@ -292,7 +292,7 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "sher");
+    await user.type(screen.getByRole("combobox"), "wats");
 
     // Presence: the option's name goes on to carry the identifier.
     expect(

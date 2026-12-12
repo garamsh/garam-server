@@ -12,27 +12,33 @@ import (
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 )
 
-// TestOAuthStateStore_HoldsAConsoleHandoff stores the form a provider
+// TestOAuthStateStore_HoldsOnlyAConsolePath stores the form a provider
 // sign-in for the console holds, which `loginDestination` in
 // platform/internal/api/return_path.go writes, against the schema's
-// check, and reads it back. The handoff naming another app is refused
-// by the same check, so the first is the check admitting that form and
-// not a store that admits everything.
-func TestOAuthStateStore_HoldsAConsoleHandoff(t *testing.T) {
+// check, and reads it back. The handoff forms the site no longer writes
+// are refused by the same check, so the first is the check admitting
+// that form and not a store that admits everything.
+func TestOAuthStateStore_HoldsOnlyAConsolePath(t *testing.T) {
 	ctx := context.Background()
 	s := authnpg.NewOAuthStateStore(pool(t))
 
-	const handoff = "/handoff?app=console&next=%2Fconsole%2Forgs%2Facme"
+	const path = "/console/orgs/acme"
 	state, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, state, time.Minute, handoff))
+	require.NoError(t, s.Issue(ctx, state, time.Minute, path))
 	returnPath, err := s.Consume(ctx, state)
 	require.NoError(t, err)
-	assert.Equal(t, handoff, returnPath, "the handoff is spent with its state")
+	assert.Equal(t, path, returnPath, "the path is spent with its state")
 
-	refused, err := authn.NewToken()
-	require.NoError(t, err)
-	assert.Error(t, s.Issue(ctx, refused, time.Minute, "/handoff?app=evil&next=%2F"))
+	for _, refused := range []string{
+		"/handoff?app=console&next=%2Fconsole%2Forgs%2Facme",
+		"/handoff?app=cowork&next=%2F",
+		"/handoff?app=evil&next=%2F",
+	} {
+		token, err := authn.NewToken()
+		require.NoError(t, err)
+		assert.Error(t, s.Issue(ctx, token, time.Minute, refused), refused)
+	}
 }
 
 // TestOAuthStateStore_RoundTrip drives a login state through the shape
