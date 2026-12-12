@@ -1996,6 +1996,14 @@ ADRs:
   input, while SOUL and memory stay the bot's; the owner opens, lists,
   retitles and closes topics and a bot's `send_chat` names the one it
   answers; accepted, built (#2487)
+- [0234](./adr/0234-a-product-belongs-to-the-organization-it-was-made-in-and-carries-the-promotion-its-manager-publishes-in-the-store.md)
+  — a product belongs to the organization current when it was made and
+  never moves, is listed only for the current organization (none for
+  this PC only) and opened in any joined one, is kept and hidden after
+  the PC leaves it, and carries a promotion (title, short intro,
+  introduction, cover image up to 512 KiB) its manager publishes and
+  unpublishes for the Store; replaces ADR-0219 decision 14's local
+  scope for products; accepted, built (#2482)
 - [0231](./adr/0231-releases-are-published-on-garam-sh-from-a-release-storage-that-ci-writes-and-the-site-lists.md)
   — releases are published on garam.sh: a release tag uploads the
   `garam` packages to a release storage and rewrites its `index.json`,
