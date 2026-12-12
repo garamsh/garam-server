@@ -72,6 +72,15 @@ $(call go-packages,lint (go vet),$(GO_SELECT),$(GO_PKGS))
 @go vet $(GO_PKGS)
 endef
 
+# The vet of the same packages for another OS, so a file one platform's
+# build selects is compiled on a runner of another. It runs without
+# cgo, and so cannot see a file that needs it. $(call go-vet-cross,
+# <GOOS>[,<extra go vet flags>]), for a module that ships for that OS.
+define go-vet-cross
+$(call go-packages,lint (go vet $(1)),$(GO_SELECT),$(GO_PKGS))
+@GOOS=$(1) CGO_ENABLED=0 go vet $(2) $(GO_PKGS)
+endef
+
 # The module's path from the repository root, which names it in the
 # tidy check and in GO_TIDY_EXCLUDE.
 GO_MODULE := $(patsubst $(REPO_ROOT)/%,%,$(CURDIR))
