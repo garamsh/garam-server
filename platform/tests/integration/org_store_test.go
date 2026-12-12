@@ -194,13 +194,13 @@ func TestOrgStore_Membership(t *testing.T) {
 	require.NoError(t, userpg.New(p).Create(ctx, user.New(userGRN, "ada")))
 	require.NoError(t, s.CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
 
-	m := org.NewMembership(orgGRN, userGRN, org.RoleOwner)
+	m := org.NewMembership(orgGRN, userGRN, org.RoleAdmin)
 	require.NoError(t, s.AddMember(ctx, m))
 	assert.True(t, errorx.IsKind(s.AddMember(ctx, m), errorx.KindAlreadyExists))
 
 	got, err := s.GetMember(ctx, orgGRN, userGRN)
 	require.NoError(t, err)
-	assert.Equal(t, org.RoleOwner, got.Role)
+	assert.Equal(t, org.RoleAdmin, got.Role)
 
 	_, err = s.GetMember(ctx, orgGRN, grnOf("user", "nobody"))
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound))
@@ -214,14 +214,14 @@ func TestOrgStore_Membership(t *testing.T) {
 	require.Len(t, orgs, 1)
 	assert.Equal(t, orgGRN, orgs[0].GRN)
 
-	require.NoError(t, s.RemoveMember(ctx, orgGRN, userGRN))
+	require.NoError(t, s.RemoveMember(ctx, orgGRN, userGRN, ""))
 	members, err = s.ListMembers(ctx, orgGRN)
 	require.NoError(t, err)
 	assert.Empty(t, members)
 
 	// The refusal, against the removal above as its control: the first
 	// call matched a row and this one matches none.
-	assert.ErrorIs(t, s.RemoveMember(ctx, orgGRN, userGRN), org.ErrMemberNotFound)
+	assert.ErrorIs(t, s.RemoveMember(ctx, orgGRN, userGRN, ""), org.ErrMemberNotFound)
 }
 
 func TestOrgStore_InvitationLifecycle(t *testing.T) {

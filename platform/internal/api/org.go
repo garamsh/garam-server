@@ -512,3 +512,162 @@ func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
 		Since:    m.CreatedAt,
 	}
 }
+
+// UpdateOrgMember changes a member's role. Requires iam:org.invite, and
+// iam:org.delete where the change grants ownership or takes it from an
+// owner, so an administrator cannot reach an owner (ADR-0241).
+func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+		writeError(w, err)
+		return
+	}
+	target, err := grn.Parse(memberGRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.MemberUpdate
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	role, err := org.ParseRole(string(body.Role))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.orgs.GetMember(r.Context(), g, target)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if cur.Role == org.RoleOwner || role == org.RoleOwner {
+		if err := s.authorize(r, g, u, org.ActionOwnerManage); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	m, err := s.orgs.SetMemberRole(r.Context(), g, target, role, cur.Role)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), g.String(), roleLinkMark(g.String(), target.String())); err != nil {
+		writeError(w, err)
+		return
+	}
+	nicknames, err := s.nicknamesOf(r.Context(), []*org.Membership{m})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, memberToAPI(m, nicknames[m.User.String()]))
+}
+
+// RemoveOrgMember removes a member from the organization. Requires
+// iam:org.invite, and iam:org.delete where the member is an owner.
+func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+		writeError(w, err)
+		return
+	}
+	target, err := grn.Parse(memberGRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.orgs.GetMember(r.Context(), g, target)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if cur.Role == org.RoleOwner {
+		if err := s.authorize(r, g, u, org.ActionOwnerManage); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	s.removeMember(w, r, g, target, cur.Role)
+}
+
+// LeaveOrg removes the caller from the organization. It asks for
+// membership alone: every role holds iam:org.read.
+func (s *Server) LeaveOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionOrgRead); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.removeMember(w, r, g, u.GRN, "")
+}
+
+// removeMember ends the membership and waits for the policy service to
+// drop the member's role link and group memberships.
+func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, g, target grn.GRN, authorizedAs org.Role) {
+	if err := s.orgs.RemoveMember(r.Context(), g, target, authorizedAs); err != nil {
+		writeError(w, err)
+		return
+	}
+	marks := append([]policyfeed.Entity{roleLinkMark(g.String(), target.String())}, memberMark(target)...)
+	if err := s.awaitMarks(r.Context(), g.String(), marks...); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// TransferOrgOwnership swaps the caller's ownership with another
+// member's role. Requires iam:org.delete.
+func (s *Server) TransferOrgOwnership(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionOwnerManage); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.OwnershipTransfer
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	to, err := grn.Parse(body.To)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if to == u.GRN {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "ownership is handed to another member"))
+		return
+	}
+	if err := s.orgs.TransferOwnership(r.Context(), g, u.GRN, to); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), g.String(),
+		roleLinkMark(g.String(), u.GRN.String()), roleLinkMark(g.String(), to.String())); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

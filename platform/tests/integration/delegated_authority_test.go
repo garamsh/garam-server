@@ -227,7 +227,7 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 
 	// Membership is read when introspection asks: the member who left
 	// is refused, and the owner's authority is the control.
-	require.NoError(t, orgpg.New(s.pool).RemoveMember(context.Background(), s.acme, s.memberGRN))
+	require.NoError(t, orgpg.New(s.pool).RemoveMember(context.Background(), s.acme, s.memberGRN, ""))
 	status, _ = s.introspect(t, s.hostedTLS, minted.Authority)
 	assert.Equal(t, http.StatusForbidden, status, "the actor left the organization")
 	status, got = s.introspect(t, s.hostedTLS, configure.Authority)
@@ -327,7 +327,7 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 		require.Equal(t, http.StatusOK, status, got)
 	}
 
-	require.NoError(t, orgs.RemoveMember(ctx, s.acme, admin))
+	require.NoError(t, orgs.RemoveMember(ctx, s.acme, admin, ""))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(s.acme, admin, org.RoleMember)))
 	status, _ := s.introspect(t, s.hostedTLS, byAdmin)
 	assert.Equal(t, http.StatusForbidden, status, "membership demoted to member")

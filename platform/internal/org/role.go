@@ -34,6 +34,14 @@ const (
 	ActionOrgMemberList = "iam:org.member-list"
 	ActionOrgInvite     = "iam:org.invite"
 
+	// ActionMemberManage and ActionOwnerManage name the actions that gate
+	// the member endpoints (ADR-0241). They reuse the actions an
+	// administrator and an owner already hold, so no role list changes:
+	// whoever may invite may change and remove non-owner members, and
+	// whoever may delete the organization may grant or take ownership.
+	ActionMemberManage = ActionOrgInvite
+	ActionOwnerManage  = ActionOrgDelete
+
 	ActionGroupCreate       = "iam:group.create"
 	ActionGroupRead         = "iam:group.read"
 	ActionGroupUpdate       = "iam:group.update"

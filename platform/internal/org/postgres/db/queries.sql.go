@@ -815,6 +815,22 @@ func (q *Queries) RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberPa
 	return result.RowsAffected(), nil
 }
 
+const removeGroupMembershipsInOrg = `-- name: RemoveGroupMembershipsInOrg :exec
+DELETE FROM group_members
+WHERE member_grn = $1
+  AND group_grn IN (SELECT grn FROM groups WHERE org_grn = $2)
+`
+
+type RemoveGroupMembershipsInOrgParams struct {
+	MemberGrn string
+	OrgGrn    string
+}
+
+func (q *Queries) RemoveGroupMembershipsInOrg(ctx context.Context, arg RemoveGroupMembershipsInOrgParams) error {
+	_, err := q.db.Exec(ctx, removeGroupMembershipsInOrg, arg.MemberGrn, arg.OrgGrn)
+	return err
+}
+
 const removeOrgMember = `-- name: RemoveOrgMember :execrows
 DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2
 `
@@ -847,6 +863,22 @@ func (q *Queries) RemoveProjectMember(ctx context.Context, arg RemoveProjectMemb
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const removeProjectMembershipsInOrg = `-- name: RemoveProjectMembershipsInOrg :exec
+DELETE FROM project_members
+WHERE member_grn = $1
+  AND project_grn IN (SELECT grn FROM projects WHERE org_grn = $2)
+`
+
+type RemoveProjectMembershipsInOrgParams struct {
+	MemberGrn string
+	OrgGrn    string
+}
+
+func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveProjectMembershipsInOrgParams) error {
+	_, err := q.db.Exec(ctx, removeProjectMembershipsInOrg, arg.MemberGrn, arg.OrgGrn)
+	return err
 }
 
 const revokeInvitation = `-- name: RevokeInvitation :execrows
@@ -955,6 +987,28 @@ func (q *Queries) SearchProjects(ctx context.Context, arg SearchProjectsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setOrgMemberRole = `-- name: SetOrgMemberRole :one
+UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at
+`
+
+type SetOrgMemberRoleParams struct {
+	OrgGrn  string
+	UserGrn string
+	Role    string
+}
+
+func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRoleParams) (OrgMember, error) {
+	row := q.db.QueryRow(ctx, setOrgMemberRole, arg.OrgGrn, arg.UserGrn, arg.Role)
+	var i OrgMember
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.Role,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const updateGroup = `-- name: UpdateGroup :one

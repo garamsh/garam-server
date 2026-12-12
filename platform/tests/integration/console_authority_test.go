@@ -258,7 +258,7 @@ func TestConsoleAuthority_RechecksBeforeTheOperatorAnswers(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status, "another audience learns nothing")
 
 	orgs := orgpg.New(p)
-	require.NoError(t, orgs.RemoveMember(ctx, s.acme, s.memberGRN))
+	require.NoError(t, orgs.RemoveMember(ctx, s.acme, s.memberGRN, ""))
 	status, _ = s.introspect(t, s.hostedTLS, byMember)
 	assert.Equal(t, http.StatusForbidden, status, "the member was removed")
 	status, got := s.introspect(t, s.hostedTLS, byOwner)

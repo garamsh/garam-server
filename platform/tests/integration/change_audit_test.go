@@ -45,7 +45,7 @@ func TestChangeAudit_RecordsMembershipChangesInTheChange(t *testing.T) {
 	require.NoError(t, err)
 	_, err = p.Exec(ctx, `UPDATE org_members SET created_at = created_at WHERE org_grn = $1`, orgG.String())
 	require.NoError(t, err, "an update that changes no role is not a change")
-	require.NoError(t, orgs.RemoveMember(ctx, orgG, member))
+	require.NoError(t, orgs.RemoveMember(ctx, orgG, member, ""))
 
 	events := auditpg.NewEventStore(p)
 	got, err := events.ListChanges(ctx, orgG, listfilter.Filter{})

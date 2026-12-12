@@ -1123,6 +1123,128 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/members/{member}:
+    patch:
+      operationId: updateOrgMember
+      tags: [org]
+      summary: Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
+      description: >-
+        An owner or an administrator changes a member between `admin`
+        and `member`. A change that makes someone an owner, or takes the
+        role from one, is an owner's alone. An organization never ends
+        with no owner: demoting its last one is refused with 409
+        `last_owner`. A member who is not in the organization is 404.
+        The answer waits until the policy service holds the new role.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/member'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberUpdate'
+      responses:
+        '200':
+          description: The membership as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeOrgMember
+      tags: [org]
+      summary: Remove a member from the organization. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+      description: >-
+        Deletes the membership and the member's group and project
+        memberships in this organization in one transaction, so the
+        member loses access on the next authorization check. Their
+        sessions and their memberships in other organizations stand. A
+        policy attached to the member stays. Removing the last owner is
+        refused with 409 `last_owner`; a member leaves with `leaveOrg`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/member'
+      responses:
+        '204':
+          description: Member removed.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/leave:
+    post:
+      operationId: leaveOrg
+      tags: [org]
+      summary: Leave the organization. Requires membership.
+      description: >-
+        Removes the caller's own membership as `removeOrgMember` removes
+        one, and asks for no role beyond membership. The last owner
+        cannot leave: 409 `last_owner`, until another member is made an
+        owner or the organization is deleted.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '204':
+          description: The caller left.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/transfer-ownership:
+    post:
+      operationId: transferOrgOwnership
+      tags: [org]
+      summary: Hand the caller's ownership to another member. Requires `iam:org.delete`.
+      description: >-
+        Swaps the caller's role with the named member's in one
+        transaction: the member becomes an owner and the caller takes the
+        role the member held. Other owners are untouched. The named
+        member must belong to the organization and not be the caller.
+        A member who already owns the organization is 409: there is
+        nothing to hand over. The answer waits until the policy service
+        holds both roles.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnershipTransfer'
+      responses:
+        '204':
+          description: Ownership handed over.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/groups:
     post:
       operationId: createGroup
@@ -4830,6 +4952,19 @@ components:
         since:
           type: string
           format: date-time
+    MemberUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+    OwnershipTransfer:
+      type: object
+      required: [to]
+      properties:
+        to:
+          type: string
+          description: GRN of the member who becomes an owner.
     OrgDeletionPreview:
       type: object
       description: >-
@@ -6747,6 +6882,8 @@ components:
             be reworded at any release; a client that does not know a
             code reads the kind as before, and new codes may be added.
             Invitations: `invitation_accepted`, `invitation_expired`.
+            Members: `last_owner`, on the 409 that refuses leaving an
+            organization with no owner.
             Operator keys: `key_issuance_unconfigured`, on the 409 that
             refuses issuing one where this garam has no token endpoint
             configured.

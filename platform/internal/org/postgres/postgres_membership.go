@@ -53,16 +53,6 @@ func (s *Store) ListMembers(ctx context.Context, orgGRN grn.GRN) ([]*org.Members
 	return members, nil
 }
 
-// RemoveMember removes a user's Membership from an org, or returns
-// ErrMemberNotFound.
-func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN) error {
-	n, err := s.q.RemoveOrgMember(ctx, db.RemoveOrgMemberParams{
-		OrgGrn:  orgGRN.String(),
-		UserGrn: userGRN.String(),
-	})
-	return classifyRows(n, err, "remove member", org.ErrMemberNotFound)
-}
-
 // ListOrgsByMember returns the Organizations a user belongs to,
 // ordered by GRN.
 func (s *Store) ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfilter.Filter) ([]*org.Organization, error) {

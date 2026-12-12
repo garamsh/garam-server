@@ -636,6 +636,76 @@ func (s *fakeOrgStore) ListMembers(_ context.Context, orgGRN grn.GRN) ([]*org.Me
 	return out, nil
 }
 
+func (s *fakeOrgStore) SetMemberRole(_ context.Context, orgGRN, userGRN grn.GRN, role, authorizedAs org.Role) (*org.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return nil, org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return nil, org.ErrRoleChanged
+	}
+	if m.Role == org.RoleOwner && role != org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+		return nil, org.ErrLastOwner
+	}
+	next := *m
+	next.Role = role
+	s.members[memberKey(orgGRN, userGRN)] = &next
+	return &next, nil
+}
+
+func (s *fakeOrgStore) RemoveMember(_ context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return org.ErrRoleChanged
+	}
+	if m.Role == org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+		return org.ErrLastOwner
+	}
+	delete(s.members, memberKey(orgGRN, userGRN))
+	return nil
+}
+
+func (s *fakeOrgStore) TransferOwnership(_ context.Context, orgGRN, from, to grn.GRN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.members[memberKey(orgGRN, from)]
+	if !ok {
+		return org.ErrMemberNotFound
+	}
+	t, ok := s.members[memberKey(orgGRN, to)]
+	if !ok {
+		return org.ErrMemberNotFound
+	}
+	if f.Role != org.RoleOwner {
+		return org.ErrNotOwner
+	}
+	if t.Role == org.RoleOwner {
+		return org.ErrAlreadyOwner
+	}
+	fn, tn := *f, *t
+	fn.Role, tn.Role = t.Role, org.RoleOwner
+	s.members[memberKey(orgGRN, from)] = &fn
+	s.members[memberKey(orgGRN, to)] = &tn
+	return nil
+}
+
+func (s *fakeOrgStore) ownersLocked(orgGRN grn.GRN) int {
+	n := 0
+	for _, m := range s.members {
+		if m.Organization == orgGRN && m.Role == org.RoleOwner {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *fakeOrgStore) CreateInvitation(_ context.Context, inv *org.Invitation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

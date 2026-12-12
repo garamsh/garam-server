@@ -2063,3 +2063,9 @@ ADRs:
   post-upgrade hook, so the feed is on after install, upgrade and
   restore, and `status` reads it; refines 0140 §10; accepted, built
   (#2198)
+- [0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)
+  — members are changed by role change, removal, leave and ownership
+  transfer under the actions an administrator and an owner already hold;
+  removal takes the member's group and project rows of the org; an
+  organization keeps an owner (409 `last_owner`), counted under a lock
+  on the org row; accepted, built (#1718)

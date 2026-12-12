@@ -46,6 +46,18 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
+**Members are changed by four operations and an organization always
+keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).
+`updateOrgMember`, `removeOrgMember`, `leaveOrg` and
+`transferOrgOwnership` ask the actions an administrator and an owner
+already hold: `iam:org.invite` for a non-owner member, `iam:org.delete`
+wherever an owner is granted, touched or handed the organization, and
+membership alone to leave. Removal takes the member's group and project
+rows of the org with the membership, in one transaction. The store locks
+the org row before it counts owners, so the last owner cannot be
+demoted, removed or leave (409 `last_owner`) even when two owners try
+together.
+
 **An invitation is spent once, by a claim taken before anything it
 admits is created** (#1381). The claim is a conditional update on the
 invitation's row, matching only one that is neither spent nor expired,

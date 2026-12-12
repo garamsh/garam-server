@@ -152,6 +152,19 @@ SELECT * FROM org_members WHERE org_grn = $1 ORDER BY user_grn;
 -- name: RemoveOrgMember :execrows
 DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2;
 
+-- name: SetOrgMemberRole :one
+UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING *;
+
+-- name: RemoveGroupMembershipsInOrg :exec
+DELETE FROM group_members
+WHERE member_grn = sqlc.arg('member_grn')
+  AND group_grn IN (SELECT grn FROM groups WHERE org_grn = sqlc.arg('org_grn'));
+
+-- name: RemoveProjectMembershipsInOrg :exec
+DELETE FROM project_members
+WHERE member_grn = sqlc.arg('member_grn')
+  AND project_grn IN (SELECT grn FROM projects WHERE org_grn = sqlc.arg('org_grn'));
+
 -- name: ListOrgsByMember :many
 SELECT o.* FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
