@@ -20,6 +20,10 @@ type fakeFormPostProvider struct {
 	fakeProvider
 }
 
+func (p *fakeFormPostProvider) FormCancelled(form url.Values) bool {
+	return form.Get("error") == "user_cancelled_authorize"
+}
+
 func (p *fakeFormPostProvider) FormNickname(form url.Values) string {
 	return authn.CleanNickname(form.Get("user"))
 }
@@ -168,8 +172,10 @@ func TestOauthFormCallback_Refusals(t *testing.T) {
 		form     url.Values
 		want     int
 	}{
-		{"provider refused", "apple", url.Values{"error": {"user_cancelled_authorize"}, "state": {"s"}}, http.StatusUnauthorized},
 		{"no code", "apple", url.Values{"state": {"s"}}, http.StatusBadRequest},
+		{"state not of the issued shape", "apple", url.Values{"code": {"ok"}, "state": {"s"}}, http.StatusBadRequest},
+		{"state with bytes a cookie cannot hold", "apple", url.Values{"code": {"ok"}, "state": {strings.Repeat("a", 31) + "\""}}, http.StatusBadRequest},
+		{"state in uppercase hex", "apple", url.Values{"code": {"ok"}, "state": {strings.Repeat("A", 32)}}, http.StatusBadRequest},
 		{"no state", "apple", url.Values{"code": {"ok"}}, http.StatusBadRequest},
 		{"unknown provider", "nope", url.Values{"code": {"ok"}, "state": {"s"}}, http.StatusNotFound},
 		{"provider that does not post", "google", url.Values{"code": {"ok"}, "state": {"s"}}, http.StatusNotFound},
@@ -179,6 +185,31 @@ func TestOauthFormCallback_Refusals(t *testing.T) {
 			rec := f.postCallback(t, tc.provider, tc.form)
 			assert.Equal(t, tc.want, rec.Code)
 			assert.Empty(t, rec.Header().Get("Location"))
+			assert.Nil(t, sessionCookie(rec.Result()))
+			assert.Nil(t, cookieNamed(rec, "garam_oauth_nickname"), "a refused post sets no name")
+		})
+	}
+}
+
+// TestOauthFormCallback_ProviderErrorReturnsToTheLoginPage holds a
+// post that carries an error to the sign-in page, saying why, rather
+// than to an error body; it signs nobody in either way.
+func TestOauthFormCallback_ProviderErrorReturnsToTheLoginPage(t *testing.T) {
+	f, _ := newAppleFixture(t)
+	tests := []struct {
+		name  string
+		error string
+		want  string
+	}{
+		{"cancelled by the person", "user_cancelled_authorize", "/login?error=oauth_cancelled"},
+		{"refused by the provider", "invalid_request", "/login?error=oauth_failed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			state, _ := startAppleLogin(t, f)
+			rec := f.postCallback(t, "apple", url.Values{"error": {tc.error}, "state": {state}})
+			assert.Equal(t, http.StatusSeeOther, rec.Code)
+			assert.Equal(t, tc.want, rec.Header().Get("Location"))
 			assert.Nil(t, sessionCookie(rec.Result()))
 		})
 	}

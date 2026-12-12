@@ -53,6 +53,9 @@ const (
 	// appleClientSecretTTL bounds each client secret. One is signed
 	// per exchange, so it need outlive only that request.
 	appleClientSecretTTL = 5 * time.Minute
+	// appleIssuedAtLeeway is the clock skew an ID token's iat may run
+	// ahead of this server's clock by.
+	appleIssuedAtLeeway = time.Minute
 	// applePrivateRelayDomain is the domain of the addresses Apple
 	// hands out when a person hides their own.
 	applePrivateRelayDomain = "privaterelay.appleid.com"
@@ -69,6 +72,10 @@ type FormPostProvider interface {
 	// carries, or "" where it carries none. The value is not signed:
 	// it names a new account and decides nothing else.
 	FormNickname(form url.Values) string
+	// FormCancelled reports whether a form post that carries an error
+	// says the person cancelled at the provider, rather than the
+	// provider refusing the sign-in.
+	FormCancelled(form url.Values) bool
 }
 
 type appleProvider struct {
@@ -120,7 +127,14 @@ func NewAppleProvider(ctx context.Context, cfg AppleConfig) (FormPostProvider, e
 			Endpoint:    endpoint,
 			Scopes:      []string{"name", "email"},
 		},
-		verifier: p.Verifier(&oidc.Config{ClientID: cfg.ClientID, Now: now}),
+		// Apple signs ID tokens with RS256 alone. Pinned here rather
+		// than read from discovery, so a document that listed another
+		// algorithm would not widen what the verifier accepts.
+		verifier: p.Verifier(&oidc.Config{
+			ClientID:             cfg.ClientID,
+			Now:                  now,
+			SupportedSigningAlgs: []string{oidc.RS256},
+		}),
 		signer:   signer,
 		teamID:   cfg.TeamID,
 		audience: issuer,
@@ -161,8 +175,9 @@ func (a *appleProvider) AuthCodeURL(state, verifier string) string {
 }
 
 // Exchange signs a client secret, trades the code for tokens, and
-// verifies the ID token: signature against the issuer's keys, issuer,
-// audience, expiry, and the nonce this flow's verifier derives.
+// verifies the ID token: an RS256 signature against the issuer's keys,
+// issuer, audience, expiry, an issued-at not in the future, and the
+// nonce this flow's verifier derives.
 func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*Identity, error) {
 	secret, err := a.clientSecret()
 	if err != nil {
@@ -181,6 +196,12 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 	idToken, err := a.verifier.Verify(ctx, raw)
 	if err != nil {
 		return nil, errorx.Wrap(err, "id token verify", errorx.KindUnauthenticated)
+	}
+	// go-oidc checks expiry and not issuance: a token claiming to be
+	// issued later than now, or not saying when, is not one Apple
+	// issued for this exchange.
+	if idToken.IssuedAt.IsZero() || idToken.IssuedAt.After(a.now().Add(appleIssuedAtLeeway)) {
+		return nil, errorx.New(errorx.KindUnauthenticated, "id token issued-at is missing or in the future")
 	}
 	want := nonceFor(verifier)
 	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(want)) != 1 {
@@ -219,6 +240,15 @@ func (a *appleProvider) clientSecret() (string, error) {
 		return "", errorx.Wrap(err, "apple: client secret")
 	}
 	return secret, nil
+}
+
+// appleUserCancelled is the error Apple posts when the person cancels
+// at its sign-in page.
+const appleUserCancelled = "user_cancelled_authorize"
+
+// FormCancelled reports whether Apple's post says the person cancelled.
+func (a *appleProvider) FormCancelled(form url.Values) bool {
+	return form.Get("error") == appleUserCancelled
 }
 
 // FormNickname reads the name Apple posts in the `user` field, which

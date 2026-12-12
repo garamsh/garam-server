@@ -185,12 +185,19 @@ func TestAppleProvider_RefusesPartialCredentials(t *testing.T) {
 			"APPLE_KEY_ID":    "KEYID00000",
 		}},
 		{"key file alone", map[string]string{"APPLE_PRIVATE_KEY_FILE": "/nonexistent/AuthKey.p8"}},
+		{"redirect url missing", map[string]string{
+			"APPLE_CLIENT_ID":        "sh.garam.signin",
+			"APPLE_TEAM_ID":          "TEAMID0000",
+			"APPLE_KEY_ID":           "KEYID00000",
+			"APPLE_PRIVATE_KEY_FILE": "/nonexistent/AuthKey.p8",
+		}},
+		{"redirect url alone", map[string]string{"APPLE_REDIRECT_URL": "https://garam.sh/v1/auth/oauth/apple/callback"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			err := refusedStart(t, tc.env)
 			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "kind: %v", err)
-			assert.Contains(t, err.Error(), "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY_FILE")
+			assert.Contains(t, err.Error(), "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY_FILE and APPLE_REDIRECT_URL")
 		})
 	}
 }
@@ -205,6 +212,7 @@ func TestAppleProvider_RefusesAKeyFileOthersCanRead(t *testing.T) {
 		"APPLE_TEAM_ID":          "TEAMID0000",
 		"APPLE_KEY_ID":           "KEYID00000",
 		"APPLE_PRIVATE_KEY_FILE": keyFile,
+		"APPLE_REDIRECT_URL":     "https://garam.sh/v1/auth/oauth/apple/callback",
 	})
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "kind: %v", err)
 	assert.Contains(t, err.Error(), "readable beyond its owner")

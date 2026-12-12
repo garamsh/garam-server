@@ -16,6 +16,7 @@ import {
   getSession,
   listProviders,
 } from "@/features/auth";
+import { Refusal } from "@garam/design/components/refusal";
 import { APP_PARAM, handoffAppOf } from "@garam/platform-sdk-ts/handoff";
 import {
   DEFAULT_RETURN_PATH,
@@ -40,6 +41,27 @@ export const metadata: Metadata = {
   title: "Sign in — garam",
   referrer: "no-referrer",
 };
+
+/**
+ * What the backend's provider callback sends back here when a sign-in
+ * did not finish at the provider, as the `error` parameter. Another
+ * value says nothing this page knows how to put in words, so it shows
+ * nothing.
+ */
+const PROVIDER_OUTCOMES = {
+  oauth_cancelled:
+    "Sign-in was cancelled at the provider. Choose a way in to try again.",
+  oauth_failed:
+    "The provider did not complete the sign-in. Try again, or use another way in.",
+} as const;
+
+function providerOutcomeOf(
+  value: string | string[] | undefined,
+): keyof typeof PROVIDER_OUTCOMES | null {
+  return typeof value === "string" && Object.hasOwn(PROVIDER_OUTCOMES, value)
+    ? (value as keyof typeof PROVIDER_OUTCOMES)
+    : null;
+}
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -73,6 +95,7 @@ export default async function LoginPage({ searchParams }: Props) {
   const app = handoffAppOf(params[APP_PARAM]);
   if (app === null) notFound();
   const returnPath = safeReturnPath(params[RETURN_PARAM], app);
+  const providerOutcome = providerOutcomeOf(params.error);
   const session = await getSession();
   if (session.status === "signed-in") {
     redirect(appUrl(app, returnPath ?? DEFAULT_RETURN_PATH[app]));
@@ -113,6 +136,16 @@ export default async function LoginPage({ searchParams }: Props) {
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
+        {/* A cancel is the person's own choice and reads as a note; a
+            provider that did not finish is a refusal. */}
+        {providerOutcome === "oauth_cancelled" && (
+          <p role="status" className="text-muted-foreground">
+            {PROVIDER_OUTCOMES.oauth_cancelled}
+          </p>
+        )}
+        {providerOutcome === "oauth_failed" && (
+          <Refusal>{PROVIDER_OUTCOMES.oauth_failed}</Refusal>
+        )}
         {invitation !== null && <InvitationContext context={invitation} />}
         {offersProvider ? (
           // Apple's first, as discussion 9 decided.

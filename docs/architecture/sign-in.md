@@ -99,17 +99,23 @@ Apple is a provider with three differences, each decided in ADR-0235.
   `APPLE_PRIVATE_KEY_FILE`, read under the key file rule (ADR-0015) and
   parsed at start; the chart copies it from a Secret
   (`deploy/charts/garam/README.md` §Values a deployment must supply,
-  `api.apple`). Apple is registered when all four of
-  `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and
-  `APPLE_PRIVATE_KEY_FILE` are set, and part of them refuses the
-  start.
+  `api.apple`). Apple is registered when all five of
+  `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
+  `APPLE_PRIVATE_KEY_FILE` and `APPLE_REDIRECT_URL` are set, and part
+  of them refuses the start.
 - **The answer is a form post.** Apple posts the code and state
   cross-site, which carries no `SameSite=Lax` cookie, so
-  `POST /auth/callback/{provider}` checks nothing and answers 303 to
+  `POST /auth/callback/{provider}` decides nothing and answers 303 to
   the same URL with them in the query: the top-level `GET` carries the
-  login's cookies, and the callback above runs unchanged. The ID token
-  is checked for signature, issuer, audience and expiry as Google's,
-  and for the nonce `AuthCodeURL` sent, derived from the PKCE verifier.
+  login's cookies, and the callback above runs unchanged. A post whose
+  state is not the shape every issued state has is refused before the
+  state reaches a cookie. A post carrying an error is a sign-in that
+  stopped at Apple, and goes back to `/login` with `error` naming a
+  cancel or a failure, which the page says in words. The ID token
+  is checked for an RS256 signature, issuer, audience and expiry as
+  Google's, for an issued-at that is present and not ahead of this
+  server's clock by more than a minute, and for the nonce
+  `AuthCodeURL` sent, derived from the PKCE verifier.
   The name Apple posts on the first authorization alone rides a cookie
   bound to the state to the `GET`, and names the account it creates;
   without one the nickname is the token's address, or the subject where

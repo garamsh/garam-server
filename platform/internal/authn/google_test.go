@@ -3,6 +3,7 @@ package authn_test
 import (
 	"context"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,6 +34,9 @@ type fakeIssuer struct {
 	tamper bool
 	// tokenForm is the form the token endpoint last received.
 	tokenForm url.Values
+	// ecKey, where set, is published beside the RSA key, listed in
+	// discovery, and signs the ID token as ES256 instead.
+	ecKey *ecdsa.PrivateKey
 }
 
 func newFakeIssuer(t *testing.T) *fakeIssuer {
@@ -48,20 +53,31 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 			"jwks_uri":                              f.srv.URL + "/keys",
 			"response_types_supported":              []string{"code"},
 			"subject_types_supported":               []string{"public"},
-			"id_token_signing_alg_values_supported": []string{"RS256"},
+			"id_token_signing_alg_values_supported": f.algs(),
 		})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
-		writeTestJSON(t, w, map[string]any{
-			"keys": []map[string]any{{
-				"kty": "RSA",
-				"kid": "test",
+		keys := []map[string]any{{
+			"kty": "RSA",
+			"kid": "test",
+			"use": "sig",
+			"alg": "RS256",
+			"n":   base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
+			"e":   "AQAB",
+		}}
+		if f.ecKey != nil {
+			x, y := f.ecKey.X.FillBytes(make([]byte, 32)), f.ecKey.Y.FillBytes(make([]byte, 32))
+			keys = append(keys, map[string]any{
+				"kty": "EC",
+				"kid": "ec",
 				"use": "sig",
-				"alg": "RS256",
-				"n":   base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
-				"e":   "AQAB",
-			}},
-		})
+				"alg": "ES256",
+				"crv": "P-256",
+				"x":   base64.RawURLEncoding.EncodeToString(x),
+				"y":   base64.RawURLEncoding.EncodeToString(y),
+			})
+		}
+		writeTestJSON(t, w, map[string]any{"keys": keys})
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
@@ -79,9 +95,30 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 	return f
 }
 
-// idToken signs the configured claims as a RS256 JWT.
+// algs is what discovery lists the issuer as signing with.
+func (f *fakeIssuer) algs() []string {
+	if f.ecKey != nil {
+		return []string{"RS256", "ES256"}
+	}
+	return []string{"RS256"}
+}
+
+// idToken signs the configured claims as a RS256 JWT, or as ES256
+// where ecKey is set.
 func (f *fakeIssuer) idToken(t *testing.T) string {
 	t.Helper()
+	if f.ecKey != nil {
+		payload, err := json.Marshal(f.claims)
+		require.NoError(t, err)
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256,
+			Key: jose.JSONWebKey{Key: f.ecKey, KeyID: "ec"}}, (&jose.SignerOptions{}).WithType("JWT"))
+		require.NoError(t, err)
+		signed, err := signer.Sign(payload)
+		require.NoError(t, err)
+		compact, err := signed.CompactSerialize()
+		require.NoError(t, err)
+		return compact
+	}
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"test","typ":"JWT"}`))
 	payload, err := json.Marshal(f.claims)
 	require.NoError(t, err)

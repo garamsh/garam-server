@@ -160,6 +160,10 @@ func TestAppleProvider_ExchangeRefuses(t *testing.T) {
 		{"nonce mismatch", func(_ *fakeIssuer, c map[string]any) { c["nonce"] = "another-flows-nonce" }},
 		{"nonce missing", func(_ *fakeIssuer, c map[string]any) { delete(c, "nonce") }},
 		{"subject missing", func(_ *fakeIssuer, c map[string]any) { delete(c, "sub") }},
+		{"issued in the future", func(_ *fakeIssuer, c map[string]any) {
+			c["iat"] = time.Now().Add(10 * time.Minute).Unix()
+		}},
+		{"issued-at missing", func(_ *fakeIssuer, c map[string]any) { delete(c, "iat") }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,6 +178,33 @@ func TestAppleProvider_ExchangeRefuses(t *testing.T) {
 			assert.Nil(t, identity)
 			assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "kind: %v", err)
 		})
+	}
+}
+
+// TestAppleProvider_ExchangeRefusesAnotherAlgorithm holds the verifier
+// to RS256, Apple's algorithm, whatever discovery lists: here the issuer
+// lists ES256 and publishes the key that signed the token, so only the
+// pin refuses it. The same issuer signing RS256 is the control.
+func TestAppleProvider_ExchangeRefusesAnotherAlgorithm(t *testing.T) {
+	for _, es256 := range []bool{false, true} {
+		issuer := newFakeIssuer(t)
+		if es256 {
+			key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+			require.NoError(t, err)
+			issuer.ecKey = key
+		}
+		_, p8 := appleTestKey(t)
+		p := newTestAppleProvider(t, issuer, p8)
+		issuer.claims = appleClaims(issuer, appleNonce(t, p))
+
+		identity, err := p.Exchange(context.Background(), "code", appleTestVerifier)
+		if !es256 {
+			require.NoError(t, err)
+			continue
+		}
+		require.Error(t, err)
+		assert.Nil(t, identity)
+		assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "kind: %v", err)
 	}
 }
 
@@ -236,6 +267,17 @@ func TestNewAppleProvider_RefusesMissingIdentifiers(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "kind: %v", err)
+}
+
+// TestAppleProvider_FormCancelled tells the person's cancel apart from
+// any other error Apple posts, and from a post carrying none.
+func TestAppleProvider_FormCancelled(t *testing.T) {
+	issuer := newFakeIssuer(t)
+	_, p8 := appleTestKey(t)
+	p := newTestAppleProvider(t, issuer, p8)
+	assert.True(t, p.FormCancelled(url.Values{"error": {"user_cancelled_authorize"}}))
+	assert.False(t, p.FormCancelled(url.Values{"error": {"invalid_request"}}))
+	assert.False(t, p.FormCancelled(url.Values{"code": {"ok"}}))
 }
 
 func TestAppleProvider_FormNickname(t *testing.T) {

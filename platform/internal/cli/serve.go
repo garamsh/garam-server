@@ -248,13 +248,14 @@ type appleSettings struct {
 }
 
 // appleProvider resolves the Apple sign-in provider: nil unless it is
-// configured. The four values are set together or not at all, as
-// Google's two are. The key is read under the key file rule (ADR-0015)
+// configured. The five values are set together or not at all, as
+// Google's are: a provider without its redirect URL would register and
+// then fail at Apple on the first sign-in. The key is read under the key file rule (ADR-0015)
 // and parsed at construction, so a key that cannot sign stops startup
 // rather than the first sign-in; no error names its bytes.
 func appleProvider(ctx context.Context, cfg appleSettings) (authn.Provider, error) {
 	set := 0
-	for _, v := range []string{cfg.clientID, cfg.teamID, cfg.keyID, cfg.keyFile} {
+	for _, v := range []string{cfg.clientID, cfg.teamID, cfg.keyID, cfg.keyFile, cfg.redirectURL} {
 		if v != "" {
 			set++
 		}
@@ -262,8 +263,8 @@ func appleProvider(ctx context.Context, cfg appleSettings) (authn.Provider, erro
 	if set == 0 {
 		return nil, nil
 	}
-	if set != 4 {
-		return nil, errorx.New(errorx.KindInvalidArgument, "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY_FILE are set together or not at all")
+	if set != 5 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY_FILE and APPLE_REDIRECT_URL are set together or not at all")
 	}
 	key, err := keyfile.Read(cfg.keyFile)
 	if err != nil {

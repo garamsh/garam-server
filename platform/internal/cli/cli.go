@@ -28,10 +28,10 @@
 //	GOOGLE_CLIENT_SECRET   Google OAuth client secret (optional)
 //	GOOGLE_REDIRECT_URL    OAuth callback URL
 //	APPLE_CLIENT_ID        Sign in with Apple Services ID (optional; it,
-//	                       APPLE_TEAM_ID, APPLE_KEY_ID and
-//	                       APPLE_PRIVATE_KEY_FILE are set together or
-//	                       not at all — unset, the apple provider is not
-//	                       registered)
+//	                       APPLE_TEAM_ID, APPLE_KEY_ID,
+//	                       APPLE_PRIVATE_KEY_FILE and APPLE_REDIRECT_URL
+//	                       are set together or not at all — unset, the
+//	                       apple provider is not registered)
 //	APPLE_TEAM_ID          Apple developer team ID
 //	APPLE_KEY_ID           ID of the Sign in with Apple key
 //	APPLE_PRIVATE_KEY_FILE that key's .p8 file, readable by its owner

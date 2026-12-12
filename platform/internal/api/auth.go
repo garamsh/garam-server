@@ -77,7 +77,7 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request, provider api
 		writeError(w, errorx.New(errorx.KindNotFound, "unknown provider"))
 		return
 	}
-	state, err := randomHex(16)
+	state, err := randomHex(stateBytes)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -213,13 +213,30 @@ func (s *Server) OauthFormCallback(w http.ResponseWriter, r *http.Request, provi
 		writeError(w, errorx.Wrap(err, "callback form", errorx.KindInvalidArgument))
 		return
 	}
+	// A person who stops at the provider is a person and not a client:
+	// they go back to the sign-in page, which says so, rather than to
+	// an error body. Nothing was issued, so nothing needs undoing; the
+	// login's state lapses with its cookie.
 	if r.PostForm.Get("error") != "" {
-		writeError(w, errorx.New(errorx.KindUnauthenticated, "the provider did not authorize the sign-in"))
+		loginError := loginErrorFailed
+		if formPost.FormCancelled(r.PostForm) {
+			loginError = loginErrorCancelled
+		}
+		w.Header().Set("Location", "/login?"+url.Values{"error": {loginError}}.Encode())
+		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
 	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
 	if code == "" || state == "" {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "callback form needs a code and a state"))
+		return
+	}
+	// Checked before the state reaches a cookie value: every state this
+	// server hands out has this shape, and a post is anonymous, so one
+	// carrying bytes a cookie cannot hold would otherwise have
+	// net/http log a line for each.
+	if !issuedStateShape(state) {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "callback form state is not one this server issues"))
 		return
 	}
 	if nickname := formPost.FormNickname(r.PostForm); nickname != "" {
@@ -233,6 +250,31 @@ func (s *Server) OauthFormCallback(w http.ResponseWriter, r *http.Request, provi
 	// http.Redirect would rewrite it against the request's own path.
 	w.Header().Set("Location", "?"+query.Encode())
 	w.WriteHeader(http.StatusSeeOther)
+}
+
+// stateBytes is how many random bytes startLogin draws for a state.
+const stateBytes = 16
+
+// The values of the login page's error parameter a form callback sends.
+// The site's login page names them in turn.
+const (
+	loginErrorCancelled = "oauth_cancelled"
+	loginErrorFailed    = "oauth_failed"
+)
+
+// issuedStateShape reports whether state has the shape startLogin
+// gives every state: stateBytes bytes in lowercase hex.
+func issuedStateShape(state string) bool {
+	if len(state) != 2*stateBytes {
+		return false
+	}
+	for i := 0; i < len(state); i++ {
+		c := state[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // encodeFormNickname binds a name to the state it came with, as the

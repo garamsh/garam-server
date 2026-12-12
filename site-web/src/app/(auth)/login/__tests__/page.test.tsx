@@ -418,4 +418,43 @@ describe("login page", () => {
     ).toHaveValue("/console/invitations/secret-token");
     expect(screen.queryByText(/open your invitation link again/)).toBeNull();
   });
+  // The backend's form callback sends a sign-in that stopped at the
+  // provider back here with `error` (#2590). The control is the same
+  // page without the parameter, and with one the page does not know.
+  it("says a sign-in stopped at the provider, and only for the values the backend sends", async () => {
+    server.use(...signedOutWith(["apple"]));
+
+    const cancelled = await renderServerComponent(
+      LoginPage({
+        searchParams: Promise.resolve({ error: "oauth_cancelled" }),
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Sign-in was cancelled at the provider.",
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    cancelled.unmount();
+
+    const failed = await renderServerComponent(
+      LoginPage({ searchParams: Promise.resolve({ error: "oauth_failed" }) }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The provider did not complete the sign-in.",
+    );
+    failed.unmount();
+
+    for (const searchParams of [
+      Promise.resolve({}),
+      Promise.resolve({ error: "toString" }),
+      Promise.resolve({ error: ["oauth_failed", "oauth_failed"] }),
+    ]) {
+      const page = await renderServerComponent(LoginPage({ searchParams }));
+      expect(
+        screen.getByRole("button", { name: "Sign in with Apple" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      page.unmount();
+    }
+  });
 });
