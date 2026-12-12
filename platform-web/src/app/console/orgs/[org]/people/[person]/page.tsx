@@ -17,6 +17,7 @@ import {
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
+import { WorkItems } from "../../../../_components/work-items";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../_components/page-header";
 import { PresenceDot } from "../../../../_components/presence-dot";
@@ -24,7 +25,6 @@ import { RefusedRead } from "../../../../_components/refused-read";
 import { DetailPage } from "../../../../_components/templates/detail-page";
 import type { DangerAction } from "../../../../_components/templates/danger-zone";
 import { YourAccess, readAccess } from "../../../../_components/your-access";
-import { WorkItems } from "./_components/work-items";
 import {
   ChangeRole,
   LeaveOrganization,

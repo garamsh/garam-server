@@ -53,6 +53,13 @@ const Draft = z.object({
   context: z.string().trim().max(200).optional(),
 });
 
+/** Everywhere a participant's work is shown: People, agents and registered bots. */
+function revalidateWork(org: string) {
+  for (const place of ["people", "agents", "registered-bots"]) {
+    revalidatePath(`/console/orgs/${org}/${place}`, "layout");
+  }
+}
+
 /** Gives work to a member or a bot. */
 export async function giveWork(
   _state: RegistrationState,
@@ -83,7 +90,7 @@ export async function giveWork(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/people`, "layout");
+  revalidateWork(org);
   return { status: "done" };
 }
 
@@ -119,6 +126,6 @@ export async function changeWorkItem(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/people`, "layout");
+  revalidateWork(org);
   return { status: "done" };
 }

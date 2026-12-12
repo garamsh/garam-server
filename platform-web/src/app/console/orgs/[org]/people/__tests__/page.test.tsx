@@ -157,7 +157,7 @@ describe("the People directory", () => {
     }
   });
 
-  it("marks each person and bot online, away or offline by what garam reports", async () => {
+  it("marks each person online, away or offline by what garam reports, and an agent with no dot, since none reports", async () => {
     language.value = "en";
     server.use(
       http.get(`${API_URL}/orgs/acme/presence`, () =>
@@ -185,7 +185,8 @@ describe("the People directory", () => {
         within(row).queryByRole("link")?.getAttribute("href")?.includes(href),
       )!;
     expect(within(rowOf("/people/")).getByText("Online")).toBeInTheDocument();
-    expect(within(rowOf("/agents/")).getByText("Away")).toBeInTheDocument();
+    expect(within(rowOf("/agents/")).queryByText("Away")).toBeNull();
+    expect(within(rowOf("/agents/")).queryByText("Offline")).toBeNull();
   });
 
   it("shows one who has not reported as offline", async () => {

@@ -88,12 +88,9 @@ chat already treats them
 
 ## Consequences
 
-- **A bot's presence is as good as its owner's desktop reporting it.**
-  Nothing reports for a bot yet, so a bot shows offline until the
-  desktop does (#2853).
-- **Bot pages do not show "Working on".** People links bots to their own
-  page, which is the Bots screen's to extend (#2853); the API already
-  reads and gives a bot's work.
+- **A bot's presence is as good as its PC reporting it.** The desktop
+  reports a registered bot with the bot's credential, and a bot's page
+  shows "Working on" (ADR-0279).
 - **Two departures from the mockup.** The mockup gives work from a
   header button and makes "Working on" the page's main content; here
   the form to give work is always open under the list, and "Working on"
@@ -101,7 +98,7 @@ chat already treats them
   tabs and header are the shell's (ADR-0271) and a header action
   without a dialog primitive would be a second pattern.
 - **Agents have no report route.** Only members and registered bots
-  report; an agent shows offline, which #2853 names.
+  report, so an agent is shown no dot (ADR-0279 decision 3).
 - **The mockup's "Message" and "Mail" buttons and a red dot are not
   drawn.** Message and Mail belong to the chat and mail screens; the
   status set the platform keeps has no state the red dot would mean.

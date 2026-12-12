@@ -2310,6 +2310,11 @@ type BotPermissionCheckResult struct {
 // BotPermissionCheckResultDecision defines model for BotPermissionCheckResult.Decision.
 type BotPermissionCheckResultDecision string
 
+// BotPresenceReport defines model for BotPresenceReport.
+type BotPresenceReport struct {
+	Status PresenceStatus `json:"status"`
+}
+
 // BotRunsOn defines model for BotRunsOn.
 type BotRunsOn string
 
@@ -4738,6 +4743,9 @@ type SendRegisteredBotMailJSONRequestBody = BotMailBody
 // ReplyRegisteredBotMailJSONRequestBody defines body for ReplyRegisteredBotMail for application/json ContentType.
 type ReplyRegisteredBotMailJSONRequestBody = BotMailBody
 
+// ReportRegisteredBotPresenceJSONRequestBody defines body for ReportRegisteredBotPresence for application/json ContentType.
+type ReportRegisteredBotPresenceJSONRequestBody = BotPresenceReport
+
 // SetBotRunsOnJSONRequestBody defines body for SetBotRunsOn for application/json ContentType.
 type SetBotRunsOnJSONRequestBody = BotRunsOnBody
 
@@ -5343,6 +5351,9 @@ type ServerInterface interface {
 	// TakeRegisteredBotMail Mark mail the registered bot read as taken. Presents the bot's credential.
 	// (POST /orgs/{org}/registered-bots/{bot}/mail/{mail}/taking)
 	TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
+	// ReportRegisteredBotPresence Report that a registered bot is online, away or offline. Presents the bot's credential.
+	// (PUT /orgs/{org}/registered-bots/{bot}/presence)
+	ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SetBotRunsOn Set where a registered bot runs. Requires being its owner.
 	// (PUT /orgs/{org}/registered-bots/{bot}/runs-on)
 	SetBotRunsOn(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -12070,6 +12081,41 @@ func (siw *ServerInterfaceWrapper) TakeRegisteredBotMail(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ReportRegisteredBotPresence operation middleware
+func (siw *ServerInterfaceWrapper) ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportRegisteredBotPresence(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetBotRunsOn operation middleware
 func (siw *ServerInterfaceWrapper) SetBotRunsOn(w http.ResponseWriter, r *http.Request) {
 
@@ -12889,6 +12935,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/credential", wrapper.IssueRegisteredBotCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking", wrapper.TakeRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply", wrapper.ReplyRegisteredBotMail)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/presence", wrapper.ReportRegisteredBotPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.ListRegisteredBotAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.RecordRegisteredBotAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)

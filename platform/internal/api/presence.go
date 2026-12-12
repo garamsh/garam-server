@@ -8,6 +8,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/presence"
+	"github.com/garamsh/garam/platform/internal/registration"
 )
 
 // WithPresence gives the server the store of the organizations'
@@ -102,6 +103,44 @@ func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		who = *body.Who
 	}
 	if err := s.presences.Report(r.Context(), c.org, who, status, time.Now().UTC()); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ReportRegisteredBotPresence keeps a registered bot's own status, as
+// the bot's credential reports it (ADR-0279). A registration that is not
+// active is not found, so a credential that outlived it reports nothing.
+func (s *Server) ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
+	held, err := s.botCall(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.presences == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "presence is not configured"))
+		return
+	}
+	var body apigen.BotPresenceReport
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	status, err := presence.ParseStatus(string(body.Status))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	o := orgGRN(orgSlug)
+	if _, ok, err := s.presences.BotOwner(r.Context(), o, held.String()); err != nil {
+		writeError(w, err)
+		return
+	} else if !ok {
+		writeError(w, registration.ErrBotNotFound)
+		return
+	}
+	if err := s.presences.Report(r.Context(), o, held.String(), status, time.Now().UTC()); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -251,7 +251,11 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - A participant (a member, an agent or an active registered bot) reports
   `online`, `away` or `offline`; a report holds 90 seconds, then the
   participant is offline. A member reports for themselves and for the
-  active registered bots they own, and for no one else.
+  active registered bots they own, and for no one else. An active
+  registered bot also reports itself with its own credential
+  ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
+  which the desktop does every 30 seconds while it runs the bot. No
+  route lets an agent report, so an agent is shown no dot.
 - Every member reads the organization's presence and the work items of
   any of its participants; nothing of another organization is listed,
   and a participant who left is not.

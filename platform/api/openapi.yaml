@@ -3673,6 +3673,42 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/presence:
+    put:
+      operationId: reportRegisteredBotPresence
+      tags: [registration]
+      summary: Report that a registered bot is online, away or offline. Presents the bot's credential.
+      description: >-
+        The bot reports for itself while it runs on its owner's PC
+        (ADR-0279), as a member reports for themselves with
+        `reportPresence`: the same store, the same 90 seconds a report
+        holds and the same write floor (ADR-0278 decision 1). A report
+        that comes sooner than the floor is accepted and changes
+        nothing. A registration that is not active is not found, so a
+        credential that outlived it reports nothing. A session never
+        reports here (ADR-0255 decision 2).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotPresenceReport'
+      responses:
+        '204':
+          description: Recorded, or turned away by the write floor.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/registered-bots/{bot}/access:
     post:
       operationId: recordRegisteredBotAccess
@@ -10078,6 +10114,12 @@ components:
         who:
           type: string
           description: The GRN of an active registered bot the caller owns; absent for the caller.
+    BotPresenceReport:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/PresenceStatus'
     WorkState:
       type: string
       enum: [working, waiting, done]
@@ -10516,8 +10558,8 @@ components:
       scheme: bearer
       description: >-
         A registered bot's own credential (ADR-0255), answered once by
-        `issueRegisteredBotCredential`. It reaches that bot's mail and
-        access routes and nothing else.
+        `issueRegisteredBotCredential`. It reaches that bot's mail, access and
+        presence routes and nothing else.
     sessionCookie:
       type: apiKey
       in: cookie

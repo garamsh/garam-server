@@ -171,7 +171,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
               >
                 {entry.name}
               </Link>
-              {presence.status === "ok" && (
+              {presence.status === "ok" && entry.kind === "person" && (
                 <PresenceDot
                   compact
                   status={presence.data.get(entry.key) ?? "offline"}

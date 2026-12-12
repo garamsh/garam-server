@@ -2263,3 +2263,7 @@ ADRs:
   — an organization shows whether its members and bots are online and
   what each was given to do, kept per organization and read with
   `iam:presence.read` and `iam:work.read`; amends 0271; accepted (#2820)
+- [0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)
+  — a registered bot reports its own presence with its credential and
+  its page shows its dot and what it was given; an agent is shown no
+  dot; completes 0278; accepted (#2853)
