@@ -174,6 +174,16 @@ export {
   type WorkState,
 } from "./api/presence";
 export {
+  lookupDocument,
+  lookupDocumentFolders,
+  lookupDocuments,
+  type DocumentFolder,
+  type DocumentFolderList,
+  type DocumentList,
+  type DocumentSummary,
+  type OrgDocument,
+} from "./api/documents";
+export {
   lookupProductBoard,
   lookupProductOrder,
   lookupProductOrders,

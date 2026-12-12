@@ -126,10 +126,7 @@ async fn a_slice_holds_each_resources_org_and_org_members(pool: PgPool) {
         .apply(&[upsert(stranger, 1, None, &[])])
         .await
         .unwrap();
-    let slice = store
-        .read_slice(&uid(stranger), &uid(REPO))
-        .await
-        .unwrap();
+    let slice = store.read_slice(&uid(stranger), &uid(REPO)).await.unwrap();
     assert!(holds(&slice, ORG));
     assert!(holds(&slice, MEMBERS));
 }

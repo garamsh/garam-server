@@ -132,10 +132,7 @@ fn team() -> EntityChange {
 async fn a_type_the_caller_does_not_own_refuses_the_whole_batch() {
     let (mut client, reached) = served().await;
 
-    for not_owned in [
-        "Codehub::Repo",
-        "Iam::Policy",
-    ] {
+    for not_owned in ["Codehub::Repo", "Iam::Policy"] {
         let foreign = upsert(
             named(not_owned, "grn:acme/iam/thing/one"),
             Some(named("Iam::Org", ACME)),

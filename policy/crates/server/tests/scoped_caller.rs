@@ -257,10 +257,7 @@ async fn a_project_of_its_own_organization_is_no_parent_of_a_repository() {
 #[tokio::test]
 async fn a_delete_of_another_organizations_entity_refuses_the_whole_batch() {
     refused_whole(EntityChange {
-        entity: Some(named(
-            "Codehub::Repo",
-            "grn:globex/codehub/repo/1",
-        )),
+        entity: Some(named("Codehub::Repo", "grn:globex/codehub/repo/1")),
         sequence: 1,
         operation: Some(Operation::Delete(EntityDelete {})),
     })
@@ -436,7 +433,10 @@ async fn a_scoped_caller_is_denied_what_is_not_its_services_or_organization() {
         "Codehub::Repo",
         "grn:globex/codehub/repo/1",
     );
-    assert_eq!(evaluate(CODEHUB, foreign).await, Err(Code::PermissionDenied));
+    assert_eq!(
+        evaluate(CODEHUB, foreign).await,
+        Err(Code::PermissionDenied)
+    );
 
     let foreign_org = question("codehub:repo.read", "Iam::Org", GLOBEX);
     assert_eq!(
@@ -597,7 +597,9 @@ async fn what_the_service_answers_the_codehub_principal() {
         Some(named("Iam::Org", ACME)),
         vec![named("Iam::Org", ACME)],
     );
-    let refused = apply(&mut client, CODEHUB, vec![foreign]).await.unwrap_err();
+    let refused = apply(&mut client, CODEHUB, vec![foreign])
+        .await
+        .unwrap_err();
     println!("apply_entity_changes: write Iam::Team grn:acme/iam/team/eng");
     println!("  code: {:?}", refused.code());
     println!("  message: {}", refused.message());

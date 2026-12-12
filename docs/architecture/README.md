@@ -2264,6 +2264,12 @@ ADRs:
   own credential, through the same four operations a member has; the
   console shows the chats in a dock and in its list column; completes
   0274; amends 0260; accepted (#2846, #2847)
+- [0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
+  — an organization keeps documents in folders that its members edit
+  together, merged over the version each change was written on, with a
+  canvas format the desktop opens; read with `iam:document.read`; the
+  console lists Documents second in the menu; amends 0260; accepted
+  (#2817)
 - [0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)
   — an organization shows whether its members and bots are online and
   what each was given to do, kept per organization and read with

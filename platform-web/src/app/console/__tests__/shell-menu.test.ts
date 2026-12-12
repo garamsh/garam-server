@@ -9,9 +9,10 @@ import {
 } from "@/app/console/_components/shell-menu";
 
 describe("the organization's menu", () => {
-  it("lists Chat, Bots, People, Products and Admin in that order", () => {
+  it("lists Chat, Documents, Bots, People, Products and Admin in that order", () => {
     expect(SHELL_MENU.map((entry) => entry.id)).toEqual([
       "chat",
+      "documents",
       "bots",
       "people",
       "products",

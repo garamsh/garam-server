@@ -63,7 +63,8 @@ fn an_organization_forbids_one_site_and_leaves_the_others() {
 }
 
 #[test]
-fn tenant_isolation_denies_a_bot_every_action_on_a_bot_of_another_organization_though_the_permit_would_allow_it() {
+fn tenant_isolation_denies_a_bot_every_action_on_a_bot_of_another_organization_though_the_permit_would_allow_it()
+ {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 

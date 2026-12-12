@@ -8,7 +8,7 @@ import {
   Plus,
   Receipt,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@garam/design/ui/button";
@@ -32,6 +32,7 @@ import {
 } from "./navigation";
 import type { OrgRole } from "./org-role";
 import { useOrgShell } from "./org-shell";
+import { useShellFolders } from "./shell-folders";
 import {
   SHELL_MENU,
   entryOf,
@@ -161,6 +162,45 @@ function StoreColumn({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/**
+ * The organization's document folders under the Documents item (mockup
+ * 8 ODocs): each with how many documents it holds, and the documents in
+ * no folder. The route reports them; none reported, none drawn.
+ */
+function DocumentFolders({
+  org,
+  onNavigate,
+}: {
+  org: string;
+  onNavigate?: () => void;
+}) {
+  const t = useTranslator();
+  const shell = useShellFolders();
+  const open = useSearchParams().get("folder");
+  if (shell === undefined) return null;
+  const row = (id: string, name: string, count: number) => (
+    <li key={id}>
+      <IntentLink
+        href={`${orgHref(org, "documents")}?folder=${encodeURIComponent(id)}`}
+        onClick={onNavigate}
+        aria-current={open === id ? "page" : undefined}
+        className={cn(ROW, "pl-8 text-foreground")}
+      >
+        <span className="flex-1 truncate">{name}</span>
+        <span className="text-muted-foreground tabular-nums">{count}</span>
+      </IntentLink>
+    </li>
+  );
+  return (
+    <ul aria-label={t("documents.folders")} className="flex flex-col gap-1">
+      {shell.folders.map((folder) =>
+        row(folder.id, folder.name, folder.documents),
+      )}
+      {row("top", t("documents.top"), shell.top)}
+    </ul>
+  );
+}
+
 function ColumnContent(props: Props) {
   const location = parseConsolePath(usePathname());
   if (location.kind === "store") {
@@ -173,6 +213,7 @@ function OrgColumn({ orgs, onNavigate }: Props) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   const shell = useOrgShell();
+  const folder = useSearchParams().get("folder");
   if (location.kind !== "org" || isUnknownOrg(location, orgs)) return null;
 
   const hidden = new Set(shell?.hidden);
@@ -257,11 +298,21 @@ function OrgColumn({ orgs, onNavigate }: Props) {
               key={item.segment}
               item={item}
               org={location.org}
-              current={location.section.segment}
+              // A folder open is the folder's row's to mark, not Documents'.
+              current={
+                entry.id === "documents" && folder
+                  ? ""
+                  : location.section.segment
+              }
               hidden={hidden}
               onNavigate={onNavigate}
             />
           ))}
+          {entry.id === "documents" && (
+            <li>
+              <DocumentFolders org={location.org} onNavigate={onNavigate} />
+            </li>
+          )}
         </ul>
       )}
     </>

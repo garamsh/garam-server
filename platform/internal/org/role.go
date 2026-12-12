@@ -192,6 +192,14 @@ const (
 	ActionWorkRead       = "iam:work.read"
 	ActionWorkGive       = "iam:work.give"
 	ActionWorkUpdate     = "iam:work.update"
+	// The organization's documents (ADR-0277). Reading them is
+	// ActionDocumentRead, writing one, or changing one a member may edit,
+	// is ActionDocumentWrite, and changing a document's access, or any
+	// document whatever its access, is ActionDocumentManage. The author of
+	// a document holds the last for it without the permission.
+	ActionDocumentRead   = "iam:document.read"
+	ActionDocumentWrite  = "iam:document.write"
+	ActionDocumentManage = "iam:document.manage"
 
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -293,6 +301,7 @@ var actions = []string{
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
+	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -367,6 +376,9 @@ var machineActions = []struct {
 	{ActionWorkRead, false},
 	{ActionWorkGive, false},
 	{ActionWorkUpdate, false},
+	{ActionDocumentRead, false},
+	{ActionDocumentWrite, false},
+	{ActionDocumentManage, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

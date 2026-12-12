@@ -527,11 +527,7 @@ async fn a_type_of_another_service_writes_nothing_through_the_shipped_graph(pool
     grant_mia_the_member_role(&pool).await;
     let mut client = client(pool).await;
 
-    let foreign = wire_upsert(
-        ("Codehub::Repo", "grn:acme/codehub/repo/1"),
-        10,
-        &[ORG],
-    );
+    let foreign = wire_upsert(("Codehub::Repo", "grn:acme/codehub/repo/1"), 10, &[ORG]);
     let batch = vec![wire_upsert(MIA, 10, &[MEMBERS]), foreign];
     let refused = client
         .apply_entity_changes(authenticated(ApplyEntityChangesRequest { changes: batch }))

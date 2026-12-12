@@ -6,6 +6,7 @@ import type { MessageKey } from "./en";
 import { navigationKo } from "./navigation.ko";
 import { peopleKo } from "./people.ko";
 import { chatKo } from "./chat.ko";
+import { documentsKo } from "./documents.ko";
 import { productsKo } from "./products.ko";
 import { storeKo } from "./store.ko";
 import { registeredBotsKo } from "./registered-bots.ko";
@@ -22,6 +23,7 @@ export const ko: Record<MessageKey, string> = {
   ...sharedKo,
   ...botRequestsKo,
   ...chatKo,
+  ...documentsKo,
   ...productsKo,
   ...storeKo,
   ...shellKo,

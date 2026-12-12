@@ -3,6 +3,7 @@ import {
   Bot,
   FolderGit2,
   Handshake,
+  FileText,
   House,
   Inbox,
   LayoutDashboard,
@@ -115,6 +116,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.chat",
     icon: MessagesSquare,
     reads: ["iam:chat.read"],
+    items: {},
+  },
+  {
+    // What the organization's members and bots write together (ADR-0277).
+    segment: "documents",
+    label: "nav.documents",
+    icon: FileText,
+    reads: ["iam:document.read"],
     items: {},
   },
   {

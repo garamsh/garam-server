@@ -221,6 +221,14 @@ namespace Iam {
     appliesTo { principal: [User], resource: [Org] };
   action "work.update" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
+
+  // An organization's documents (ADR-0277): reading them, writing one or
+  // changing one its members may edit, and changing a document's access
+  // or any document whatever its access.
+  action "document.read", "document.write" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "document.manage" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192
