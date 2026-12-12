@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -65,6 +66,10 @@ describe("login page", () => {
       screen.queryByRole("button", { name: "Sign in" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    // The form is one link away, for an account that holds only a password.
+    expect(
+      screen.getByRole("button", { name: "Sign in with password" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Create one" }),
     ).not.toBeInTheDocument();
@@ -83,6 +88,26 @@ describe("login page", () => {
       "href",
       "/register",
     );
+    // No link to the form where it is already shown.
+    expect(
+      screen.queryByRole("button", { name: "Sign in with password" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reveals the password form on the same page where a provider is registered", async () => {
+    server.use(...signedOutWith(["google"]));
+    await renderServerComponent(LoginPage(NO_PARAMS));
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sign in with password" }),
+    );
+
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeInTheDocument();
   });
 
   // The three tests below assert a refusal, so each carries the control

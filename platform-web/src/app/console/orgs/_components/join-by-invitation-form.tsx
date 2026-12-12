@@ -9,10 +9,11 @@ import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
 
 /**
- * An invitation token's alphabet: the backend renders it as hex, which
- * also satisfies the GRN identifier alphabet this allows
- * (`platform/internal/org/invitation.go`). Holding a token to it keeps
- * anything else out of the path the form builds.
+ * An invitation token's alphabet: the backend renders it as hex
+ * (`platform/internal/org/invitation.go`), and this accepts the wider
+ * GRN identifier alphabet, lowercase letters, digits and hyphens, so
+ * a hex token passes. Holding a token to it keeps anything else out of
+ * the path the form builds.
  */
 const TOKEN = /^[a-z0-9-]+$/;
 const INVITATION_PATH = /^\/console\/invitations\/([a-z0-9-]+)\/?$/;

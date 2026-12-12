@@ -12,6 +12,7 @@ import {
   AppleSignInButton,
   GoogleSignInButton,
   PasswordSignInForm,
+  PasswordSignInReveal,
   getSession,
   listProviders,
 } from "@/features/auth";
@@ -56,8 +57,9 @@ type Props = {
  * Which provider buttons appear is the backend's answer rather than
  * this build's assumption (ADR-0010): a provider it has not registered
  * has no login route, so a button for one would lead to a 404. Where it
- * registered one, the buttons are the whole way in; where none, the
- * password form and the way to register are.
+ * registered one, the buttons come first and the password form is one link
+ * below them, for an account that holds only a password; where none,
+ * the form and the way to register are shown directly.
  *
  * A visitor the proxy sent here carries where they were going as the
  * return path, and signing in lands there. Where that is an invitation,
@@ -85,8 +87,9 @@ export default async function LoginPage({ searchParams }: Props) {
   const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
   // The page is the provider buttons where the backend registered any
-  // (#2460 §9). The password form and the way to register are the
-  // fallback for a deployment that registered none, so it keeps a way in.
+  // (#2460 §9), with the password form behind a link. The form and the
+  // way to register are shown directly for a deployment that
+  // registered none.
   const offersProvider = offersApple || offersGoogle;
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
@@ -120,6 +123,7 @@ export default async function LoginPage({ searchParams }: Props) {
             {offersGoogle && (
               <GoogleSignInButton app={app} returnPath={returnPath} />
             )}
+            <PasswordSignInReveal app={app} returnPath={returnPath} />
           </div>
         ) : (
           <PasswordSignInForm app={app} returnPath={returnPath} />
