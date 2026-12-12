@@ -101,14 +101,22 @@ jobs:
         run: "$GITHUB_WORKSPACE/tooling/registry-config.sh"
 
       # A release is a tag on main, placed after the promotion that put the commit
-      # there (ADR 0051, integration.md). A tag on a commit main does not hold —
-      # one only dev carries — is refused here, still before any credential.
-      - run: |
+      # there (ADR 0051, integration.md). An rc or final tag on a commit main does
+      # not hold — one only dev carries — is refused here, still before any
+      # credential. A -dev.N tag is also accepted on a commit dev holds, so the
+      # internal check can build images before the first release (ADR 0109).
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
           set -euo pipefail
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "$GITHUB_SHA is not on main: a release is tagged on main after a promotion, nothing published" >&2
-            exit 1
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            exit 0
           fi
+          if [[ "$VERSION" == *-dev.* ]] && git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
+            exit 0
+          fi
+          echo "$GITHUB_SHA is not on main (nor on dev, for a -dev tag): a release is tagged on main after a promotion, nothing published" >&2
+          exit 1
 
       # Every image is built before any is pushed, through the one entry point
       # a person also uses (ci.md §One entry point per task); the Makefile owns the
