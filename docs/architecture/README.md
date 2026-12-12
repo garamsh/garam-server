@@ -1953,8 +1953,9 @@ ADRs:
   — a PC joins an organization of the signed-in garam.sh account as one
   row of its hub, which stays this PC's: a representative bot (the
   owner's choice, else the first assistant, else the first bot), the
-  bots published to it, and the current organization the core keeps;
-  leaving forgets the row and keeps the PC's bots and documents;
+  bots registered with it ("published" in the ADR's own words, read as
+  "registered" since 0249), and the current organization the core
+  keeps; leaving forgets the row and keeps the PC's bots and documents;
   amends ADR-0219 decision 3 in part; accepted, built in part (#2481;
   the organization's mail to the representative is #2501)
 - [0226](./adr/0226-a-bot-runs-on-the-engine-its-owner-picks-from-the-desktop-cores-catalog-and-a-change-of-engine-carries-the-conversation-by-a-hand-off-file.md)
@@ -2104,3 +2105,9 @@ ADRs:
   site or secret as context, a system permit as the default an
   organization's forbid narrows, and `checkBotPermissions` asks them in
   one batch for a person who may read bots; accepted, built (#2760)
+- [0249](./adr/0249-a-personal-bot-is-registered-with-an-organization-the-way-a-person-joins-it-and-its-owner-can-end-the-registration.md)
+  — a personal bot is registered with an organization, not published to
+  it; its owner ends the registration from the bot's screen and keeps
+  the bot and its memory; the app shows the owner beside each
+  registered bot; garam's own registered-bot model stays #2501's;
+  amends 0225 in wording; accepted, built in part (#2765)
