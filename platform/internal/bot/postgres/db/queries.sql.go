@@ -186,7 +186,7 @@ WHERE t.instance_grn = i.grn AND i.org_grn = $1 AND i.metered
 
 // Every bot token of the organization's metered instances, and only
 // its, is deleted.
-func (q *Queries) DeleteMeteredBotTokens(ctx context.Context, orgGrn string) error {
+func (q *Queries) DeleteMeteredBotTokens(ctx context.Context, orgGrn pgtype.Text) error {
 	_, err := q.db.Exec(ctx, deleteMeteredBotTokens, orgGrn)
 	return err
 }

@@ -1330,6 +1330,10 @@ type fakeAppStore struct {
 	keys  map[string][]app.AppKey
 	// contacts are the instances' last contacts, by GRN.
 	contacts map[string]time.Time
+	// ensureNothing makes EnsurePersonalDefaultInstance write and answer
+	// nothing, as the store's does where the app or the user row is
+	// missing.
+	ensureNothing bool
 }
 
 func newFakeAppStore() *fakeAppStore {
@@ -2143,4 +2147,41 @@ func (s *fakeBotTokens) RevokeInstallationBotTokens(_ context.Context, installat
 	defer s.mu.Unlock()
 	s.revoked = append(s.revoked, installation)
 	return nil
+}
+
+// EnsurePersonalDefaultInstance writes the person's default-cluster
+// installation and instance once, as the store's one statement does.
+func (s *fakeAppStore) EnsurePersonalDefaultInstance(ctx context.Context, user grn.GRN) (*app.Instance, error) {
+	if s.ensureNothing {
+		return nil, app.ErrInstanceNotFound
+	}
+	if i, err := s.PersonalDefaultInstance(ctx, user); err == nil {
+		return i, nil
+	}
+	segment, err := grn.OwnerSegment(user.String())
+	if err != nil {
+		return nil, err
+	}
+	installation := grn.New(segment, app.InstallationType, app.DefaultClusterSlug)
+	instance := &app.Instance{GRN: grn.New(segment, app.InstanceType, "0123456789abcdef"), User: user,
+		Installation: installation, CreatedBy: user, Name: "default cluster"}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.installations[installation.String()] = &app.Installation{GRN: installation, User: user,
+		App: grn.New(grn.RootOwner, app.AppType, app.DefaultClusterSlug), CreatedBy: user}
+	s.instances[instance.GRN.String()] = instance
+	return instance, nil
+}
+
+// PersonalDefaultInstance answers the person's instance, or
+// app.ErrInstanceNotFound.
+func (s *fakeAppStore) PersonalDefaultInstance(_ context.Context, user grn.GRN) (*app.Instance, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, i := range s.instances {
+		if i.User == user {
+			return i, nil
+		}
+	}
+	return nil, app.ErrInstanceNotFound
 }

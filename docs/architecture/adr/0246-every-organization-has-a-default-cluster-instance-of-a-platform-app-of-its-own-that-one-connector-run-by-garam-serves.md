@@ -2,7 +2,10 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0247](./0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md)
-> (decision 8, the quota's cap and the egress rates; the rest stands)
+> (decision 8, the quota's cap and the egress rates; the rest stands);
+> amended by [ADR-0250](./0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)
+> (a person has a default-cluster instance too, in `user-<id>`, so "every
+> organization" is not the only owner of one)
 > Date: 2026-12-12
 
 Drafted for #2502. The coordinator reserved 0246.

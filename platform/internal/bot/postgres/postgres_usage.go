@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -71,7 +72,7 @@ func (s *Store) Notice(ctx context.Context, org grn.GRN, kind string) (bool, err
 // RevokeMeteredBotTokens deletes the bot tokens of the organization's
 // metered instances.
 func (s *Store) RevokeMeteredBotTokens(ctx context.Context, org grn.GRN) error {
-	if err := s.q.DeleteMeteredBotTokens(ctx, org.String()); err != nil {
+	if err := s.q.DeleteMeteredBotTokens(ctx, pgtype.Text{String: org.String(), Valid: true}); err != nil {
 		return pgxerr.Classify(err, "revoke metered bot tokens", nil, nil)
 	}
 	return nil

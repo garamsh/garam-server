@@ -3261,6 +3261,139 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /me/default-cluster/declarations:
+    get:
+      operationId: listMyDeclarations
+      tags: [instance]
+      summary: List the declarations the signed-in person placed on their own default-cluster instance.
+      description: >-
+        The live declarations on the person's own instance of the
+        default cluster (ADR-0250), in the order each was last written.
+        A person who has placed nothing has no instance and reads an
+        empty list. The route names no person: the session does.
+      responses:
+        '200':
+          description: The person's live declarations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeclarationList'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createMyDeclaration
+      tags: [instance]
+      summary: Place a new declaration on the signed-in person's own default-cluster instance.
+      description: >-
+        Places the object under an identifier garam draws, as
+        `createInstanceDeclaration` does for an organization's instance.
+        The first placement gives the person their default-cluster
+        installation and instance. The object must name the namespace
+        `user-<id>` of the person, which the connector applies it in.
+        The person is the only one who decides it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclarationWrite'
+      responses:
+        '201':
+          description: The declaration as stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /me/default-cluster/declarations/{declaration}:
+    get:
+      operationId: getMyDeclaration
+      tags: [instance]
+      summary: Read one live declaration the signed-in person placed.
+      parameters:
+        - $ref: '#/components/parameters/declaration'
+      responses:
+        '200':
+          description: The declaration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putMyDeclaration
+      tags: [instance]
+      summary: Place a declaration on the signed-in person's own instance under the identifier named, or its next generation.
+      description: >-
+        As `putInstanceDeclaration` does for an organization's instance.
+      parameters:
+        - $ref: '#/components/parameters/declaration'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclarationWrite'
+      responses:
+        '200':
+          description: The declaration's next generation, as stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '201':
+          description: The declaration, placed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMyDeclaration
+      tags: [instance]
+      summary: Tombstone a declaration the signed-in person placed.
+      parameters:
+        - $ref: '#/components/parameters/declaration'
+      responses:
+        '204':
+          description: Declaration tombstoned.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/operators:
     post:
       operationId: registerOperator

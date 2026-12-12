@@ -2824,14 +2824,17 @@ components:
       enum: [pending, claimed, completed, exhausted]
     DefaultClusterInstance:
       type: object
-      required: [grn, orgGrn]
+      required: [grn]
       properties:
         grn:
           type: string
           description: The instance's GRN.
         orgGrn:
           type: string
-          description: The organization it belongs to.
+          description: The organization it belongs to, absent for a person's own instance.
+        userGrn:
+          type: string
+          description: The person it belongs to, absent for an organization's instance.
     DefaultClusterInstances:
       type: object
       required: [instances]

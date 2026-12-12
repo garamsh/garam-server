@@ -186,12 +186,12 @@ func (q *Queries) CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (App
 const createInstallation = `-- name: CreateInstallation :one
 INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions
+RETURNING grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions, user_grn
 `
 
 type CreateInstallationParams struct {
 	Grn             string
-	OrgGrn          string
+	OrgGrn          pgtype.Text
 	AppGrn          string
 	Scope           string
 	ProjectGrns     []string
@@ -223,6 +223,7 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 		&i.CreatedAt,
 		&i.RevokedAt,
 		&i.AcceptedActions,
+		&i.UserGrn,
 	)
 	return i, err
 }
@@ -230,12 +231,12 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 const createInstance = `-- name: CreateInstance :one
 INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered
+RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered, user_grn
 `
 
 type CreateInstanceParams struct {
 	Grn             string
-	OrgGrn          string
+	OrgGrn          pgtype.Text
 	InstallationGrn string
 	CreatedBy       string
 	CreatedAt       pgtype.Timestamptz
@@ -266,6 +267,7 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 		&i.InstallationGrn,
 		&i.Kind,
 		&i.Metered,
+		&i.UserGrn,
 	)
 	return i, err
 }
@@ -365,6 +367,51 @@ func (q *Queries) DeleteInstanceTokens(ctx context.Context, instanceGrn string) 
 	return err
 }
 
+const ensurePersonalDefaultCluster = `-- name: EnsurePersonalDefaultCluster :exec
+WITH installed AS (
+    INSERT INTO installations (grn, user_grn, app_grn, scope, created_by, created_at)
+    SELECT 'grn:user-' || grn_id(u.grn) || '/iam/installation/' || a.slug, u.grn, a.grn,
+           'organization', a.grn, $1
+    FROM users AS u, apps AS a
+    WHERE u.grn = $2 AND a.grn = 'grn:root/iam/app/garam-default-cluster'
+    ON CONFLICT (user_grn, app_grn) DO NOTHING
+    RETURNING grn, user_grn, created_by
+), held AS (
+    SELECT grn, user_grn, created_by FROM installed
+    UNION ALL
+    SELECT n.grn, n.user_grn, n.created_by FROM installations AS n
+    WHERE n.user_grn = $2 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'
+)
+INSERT INTO instances (grn, user_grn, installation_grn, created_by, created_at, name, description, kind, metered)
+SELECT 'grn:user-' || grn_id(held.user_grn) || '/iam/instance/'
+           || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16),
+       held.user_grn, held.grn, held.created_by, $1,
+       'default cluster', 'The bot cluster garam runs for every person.', '', false
+FROM held
+ON CONFLICT (installation_grn) WHERE user_grn IS NOT NULL DO NOTHING
+`
+
+type EnsurePersonalDefaultClusterParams struct {
+	CreatedAt pgtype.Timestamptz
+	UserGrn   string
+}
+
+// A person's own default-cluster installation and its one metered
+// instance, written in one statement so neither exists without the
+// other and two first placements make one pair: the second finds the
+// installation held, writes nothing, and reads the first's instance
+// (ADR-0250); it is not metered, as bot-hours are an organization's.
+// An installation left without its instance gets one again, and the
+// unique index on a person's installation keeps it to one. The scope
+// 'organization' is the column's whole-owner value, which the check
+// admits for a person too.
+// An installation's GRN is built from the person's:
+// grn:user-<id>/iam/installation/<slug>.
+func (q *Queries) EnsurePersonalDefaultCluster(ctx context.Context, arg EnsurePersonalDefaultClusterParams) error {
+	_, err := q.db.Exec(ctx, ensurePersonalDefaultCluster, arg.CreatedAt, arg.UserGrn)
+	return err
+}
+
 const getApp = `-- name: GetApp :one
 SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1
 `
@@ -411,7 +458,7 @@ func (q *Queries) GetDefaultClusterOperator(ctx context.Context) (string, error)
 }
 
 const getInstallation = `-- name: GetInstallation :one
-SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE grn = $1
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions, user_grn FROM installations WHERE grn = $1
 `
 
 func (q *Queries) GetInstallation(ctx context.Context, grn string) (Installation, error) {
@@ -428,12 +475,13 @@ func (q *Queries) GetInstallation(ctx context.Context, grn string) (Installation
 		&i.CreatedAt,
 		&i.RevokedAt,
 		&i.AcceptedActions,
+		&i.UserGrn,
 	)
 	return i, err
 }
 
 const getInstance = `-- name: GetInstance :one
-SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered FROM instances WHERE grn = $1
+SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered, user_grn FROM instances WHERE grn = $1
 `
 
 func (q *Queries) GetInstance(ctx context.Context, grn string) (Instance, error) {
@@ -449,6 +497,7 @@ func (q *Queries) GetInstance(ctx context.Context, grn string) (Instance, error)
 		&i.InstallationGrn,
 		&i.Kind,
 		&i.Metered,
+		&i.UserGrn,
 	)
 	return i, err
 }
@@ -510,6 +559,32 @@ func (q *Queries) GetLiveInstanceKey(ctx context.Context, arg GetLiveInstanceKey
 		&i.CreatedAt,
 		&i.RetiresAt,
 		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getPersonalDefaultInstance = `-- name: GetPersonalDefaultInstance :one
+SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind, i.metered, i.user_grn FROM instances AS i
+JOIN installations AS n ON n.grn = i.installation_grn
+WHERE i.user_grn = $1 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'
+ORDER BY i.grn
+LIMIT 1
+`
+
+func (q *Queries) GetPersonalDefaultInstance(ctx context.Context, userGrn pgtype.Text) (Instance, error) {
+	row := q.db.QueryRow(ctx, getPersonalDefaultInstance, userGrn)
+	var i Instance
+	err := row.Scan(
+		&i.Grn,
+		&i.OrgGrn,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.Name,
+		&i.Description,
+		&i.InstallationGrn,
+		&i.Kind,
+		&i.Metered,
+		&i.UserGrn,
 	)
 	return i, err
 }
@@ -644,7 +719,7 @@ func (q *Queries) IssueRegistrationToken(ctx context.Context, arg IssueRegistrat
 }
 
 const listAppInstallations = `-- name: ListAppInstallations :many
-SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE app_grn = $1 ORDER BY grn
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions, user_grn FROM installations WHERE app_grn = $1 ORDER BY grn
 `
 
 func (q *Queries) ListAppInstallations(ctx context.Context, appGrn string) ([]Installation, error) {
@@ -667,6 +742,7 @@ func (q *Queries) ListAppInstallations(ctx context.Context, appGrn string) ([]In
 			&i.CreatedAt,
 			&i.RevokedAt,
 			&i.AcceptedActions,
+			&i.UserGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -759,7 +835,7 @@ func (q *Queries) ListApps(ctx context.Context, orgGrn pgtype.Text) ([]App, erro
 }
 
 const listDefaultInstances = `-- name: ListDefaultInstances :many
-SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind, i.metered FROM instances AS i
+SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind, i.metered, i.user_grn FROM instances AS i
 JOIN installations AS n ON n.grn = i.installation_grn
 WHERE n.app_grn = 'grn:root/iam/app/garam-default-cluster'
   AND i.grn > $1::text
@@ -793,6 +869,7 @@ func (q *Queries) ListDefaultInstances(ctx context.Context, arg ListDefaultInsta
 			&i.InstallationGrn,
 			&i.Kind,
 			&i.Metered,
+			&i.UserGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -805,10 +882,10 @@ func (q *Queries) ListDefaultInstances(ctx context.Context, arg ListDefaultInsta
 }
 
 const listInstallations = `-- name: ListInstallations :many
-SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE org_grn = $1 ORDER BY grn
+SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions, user_grn FROM installations WHERE org_grn = $1 ORDER BY grn
 `
 
-func (q *Queries) ListInstallations(ctx context.Context, orgGrn string) ([]Installation, error) {
+func (q *Queries) ListInstallations(ctx context.Context, orgGrn pgtype.Text) ([]Installation, error) {
 	rows, err := q.db.Query(ctx, listInstallations, orgGrn)
 	if err != nil {
 		return nil, err
@@ -828,6 +905,7 @@ func (q *Queries) ListInstallations(ctx context.Context, orgGrn string) ([]Insta
 			&i.CreatedAt,
 			&i.RevokedAt,
 			&i.AcceptedActions,
+			&i.UserGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -888,7 +966,7 @@ func (q *Queries) ListInstanceKeys(ctx context.Context, instanceGrn string) ([]L
 }
 
 const listInstances = `-- name: ListInstances :many
-SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered FROM instances WHERE installation_grn = $1 ORDER BY grn
+SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered, user_grn FROM instances WHERE installation_grn = $1 ORDER BY grn
 `
 
 func (q *Queries) ListInstances(ctx context.Context, installationGrn string) ([]Instance, error) {
@@ -910,6 +988,7 @@ func (q *Queries) ListInstances(ctx context.Context, installationGrn string) ([]
 			&i.InstallationGrn,
 			&i.Kind,
 			&i.Metered,
+			&i.UserGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1283,7 +1362,7 @@ SET name        = COALESCE($1, name),
     description = COALESCE($2, description),
     kind        = COALESCE($3, kind)
 WHERE grn = $4
-RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered
+RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered, user_grn
 `
 
 type UpdateInstanceParams struct {
@@ -1313,6 +1392,7 @@ func (q *Queries) UpdateInstance(ctx context.Context, arg UpdateInstanceParams) 
 		&i.InstallationGrn,
 		&i.Kind,
 		&i.Metered,
+		&i.UserGrn,
 	)
 	return i, err
 }

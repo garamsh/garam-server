@@ -87,7 +87,7 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 	}
 	row, err := q.CreateInstallation(ctx, db.CreateInstallationParams{
 		Grn:         i.GRN.String(),
-		OrgGrn:      i.Organization.String(),
+		OrgGrn:      pgtype.Text{String: i.Organization.String(), Valid: true},
 		AppGrn:      i.App.String(),
 		Scope:       scope,
 		ProjectGrns: projects,
@@ -116,7 +116,7 @@ func (s *Store) GetInstallation(ctx context.Context, g grn.GRN) (*app.Installati
 
 // ListInstallations reads the organization's installations.
 func (s *Store) ListInstallations(ctx context.Context, orgGRN grn.GRN) ([]*app.Installation, error) {
-	rows, err := s.q.ListInstallations(ctx, orgGRN.String())
+	rows, err := s.q.ListInstallations(ctx, pgtype.Text{String: orgGRN.String(), Valid: true})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list installations", nil, nil)
 	}
@@ -200,7 +200,7 @@ func (s *Store) CreateInstance(ctx context.Context, i *app.Instance) (*app.Insta
 	}
 	row, err := q.CreateInstance(ctx, db.CreateInstanceParams{
 		Grn:             i.GRN.String(),
-		OrgGrn:          i.Organization.String(),
+		OrgGrn:          pgtype.Text{String: i.Organization.String(), Valid: true},
 		InstallationGrn: i.Installation.String(),
 		CreatedBy:       i.CreatedBy.String(),
 		CreatedAt:       pgxtype.Timestamptz(i.CreatedAt),
@@ -341,7 +341,10 @@ func rowToApp(row db.App) (*app.App, error) {
 }
 
 func rowToInstallation(row db.Installation) (*app.Installation, error) {
-	g, err := storedGRNs("installation", row.Grn, row.OrgGrn, row.AppGrn, row.CreatedBy)
+	if !row.OrgGrn.Valid {
+		return rowToPersonalInstallation(row)
+	}
+	g, err := storedGRNs("installation", row.Grn, row.OrgGrn.String, row.AppGrn, row.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -372,12 +375,15 @@ func rowToInstallation(row db.Installation) (*app.Installation, error) {
 // rebuild from its organization names no instance of it, and is
 // refused as storage that broke its own constraint.
 func rowToInstance(row db.Instance) (*app.Instance, error) {
-	g, err := storedGRNs("instance", row.Grn, row.OrgGrn, row.InstallationGrn, row.CreatedBy)
+	if !row.OrgGrn.Valid {
+		return rowToPersonalInstance(row)
+	}
+	g, err := storedGRNs("instance", row.Grn, row.OrgGrn.String, row.InstallationGrn, row.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
 	if want, err := app.InstanceGRN(g[1], g[0].Identifier); err != nil || want != g[0] {
-		return nil, errorx.New(errorx.KindInternal, "stored instance: grn "+row.Grn+" is not an instance of "+row.OrgGrn)
+		return nil, errorx.New(errorx.KindInternal, "stored instance: grn "+row.Grn+" is not an instance of "+row.OrgGrn.String)
 	}
 	return &app.Instance{
 		GRN:          g[0],

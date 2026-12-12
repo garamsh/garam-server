@@ -786,8 +786,11 @@ type DefaultClusterInstance struct {
 	// Grn The instance's GRN.
 	Grn string `json:"grn"`
 
-	// OrgGrn The organization it belongs to.
-	OrgGrn string `json:"orgGrn"`
+	// OrgGrn The organization it belongs to, absent for a person's own instance.
+	OrgGrn *string `json:"orgGrn,omitempty"`
+
+	// UserGrn The person it belongs to, absent for an organization's instance.
+	UserGrn *string `json:"userGrn,omitempty"`
 }
 
 // DefaultClusterInstances defines model for DefaultClusterInstances.

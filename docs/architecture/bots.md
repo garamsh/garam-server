@@ -98,7 +98,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   declaration written on an organization's default-cluster instance
   must name the namespace `grn.NamespaceOf` gives its owner (`grn:acme`
   is `org-acme`), the one rule the default-cluster connector applies
-  too, and another is answered 422 naming the namespace expected.
+  too, and another is answered 422 naming the namespace expected. A
+  person's own default-cluster instance takes `user-<id>` by the same
+  function, written on the first declaration the person places through
+  `/me/default-cluster/declarations`
+  ([ADR-0250](./adr/0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)).
   `bot.ParseDeclaredObject` is the check. Two live declarations of an
   instance never name one object, and the index
   `bot_declarations_live_object_idx` holds that too (created by

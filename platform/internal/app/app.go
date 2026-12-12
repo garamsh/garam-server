@@ -208,9 +208,15 @@ func (s Scope) IsOrganization() bool { return len(s.projects) == 0 }
 
 // Installation is one app installed in one organization.
 type Installation struct {
-	GRN          grn.GRN
+	GRN grn.GRN
+	// Organization is the organization that owns the installation, and
+	// the zero GRN for a person's own (User), as an installation has one
+	// owner (ADR-0250).
 	Organization grn.GRN
-	App          grn.GRN
+	// User is the person that owns the installation of the default
+	// cluster of their own; the zero GRN for an organization's.
+	User grn.GRN
+	App  grn.GRN
 	// Incarnation tells this installation from an earlier one of the
 	// same app, which held the same GRN.
 	Incarnation string
@@ -334,8 +340,13 @@ func (p DetailsPatch) Kind() *string { return p.kind }
 // persisted on the row, and the type holds no invariant over them, so
 // it is a data carrier.
 type Instance struct {
-	GRN          grn.GRN
+	GRN grn.GRN
+	// Organization owns the instance, and is the zero GRN for a person's
+	// own instance (User): an instance has one owner (ADR-0250).
 	Organization grn.GRN
+	// User is the person that owns the instance, the zero GRN for an
+	// organization's.
+	User grn.GRN
 	// Installation is the installation the instance is a copy of, and
 	// its parent in every decision.
 	Installation grn.GRN
@@ -351,6 +362,14 @@ type Instance struct {
 	// Kind is what the instance runs on, as the organization says it:
 	// stored and shown, and never read.
 	Kind string
+}
+
+// Owner is the organization or the person that owns the instance.
+func (i *Instance) Owner() grn.GRN {
+	if i.User != (grn.GRN{}) {
+		return i.User
+	}
+	return i.Organization
 }
 
 // NewInstance records that installation has an instance under an
