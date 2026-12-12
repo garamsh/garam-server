@@ -189,6 +189,18 @@ namespace Iam {
   // organization's own, so asking is an administrator's.
   action "bot.request" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org, Bot] };
+  // An organization's products (ADR-0266): reading them with their
+  // board and the orders they received, working the board, and making
+  // and publishing the products themselves.
+  action "product.read" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "product.work" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "product.manage" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
+  // Ordering from the Store in the organization's name (ADR-0267).
+  action "product.order" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

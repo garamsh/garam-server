@@ -1,0 +1,299 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import ProductsPage from "@/app/console/orgs/[org]/products/page";
+import ProductPage from "@/app/console/orgs/[org]/products/[product]/page";
+import ProductOrderPage from "@/app/console/orgs/[org]/products/[product]/orders/[order]/page";
+import {
+  API_URL,
+  acme,
+  alice,
+  answerPermissionChecks,
+} from "@/testing/mocks/handlers";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+  useRouter: () => ({ refresh: () => {} }),
+}));
+const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("@/lib/locale-server", () => ({
+  readLocale: async () => language.value,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+
+const PRODUCT = "11111111-1111-1111-1111-111111111111";
+const DESIGN = "22222222-2222-2222-2222-222222222222";
+const SHIP = "33333333-3333-3333-3333-333333333333";
+const promotion = { title: "", summary: "", introduction: "", hasImage: false };
+const product = {
+  id: PRODUCT,
+  org: acme.grn,
+  name: "Mug",
+  manager: alice.grn,
+  promotion,
+  published: false,
+  processes: 2,
+  openItems: 1,
+  createdAt: "2026-12-13T00:00:00Z",
+};
+
+function params(extra: Record<string, string> = {}) {
+  return {
+    params: Promise.resolve({ org: "acme", product: PRODUCT }),
+    searchParams: Promise.resolve(extra),
+  };
+}
+
+function board() {
+  server.use(
+    http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/board`, () =>
+      HttpResponse.json({
+        product,
+        processes: [
+          {
+            id: DESIGN,
+            product: PRODUCT,
+            name: "Design",
+            owner: alice.grn,
+            next: [SHIP],
+          },
+          {
+            id: SHIP,
+            product: PRODUCT,
+            name: "Ship",
+            owner: alice.grn,
+            next: [],
+          },
+        ],
+        items: [
+          {
+            id: "44444444-4444-4444-4444-444444444444",
+            product: PRODUCT,
+            process: DESIGN,
+            title: "Sketch the handle",
+            content: "",
+            state: "open",
+            subItems: [],
+            changedAt: "2026-12-13T00:00:00Z",
+          },
+        ],
+      }),
+    ),
+  );
+}
+
+describe("products section", () => {
+  it("lists the products with their open items and Store state", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/products`, () =>
+        HttpResponse.json({ products: [product] }),
+      ),
+      answerPermissionChecks(() => "allow"),
+    );
+    await renderServerComponent(
+      ProductsPage({ params: Promise.resolve({ org: "acme" }) }),
+    );
+
+    const link = screen.getByRole("link", { name: /Mug/ });
+    expect(link).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/products/${PRODUCT}`,
+    );
+    expect(link).toHaveTextContent("1 open");
+    expect(link).toHaveTextContent("Not in Store");
+    expect(screen.getByRole("button", { name: "New product" })).toBeVisible();
+  });
+
+  it("says a refused read rather than an empty list", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/products`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await renderServerComponent(
+      ProductsPage({ params: Promise.resolve({ org: "acme" }) }),
+    );
+
+    expect(screen.queryByText("No product yet.")).not.toBeInTheDocument();
+  });
+
+  it("lays the board out as a column per process", async () => {
+    board();
+    await renderServerComponent(ProductPage(params()));
+
+    const design = screen.getByRole("region", { name: "Design" });
+    expect(within(design).getByText("Sketch the handle")).toBeVisible();
+    expect(within(design).getByText("Working")).toBeVisible();
+    expect(
+      within(design).getByRole("button", { name: "Hand on to Ship" }),
+    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "Ship" })).toBeVisible();
+  });
+
+  it("hands an item on with the process it goes to", async () => {
+    board();
+    const posted: unknown[] = [];
+    server.use(
+      http.post(
+        `${API_URL}/orgs/acme/product-items/44444444-4444-4444-4444-444444444444/hand-on`,
+        async ({ request }) => {
+          posted.push(await request.json());
+          return HttpResponse.json({});
+        },
+      ),
+    );
+    await renderServerComponent(ProductPage(params()));
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Hand on to Ship" }));
+
+    await vi.waitFor(() => expect(posted).toEqual([{ next: [SHIP] }]));
+  });
+
+  it("shows the About tab's promotion form", async () => {
+    board();
+    await renderServerComponent(ProductPage(params({ tab: "about" })));
+
+    expect(screen.getByLabelText("Title in the Store")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show in Store" })).toBeVisible();
+  });
+
+  it("lists the orders a product received with their states", async () => {
+    board();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/orders`, () =>
+        HttpResponse.json({
+          orders: [
+            {
+              id: "o-1",
+              product: PRODUCT,
+              productName: "Mug",
+              maker: "acme",
+              placedBy: alice.grn,
+              for: "organization",
+              forSubject: acme.grn,
+              title: "Twelve mugs",
+              request: "Blue, please",
+              state: "delivered",
+              result: "Shipped Monday",
+              placedAt: "2026-12-13T00:00:00Z",
+              deliveredAt: "2026-12-14T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await renderServerComponent(ProductPage(params({ tab: "orders" })));
+
+    expect(screen.getByText("Twelve mugs")).toBeVisible();
+    expect(screen.getByText("Delivered")).toBeVisible();
+    expect(screen.getByText("acme · organization")).toBeVisible();
+    expect(screen.getByText(/Shipped Monday/)).toBeVisible();
+  });
+
+  const received = {
+    id: "o-1",
+    product: PRODUCT,
+    productName: "Mug",
+    maker: "acme",
+    placedBy: alice.grn,
+    for: "bot",
+    forSubject: alice.grn,
+    title: "Twelve mugs",
+    request: "Blue, please",
+    state: "open",
+    result: "",
+    placedAt: "2026-12-13T00:00:00Z",
+  };
+
+  it("counts the orders on the tab and says who each is from, in Korean", async () => {
+    language.value = "ko";
+    try {
+      board();
+      server.use(
+        http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/orders`, () =>
+          HttpResponse.json({ orders: [received] }),
+        ),
+      );
+      await renderServerComponent(ProductPage(params({ tab: "orders" })));
+
+      expect(screen.getByRole("link", { name: "주문 1" })).toBeVisible();
+      expect(screen.getByText("alice · 봇")).toBeVisible();
+      expect(screen.getByRole("link", { name: "열기" })).toHaveAttribute(
+        "href",
+        `/console/orgs/acme/products/${PRODUCT}/orders/o-1`,
+      );
+    } finally {
+      language.value = "en";
+    }
+  });
+
+  it("shows a received order with its steps and conversation and lets the maker write", async () => {
+    board();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/product-orders/o-1`, () =>
+        HttpResponse.json({
+          order: received,
+          steps: [{ process: DESIGN, at: "2026-12-13T01:00:00Z" }],
+          messages: [
+            {
+              id: "m-1",
+              author: alice.grn,
+              side: "orderer",
+              kind: "change",
+              body: "Make them taller",
+              at: "2026-12-13T02:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    const sent = vi.fn();
+    server.use(
+      http.post(
+        `${API_URL}/orgs/acme/product-orders/o-1/messages`,
+        async ({ request }) => {
+          sent(await request.json());
+          return HttpResponse.json({}, { status: 201 });
+        },
+      ),
+    );
+    await renderServerComponent(
+      ProductOrderPage({
+        params: Promise.resolve({
+          org: "acme",
+          product: PRODUCT,
+          order: "o-1",
+        }),
+      }),
+    );
+
+    expect(screen.getByText("Blue, please")).toBeVisible();
+    expect(screen.getByText(/Design/)).toBeVisible();
+    expect(screen.getByText("Make them taller")).toBeVisible();
+    expect(screen.getByText(/Asked for changes/)).toBeVisible();
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Write to the orderer" }),
+    );
+    await user.type(screen.getByLabelText("Message"), "On it");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await vi.waitFor(() =>
+      expect(sent).toHaveBeenCalledWith({ body: "On it" }),
+    );
+  });
+});

@@ -203,3 +203,44 @@ projects are addressed under their organization's HTTP paths, and their
 GRNs carry the owning org in the organization segment, so a group or
 project role is scoped to that resource alone ([authz.md](./authz.md)
 §Role-derived statements).
+
+## Products
+
+An organization keeps the products it makes in `platform/internal/product`
+([ADR-0266](./adr/0266-an-organization-keeps-products-with-processes-and-a-board-of-items-and-shows-a-promotion-in-the-store.md)),
+with the words the desktop uses for its own: a product has a manager,
+processes (each with an owner and the processes that may follow it), items
+that are open, waiting or done, and a promotion the Store shows.
+
+- A product is published only with a promotion and at least one process.
+- A cover is a PNG, JPEG, WebP or GIF of at most 512 KiB, kept as bytes and
+  served from its own path; SVG is refused.
+- `iam:product.read` and `iam:product.work` go to every member and
+  `iam:product.manage` to owners and administrators; no machine identity
+  holds one. An item is worked by its process's owner (or a member of the
+  group that owns it) and the product's manager; an administrator holding
+  `iam:product.manage` may act for either.
+- `platform/api/openapi.yaml` (tag `product`) is authoritative for the
+  routes, and `platform/migrations/000114_org_products.up.sql` for the
+  tables.
+
+### The Store and orders
+
+A published product is listed to every signed-in person in the Store, and
+an order against it is an item at its first process plus a record
+([ADR-0267](./adr/0267-the-store-lists-published-products-and-an-order-is-an-item-on-the-makers-board-placed-for-a-person-an-organization-or-a-bot.md)).
+
+- An order is placed for the person, for an organization they belong to
+  and hold `iam:product.order` in (owners and administrators), or for an
+  active registered bot they own; there is no payment, and the maker
+  organization is the one whose plan counts it.
+- Finishing the item delivers the order with the item's content; asking
+  for changes reopens both; an open order is withdrawn, a delivered one is
+  not.
+- The orderer reads the orders they placed, with steps and the
+  conversation; the maker's organization reads the orders of its products
+  with `iam:product.read` and writes with `iam:product.work`.
+- An order outlives the product it was placed against.
+- `platform/api/openapi.yaml` (tag `product`) is authoritative for the
+  routes under `/store` and `/orgs/{org}/product-orders`, and
+  `platform/migrations/000115_store_orders.up.sql` for the tables.

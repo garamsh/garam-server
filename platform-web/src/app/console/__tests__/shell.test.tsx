@@ -105,7 +105,7 @@ describe("the list column", () => {
       within(menu)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Bots", "People", "Admin"]);
+    ).toEqual(["Bots", "People", "Products", "Admin"]);
     expect(within(menu).getByRole("link", { name: "Bots" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents",
@@ -233,6 +233,8 @@ describe("the list column", () => {
     expect(screen.getByRole("link", { name: "Bots" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "People" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Products" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "Admin" })).toHaveFocus();
   });

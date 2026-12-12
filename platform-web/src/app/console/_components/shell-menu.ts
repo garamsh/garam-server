@@ -1,4 +1,10 @@
-import { Bot, ShieldCheck, UsersRound, type LucideIcon } from "lucide-react";
+import {
+  Bot,
+  Package,
+  ShieldCheck,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 
 import type { MessageKey } from "@/lib/messages";
 
@@ -16,7 +22,7 @@ export type ShellItem = {
 
 /** One entry of an organization's menu (mockup 8, decision 3). */
 export type ShellEntry = {
-  id: "bots" | "people" | "admin";
+  id: "bots" | "people" | "products" | "admin";
   label: MessageKey;
   icon: LucideIcon;
   /** The page the entry opens. */
@@ -48,6 +54,13 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     icon: UsersRound,
     home: "people",
     items: [{ label: "shell.admin.members", segment: "people" }],
+  },
+  {
+    id: "products",
+    label: "shell.menu.products",
+    icon: Package,
+    home: "products",
+    items: [{ label: "shell.products.products", segment: "products" }],
   },
   {
     id: "admin",

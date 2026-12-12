@@ -16,6 +16,7 @@ export const shellEn = {
   "shell.signOut": "Sign out",
   "shell.menu.bots": "Bots",
   "shell.menu.people": "People",
+  "shell.menu.products": "Products",
   "shell.menu.admin": "Admin",
   "shell.admin.members": "Members",
   "shell.admin.groups": "Groups",
@@ -29,4 +30,5 @@ export const shellEn = {
   "shell.bots.bots": "Bots",
   "shell.bots.registered": "Registered bots",
   "shell.bots.new": "New bot",
+  "shell.products.products": "Products",
 } as const;

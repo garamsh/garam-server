@@ -4,6 +4,7 @@ import {
   FolderGit2,
   Handshake,
   House,
+  Package,
   Server,
   ScrollText,
   Settings,
@@ -84,6 +85,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
+    items: {},
+  },
+  {
+    // The products an organization makes and sells (ADR-0266).
+    segment: "products",
+    label: "nav.products",
+    icon: Package,
+    reads: ["iam:product.read"],
     items: {},
   },
   {

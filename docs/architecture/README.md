@@ -2212,3 +2212,14 @@ ADRs:
   — a bot has one chat, and its screen shows the chat beside its work
   and settings; topic conversations are removed and migration 0039 folds
   them into the one chat; supersedes 0230; accepted, built (#2807)
+- [0266](./adr/0266-an-organization-keeps-products-with-processes-and-a-board-of-items-and-shows-a-promotion-in-the-store.md)
+  — an organization keeps products with processes, items that move
+  along them and a promotion; `iam:product.read`, `.work` and `.manage`
+  decide who reads, works and manages; the console shows them under
+  Products; accepted (#2818)
+- [0267](./adr/0267-the-store-lists-published-products-and-an-order-is-an-item-on-the-makers-board-placed-for-a-person-an-organization-or-a-bot.md)
+  — the Store lists every published product to any signed-in person; an
+  order is an item at the product's first process placed for a person,
+  an organization (`iam:product.order`) or a bot, delivered with the
+  item's content, reopened by an ask for changes, with a conversation;
+  accepted (#2819, #2818)

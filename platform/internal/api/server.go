@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
+	"github.com/garamsh/garam/platform/internal/product"
 	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/user"
 	"github.com/garamsh/garam/platform/internal/watch"
@@ -61,6 +62,8 @@ type Server struct {
 	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
 	botRequests   botrequest.Store
+	products      product.Store
+	market        product.Market
 	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
