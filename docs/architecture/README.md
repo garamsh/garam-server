@@ -2191,3 +2191,8 @@ ADRs:
   organization), a column that drills from a space's menu to a list, a
   tab bar and a floating chat dock; the sidebar and its stars are
   removed; accepted (#2805)
+- [0262](./adr/0262-the-desktop-records-the-organization-of-each-mail-chat-message-and-document-a-bot-handles.md)
+  — the desktop records the organization of each mail, chat message and
+  document a bot handles in `bot_material`, so the mixed-organization
+  notice counts them beside delivered orders; amends 0253; accepted
+  (#2786)
