@@ -2244,3 +2244,7 @@ ADRs:
   its own, and People is a directory of the organization's people and
   bots; Overview shows only what the API answers; amends 0260; accepted
   (#2809)
+- [0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md)
+  — the Store is an icon on both rails opening a shop window, a product,
+  an order and my orders; the desktop's organization Products screen is
+  the maker's side on the platform API; accepted (#2810)

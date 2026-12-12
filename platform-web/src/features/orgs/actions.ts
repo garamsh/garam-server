@@ -163,3 +163,9 @@ export {
   publishProduct,
   sayToOrderer,
 } from "./api/product-writes";
+export {
+  askChanges,
+  placeOrder,
+  sayInOrder,
+  withdrawOrder,
+} from "./api/store-writes";

@@ -97,7 +97,7 @@ export function lookupProductBoard(
   );
 }
 
-const OrderParser = parserFor<ProductOrder>()(
+export const OrderParser = parserFor<ProductOrder>()(
   z.object({
     id: z.string(),
     product: z.string().optional(),
@@ -122,7 +122,7 @@ const OrderListParser = parserFor<components["schemas"]["OrderList"]>()(
 /** One received order with the places its item has been and the conversation. */
 export type ProductOrderDetail = components["schemas"]["OrderDetail"];
 
-const OrderDetailParser = parserFor<ProductOrderDetail>()(
+export const OrderDetailParser = parserFor<ProductOrderDetail>()(
   z.object({
     order: OrderParser,
     steps: z.array(z.object({ process: z.string(), at: z.string() })),

@@ -5,6 +5,7 @@ import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
 import { peopleEn } from "./people.en";
 import { productsEn } from "./products.en";
+import { storeEn } from "./store.en";
 import { registeredBotsEn } from "./registered-bots.en";
 import { shellEn } from "./shell.en";
 import { sharedEn } from "./shared.en";
@@ -19,6 +20,7 @@ export const en = {
   ...sharedEn,
   ...botRequestsEn,
   ...productsEn,
+  ...storeEn,
   ...shellEn,
   ...navigationEn,
 } as const;

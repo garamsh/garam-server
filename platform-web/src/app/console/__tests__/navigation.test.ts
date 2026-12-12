@@ -78,6 +78,34 @@ describe("parseConsolePath", () => {
     });
   });
 
+  it("reads the Store's pages and a maker's order below a product", () => {
+    expect(parseConsolePath("/console/store")).toEqual({
+      kind: "store",
+      page: "browse",
+    });
+    expect(parseConsolePath("/console/store/products/p-1")).toEqual({
+      kind: "store",
+      page: "product",
+    });
+    expect(parseConsolePath("/console/store/orders")).toEqual({
+      kind: "store",
+      page: "orders",
+    });
+    expect(parseConsolePath("/console/store/orders/o-1")).toEqual({
+      kind: "store",
+      page: "order",
+    });
+    expect(parseConsolePath("/console/store/elsewhere")).toEqual({
+      kind: "unknown",
+    });
+    expect(
+      parseConsolePath("/console/orgs/acme/products/p-1/orders/o-1"),
+    ).toMatchObject({ section: { segment: "products" }, item: "p-1" });
+    expect(parseConsolePath("/console/orgs/acme/teams/eng/orders/o-1")).toEqual(
+      { kind: "unknown" },
+    );
+  });
+
   it("reads an invitation", () => {
     expect(parseConsolePath("/console/invitations/token")).toEqual({
       kind: "invitation",

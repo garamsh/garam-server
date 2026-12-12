@@ -201,6 +201,7 @@ export type ConsoleLocation =
   | { kind: "invitation" }
   | { kind: "device" }
   | { kind: "sessions" }
+  | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
   | { kind: "unknown" };
 
 /** What the page calls the CLI sign-in page. */
@@ -221,7 +222,10 @@ export function orgHref(org: string, segment: string): string {
  */
 export function parseConsolePath(pathname: string): ConsoleLocation {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] !== "console" || segments.length > 6) {
+  if (segments[0] === "console" && segments[1] === "store") {
+    return storeLocation(segments.slice(2));
+  }
+  if (segments[0] !== "console" || segments.length > 7) {
     return { kind: "unknown" };
   }
   if (segments[1] === "invitations") return { kind: "invitation" };
@@ -238,6 +242,13 @@ export function parseConsolePath(pathname: string): ConsoleLocation {
   const segment = segments.length >= 4 ? segments[3] : "";
   const section = CONSOLE_SECTIONS.find((item) => item.segment === segment);
   if (!section) return { kind: "unknown" };
+  if (segments.length === 7) {
+    // A product's order, which the maker reads below the product.
+    if (segment !== "products" || segments[5] !== "orders") {
+      return { kind: "unknown" };
+    }
+    return { kind: "org", org: segments[2], section, item: segments[4] };
+  }
   if (segments.length === 6) {
     if (section.items?.children) {
       return {
@@ -265,6 +276,21 @@ export function parseConsolePath(pathname: string): ConsoleLocation {
     return { kind: "org", org: segments[2], section, item: segments[4] };
   }
   return { kind: "org", org: segments[2], section };
+}
+
+/** The Store's pages below `/console/store` (ADR-0272). */
+function storeLocation(rest: string[]): ConsoleLocation {
+  if (rest.length === 0) return { kind: "store", page: "browse" };
+  if (rest.length === 2 && rest[0] === "products") {
+    return { kind: "store", page: "product" };
+  }
+  if (rest.length === 1 && rest[0] === "orders") {
+    return { kind: "store", page: "orders" };
+  }
+  if (rest.length === 2 && rest[0] === "orders") {
+    return { kind: "store", page: "order" };
+  }
+  return { kind: "unknown" };
 }
 
 /**

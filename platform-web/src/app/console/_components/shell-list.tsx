@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Menu, Plus } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  Package,
+  Plus,
+  Receipt,
+} from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
@@ -115,7 +122,53 @@ function ItemRow({
  * list under a "‹ name" row that returns to the menu. The row is as
  * tall as the page's top bar so the underline runs through both.
  */
-function ColumnContent({ orgs, onNavigate }: Props) {
+function StoreColumn({ onNavigate }: { onNavigate?: () => void }) {
+  const t = useTranslator();
+  const location = parseConsolePath(usePathname());
+  if (location.kind !== "store") return null;
+  const browsing = location.page === "browse" || location.page === "product";
+  return (
+    <>
+      <div className="flex h-topbar shrink-0 items-center border-b px-4">
+        <span className="truncate font-semibold">{t("store.title")}</span>
+      </div>
+      <ul aria-label={t("store.title")} className="flex flex-col gap-1 p-3">
+        <li>
+          <IntentLink
+            href="/console/store"
+            onClick={onNavigate}
+            aria-current={browsing ? "page" : undefined}
+            className={ROW}
+          >
+            <Package className="size-[1.125rem] text-muted-foreground" />
+            <span className="flex-1">{t("store.browse")}</span>
+          </IntentLink>
+        </li>
+        <li>
+          <IntentLink
+            href="/console/store/orders"
+            onClick={onNavigate}
+            aria-current={!browsing ? "page" : undefined}
+            className={ROW}
+          >
+            <Receipt className="size-[1.125rem] text-muted-foreground" />
+            <span className="flex-1">{t("store.yourOrders")}</span>
+          </IntentLink>
+        </li>
+      </ul>
+    </>
+  );
+}
+
+function ColumnContent(props: Props) {
+  const location = parseConsolePath(usePathname());
+  if (location.kind === "store") {
+    return <StoreColumn onNavigate={props.onNavigate} />;
+  }
+  return <OrgColumn {...props} />;
+}
+
+function OrgColumn({ orgs, onNavigate }: Props) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   const shell = useOrgShell();
@@ -208,7 +261,10 @@ function ColumnContent({ orgs, onNavigate }: Props) {
 export function ShellList(props: Props) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
-  if (location.kind !== "org" || isUnknownOrg(location, props.orgs)) {
+  if (
+    location.kind !== "store" &&
+    (location.kind !== "org" || isUnknownOrg(location, props.orgs))
+  ) {
     return null;
   }
   return (
@@ -230,7 +286,10 @@ export function ShellListSheet(props: Props) {
   const [open, setOpen] = useState(false);
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
-  if (location.kind !== "org" || isUnknownOrg(location, props.orgs)) {
+  if (
+    location.kind !== "store" &&
+    (location.kind !== "org" || isUnknownOrg(location, props.orgs))
+  ) {
     return null;
   }
   return (
