@@ -9,6 +9,7 @@
 package user
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,6 +50,20 @@ type User struct {
 // account.
 type Preferences struct {
 	Notifications Notifications `json:"notifications"`
+	// Language is the language of the apps' words: one of Languages.
+	Language string `json:"language"`
+}
+
+// Languages are the values a person's Language takes. "system" follows
+// the computer's own.
+var Languages = []string{"system", "en", "ko"}
+
+// ParseLanguage reads a language a person chose.
+func ParseLanguage(s string) (string, error) {
+	if !slices.Contains(Languages, s) {
+		return "", errorx.New(errorx.KindInvalidArgument, "a language is one of "+strings.Join(Languages, ", "))
+	}
+	return s, nil
 }
 
 // Notifications says which desktop notifications the person wants
@@ -65,7 +80,7 @@ type Notifications struct {
 // DefaultPreferences are the preferences of a person who chose nothing:
 // every notification is raised.
 func DefaultPreferences() Preferences {
-	return Preferences{Notifications: Notifications{Chats: true, HandOffs: true, Faults: true}}
+	return Preferences{Notifications: Notifications{Chats: true, HandOffs: true, Faults: true}, Language: "system"}
 }
 
 // New constructs a User, stamping CreatedAt and UpdatedAt from one
@@ -98,6 +113,8 @@ func ParseNickname(s string) (string, error) {
 // as it was.
 type PreferencesPatch struct {
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
+	// Language is one of Languages.
+	Language *string `json:"language,omitempty"`
 }
 
 // NotificationsPatch names the notification kinds to turn on or off.
@@ -119,6 +136,9 @@ func (p PreferencesPatch) Apply(base Preferences) Preferences {
 		if n.Faults != nil {
 			base.Notifications.Faults = *n.Faults
 		}
+	}
+	if p.Language != nil {
+		base.Language = *p.Language
 	}
 	return base
 }

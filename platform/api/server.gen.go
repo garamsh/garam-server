@@ -841,6 +841,27 @@ func (e IssuerKeyUse) Valid() bool {
 	}
 }
 
+// Defines values for Language.
+const (
+	En     Language = "en"
+	Ko     Language = "ko"
+	System Language = "system"
+)
+
+// Valid indicates whether the value is a known member of the Language enum.
+func (e Language) Valid() bool {
+	switch e {
+	case En:
+		return true
+	case Ko:
+		return true
+	case System:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LoginReturnPathApp.
 const (
 	Console LoginReturnPathApp = "console"
@@ -2398,6 +2419,9 @@ type IssuerKeySet struct {
 	Keys []IssuerKey `json:"keys"`
 }
 
+// Language The language of the apps' words: English, Korean, or the one the computer uses.
+type Language string
+
 // LoginReturnPath defines model for LoginReturnPath.
 type LoginReturnPath struct {
 	// App The app the sign-in is for; the console where absent.
@@ -2858,12 +2882,17 @@ type PolicyStatus string
 
 // Preferences defines model for Preferences.
 type Preferences struct {
+	// Language The language of the apps' words: English, Korean, or the one the computer uses.
+	Language Language `json:"language"`
+
 	// Notifications Which desktop notifications are raised.
 	Notifications Notifications `json:"notifications"`
 }
 
 // PreferencesPatch defines model for PreferencesPatch.
 type PreferencesPatch struct {
+	// Language The language of the apps' words: English, Korean, or the one the computer uses.
+	Language      *Language           `json:"language,omitempty"`
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
 }
 

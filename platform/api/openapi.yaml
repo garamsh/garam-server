@@ -4765,10 +4765,18 @@ components:
           description: The new nickname, 1 to 100 characters once trimmed.
     Preferences:
       type: object
-      required: [notifications]
+      required: [notifications, language]
       properties:
         notifications:
           $ref: '#/components/schemas/Notifications'
+        language:
+          $ref: '#/components/schemas/Language'
+    Language:
+      type: string
+      enum: [system, en, ko]
+      description: >-
+        The language of the apps' words: English, Korean, or the one the
+        computer uses.
     Notifications:
       type: object
       description: Which desktop notifications are raised.
@@ -4789,6 +4797,8 @@ components:
       properties:
         notifications:
           $ref: '#/components/schemas/NotificationsPatch'
+        language:
+          $ref: '#/components/schemas/Language'
     NotificationsPatch:
       type: object
       additionalProperties: false

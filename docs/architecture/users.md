@@ -43,3 +43,8 @@ user, the session does. A key the stored document lacks reads as its
 default, which for the notifications is on: chats, hand-offs and bot
 faults each raise a desktop notification until the person turns that
 kind off. Like the nickname, the write is one no outbox trigger watches.
+
+`preferences.language` is the language of the apps' words: `en`, `ko`
+or `system`, the default, which follows the computer's own. The route
+refuses any other value (`user.ParseLanguage`); a `PATCH` that leaves
+it out leaves it.

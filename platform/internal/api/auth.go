@@ -373,9 +373,12 @@ func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request) {
 
 // preferencesOf is the wire form of a person's preferences.
 func preferencesOf(p user.Preferences) apigen.Preferences {
-	return apigen.Preferences{Notifications: apigen.Notifications{
-		Chats: p.Notifications.Chats, HandOffs: p.Notifications.HandOffs, Faults: p.Notifications.Faults,
-	}}
+	return apigen.Preferences{
+		Notifications: apigen.Notifications{
+			Chats: p.Notifications.Chats, HandOffs: p.Notifications.HandOffs, Faults: p.Notifications.Faults,
+		},
+		Language: apigen.Language(p.Language),
+	}
 }
 
 // GetMyPreferences reads the signed-in user's preferences.
@@ -405,6 +408,14 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 	patch := user.PreferencesPatch{}
 	if n := body.Notifications; n != nil {
 		patch.Notifications = &user.NotificationsPatch{Chats: n.Chats, HandOffs: n.HandOffs, Faults: n.Faults}
+	}
+	if body.Language != nil {
+		language, err := user.ParseLanguage(string(*body.Language))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		patch.Language = &language
 	}
 	updated, err := s.users.Update(r.Context(), u.GRN, user.Patch{Preferences: &patch})
 	if err != nil {
