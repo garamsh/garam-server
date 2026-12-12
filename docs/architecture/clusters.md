@@ -156,13 +156,25 @@ instance, first met here.
   and on withdrawing its installation's hosting, as `DELETE` of the
   installation is refused (#2722, built); a `forbid` of `iam:bot.host`
   stays its one way to stop the cluster. The operator the
-  deployment registers as the default cluster's lists those instances
-  and obtains a registration token for each, and one connector
-  registers a key per instance. A bot, its engine and its tools run in
+  deployment registers as the default cluster's (`garam default-cluster
+  operator <operator-grn>`, one record, #2712 built) lists those
+  instances in pages (`GET /default-cluster/instances`, after a GRN
+  cursor) and obtains a registration token for each (`POST
+  /default-cluster/instances/{instance}/registration-token`) on the
+  machine API, and one connector registers a key per instance. Any
+  other caller, an organization's own operator and a person among them,
+  gets 403, and an instance that is not a default one 404. garam
+  decides this by comparing the caller with that record, not by a
+  policy permit, because tenant isolation forbids a decision across
+  organizations and an action an Operator may hold is one an
+  organization delegates; no organization role holds it. Each token,
+  and each refused request for one, is a credential event in the audit
+  of the instance's organization; the list hands out GRNs only and is
+  not one. A bot, its engine and its tools run in
   one mvmd machine, each organization's declaration objects sit in a
   namespace of its own under a `ResourceQuota` at its plan's cap of
   concurrent bots, and a machine's egress reaches the internet and garam
-  alone. Built by #2712, #2713, #2723 and #2714.
+  alone. Built by #2713, #2723 and #2714.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
   sealed**

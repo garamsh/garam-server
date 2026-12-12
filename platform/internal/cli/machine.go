@@ -422,6 +422,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 			WithSendPolicy(cfg.Decisions, agentStore).
 			WithBotAvailability(cfg.Availability).
+			WithDefaultCluster(app.NewDefaultCluster(appStore, appStore)).
 			WithFeed(cfg.Feed).
 			WithIdentity(cfg.Identity, principals).
 			WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,

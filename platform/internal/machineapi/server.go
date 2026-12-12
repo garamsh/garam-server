@@ -93,6 +93,9 @@ type Server struct {
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService
+	// defaultCluster answers the operator the deployment registered;
+	// nil answers its routes unavailable.
+	defaultCluster DefaultCluster
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

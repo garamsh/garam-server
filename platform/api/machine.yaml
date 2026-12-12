@@ -67,6 +67,10 @@ info:
     breaking change out of it. The tag garam publishes its images under
     names a build and not this document (ADR-0039).
 tags:
+  - name: default-cluster
+    description: >-
+      What the operator the deployment registers reads to serve every
+      organization's default-cluster instance (ADR-0246).
   - name: identity
     description: >-
       The identity a request's token authenticated as, and the
@@ -1329,6 +1333,89 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /default-cluster/instances:
+    get:
+      operationId: listDefaultClusterInstances
+      tags: [default-cluster]
+      security:
+        - machineToken: []
+        - machineBearer: []
+      summary: List the default-cluster instances of every organization, as the operator the deployment registered.
+      description: >-
+        Only the operator the deployment registered as the default
+        cluster's reads the list (ADR-0246 decision 3, `garam
+        default-cluster operator`); any other caller, an organization's
+        own operator among them, is 403, and so is every caller where
+        the deployment registered none. The list names each instance and
+        its organization and nothing else of the organization. It is
+        paged in the order of the instances' GRNs: send the `next` of
+        one page as `after` of the next, until a page answers none.
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: The GRN of the last instance of the page before, empty for the first page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: The most instances to answer, 1 to 200; 100 where absent.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: A page of default-cluster instances.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefaultClusterInstances'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /default-cluster/instances/{instance}/registration-token:
+    post:
+      operationId: issueDefaultClusterRegistrationToken
+      tags: [default-cluster]
+      security:
+        - machineToken: []
+        - machineBearer: []
+      summary: Answer a one-time registration token for a default-cluster instance, as the operator the deployment registered.
+      description: >-
+        A new one-time token, answered once, that the connector spends
+        to register one key for the instance (ADR-0184 decision 3); any
+        token the instance held is spent. Only the operator the
+        deployment registered is answered: any other caller is 403. An
+        instance that does not exist, and one that is not the default
+        cluster's, are 404. Each answer is an event in the audit of the
+        instance's organization.
+      parameters:
+        - $ref: '#/components/parameters/defaultClusterInstance'
+      responses:
+        '201':
+          description: The registration token.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefaultClusterRegistration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /bots/{bot}/availability:
     get:
       operationId: getBotAvailability
@@ -2293,6 +2380,16 @@ components:
       x-go-name: AgentGrn
       schema:
         type: string
+    defaultClusterInstance:
+      name: instance
+      in: path
+      required: true
+      description: >-
+        The instance's GRN, `grn:<org>/iam/instance/<id>`,
+        percent-encoded as one path segment, its `/` as `%2F`.
+      x-go-name: DefaultClusterInstanceGrn
+      schema:
+        type: string
     bot:
       name: bot
       in: path
@@ -2725,6 +2822,39 @@ components:
         deleted is answered by `getMessageStatus` as one that is not
         there (ADR-0055).
       enum: [pending, claimed, completed, exhausted]
+    DefaultClusterInstance:
+      type: object
+      required: [grn, orgGrn]
+      properties:
+        grn:
+          type: string
+          description: The instance's GRN.
+        orgGrn:
+          type: string
+          description: The organization it belongs to.
+    DefaultClusterInstances:
+      type: object
+      required: [instances]
+      properties:
+        instances:
+          type: array
+          items:
+            $ref: '#/components/schemas/DefaultClusterInstance'
+        next:
+          type: string
+          description: The `after` of the next page, absent on the last.
+    DefaultClusterRegistration:
+      type: object
+      required: [instance, registrationToken, expiresAt]
+      properties:
+        instance:
+          $ref: '#/components/schemas/DefaultClusterInstance'
+        registrationToken:
+          type: string
+          description: The one-time token; garam keeps its hash only.
+        expiresAt:
+          type: string
+          format: date-time
     BotAvailability:
       type: object
       description: >-

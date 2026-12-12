@@ -254,3 +254,20 @@ UPDATE installations AS n
 SET revoked_at = CASE WHEN sqlc.arg('revoked')::boolean THEN COALESCE(n.revoked_at, now()) END
 FROM apps AS a
 WHERE n.grn = sqlc.arg('grn') AND a.grn = n.app_grn AND a.automatic_install;
+
+-- The instances of the garam-default-cluster installations, after a
+-- cursor, in the order of their GRNs.
+-- name: ListDefaultInstances :many
+SELECT i.* FROM instances AS i
+JOIN installations AS n ON n.grn = i.installation_grn
+WHERE n.app_grn = 'grn:root/iam/app/garam-default-cluster'
+  AND i.grn > sqlc.arg('after')::text
+ORDER BY i.grn
+LIMIT sqlc.arg('row_limit');
+
+-- name: GetDefaultClusterOperator :one
+SELECT operator_grn FROM default_cluster_operator;
+
+-- name: SetDefaultClusterOperator :exec
+INSERT INTO default_cluster_operator (singleton, operator_grn) VALUES (true, $1)
+ON CONFLICT (singleton) DO UPDATE SET operator_grn = excluded.operator_grn;

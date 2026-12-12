@@ -1,0 +1,44 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
+	"github.com/garamsh/garam/platform/internal/operator"
+)
+
+// newDefaultClusterCommand constructs `garam default-cluster operator
+// <operator-grn>`: which operator is the default cluster's, the one
+// that lists the default instances and obtains a registration token for
+// each (ADR-0246 decision 3). No route writes it, so no organization
+// can name its own operator the cluster's.
+func newDefaultClusterCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "default-cluster",
+		Short: "Register the operator that serves the default bot cluster",
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "operator <operator-grn>",
+		Short: "Record which operator is the default cluster's, replacing any earlier",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			g, err := grn.Parse(args[0])
+			if err != nil || g.ServiceType != operator.ServiceType {
+				return errorx.New(errorx.KindInvalidArgument, "operator-grn names an operator: grn:<org>/operator/<id>")
+			}
+			pool, err := openPool(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			if err := apppg.New(pool).SetDefaultClusterOperator(cmd.Context(), g); err != nil {
+				return err
+			}
+			cmd.Println(g.String() + " serves the default cluster")
+			return nil
+		},
+	})
+	return cmd
+}

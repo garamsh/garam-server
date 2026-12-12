@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -106,7 +105,7 @@ func TestDefaultCluster_TheMigrationGivesAnExistingOrganizationTheSame(t *testin
 		require.NoError(t, err)
 		name := filepath.Base(f)
 		writeMigration(t, after, name, string(raw))
-		if !strings.HasPrefix(name, "000106_") {
+		if name < "000106_" {
 			writeMigration(t, before, name, string(raw))
 		}
 	}

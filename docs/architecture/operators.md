@@ -247,6 +247,23 @@ hash beside the key it was exchanged under.
   ([machine-identity.md](./machine-identity.md) §Tokens). A token's
   hour bounds one nobody revoked.
 
+## The default cluster's operator
+
+**One operator is the deployment's, and it alone serves every
+organization's default instance** (ADR-0246 decision 3, #2712). `garam
+default-cluster operator <operator-grn>` writes the single row of
+`default_cluster_operator`, which no route writes, so an organization
+cannot name its own operator; the row goes with the operator. Its token
+reaches two machine routes no other operator's does,
+`listDefaultClusterInstances` and `issueDefaultClusterRegistrationToken`
+([clusters.md](./clusters.md)). garam compares the caller with that row
+on each call, and refuses every other caller, the organization's own
+operators included, with 403. The check is not a policy decision and no
+role or delegation carries it, since it reaches across organizations,
+which tenant isolation refuses a decision to do. The token it obtains
+is a credential event (`instance_registration_token`) of the instance's
+organization.
+
 ## Delegated operation authority
 
 An organization delegates bounded execution authority to a hosted

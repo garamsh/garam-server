@@ -28,6 +28,7 @@ func TestConfineSupervisors_ASupervisorReachesItsLifecycleRoutesAlone(t *testing
 	routes := machineRoutes(t, map[string]string{
 		"agent":      agentGRN("acme", "0a1b2c3d4e5f6071").String(),
 		"bot":        "grn:acme/iam/bot/decl-a",
+		"instance":   "grn:acme/iam/instance/0000000000000001",
 		"claim":      "c-1",
 		"controller": operatorGRN("acme").String(),
 		"message":    "m-1",
@@ -79,6 +80,7 @@ func TestConfineApps_AnInstanceReachesNoMachineRouteItsAppDoesNotList(t *testing
 	routes := machineRoutes(t, map[string]string{
 		"agent":      agentGRN("acme", "0a1b2c3d4e5f6071").String(),
 		"bot":        "grn:acme/iam/bot/decl-a",
+		"instance":   "grn:acme/iam/instance/0000000000000001",
 		"claim":      "c-1",
 		"controller": operatorGRN("acme").String(),
 		"message":    "m-1",

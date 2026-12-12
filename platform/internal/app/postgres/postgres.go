@@ -390,3 +390,48 @@ func rowToInstance(row db.Instance) (*app.Instance, error) {
 		Kind:         row.Kind,
 	}, nil
 }
+
+// DefaultClusterOperator reads the operator the deployment registered.
+func (s *Store) DefaultClusterOperator(ctx context.Context) (grn.GRN, error) {
+	raw, err := s.q.GetDefaultClusterOperator(ctx)
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "get default cluster operator", app.ErrNotDefaultClusterOperator, nil)
+	}
+	return grn.Parse(raw)
+}
+
+// SetDefaultClusterOperator records g as the default cluster's
+// operator.
+func (s *Store) SetDefaultClusterOperator(ctx context.Context, g grn.GRN) error {
+	return pgxerr.Classify(s.q.SetDefaultClusterOperator(ctx, g.String()), "set default cluster operator",
+		nil, nil)
+}
+
+// ListDefaultInstances reads the default cluster's instances after
+// cursor.
+func (s *Store) ListDefaultInstances(ctx context.Context, cursor string, limit int) ([]*app.Instance, error) {
+	rows, err := s.q.ListDefaultInstances(ctx, db.ListDefaultInstancesParams{After: cursor, RowLimit: int32(limit)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list default instances", nil, nil)
+	}
+	return each(rows, rowToInstance)
+}
+
+// IsDefaultInstance reports whether g is an instance of an installation
+// of the default cluster's app.
+func (s *Store) IsDefaultInstance(ctx context.Context, g grn.GRN) (bool, error) {
+	i, err := s.GetInstance(ctx, g)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	n, err := s.GetInstallation(ctx, i.Installation)
+	if err != nil {
+		return false, err
+	}
+	return n.IsDefaultCluster(), nil
+}
+
+var _ app.DefaultClusterStore = (*Store)(nil)

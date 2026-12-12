@@ -23,6 +23,10 @@ const (
 	CredentialSupervisorCredential CredentialKind = "supervisor_credential"
 	// CredentialAgentToken is a token an agent's assignee minted for it.
 	CredentialAgentToken CredentialKind = "agent_token"
+	// CredentialInstanceRegistrationToken is the one-time token the
+	// default cluster's operator obtained for an instance of the
+	// instance's organization (ADR-0246 decision 3).
+	CredentialInstanceRegistrationToken CredentialKind = "instance_registration_token"
 )
 
 // CredentialAction is what was asked of garam.

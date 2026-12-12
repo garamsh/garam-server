@@ -399,6 +399,17 @@ func (q *Queries) GetApp(ctx context.Context, grn string) (App, error) {
 	return i, err
 }
 
+const getDefaultClusterOperator = `-- name: GetDefaultClusterOperator :one
+SELECT operator_grn FROM default_cluster_operator
+`
+
+func (q *Queries) GetDefaultClusterOperator(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getDefaultClusterOperator)
+	var operator_grn string
+	err := row.Scan(&operator_grn)
+	return operator_grn, err
+}
+
 const getInstallation = `-- name: GetInstallation :one
 SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE grn = $1
 `
@@ -747,6 +758,52 @@ func (q *Queries) ListApps(ctx context.Context, orgGrn pgtype.Text) ([]App, erro
 	return items, nil
 }
 
+const listDefaultInstances = `-- name: ListDefaultInstances :many
+SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind, i.metered FROM instances AS i
+JOIN installations AS n ON n.grn = i.installation_grn
+WHERE n.app_grn = 'grn:root/iam/app/garam-default-cluster'
+  AND i.grn > $1::text
+ORDER BY i.grn
+LIMIT $2
+`
+
+type ListDefaultInstancesParams struct {
+	After    string
+	RowLimit int32
+}
+
+// The instances of the garam-default-cluster installations, after a
+// cursor, in the order of their GRNs.
+func (q *Queries) ListDefaultInstances(ctx context.Context, arg ListDefaultInstancesParams) ([]Instance, error) {
+	rows, err := q.db.Query(ctx, listDefaultInstances, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Instance
+	for rows.Next() {
+		var i Instance
+		if err := rows.Scan(
+			&i.Grn,
+			&i.OrgGrn,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.Name,
+			&i.Description,
+			&i.InstallationGrn,
+			&i.Kind,
+			&i.Metered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstallations = `-- name: ListInstallations :many
 SELECT grn, org_grn, app_grn, incarnation, scope, project_grns, created_by, created_at, revoked_at, accepted_actions FROM installations WHERE org_grn = $1 ORDER BY grn
 `
@@ -1045,6 +1102,16 @@ func (q *Queries) SetAcceptedActions(ctx context.Context, arg SetAcceptedActions
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setDefaultClusterOperator = `-- name: SetDefaultClusterOperator :exec
+INSERT INTO default_cluster_operator (singleton, operator_grn) VALUES (true, $1)
+ON CONFLICT (singleton) DO UPDATE SET operator_grn = excluded.operator_grn
+`
+
+func (q *Queries) SetDefaultClusterOperator(ctx context.Context, operatorGrn string) error {
+	_, err := q.db.Exec(ctx, setDefaultClusterOperator, operatorGrn)
+	return err
 }
 
 const setInstallationRevoked = `-- name: SetInstallationRevoked :execrows

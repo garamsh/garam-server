@@ -210,7 +210,7 @@ func TestJWKSKeys_TakeAnEmptySetAsNoKey(t *testing.T) {
 
 func TestJWKSKeys_AskTheOtherSourceOnlyForAnAppWithNoURL(t *testing.T) {
 	fromFile := identity.FixedKeys{
-		billingSlug:  {publicKeyOf(t, rsaKey(t))},
+		billingSlug: {publicKeyOf(t, rsaKey(t))},
 		codehubSlug: {publicKeyOf(t, rsaKey(t))},
 	}
 	f := newJWKSFixture(t, fromFile)
