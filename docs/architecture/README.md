@@ -2074,3 +2074,7 @@ ADRs:
   `agent_events` table are kept by a trigger on `agents` and move only
   when a state changes; `listAgentEvents` answers the latest, newest
   first; accepted, built (#2206)
+- [0244](./adr/0244-an-agents-event-history-is-kept-to-its-newest-hundred-and-stamped-by-the-database-clock.md)
+  — the trigger of 0243 stamps a change with the database's clock, not
+  the writer's `updated_at`, and keeps an agent's newest 100 events;
+  refines 0243 items 1 and 5; accepted, built (#2206)

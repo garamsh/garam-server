@@ -42,7 +42,8 @@ func TestAgentStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 
 	ready, err := s.ReportProvisioningState(ctx, g, assigned.Epoch, agent.ProvisioningStateReady)
 	require.NoError(t, err)
-	assert.WithinDuration(t, ready.UpdatedAt, ready.ProvisioningSince, time.Microsecond)
+	assert.WithinDuration(t, time.Now(), ready.ProvisioningSince, time.Minute, "the change is stamped by the database")
+	assert.True(t, ready.ProvisioningSince.After(created.ProvisioningSince))
 	assert.WithinDuration(t, created.RuntimeSince, ready.RuntimeSince, time.Microsecond, "the other state keeps its start")
 
 	again, err := s.ReportProvisioningState(ctx, g, assigned.Epoch, agent.ProvisioningStateReady)
@@ -57,7 +58,8 @@ func TestAgentStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 
 	got, err := s.Get(ctx, g)
 	require.NoError(t, err)
-	assert.WithinDuration(t, got.UpdatedAt, got.RuntimeSince, time.Microsecond)
+	assert.WithinDuration(t, time.Now(), got.RuntimeSince, time.Minute)
+	assert.True(t, got.RuntimeSince.After(ready.RuntimeSince))
 	assert.True(t, got.ProvisioningSince.Equal(ready.ProvisioningSince))
 
 	events, err = s.ListEvents(ctx, g, 10)
@@ -70,4 +72,74 @@ func TestAgentStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 	limited, err := s.ListEvents(ctx, g, 1)
 	require.NoError(t, err)
 	assert.Len(t, limited, 1)
+}
+
+// TestAgentStateHistory_AWriterThatLeavesUpdatedAtAloneStillMovesTheSince
+// holds that the since time is the database's own clock, not the
+// writer's updated_at (migration 000103).
+func TestAgentStateHistory_AWriterThatLeavesUpdatedAtAloneStillMovesTheSince(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := agentpg.New(p)
+	orgGRN := grnOf("org", "acme")
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	g, err := agent.NewGRN(orgGRN)
+	require.NoError(t, err)
+	a, err := agent.New(g, orgGRN)
+	require.NoError(t, err)
+	require.NoError(t, s.Create(ctx, a))
+	before, err := s.Get(ctx, g)
+	require.NoError(t, err)
+
+	_, err = p.Exec(ctx, `UPDATE agents SET runtime_state = 'connected' WHERE grn = $1`, g.String())
+	require.NoError(t, err)
+
+	got, err := s.Get(ctx, g)
+	require.NoError(t, err)
+	assert.True(t, got.UpdatedAt.Equal(before.UpdatedAt), "the writer did not move updated_at")
+	assert.True(t, got.RuntimeSince.After(before.UpdatedAt), "and the since time moved to the change")
+	events, err := s.ListEvents(ctx, g, 10)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.True(t, events[0].At.Equal(got.RuntimeSince))
+}
+
+// TestAgentStateHistory_KeepsTheNewestHundredEventsOfAnAgent holds that
+// a bot that flaps does not grow the table past the most the API returns,
+// and that the events of another agent are left alone (migration 000103).
+func TestAgentStateHistory_KeepsTheNewestHundredEventsOfAnAgent(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := agentpg.New(p)
+	orgGRN := grnOf("org", "acme")
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgGRN, "acme")))
+	var grns [2]string
+	for i := range grns {
+		g, err := agent.NewGRN(orgGRN)
+		require.NoError(t, err)
+		a, err := agent.New(g, orgGRN)
+		require.NoError(t, err)
+		require.NoError(t, s.Create(ctx, a))
+		grns[i] = g.String()
+	}
+	_, err := p.Exec(ctx, `UPDATE agents SET runtime_state = 'connected' WHERE grn = $1`, grns[1])
+	require.NoError(t, err)
+
+	for i := 0; i < 130; i++ {
+		state := "connected"
+		if i%2 == 0 {
+			state = "disconnected"
+		}
+		_, err := p.Exec(ctx, `UPDATE agents SET runtime_state = $2 WHERE grn = $1`, grns[0], state)
+		require.NoError(t, err)
+	}
+
+	var n int
+	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM agent_events WHERE agent_grn = $1`, grns[0]).Scan(&n))
+	assert.Equal(t, 100, n)
+	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM agent_events WHERE agent_grn = $1`, grns[1]).Scan(&n))
+	assert.Equal(t, 1, n, "another agent's history is untouched")
+	var newest string
+	require.NoError(t, p.QueryRow(ctx, `SELECT state FROM agent_events WHERE agent_grn = $1 ORDER BY at DESC, id DESC LIMIT 1`, grns[0]).Scan(&newest))
+	assert.Equal(t, "connected", newest, "the newest change is kept")
 }

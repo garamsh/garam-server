@@ -57,7 +57,10 @@ lost. When each state began and the changes of state are the database's
 ([ADR-0243](./adr/0243-an-agent-records-when-each-reported-state-began-and-its-changes-of-state-in-the-database.md)):
 `provisioning_since` and `runtime_since` move only when a state changes,
 and `agent_events` holds one row per change, both written by a trigger on
-`agents`, so a report that repeats a state moves neither. An agent is never an organization member (ADR-0014), so nothing
+`agents`, so a report that repeats a state moves neither; the trigger stamps a
+change with the database's clock and keeps an agent's newest 100 events
+([ADR-0244](./adr/0244-an-agents-event-history-is-kept-to-its-newest-hundred-and-stamped-by-the-database-clock.md)).
+An agent is never an organization member (ADR-0014), so nothing
 here references `users`.
 
 `Service` is what an operator or a supervisor does to the agents it
