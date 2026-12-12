@@ -272,7 +272,7 @@ test.describe("teams", () => {
     ).toHaveCount(0);
   });
 
-  test("sends the old Members address to People, and keeps no older one", async ({
+  test("sends a person under the old Members address to People, and keeps no older one", async ({
     page,
     signedIn,
   }) => {
@@ -282,12 +282,12 @@ test.describe("teams", () => {
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
 
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
-    // Presence: the section's title stands above its tabs.
-    await expect(
-      page.getByRole("heading", { level: 1, name: /^Members/ }),
-    ).toBeVisible();
+    await page.goto(
+      `/console/orgs/${signedIn.orgSlug}/members/${signedIn.userSlug}`,
+    );
+    await expect(page).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/people/${signedIn.userSlug}`,
+    );
   });
 
   test("offers a member none of the writes the server denies them", async ({

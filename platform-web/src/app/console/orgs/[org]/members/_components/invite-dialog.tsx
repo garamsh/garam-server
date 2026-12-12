@@ -46,6 +46,7 @@ type InvitedRole = "member" | "admin";
  * `SecretReveal` and never kept past the dialog that issued it.
  */
 export function InviteDialog({ org }: { org: string }) {
+  const t = useTranslator();
   const [open, setOpen] = useState(false);
 
   return (
@@ -53,13 +54,13 @@ export function InviteDialog({ org }: { org: string }) {
       <DialogTrigger asChild>
         <Button>
           <UserPlus />
-          Invite members
+          {t("admin.members.invite")}
         </Button>
       </DialogTrigger>
       <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Invite a member</DialogTitle>
-          <DialogDescription>The link is shown once.</DialogDescription>
+          <DialogTitle>{t("admin.members.dialogTitle")}</DialogTitle>
+          <DialogDescription>{t("admin.members.dialogBody")}</DialogDescription>
         </DialogHeader>
         <InviteForm org={org} onDone={() => setOpen(false)} />
       </DialogContent>
@@ -93,7 +94,7 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
         <input type="hidden" name="org" value={org} />
         <input type="hidden" name="role" value={role} />
         <FormField
-          label="Role"
+          label={t("admin.members.role")}
           error={state.status === "error" ? state.message : undefined}
         >
           {(control) => (
@@ -107,7 +108,7 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
               }}
             >
               <SelectTrigger {...control} className="w-40">
-                <SelectValue placeholder="Choose a role" />
+                <SelectValue placeholder={t("admin.members.chooseRole")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="member">{roleLabel(t, "member")}</SelectItem>
@@ -118,13 +119,13 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
         </FormField>
         <div>
           <Button type="submit" disabled={pending}>
-            {pending ? "Creating…" : "Create invitation"}
+            {pending ? t("admin.members.creating") : t("admin.members.create")}
           </Button>
         </div>
       </form>
       <SecretReveal
         open={issued !== null}
-        title="Invitation link"
+        title={t("admin.members.linkTitle")}
         description={
           issued && t("shared.admitsAs", { role: roleLabel(t, issued.role) })
         }
@@ -133,7 +134,7 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
             ? `${window.location.origin}/console/invitations/${issued.token}`
             : ""
         }
-        noun="invitation link"
+        noun={t("admin.members.linkNoun")}
         onDone={onDone}
       />
     </>

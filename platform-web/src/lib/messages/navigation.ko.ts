@@ -5,9 +5,12 @@ import type { navigationEn } from "./navigation.en";
 export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.newOrganization": "새 조직",
   "nav.home": "홈",
+  "nav.overview": "개요",
+  "nav.requests": "요청",
   "nav.projects": "프로젝트",
   "nav.bots": "봇",
   "nav.registeredBots": "등록된 봇",
+  "nav.people": "사람",
   "nav.members": "구성원",
   "nav.products": "제품",
   "nav.groups": "그룹과 리드",

@@ -28,7 +28,9 @@ test.describe("organization mutations", () => {
     // Substring on purpose: the card link's accessible name carries the
     // org's slug beside its name, so the assertion asks only that the
     // org appears in the list.
-    await expect(page.getByRole("link", { name })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("link", { name }),
+    ).toBeVisible();
   });
 
   test("invites a member who accepts through the link and lands in the organization", async ({
@@ -74,7 +76,7 @@ test.describe("organization mutations", () => {
     ).toHaveCount(0);
 
     // People now lists both.
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     // Substring on purpose: a row's accessible name is all of its
     // cells, and the assertion asks which role one of them shows.
     await expect(
@@ -277,7 +279,7 @@ test.describe("organization mutations", () => {
  * with the link People shows to send.
  */
 async function createInvitationLink(page: Page, orgSlug: string) {
-  await page.goto(`/console/orgs/${orgSlug}/people`);
+  await page.goto(`/console/orgs/${orgSlug}/members`);
   await expectHydrated(page);
   await page.getByRole("button", { name: "Invite members" }).click();
   const dialog = page.getByRole("dialog", { name: "Invite a member" });

@@ -37,8 +37,12 @@ describe("the organization's menu", () => {
   });
 
   it("places a section under its entry and the landing page under none", () => {
-    expect(entryOf("registered-bots")?.id).toBe("bots");
+    expect(entryOf("registered-bots")?.id).toBe("admin");
     expect(entryOf("audit")?.id).toBe("admin");
+    expect(entryOf("overview")?.id).toBe("admin");
+    expect(entryOf("members")?.id).toBe("admin");
+    expect(entryOf("requests")?.id).toBe("admin");
+    expect(entryOf("people")?.id).toBe("people");
     expect(entryOf("")).toBeUndefined();
     expect(entryOf("operators")).toBeUndefined();
   });

@@ -27,23 +27,24 @@ export type PendingInvitationRow = {
 
 /** Cancels one invitation, after saying what stops working. */
 function CancelInvitation({ org, id }: { org: string; id: string }) {
+  const t = useTranslator();
   const hydrated = useHydrated();
   return (
     <div className="flex justify-end">
       <ActionDialog
         trigger={
           <Button variant="ghost" size="sm" disabled={!hydrated}>
-            Cancel invitation
+            {t("admin.members.cancel")}
           </Button>
         }
-        title="Cancel this invitation?"
-        description={<p>Its link stops working for anyone who holds it.</p>}
+        title={t("admin.members.cancelTitle")}
+        description={<p>{t("admin.members.cancelBody")}</p>}
         action={revokeInvitation}
         initialState={initialState}
         fields={{ org, invitation: id }}
-        confirmLabel="Cancel invitation"
-        dismissLabel="Keep invitation"
-        pendingLabel="Cancelling…"
+        confirmLabel={t("admin.members.cancel")}
+        dismissLabel={t("admin.members.keep")}
+        pendingLabel={t("admin.members.cancelling")}
         destructive
         done={(state) => state.status === "revoked"}
       />
@@ -69,32 +70,38 @@ export function PendingInvitations({
   const columns: ColumnDef<PendingInvitationRow, unknown>[] = [
     {
       accessorKey: "role",
-      header: "Role",
+      header: t("admin.members.role"),
       cell: ({ row }) => roleLabel(t, row.original.role),
     },
-    { accessorKey: "invitedBy", header: "Invited by" },
+    { accessorKey: "invitedBy", header: t("admin.members.invitedBy") },
     {
       accessorKey: "createdAt",
-      header: "Sent",
+      header: t("admin.members.sent"),
       cell: ({ row }) => <Time value={row.original.createdAt} />,
     },
     {
       accessorKey: "expiresAt",
-      header: "Expires",
+      header: t("admin.members.expires"),
       cell: ({ row }) => <Time value={row.original.expiresAt} />,
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => (
+        <span className="sr-only">{t("admin.members.actions")}</span>
+      ),
       enableSorting: false,
       cell: ({ row }) => <CancelInvitation org={org} id={row.original.id} />,
     },
   ];
 
   return (
-    <Section title="Pending invitations" count={invitations.length} region>
+    <Section
+      title={t("admin.members.pending")}
+      count={invitations.length}
+      region
+    >
       <DataTable
-        label="Pending invitations"
+        label={t("admin.members.pending")}
         columns={columns}
         data={invitations}
         getRowId={(invitation) => invitation.id}

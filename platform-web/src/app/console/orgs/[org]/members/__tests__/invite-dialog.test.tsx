@@ -3,7 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { InviteDialog } from "@/app/console/orgs/[org]/people/_components/invite-dialog";
+import { InviteDialog } from "@/app/console/orgs/[org]/members/_components/invite-dialog";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";

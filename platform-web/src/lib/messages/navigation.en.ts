@@ -3,9 +3,12 @@
 export const navigationEn = {
   "nav.newOrganization": "New organization",
   "nav.home": "Home",
+  "nav.overview": "Overview",
+  "nav.requests": "Requests",
   "nav.projects": "Projects",
   "nav.bots": "Bots",
   "nav.registeredBots": "Registered bots",
+  "nav.people": "People",
   "nav.members": "Members",
   "nav.products": "Products",
   "nav.groups": "Groups and leads",

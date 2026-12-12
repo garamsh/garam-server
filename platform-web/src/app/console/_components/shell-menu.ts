@@ -42,10 +42,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     label: "shell.menu.bots",
     icon: Bot,
     home: "agents",
-    items: [
-      { label: "shell.bots.bots", segment: "agents" },
-      { label: "shell.bots.registered", segment: "registered-bots" },
-    ],
+    items: [{ label: "shell.bots.bots", segment: "agents" }],
     action: { label: "shell.bots.new", segment: "agents/new" },
   },
   {
@@ -53,7 +50,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     label: "shell.menu.people",
     icon: UsersRound,
     home: "people",
-    items: [{ label: "shell.admin.members", segment: "people" }],
+    items: [{ label: "shell.menu.people", segment: "people" }],
   },
   {
     id: "products",
@@ -66,9 +63,13 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     id: "admin",
     label: "shell.menu.admin",
     icon: ShieldCheck,
-    home: "settings",
+    home: "overview",
     adminOnly: true,
     items: [
+      { label: "shell.admin.overview", segment: "overview" },
+      { label: "shell.admin.members", segment: "members" },
+      { label: "shell.admin.bots", segment: "registered-bots" },
+      { label: "shell.admin.requests", segment: "requests" },
       {
         label: "shell.admin.settings",
         segment: "settings",

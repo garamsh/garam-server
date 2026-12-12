@@ -35,7 +35,7 @@ test.describe("settings and an invitation, on a phone", () => {
       await useTheme(page, theme);
       await page.goto("/console/orgs");
       await expect(
-        page.getByRole("link", { name: signedIn.orgName }),
+        page.getByRole("main").getByRole("link", { name: signedIn.orgName }),
       ).toBeVisible();
 
       await expectHydrated(page);

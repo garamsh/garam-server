@@ -4,6 +4,8 @@ import {
   FolderGit2,
   Handshake,
   House,
+  Inbox,
+  LayoutDashboard,
   Package,
   Server,
   ScrollText,
@@ -58,6 +60,12 @@ export const NEW_ITEM = "new";
 export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   { segment: "", label: "nav.home", icon: House },
   {
+    segment: "overview",
+    label: "nav.overview",
+    icon: LayoutDashboard,
+    reads: ["iam:org.read"],
+  },
+  {
     segment: "projects",
     label: "nav.projects",
     icon: FolderGit2,
@@ -82,10 +90,23 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   },
   {
     segment: "people",
-    label: "nav.members",
+    label: "nav.people",
     icon: UserRound,
     reads: ["iam:org.member-list"],
     items: {},
+  },
+  {
+    segment: "members",
+    label: "nav.members",
+    icon: UserRound,
+    reads: ["iam:org.member-list"],
+  },
+  {
+    // The bots the organization asked members to create (ADR-0257).
+    segment: "requests",
+    label: "nav.requests",
+    icon: Inbox,
+    reads: ["iam:bot.request"],
   },
   {
     // The products an organization makes and sells (ADR-0266).

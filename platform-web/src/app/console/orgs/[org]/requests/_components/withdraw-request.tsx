@@ -9,7 +9,7 @@ import { translator } from "@/lib/messages";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { Button } from "@garam/design/ui/button";
 
-import { ActionDialog } from "../../../../../_components/action-dialog";
+import { ActionDialog } from "../../../../_components/action-dialog";
 
 const initialState: RegistrationState = { status: "idle" };
 

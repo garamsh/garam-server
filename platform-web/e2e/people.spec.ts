@@ -24,7 +24,7 @@ test.describe("people", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
 
     // Substring on purpose: a row's accessible name is all of its
     // cells, and the assertion asks what one of them shows.
@@ -46,14 +46,11 @@ test.describe("people", () => {
     );
   });
 
-  test("redirects the former Members list and a person under it to People", async ({
+  test("redirects a person under the former Members list to People", async ({
     page,
     signedIn,
   }) => {
     const org = `/console/orgs/${signedIn.orgSlug}`;
-
-    await page.goto(`${org}/members`);
-    await expect(page).toHaveURL(`${org}/people`);
 
     await page.goto(`${org}/members/${signedIn.userSlug}`);
     await expect(page).toHaveURL(`${org}/people/${signedIn.userSlug}`);
@@ -87,7 +84,7 @@ test.describe("people", () => {
 
   test("adds two people to a team at once", async ({ page, signedIn }) => {
     const member = await seedMember(signedIn);
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expectHydrated(page);
 
     await page
@@ -122,7 +119,7 @@ test.describe("people", () => {
     signedIn,
     baseURL,
   }) => {
-    const members = `/console/orgs/${signedIn.orgSlug}/people`;
+    const members = `/console/orgs/${signedIn.orgSlug}/members`;
     const invite = page.getByRole("button", {
       name: "Invite members",
       exact: true,
@@ -152,7 +149,7 @@ test.describe("people", () => {
       signedIn,
     }) => {
       await useTheme(page, theme);
-      await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+      await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
 

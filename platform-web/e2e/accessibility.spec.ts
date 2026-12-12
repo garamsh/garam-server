@@ -17,23 +17,27 @@ test.describe("accessibility", () => {
       );
 
       await expectHydrated(page);
-      expect(await axeViolations(page, ["aside", "header"])).toEqual([]);
+      expect(await axeViolations(page, ["nav", "aside"])).toEqual([]);
     });
   }
 
   test("the command palette passes axe", async ({ page, signedIn }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expectHydrated(page);
-    await page.keyboard.press("Control+k");
-    await expect(
-      page.getByRole("dialog", { name: "Search or jump to" }),
-    ).toBeVisible();
+    // The palette listens once the shell above it has streamed in, and a
+    // press before that is lost, so it is repeated until the dialog is
+    // there and never while it is (the chord toggles).
+    const palette = page.getByRole("dialog", { name: "Search or jump to" });
+    await expect(async () => {
+      if (!(await palette.isVisible())) await page.keyboard.press("Control+k");
+      await expect(palette).toBeVisible({ timeout: 1_000 });
+    }).toPass();
 
     expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
   });
 
   test("Members passes axe", async ({ page, signedIn }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expect(
       // Presence: the heading carries the list's count after the title.
       page.getByRole("heading", { level: 1, name: /^Members/ }),

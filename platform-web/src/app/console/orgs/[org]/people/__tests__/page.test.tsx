@@ -1,21 +1,16 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  MemberList,
-  type MemberFilters,
-  type MemberRow,
-} from "@/app/console/_components/member-list";
 import PeoplePage from "@/app/console/orgs/[org]/people/page";
-import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
-const route = vi.hoisted(() => ({ push: vi.fn() }));
-
+const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("@/lib/locale-server", () => ({
+  readLocale: async () => language.value,
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -23,322 +18,131 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/people",
-  useRouter: () => ({ push: route.push, refresh: () => {} }),
 }));
 
-vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-
-// cmdk-free, but Radix Select measures with ResizeObserver.
-vi.stubGlobal(
-  "ResizeObserver",
-  class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-);
-
-/** The two people the list test acts on, as the page decides them. */
-const ALICE_ROW: MemberRow = {
-  kind: "person",
-  grn: "grn:root/iam/user/alice",
-  identifier: "alice",
-  name: "Alice",
-  href: "/console/orgs/acme/people/alice",
-  status: { tone: "neutral", label: "Owner" },
-  detail: null,
-  runsOn: null,
-  lastSeen: null,
-};
-const BOB_ROW: MemberRow = {
-  ...ALICE_ROW,
-  grn: "grn:root/iam/user/bob",
-  identifier: "bob",
-  name: "Bob",
-  href: "/console/orgs/acme/people/bob",
-  status: { tone: "neutral", label: "Member" },
-};
-const FILTERS: MemberFilters = { team: "", runs: "", teams: [], runsOn: null };
-
-function renderPeople(query: Record<string, string> = {}) {
-  return renderServerComponent(
+const render = (kind?: string) =>
+  renderServerComponent(
     PeoplePage({
       params: Promise.resolve({ org: "acme" }),
-      searchParams: Promise.resolve(query),
+      searchParams: Promise.resolve({ kind }),
     }),
-    { wrapper: TooltipProvider },
   );
-}
 
-function refuse(path: string) {
-  return http.get(`${API_URL}/orgs/acme/${path}`, () =>
-    HttpResponse.json(
-      { kind: "permission_denied", message: "no" },
-      { status: 403 },
-    ),
-  );
-}
+describe("the People directory", () => {
+  it("lists the people and the bots, each linked to their page", async () => {
+    language.value = "en";
+    await render();
 
-/** The table's rows' member names, in order. */
-function names(): string[] {
-  const table = screen.getByRole("table", { name: "Members" });
-  return within(table)
-    .getAllByRole("row")
-    .slice(1)
-    .map(
-      (row) =>
-        within(row)
-          .getAllByRole("link")
-          .find((link) => link.getAttribute("href")?.startsWith("/console"))
-          ?.textContent ?? "",
-    );
-}
-
-describe("people", () => {
-  it("lists the organization's members alone, each linked to their page (ADR-0116)", async () => {
-    await renderPeople();
-
-    // The organization also holds agents; they are Agents' to list.
-    expect(names()).toEqual(["Alice"]);
-    expect(screen.getByRole("link", { name: "Alice" })).toHaveAttribute(
+    const list = screen.getByRole("list");
+    const person = within(list).getAllByRole("link")[0];
+    expect(person).toHaveAttribute(
       "href",
-      "/console/orgs/acme/people/alice",
+      expect.stringMatching(/^\/console\/orgs\/acme\/people\//),
     );
-    expect(screen.getByRole("columnheader", { name: /Role/ })).toBeVisible();
     expect(
-      screen.queryByRole("columnheader", { name: /Runs on/ }),
-    ).not.toBeInTheDocument();
+      within(list)
+        .getAllByRole("link")
+        .some((link) =>
+          link.getAttribute("href")?.startsWith("/console/orgs/acme/agents/"),
+        ),
+    ).toBe(true);
+    expect(within(list).getByText("Bot")).toBeInTheDocument();
+  });
+
+  it("shows people alone, or bots alone, by the address", async () => {
+    await render("people");
+    expect(screen.queryByText("Bot")).toBeNull();
+  });
+
+  it("shows bots alone", async () => {
+    await render("bots");
+    const hrefs = within(screen.getByRole("list"))
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(
+      hrefs.every((href) => href?.startsWith("/console/orgs/acme/agents/")),
+    ).toBe(true);
   });
 
   it("says a refused list of people, never an empty one", async () => {
-    server.use(refuse("members"));
-
-    await renderPeople();
-
-    expect(
-      screen.getByText("You can't view this organization's members"),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  });
-
-  it("says where a team filter could not be read, and lists everyone", async () => {
-    server.use(refuse("groups/eng/members"));
-
-    await renderPeople({ team: "eng" });
-
-    expect(
-      screen.getByText("You can't view this group's members"),
-    ).toBeInTheDocument();
-    expect(names()).toEqual(["Alice"]);
-  });
-
-  it("keeps inviting on the page, inactive with its reason, where the server denies it", async () => {
     server.use(
-      answerPermissionChecks((action) =>
-        action === "iam:org.invite" ? "deny" : "allow",
+      http.get(`${API_URL}/orgs/acme/members`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
       ),
     );
-
-    await renderPeople();
-
-    const invite = screen.getByRole("button", { name: "Invite members" });
-    expect(invite).toHaveAttribute("aria-disabled", "true");
-    expect(invite).toHaveAccessibleDescription(
-      "No policy lets you invite members.",
-    );
-  });
-
-  it("offers inviting as a working button where the server allows it", async () => {
-    // The control for the case above.
-    await renderPeople();
+    await render();
 
     expect(
-      screen.getByRole("button", { name: "Invite members" }),
-    ).not.toHaveAttribute("aria-disabled");
+      screen.getByText("You can't view this organization's people and bots"),
+    ).toBeInTheDocument();
   });
 
-  describe("pending invitations", () => {
-    const ID = "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f";
-    const pendingOne = (createdByGrn: string) =>
-      http.get(`${API_URL}/orgs/acme/invitations`, () =>
-        HttpResponse.json([
+  it("says where the bots could not be read, and lists the people", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/agents`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("You can't view this organization's bots."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Bot")).toBeNull();
+  });
+
+  it("leads to member management only where the server lets the caller invite", async () => {
+    server.use(answerPermissionChecks(() => "deny"));
+    await render();
+    expect(screen.queryByText(/Invite or manage members/)).toBeNull();
+
+    server.use(answerPermissionChecks(() => "allow"));
+    await render();
+    expect(
+      screen.getByRole("link", { name: /Invite or manage members/ }),
+    ).toHaveAttribute("href", "/console/orgs/acme/members");
+  });
+
+  it("words the page in Korean", async () => {
+    language.value = "ko";
+    await render();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /사람/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("reads only the organization it is opened in", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get(`${API_URL}/orgs/globex/members`, () => {
+        asked.push("globex members");
+        return HttpResponse.json([
           {
-            id: ID,
-            role: "admin",
-            createdByGrn,
-            createdAt: "2026-01-02T03:04:05Z",
-            expiresAt: "2026-01-09T03:04:05Z",
+            userGrn: "grn:root/iam/user/stranger",
+            nickname: "Stranger",
+            role: "member",
+            since: "2026-01-02T03:04:05Z",
           },
-        ]),
-      );
-
-    it("names who sent each one and offers revoking it (ADR-0136)", async () => {
-      const revoked: string[] = [];
-      server.use(
-        pendingOne(ALICE_ROW.grn),
-        http.delete(
-          `${API_URL}/orgs/acme/invitations/:invitation`,
-          ({ params }) => {
-            revoked.push(String(params.invitation));
-            return new HttpResponse(null, { status: 204 });
-          },
-        ),
-      );
-      const user = userEvent.setup();
-
-      await renderPeople();
-
-      const table = screen.getByRole("table", { name: "Pending invitations" });
-      const row = within(table).getAllByRole("row")[1];
-      expect(within(row).getByText("Admin")).toBeInTheDocument();
-      expect(within(row).getByText("Alice")).toBeInTheDocument();
-      await user.click(
-        within(row).getByRole("button", { name: "Cancel invitation" }),
-      );
-      const dialog = screen.getByRole("alertdialog", {
-        name: "Cancel this invitation?",
-      });
-      await user.click(
-        within(dialog).getByRole("button", { name: "Cancel invitation" }),
-      );
-
-      await waitFor(() => expect(revoked).toEqual([ID]));
-    });
-
-    it("names an inviter who left by their identifier", async () => {
-      server.use(pendingOne("grn:root/iam/user/gone"));
-
-      await renderPeople();
-
-      expect(screen.getByText("gone")).toBeInTheDocument();
-    });
-
-    it("shows no such part with none pending", async () => {
-      await renderPeople();
-
-      expect(
-        screen.queryByRole("region", { name: /Pending invitations/ }),
-      ).not.toBeInTheDocument();
-    });
-
-    it("does not read them for a caller the server denies inviting", async () => {
-      let read = false;
-      server.use(
-        answerPermissionChecks((action) =>
-          action === "iam:org.invite" ? "deny" : "allow",
-        ),
-        http.get(`${API_URL}/orgs/acme/invitations`, () => {
-          read = true;
-          return HttpResponse.json([]);
-        }),
-      );
-
-      await renderPeople();
-
-      expect(read).toBe(false);
-      expect(
-        screen.queryByText(/pending invitations/i),
-      ).not.toBeInTheDocument();
-    });
-
-    it("says a list garam never answered, rather than leaving it out", async () => {
-      server.use(
-        http.get(`${API_URL}/orgs/acme/invitations`, () =>
-          HttpResponse.error(),
-        ),
-      );
-
-      await renderPeople();
-
-      expect(screen.getByRole("alert").textContent).toMatch(
-        // Presence: the banner's sentence wraps the subject.
-        /pending invitations/,
-      );
-    });
-
-    it("says a refused list, where the check let the read through", async () => {
-      server.use(refuse("invitations"));
-
-      await renderPeople();
-
-      expect(
-        screen.getByText(
-          "You can't view this organization's pending invitations",
-        ),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("adds the chosen people to a team, one request each", async () => {
-    const added: string[] = [];
-    server.use(
-      http.post(
-        `${API_URL}/orgs/acme/groups/:group/members`,
-        async ({ request, params }) => {
-          const { memberGrn } = (await request.json()) as {
-            memberGrn: string;
-          };
-          added.push(`${String(params.group)} ${memberGrn}`);
-          return HttpResponse.json({ memberGrn }, { status: 201 });
-        },
-      ),
+        ]);
+      }),
+      http.get(`${API_URL}/orgs/globex/agents`, () => {
+        asked.push("globex agents");
+        return HttpResponse.json([]);
+      }),
     );
-    const user = userEvent.setup();
-    // The list alone: what the page reads to build it is the other
-    // tests' to assert, and rendering the whole page here was most of
-    // this test's time on a loaded host (#1551).
-    render(
-      <TooltipProvider>
-        <MemberList
-          org="acme"
-          kind="person"
-          rows={[ALICE_ROW, BOB_ROW]}
-          filters={FILTERS}
-          teamChoices={[{ value: "eng", label: "Engineering" }]}
-          empty={null}
-        />
-      </TooltipProvider>,
-    );
+    language.value = "en";
+    await render();
 
-    await user.click(screen.getByRole("checkbox", { name: "Select Alice" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select Bob" }));
-    expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add to group" }));
-    const dialog = screen.getByRole("alertdialog", {
-      name: "Add Alice and Bob to a group?",
-    });
-    await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
-    await user.click(screen.getByRole("option", { name: "Engineering" }));
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add to group" }),
-    );
-
-    expect(await screen.findByText("Added 2 members")).toBeInTheDocument();
-    expect(added).toEqual([
-      "eng grn:root/iam/user/alice",
-      "eng grn:root/iam/user/bob",
-    ]);
-  });
-
-  it("offers no team the server denies adding to", async () => {
-    server.use(
-      answerPermissionChecks((action) =>
-        action === "iam:group.member-add" ? "deny" : "allow",
-      ),
-    );
-
-    await renderPeople();
-    // Nothing to add until a row is selected.
-    expect(screen.queryByRole("button", { name: "Add to group" })).toBeNull();
-    await userEvent
-      .setup()
-      .click(screen.getAllByRole("checkbox", { name: /^Select / })[1]!);
-
-    // Engineering is the only team, so adding is kept, inactive.
-    expect(
-      screen.getByRole("button", { name: "Add to group" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(asked).toEqual([]);
+    expect(screen.queryByText("Stranger")).toBeNull();
+    for (const link of within(screen.getByRole("list")).getAllByRole("link")) {
+      expect(link.getAttribute("href")).toMatch(/^\/console\/orgs\/acme\//);
+    }
   });
 });

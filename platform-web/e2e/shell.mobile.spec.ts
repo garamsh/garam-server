@@ -51,6 +51,6 @@ test.describe("console shell on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     await expectHydrated(page);
-    expect(await axeViolations(page, ["header"])).toEqual([]);
+    expect(await axeViolations(page, ["nav"])).toEqual([]);
   });
 });

@@ -1,0 +1,316 @@
+import { screen, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import OverviewPage from "@/app/console/orgs/[org]/overview/page";
+import { API_URL } from "@/testing/mocks/handlers";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("@/lib/locale-server", () => ({
+  readLocale: async () => language.value,
+}));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+
+const REQUESTED = {
+  grn: "grn:acme/iam/agent/0123456789abcdef",
+  name: "Painter",
+  state: "requested",
+  startedBy: "owner",
+  runsOn: "member_pc",
+  isolation: "on_this_pc",
+  owner: { grn: "grn:root/iam/user/mina", name: "Mina" },
+  createdAt: "2026-12-12T00:00:00Z",
+};
+const ACTIVE = {
+  ...REQUESTED,
+  grn: "grn:acme/iam/agent/aaaaaaaaaaaaaaaa",
+  name: "Reviewer",
+  state: "active",
+};
+const ASKED = {
+  id: "11111111-1111-4111-8111-111111111111",
+  org: "acme",
+  name: "Translator",
+  soul: "You translate.",
+  state: "asked",
+  ownedBy: "organization",
+  person: { grn: "grn:root/iam/user/mina", name: "Mina" },
+  requestedBy: { grn: "grn:root/iam/user/root", name: "Root" },
+  createdAt: "2026-12-13T00:00:00Z",
+  expiresAt: "2027-01-12T00:00:00Z",
+};
+const PRODUCT = {
+  id: "p-1",
+  org: "acme",
+  name: "Release notes",
+  manager: "grn:root/iam/user/mina",
+  promotion: { title: "", summary: "", introduction: "", hasImage: false },
+  published: true,
+  processes: 2,
+  openItems: 2,
+  createdAt: "2026-12-01T00:00:00Z",
+};
+const INVITATION = {
+  id: "inv-1",
+  role: "member",
+  createdByGrn: "grn:root/iam/user/root",
+  createdAt: "2026-12-11T00:00:00Z",
+  expiresAt: "2026-12-30T00:00:00Z",
+};
+
+function answer({
+  bots = [REQUESTED, ACTIVE],
+  requests = [ASKED],
+  invitations = [INVITATION],
+  products = [PRODUCT],
+}: {
+  bots?: unknown[];
+  requests?: unknown[];
+  invitations?: unknown[];
+  products?: unknown[];
+} = {}) {
+  server.use(
+    http.get(`${API_URL}/orgs/acme/products`, () =>
+      HttpResponse.json({ products }),
+    ),
+    http.get(`${API_URL}/orgs/acme/bot-registrations`, () =>
+      HttpResponse.json({ bots }),
+    ),
+    http.get(`${API_URL}/orgs/acme/bot-creation-requests`, () =>
+      HttpResponse.json({ requests }),
+    ),
+    http.get(`${API_URL}/orgs/acme/invitations`, () =>
+      HttpResponse.json(invitations),
+    ),
+  );
+}
+
+const render = () =>
+  renderServerComponent(
+    OverviewPage({ params: Promise.resolve({ org: "acme" }) }),
+  );
+
+describe("Admin's overview", () => {
+  it("counts people, bots and requests from what the API answers", async () => {
+    language.value = "en";
+    answer();
+    await render();
+
+    const stats = screen.getByRole("region", {
+      name: "The organization in numbers",
+    });
+    expect(within(stats).getByText("1 waiting to accept")).toBeInTheDocument();
+    expect(
+      within(stats).getByText("1 registered by members"),
+    ).toBeInTheDocument();
+    expect(
+      within(stats).getByText("1 applications, 1 asked"),
+    ).toBeInTheDocument();
+  });
+
+  it("counts the products and their open items, and links to Products", async () => {
+    language.value = "en";
+    answer();
+    await render();
+
+    const stats = screen.getByRole("region", {
+      name: "The organization in numbers",
+    });
+    expect(within(stats).getByText("2 items open")).toBeInTheDocument();
+    expect(
+      within(stats).getByRole("link", { name: "Products" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/products");
+  });
+
+  it("lists a bot application and an unaccepted invitation, each with the page that settles it", async () => {
+    language.value = "en";
+    answer();
+    await render();
+
+    const needs = screen.getByRole("region", { name: /Needs you/ });
+    expect(
+      within(needs).getByText("Mina applied to register Painter"),
+    ).toBeInTheDocument();
+    const [review, open] = within(needs).getAllByRole("link");
+    expect(review).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/registered-bots/0123456789abcdef",
+    );
+    expect(open).toHaveAttribute("href", "/console/orgs/acme/members");
+  });
+
+  it("says nothing waits when nothing does", async () => {
+    language.value = "en";
+    answer({ bots: [], requests: [], invitations: [] });
+    await render();
+
+    expect(screen.getByText("Nothing is waiting on you.")).toBeInTheDocument();
+  });
+
+  it("says a part garam refused instead of counting it as zero", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/invitations`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("You can't view its pending invitations."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/waiting to accept/)).toBeNull();
+  });
+
+  it("refuses the whole page to a member the server denies every read", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/*`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("You can't view this organization's overview"),
+    ).toBeInTheDocument();
+  });
+
+  it("words the page in Korean", async () => {
+    language.value = "ko";
+    answer();
+    await render();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "개요" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Mina님이 Painter 등록을 신청했어요"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the newest audit records as Recent, linking to the whole log", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/audit-records`, () =>
+        HttpResponse.json({
+          records: [
+            {
+              id: 9,
+              kind: "denial",
+              firstAt: "2026-12-12T00:00:00Z",
+              lastAt: "2026-12-12T01:00:00Z",
+              count: 3,
+              service: "platform",
+              subject: "grn:acme/iam/user/mina",
+              action: "iam:org.delete",
+              resource: "grn:root/iam/org/acme",
+              outcome: "deny",
+              policyIds: [],
+              versionFrom: 1,
+              versionTo: 1,
+            },
+            {
+              id: 8,
+              kind: "write",
+              firstAt: "2026-12-11T00:00:00Z",
+              lastAt: "2026-12-11T00:00:00Z",
+              count: 1,
+              service: "platform",
+              subject: "grn:acme/iam/user/root",
+              action: "iam:policy.write",
+              resource: "grn:root/iam/org/acme",
+              outcome: "allow",
+              policyIds: [],
+              versionFrom: 1,
+              versionTo: 2,
+            },
+          ],
+        }),
+      ),
+    );
+    await render();
+
+    const recent = screen.getByRole("region", { name: "Recent" });
+    expect(
+      within(recent).getByText(
+        "grn:acme/iam/user/mina was refused iam:org.delete, 3 times",
+      ),
+    ).toBeInTheDocument();
+    expect(within(recent).getByText("A policy changed")).toBeInTheDocument();
+    expect(
+      within(recent).getByRole("link", { name: "All audit records" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/audit");
+  });
+
+  it("says a refused audit read instead of an empty Recent", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/audit-records`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("You can't view its audit records."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No policy change or denial/)).toBeNull();
+  });
+
+  it("names a figure whose read failed as unknown to a screen reader", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/products`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    const card = screen.getByRole("link", { name: "Products" }).closest("dl");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("unknown")).toHaveClass(
+      "sr-only",
+    );
+    expect(within(card as HTMLElement).getByText("—")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  });
+
+  it("links only to pages of the organization it shows", async () => {
+    language.value = "en";
+    answer();
+    await render();
+
+    const hrefs = screen
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href") ?? "");
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const href of hrefs) {
+      expect(href.startsWith("/console/orgs/acme/")).toBe(true);
+    }
+  });
+});

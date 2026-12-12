@@ -1,177 +1,182 @@
-import { UserRound } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 
+import { MemberMark } from "@/components/member-mark";
+import { getSession } from "@/features/auth";
 import {
+  agentDisplayName,
+  directoryAgents,
   getOrg,
+  lookupAgents,
   lookupOrgMembers,
-  lookupPendingInvitations,
   slugFromGrn,
-  type Member,
-  type PendingInvitation,
-  type RefusableRead,
 } from "@/features/orgs";
-
-import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { EmptyState } from "../../../_components/empty-state";
-import { InactiveButton } from "../../../_components/inactive-button";
-import { readMemberChoices } from "../../../_components/member-choices";
-import { MemberList, type MemberRow } from "../../../_components/member-list";
-import { orgHref } from "../../../_components/navigation";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
-import { roleLabel } from "../../../_components/org-role";
-import { RefusedRead } from "../../../_components/refused-read";
-import { ListPage } from "../../../_components/templates/list-page";
-import { InviteDialog } from "./_components/invite-dialog";
-import { PendingInvitations } from "./_components/pending-invitations";
+import { checkPermissions } from "@/lib/permission-check";
+import { cn } from "@garam/design/lib/utils";
+import { Banner } from "@garam/design/components/banner";
 
-/** Head metadata for the people route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Members — garam" };
+import { ApiUnreachable } from "../../../_components/api-unreachable";
+import { orgHref } from "../../../_components/navigation";
+import { PageHeader } from "../../../_components/page-header";
+import { RefusedRead } from "../../../_components/refused-read";
+
+/** Head metadata for the people route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("people.pageTitle") };
+}
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string }>;
+  searchParams: Promise<{ kind?: string }>;
 };
 
-const TITLE = "Members";
+const KINDS = ["all", "people", "bots"] as const;
+type Kind = (typeof KINDS)[number];
+
+/** One person or bot as the directory lists them. */
+type Entry = {
+  key: string;
+  kind: "person" | "agent";
+  name: string;
+  href: string;
+  you: boolean;
+};
 
 /**
- * The invitations still pending, each inviter named from the people
- * read where it holds them. A read garam refused or never answered is
- * said, not left out.
- */
-function PendingPart({
-  org,
-  pending,
-  people,
-}: {
-  org: string;
-  pending: RefusableRead<PendingInvitation[]>;
-  people: RefusableRead<Member[]>;
-}) {
-  const subject = "this organization's pending invitations";
-  if (pending.status === "unreachable") {
-    return <ApiUnreachable subject={subject} />;
-  }
-  if (pending.status === "forbidden") return <RefusedRead subject={subject} />;
-  const members = people.status === "ok" ? people.data : [];
-  const nickname = (grn: string) =>
-    members.find((member) => member.userGrn === grn)?.nickname;
-  return (
-    <PendingInvitations
-      org={org}
-      invitations={pending.data.map((invitation) => ({
-        id: invitation.id,
-        role: invitation.role,
-        invitedBy:
-          nickname(invitation.createdByGrn) ??
-          slugFromGrn(invitation.createdByGrn),
-        createdAt: invitation.createdAt,
-        expiresAt: invitation.expiresAt,
-      }))}
-    />
-  );
-}
-
-/**
- * The organization's members (ADR-0116), filtered by team, added to a
- * team several at once, offered only for the teams the server does not
- * deny. Inviting is the page's one
- * primary action, and whoever may invite sees the invitations still
- * pending and revokes one. A list garam refused is said, never shown as
- * empty.
- * The organization is read for itself, so one the caller cannot read
+ * The people of the organization and its bots in one directory, each
+ * linked to their own page, filtered to people or to bots by the
+ * address. Only what garam reports is shown: nobody is marked present
+ * or at work, since no presence or work is recorded to read. A list
+ * garam refused or never answered is said, never shown as empty. The
+ * organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011).
  */
 export default async function PeoplePage({ params, searchParams }: Params) {
   const t = translator(await readLocale());
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const [organization, people, choices] = await Promise.all([
+  const kind: Kind = KINDS.find((name) => name === query.kind) ?? "all";
+  const [organization, people, agents, session, may] = await Promise.all([
     getOrg(org),
     lookupOrgMembers(org),
-    readMemberChoices(org, query.team, {
-      invite: { action: "iam:org.invite" },
-    }),
+    lookupAgents(org),
+    getSession(),
+    checkPermissions(org, { invite: { action: "iam:org.invite" } }),
   ]);
-
-  const invite =
-    choices.may.get("invite") === "denied" ? (
-      <InactiveButton
-        variant="default"
-        reason="No policy lets you invite members."
-      >
-        Invite members
-      </InactiveButton>
-    ) : (
-      <InviteDialog org={org} />
-    );
-  const pending =
-    choices.may.get("invite") === "denied"
-      ? null
-      : await lookupPendingInvitations(org);
-
-  const pendingPart = pending && (
-    <PendingPart org={org} pending={pending} people={people} />
-  );
 
   if (
     organization.status === "unreachable" ||
     people.status === "unreachable"
   ) {
     return (
-      <ListPage title={TITLE} primaryAction={invite}>
-        <ApiUnreachable subject="this organization's members" />
-      </ListPage>
+      <div className="flex flex-col gap-6">
+        <PageHeader title={t("people.title")} />
+        <ApiUnreachable subject={t("people.subject")} />
+      </div>
     );
   }
   if (people.status === "forbidden") {
     return (
-      <ListPage title={TITLE} primaryAction={invite}>
-        <RefusedRead subject="this organization's members" />
-        {pendingPart}
-      </ListPage>
+      <div className="flex flex-col gap-6">
+        <PageHeader title={t("people.title")} />
+        <RefusedRead subject={t("people.subject")} />
+      </div>
     );
   }
 
-  const all: MemberRow[] = people.data.map((person) => {
+  const me = session.status === "signed-in" ? session.user.grn : null;
+  const persons: Entry[] = people.data.map((person) => {
     const identifier = slugFromGrn(person.userGrn);
     return {
+      key: person.userGrn,
       kind: "person",
-      grn: person.userGrn,
-      identifier,
-      name: person.nickname ?? "No name on record",
+      name: person.nickname ?? t("people.noName"),
       href: orgHref(org, `people/${identifier}`),
-      status: { tone: "neutral", label: roleLabel(t, person.role) },
-      detail: null,
-      runsOn: null,
-      lastSeen: null,
+      you: person.userGrn === me,
     };
   });
-  const rows = all.filter(
-    (row) => choices.inTeam === null || choices.inTeam.has(row.grn),
-  );
+  const bots: Entry[] = directoryAgents({
+    agents: agents.status === "ok" ? agents : { status: "forbidden" },
+  }).map((agent) => ({
+    key: agent.grn,
+    kind: "agent",
+    name: agentDisplayName(agent),
+    href: orgHref(org, `agents/${agent.identifier}`),
+    you: false,
+  }));
+  const shown = [
+    ...(kind === "bots" ? [] : persons),
+    ...(kind === "people" ? [] : bots),
+  ];
 
   return (
-    <ListPage title={TITLE} primaryAction={invite}>
-      {choices.teamUnread && (
-        <RefusedRead subject="this group's members">
-          The group filter is not applied.
-        </RefusedRead>
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t("people.title")} count={shown.length} />
+      <nav aria-label={t("people.kinds")} className="flex gap-1">
+        {KINDS.map((name) => (
+          <Link
+            key={name}
+            href={
+              name === "all"
+                ? orgHref(org, "people")
+                : `${orgHref(org, "people")}?kind=${name}`
+            }
+            aria-current={name === kind ? "page" : undefined}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+              name === kind && "bg-accent font-medium",
+            )}
+          >
+            {t(`people.kind.${name}`)}
+          </Link>
+        ))}
+      </nav>
+      {kind !== "people" && agents.status !== "ok" && (
+        <Banner
+          tone={agents.status === "forbidden" ? "info" : "warn"}
+          title={
+            agents.status === "forbidden"
+              ? t("people.partRefused")
+              : t("people.unreachable")
+          }
+        />
       )}
-      <MemberList
-        org={org}
-        kind="person"
-        rows={rows}
-        filters={{
-          team: query.team ?? "",
-          runs: "",
-          teams: choices.teams,
-          runsOn: null,
-        }}
-        teamChoices={choices.teamChoices}
-        empty={<EmptyState icon={UserRound} title="No one matches." />}
-      />
-      {pendingPart}
-    </ListPage>
+      {shown.length === 0 ? (
+        <p className="text-muted-foreground">{t("people.empty")}</p>
+      ) : (
+        <ul className="flex flex-col divide-y rounded-xl border">
+          {shown.map((entry) => (
+            <li key={entry.key} className="flex items-center gap-3 px-4 py-2.5">
+              <MemberMark kind={entry.kind} name={entry.name} />
+              <Link
+                href={entry.href}
+                className="min-w-0 truncate font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {entry.name}
+              </Link>
+              {entry.kind === "agent" && (
+                <span className="text-sm text-muted-foreground">
+                  {t("people.bot")}
+                </span>
+              )}
+              {entry.you && (
+                <span className="text-sm text-muted-foreground">
+                  {t("people.you")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {may.get("invite") !== "denied" && (
+        <Link
+          href={orgHref(org, "members")}
+          className="self-start rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {t("people.manage")} ›
+        </Link>
+      )}
+    </div>
   );
 }

@@ -9,8 +9,8 @@ import { checkPermissions } from "@/lib/permission-check";
 
 import { Banner } from "@garam/design/components/banner";
 
-import { Section } from "../../../../_components/section";
-import { ListPage } from "../../../../_components/templates/list-page";
+import { Section } from "../../../_components/section";
+import { ListPage } from "../../../_components/templates/list-page";
 import { AskBot } from "./_components/ask-bot";
 import { BotRequestTable } from "./_components/bot-request-table";
 

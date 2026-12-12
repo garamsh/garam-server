@@ -52,15 +52,12 @@ test.describe("Home", () => {
     await expect(menu.getByRole("link", { name: "People" })).toBeVisible();
     await expect(menu.getByRole("link", { name: "Admin" })).toHaveCount(0);
 
+    // Admin is not offered to a member at all, so the page of one of its
+    // sections does not draw its list either.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
-    const admin = page.getByRole("list", { name: "Admin", exact: true });
-    await expect(admin.getByRole("link", { name: "Groups" })).toBeVisible();
-    await expect(admin.getByRole("link", { name: "Permissions" })).toHaveCount(
-      0,
-    );
-    await expect(admin.getByRole("link", { name: "Access log" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("list", { name: "Admin", exact: true }),
+    ).toHaveCount(0);
   });
 
   test("lists the owner's sections in full", async ({ page, signedIn }) => {

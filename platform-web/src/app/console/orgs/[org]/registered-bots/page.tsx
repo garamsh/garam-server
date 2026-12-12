@@ -83,7 +83,7 @@ export default async function RegisteredBotsPage({ params }: Params) {
       <p>
         <Link
           className="underline"
-          href={`/console/orgs/${encodeURIComponent(org)}/registered-bots/requests`}
+          href={`/console/orgs/${encodeURIComponent(org)}/requests`}
         >
           {t("botRequests.link")}
         </Link>

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTransition } from "react";
 import {
   KeyRound,
@@ -29,6 +28,8 @@ import { LOCALES, isLocale } from "@/lib/locale";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
+
+import { IntentLink } from "./intent-link";
 
 const THEMES = [
   { value: "system", label: "shell.theme.system", icon: Monitor },
@@ -135,10 +136,10 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
         sideOffset={8}
       >
         <DropdownMenuItem asChild>
-          <Link href="/console/sessions">
+          <IntentLink href="/console/sessions">
             <KeyRound />
             {t("shell.sessions")}
-          </Link>
+          </IntentLink>
         </DropdownMenuItem>
         <form action={logOut}>
           <DropdownMenuItem asChild>

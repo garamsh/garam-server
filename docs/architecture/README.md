@@ -2223,3 +2223,8 @@ ADRs:
   an organization (`iam:product.order`) or a bot, delivered with the
   item's content, reopened by an ask for changes, with a conversation;
   accepted (#2819, #2818)
+- [0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md)
+  — Admin lists Overview, Members, Bots and Requests, each a section of
+  its own, and People is a directory of the organization's people and
+  bots; Overview shows only what the API answers; amends 0260; accepted
+  (#2809)

@@ -122,15 +122,16 @@ describe("the list column", () => {
   });
 
   it("drills into an entry and goes back to the menu", async () => {
-    path.current = "/console/orgs/acme/registered-bots";
+    path.current = "/console/orgs/acme/agents";
     renderList("owner");
 
     const back = screen.getByRole("link", { name: "Bots, back to the menu" });
     expect(back).toHaveTextContent("Bots");
     expect(back).toHaveAttribute("href", "/console/orgs/acme");
-    expect(
-      screen.getByRole("link", { name: "Registered bots" }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Bots" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
@@ -187,6 +188,10 @@ describe("the list column", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual([
+      "Overview",
+      "Members",
+      "Bots",
+      "Requests",
       "Settings",
       "Groups",
       "Projects",

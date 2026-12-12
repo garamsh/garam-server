@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import BotRequestsPage from "@/app/console/orgs/[org]/registered-bots/requests/page";
+import BotRequestsPage from "@/app/console/orgs/[org]/requests/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
@@ -15,7 +15,7 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/console/orgs/acme/registered-bots/requests",
+  usePathname: () => "/console/orgs/acme/requests",
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
 }));
 
