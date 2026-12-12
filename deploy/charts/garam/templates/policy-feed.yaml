@@ -23,6 +23,9 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation
 spec:
   backoffLimit: 3
+  # A hook that hangs would hold `helm upgrade` open for ever: the Job
+  # is stopped after this long, which fails the hook and the release.
+  activeDeadlineSeconds: {{ .Values.migrate.policyFeedDeadlineSeconds | int }}
   template:
     metadata:
       labels:

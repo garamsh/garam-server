@@ -59,7 +59,9 @@ workload's file renders all of its own objects:
 - `templates/policy-feed.yaml` — `policy-feed ensure`, a `post-install`
   and `post-upgrade` hook that turns the platform's feed on when it is
   off (§Delivering the policy feed). It runs as `migrate`'s account and
-  with its resources, and `migrate.policyFeed: false` renders none.
+  with its resources, and `migrate.policyFeed: false` renders none. The
+  Job stops after `migrate.policyFeedDeadlineSeconds` (300) so a hung hook
+  fails the upgrade rather than blocking it.
 - `templates/migrate.yaml` — the migration Job, a `pre-install` and
   `pre-upgrade` hook. It carries no `hook-failed` delete policy: a
   failed run's log is the only place its error exists. A consumer that

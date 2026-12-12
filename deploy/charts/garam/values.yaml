@@ -447,3 +447,6 @@ migrate:
   # account and with the resources above. Set it false where an
   # operator switches the feed by hand.
   policyFeed: true
+  # Seconds the hook may run, retries included, before Kubernetes stops
+  # it and the install or upgrade fails instead of waiting for ever.
+  policyFeedDeadlineSeconds: 300
