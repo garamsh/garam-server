@@ -63,7 +63,7 @@ Beside it:
   its binary. Its image runs in the local stack, the chart deploys it,
   and a release publishes it.
 - **`connector/`**, built in part: garam's connectors, one module,
-  `github.com/garamsh/garam/connector`. It holds the PC or naru-host
+  `github.com/garamsh/garam/connector`. It holds the PC or mvmd-host
   place's (`cmd/host`); the cluster's (`cmd/cluster`) is not built
   (#2133), nor are its tags `connector/vX.Y.Z` and their
   `connector-release.yml`, apart from garam's `vX.Y.Z`. It requires

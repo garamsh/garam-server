@@ -469,7 +469,7 @@ app sit behind an ordinary TLS-terminating proxy — the session cookie's
 ## What a cluster must provide
 
 What this chart asks of a cluster, as obligations an owner can check.
-The names are the ones agreed for the naru cluster
+The names are the ones agreed for the aurora cluster
 ([discussions#6, comment 19779853](https://github.com/garamsh/discussions/discussions/6#discussioncomment-19779853)):
 namespace and release `garam`, hosts `garam.garam.sh` (console),
 `machine.garam.garam.sh` (machine listener) and `www.garam.garam.sh`

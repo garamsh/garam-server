@@ -143,7 +143,7 @@ instance, first met here.
   The connector is garam's module `connector/`, released on its own
   `connector/v*` tags, and garam-bot ships none.
 - **garam's host connector holds a record of the same kind for a PC or
-  naru-host place**, built in part
+  mvmd-host place**, built in part
   ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
   `connector/cmd/host` runs beside `garam-bot daemon` and takes each
   token the daemon holds for the controller `garam` from interface 12's
@@ -222,7 +222,7 @@ instance, first met here.
 
 ## Open questions
 
-- Which record kind a PC or naru-host place is, beyond the instance
+- Which record kind a PC or mvmd-host place is, beyond the instance
   interface 4 registers today, waits for the interface's place version
   (garam#2084).
 - Not yet built, each its own issue: the server conformance suite in
