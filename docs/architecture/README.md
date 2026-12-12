@@ -2096,4 +2096,5 @@ ADRs:
   services on the mvmd hosts, and holds an organization's AI key sealed
   by garam for its cluster's gateway, which garam can never open;
   supersedes 0246 decision 8 and in part decisions 5 and 6; accepted,
-  not built (#2502, #2595, #2715)
+  not built (#2502, #2595, #2715); its "not protected" label is
+  amended by bot ADR 0077 to three where-it-lives labels

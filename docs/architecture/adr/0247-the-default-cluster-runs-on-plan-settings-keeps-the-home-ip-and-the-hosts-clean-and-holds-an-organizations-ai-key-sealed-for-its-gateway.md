@@ -1,6 +1,6 @@
 # ADR 0247: The default cluster runs on plan settings, keeps the home IP and the hosts clean, and holds an organization's AI key sealed for its gateway
 
-> Status: accepted
+> Status: accepted; amended in part by bot ADR 0077 (the screen does not say "not protected": a secret is marked by where it lives, "kept outside the bot", "inside the isolated bot" or "on this PC as it is")
 > Date: 2026-12-12
 
 Drafted for #2502, #2595 and #2715. The owner approved the number
