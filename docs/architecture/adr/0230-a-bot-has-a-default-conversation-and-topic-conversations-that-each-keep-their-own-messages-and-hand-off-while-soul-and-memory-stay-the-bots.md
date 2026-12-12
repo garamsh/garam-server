@@ -1,6 +1,6 @@
 # ADR 0230: A bot has a default conversation and topic conversations that each keep their own messages and hand-off, while SOUL and memory stay the bot's
 
-> Status: accepted
+> Status: superseded by ADR-0265
 > Date: 2026-12-12
 
 Drafted for #2487, which reserves no number: 0230 is the next free one
