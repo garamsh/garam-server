@@ -2014,3 +2014,8 @@ ADRs:
   one line of it, which the daemon writes in the bot's home for its next
   task; the hub writes nothing in the volume; amends 0219 decision 6 in
   part; accepted, backend built (#2489)
+- [0238](./adr/0238-a-canvas-keeps-the-bytes-of-its-images-in-the-hubs-database-and-the-hub-draws-them-as-data-images.md)
+  — a canvas's images are rows of `canvas_images` in `hub.db` (png, jpeg,
+  gif, webp; 2 MiB an image, 32 and 16 MiB a canvas), put by whoever edits
+  it and drawn by the hub as `data:` images in its SVG; amends 0229;
+  accepted, built (#2544)
