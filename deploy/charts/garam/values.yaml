@@ -107,6 +107,21 @@ api:
     clientSecret:
       secretName: ""
       secretKey: ""
+  # Sign in with Apple (ADR-0235), set all of these or none of them, as
+  # Google's. clientId is the Services ID, teamId the Apple developer
+  # team, keyId the Sign in with Apple key's ID; none is a credential.
+  # The key itself, the .p8 file, is a Secret reference: the pod copies
+  # it into a file only its own account reads (ADR-0015), and garam
+  # signs each client secret with it. redirectUrl is the Services ID's
+  # registered return URL.
+  apple:
+    clientId: ""
+    teamId: ""
+    keyId: ""
+    redirectUrl: ""
+    privateKey:
+      secretName: ""
+      key: AuthKey.p8
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

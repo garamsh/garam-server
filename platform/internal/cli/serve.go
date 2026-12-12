@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/bot"
 	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/health"
+	"github.com/garamsh/garam/platform/internal/keyfile"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
@@ -66,6 +67,16 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	apple, err := appleProvider(ctx, appleSettings{
+		clientID:    envOr(envAppleClientID, ""),
+		teamID:      envOr(envAppleTeamID, ""),
+		keyID:       envOr(envAppleKeyID, ""),
+		keyFile:     envOr(envApplePrivateKeyFile, ""),
+		redirectURL: envOr(envAppleRedirectURL, ""),
+	})
+	if err != nil {
+		return err
+	}
 
 	// A user's delegated authority is the policy service's decision
 	// (ADR-0146), so a process without one does not start.
@@ -90,6 +101,9 @@ func serveAPI(cmd *cobra.Command) error {
 	providers := []authn.Provider{}
 	if google != nil {
 		providers = append(providers, google)
+	}
+	if apple != nil {
+		providers = append(providers, apple)
 	}
 	// A watch is a subscription a browser opens here, and the events it
 	// reads were forwarded to the machine listener, which is another
@@ -219,6 +233,48 @@ func envBool(key envName, fallback string) (bool, error) {
 		return false, errorx.Wrap(err, string(key), errorx.KindInvalidArgument)
 	}
 	return b, nil
+}
+
+// appleSettings is Sign in with Apple's configuration as the
+// environment gives it: the key as a path, read only once all four
+// values are present.
+type appleSettings struct {
+	clientID, teamID, keyID, keyFile, redirectURL string
+}
+
+// appleProvider resolves the Apple sign-in provider: nil unless it is
+// configured. The four values are set together or not at all, as
+// Google's two are. The key is read under the key file rule (ADR-0015)
+// and parsed at construction, so a key that cannot sign stops startup
+// rather than the first sign-in; no error names its bytes.
+func appleProvider(ctx context.Context, cfg appleSettings) (authn.Provider, error) {
+	set := 0
+	for _, v := range []string{cfg.clientID, cfg.teamID, cfg.keyID, cfg.keyFile} {
+		if v != "" {
+			set++
+		}
+	}
+	if set == 0 {
+		return nil, nil
+	}
+	if set != 4 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY_FILE are set together or not at all")
+	}
+	key, err := keyfile.Read(cfg.keyFile)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envApplePrivateKeyFile))
+	}
+	p, err := authn.NewAppleProvider(ctx, authn.AppleConfig{
+		ClientID:    cfg.clientID,
+		TeamID:      cfg.teamID,
+		KeyID:       cfg.keyID,
+		PrivateKey:  key,
+		RedirectURL: cfg.redirectURL,
+	})
+	if err != nil {
+		return nil, errorx.Wrap(err, "apple provider")
+	}
+	return p, nil
 }
 
 // googleProvider resolves the Google sign-in provider: nil unless the

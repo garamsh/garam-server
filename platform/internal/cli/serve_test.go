@@ -64,6 +64,11 @@ func serveAPIEnv(t *testing.T, overrides map[string]string) {
 		"GOOGLE_CLIENT_ID":              "",
 		"GOOGLE_CLIENT_SECRET":          "",
 		"GOOGLE_REDIRECT_URL":           "",
+		"APPLE_CLIENT_ID":               "",
+		"APPLE_TEAM_ID":                 "",
+		"APPLE_KEY_ID":                  "",
+		"APPLE_PRIVATE_KEY_FILE":        "",
+		"APPLE_REDIRECT_URL":            "",
 	}
 	for name, value := range overrides {
 		env[name] = value
@@ -162,6 +167,47 @@ func TestGoogleProvider_RefusesPartialCredentials(t *testing.T) {
 			assert.Contains(t, err.Error(), "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET")
 		})
 	}
+}
+
+// TestAppleProvider_RefusesPartialCredentials is read against
+// TestGoogleProvider_NotConfigured, which sets no Apple value either:
+// the same start goes past the provider there, so the refusal here is
+// the credential check.
+func TestAppleProvider_RefusesPartialCredentials(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+	}{
+		{"client id alone", map[string]string{"APPLE_CLIENT_ID": "sh.garam.signin"}},
+		{"key file missing", map[string]string{
+			"APPLE_CLIENT_ID": "sh.garam.signin",
+			"APPLE_TEAM_ID":   "TEAMID0000",
+			"APPLE_KEY_ID":    "KEYID00000",
+		}},
+		{"key file alone", map[string]string{"APPLE_PRIVATE_KEY_FILE": "/nonexistent/AuthKey.p8"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := refusedStart(t, tc.env)
+			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "kind: %v", err)
+			assert.Contains(t, err.Error(), "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY_FILE")
+		})
+	}
+}
+
+// TestAppleProvider_RefusesAKeyFileOthersCanRead holds the key to the
+// key file rule (ADR-0015) before anything parses it.
+func TestAppleProvider_RefusesAKeyFileOthersCanRead(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "AuthKey.p8")
+	require.NoError(t, os.WriteFile(keyFile, []byte("not a key"), 0o644))
+	err := refusedStart(t, map[string]string{
+		"APPLE_CLIENT_ID":        "sh.garam.signin",
+		"APPLE_TEAM_ID":          "TEAMID0000",
+		"APPLE_KEY_ID":           "KEYID00000",
+		"APPLE_PRIVATE_KEY_FILE": keyFile,
+	})
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "kind: %v", err)
+	assert.Contains(t, err.Error(), "readable beyond its owner")
 }
 
 // passwordLogin is a sign-in body carrying a password of n bytes. The

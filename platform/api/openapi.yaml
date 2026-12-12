@@ -189,6 +189,45 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+    post:
+      operationId: oauthFormCallback
+      tags: [auth]
+      summary: Take a provider's answer posted by form and continue it as the `GET` callback.
+      description: >-
+        For a provider that answers by form post (`response_mode=form_post`),
+        Apple's. The post is cross-site, so it carries none of the
+        login's `SameSite=Lax` cookies, and nothing is exchanged here:
+        it answers 303 to this same URL with `code` and `state` in the
+        query, a top-level `GET` that does carry them, and the `GET`
+        callback checks the state and the PKCE verifier as for any
+        provider (ADR-0235). A name the post carries, which Apple sends
+        on the first authorization alone, is held in a short-lived
+        cookie bound to the state, names the account the callback
+        creates, and reaches no URL. A post carrying `error`, or no
+        code or state, is refused. A provider that does not answer by
+        form post answers 404.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/provider'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OAuthFormCallback'
+      responses:
+        '303':
+          description: Continue at the `GET` callback.
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /auth/logout:
     post:
       operationId: logout
@@ -4014,7 +4053,7 @@ components:
       name: provider
       in: path
       required: true
-      description: Authentication provider name (`google`).
+      description: Authentication provider name (`google`, `apple`).
       schema:
         type: string
     org:
@@ -5139,6 +5178,23 @@ components:
         next:
           type: string
           description: The path on that app to land on once signed in.
+    OAuthFormCallback:
+      type: object
+      properties:
+        code:
+          type: string
+          description: The authorization code.
+        state:
+          type: string
+          description: The state the login issued.
+        user:
+          type: string
+          description: >-
+            Apple's JSON of the person's name and email, sent on the
+            first authorization alone and not signed.
+        error:
+          type: string
+          description: The provider's refusal, such as `user_cancelled_authorize`.
     InvitationPreview:
       type: object
       required: [org, orgName, role, state, expiresAt]

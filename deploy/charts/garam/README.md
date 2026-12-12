@@ -315,6 +315,16 @@ the render and names the one missing. garam refuses to start holding one
 half of the credential, and a release installed without the other half
 is one whose sign-in method is silently absent.
 
+`api.apple` is guarded the same way: setting any one of `clientId`,
+`teamId`, `keyId`, `redirectUrl` and `privateKey.secretName` makes the
+rest required (ADR-0235). The first four are identifiers and render as
+literals, for the reason `api.google.clientId` does (§What it is not).
+The key, Apple's `.p8` file, is a Secret reference: the api pod copies
+it as `apple-signin`, the way it copies the policy signing key, into
+`/run/garam/apple-signin/<privateKey.key>` installed 0400 as the pod's
+own account, and `APPLE_PRIVATE_KEY_FILE` names that copy, since garam
+reads a key file only its own account can reach (ADR-0015).
+
 `machine.agentTokenLifetime` defaults to the binary's own `1h` and
 bounds every agent token garam mints (ADR-0100): the binary refuses to
 start outside twenty minutes and twenty-four hours. The agent's
@@ -513,7 +523,10 @@ agreed `garam-db`, `garam-policy-db` and the registry pull Secret only; a deploy
 that names another sets the value that reads it. The optional Google
 sign-in secret and the Transit token and CA are named by their own
 values (`api.google`, `machine.transit`) and produced by whoever owns
-those systems.
+those systems. So is Sign in with Apple's key, a Secret holding the
+team's `.p8` file under `api.apple.privateKey.key` (`AuthKey.p8` by
+default), named by `api.apple.privateKey.secretName` and produced by
+whoever holds the Apple developer account.
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs
@@ -930,16 +943,17 @@ covered and fails when a count is zero:
   of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
   policy Service with `clusterIP: None`.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
-  names the signing key's Secret for api and machine alike, read for
-  how a Secret's files reach the process as files it owns, in each of
-  the four copies the chart makes: the machine listener's key material
-  and the policy service's pair, installed 0600, and the signing key of
-  api and machine, installed 0400. Each is made by an init container
+  names the signing key's Secret for api and machine alike and Sign in
+  with Apple's key for api, read for how a Secret's files reach the
+  process as files it owns, in each of the five copies the chart makes:
+  the machine listener's key material and the policy service's pair,
+  installed 0600, the signing key of api and machine, and the Apple key
+  of api, installed 0400. Each is made by an init container
   that sets no `runAsUser` of its own, so the file is owned by the
   pod's account, in a pod that names a non-root `runAsUser` and an
   `fsGroup`, onto a memory-backed directory the process mounts
-  read-only; the signing key's process also reads the path the copy
-  wrote.
+  read-only; the signing key's and the Apple key's process also reads
+  the path the copy wrote.
 - `chart-key-material` — `cluster/key-material-test.sh`, which runs
   `cluster/key-material.sh` (§Producing the Secrets for a cluster)
   against a throwaway directory and holds the files it writes, their
@@ -1023,7 +1037,7 @@ what each is complete over is recorded here rather than inferred.
   whether a drain is refused, is not read, and a Node count the cluster
   lacks passes it.
 - `chart-owner-files` is complete over **the mode, owner and directory
-  of the four copies** as the render states them:
+  of the five copies** as the render states them:
   the mode is what the copy's command installs and the owner is the
   account the copy runs as. It reads no running pod, so a runtime that
   ignored `fsGroup` would pass it.

@@ -1,11 +1,11 @@
 #!/bin/sh
 # chart-owner-files reads off the render how a Secret's files reach the
 # process that reads them as files it owns: the machine listener's key
-# material, the policy service's pair, and the token signing key of the
-# api and the machine listener. The process refuses a key file it does
-# not own or that any group or other bit is set on (ADR-0015), and a
-# refusal of that kind arrives at the pod's start, one deploy after a
-# render that looked right.
+# material, the policy service's pair, the token signing key of the api
+# and the machine listener, and the api's Sign in with Apple key. The
+# process refuses a key file it does not own or that any group or other
+# bit is set on (ADR-0015), and a refusal of that kind arrives at the
+# pod's start, one deploy after a render that looked right.
 #
 # For each copy it holds: an init container of the copy's name that
 # installs the files with the mode the copy is meant to have and sets no
@@ -15,15 +15,15 @@
 # name; and the container that reads it mounting it read-only. The mode
 # is what the copy's command installs and the owner is the account the
 # copy runs as, which is the pod's runAsUser when the container sets
-# none, as the kubelet resolves it. For the signing key it also holds
-# that the process reads the path the copy wrote.
+# none, as the kubelet resolves it. For the signing key and the Apple
+# key it also holds that the process reads the path the copy wrote.
 #
 # CHART_DIR, CHART_FULL_VALUES and HELM arrive in the environment;
 # deploy/charts/Makefile holds them. The value file is the one that
 # names the signing key's Secret for both workloads.
 
 set -e
-echo "chart-owner-files: key material, policy pair and signing key, from $CHART_FULL_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
+echo "chart-owner-files: key material, policy pair, signing key and Apple key, from $CHART_FULL_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 $HELM template garam "$CHART_DIR" --values "$CHART_FULL_VALUES" >"$out/raw"
@@ -31,15 +31,17 @@ awk -v d="$out" '/^---$/ { n++ } { print > (d "/doc" n) }' "$out/raw"
 
 checked=0
 
-# copy <workload> <name> <mode> <dir> [<file>]: the copy named <name> in
-# the <workload> pod, installed <mode> under <dir>; with <file> the
-# process also reads <dir>/<file> from GARAM_POLICY_SIGNING_KEY_FILE.
+# copy <workload> <name> <mode> <dir> [<file> [<env>]]: the copy named
+# <name> in the <workload> pod, installed <mode> under <dir>; with
+# <file> the process also reads <dir>/<file> from <env>, which is
+# GARAM_POLICY_SIGNING_KEY_FILE where none is named.
 copy() {
 	comp="$1"
 	name="$2"
 	mode="$3"
 	dir="$4"
 	file="${5:-}"
+	env="${6:-GARAM_POLICY_SIGNING_KEY_FILE}"
 	doc=""
 	for f in "$out"/doc*; do
 		if grep -q '^kind: Deployment$' "$f" && grep -q "app.kubernetes.io/component: $comp\$" "$f"; then doc="$f"; fi
@@ -60,7 +62,7 @@ copy() {
 	awk '/^          volumeMounts:$/ { p = 1; next } /^[^ ]|^      [a-z]/ { p = 0 } p { print }' "$doc" | grep -A2 "name: $name\$" | grep -q 'readOnly: true' \
 		|| { echo "chart-owner-files: $comp's container does not mount $dir read-only"; exit 1; }
 	if [ -n "$file" ]; then
-		grep -A1 'name: GARAM_POLICY_SIGNING_KEY_FILE$' "$doc" | grep -q "value: \"$dir/$file\"" \
+		grep -A1 "name: $env\$" "$doc" | grep -q "value: \"$dir/$file\"" \
 			|| { echo "chart-owner-files: $comp's process does not read $dir/$file"; exit 1; }
 	fi
 	echo "chart-owner-files: $comp $name — installed $mode as uid $uid (fsGroup $gid) onto a memory volume, mounted read-only at $dir"
@@ -71,4 +73,5 @@ copy machine key-material 0600 /run/garam/key-material
 copy policy tls 0600 /run/garam/policy-tls
 copy api policy-signing 0400 /run/garam/policy-signing signing.pem
 copy machine policy-signing 0400 /run/garam/policy-signing signing.pem
-test "$checked" -eq 4 || { echo "chart-owner-files: $checked copies read, expected 4"; exit 1; }
+copy api apple-signin 0400 /run/garam/apple-signin AuthKey.p8 APPLE_PRIVATE_KEY_FILE
+test "$checked" -eq 5 || { echo "chart-owner-files: $checked copies read, expected 5"; exit 1; }

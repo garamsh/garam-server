@@ -2328,6 +2328,21 @@ type OAuthError struct {
 // OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141).
 type OAuthErrorError string
 
+// OAuthFormCallback defines model for OAuthFormCallback.
+type OAuthFormCallback struct {
+	// Code The authorization code.
+	Code *string `json:"code,omitempty"`
+
+	// Error The provider's refusal, such as `user_cancelled_authorize`.
+	Error *string `json:"error,omitempty"`
+
+	// State The state the login issued.
+	State *string `json:"state,omitempty"`
+
+	// User Apple's JSON of the person's name and email, sent on the first authorization alone and not signed.
+	User *string `json:"user,omitempty"`
+}
+
 // OperationAuthority defines model for OperationAuthority.
 type OperationAuthority struct {
 	// Authority Opaque. garam stores only its hash and cannot answer it again.
@@ -3211,6 +3226,9 @@ type DescribeGrnParams struct {
 	Grn string `form:"grn" json:"grn"`
 }
 
+// OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
+type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
+
 // RequestDeviceCodeFormdataRequestBody defines body for RequestDeviceCode for application/x-www-form-urlencoded ContentType.
 type RequestDeviceCodeFormdataRequestBody = DeviceCodeRequest
 
@@ -3342,6 +3360,9 @@ type ServerInterface interface {
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
+	// OauthFormCallback Take a provider's answer posted by form and continue it as the `GET` callback.
+	// (POST /auth/callback/{provider})
+	OauthFormCallback(w http.ResponseWriter, r *http.Request, provider Provider)
 	// RequestDeviceCode Start a device sign-in for the CLI.
 	// (POST /auth/device)
 	RequestDeviceCode(w http.ResponseWriter, r *http.Request)
@@ -3767,6 +3788,32 @@ func (siw *ServerInterfaceWrapper) OauthCallback(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OauthCallback(w, r, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OauthFormCallback operation middleware
+func (siw *ServerInterfaceWrapper) OauthFormCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider Provider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OauthFormCallback(w, r, provider)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8213,6 +8260,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.Login)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login/{provider}", wrapper.LoginWithReturnPath)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.OauthCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.OauthFormCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/handoff", wrapper.IssueSessionHandoff)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/handoff/redeem", wrapper.RedeemSessionHandoff)

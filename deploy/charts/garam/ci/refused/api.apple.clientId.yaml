@@ -1,0 +1,11 @@
+# Every Apple value but the Services ID. The render must refuse and name
+# api.apple.clientId: garam refuses to start holding part of the
+# configuration, and a release installed without it is a release whose
+# sign-in method is silently absent.
+api:
+  apple:
+    teamId: TEAM000000
+    keyId: KEY0000000
+    redirectUrl: https://garam.example/auth/callback/apple
+    privateKey:
+      secretName: garam-apple-signin

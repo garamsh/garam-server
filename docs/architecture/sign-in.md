@@ -6,7 +6,8 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 
 | Type | Responsibility |
 |------|----------------|
-| `Provider` | OIDC authorization-code flow with PKCE; `google.go` implements it (ADR-0044 removed the development-only second implementation) |
+| `Provider` | OIDC authorization-code flow with PKCE; `google.go` and `apple.go` implement it (ADR-0044 removed the development-only implementation, ADR-0235 added Apple's) |
+| `FormPostProvider` | a `Provider` that answers by form post and may post a name its ID token lacks; Apple's (ADR-0235) |
 | `Identity` | subject + nickname asserted by a provider |
 | `Session` | a user's session, expiring: a browser's, or a CLI's of kind `cli` (ADR-0120) |
 | `SessionStore` | persists sessions keyed by token hash; spends a CLI session's refresh token, and lists and revokes a user's sessions by id |
@@ -18,7 +19,7 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `PasswordCredentialStore` | persists one verifier per user that has a password |
 | `PasswordAttemptStore` | bounds the verifications live at once; recording refuses past `MaxLivePasswordAttempts` (ADR-0041) |
 
-A second provider is a new file implementing `Provider`; call sites
+A further provider is a new file implementing `Provider`; call sites
 depend only on the interface. Raw session tokens live in cookies, or
 with the CLI that holds them; only SHA-256 hashes reach the database,
 the state a login issues, a CLI's refresh token and both device grant
@@ -87,6 +88,35 @@ migrations, as files a consumer copies out and runs against its own
 local Postgres (ADR-0092).
 `platform/tests/testprincipal/README.md` is its contract and invocation,
 the test image's included.
+
+## Sign in with Apple
+
+Apple is a provider with three differences, each decided in ADR-0235.
+
+- **The client secret** is an ES256 JWT `apple.go` signs per exchange
+  with the team's Sign in with Apple key, naming the team, the key and
+  the Services ID, alive five minutes. The key is the `.p8` file at
+  `APPLE_PRIVATE_KEY_FILE`, read under the key file rule (ADR-0015) and
+  parsed at start; the chart copies it from a Secret
+  (`deploy/charts/garam/README.md` §Values a deployment must supply,
+  `api.apple`). Apple is registered when all four of
+  `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and
+  `APPLE_PRIVATE_KEY_FILE` are set, and part of them refuses the
+  start.
+- **The answer is a form post.** Apple posts the code and state
+  cross-site, which carries no `SameSite=Lax` cookie, so
+  `POST /auth/callback/{provider}` checks nothing and answers 303 to
+  the same URL with them in the query: the top-level `GET` carries the
+  login's cookies, and the callback above runs unchanged. The ID token
+  is checked for signature, issuer, audience and expiry as Google's,
+  and for the nonce `AuthCodeURL` sent, derived from the PKCE verifier.
+  The name Apple posts on the first authorization alone rides a cookie
+  bound to the state to the `GET`, and names the account it creates;
+  without one the nickname is the token's address, or the subject where
+  that address is a private relay one.
+- **The subject** is `apple-` and 128 bits of the SHA-256 of Apple's
+  subject. No other provider may assert a subject under `apple-`, and
+  Apple may assert none outside it.
 
 ## The CLI's session
 

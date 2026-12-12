@@ -124,6 +124,17 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # Sign-in is the site's, so Google returns the browser there.
       GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-http://garam.localhost:3001/api/auth/callback/google}
+      # Sign in with Apple (ADR-0235), off unless all four of the first
+      # are set. Apple returns only to an https URL on a domain the
+      # Services ID registers, never localhost, so this stack leaves it
+      # off; a stack on such a domain sets them and mounts the .p8 file
+      # into this container, owned by its account and readable by it
+      # alone (ADR-0015), at APPLE_PRIVATE_KEY_FILE.
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY_FILE: ${APPLE_PRIVATE_KEY_FILE:-}
+      APPLE_REDIRECT_URL: ${APPLE_REDIRECT_URL:-}
       # Lets the local stack issue operator keys (ADR-0102), which the
       # console's key setup and its e2e need. It is the name a browser
       # of this host would give the listener, which the key setup shows

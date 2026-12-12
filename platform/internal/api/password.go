@@ -289,10 +289,30 @@ func localUserGRN(username string) (grn.GRN, error) {
 	return g, nil
 }
 
-// reservedSubject reports whether a provider asserted a subject in the
-// space garam mints local accounts from. Such a subject is refused
-// rather than adopted: honouring it would hand the provider's caller a
-// local account's row (ADR-0041).
-func reservedSubject(subject string) bool {
-	return strings.HasPrefix(subject, localPrefix)
+// providerSubjectPrefixes names the providers whose subjects open with
+// a prefix of their own, and the prefix (ADR-0235). Such a provider
+// asserts only subjects under it, and no other provider asserts one.
+var providerSubjectPrefixes = map[string]string{
+	"apple": authn.AppleSubjectPrefix,
+}
+
+// reservedSubject reports whether provider asserted a subject outside
+// the space it holds. A subject in the space garam mints local accounts
+// from is refused rather than adopted: honouring it would hand the
+// provider's caller a local account's row (ADR-0041). So is one under
+// another provider's prefix, which would hand it that provider's
+// account, and one outside the provider's own prefix where it has one.
+func reservedSubject(provider, subject string) bool {
+	if strings.HasPrefix(subject, localPrefix) {
+		return true
+	}
+	for owner, prefix := range providerSubjectPrefixes {
+		if owner != provider && strings.HasPrefix(subject, prefix) {
+			return true
+		}
+	}
+	if prefix, ok := providerSubjectPrefixes[provider]; ok && !strings.HasPrefix(subject, prefix) {
+		return true
+	}
+	return false
 }

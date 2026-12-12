@@ -26,11 +26,23 @@ spec:
 {{- $policy := .Values.api.policy }}
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $policy "value" "api.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $policy) | fromYamlArray) }}
+{{- $apple := .Values.api.apple }}
+{{- $appleSet := or $apple.clientId $apple.teamId $apple.keyId $apple.redirectUrl $apple.privateKey.secretName }}
+{{- $appleKey := dict "name" "apple-signin" "source" "/etc/garam/apple-signin-secret" "dest" "/run/garam/apple-signin" "mode" "0400" "sources" list }}
+{{- if $appleSet }}
+{{- $_ := set $appleKey "sources" (list (dict "secretName" (required "api.apple.privateKey.secretName is required once any api.apple value is set: the key is a Secret reference, never a value" $apple.privateKey.secretName) "key" (required "api.apple.privateKey.key is required once any api.apple value is set" $apple.privateKey.key))) }}
+{{- end }}
       # The signing key, where a Secret names it, is projected 0440, so
       # the pod's group decides who reads it: fsGroup makes that group
       # the copy's.
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
-{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "header" true "resources" .Values.api.resources) $signing) }}
+      # The Sign in with Apple key, where api.apple is set, is copied
+      # the same way.
+{{- if or $signing.sources $appleKey.sources }}
+      initContainers:
+{{- end }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $appleKey) }}
       containers:
         - name: api
           image: {{ include "garam.image" (dict "root" $ "name" "server") }}
@@ -59,6 +71,18 @@ spec:
                   name: {{ required "api.google.clientSecret.secretName is required once any api.google value is set: the secret is a Secret reference, never a value" $google.clientSecret.secretName }}
                   key: {{ required "api.google.clientSecret.secretKey is required once any api.google value is set" $google.clientSecret.secretKey }}
             {{- end }}
+            {{- if $appleSet }}
+            - name: APPLE_CLIENT_ID
+              value: {{ required "api.apple.clientId is required once any api.apple value is set: garam refuses to start holding part of the configuration, so the render refuses first" $apple.clientId | quote }}
+            - name: APPLE_TEAM_ID
+              value: {{ required "api.apple.teamId is required once any api.apple value is set" $apple.teamId | quote }}
+            - name: APPLE_KEY_ID
+              value: {{ required "api.apple.keyId is required once any api.apple value is set" $apple.keyId | quote }}
+            - name: APPLE_REDIRECT_URL
+              value: {{ required "api.apple.redirectUrl is required once any api.apple value is set" $apple.redirectUrl | quote }}
+            - name: APPLE_PRIVATE_KEY_FILE
+              value: {{ printf "%s/%s" $appleKey.dest $apple.privateKey.key | quote }}
+            {{- end }}
             # The policy feed is delivered here (ADR-0140), to the
             # policy service this chart deploys unless a value names
             # another.
@@ -86,12 +110,14 @@ spec:
             timeoutSeconds: 3
           volumeMounts:
 {{- include "garam.ownerOnlyMount" $signing }}
+{{- include "garam.ownerOnlyMount" $appleKey }}
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
       volumes:
 {{- include "garam.ownerOnlyVolumes" $signing }}
+{{- include "garam.ownerOnlyVolumes" $appleKey }}
         # The root the policy service is verified against. It is public,
         # so it is projected as it is.
         - name: policy-ca

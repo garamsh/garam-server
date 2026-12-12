@@ -3,13 +3,17 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -23,6 +27,14 @@ const (
 	sessionCookie  = "garam_session"
 	stateCookie    = "garam_oauth_state"
 	verifierCookie = "garam_oauth_verifier"
+	// nicknameCookie carries the name a form post brought from the
+	// cross-site post to the same-site GET that completes the flow,
+	// bound to the state it came with (ADR-0235).
+	nicknameCookie = "garam_oauth_nickname"
+
+	// maxFormCallbackBody bounds a form post's body: a code, a state,
+	// and a name.
+	maxFormCallbackBody = 16 << 10
 
 	// oauthFlowTTL bounds the login redirect round trip.
 	oauthFlowTTL = 10 * time.Minute
@@ -111,7 +123,12 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		writeError(w, err)
 		return
 	}
-	u, created, err := s.upsertUser(r, identity)
+	if _, formPost := p.(authn.FormPostProvider); formPost {
+		if nickname := formNickname(r, state.Value); nickname != "" {
+			identity.Nickname = nickname
+		}
+	}
+	u, created, err := s.upsertUser(r, p.Name(), identity)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -137,6 +154,7 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 	}
 	s.expireCookie(w, stateCookie)
 	s.expireCookie(w, verifierCookie)
+	s.expireCookie(w, nicknameCookie)
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	// `/` is the public landing page; a signed-in visitor belongs in
 	// the app the login was started for, at its path where there is
@@ -169,6 +187,76 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		}
 	}
 	http.Redirect(w, r, destination, http.StatusFound)
+}
+
+// OauthFormCallback takes the answer a provider posts by form and
+// continues it as the GET callback (ADR-0235). The post is cross-site,
+// so it carries none of the login's SameSite=Lax cookies and nothing
+// is decided here: the 303 to the same URL is a top-level GET that
+// carries them, where the state and the PKCE verifier are checked as
+// for any provider. A name the post carries travels on in a cookie
+// bound to the state, never in a URL. The cookie is set or expired on
+// every post, so one planted earlier never outlives the next sign-in.
+func (s *Server) OauthFormCallback(w http.ResponseWriter, r *http.Request, provider apigen.Provider) {
+	p, ok := s.providers[provider]
+	if !ok {
+		writeError(w, errorx.New(errorx.KindNotFound, "unknown provider"))
+		return
+	}
+	formPost, ok := p.(authn.FormPostProvider)
+	if !ok {
+		writeError(w, errorx.New(errorx.KindNotFound, "provider does not answer by form post"))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormCallbackBody)
+	if err := r.ParseForm(); err != nil {
+		writeError(w, errorx.Wrap(err, "callback form", errorx.KindInvalidArgument))
+		return
+	}
+	if r.PostForm.Get("error") != "" {
+		writeError(w, errorx.New(errorx.KindUnauthenticated, "the provider did not authorize the sign-in"))
+		return
+	}
+	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
+	if code == "" || state == "" {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "callback form needs a code and a state"))
+		return
+	}
+	if nickname := formPost.FormNickname(r.PostForm); nickname != "" {
+		s.setCookie(w, nicknameCookie, encodeFormNickname(state, nickname), oauthFlowTTL)
+	} else {
+		s.expireCookie(w, nicknameCookie)
+	}
+	query := url.Values{"code": {code}, "state": {state}}
+	// A reference that is a query alone keeps the path the browser
+	// posted to, whatever prefix a proxy in front of the api adds.
+	// http.Redirect would rewrite it against the request's own path.
+	w.Header().Set("Location", "?"+query.Encode())
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// encodeFormNickname binds a name to the state it came with, as the
+// cookie value carries it: the state, a dot, and the name in base64url.
+func encodeFormNickname(state, nickname string) string {
+	return state + "." + base64.RawURLEncoding.EncodeToString([]byte(nickname))
+}
+
+// formNickname reads the name a form post left for the flow whose state
+// is state, or "" where it left none or left it for another flow.
+func formNickname(r *http.Request, state string) string {
+	cookie, err := r.Cookie(nicknameCookie)
+	if err != nil {
+		return ""
+	}
+	bound, encoded, ok := strings.Cut(cookie.Value, ".")
+	if !ok || subtle.ConstantTimeCompare([]byte(bound), []byte(state)) != 1 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil || !utf8.Valid(raw) {
+		return ""
+	}
+	return authn.CleanNickname(string(raw))
 }
 
 // ListProviders returns the names of the registered sign-in providers.
@@ -211,10 +299,11 @@ func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
-// upsertUser returns the user for the identity, creating it on first
-// login. The provider subject becomes the user's GRN identifier.
-func (s *Server) upsertUser(r *http.Request, identity *authn.Identity) (*user.User, bool, error) {
-	if reservedSubject(identity.Subject) {
+// upsertUser returns the user for the identity provider asserted,
+// creating it on first login. The provider subject becomes the user's
+// GRN identifier.
+func (s *Server) upsertUser(r *http.Request, provider string, identity *authn.Identity) (*user.User, bool, error) {
+	if reservedSubject(provider, identity.Subject) {
 		return nil, false, errorx.New(errorx.KindUnauthenticated, "provider subject claims a reserved identifier")
 	}
 	g := userGRN(identity.Subject)

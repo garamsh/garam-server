@@ -2014,6 +2014,14 @@ ADRs:
   one line of it, which the daemon writes in the bot's home for its next
   task; the hub writes nothing in the volume; amends 0219 decision 6 in
   part; accepted, backend built (#2489)
+- [0235](./adr/0235-apple-is-a-provider-whose-form-post-callback-continues-as-the-get-callback-and-whose-subjects-are-its-own.md)
+  — Sign in with Apple is a `Provider` signing an ES256 client secret
+  per exchange with the team's key, read from an owner-only file, and
+  checking the ID token's nonce derived from the PKCE verifier; its
+  form-post callback answers 303 to the `GET` callback, which carries
+  the `SameSite=Lax` cookies, with the posted name in a cookie bound to
+  the state; its subjects are `apple-` and a hash of Apple's, which no
+  other provider may assert; accepted, built (#2515)
 - [0238](./adr/0238-a-canvas-keeps-the-bytes-of-its-images-in-the-hubs-database-and-the-hub-draws-them-as-data-images.md)
   — a canvas's images are rows of `canvas_images` in `hub.db` (png, jpeg,
   gif, webp; 2 MiB an image, 32 and 16 MiB a canvas), put by whoever edits

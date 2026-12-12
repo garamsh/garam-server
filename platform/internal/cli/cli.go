@@ -27,6 +27,17 @@
 //	                       provider is not registered)
 //	GOOGLE_CLIENT_SECRET   Google OAuth client secret (optional)
 //	GOOGLE_REDIRECT_URL    OAuth callback URL
+//	APPLE_CLIENT_ID        Sign in with Apple Services ID (optional; it,
+//	                       APPLE_TEAM_ID, APPLE_KEY_ID and
+//	                       APPLE_PRIVATE_KEY_FILE are set together or
+//	                       not at all — unset, the apple provider is not
+//	                       registered)
+//	APPLE_TEAM_ID          Apple developer team ID
+//	APPLE_KEY_ID           ID of the Sign in with Apple key
+//	APPLE_PRIVATE_KEY_FILE that key's .p8 file, readable by its owner
+//	                       alone (ADR-0015)
+//	APPLE_REDIRECT_URL     its callback URL, registered as the Services
+//	                       ID's return URL
 //	GARAM_MACHINE_ADDR     machine listener address (default ":8443")
 //	GARAM_MACHINE_HEALTH_ADDR  serve machine's probe listen address
 //	                       (default ":8444"); the machine listener
@@ -228,6 +239,11 @@ const (
 	envGoogleClientID            envName = "GOOGLE_CLIENT_ID"
 	envGoogleClientSecret        envName = "GOOGLE_CLIENT_SECRET"
 	envGoogleRedirectURL         envName = "GOOGLE_REDIRECT_URL"
+	envAppleClientID             envName = "APPLE_CLIENT_ID"
+	envAppleTeamID               envName = "APPLE_TEAM_ID"
+	envAppleKeyID                envName = "APPLE_KEY_ID"
+	envApplePrivateKeyFile       envName = "APPLE_PRIVATE_KEY_FILE"
+	envAppleRedirectURL          envName = "APPLE_REDIRECT_URL"
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envAgentTokenLifetime        envName = "GARAM_AGENT_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"

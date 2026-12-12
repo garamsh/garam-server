@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type fakeIssuer struct {
 	claims map[string]any
 	// tamper breaks the ID token signature before returning it.
 	tamper bool
+	// tokenForm is the form the token endpoint last received.
+	tokenForm url.Values
 }
 
 func newFakeIssuer(t *testing.T) *fakeIssuer {
@@ -64,6 +67,7 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 		require.NoError(t, r.ParseForm())
 		require.NotEmpty(t, r.Form.Get("code"), "authorization code")
 		require.NotEmpty(t, r.Form.Get("code_verifier"), "PKCE verifier")
+		f.tokenForm = r.PostForm
 		writeTestJSON(t, w, map[string]any{
 			"access_token": "at",
 			"token_type":   "Bearer",
@@ -152,11 +156,11 @@ func TestGoogleProvider_AuthCodeURL(t *testing.T) {
 		Issuer:      issuer.srv.URL,
 	})
 	require.NoError(t, err)
-	url := p.AuthCodeURL("state-1", "verifier-1")
-	assert.Contains(t, url, "state=state-1")
-	assert.Contains(t, url, "code_challenge=")
-	assert.Contains(t, url, "code_challenge_method=S256")
-	assert.Contains(t, url, "client_id=client-id")
+	authURL := p.AuthCodeURL("state-1", "verifier-1")
+	assert.Contains(t, authURL, "state=state-1")
+	assert.Contains(t, authURL, "code_challenge=")
+	assert.Contains(t, authURL, "code_challenge_method=S256")
+	assert.Contains(t, authURL, "client_id=client-id")
 }
 
 func TestNewGoogleProvider_DiscoveryFailure(t *testing.T) {

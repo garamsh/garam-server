@@ -106,8 +106,11 @@ registration/key custody. Message issuer publication stays ADR-0101's.
 **Browser-facing.** The `garam_session` cookie, which is a server-side
 row keyed by the token's hash
 ([ADR-0005](./adr/0005-server-side-sessions.md)). Signing in mints it,
-either through a redirect provider — Google is the only one left
-([ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md))
+either through a redirect provider — Google, and Apple, whose answer
+arrives by a form post that `POST /auth/callback/{provider}` turns
+into the `GET` callback
+([ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md),
+[ADR-0235](./adr/0235-apple-is-a-provider-whose-form-post-callback-continues-as-the-get-callback-and-whose-subjects-are-its-own.md))
 — or against a password garam verifies itself, which is an endpoint
 rather than a provider
 ([ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)).
