@@ -106,3 +106,35 @@ func TestBotPermissionChecks_RefuseWhatTheRouteDoesNotAsk(t *testing.T) {
 	longest := `{"checks":[{"action":"tool-call","target":"` + strings.Repeat("a", 253) + `"}]}`
 	assert.Equal(t, http.StatusOK, f.do(t, "POST", path, longest, owner).Code, "control: 253 bytes are asked")
 }
+
+// TestBotPermissionChecks_AskForARegisteredBotByItsSlug holds ADR-0259:
+// the bot registered with an organization and active is asked about as
+// the principal and the resource, by the slug of its registration; one
+// still waiting and one the organization holds nothing of are not found.
+func TestBotPermissionChecks_AskForARegisteredBotByItsSlug(t *testing.T) {
+	f := newRegistrationFixture(t)
+	waiting := f.request(t, offerBody)
+	active, _ := f.activeBot(t)
+	slugOf := func(b apigen.RegisteredBot) string { return b.Grn[len("grn:"+f.slug+"/iam/bot/"):] }
+	var asked []policydecision.Question
+	f.probe = func(q policydecision.Question) bool {
+		asked = append(asked, q)
+		return q.Context["site"] != "paste.example"
+	}
+	body := `{"checks":[{"action":"site-reach","target":"paste.example"},{"action":"site-reach","target":"example.com"}]}`
+
+	rec := f.do(t, "POST", f.path("/bots/"+slugOf(active)+"/permission-checks"), body, f.admin)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.BotPermissionCheckAnswer](t, rec)
+	require.Len(t, got.Results, 2)
+	assert.Equal(t, apigen.BotPermissionCheckResultDecision("deny"), got.Results[0].Decision)
+	assert.Equal(t, apigen.BotPermissionCheckResultDecision("allow"), got.Results[1].Decision)
+	require.Len(t, asked, 2)
+	assert.Equal(t, active.Grn, asked[0].Subject.String())
+	assert.Equal(t, active.Grn, asked[0].Resource.String())
+
+	assert.Equal(t, http.StatusNotFound,
+		f.do(t, "POST", f.path("/bots/"+slugOf(waiting)+"/permission-checks"), body, f.admin).Code, "a registration not yet active")
+	assert.Equal(t, http.StatusNotFound,
+		f.do(t, "POST", f.path("/bots/personal/permission-checks"), body, f.admin).Code, "a bot the organization holds nothing of")
+}

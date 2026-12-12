@@ -1,13 +1,17 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
+	"github.com/garamsh/garam/platform/internal/registration"
 )
 
 // maxBotPermissionChecks bounds one request, as maxPermissionChecks
@@ -50,8 +54,8 @@ func (s *Server) CheckBotPermissions(w http.ResponseWriter, r *http.Request, org
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "a bot permission check asks 1 to 50 pairs"))
 		return
 	}
-	self := bot.BotGRN(orgSlug, botID)
-	if err := s.availability.Known(r.Context(), self); err != nil {
+	self, err := s.checkedBot(r.Context(), orgSlug, botID)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -81,4 +85,28 @@ func (s *Server) CheckBotPermissions(w http.ResponseWriter, r *http.Request, org
 		results[i] = apigen.BotPermissionCheckResult{Action: check.Action, Target: check.Target, Decision: decision}
 	}
 	writeJSON(w, http.StatusOK, apigen.BotPermissionCheckAnswer{Results: results})
+}
+
+// checkedBot answers the GRN of the bot the route asks about: the bot
+// the organization holds a declaration of, or else the bot registered
+// with it and active, named by its registration's slug. Any other bot,
+// including a member's personal bot the organization holds nothing of,
+// is not found (ADR-0259).
+func (s *Server) checkedBot(ctx context.Context, orgSlug apigen.Org, id apigen.BotDeclaration) (grn.GRN, error) {
+	declared := bot.BotGRN(orgSlug, id)
+	err := s.availability.Known(ctx, declared)
+	if !errors.Is(err, bot.ErrBotNotFound) || s.registrations == nil {
+		return declared, err
+	}
+	registered, rerr := s.registrations.Get(ctx, registration.NewBotGRN(orgGRN(orgSlug), id))
+	if errors.Is(rerr, registration.ErrBotNotFound) {
+		return grn.GRN{}, err
+	}
+	if rerr != nil {
+		return grn.GRN{}, rerr
+	}
+	if registered.State != registration.StateActive || registered.Organization != orgGRN(orgSlug) {
+		return grn.GRN{}, err
+	}
+	return registered.GRN, nil
 }

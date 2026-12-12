@@ -328,6 +328,8 @@ type registrationFixture struct {
 	slug           string
 	admin, member  *http.Cookie
 	reader, nobody *http.Cookie
+	// probe, where set, answers the questions nobody acts on.
+	probe func(policydecision.Question) bool
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -344,15 +346,19 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		{userGRNOf("admin-sub"), org.ActionBotRead}: true, {userGRNOf("admin-sub"), org.ActionBotRegister}: true,
 		{userGRNOf("member-sub"), org.ActionBotRead}: true, {userGRNOf("reader-sub"), org.ActionBotRead}: true,
 	}
-	f.answers(func(q policydecision.Question) (bool, error) {
-		return allowed[permission{q.Subject, q.Action}], nil
-	})
-	return &registrationFixture{
+	r := &registrationFixture{
 		fixture: f, store: store, allowed: allowed, slug: slug, admin: admin,
 		member: f.sessionCookieFor(t, "member-sub", "Member"),
 		reader: f.sessionCookieFor(t, "reader-sub", "Reader"),
 		nobody: f.sessionCookieFor(t, "nobody-sub", "Nobody"),
 	}
+	f.answers(func(q policydecision.Question) (bool, error) {
+		if q.Probe && r.probe != nil {
+			return r.probe(q), nil
+		}
+		return allowed[permission{q.Subject, q.Action}], nil
+	})
+	return r
 }
 
 func (f *registrationFixture) path(rest string) string { return "/orgs/" + f.slug + rest }

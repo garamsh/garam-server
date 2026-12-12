@@ -2181,3 +2181,8 @@ ADRs:
   registered bot, and every open of another bot is written locally and
   told to the organization, coalesced in five minutes; accepted (#2776,
   #2781)
+- [0259](./adr/0259-the-policy-service-decides-for-the-bot-registered-with-an-organization-and-no-other.md)
+  — `permission-checks` answers for a bot the organization declares or
+  for one registered with it and active, by the registration's slug; a
+  waiting or ended registration and a personal bot are 404; amends 0248
+  (#2777)
