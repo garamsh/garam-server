@@ -22,7 +22,6 @@ import {
   slugFromGrn,
 } from "@/features/orgs";
 
-import { ItemCrumb } from "../../../../_components/item-crumb";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
@@ -365,7 +364,6 @@ export default async function OperatorPage({ params, searchParams }: Params) {
 
   return (
     <>
-      <ItemCrumb label={o.name} />
       <DetailPage
         name={o.name}
         idLabel="Identifier"

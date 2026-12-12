@@ -22,9 +22,9 @@ async function settle<T>(read: Promise<T>): Promise<T | null> {
 
 /**
  * Reads what the shell above the organization's pages needs and
- * reports it: the organization's name and the caller for Settings and
- * Starred, the caller's role for the switcher, and which sections the
- * server denies, asked in one check. The palette searches
+ * reports it: the organization's name and the caller, the caller's
+ * role for the list column, and which sections the server denies,
+ * asked in one check. The palette searches
  * by name when something is typed (`searchOrgObjects`), so no object
  * list is read here. Nothing here is a page's, so no failure reaches an
  * error or not-found boundary: a read that fails leaves its part empty,

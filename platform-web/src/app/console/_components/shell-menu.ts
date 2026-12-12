@@ -1,0 +1,103 @@
+import { Bot, ShieldCheck, UsersRound, type LucideIcon } from "lucide-react";
+
+import type { MessageKey } from "@/lib/messages";
+
+import { orgHref } from "./navigation";
+import type { OrgRole } from "./org-role";
+
+/** One list of a menu entry: where it leads and what it is called. */
+export type ShellItem = {
+  label: MessageKey;
+  /** The section below the organization; "" is its landing page. */
+  segment: string;
+  /** The lists one level down under this item, shown beneath it. */
+  children?: readonly ShellItem[];
+};
+
+/** One entry of an organization's menu (mockup 8, decision 3). */
+export type ShellEntry = {
+  id: "bots" | "people" | "admin";
+  label: MessageKey;
+  icon: LucideIcon;
+  /** The page the entry opens. */
+  home: string;
+  /** What its list column holds once it is opened. */
+  items: readonly ShellItem[];
+  /** The action at the end of the list column's top row. */
+  action?: { label: MessageKey; segment: string };
+  /** Shown to administrators only (decision 3). */
+  adminOnly?: boolean;
+};
+
+/** The organization's menu, in the order the first screen lists it. */
+export const SHELL_MENU: readonly ShellEntry[] = [
+  {
+    id: "bots",
+    label: "shell.menu.bots",
+    icon: Bot,
+    home: "agents",
+    items: [
+      { label: "shell.bots.bots", segment: "agents" },
+      { label: "shell.bots.registered", segment: "registered-bots" },
+    ],
+    action: { label: "shell.bots.new", segment: "agents/new" },
+  },
+  {
+    id: "people",
+    label: "shell.menu.people",
+    icon: UsersRound,
+    home: "people",
+    items: [{ label: "shell.admin.members", segment: "people" }],
+  },
+  {
+    id: "admin",
+    label: "shell.menu.admin",
+    icon: ShieldCheck,
+    home: "settings",
+    adminOnly: true,
+    items: [
+      {
+        label: "shell.admin.settings",
+        segment: "settings",
+        children: [
+          { label: "shell.admin.groups", segment: "teams" },
+          { label: "shell.admin.projects", segment: "projects" },
+          { label: "shell.admin.places", segment: "places" },
+          { label: "shell.admin.apps", segment: "apps" },
+          { label: "shell.admin.permissions", segment: "permissions" },
+          { label: "shell.admin.consents", segment: "consents" },
+          { label: "shell.admin.audit", segment: "audit" },
+        ],
+      },
+    ],
+  },
+];
+
+/**
+ * The roles that may open Admin. A role that was not read opens
+ * nothing: Admin is shown once the caller is known to administer.
+ */
+export function mayAdminister(role: OrgRole | null | undefined): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Every item of a list, each parent followed by the lists under it. */
+export function flatItems(items: readonly ShellItem[]): readonly ShellItem[] {
+  return items.flatMap((item) => [item, ...flatItems(item.children ?? [])]);
+}
+
+/**
+ * The menu entry a section belongs to, or none on the organization's
+ * landing page, where the menu itself is the first screen.
+ */
+export function entryOf(segment: string): ShellEntry | undefined {
+  if (segment === "") return undefined;
+  return SHELL_MENU.find((entry) =>
+    flatItems(entry.items).some((item) => item.segment === segment),
+  );
+}
+
+/** The URL of one of an entry's list items. */
+export function itemHref(org: string, item: ShellItem): string {
+  return orgHref(org, item.segment);
+}

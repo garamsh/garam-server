@@ -7,7 +7,6 @@ import { getIamPolicy, getOrg } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../../_components/api-unreachable";
-import { ItemCrumb } from "../../../../../_components/item-crumb";
 import { orgHref } from "../../../../../_components/navigation";
 import { PageHeader } from "../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../_components/refused-read";
@@ -93,7 +92,6 @@ export default async function NewVersionPage({ params }: Params) {
 
   return (
     <>
-      <ItemCrumb label={policy.name} />
       <SettingsPage
         title="New version"
         description={`A version of ${policy.name}. It is stored and not the default, so the policy decides as it did until you move the default.`}

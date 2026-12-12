@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UserMenu } from "@/app/console/_components/user-menu";
-import { SidebarProvider } from "@garam/design/ui/sidebar";
+import { LocaleProvider } from "@/lib/messages/locale-context";
+import { AppSettingsMenu, UserMenu } from "@/app/console/_components/user-menu";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { THEME_STORAGE_KEY } from "@garam/design/lib/theme";
 import { stubLocalStorage } from "@garam/design/testing/storage";
@@ -25,9 +25,10 @@ beforeEach(() => {
 function renderMenu(nickname: string, locale: "en" | "ko" = "en") {
   return render(
     <TooltipProvider>
-      <SidebarProvider>
-        <UserMenu nickname={nickname} locale={locale} />
-      </SidebarProvider>
+      <LocaleProvider locale={locale}>
+        <AppSettingsMenu />
+        <UserMenu nickname={nickname} />
+      </LocaleProvider>
     </TooltipProvider>,
   );
 }
@@ -36,17 +37,16 @@ describe("user menu", () => {
   it("names the signed-in user", () => {
     renderMenu("Alice");
 
-    // Presence: the trigger's name is the sr-only "Open account menu",
-    // the avatar's initials, the nickname and "Signed in".
-    expect(screen.getByRole("button", { name: /Alice/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Your account" }),
+    ).toHaveAttribute("title", "Alice");
   });
 
   it("signs the user out", async () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    // Presence, as above: the nickname is one part of the trigger's.
-    await user.click(screen.getByRole("button", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     expect(loggedOut).toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "App settings" }));
     expect(
       await screen.findByRole("menuitemradio", { name: "System" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -70,7 +70,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "App settings" }));
     expect(
       await screen.findByRole("menuitemradio", { name: "English" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -83,7 +83,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice", "ko");
 
-    await user.click(screen.getByRole("button", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "앱 설정" }));
 
     expect(await screen.findByText("언어")).toBeInTheDocument();
   });

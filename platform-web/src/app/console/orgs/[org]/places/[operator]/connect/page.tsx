@@ -8,7 +8,6 @@ import {
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
-import { ItemCrumb } from "../../../../../_components/item-crumb";
 import { orgHref } from "../../../../../_components/navigation";
 import { PageHeader } from "../../../../../_components/page-header";
 import { liveKeys } from "../../_components/operator-status";
@@ -74,7 +73,6 @@ export default async function ConnectOperatorPage({
     const name = record.status === "ok" ? record.data.name : operator;
     return (
       <>
-        <ItemCrumb label={name} />
         <PairConnectWizard
           org={org}
           name={name}
@@ -134,7 +132,6 @@ export default async function ConnectOperatorPage({
   if (problem === null && initialStep === "issue" && !canIssue) {
     return (
       <>
-        <ItemCrumb label={name} />
         {header}
         <Banner
           tone="info"
@@ -147,7 +144,6 @@ export default async function ConnectOperatorPage({
   const operatorHref = `${orgHref(org, "places")}/${operator}`;
   return (
     <>
-      <ItemCrumb label={name} />
       <ConnectWizard
         org={org}
         operator={operator}

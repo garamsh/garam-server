@@ -12,23 +12,15 @@ test.describe("console shell", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
+    // The rail still marks the organization the page is inside.
     await expect(
-      breadcrumb.getByRole("link", { name: "Groups and leads", exact: true }),
-    ).toBeVisible();
+      page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: signedIn.orgName }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(
-      breadcrumb.getByText("Not found", { exact: true }),
-    ).toBeVisible();
-    await expect(breadcrumb.getByText("Group", { exact: true })).toHaveCount(0);
-    await expect(
-      page.getByRole("navigation", { name: "Organization sections" }),
-    ).toBeVisible();
-    // The organization's layout stayed mounted, so its role read did
-    // too.
-    await page.getByRole("button", { name: /Switch organization/ }).click();
-    await expect(
-      page.getByRole("menuitem", { name: signedIn.orgName }),
-    ).toContainText("Owner");
+      page.getByRole("link", { name: /back to the menu/ }),
+    ).toContainText("Admin");
   });
 
   test("offers no sections inside an organization the caller does not hold", async ({
@@ -40,15 +32,7 @@ test.describe("console shell", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
-    await expect(breadcrumb).toContainText("Organizations");
-    await expect(
-      breadcrumb.getByText("Not found", { exact: true }),
-    ).toBeVisible();
-    await expect(breadcrumb).not.toContainText("Home");
-    await expect(
-      page.getByRole("navigation", { name: "Organization sections" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Menu" })).toHaveCount(0);
   });
 
   test("draws one focus ring on a link in a page's content", async ({

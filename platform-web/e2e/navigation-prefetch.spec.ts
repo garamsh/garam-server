@@ -16,10 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/consents`);
-    const sections = page.getByRole("navigation", {
-      name: "Settings",
-      exact: true,
-    });
+    const sections = page.getByRole("list", { name: "Admin", exact: true });
     await expect(
       sections.getByRole("link", { name: "Projects", exact: true }),
     ).toBeVisible();

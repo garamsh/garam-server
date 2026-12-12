@@ -6,7 +6,6 @@ import { getIamPolicy, getOrg } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { ItemCrumb } from "../../../../_components/item-crumb";
 import { orgHref } from "../../../../_components/navigation";
 import { Outcome, OutcomeProvider } from "../../../../_components/outcome";
 import { PageHeader } from "../../../../_components/page-header";
@@ -89,7 +88,6 @@ export default async function PolicyPage({ params }: Params) {
 
   return (
     <OutcomeProvider>
-      <ItemCrumb label={policy.name} />
       <DetailPage
         name={policy.name}
         idLabel="Identifier"

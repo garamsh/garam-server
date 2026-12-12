@@ -16,11 +16,11 @@ test.describe("organization settings", () => {
     await expect(general.getByRole("status")).toHaveText(
       "Saved as Renamed Org",
     );
-    // The breadcrumb reads the organization from the shell, which the
-    // rename revalidated.
+    // The rail reads the organization from the shell, which the rename
+    // revalidated.
     await expect(
       page
-        .getByRole("navigation", { name: "breadcrumb" })
+        .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: "Renamed Org", exact: true }),
     ).toBeVisible();
   });

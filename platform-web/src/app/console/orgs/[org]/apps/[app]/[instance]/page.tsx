@@ -18,7 +18,6 @@ import {
   lookupOrgMembers,
 } from "@/features/orgs";
 
-import { ItemCrumb } from "../../../../../_components/item-crumb";
 import { PageHeader } from "../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../_components/refused-read";
 import { DetailPage } from "../../../../../_components/templates/detail-page";
@@ -237,7 +236,6 @@ export default async function InstancePage({ params, searchParams }: Params) {
 
   return (
     <>
-      <ItemCrumb label={r.name} />
       <DetailPage
         name={r.name}
         idLabel="Identifier"

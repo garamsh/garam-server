@@ -1949,6 +1949,7 @@ ADRs:
   reader, over Starred bots, Settings and the account; Settings holds
   every other section in one list; supersedes 0204 in part; accepted,
   built (#2460); its Chat and Documents entries are superseded by 0245
+  and its sidebar by 0260
 - [0225](./adr/0225-a-pc-joins-an-organization-as-a-record-of-its-hub-and-shows-it-one-representative-bot.md)
   — a PC joins an organization of the signed-in garam.sh account as one
   row of its hub, which stays this PC's: a representative bot (the
@@ -2186,6 +2187,12 @@ ADRs:
   for one registered with it and active, by the registration's slug; a
   waiting or ended registration and a personal bot are 404; amends 0248
   (#2777)
+- [0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)
+  — the console shell is a 64 pixel rail of organization badges and the
+  account, and a list column that opens on the organization's menu
+  (Bots, People, Admin for administrators) and drills into the entry
+  chosen; the resizable sidebar, the reorderable menu and the stars go;
+  supersedes 0224 in part; accepted (#2809)
 - [0261](./adr/0261-the-desktop-shell-is-a-rail-of-spaces-a-drill-down-list-column-a-tab-bar-and-a-floating-chat-dock.md)
   — the desktop shell is a rail of spaces (the core's current
   organization), a column that drills from a space's menu to a list, a

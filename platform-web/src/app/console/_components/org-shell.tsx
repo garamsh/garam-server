@@ -8,7 +8,7 @@ import type { OrgRole } from "./org-role";
 
 /**
  * What the organization's layout read for the shell around its pages:
- * its name, who the caller is, their role and the sidebar entries the
+ * its name, who the caller is, their role and the sections the
  * server denies them. A part whose read failed is empty: no name, no
  * user, no role, no entry left out.
  */
@@ -17,11 +17,11 @@ export type OrgShell = {
   name: string | null;
   user: { grn: string; nickname: string } | null;
   role: OrgRole | null;
-  /** Keys of the sidebar entries whose read the server denied. */
+  /** Keys of the sections whose read the server denied. */
   hidden: readonly string[];
 };
 
-// The organization's layout reads these; the sidebar and the palette
+// The organization's layout reads these; the list column and the palette
 // render above that layout and never receive its params. A store
 // rather than a context carries them up: a context provider above the
 // page re-renders on the report, and a page boundary still streaming

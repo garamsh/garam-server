@@ -36,7 +36,7 @@ test.describe("Home", () => {
     );
   });
 
-  test("leaves out of a member's sidebar what no policy lets them read, and says why", async ({
+  test("leaves out of a member's menu what no policy lets them read", async ({
     page,
     context,
     baseURL,
@@ -46,26 +46,19 @@ test.describe("Home", () => {
     await signInAs(context, baseURL, member.sessionToken);
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    const nav = page.getByRole("navigation", { name: "Organization sections" });
-    await expect(
-      nav.getByText(
-        "Permissions, App access and Audit log hidden: no policy lets you read them.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    // The control: what the member role reads is still listed.
-    await expect(nav.getByRole("link", { name: "Bots" })).toBeVisible();
+    const menu = page.getByRole("list", { name: "Menu" });
+    // What the member role reads is listed; Admin is not, for a member.
+    await expect(menu.getByRole("link", { name: "Bots" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "People" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Admin" })).toHaveCount(0);
 
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
-    const settings = page.getByRole("navigation", {
-      name: "Settings",
-      exact: true,
-    });
-    await expect(settings.getByRole("link", { name: "General" })).toBeVisible();
-    await expect(
-      settings.getByRole("link", { name: "Permissions" }),
-    ).toHaveCount(0);
-    await expect(settings.getByRole("link", { name: "Audit log" })).toHaveCount(
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
+    const admin = page.getByRole("list", { name: "Admin", exact: true });
+    await expect(admin.getByRole("link", { name: "Groups" })).toBeVisible();
+    await expect(admin.getByRole("link", { name: "Permissions" })).toHaveCount(
+      0,
+    );
+    await expect(admin.getByRole("link", { name: "Access log" })).toHaveCount(
       0,
     );
   });
@@ -73,19 +66,12 @@ test.describe("Home", () => {
   test("lists the owner's sections in full", async ({ page, signedIn }) => {
     // The control for the member above: the same page, an owner.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
-    const nav = page.getByRole("navigation", { name: "Organization sections" });
-    const settings = page.getByRole("navigation", {
-      name: "Settings",
-      exact: true,
-    });
+    const admin = page.getByRole("list", { name: "Admin", exact: true });
 
     await expect(
-      settings.getByRole("link", { name: "Permissions" }),
+      admin.getByRole("link", { name: "Permissions" }),
     ).toBeVisible();
-    await expect(
-      settings.getByRole("link", { name: "Audit log" }),
-    ).toBeVisible();
-    await expect(nav.getByText(/hidden: no policy/)).toHaveCount(0);
+    await expect(admin.getByRole("link", { name: "Access log" })).toBeVisible();
   });
 
   for (const theme of ["light", "dark"] as const) {
@@ -110,10 +96,11 @@ test.describe("Home", () => {
       await signInAs(context, baseURL, member.sessionToken);
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      const nav = page.getByRole("navigation", {
-        name: "Organization sections",
-      });
-      await expect(nav.getByText(/hidden: no policy/)).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Menu" }).getByRole("link", {
+          name: "People",
+        }),
+      ).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

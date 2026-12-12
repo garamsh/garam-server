@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionDialog } from "@/app/console/_components/action-dialog";
 import { CommandPalette } from "@/app/console/_components/command-palette";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
+import { LocaleProvider } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -50,27 +51,28 @@ beforeEach(() => {
   stubLocalStorage();
 });
 
-function renderPalette(list: typeof orgs | null = orgs) {
+function renderPalette(
+  list: typeof orgs | null = orgs,
+  locale: "en" | "ko" = "en",
+) {
   return render(
-    <>
+    <LocaleProvider locale={locale}>
       <input aria-label="Group name" />
       <CommandPalette orgs={list} />
-    </>,
+    </LocaleProvider>,
   );
 }
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /Search or jump to/ }));
+  await user.keyboard("{Control>}k{/Control}");
   return screen.findByRole("dialog", { name: "Search or jump to" });
 }
 
 describe("command palette", () => {
-  it("puts nothing but its button on the page while closed", () => {
+  it("puts nothing on the page while closed", () => {
     renderPalette();
 
-    expect(
-      screen.getByRole("button", { name: /Search or jump to/ }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Search/ })).toBeNull();
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
@@ -188,6 +190,24 @@ describe("command palette", () => {
     // Presence: each hint is a key and the word after it.
     expect(dialog).toHaveTextContent(/↵\s*to open/);
     expect(dialog).toHaveTextContent(/esc\s*to close/);
+  });
+
+  it("words itself in Korean for a Korean console", async () => {
+    const user = userEvent.setup();
+    renderPalette(orgs, "ko");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const dialog = await screen.findByRole("dialog", {
+      name: "검색 또는 이동",
+    });
+
+    expect(dialog).toHaveTextContent("이동");
+    expect(dialog).toHaveTextContent("구성원");
+    expect(dialog).toHaveTextContent("새 조직");
+    expect(dialog).toHaveTextContent("시스템 테마 사용");
+    expect(dialog).toHaveTextContent(/↵\s*열기/);
+    expect(dialog).not.toHaveTextContent("Go to");
+    expect(screen.getByPlaceholderText("구성원, 봇, 그룹 찾기…")).toBeVisible();
   });
 
   it("switches organization", async () => {

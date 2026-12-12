@@ -13,7 +13,6 @@ import { getOrg, lookupOrgMembers, slugFromGrn } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { ItemCrumb } from "../../../../_components/item-crumb";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { DetailPage } from "../../../../_components/templates/detail-page";
@@ -143,7 +142,6 @@ export default async function PersonPage({ params }: Params) {
 
   return (
     <>
-      <ItemCrumb label={name} />
       <DetailPage
         mark={<MemberMark kind="person" name={name} className="size-7" />}
         name={name}

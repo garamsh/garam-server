@@ -10,24 +10,21 @@ test.describe("accessibility", () => {
     }) => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      await expect(
-        page.getByRole("navigation", { name: "Organization sections" }),
-      ).toBeVisible();
+      await expect(page.getByRole("list", { name: "Menu" })).toBeVisible();
       // The theme the test asked for is the one on screen.
       await expect(page.locator("html")).toHaveClass(
         theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
       );
 
       await expectHydrated(page);
-      expect(
-        await axeViolations(page, ['[data-slot="sidebar"]', "header"]),
-      ).toEqual([]);
+      expect(await axeViolations(page, ["aside", "header"])).toEqual([]);
     });
   }
 
   test("the command palette passes axe", async ({ page, signedIn }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-    await page.getByRole("button", { name: /Search or jump to/ }).click();
+    await expectHydrated(page);
+    await page.keyboard.press("Control+k");
     await expect(
       page.getByRole("dialog", { name: "Search or jump to" }),
     ).toBeVisible();

@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
-import { MarkMissing } from "./missing-page";
-
 /**
  * What a console page that does not exist shows, on the page grid like
  * any other page. An organization or entry the caller cannot see
@@ -20,7 +18,6 @@ export function NotFoundBlock() {
       aria-labelledby="console-not-found-title"
       className="flex max-w-lg flex-col items-start gap-4"
     >
-      <MarkMissing />
       <p className="font-mono text-xs text-muted-foreground">404</p>
       <div className="flex flex-col gap-1.5">
         <h1 id="console-not-found-title" className="text-2xl tracking-tight">

@@ -85,8 +85,7 @@ export function formatDuration(from: string | Date, now: Date = new Date()) {
   const start = from instanceof Date ? from : new Date(from);
   if (Number.isNaN(start.getTime())) return null;
   const ms = Math.max(0, now.getTime() - start.getTime());
-  const unit = (n: number, name: string) =>
-    `${n} ${name}${n === 1 ? "" : "s"}`;
+  const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? "" : "s"}`;
   if (ms < MINUTE) return unit(Math.floor(ms / SECOND), "second");
   if (ms < HOUR) return unit(Math.floor(ms / MINUTE), "minute");
   if (ms < DAY) return unit(Math.floor(ms / HOUR), "hour");

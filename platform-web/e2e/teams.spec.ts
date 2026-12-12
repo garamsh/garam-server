@@ -42,17 +42,15 @@ test.describe("teams", () => {
     page,
     signedIn,
   }) => {
-    const footer = page.locator('[data-slot="sidebar-footer"]');
-    const breadcrumb = page.getByRole("navigation", {
-      name: "breadcrumb",
-      exact: true,
-    });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await footer.getByRole("link", { name: "Settings", exact: true }).click();
     await page
-      .getByRole("navigation", { name: "Settings", exact: true })
-      .getByRole("link", { name: "Groups and leads", exact: true })
+      .getByRole("list", { name: "Menu" })
+      .getByRole("link", { name: "Admin", exact: true })
+      .click();
+    await page
+      .getByRole("list", { name: "Admin", exact: true })
+      .getByRole("link", { name: "Groups", exact: true })
       .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await page
@@ -67,13 +65,9 @@ test.describe("teams", () => {
         exact: true,
       }),
     ).toBeVisible();
-    // Substring on purpose: the breadcrumb is a trail, and the section
-    // and the team are two items in it.
-    await expect(breadcrumb).toContainText("Groups and leads");
-    await expect(breadcrumb).toContainText(signedIn.groupName);
     await expect(
-      footer.getByRole("link", { name: "Settings", exact: true }),
-    ).toHaveAttribute("aria-current", "location");
+      page.getByRole("link", { name: "Groups", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
 
     await page.goBack();
 
@@ -82,7 +76,8 @@ test.describe("teams", () => {
       page.getByRole("link", { name: signedIn.groupName, exact: true }),
     ).toBeVisible();
 
-    await breadcrumb
+    await page
+      .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: signedIn.orgName, exact: true })
       .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);

@@ -30,6 +30,8 @@ import {
   type ObjectSearch,
 } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
+import { useTranslator } from "@/lib/messages/locale-context";
+import type { MessageKey } from "@/lib/messages";
 
 import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
@@ -41,25 +43,25 @@ import { usePageActions } from "./page-actions";
  */
 const OBJECT_KIND: Record<
   FoundKind,
-  { heading: string; open: (id: string) => string; list: string }
+  { heading: MessageKey; open: (id: string) => string; list: string }
 > = {
   person: {
-    heading: "Members",
+    heading: "nav.members",
     open: (id) => `people/${id}`,
     list: "people",
   },
   agent: {
-    heading: "Bots",
+    heading: "nav.bots",
     open: (id) => `agents/${id}`,
     list: "agents",
   },
   team: {
-    heading: "Groups and leads",
+    heading: "nav.groups",
     open: (id) => `teams/${id}`,
     list: "teams",
   },
   project: {
-    heading: "Projects",
+    heading: "nav.projects",
     open: (id) => `projects/${id}`,
     list: "projects",
   },
@@ -158,6 +160,7 @@ export function CommandPaletteDialog({
   orgs: readonly ConsoleOrg[] | null;
 }) {
   const router = useRouter();
+  const t = useTranslator();
   const { setTheme } = useTheme();
   const shell = useOrgShell();
   const actions = usePageActions();
@@ -199,12 +202,14 @@ export function CommandPaletteDialog({
           className="fixed top-[15%] left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <DialogPrimitive.Title className="sr-only">
-            {actionsOnly ? "Actions on this page" : "Search or jump to"}
+            {actionsOnly
+              ? t("palette.title.actions")
+              : t("palette.title.search")}
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
             {actionsOnly
-              ? "Choose what to do here; each says what follows from it."
-              : "Find a member, agent, group or project, go to a section, act on this page, switch organization, or change the theme."}
+              ? t("palette.description.actions")
+              : t("palette.description.search")}
           </DialogPrimitive.Description>
           <Command filter={paletteFilter} className="rounded-none! p-0">
             <div className="flex items-center gap-2 border-b px-4">
@@ -214,8 +219,8 @@ export function CommandPaletteDialog({
                 onValueChange={setSearch}
                 placeholder={
                   actionsOnly
-                    ? "Actions on this page…"
-                    : "Find a member, agent or group…"
+                    ? t("palette.placeholder.actions")
+                    : t("palette.placeholder.search")
                 }
                 className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-0"
               />
@@ -223,13 +228,13 @@ export function CommandPaletteDialog({
             <CommandList className="max-h-80 p-1.5">
               <CommandEmpty>
                 {actionsOnly && actions.length === 0
-                  ? "This page offers no actions here."
+                  ? t("palette.empty.noActions")
                   : searching
-                    ? "Searching…"
-                    : "Nothing matches that."}
+                    ? t("palette.empty.searching")
+                    : t("palette.empty.nothing")}
               </CommandEmpty>
               {actions.length > 0 && (
-                <CommandGroup heading="Actions on this page">
+                <CommandGroup heading={t("palette.group.actions")}>
                   {actions.map((action) => (
                     <CommandItem
                       key={action.id}
@@ -256,7 +261,7 @@ export function CommandPaletteDialog({
                     objects.length > 0 && (
                       <CommandGroup
                         key={kind}
-                        heading={OBJECT_KIND[kind].heading}
+                        heading={t(OBJECT_KIND[kind].heading)}
                       >
                         {objects.map((object) => (
                           <CommandItem
@@ -296,8 +301,10 @@ export function CommandPaletteDialog({
                             }
                             className="text-muted-foreground"
                           >
-                            {more} more in{" "}
-                            {OBJECT_KIND[kind].heading.toLowerCase()}…
+                            {t("palette.more", {
+                              count: more,
+                              kind: t(OBJECT_KIND[kind].heading).toLowerCase(),
+                            })}
                           </CommandItem>
                         )}
                       </CommandGroup>
@@ -308,28 +315,28 @@ export function CommandPaletteDialog({
                   role="status"
                   className="px-2 py-1.5 text-sm text-muted-foreground"
                 >
-                  garam didn&apos;t answer the search.
+                  {t("palette.unanswered")}
                 </p>
               )}
               {!actionsOnly && sections.length > 0 && org && (
-                <CommandGroup heading="Go to">
+                <CommandGroup heading={t("palette.group.goTo")}>
                   {sections.map((entry) => (
                     <CommandItem
                       key={entry.segment}
                       value={`section ${entry.segment}`}
-                      keywords={[entry.label]}
+                      keywords={[t(entry.label)]}
                       onSelect={() =>
                         run(() => router.push(orgHref(org, entry.segment)))
                       }
                     >
                       <entry.icon />
-                      {entry.label}
+                      {t(entry.label)}
                     </CommandItem>
                   ))}
                 </CommandGroup>
               )}
               {!actionsOnly && (
-                <CommandGroup heading="Organizations">
+                <CommandGroup heading={t("palette.group.organizations")}>
                   {(orgs ?? []).map((candidate) => (
                     <CommandItem
                       key={candidate.slug}
@@ -345,53 +352,53 @@ export function CommandPaletteDialog({
                   ))}
                   <CommandItem
                     value="org-new"
-                    keywords={["New organization", "create"]}
+                    keywords={[t("nav.newOrganization")]}
                     onSelect={() => run(() => router.push("/console/orgs/new"))}
                   >
                     <Plus />
-                    New organization
+                    {t("nav.newOrganization")}
                   </CommandItem>
                 </CommandGroup>
               )}
               {!actionsOnly && (
-                <CommandGroup heading="Theme">
+                <CommandGroup heading={t("palette.group.theme")}>
                   <CommandItem
                     value="theme-system"
-                    keywords={["Use system theme"]}
+                    keywords={[t("palette.theme.system")]}
                     onSelect={() => run(() => setTheme("system"))}
                   >
                     <Monitor />
-                    Use system theme
+                    {t("palette.theme.system")}
                   </CommandItem>
                   <CommandItem
                     value="theme-light"
-                    keywords={["Use light theme"]}
+                    keywords={[t("palette.theme.light")]}
                     onSelect={() => run(() => setTheme("light"))}
                   >
                     <Sun />
-                    Use light theme
+                    {t("palette.theme.light")}
                   </CommandItem>
                   <CommandItem
                     value="theme-dark"
-                    keywords={["Use dark theme"]}
+                    keywords={[t("palette.theme.dark")]}
                     onSelect={() => run(() => setTheme("dark"))}
                   >
                     <Moon />
-                    Use dark theme
+                    {t("palette.theme.dark")}
                   </CommandItem>
                 </CommandGroup>
               )}
             </CommandList>
             <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <Kbd>↵</Kbd> to open
+                <Kbd>↵</Kbd> {t("palette.hint.open")}
               </span>
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd>
-                <Kbd>↓</Kbd> to move
+                <Kbd>↓</Kbd> {t("palette.hint.move")}
               </span>
               <span className="flex items-center gap-1.5">
-                <Kbd>esc</Kbd> to close
+                <Kbd>esc</Kbd> {t("palette.hint.close")}
               </span>
             </div>
           </Command>

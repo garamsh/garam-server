@@ -2,7 +2,6 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import ConsoleLayout from "@/app/console/layout";
-import { SidebarProvider } from "@garam/design/ui/sidebar";
 
 // react-dom cannot render the shell's async Server Components under
 // Testing Library. A thrown promise stands in for their pending reads
@@ -11,19 +10,15 @@ const shell = vi.hoisted(() => ({
   pending: undefined as Promise<void> | undefined,
 }));
 
-vi.mock("@/app/console/_components/console-sidebar", () => ({
-  ConsoleSidebar: () => {
+vi.mock("@/app/console/_components/console-shell", () => ({
+  ConsoleShell: () => {
     if (shell.pending) throw shell.pending;
     return <p>Sidebar</p>;
   },
-  ConsoleSidebarFallback: () => <p>Sidebar loading</p>,
 }));
 
-vi.mock("@/app/console/_components/console-breadcrumb", () => ({
-  ConsoleBreadcrumb: () => {
-    if (shell.pending) throw shell.pending;
-    return <p>Breadcrumb</p>;
-  },
+vi.mock("@/app/console/_components/shell-rail", () => ({
+  ShellRailFallback: () => <p>Sidebar loading</p>,
 }));
 
 vi.mock("@/app/console/_components/console-command", () => ({
@@ -38,14 +33,6 @@ vi.mock("@/app/console/_components/console-command", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs",
   useRouter: () => ({ push: () => {} }),
-}));
-
-// The provider's own read is a Server Component too; its seeding is
-// covered in console-sidebar-provider.test.tsx.
-vi.mock("@/app/console/_components/console-sidebar-provider", () => ({
-  ConsoleSidebarProvider: ({ children }: { children: React.ReactNode }) => (
-    <SidebarProvider>{children}</SidebarProvider>
-  ),
 }));
 
 afterEach(() => {
@@ -71,7 +58,6 @@ describe("console layout", () => {
       "Loading organizations…",
     );
     expect(screen.getByText("Sidebar loading")).toBeInTheDocument();
-    expect(screen.queryByText("Breadcrumb")).not.toBeInTheDocument();
     expect(screen.queryByText("Command palette")).not.toBeInTheDocument();
 
     await act(async () => {
@@ -79,19 +65,6 @@ describe("console layout", () => {
       resolve();
     });
     expect(screen.getByText("Sidebar")).toBeInTheDocument();
-    expect(screen.getByText("Breadcrumb")).toBeInTheDocument();
     expect(screen.getByText("Command palette")).toBeInTheDocument();
-  });
-
-  it("offers the sidebar trigger on every route", () => {
-    render(
-      <ConsoleLayout>
-        <p>Anything</p>
-      </ConsoleLayout>,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "Toggle Sidebar" }),
-    ).toBeInTheDocument();
   });
 });

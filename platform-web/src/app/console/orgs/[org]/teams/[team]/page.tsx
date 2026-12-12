@@ -14,7 +14,6 @@ import {
 } from "@/features/orgs";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { ItemCrumb } from "../../../../_components/item-crumb";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { DetailPage } from "../../../../_components/templates/detail-page";
@@ -176,7 +175,6 @@ export default async function TeamPage({ params }: Params) {
 
   return (
     <>
-      <ItemCrumb label={name} />
       <DetailPage
         name={name}
         idLabel="Group identifier"

@@ -8,13 +8,23 @@ function initial(name: string): string {
 }
 
 /** An organization's tile: its initial, or a building for none. */
-export function OrgTile({ name, size }: { name?: string; size: "md" | "sm" }) {
+export function OrgTile({
+  name,
+  size,
+}: {
+  name?: string;
+  size: "lg" | "md" | "sm";
+}) {
   return (
     <span
       aria-hidden
       className={cn(
         "flex aspect-square shrink-0 items-center justify-center rounded-md text-xs font-semibold",
-        size === "md" ? "size-6" : "size-5",
+        size === "lg"
+          ? "size-9 rounded-xl text-sm"
+          : size === "md"
+            ? "size-6"
+            : "size-5",
         name
           ? "bg-sidebar-primary text-sidebar-primary-foreground"
           : "bg-sidebar-accent text-sidebar-foreground",

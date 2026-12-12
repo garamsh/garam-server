@@ -1,13 +1,8 @@
 "use client";
 
-import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
-
-import { Button } from "@garam/design/ui/button";
-import { Kbd } from "@garam/design/ui/kbd";
-import { useHydrated } from "@/hooks/use-hydrated";
+import { useEffect, useState } from "react";
 
 import { isUnknownOrg, parseConsolePath, type ConsoleOrg } from "./navigation";
 
@@ -30,19 +25,9 @@ function typing(target: EventTarget | null): boolean {
   );
 }
 
-const noSubscription = () => () => {};
-
-/** The chord as this platform spells it; the server assumes a Mac. */
-function useChordLabel(): string {
-  return useSyncExternalStore(
-    noSubscription,
-    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"),
-    () => "⌘K",
-  );
-}
-
 /**
- * Jumps anywhere in the console from the keyboard: ⌘K or Ctrl+K from
+ * Jumps anywhere in the console from the keyboard, with no control on
+ * screen (mockup 8 has no top bar): ⌘K or Ctrl+K from
  * anywhere, and `/` from anywhere text is not being typed. `.` from
  * there opens it on the page's own actions alone. None opens it over
  * an alert dialog, which holds the visitor until they answer it — a
@@ -60,8 +45,6 @@ export function CommandPalette({
   const [requested, setRequested] = useState(false);
   const [actionsOnly, setActionsOnly] = useState(false);
   const location = parseConsolePath(usePathname());
-  const chordLabel = useChordLabel();
-  const hydrated = useHydrated();
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -92,26 +75,6 @@ export function CommandPalette({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        // A click before hydration would be lost, so the control waits,
-        // drawn at full strength so the first paint does not flicker.
-        disabled={!hydrated}
-        onPointerEnter={() => void loadDialog()}
-        onFocus={() => void loadDialog()}
-        onClick={() => {
-          setRequested(true);
-          setActionsOnly(false);
-          setOpen(true);
-        }}
-        aria-keyshortcuts="Meta+K Control+K /"
-        className="gap-2 px-2 text-muted-foreground disabled:opacity-100 sm:w-56 sm:justify-start"
-      >
-        <Search />
-        <span className="sr-only sm:not-sr-only">Search or jump to…</span>
-        <Kbd className="ml-auto hidden sm:inline-flex">{chordLabel}</Kbd>
-      </Button>
       {requested && (
         <CommandPaletteDialog
           open={open}
