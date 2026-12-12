@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { lookupBotRegistrations, lookupOrgMembers } from "@/features/orgs";
 import { translator } from "@/lib/messages";
@@ -79,6 +80,14 @@ export default async function RegisteredBotsPage({ params }: Params) {
       count={active.length}
       primaryAction={invite}
     >
+      <p>
+        <Link
+          className="underline"
+          href={`/console/orgs/${encodeURIComponent(org)}/registered-bots/requests`}
+        >
+          {t("botRequests.link")}
+        </Link>
+      </p>
       <Section title={t("registeredBots.active")} count={active.length} region>
         <RegisteredBotTable
           org={org}

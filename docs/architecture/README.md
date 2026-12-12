@@ -2159,3 +2159,11 @@ ADRs:
   account menu sets the cookie; the registered-bot screens are the first
   words in it; accepted, built in part (#2779; the rest of the console
   is #2793)
+- [0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md)
+  — an organization asks a member to create a bot with a SOUL it
+  writes once; the member reads it and accepts or refuses; accepting
+  creates the bot as an agent of the organization in the transaction
+  that records it, kept when the member leaves and listed as the
+  organization's; asking is `iam:bot.request`; accepted, built in part:
+  the platform routes and the organization's screens (#2780; the
+  member's side on the desktop is #2794)

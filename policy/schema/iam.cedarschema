@@ -184,6 +184,11 @@ namespace Iam {
   // registration (ADR-0251). Reading stays `bot.read`.
   action "bot.register" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
+  // Asking a member to create a bot for the organization, reading what
+  // was asked and taking it back (ADR-0257). The bot is the
+  // organization's own, so asking is an administrator's.
+  action "bot.request" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org, Bot] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

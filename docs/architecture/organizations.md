@@ -81,7 +81,13 @@ The desktop writes each time the owner or their personal bot opened the
 bot's mailbox or chat (`recordRegisteredBotAccess`, with that
 credential) and an administrator reads it (`listRegisteredBotAccess`,
 `iam:bot.register`); the desktop's side is #2781. A bot the organization asks a
-person to create is not in this table (#2780). A member who leaves or
+person to create is not in this table: it is an agent of the organization
+created by an acceptance
+([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md);
+`requestBotCreation`, `listBotCreationRequests`,
+`withdrawBotCreationRequest` ask `iam:bot.request`, and the member lists,
+accepts or refuses with `listMyBotCreationRequests`,
+`acceptBotCreationRequest`, `refuseBotCreationRequest`). A member who leaves or
 is removed takes their registrations with them.
 `platform/api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776 and the organization's screens,

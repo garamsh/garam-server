@@ -150,3 +150,7 @@ export {
   inviteBotRegistration,
   type RegistrationState,
 } from "./api/registration-writes";
+export {
+  requestBotCreation,
+  withdrawBotCreationRequest,
+} from "./api/bot-request-writes";

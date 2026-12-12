@@ -424,6 +424,48 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotCreationRequestOwnedBy.
+const (
+	BotCreationRequestOwnedByOrganization BotCreationRequestOwnedBy = "organization"
+)
+
+// Valid indicates whether the value is a known member of the BotCreationRequestOwnedBy enum.
+func (e BotCreationRequestOwnedBy) Valid() bool {
+	switch e {
+	case BotCreationRequestOwnedByOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotCreationRequestState.
+const (
+	BotCreationRequestStateAccepted  BotCreationRequestState = "accepted"
+	BotCreationRequestStateAsked     BotCreationRequestState = "asked"
+	BotCreationRequestStateLapsed    BotCreationRequestState = "lapsed"
+	BotCreationRequestStateRefused   BotCreationRequestState = "refused"
+	BotCreationRequestStateWithdrawn BotCreationRequestState = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the BotCreationRequestState enum.
+func (e BotCreationRequestState) Valid() bool {
+	switch e {
+	case BotCreationRequestStateAccepted:
+		return true
+	case BotCreationRequestStateAsked:
+		return true
+	case BotCreationRequestStateLapsed:
+		return true
+	case BotCreationRequestStateRefused:
+		return true
+	case BotCreationRequestStateWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotIsolation.
 const (
 	Isolated BotIsolation = "isolated"
@@ -645,25 +687,25 @@ func (e CredentialEventOutcome) Valid() bool {
 
 // Defines values for DeclarationOutcomeOutcome.
 const (
-	Applied             DeclarationOutcomeOutcome = "applied"
-	Conflict            DeclarationOutcomeOutcome = "conflict"
-	Invalid             DeclarationOutcomeOutcome = "invalid"
-	NamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
-	Refused             DeclarationOutcomeOutcome = "refused"
+	DeclarationOutcomeOutcomeApplied             DeclarationOutcomeOutcome = "applied"
+	DeclarationOutcomeOutcomeConflict            DeclarationOutcomeOutcome = "conflict"
+	DeclarationOutcomeOutcomeInvalid             DeclarationOutcomeOutcome = "invalid"
+	DeclarationOutcomeOutcomeNamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
+	DeclarationOutcomeOutcomeRefused             DeclarationOutcomeOutcome = "refused"
 )
 
 // Valid indicates whether the value is a known member of the DeclarationOutcomeOutcome enum.
 func (e DeclarationOutcomeOutcome) Valid() bool {
 	switch e {
-	case Applied:
+	case DeclarationOutcomeOutcomeApplied:
 		return true
-	case Conflict:
+	case DeclarationOutcomeOutcomeConflict:
 		return true
-	case Invalid:
+	case DeclarationOutcomeOutcomeInvalid:
 		return true
-	case NamespaceNotWatched:
+	case DeclarationOutcomeOutcomeNamespaceNotWatched:
 		return true
-	case Refused:
+	case DeclarationOutcomeOutcomeRefused:
 		return true
 	default:
 		return false
@@ -1952,6 +1994,59 @@ type BotAvailability struct {
 
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
+
+// BotCreationAsk defines model for BotCreationAsk.
+type BotCreationAsk struct {
+	Name string `json:"name"`
+	Soul string `json:"soul"`
+
+	// User The GRN of the member asked to create the bot.
+	User string `json:"user"`
+}
+
+// BotCreationPerson defines model for BotCreationPerson.
+type BotCreationPerson struct {
+	Grn  string `json:"grn"`
+	Name string `json:"name"`
+}
+
+// BotCreationRequest defines model for BotCreationRequest.
+type BotCreationRequest struct {
+	// Bot The GRN of the agent an acceptance created.
+	Bot       *string    `json:"bot,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	DecidedAt *time.Time `json:"decidedAt,omitempty"`
+
+	// ExpiresAt When an unanswered request lapses, 30 days after it was made.
+	ExpiresAt time.Time `json:"expiresAt"`
+	Id        string    `json:"id"`
+	Name      string    `json:"name"`
+
+	// Org The organization's slug.
+	Org string `json:"org"`
+
+	// OwnedBy A bot made by request belongs to the organization, never to the person.
+	OwnedBy     BotCreationRequestOwnedBy `json:"ownedBy"`
+	Person      BotCreationPerson         `json:"person"`
+	RequestedBy BotCreationPerson         `json:"requestedBy"`
+
+	// Soul What the organization wants the bot to start from. It never changes.
+	Soul string `json:"soul"`
+
+	// State lapsed is a request nobody answered before expiresAt; it no longer counts toward the person's cap and cannot be answered.
+	State BotCreationRequestState `json:"state"`
+}
+
+// BotCreationRequestOwnedBy A bot made by request belongs to the organization, never to the person.
+type BotCreationRequestOwnedBy string
+
+// BotCreationRequestState lapsed is a request nobody answered before expiresAt; it no longer counts toward the person's cap and cannot be answered.
+type BotCreationRequestState string
+
+// BotCreationRequestList defines model for BotCreationRequestList.
+type BotCreationRequestList struct {
+	Requests []BotCreationRequest `json:"requests"`
+}
 
 // BotInvitation defines model for BotInvitation.
 type BotInvitation struct {
@@ -3558,6 +3653,9 @@ type AvailabilityAfter = int64
 // AvailabilityWait defines model for availabilityWait.
 type AvailabilityWait = int
 
+// BotCreationRequestID defines model for botCreationRequest.
+type BotCreationRequestID = string
+
 // BotDeclaration defines model for botDeclaration.
 type BotDeclaration = string
 
@@ -3890,6 +3988,9 @@ type UpdateAppJSONRequestBody = AppChange
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
 
+// RequestBotCreationJSONRequestBody defines body for RequestBotCreation for application/json ContentType.
+type RequestBotCreationJSONRequestBody = BotCreationAsk
+
 // InviteBotRegistrationJSONRequestBody defines body for InviteBotRegistration for application/json ContentType.
 type InviteBotRegistrationJSONRequestBody = BotInvitation
 
@@ -4060,6 +4161,15 @@ type ServerInterface interface {
 	// UpdateMe Change the signed-in user's nickname.
 	// (PATCH /me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ListMyBotCreationRequests List the requests organizations made of the signed-in person.
+	// (GET /me/bot-creation-requests)
+	ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request)
+	// AcceptBotCreationRequest Accept a request, which creates the bot as an agent of the organization.
+	// (POST /me/bot-creation-requests/{request}/accept)
+	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// RefuseBotCreationRequest Refuse a request. Nothing is created.
+	// (POST /me/bot-creation-requests/{request}/refuse)
+	RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
 	// ListMyBotReplies List the replies registered bots sent the signed-in person.
 	// (GET /me/bot-replies)
 	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
@@ -4168,6 +4278,15 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// ListBotCreationRequests List the bots an organization asked its members to create. Requires `iam:bot.request`.
+	// (GET /orgs/{org}/bot-creation-requests)
+	ListBotCreationRequests(w http.ResponseWriter, r *http.Request, org Org)
+	// RequestBotCreation Ask a member to create a bot for the organization. Requires `iam:bot.request`.
+	// (POST /orgs/{org}/bot-creation-requests)
+	RequestBotCreation(w http.ResponseWriter, r *http.Request, org Org)
+	// WithdrawBotCreationRequest Take back a request the member has not answered. Requires `iam:bot.request`.
+	// (POST /orgs/{org}/bot-creation-requests/{request}/withdraw)
+	WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request, org Org, botCreationRequestID BotCreationRequestID)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
@@ -4826,6 +4945,72 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyBotCreationRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyBotCreationRequests(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptBotCreationRequest operation middleware
+func (siw *ServerInterfaceWrapper) AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptBotCreationRequest(w, r, botCreationRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefuseBotCreationRequest operation middleware
+func (siw *ServerInterfaceWrapper) RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefuseBotCreationRequest(w, r, botCreationRequestID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5942,6 +6127,93 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditRecords(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotCreationRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListBotCreationRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotCreationRequests(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestBotCreation operation middleware
+func (siw *ServerInterfaceWrapper) RequestBotCreation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestBotCreation(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawBotCreationRequest operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawBotCreationRequest(w, r, org, botCreationRequestID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10146,6 +10418,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-replies", wrapper.ListMyBotReplies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests", wrapper.ListBotCreationRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests", wrapper.RequestBotCreation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests/{request}/withdraw", wrapper.WithdrawBotCreationRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-creation-requests", wrapper.ListMyBotCreationRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/accept", wrapper.AcceptBotCreationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/refuse", wrapper.RefuseBotCreationRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)

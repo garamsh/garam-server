@@ -158,6 +158,10 @@ const (
 	// stays ActionBotRead. A registration hands over a SOUL and grants
 	// nothing else, so membership alone does not grant it.
 	ActionBotRegister = "iam:bot.register"
+	// ActionBotRequest is asking a member to create a bot for the
+	// organization, reading the requests and withdrawing one (ADR-0257).
+	// The member's own answer is theirs and asks nothing of it.
+	ActionBotRequest = "iam:bot.request"
 
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -255,7 +259,7 @@ var actions = []string{
 	ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
-	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister,
+	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister, ActionBotRequest,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -318,6 +322,7 @@ var machineActions = []struct {
 	{ActionBotPlace, false},
 	{ActionBotRead, true},
 	{ActionBotRegister, false},
+	{ActionBotRequest, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

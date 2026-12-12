@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/authn"
 	"github.com/garamsh/garam/platform/internal/bot"
+	"github.com/garamsh/garam/platform/internal/botrequest"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -59,6 +60,7 @@ type Server struct {
 	usage         bot.UsageStore
 	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
+	botRequests   botrequest.Store
 	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).

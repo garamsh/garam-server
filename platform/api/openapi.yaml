@@ -2969,6 +2969,165 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/bot-creation-requests:
+    get:
+      operationId: listBotCreationRequests
+      tags: [registration]
+      summary: List the bots an organization asked its members to create. Requires `iam:bot.request`.
+      description: >-
+        Every request of the organization in every state, newest first, at
+        most 1000, each with the SOUL it carries. An accepted request names
+        the bot it created, which is an agent of the organization:
+        `ownedBy` is always `organization` (ADR-0257).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequestList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: requestBotCreation
+      tags: [registration]
+      summary: Ask a member to create a bot for the organization. Requires `iam:bot.request`.
+      description: >-
+        Names a member of the organization, the name the bot is to have and
+        the SOUL the organization wants it to start from. The request waits
+        as `asked` until the member reads the SOUL and accepts or refuses
+        it. The SOUL cannot be revised: withdraw the request and ask again.
+        At most 20 unanswered requests wait on one member from one
+        organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotCreationAsk'
+      responses:
+        '201':
+          description: The request, as `asked`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequest'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/bot-creation-requests/{request}/withdraw:
+    post:
+      operationId: withdrawBotCreationRequest
+      tags: [registration]
+      summary: Take back a request the member has not answered. Requires `iam:bot.request`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/botCreationRequest'
+      responses:
+        '200':
+          description: The request, as `withdrawn`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequest'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/bot-creation-requests:
+    get:
+      operationId: listMyBotCreationRequests
+      tags: [registration]
+      summary: List the requests organizations made of the signed-in person.
+      description: >-
+        The requests of the organizations the caller is a member of, in
+        every state, newest first, at most 1000, each with the SOUL the person is to read
+        before answering.
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequestList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/bot-creation-requests/{request}/accept:
+    post:
+      operationId: acceptBotCreationRequest
+      tags: [registration]
+      summary: Accept a request, which creates the bot as an agent of the organization.
+      description: >-
+        The bot is created in the same transaction that records the
+        answer, with its own identity and queue, and belongs to the
+        organization, which keeps it if the person leaves. A request of an
+        organization the person has left is not found.
+      parameters:
+        - $ref: '#/components/parameters/botCreationRequest'
+      responses:
+        '200':
+          description: The request, as `accepted`, naming the bot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequest'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/bot-creation-requests/{request}/refuse:
+    post:
+      operationId: refuseBotCreationRequest
+      tags: [registration]
+      summary: Refuse a request. Nothing is created.
+      parameters:
+        - $ref: '#/components/parameters/botCreationRequest'
+      responses:
+        '200':
+          description: The request, as `refused`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationRequest'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/registered-bots:
     get:
       operationId: listRegisteredBots
@@ -5145,6 +5304,14 @@ components:
       schema:
         type: string
         maxLength: 64
+    botCreationRequest:
+      name: request
+      in: path
+      required: true
+      description: A bot creation request's identifier.
+      x-go-name: BotCreationRequestID
+      schema:
+        type: string
     registeredBotSlug:
       name: bot
       in: path
@@ -7679,6 +7846,78 @@ components:
         endedAt:
           type: string
           format: date-time
+    BotCreationAsk:
+      type: object
+      required: [user, name, soul]
+      properties:
+        user:
+          type: string
+          description: The GRN of the member asked to create the bot.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        soul:
+          type: string
+          minLength: 1
+          maxLength: 65536
+    BotCreationRequest:
+      type: object
+      required: [id, org, name, soul, state, ownedBy, person, requestedBy, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+        org:
+          type: string
+          description: The organization's slug.
+        name:
+          type: string
+        soul:
+          type: string
+          description: What the organization wants the bot to start from. It never changes.
+        state:
+          type: string
+          enum: [asked, accepted, refused, withdrawn, lapsed]
+          description: >-
+            lapsed is a request nobody answered before expiresAt; it no
+            longer counts toward the person's cap and cannot be answered.
+        ownedBy:
+          type: string
+          enum: [organization]
+          description: A bot made by request belongs to the organization, never to the person.
+        bot:
+          type: string
+          description: The GRN of the agent an acceptance created.
+        person:
+          $ref: '#/components/schemas/BotCreationPerson'
+        requestedBy:
+          $ref: '#/components/schemas/BotCreationPerson'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When an unanswered request lapses, 30 days after it was made.
+        decidedAt:
+          type: string
+          format: date-time
+    BotCreationPerson:
+      type: object
+      required: [grn, name]
+      properties:
+        grn:
+          type: string
+        name:
+          type: string
+    BotCreationRequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotCreationRequest'
     RegisteredBotList:
       type: object
       required: [bots]
