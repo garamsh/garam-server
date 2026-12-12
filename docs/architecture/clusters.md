@@ -180,16 +180,19 @@ instance, first met here.
   withdrawn key leaves the others served. Its state file holds each
   instance's key, record, cursor and outcomes (0600), a key is rotated
   every 30 days as the host connector's is, and an instance whose key
-  garam withdrew is dropped. Its applier is `NotApplied` until #2723
-  fills it: every declaration is reported `namespaceNotWatched` with a
-  message that opens `NotApplied:` and names why, in a `reportOnly`
-  report that watches no namespace, since the wire has no outcome of its
-  own for a declaration that was not tried, and nothing is applied. A
-  bot, its engine and its tools run in
-  one mvmd machine, each organization's declaration objects sit in a
-  namespace of its own under a `ResourceQuota` at its plan's cap of
-  concurrent bots, and a machine's egress reaches the internet and garam
-  alone. Built by #2723 and #2714.
+  garam withdrew is dropped. It applies each organization's declarations (#2723, built): the namespace
+  `org-<organization id>` is made on the first declaration and holds a
+  `ResourceQuota` at the plan's cap of concurrent bots and that cap times the
+  plan's disk, read from the plans file `connector/README.md` describes, never
+  from code. A declaration naming another namespace is `conflict`; one the
+  place will not carry (a pool, a workspace class of another provider, a bot
+  past the cap) is `refused` with the reason, an outcome interface 4 admits from
+  its release 0.6.0. The connector counts the namespace's bots before it writes
+  and the quota refuses the object past the cap whatever the count says. The
+  machine of each Bot is made by the manager's Workspace controller, not by the
+  connector; the cap of 6 machines and its queue have no producer yet (listed below), and the egress
+  rules #2714's. A bot, its engine and its tools run in one mvmd machine, and a
+  machine's egress reaches the internet and garam alone.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
   sealed**

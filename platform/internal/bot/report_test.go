@@ -56,6 +56,15 @@ func TestParseReport_RefusesWhatTheInterfaceRefuses(t *testing.T) {
 	assert.Len(t, r.Objects, 2)
 }
 
+func TestParseReport_AdmitsARefusedOutcome(t *testing.T) {
+	raw := strings.Replace(report, `"outcome":"applied"`, `"outcome":"refused","message":"the plan's cap is reached"`, 1)
+
+	r, err := bot.ParseReport([]byte(raw))
+
+	require.NoError(t, err)
+	assert.Equal(t, "refused", r.Declarations[0].Outcome)
+}
+
 // reports is bot.ReportStore holding placed as the identifiers
 // placed on reporter, and recording what it was asked to keep.
 type reports struct {

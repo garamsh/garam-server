@@ -6834,7 +6834,7 @@ components:
           format: int64
         outcome:
           type: string
-          enum: [applied, conflict, invalid, namespaceNotWatched]
+          enum: [applied, conflict, invalid, namespaceNotWatched, refused]
         message:
           type: string
           description: Display data, rendered as text.

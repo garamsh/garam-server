@@ -91,6 +91,7 @@ describe("createInstance", () => {
               orgGrn: "grn:root/iam/org/acme",
               createdBy: "grn:root/iam/user/alice",
               createdAt: "2026-11-03T08:00:00Z",
+              defaultCluster: false,
             },
             registration: {
               registrationToken: "t",

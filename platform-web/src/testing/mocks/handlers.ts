@@ -145,6 +145,7 @@ export const fieldBot: Instance = {
   orgGrn: acme.grn,
   createdBy: alice.grn,
   createdAt: "2026-11-03T08:00:00Z",
+  defaultCluster: false,
 };
 
 /** The one key `fieldBot` holds. */

@@ -69,6 +69,7 @@ export const InstanceParser = parserFor<Instance>()(
     orgGrn: GrnParser,
     createdBy: GrnParser,
     createdAt: z.string(),
+    defaultCluster: z.boolean(),
   }),
 );
 
@@ -235,7 +236,7 @@ const DeclarationOutcomeParser = parserFor<DeclarationOutcome>()(
   z.object({
     id: z.string(),
     generation: z.number(),
-    outcome: z.enum(["applied", "conflict", "invalid", "namespaceNotWatched"]),
+    outcome: z.enum(["applied", "conflict", "invalid", "namespaceNotWatched", "refused"]),
   }),
 );
 

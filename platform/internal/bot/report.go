@@ -79,7 +79,7 @@ const (
 var (
 	declaredKinds  = []string{"Bot", "Workspace", "WorkspaceClass", "BotPool"}
 	connectorModes = []string{"apply", "reportOnly"}
-	outcomes       = []string{"applied", "conflict", "invalid", "namespaceNotWatched"}
+	outcomes       = []string{"applied", "conflict", "invalid", "namespaceNotWatched", "refused"}
 	owners         = []string{OwnerGaram, OwnerCluster}
 )
 
