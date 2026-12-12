@@ -48,7 +48,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	g, err := localUserGRN(body.Username)
+	g, err := LocalUserGRN(body.Username)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -189,7 +189,7 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 // they are one answer, because telling them apart publishes the
 // account list (ADR-0041).
 func (s *Server) verifyPassword(r *http.Request, username string, p authn.Password) (*user.User, error) {
-	g, err := localUserGRN(username)
+	g, err := LocalUserGRN(username)
 	if err != nil {
 		// A username that cannot name an account is refused as one
 		// that names none. What this does reveal is whether a string
@@ -275,10 +275,12 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.Us
 	return nil
 }
 
-// localUserGRN builds the GRN for the local account a username names.
-// The reserved prefix is what keeps that account and any provider's
-// from ever being the same row.
-func localUserGRN(username string) (grn.GRN, error) {
+// LocalUserGRN builds the GRN for the local account a username names,
+// or ErrUsernameInvalid when it cannot name one. The reserved prefix is
+// what keeps that account and any provider's from ever being the same
+// row. The server and `garam bootstrap-owner` both mint accounts
+// through it.
+func LocalUserGRN(username string) (grn.GRN, error) {
 	if username == "" {
 		return grn.GRN{}, ErrUsernameInvalid
 	}

@@ -191,7 +191,9 @@ garam's retired templates and the browser's `operatorGrn`
   sessions.
 - Sign-in with a username and a password, which is not a provider: it
   is verified against a stored Argon2id verifier and issues the same
-  session (ADR-0041). Registering one needs an invitation.
+  session (ADR-0041). Registering one needs an invitation, except the
+  first account of an empty database, which `garam bootstrap-owner`
+  creates as the owner of a new organization (ADR-0239).
 - Invitation-based org membership with org roles (`owner`, `admin`,
   `member`) enforced on org-scoped HTTP APIs — including the group and
   project endpoints — through the authz evaluator seam.
@@ -256,13 +258,6 @@ garam's retired templates and the browser's `operatorGrn`
   instance
   ([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md),
   [apps.md](./apps.md)).
-- A first account on an empty database. `/register` mints one only from
-  an invitation (ADR-0006) and an invitation comes from an org admin, so
-  a database holding neither is reached with real Google credentials or
-  with rows written against it directly. The development-only provider
-  that used to stand in for this was removed
-  ([ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md))
-  and nothing replaced it.
 - Reconciling a cluster garam does not run. garam publishes six images
   and the chart at `deploy/charts/garam/` that describes a deployment
   (ADR-0042); which address each process answers on and which of them

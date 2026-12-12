@@ -2054,6 +2054,10 @@ ADRs:
   gif, webp; 2 MiB an image, 32 and 16 MiB a canvas), put by whoever edits
   it and drawn by the hub as `data:` images in its SVG; amends 0229;
   accepted, built (#2544)
+- [0239](./adr/0239-the-first-account-of-an-empty-database-is-made-by-garam-bootstrap-owner.md)
+  — the first account of an empty database is a password account that
+  owns a new organization, made by `garam bootstrap-owner`, which refuses
+  a database that holds a user; accepted, built (#2101)
 - [0240](./adr/0240-the-chart-turns-the-policy-feed-on-after-every-install-and-upgrade-and-garam-policy-feed-status-reads-it.md)
   — the chart runs `garam policy-feed ensure` as a post-install and
   post-upgrade hook, so the feed is on after install, upgrade and
