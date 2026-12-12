@@ -2080,3 +2080,11 @@ ADRs:
   and Settings, and `garam` carries no cowork command; supersedes 0127,
   0128, 0129, 0139, 0166 and 0215, and 0133, 0135 and 0224 in part;
   accepted, built (#2655)
+- [0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
+  — every organization has a default-cluster instance of a platform app of
+  its own, installed automatically with a fixed hosting policy and
+  metered, that the organization places bots on and cannot manage; one connector run by
+  garam registers a key per instance through an operator the deployment
+  names and applies each organization in a namespace under a quota, with a bot,
+  its engine and tools in one mvmd microVM whose egress reaches the
+  internet and garam alone; accepted, not built (#2502)
