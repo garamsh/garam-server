@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
+	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/user"
 	"github.com/garamsh/garam/platform/internal/watch"
 )
@@ -54,10 +55,11 @@ type Server struct {
 	standalone  agent.StandaloneService
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
-	availability *bot.AvailabilityService
-	usage        bot.UsageStore
-	usagePolicy  bot.UsagePolicy
-	cfg          Config
+	availability  *bot.AvailabilityService
+	usage         bot.UsageStore
+	usagePolicy   bot.UsagePolicy
+	registrations registration.Store
+	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter

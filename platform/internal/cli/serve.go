@@ -27,6 +27,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
+	registrationpg "github.com/garamsh/garam/platform/internal/registration/postgres"
 	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
 	"github.com/garamsh/garam/platform/internal/watch"
 	watchpg "github.com/garamsh/garam/platform/internal/watch/postgres"
@@ -171,7 +172,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPolicyRelay(relay).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
-		WithBotUsage(bots, usagePolicy)
+		WithBotUsage(bots, usagePolicy).
+		WithRegistrations(registrationpg.New(pool))
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {

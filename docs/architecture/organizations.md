@@ -46,6 +46,38 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
+**A registered personal bot is a SOUL its owner hands the organization
+by a handshake, and nothing else of it crosses**
+([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
+`platform/internal/registration` keeps it as a record of its own: not
+an agent, which an operator provisions and ADR-0014 keeps out of the
+members, and not a declaration. The record holds a name, its owner, a
+state (`requested`, `invited`, `active`, `ended`), who started it, where
+it runs (`member_pc` or `cluster`), its isolation (`isolated` or
+`on_this_pc`, shown and never refusing), and the SOUL text with its
+version. There is no representative and no desktop in it.
+The owner requests (`requestBotRegistration`, `reviseBotSoul`) and an
+administrator accepts (`approveBotRegistration`, naming the SOUL
+version read), or the organization invites a member
+(`inviteBotRegistration`), the owner answers with the SOUL
+(`answerBotInvitation`) and an administrator accepts it. Accepting, inviting and listing every
+registration ask `iam:bot.register`; reading the active ones
+(`listRegisteredBots`) stays `iam:bot.read`, and an owner reads their
+own registrations and SOUL (`listBotRegistrations`,
+`getBotRegistration`). A bot on a member's PC is listed with a notice
+that the PC's owner and their personal bot can open it. Either side
+ends a registration (`endBotRegistration`): the state becomes `ended`
+and the record and its mail stay. A member mails an active one with
+`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
+registered bot, and the owner cannot read its mailbox from garam.sh:
+the bot's own credential and routes are #2775, and the trace of who
+opened it waits for that and for #2781. A bot the organization asks a
+person to create is not in this table (#2780). A member who leaves or
+is removed takes their registrations with them.
+`platform/api/openapi.yaml` §registration is authoritative for the
+routes. The desktop's side is #2776 and the organization's screens,
+roles and groups for a registered bot are #2769.
+
 **Members are changed by four operations and an organization always
 keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).
 `updateOrgMember`, `removeOrgMember`, `leaveOrg` and

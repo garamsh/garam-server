@@ -349,6 +349,42 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotIsolation.
+const (
+	Isolated BotIsolation = "isolated"
+	OnThisPc BotIsolation = "on_this_pc"
+)
+
+// Valid indicates whether the value is a known member of the BotIsolation enum.
+func (e BotIsolation) Valid() bool {
+	switch e {
+	case Isolated:
+		return true
+	case OnThisPc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotMailDirection.
+const (
+	In  BotMailDirection = "in"
+	Out BotMailDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the BotMailDirection enum.
+func (e BotMailDirection) Valid() bool {
+	switch e {
+	case In:
+		return true
+	case Out:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotPermissionAction.
 const (
 	SecretUse BotPermissionAction = "secret-use"
@@ -382,6 +418,24 @@ func (e BotPermissionCheckResultDecision) Valid() bool {
 	case Allow:
 		return true
 	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotRunsOn.
+const (
+	BotRunsOnCluster  BotRunsOn = "cluster"
+	BotRunsOnMemberPc BotRunsOn = "member_pc"
+)
+
+// Valid indicates whether the value is a known member of the BotRunsOn enum.
+func (e BotRunsOn) Valid() bool {
+	switch e {
+	case BotRunsOnCluster:
+		return true
+	case BotRunsOnMemberPc:
 		return true
 	default:
 		return false
@@ -1143,16 +1197,58 @@ func (e PermissionResourceType) Valid() bool {
 
 // Defines values for PolicyStatus.
 const (
-	Active PolicyStatus = "active"
-	Draft  PolicyStatus = "draft"
+	PolicyStatusActive PolicyStatus = "active"
+	PolicyStatusDraft  PolicyStatus = "draft"
 )
 
 // Valid indicates whether the value is a known member of the PolicyStatus enum.
 func (e PolicyStatus) Valid() bool {
 	switch e {
-	case Active:
+	case PolicyStatusActive:
 		return true
-	case Draft:
+	case PolicyStatusDraft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RegisteredBotStartedBy.
+const (
+	RegisteredBotStartedByOrganization RegisteredBotStartedBy = "organization"
+	RegisteredBotStartedByOwner        RegisteredBotStartedBy = "owner"
+)
+
+// Valid indicates whether the value is a known member of the RegisteredBotStartedBy enum.
+func (e RegisteredBotStartedBy) Valid() bool {
+	switch e {
+	case RegisteredBotStartedByOrganization:
+		return true
+	case RegisteredBotStartedByOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RegisteredBotState.
+const (
+	RegisteredBotStateActive    RegisteredBotState = "active"
+	RegisteredBotStateEnded     RegisteredBotState = "ended"
+	RegisteredBotStateInvited   RegisteredBotState = "invited"
+	RegisteredBotStateRequested RegisteredBotState = "requested"
+)
+
+// Valid indicates whether the value is a known member of the RegisteredBotState enum.
+func (e RegisteredBotState) Valid() bool {
+	switch e {
+	case RegisteredBotStateActive:
+		return true
+	case RegisteredBotStateEnded:
+		return true
+	case RegisteredBotStateInvited:
+		return true
+	case RegisteredBotStateRequested:
 		return true
 	default:
 		return false
@@ -1203,16 +1299,16 @@ func (e ReportedObjectKind) Valid() bool {
 
 // Defines values for ReportedObjectOwner.
 const (
-	Cluster ReportedObjectOwner = "cluster"
-	Garam   ReportedObjectOwner = "garam"
+	ReportedObjectOwnerCluster ReportedObjectOwner = "cluster"
+	ReportedObjectOwnerGaram   ReportedObjectOwner = "garam"
 )
 
 // Valid indicates whether the value is a known member of the ReportedObjectOwner enum.
 func (e ReportedObjectOwner) Valid() bool {
 	switch e {
-	case Cluster:
+	case ReportedObjectOwnerCluster:
 		return true
-	case Garam:
+	case ReportedObjectOwnerGaram:
 		return true
 	default:
 		return false
@@ -1704,6 +1800,12 @@ type AuditRecordPage struct {
 	Records       []AuditRecord `json:"records"`
 }
 
+// BotApproval defines model for BotApproval.
+type BotApproval struct {
+	// SoulVersion The SOUL version the administrator read.
+	SoulVersion int `json:"soulVersion"`
+}
+
 // BotAvailability Whether a bot can take a message, as garam judges it from what its place reported and by garam's own clock (ADR-0197).
 type BotAvailability struct {
 	// Bot The bot's GRN.
@@ -1740,6 +1842,58 @@ type BotAvailability struct {
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
 
+// BotInvitation defines model for BotInvitation.
+type BotInvitation struct {
+	Name string `json:"name"`
+
+	// User The invited member's GRN.
+	User string `json:"user"`
+}
+
+// BotIsolation defines model for BotIsolation.
+type BotIsolation string
+
+// BotIsolationBody defines model for BotIsolationBody.
+type BotIsolationBody struct {
+	Isolation BotIsolation `json:"isolation"`
+}
+
+// BotMail defines model for BotMail.
+type BotMail struct {
+	Body string `json:"body"`
+
+	// Bot The registered bot's GRN.
+	Bot       string           `json:"bot"`
+	CreatedAt time.Time        `json:"createdAt"`
+	Direction BotMailDirection `json:"direction"`
+	Id        string           `json:"id"`
+	InReplyTo *string          `json:"inReplyTo,omitempty"`
+
+	// Person The member who wrote it, or who it answers.
+	Person string `json:"person"`
+}
+
+// BotMailDirection defines model for BotMail.Direction.
+type BotMailDirection string
+
+// BotMailBody defines model for BotMailBody.
+type BotMailBody struct {
+	Body string `json:"body"`
+}
+
+// BotMailList defines model for BotMailList.
+type BotMailList struct {
+	Mail []BotMail `json:"mail"`
+}
+
+// BotOffer What a registration hands over, the bot's SOUL and where and how it runs, and nothing else of the bot.
+type BotOffer struct {
+	Isolation BotIsolation `json:"isolation"`
+	Name      string       `json:"name"`
+	RunsOn    BotRunsOn    `json:"runsOn"`
+	Soul      string       `json:"soul"`
+}
+
 // BotPermissionAction defines model for BotPermissionAction.
 type BotPermissionAction string
 
@@ -1772,6 +1926,19 @@ type BotPermissionCheckResult struct {
 
 // BotPermissionCheckResultDecision defines model for BotPermissionCheckResult.Decision.
 type BotPermissionCheckResultDecision string
+
+// BotRunsOn defines model for BotRunsOn.
+type BotRunsOn string
+
+// BotRunsOnBody defines model for BotRunsOnBody.
+type BotRunsOnBody struct {
+	RunsOn BotRunsOn `json:"runsOn"`
+}
+
+// BotSoul defines model for BotSoul.
+type BotSoul struct {
+	Soul string `json:"soul"`
+}
 
 // BotUsage An organization's month of the default bot cluster (ADR-0237).
 type BotUsage struct {
@@ -2986,6 +3153,44 @@ type ProjectPatch struct {
 	Roles *ScopedRoles `json:"roles,omitempty"`
 }
 
+// RegisteredBot defines model for RegisteredBot.
+type RegisteredBot struct {
+	CreatedAt time.Time     `json:"createdAt"`
+	DecidedAt *time.Time    `json:"decidedAt,omitempty"`
+	EndedAt   *time.Time    `json:"endedAt,omitempty"`
+	Grn       string        `json:"grn"`
+	Isolation *BotIsolation `json:"isolation,omitempty"`
+	Name      string        `json:"name"`
+
+	// Notice For a bot on a member's PC: that the PC's owner and their personal bot can open it.
+	Notice *string `json:"notice,omitempty"`
+	Owner  struct {
+		Grn  string `json:"grn"`
+		Name string `json:"name"`
+	} `json:"owner"`
+
+	// PlaceChangedAt When where the bot runs or its isolation last changed while active.
+	PlaceChangedAt *time.Time `json:"placeChangedAt,omitempty"`
+	RunsOn         *BotRunsOn `json:"runsOn,omitempty"`
+
+	// Soul The SOUL text. Only `getBotRegistration` answers it.
+	Soul        *string                `json:"soul,omitempty"`
+	SoulVersion *int                   `json:"soulVersion,omitempty"`
+	StartedBy   RegisteredBotStartedBy `json:"startedBy"`
+	State       RegisteredBotState     `json:"state"`
+}
+
+// RegisteredBotStartedBy defines model for RegisteredBot.StartedBy.
+type RegisteredBotStartedBy string
+
+// RegisteredBotState defines model for RegisteredBot.State.
+type RegisteredBotState string
+
+// RegisteredBotList defines model for RegisteredBotList.
+type RegisteredBotList struct {
+	Bots []RegisteredBot `json:"bots"`
+}
+
 // Registry defines model for Registry.
 type Registry struct {
 	Services []RegistryService `json:"services"`
@@ -3290,6 +3495,9 @@ type ProjectSlug = string
 // Provider defines model for provider.
 type Provider = string
 
+// RegisteredBotSlug defines model for registeredBotSlug.
+type RegisteredBotSlug = string
+
 // ContractError defines model for ContractError.
 type ContractError = Error
 
@@ -3297,6 +3505,12 @@ type ContractError = Error
 type OauthCallbackParams struct {
 	Code  string `form:"code" json:"code"`
 	State string `form:"state" json:"state"`
+}
+
+// ListMyBotRepliesParams defines parameters for ListMyBotReplies.
+type ListMyBotRepliesParams struct {
+	// Before Only replies stored before this time.
+	Before *time.Time `form:"before,omitempty" json:"before,omitempty"`
 }
 
 // ListOrgsParams defines parameters for ListOrgs.
@@ -3544,6 +3758,9 @@ type UpdateAppJSONRequestBody = AppChange
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
 
+// InviteBotRegistrationJSONRequestBody defines body for InviteBotRegistration for application/json ContentType.
+type InviteBotRegistrationJSONRequestBody = BotInvitation
+
 // CheckBotPermissionsJSONRequestBody defines body for CheckBotPermissions for application/json ContentType.
 type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
 
@@ -3625,6 +3842,27 @@ type UpdateProjectJSONRequestBody = ProjectPatch
 // AddProjectMemberJSONRequestBody defines body for AddProjectMember for application/json ContentType.
 type AddProjectMemberJSONRequestBody = MemberRef
 
+// RequestBotRegistrationJSONRequestBody defines body for RequestBotRegistration for application/json ContentType.
+type RequestBotRegistrationJSONRequestBody = BotOffer
+
+// AnswerBotInvitationJSONRequestBody defines body for AnswerBotInvitation for application/json ContentType.
+type AnswerBotInvitationJSONRequestBody = BotOffer
+
+// ApproveBotRegistrationJSONRequestBody defines body for ApproveBotRegistration for application/json ContentType.
+type ApproveBotRegistrationJSONRequestBody = BotApproval
+
+// SetBotIsolationJSONRequestBody defines body for SetBotIsolation for application/json ContentType.
+type SetBotIsolationJSONRequestBody = BotIsolationBody
+
+// SendRegisteredBotMailJSONRequestBody defines body for SendRegisteredBotMail for application/json ContentType.
+type SendRegisteredBotMailJSONRequestBody = BotMailBody
+
+// SetBotRunsOnJSONRequestBody defines body for SetBotRunsOn for application/json ContentType.
+type SetBotRunsOnJSONRequestBody = BotRunsOnBody
+
+// ReviseBotSoulJSONRequestBody defines body for ReviseBotSoul for application/json ContentType.
+type ReviseBotSoulJSONRequestBody = BotSoul
+
 // TransferOrgOwnershipJSONRequestBody defines body for TransferOrgOwnership for application/json ContentType.
 type TransferOrgOwnershipJSONRequestBody = OwnershipTransfer
 
@@ -3684,6 +3922,9 @@ type ServerInterface interface {
 	// UpdateMe Change the signed-in user's nickname.
 	// (PATCH /me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ListMyBotReplies List the replies registered bots sent the signed-in person.
+	// (GET /me/bot-replies)
+	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
 	// ListMyDeclarations List the declarations the signed-in person placed on their own default-cluster instance.
 	// (GET /me/default-cluster/declarations)
 	ListMyDeclarations(w http.ResponseWriter, r *http.Request)
@@ -3789,6 +4030,12 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
+	// (GET /orgs/{org}/bot-registrations)
+	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
+	// InviteBotRegistration Invite a member to register a personal bot. Requires `iam:bot.register`.
+	// (POST /orgs/{org}/bot-registrations)
+	InviteBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotUsage Read the organization's use of the default bot cluster this month. Requires the `member` role.
 	// (GET /orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -4023,6 +4270,36 @@ type ServerInterface interface {
 	// RemoveProjectMember Remove a member from a project. Requires the `admin` role.
 	// (DELETE /orgs/{org}/projects/{project}/members/{member})
 	RemoveProjectMember(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug, memberGrn MemberGrn)
+	// ListRegisteredBots List the personal bots registered with an organization. Requires the `member` role.
+	// (GET /orgs/{org}/registered-bots)
+	ListRegisteredBots(w http.ResponseWriter, r *http.Request, org Org)
+	// RequestBotRegistration Offer a personal bot to an organization. Requires membership of it.
+	// (POST /orgs/{org}/registered-bots)
+	RequestBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
+	// EndBotRegistration End a registration. Requires being its owner or holding `iam:bot.register`.
+	// (DELETE /orgs/{org}/registered-bots/{bot})
+	EndBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// GetBotRegistration Read one registration with its SOUL. Requires being its owner or holding `iam:bot.register`.
+	// (GET /orgs/{org}/registered-bots/{bot})
+	GetBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// AnswerBotInvitation Answer the organization's invitation by attaching a bot's SOUL. Requires being its owner.
+	// (POST /orgs/{org}/registered-bots/{bot}/answer)
+	AnswerBotInvitation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
+	// (POST /orgs/{org}/registered-bots/{bot}/approval)
+	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// SetBotIsolation Set the isolation a registered bot runs with. Requires being its owner.
+	// (PUT /orgs/{org}/registered-bots/{bot}/isolation)
+	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role.
+	// (POST /orgs/{org}/registered-bots/{bot}/mail)
+	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// SetBotRunsOn Set where a registered bot runs. Requires being its owner.
+	// (PUT /orgs/{org}/registered-bots/{bot}/runs-on)
+	SetBotRunsOn(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
+	// (PUT /orgs/{org}/registered-bots/{bot}/soul)
+	ReviseBotSoul(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SearchOrg Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
 	// (GET /orgs/{org}/search)
 	SearchOrg(w http.ResponseWriter, r *http.Request, org Org, params SearchOrgParams)
@@ -4393,6 +4670,39 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyBotReplies operation middleware
+func (siw *ServerInterfaceWrapper) ListMyBotReplies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyBotRepliesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyBotReplies(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5476,6 +5786,58 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditRecords(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotRegistrations operation middleware
+func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotRegistrations(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InviteBotRegistration operation middleware
+func (siw *ServerInterfaceWrapper) InviteBotRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InviteBotRegistration(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8657,6 +9019,338 @@ func (siw *ServerInterfaceWrapper) RemoveProjectMember(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListRegisteredBots operation middleware
+func (siw *ServerInterfaceWrapper) ListRegisteredBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRegisteredBots(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestBotRegistration operation middleware
+func (siw *ServerInterfaceWrapper) RequestBotRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestBotRegistration(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndBotRegistration operation middleware
+func (siw *ServerInterfaceWrapper) EndBotRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndBotRegistration(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotRegistration operation middleware
+func (siw *ServerInterfaceWrapper) GetBotRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotRegistration(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerBotInvitation operation middleware
+func (siw *ServerInterfaceWrapper) AnswerBotInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerBotInvitation(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveBotRegistration operation middleware
+func (siw *ServerInterfaceWrapper) ApproveBotRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveBotRegistration(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotIsolation operation middleware
+func (siw *ServerInterfaceWrapper) SetBotIsolation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotIsolation(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendRegisteredBotMail operation middleware
+func (siw *ServerInterfaceWrapper) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendRegisteredBotMail(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotRunsOn operation middleware
+func (siw *ServerInterfaceWrapper) SetBotRunsOn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotRunsOn(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReviseBotSoul operation middleware
+func (siw *ServerInterfaceWrapper) ReviseBotSoul(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReviseBotSoul(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchOrg operation middleware
 func (siw *ServerInterfaceWrapper) SearchOrg(w http.ResponseWriter, r *http.Request) {
 
@@ -9051,6 +9745,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-replies", wrapper.ListMyBotReplies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.InviteBotRegistration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}", wrapper.EndBotRegistration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}", wrapper.GetBotRegistration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/soul", wrapper.ReviseBotSoul)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/answer", wrapper.AnswerBotInvitation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/runs-on", wrapper.SetBotRunsOn)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)

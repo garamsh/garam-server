@@ -49,6 +49,12 @@ on `dev` and in the open pull requests.
    them beside the others of ADR-0219 decision 1, and like them it
    imports no Wails, no daemon and not `internal/account/`: the app
    gives it the account through an interface of its own.
+
+   > Amended by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): what the organization
+   > holds of this PC is no representative and no published set. The
+   > PC offers a bot to an organization one at a time, handing over its
+   > SOUL alone; the row keeps the organization's registrations of this
+   > PC's bots, not a representative.
 2. **Only an organization of the signed-in account is joined.** Joining
    reads the account's organizations from garam's public API at that
    moment and refuses one it does not list. Membership is garam's,
@@ -62,6 +68,11 @@ on `dev` and in the open pull requests.
    identifier, so a PC that joins before it has a bot is represented
    by the first one made. A published bot is one of this PC's bots and
    never the representative.
+
+   > Superseded by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): the organization sees no
+   > representative of a PC and mails none. It addresses a registered bot
+   > by its own GRN, and the one representative is dropped from what
+   > garam holds.
 4. **The current organization is the hub's.** One row keeps the
    organization the app works in, or none for this PC only; joining
    makes the joined one current, and leaving the current one returns
@@ -83,6 +94,11 @@ on `dev` and in the open pull requests.
    garam as a member the organization can address, and carrying the
    organization's mail into its inbox over a connection the desktop
    opens (#2465, the desktop opens no inbound connection), is #2501.
+
+   > Decided by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): the organization's mail goes to
+   > a registered bot, not into the owner's inbox, and the owner's
+   > session is not the bot's credential (#2775). The owner cannot read
+   > the registered bot's mailbox from garam.sh.
 
 This amends ADR-0219 decision 3 in part: the one person may sign in to
 garam.sh and join its organizations, and is still the hub's only

@@ -37,6 +37,11 @@ on `dev` and in the open pull requests.
    the old names, so no alias is kept. The registered bots never
    include the representative, which stays the organization's one
    address to this PC (ADR-0225 decision 3).
+
+   > Amended by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): there is no representative to
+   > exclude, since garam holds none; a registration is one bot, handed
+   > over by its SOUL, accepted by the organization and ended by either
+   > side.
 2. **The owner ends a registration from the bot's own screen.** The
    core's `EndRegistration` removes one bot from one organization and
    touches nothing else: the bot, its chats and its memory stay on this
@@ -45,6 +50,11 @@ on `dev` and in the open pull requests.
    organizations the bot is registered with and ends each. The
    representative is not ended there: it is the organization's address
    to the PC, and the owner changes it by choosing another.
+
+   > Amended by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): ending sets the registration's
+   > state to `ended` on garam, which keeps the record and its mail with
+   > the organization; the bot, its memory and its chats stay on the PC.
+   > The representative is not a registration.
 3. **The owner is shown with each registered bot.** The overview
    carries the signed-in person's name, empty while nobody is signed
    in or garam does not answer, and the organization's screens in the
@@ -57,6 +67,11 @@ on `dev` and in the open pull requests.
    bots and admin screens have no registered personal bot to show an
    owner for. #2501 carries that, and the owner shown there, as
    scope.
+
+   > Decided by [ADR-0251](./0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md): the model is a record of the
+   > SOUL the owner hands over, with its state, place and isolation, and
+   > the organization shows the owner beside it. Mail goes to an active
+   > registration and the owner cannot read it from garam.sh.
 
 This amends ADR-0225 decisions 1, 3 and 5 in wording and adds decisions
 2 and 3 above; its other decisions stand.

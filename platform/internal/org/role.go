@@ -152,6 +152,12 @@ const (
 	// ActionBotRead is reading whether a bot can take a message
 	// (ADR-0197), decided on the organization.
 	ActionBotRead = "iam:bot.read"
+	// ActionBotRegister is accepting or refusing a member's offer to
+	// register a personal bot with the organization, inviting a member
+	// to, and ending a registration (ADR-0251). Reading a registered bot
+	// stays ActionBotRead. A registration hands over a SOUL and grants
+	// nothing else, so membership alone does not grant it.
+	ActionBotRegister = "iam:bot.register"
 
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -249,7 +255,7 @@ var actions = []string{
 	ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
-	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead,
+	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -311,6 +317,7 @@ var machineActions = []struct {
 	{ActionInstanceDelete, false},
 	{ActionBotPlace, false},
 	{ActionBotRead, true},
+	{ActionBotRegister, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

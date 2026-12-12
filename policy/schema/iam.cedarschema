@@ -179,6 +179,11 @@ namespace Iam {
   // what `agent.read` was before the rename too (ADR-0203).
   action "bot.read" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
+  // Accepting or refusing a member's offer to register a personal bot
+  // with the organization, inviting a member to, and ending a
+  // registration (ADR-0251). Reading stays `bot.read`.
+  action "bot.register" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User, Bot], resource: [Org, Bot] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192
