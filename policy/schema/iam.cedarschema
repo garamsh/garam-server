@@ -84,7 +84,7 @@ namespace Iam {
 
   // Each `<type>.*` group is the wildcard Role.Actions names, spelled
   // `iam:<type>.*`, and holds every action of that type and no other
-  // (ADR-0145 item 2). Bot, operator and cowork actions are named one
+  // (ADR-0145 item 2). Bot and operator actions are named one
   // at a time and have none, so a later action is granted when it is
   // decided.
   action "org.*" in ["role-owner"];

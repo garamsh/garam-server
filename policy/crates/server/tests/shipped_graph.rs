@@ -528,7 +528,7 @@ async fn a_type_of_another_service_writes_nothing_through_the_shipped_graph(pool
     let mut client = client(pool).await;
 
     let foreign = wire_upsert(
-        ("Cowork::Channel", "grn:acme/cowork/channel/one"),
+        ("Codehub::Repo", "grn:acme/codehub/repo/1"),
         10,
         &[ORG],
     );

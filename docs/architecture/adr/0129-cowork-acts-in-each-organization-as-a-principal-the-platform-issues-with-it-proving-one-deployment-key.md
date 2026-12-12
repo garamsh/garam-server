@@ -6,6 +6,8 @@
 > superseded in part by
 > [ADR-0192](./0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
 > (decision 1's principal and decision 5's three operations)
+> and superseded by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-10-28
 
 Drafted for #1664; #1655 reserves this number. The direction is the

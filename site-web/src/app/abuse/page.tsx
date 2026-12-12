@@ -16,8 +16,7 @@ export default function AbusePage() {
     <main className="mx-auto flex w-full max-w-prose flex-1 flex-col gap-4 px-6 py-14">
       <h1 className="font-heading text-2xl font-semibold">Report abuse</h1>
       <p>
-        garam.run hosts content made by garam&rsquo;s users and bots: cowork
-        results at <code>c-&lt;id&gt;.garam.run</code> and workspaces at{" "}
+        garam.run hosts content made by garam&rsquo;s users and bots: workspaces at{" "}
         <code>m-&lt;label&gt;.garam.run</code>.
       </p>
       <p>

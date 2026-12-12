@@ -113,15 +113,6 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 		{org.ActionAgentTemplatePublish, "iam:bot-template.publish"},
 		{org.ActionExecutionProfileRead, "iam:execution-profile.read"},
 		{org.ActionAgentExecutionRead, "iam:bot.execution-read"},
-
-		{org.ActionCoworkPageRead, "cowork:page.read"},
-		{org.ActionCoworkPageWrite, "cowork:page.write"},
-		{org.ActionCoworkChannelRead, "cowork:channel.read"},
-		{org.ActionCoworkChannelPost, "cowork:channel.post"},
-		{org.ActionCoworkTaskRead, "cowork:task.read"},
-		{org.ActionCoworkTaskWrite, "cowork:task.write"},
-		{org.ActionCoworkArtifactRead, "cowork:artifact.read"},
-		{org.ActionCoworkArtifactWrite, "cowork:artifact.write"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {
@@ -157,10 +148,6 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAgentTemplatePublish,
 			org.ActionExecutionProfileRead, org.ActionAgentExecutionRead,
 			org.ActionAgentReplace,
-			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,
-			org.ActionCoworkChannelRead, org.ActionCoworkChannelPost,
-			org.ActionCoworkTaskRead, org.ActionCoworkTaskWrite,
-			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
@@ -183,10 +170,6 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAgentTemplatePublish,
 			org.ActionExecutionProfileRead, org.ActionAgentExecutionRead,
 			org.ActionAgentReplace,
-			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,
-			org.ActionCoworkChannelRead, org.ActionCoworkChannelPost,
-			org.ActionCoworkTaskRead, org.ActionCoworkTaskWrite,
-			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
@@ -202,10 +185,6 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
 			org.ActionExecutionProfileRead,
-			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,
-			org.ActionCoworkChannelRead, org.ActionCoworkChannelPost,
-			org.ActionCoworkTaskRead, org.ActionCoworkTaskWrite,
-			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
 		},
 		org.RoleMember.Actions())
@@ -327,48 +306,6 @@ func TestRoleActions_OnlyOwnerAndAdminPublishOrReadExecution(t *testing.T) {
 	}
 }
 
-// TestRoleActions_EveryRoleReadsAndWritesCoworkPages pins ADR-0127's
-// default: a member of the organization reads and writes its cowork
-// pages, and a policy narrows that like any other action. Each is
-// named rather than granted as `cowork:*`, so an action a later
-// milestone adds is granted when it is decided and not before.
-func TestRoleActions_EveryRoleReadsAndWritesCoworkPages(t *testing.T) {
-	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionCoworkPageRead, string(r))
-		assert.Contains(t, r.Actions(), org.ActionCoworkPageWrite, string(r))
-		assert.NotContains(t, r.Actions(), "cowork:*", string(r))
-	}
-}
-
-// TestRoleActions_EveryRoleReadsAndPostsInCoworkChannels pins the
-// same default for messaging (ADR-0127, ADR-0128): a member reads and
-// posts in the organization's channels, and a policy narrows that.
-func TestRoleActions_EveryRoleReadsAndPostsInCoworkChannels(t *testing.T) {
-	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionCoworkChannelRead, string(r))
-		assert.Contains(t, r.Actions(), org.ActionCoworkChannelPost, string(r))
-	}
-}
-
-// TestRoleActions_EveryRoleReadsAndWritesCoworkTasks pins the same
-// default for tasks (ADR-0127): a member reads and writes the
-// organization's tasks, and a policy narrows that.
-func TestRoleActions_EveryRoleReadsAndWritesCoworkTasks(t *testing.T) {
-	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionCoworkTaskRead, string(r))
-		assert.Contains(t, r.Actions(), org.ActionCoworkTaskWrite, string(r))
-	}
-}
-
-// TestRoleActions_EveryRoleReadsAndWritesCoworkArtifacts pins the
-// same default for artifacts (ADR-0127).
-func TestRoleActions_EveryRoleReadsAndWritesCoworkArtifacts(t *testing.T) {
-	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionCoworkArtifactRead, string(r))
-		assert.Contains(t, r.Actions(), org.ActionCoworkArtifactWrite, string(r))
-	}
-}
-
 func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 	assert.Equal(t,
 		[]string{
@@ -379,10 +316,6 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionBotRead,
 			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
 			org.ActionExecutionProfileRead,
-			org.ActionCoworkPageRead, org.ActionCoworkPageWrite,
-			org.ActionCoworkChannelRead, org.ActionCoworkChannelPost,
-			org.ActionCoworkTaskRead, org.ActionCoworkTaskWrite,
-			org.ActionCoworkArtifactRead, org.ActionCoworkArtifactWrite,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
 			org.ActionOrgUpdate, org.ActionOrgInvite,
 			"iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
@@ -434,10 +367,10 @@ func TestRoleActions_OnlyAnOwnerDeletesACodehubOrganization(t *testing.T) {
 
 // TestIsAction_NamesNoCodehubAction holds that codehub's actions are
 // granted by the roles and asked of the policy service, not checked
-// by an operation of this platform. The cowork action beside them is
-// the control.
+// by an operation of this platform. An iam action beside them is the
+// control.
 func TestIsAction_NamesNoCodehubAction(t *testing.T) {
-	assert.True(t, org.IsAction(org.ActionCoworkPageRead))
+	assert.True(t, org.IsAction(org.ActionOrgRead))
 	for _, action := range []string{
 		org.ActionCodehubRepoRead, org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate,
 		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete, org.ActionCodehubOrgDelete,

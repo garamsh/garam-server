@@ -133,10 +133,7 @@ async fn a_type_the_caller_does_not_own_refuses_the_whole_batch() {
     let (mut client, reached) = served().await;
 
     for not_owned in [
-        "Cowork::Channel",
-        "Cowork::Page",
-        "Cowork::Task",
-        "Cowork::Artifact",
+        "Codehub::Repo",
         "Iam::Policy",
     ] {
         let foreign = upsert(
@@ -164,7 +161,7 @@ async fn a_delete_of_a_type_the_caller_does_not_own_is_refused_too() {
         operation: Some(Operation::Delete(EntityDelete {})),
     };
 
-    let refused = apply(&mut client, vec![delete("Cowork::Channel")])
+    let refused = apply(&mut client, vec![delete("Codehub::Repo")])
         .await
         .unwrap_err();
     assert_eq!(refused.code(), Code::PermissionDenied);
@@ -526,6 +523,6 @@ fn what_a_caller_owns_is_what_its_annotation_says() {
     // Control: a type of the schema whose `@caller` is `none`, one of
     // another service, and the unqualified form of an owned one.
     assert!(!Caller::Platform.owns(manifests, "Iam::Policy"));
-    assert!(!Caller::Platform.owns(manifests, "Cowork::Page"));
+    assert!(!Caller::Platform.owns(manifests, "Codehub::Repo"));
     assert!(!Caller::Platform.owns(manifests, "Team"));
 }

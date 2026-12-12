@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +21,6 @@ function renderNav(
   pathname: string,
   orgs: { slug: string; name: string }[] | null = ORGS,
   hidden?: string[],
-  cowork?: string,
 ) {
   route.pathname = pathname;
   return render(
@@ -36,7 +35,7 @@ function renderNav(
             hidden={hidden}
           />
         )}
-        <ConsoleNav orgs={orgs} cowork={cowork} />
+        <ConsoleNav orgs={orgs} />
         <SettingsNavLink orgs={orgs} />
       </SidebarProvider>
     </TooltipProvider>,
@@ -56,24 +55,14 @@ describe("console navigation", () => {
       .map((link) => [link.textContent, link.getAttribute("href")]);
   }
 
-  it("lists Chat, Documents and Bots, with Settings below (ADR-0224)", () => {
-    renderNav("/console/orgs/acme", ORGS, undefined, "https://cowork.example/");
-
-    expect(links("Organization sections")).toEqual([
-      ["Chat", "https://cowork.example/acme/channels"],
-      ["Documents", "https://cowork.example/acme"],
-      ["Bots", "/console/orgs/acme/agents"],
-    ]);
-    expect(links("Organization")).toEqual([
-      ["Settings", "/console/orgs/acme/settings"],
-    ]);
-  });
-
-  it("offers no Chat or Documents where cowork is not served", () => {
+  it("lists Bots, with Settings below (ADR-0224)", () => {
     renderNav("/console/orgs/acme");
 
     expect(links("Organization sections")).toEqual([
       ["Bots", "/console/orgs/acme/agents"],
+    ]);
+    expect(links("Organization")).toEqual([
+      ["Settings", "/console/orgs/acme/settings"],
     ]);
   });
 
@@ -97,18 +86,15 @@ describe("console navigation", () => {
 
   it("leads Settings to what the caller may read, drops an entry with nothing, and says so once", async () => {
     await act(async () => {
-      renderNav(
-        "/console/orgs/acme",
-        ORGS,
-        ["agents", "settings", "audit"],
-        "https://cowork.example",
-      );
+      renderNav("/console/orgs/acme", ORGS, ["agents", "settings", "audit"]);
     });
 
-    expect(links("Organization sections").map(([label]) => label)).toEqual([
-      "Chat",
-      "Documents",
-    ]);
+    expect(
+      screen.queryByRole("navigation", { name: "Organization sections" }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Bots" }),
+    ).not.toBeInTheDocument();
     expect(links("Organization")).toEqual([
       ["Settings", "/console/orgs/acme/people"],
     ]);
@@ -139,78 +125,29 @@ describe("console navigation", () => {
 
   it("hides an entry through Edit menu, counts it, and brings it back on Reset", async () => {
     const user = userEvent.setup();
-    renderNav("/console/orgs/acme", ORGS, undefined, "https://cowork.example");
+    renderNav("/console/orgs/acme");
 
     await user.click(screen.getByRole("button", { name: "Edit menu" }));
-    await user.click(screen.getByRole("button", { name: "Hide Documents" }));
+    await user.click(screen.getByRole("button", { name: "Hide Bots" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
 
-    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Bots" })).toBeNull();
     const edit = screen.getByRole("button", { name: "Edit menu · 1 hidden" });
 
     await user.click(edit);
     await user.click(screen.getByRole("button", { name: "Reset" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
 
-    expect(screen.getByRole("link", { name: "Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
   });
 
-  it("moves an entry with the arrow buttons and keeps the order", async () => {
+  it("keeps the keyboard's place through opening and closing the editor", async () => {
     const user = userEvent.setup();
-    const first = renderNav(
-      "/console/orgs/acme",
-      ORGS,
-      undefined,
-      "https://cowork.example",
-    );
-
-    await user.click(screen.getByRole("button", { name: "Edit menu" }));
-    await user.click(screen.getByRole("button", { name: "Move Bots up" }));
-    await user.click(screen.getByRole("button", { name: "Done" }));
-    first.unmount();
-    renderNav("/console/orgs/acme", ORGS, undefined, "https://cowork.example");
-
-    expect(links("Organization sections").map(([label]) => label)).toEqual([
-      "Chat",
-      "Bots",
-      "Documents",
-    ]);
-  });
-
-  it("reorders an entry dropped onto another", async () => {
-    const user = userEvent.setup();
-    renderNav("/console/orgs/acme", ORGS, undefined, "https://cowork.example");
-
-    await user.click(screen.getByRole("button", { name: "Edit menu" }));
-    const rows = within(
-      screen.getByRole("list", { name: "Edit menu" }),
-    ).getAllByRole("listitem");
-    fireEvent.dragStart(rows[2]);
-    fireEvent.drop(rows[0]);
-    await user.click(screen.getByRole("button", { name: "Done" }));
-
-    expect(links("Organization sections").map(([label]) => label)).toEqual([
-      "Bots",
-      "Chat",
-      "Documents",
-    ]);
-  });
-
-  it("keeps the keyboard's place through opening, moving and closing", async () => {
-    const user = userEvent.setup();
-    renderNav("/console/orgs/acme", ORGS, undefined, "https://cowork.example");
+    renderNav("/console/orgs/acme");
 
     screen.getByRole("button", { name: "Edit menu" }).focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
-
-    // Bots reaches the top, where its button has nowhere left to go.
-    const up = screen.getByRole("button", { name: "Move Bots up" });
-    up.focus();
-    await user.keyboard("{Enter}{Enter}");
-    const moved = screen.getByRole("button", { name: "Move Bots up" });
-    expect(moved).toHaveAttribute("aria-disabled", "true");
-    expect(moved).toHaveFocus();
 
     screen.getByRole("button", { name: "Done" }).focus();
     await user.keyboard("{Enter}");

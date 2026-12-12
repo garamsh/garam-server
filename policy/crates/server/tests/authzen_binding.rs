@@ -25,8 +25,7 @@ use tonic::{Code, Request};
 const EVALUATION: &str = "/access/v1/evaluation";
 const EVALUATIONS: &str = "/access/v1/evaluations";
 const CHANGES: &str = "/garam/policy/v1/entity-changes";
-const COWORK: &str = "grn:acme/iam/installation/cowork";
-const CHANNEL: &str = "grn:acme/cowork/project/web/channel/general";
+const REPO: &str = "grn:acme/codehub/repo/4821";
 
 fn unreachable_pool() -> PgPool {
     PgPoolOptions::new()
@@ -147,13 +146,13 @@ async fn the_token_is_checked_before_the_body_is_read() {
 #[tokio::test]
 async fn a_scoped_caller_asking_outside_its_bound_is_answered_as_grpc_answers() {
     let service = serving().await;
-    let token = token_of(COWORK);
-    let own = ask("cowork:channel.post", "Cowork::Channel", CHANNEL);
+    let token = token_of(CODEHUB);
+    let own = ask("codehub:repo.write", "Codehub::Repo", REPO);
     let foreign = [
         ask(
-            "cowork:channel.post",
-            "Cowork::Channel",
-            "grn:globex/cowork/project/web/channel/general",
+            "codehub:repo.write",
+            "Codehub::Repo",
+            "grn:globex/codehub/repo/1",
         ),
         ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot"),
     ];
@@ -183,11 +182,11 @@ async fn a_scoped_caller_asking_outside_its_bound_is_answered_as_grpc_answers() 
     let batch = json!({
         "subject": {"type": "Iam::User", "id": "grn:acme/iam/user/lee"},
         "evaluations": [
-            {"action": {"name": "cowork:channel.post"},
-             "resource": {"type": "Cowork::Channel",
-                          "id": "grn:globex/cowork/project/web/channel/general"}},
-            {"action": {"name": "cowork:channel.post"},
-             "resource": {"type": "Cowork::Channel", "id": CHANNEL}},
+            {"action": {"name": "codehub:repo.write"},
+             "resource": {"type": "Codehub::Repo",
+                          "id": "grn:globex/codehub/repo/1"}},
+            {"action": {"name": "codehub:repo.write"},
+             "resource": {"type": "Codehub::Repo", "id": REPO}},
         ],
     });
     let refused = service
@@ -285,7 +284,7 @@ async fn a_body_that_is_not_a_request_is_a_bad_request() {
 
     // A change is an upsert or a delete, not both.
     let both = json!({"changes": [{
-        "entity": {"type": "Cowork::Channel", "id": CHANNEL},
+        "entity": {"type": "Codehub::Repo", "id": REPO},
         "sequence": "1",
         "upsert": {},
         "delete": {},
@@ -306,7 +305,7 @@ async fn a_body_that_is_not_a_request_is_a_bad_request() {
 #[tokio::test]
 async fn a_change_of_a_type_a_scoped_caller_does_not_own_is_refused() {
     let service = serving().await;
-    let token = token_of(COWORK);
+    let token = token_of(CODEHUB);
     let change = |entity_type: &str, id: &str| {
         json!({
             "changes": [{
@@ -327,7 +326,7 @@ async fn a_change_of_a_type_a_scoped_caller_does_not_own_is_refused() {
     assert_eq!(refused.status, 403, "{}", refused.body);
 
     // Control: a type it owns, in its organization, reaches the store.
-    let owned = change("Cowork::Channel", CHANNEL);
+    let owned = change("Codehub::Repo", REPO);
     let reached = service
         .call("POST", CHANGES, Some(&token), &[], Some(&owned))
         .await;
@@ -371,7 +370,6 @@ async fn an_unreadable_store_is_service_unavailable() {
 }
 
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
-const REPO: &str = "grn:acme/codehub/repo/4821";
 
 #[tokio::test]
 async fn the_type_grn_is_resolved_before_the_store_is_reached() {
@@ -413,11 +411,6 @@ async fn the_codehub_caller_is_scoped_to_its_service_and_its_type() {
     let service = serving().await;
     let token = token_of(CODEHUB);
     let iam = ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot");
-    let cowork = ask(
-        "cowork:channel.post",
-        "Cowork::Channel",
-        "grn:acme/cowork/project/web/channel/general",
-    );
     let feed = |kind: &str, id: &str| {
         json!({"changes": [{
             "entity": {"type": kind, "id": id},
@@ -426,7 +419,7 @@ async fn the_codehub_caller_is_scoped_to_its_service_and_its_type() {
         }]})
     };
 
-    for body in [&iam, &cowork] {
+    for body in [&iam] {
         let reply = service
             .call("POST", EVALUATION, Some(&token), &[], Some(body))
             .await;
@@ -434,7 +427,6 @@ async fn the_codehub_caller_is_scoped_to_its_service_and_its_type() {
     }
     for body in [
         feed("Iam::User", "grn:acme/iam/user/new"),
-        feed("Cowork::Channel", "grn:acme/cowork/project/web/channel/x"),
         feed("grn", "grn:acme/iam/user/new"),
     ] {
         let reply = service

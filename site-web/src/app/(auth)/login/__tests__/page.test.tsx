@@ -309,32 +309,6 @@ describe("login page", () => {
     );
   });
 
-  // The test above is the control: the same path, read for the console.
-  it("reads no invitation from a path on cowork, which only spells like one", async () => {
-    const read = vi.fn();
-    server.use(
-      ...signedOutWith([]),
-      http.get(`${API_URL}/invitations/secret-token`, () => {
-        read();
-        return HttpResponse.json(acmeInvitation);
-      }),
-    );
-
-    await renderServerComponent(
-      LoginPage({
-        searchParams: Promise.resolve({
-          app: "cowork",
-          next: "/console/invitations/secret-token",
-        }),
-      }),
-    );
-
-    expect(read).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("heading", { name: "Sign in to garam" }),
-    ).toBeInTheDocument();
-  });
-
   it("says an invitation can no longer be used, and still offers to sign in", async () => {
     server.use(
       ...signedOutWith([]),
@@ -354,18 +328,6 @@ describe("login page", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("sends a visitor signed in here on to the cowork path they were going to", async () => {
-    await expect(
-      renderServerComponent(
-        LoginPage({
-          searchParams: Promise.resolve({ app: "cowork", next: "/acme" }),
-        }),
-      ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/cowork\.garam\.localhost:3100\/acme$/,
-    );
-  });
-
   it("has no page for an app off the list, rather than signing in to the console", async () => {
     await expect(
       renderServerComponent(
@@ -374,34 +336,6 @@ describe("login page", () => {
         }),
       ),
     ).rejects.toThrow("NEXT_NOT_FOUND");
-  });
-
-  it("carries cowork in every form, and leaves its path off the way to register", async () => {
-    const cowork = {
-      searchParams: Promise.resolve({ app: "cowork", next: "/acme" }),
-    };
-    server.use(...signedOutWith(["google", "apple"]));
-    const registered = await renderServerComponent(LoginPage(cowork));
-    const forms = ["Sign in with Google", "Sign in with Apple"].map((name) =>
-      screen.getByRole("button", { name }).closest("form"),
-    );
-    for (const form of forms) {
-      expect(form?.querySelector('input[name="app"]')).toHaveValue("cowork");
-      expect(form?.querySelector('input[name="next"]')).toHaveValue("/acme");
-    }
-    registered.unmount();
-
-    server.use(...signedOutWith([]));
-    await renderServerComponent(LoginPage(cowork));
-    const password = screen
-      .getByRole("button", { name: "Sign in" })
-      .closest("form");
-    expect(password?.querySelector('input[name="app"]')).toHaveValue("cowork");
-    expect(password?.querySelector('input[name="next"]')).toHaveValue("/acme");
-    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
-      "href",
-      "/register",
-    );
   });
 
   it("hands the Google sign-in the invitation it was reached for, in the form body", async () => {

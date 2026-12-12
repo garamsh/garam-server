@@ -87,10 +87,6 @@ impl RoleTable {
             codehub.entry(false).or_default().push(name);
         }
 
-        let cowork: Vec<String> = identifiers(block(&source, "var coworkActions = []string{"))
-            .map(|action| actions[action].clone())
-            .collect();
-
         let mut roles = BTreeMap::new();
         let switch = block(&source, "func (r Role) Actions() []string {");
         for case in switch.split("case Role").skip(1) {
@@ -111,9 +107,6 @@ impl RoleTable {
             }
             if body.contains("codehubActionsHeld(true)") {
                 patterns.extend(codehub[&true].iter().cloned());
-            }
-            if body.contains("coworkActions") {
-                patterns.extend(cowork.iter().cloned());
             }
             roles.insert(name.to_string(), patterns);
         }

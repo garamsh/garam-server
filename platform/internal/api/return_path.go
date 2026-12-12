@@ -1,7 +1,6 @@
 package api
 
 import (
-	"net/url"
 	"strings"
 	"unicode/utf8"
 )
@@ -12,10 +11,7 @@ const maxReturnPath = 2048
 
 // The apps the site hands a sign-in to (ADR-0135), as the login form
 // names them. A form naming none is the console's.
-const (
-	appConsole = "console"
-	appCowork  = "cowork"
-)
+const appConsole = "console"
 
 // safeReturnPath answers path where it is one a login for app may land
 // on: an absolute path with no host, inside the console for the
@@ -39,7 +35,6 @@ func safeReturnPath(app, path string) (string, bool) {
 		if path != "/console" && !strings.HasPrefix(path, "/console/") {
 			return "", false
 		}
-	case appCowork:
 	default:
 		return "", false
 	}
@@ -57,62 +52,26 @@ func safeReturnPath(app, path string) (string, bool) {
 // loginDestination is where on the site a provider sign-in for app
 // lands, given the return path the form carried, and false for an app
 // not on the list. The console's is the path itself, which the site
-// sends on to the console. cowork's is the site's handoff for it,
-// which, holding no state, sends the visitor to cowork to start one
-// (ADR-0135). A path the rule drops, or one whose handoff would pass
-// maxReturnPath, lands on the app's default.
+// sends on to the console. A path the rule drops lands on the app's
+// default.
 func loginDestination(app, next string) (string, bool) {
-	path, ok := safeReturnPath(app, next)
-	if !ok {
-		path = defaultReturnPath(app)
+	if app != appConsole {
+		return "", false
 	}
-	switch app {
-	case appConsole:
+	if path, ok := safeReturnPath(app, next); ok {
 		return path, true
-	case appCowork:
-		if dest := coworkHandoff(path); len(dest) <= maxReturnPath {
-			return dest, true
-		}
-		return coworkHandoff(defaultReturnPath(app)), true
 	}
-	return "", false
+	return defaultReturnPath, true
 }
 
-// coworkHandoff is the site's handoff to cowork for path.
-func coworkHandoff(path string) string {
-	return "/handoff?" + url.Values{"app": {appCowork}, "next": {path}}.Encode()
-}
-
-// defaultReturnPath is where a sign-in for app lands without a return
-// path.
-func defaultReturnPath(app string) string {
-	if app == appCowork {
-		return "/"
-	}
-	return "/console"
-}
+// defaultReturnPath is where a sign-in lands without a return path.
+const defaultReturnPath = "/console"
 
 // safeDestination answers stored where it is a destination
 // loginDestination writes, so a row written by anything else cannot
-// redirect off the apps: a console path, or the site's handoff for
-// cowork carrying a cowork path, encoded exactly as loginDestination
-// encodes it.
+// redirect off the apps: a console path.
 func safeDestination(stored string) (string, bool) {
-	if path, ok := safeReturnPath(appConsole, stored); ok {
-		return path, true
-	}
-	query, ok := strings.CutPrefix(stored, "/handoff?")
-	if !ok {
-		return "", false
-	}
-	values, err := url.ParseQuery(query)
-	if err != nil || len(values) != 2 || values.Get("app") != appCowork {
-		return "", false
-	}
-	if _, ok := safeReturnPath(appCowork, values.Get("next")); !ok || coworkHandoff(values.Get("next")) != stored {
-		return "", false
-	}
-	return stored, true
+	return safeReturnPath(appConsole, stored)
 }
 
 // hasDotSegment reports whether p holds a `.` or `..` segment before

@@ -4,4 +4,4 @@
 # endpoint (ADR-0129).
 identity:
   serviceJwksUrls:
-    cowork: https://cowork.example/.well-known/jwks.json
+    sample: https://sample.example/.well-known/jwks.json

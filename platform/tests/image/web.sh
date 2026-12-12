@@ -120,13 +120,12 @@ print(s.getsockname()[1])' || fail "could not reserve a host port"
 
 # The image started as $1 with GARAM_API_URL set to $2, or unset when
 # $2 is empty, published on $3. GARAM_API_URL is given as the chart
-# gives it. GARAM_COWORK_URL is required of the site as well (ADR-0135),
-# and nothing below goes there.
+# gives it.
 web() {
 	name=$net-web-$1
 	started="$started $name"
 	docker run -d --name "$name" --network "$net" -e "$other=$other_url" \
-		${2:+-e "GARAM_API_URL=$2"} -e GARAM_COWORK_URL=http://cowork.image-e2e.invalid \
+		${2:+-e "GARAM_API_URL=$2"} \
 		-p "127.0.0.1:$3:3000" "$image" >/dev/null
 }
 

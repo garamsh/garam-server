@@ -6,6 +6,8 @@
 > [ADR-0165](./0165-every-request-that-changes-a-fed-entity-answers-after-its-delivery-by-the-marks-its-own-write-raised.md)
 > to cowork, narrowed to the requests that create or delete an entity
 > and not those that update one
+> and superseded by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-11-15
 
 Drafted for #1919, which reserves this number.

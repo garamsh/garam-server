@@ -307,9 +307,9 @@ on hosted runners.
   guard is that `grep -n '^concurrency:' .github/workflows/*.yml` names
   two files and not three (#899).
 - **Every image a release publishes is built on a pull request.**
-  `images.yml` builds the six from what `release.yml` says each is
-  built from, once each, and then checks the console's, the site's,
-  cowork's, cowork-web's and the policy service's. The web one is the
+  `images.yml` builds the four from what `release.yml` says each is
+  built from, once each, and then checks the console's, the site's
+  and the policy service's. The web one is the
   image a release used to be able to fail on irreversibly: the server
   image was pushed before the web image was built, and immutability
   makes the repair the next version (ADR-0039 §Consequences).
@@ -513,11 +513,6 @@ Responsibility documents:
 - [workspace.md](./workspace.md) — the workspace a bot runs in,
   its WorkspaceClass and BotPool resources, the declaration paths,
   and how a workspace reaches models; not yet built
-- [cowork.md](../../cowork/docs/cowork.md) — where members, people
-  and bots, write documents together and call each other by mention:
-  teams, documents, mentions, delivery, its binary, ports and what it
-  asks of the platform; pages, messaging, tasks, artifacts and MCP are
-  built, ADR-0215's model is not
 - [ui-words.md](./ui-words.md) — the words the web applications show
   for what the code calls by other names; built in part
 - [web-app.md](./web-app.md) — what the application a person uses garam
@@ -1160,12 +1155,12 @@ ADRs:
   messages, tasks and artifacts to a pluggable web app, a CLI and an
   MCP server; it asks the platform who a caller is and what it may do,
   and keeps the rest behind ports; not yet built; its client commands
-  and `cowork mcp` are superseded by 0133
+  and `cowork mcp` are superseded by 0133; superseded by 0245
 - [0128](./adr/0128-a-cowork-channels-participants-narrow-what-the-platform-allows-and-grant-nothing.md)
   — a cowork channel's participant list only narrows: reading or
   posting needs the platform's allow and, for a private channel or a
   direct message, a place on the list; supersedes 0127 in part, on
-  keeping a list; superseded in part by 0215
+  keeping a list; superseded in part by 0215; superseded by 0245
 - [0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
   — each organization has one cowork principal,
   `grn:<org>/iam/service/cowork`, written with the organization;
@@ -1176,7 +1171,7 @@ ADRs:
   organization's cowork; not yet built; how an open WebSocket stops is
   superseded by 0139; decision 1's principal and decision 5's three
   operations superseded in part by 0192, the principal becoming
-  cowork's automatic installation
+  cowork's automatic installation; superseded by 0245
 - [0130](./adr/0130-the-policy-engine-is-a-rust-service-deciding-cedar-policies-behind-an-authzen-shaped-grpc-contract.md)
   — the policy engine becomes `policy/`, a Rust service deciding Cedar
   policies through the reference crates behind an AuthZEN-shaped gRPC
@@ -1210,7 +1205,7 @@ ADRs:
   `lib/cowork-sdk-go` and three through its MCP tools, and the bridge
   as `garam mcp cowork`; one package holds the session; `cowork`
   keeps `serve`, `migrate` and `probe`; supersedes 0127 and 0132 in
-  part
+  part; its `garam cowork` and `garam mcp` commands are superseded by 0245
 - [0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)
   — an image lives at `<publishing repository>/<image>`, one repository
   holding every build of it, and its tag says what a build is: a bare
@@ -1227,7 +1222,7 @@ ADRs:
   cowork, named by identifier and never by origin; a return path is a
   path on the chosen app, under a per-app rule; cowork's server and web
   app share `cowork.garam.sh`, split by path at the gateway; supersedes
-  0131 in part, on decision 2's return path
+  0131 in part, on decision 2's return path; its list of apps, now the console alone, and cowork's host are superseded by 0245
 - [0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)
   — an invitation carries a random `id` that admits no one, by which
   the organization lists the pending ones and revokes one on
@@ -1251,7 +1246,7 @@ ADRs:
   — an open cowork WebSocket asks the platform again every 30 seconds
   and closes within 40 of a refusal, with a code the client reads; a
   platform that cannot be reached closes nothing; supersedes 0129 in
-  part, on §7's last sentence
+  part, on §7's last sentence; superseded by 0245
 - [0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)
   — a caller of `policy/` is one of a closed list of services read from
   its token's `sub`, `platform` alone until cowork calls, and it writes
@@ -1536,7 +1531,7 @@ ADRs:
   the stored entity at the bound; an update, a read and a write
   through a page's sync connection do not wait, since the service
   holds nothing they change; accepted, built (#1919); applies 0165 to
-  cowork, narrowed to creates and a page's delete
+  cowork, narrowed to creates and a page's delete; superseded by 0245
 - [0167](./adr/0167-the-policy-service-names-a-refusal-for-a-principal-the-action-does-not-apply-to-and-the-client-reads-it-as-a-denial.md)
   — a question whose principal type the action does not apply to is
   refused with its own cause, `PRINCIPAL_NOT_APPLICABLE` in a
@@ -1894,7 +1889,7 @@ ADRs:
   pages extended into documents, the mention as the only call with a
   receipt and a work record, a bot's token on `/mcp`, and channels and
   tasks migrated; accepted, not yet built; supersedes 0127 and 0128 in
-  part
+  part; superseded by 0245
 - [0216](./adr/0216-the-desktop-apps-linux-artifacts-include-an-arch-package.md)
   — the desktop app's Linux artifacts include an Arch package, a
   `.pkg.tar.zst` built beside the `.deb`, the `.rpm` and the AppImage,
@@ -1953,7 +1948,7 @@ ADRs:
   — the console's sidebar is Chat, Documents and Bots, arranged by the
   reader, over Starred bots, Settings and the account; Settings holds
   every other section in one list; supersedes 0204 in part; accepted,
-  built (#2460)
+  built (#2460); its Chat and Documents entries are superseded by 0245
 - [0225](./adr/0225-a-pc-joins-an-organization-as-a-record-of-its-hub-and-shows-it-one-representative-bot.md)
   — a PC joins an organization of the signed-in garam.sh account as one
   row of its hub, which stays this PC's: a representative bot (the
@@ -2078,3 +2073,10 @@ ADRs:
   — the trigger of 0243 stamps a change with the database's clock, not
   the writer's `updated_at`, and keeps an agent's newest 100 events;
   refines 0243 items 1 and 5; accepted, built (#2206)
+- [0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
+  — cowork is removed from the repository and Documents, chat and mail
+  take its role: the site hands a sign-in to the console alone, the
+  policy service serves `iam` and `codehub`, the console menu is Bots
+  and Settings, and `garam` carries no cowork command; supersedes 0127,
+  0128, 0129, 0139, 0166 and 0215, and 0133, 0135 and 0224 in part;
+  accepted, built (#2655)

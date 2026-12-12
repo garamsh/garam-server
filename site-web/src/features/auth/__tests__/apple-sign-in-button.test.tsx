@@ -33,13 +33,13 @@ describe("Apple sign-in button", () => {
   });
 
   it("names the app the sign-in is for in the form body", () => {
-    render(<AppleSignInButton app="cowork" returnPath="/acme" />);
+    render(<AppleSignInButton app="console" returnPath="/console/acme" />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
       .closest("form");
     expect(form?.querySelector('input[type="hidden"][name="app"]')).toHaveValue(
-      "cowork",
+      "console",
     );
   });
 

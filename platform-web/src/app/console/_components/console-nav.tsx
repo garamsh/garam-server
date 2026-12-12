@@ -26,7 +26,6 @@ import {
   parseConsolePath,
   type ConsoleLocation,
   type ConsoleOrg,
-  type MenuEntry,
   type NavEntry,
 } from "./navigation";
 import { useOrgShell } from "./org-shell";
@@ -82,40 +81,14 @@ function HiddenNote({ labels }: { labels: readonly string[] }) {
   );
 }
 
-/**
- * A screen of the organization's workspace in cowork, where its people
- * and agents write and message: another app, so a plain link rather
- * than a section (ADR-0127 §10).
- */
-function CoworkItem({
-  entry,
-  href,
-}: {
-  entry: Extract<MenuEntry, { coworkPath: string }>;
-  href: string;
-}) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip={entry.label}>
-        <a href={href}>
-          <entry.icon />
-          <span>{entry.label}</span>
-        </a>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
-
 function Menu({
   org,
   location,
   hidden,
-  cowork,
 }: {
   org: string;
   location: ConsoleLocation;
   hidden: ReadonlySet<string>;
-  cowork?: string;
 }) {
   const [raw, store] = useStoredItem(MENU_PREFS_KEY);
   const [editing, setEditing] = useState(false);
@@ -135,11 +108,7 @@ function Menu({
   );
   const offered = prefs.order
     .flatMap((id) => CONSOLE_MENU.find((entry) => entry.id === id) ?? [])
-    .filter((entry) =>
-      "coworkPath" in entry
-        ? Boolean(cowork)
-        : entry.sections.some((segment) => !hidden.has(segment)),
-    );
+    .filter((entry) => entry.sections.some((segment) => !hidden.has(segment)));
   const left = offered.filter((entry) => prefs.hidden.includes(entry.id));
 
   // The rail has no room to edit in.
@@ -163,23 +132,15 @@ function Menu({
       <SidebarMenu>
         {offered
           .filter((entry) => !prefs.hidden.includes(entry.id))
-          .map((entry) =>
-            "coworkPath" in entry ? (
-              <CoworkItem
-                key={entry.id}
-                entry={entry}
-                href={`${cowork?.replace(/\/$/, "")}/${encodeURIComponent(org)}${entry.coworkPath}`}
-              />
-            ) : (
-              <NavItem
-                key={entry.id}
-                entry={entry}
-                org={org}
-                location={location}
-                hidden={hidden}
-              />
-            ),
-          )}
+          .map((entry) => (
+            <NavItem
+              key={entry.id}
+              entry={entry}
+              org={org}
+              location={location}
+              hidden={hidden}
+            />
+          ))}
         <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
           <SidebarMenuButton
             ref={editButton}
@@ -202,21 +163,14 @@ function Menu({
 /**
  * The sidebar's menu for the selected organization, as `CONSOLE_MENU`
  * declares it (ADR-0224), in the order and with the entries this
- * browser keeps. Chat and Documents are offered where `cowork` names
- * where cowork is served. A section whose read the server denies the
+ * browser keeps. A section whose read the server denies the
  * caller is left out, here and in Settings, and the sidebar says so
  * once; until the answer arrives, or where it never does, every section
  * stays. Nothing is offered for an organization the caller's list does
  * not hold, since every link would lead to the same not-found page;
  * `orgs` is null when the list was not answered, and the entries stay.
  */
-export function ConsoleNav({
-  orgs,
-  cowork,
-}: {
-  orgs: readonly ConsoleOrg[] | null;
-  cowork?: string;
-}) {
+export function ConsoleNav({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
   const location = parseConsolePath(usePathname());
   const hidden = new Set(useOrgShell()?.hidden);
   if (location.kind !== "org" || isUnknownOrg(location, orgs)) return null;
@@ -227,12 +181,7 @@ export function ConsoleNav({
 
   return (
     <nav aria-label="Organization sections">
-      <Menu
-        org={location.org}
-        location={location}
-        hidden={hidden}
-        cowork={cowork}
-      />
+      <Menu org={location.org} location={location} hidden={hidden} />
       {left.length > 0 && <HiddenNote labels={left} />}
     </nav>
   );

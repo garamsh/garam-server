@@ -11,7 +11,6 @@ import { env } from "@/env";
  */
 const ORIGINS: Record<HandoffApp, () => string> = {
   console: () => env.GARAM_CONSOLE_URL,
-  cowork: () => env.GARAM_COWORK_URL,
 };
 
 /**

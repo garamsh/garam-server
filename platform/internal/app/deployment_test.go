@@ -27,7 +27,7 @@ func TestParseDeployments(t *testing.T) {
 		"no audience":           {raw: `{"codehub":{"server":"https://a.example"}}`, refused: true},
 		"reserved audience":     {raw: `{"codehub":{"server":"https://a.example","audience":"policy"}}`, refused: true},
 		"shared audience": {raw: `{"codehub":{"server":"https://a.example","audience":"a"},` +
-			`"cowork":{"server":"https://b.example","audience":"a"}}`, refused: true},
+			`"billing":{"server":"https://b.example","audience":"a"}}`, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := app.ParseDeployments([]byte(tc.raw), "policy")

@@ -1,11 +1,9 @@
 import {
   Blocks,
   Bot,
-  FileText,
   FolderGit2,
   Handshake,
   House,
-  MessageSquare,
   Server,
   ScrollText,
   Settings,
@@ -155,29 +153,11 @@ export type NavEntry = {
   sections: readonly string[];
 };
 
-/**
- * One entry of the sidebar's menu: a section of the console, or a
- * screen of the organization's cowork workspace, named by its path
- * below the workspace.
- */
-export type MenuEntry =
-  | (NavEntry & { id: "bots" })
-  | {
-      id: "chat" | "documents";
-      label: string;
-      icon: LucideIcon;
-      coworkPath: string;
-    };
+/** One entry of the sidebar's menu: a section of the console. */
+export type MenuEntry = NavEntry & { id: string };
 
 /** The sidebar's menu, in the order it starts in (ADR-0224). */
 export const CONSOLE_MENU: readonly MenuEntry[] = [
-  {
-    id: "chat",
-    label: "Chat",
-    icon: MessageSquare,
-    coworkPath: "/channels",
-  },
-  { id: "documents", label: "Documents", icon: FileText, coworkPath: "" },
   { id: "bots", label: "Bots", icon: Bot, sections: ["agents"] },
 ];
 

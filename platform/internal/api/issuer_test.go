@@ -119,7 +119,7 @@ func TestExchangeSessionToken_RefusesWithTheCodeEachDefectEarns(t *testing.T) {
 		"a repeated audience": {exchangeForm(nil) + "&audience=codehub", apigen.InvalidRequest},
 		"a subject token type": {exchangeForm(url.Values{
 			"subject_token_type": {"urn:ietf:params:oauth:token-type:refresh_token"}}), apigen.InvalidRequest},
-		"an unknown audience": {exchangeForm(url.Values{"audience": {"cowork"}}), apigen.InvalidTarget},
+		"an unknown audience": {exchangeForm(url.Values{"audience": {"billing"}}), apigen.InvalidTarget},
 		"an unknown session":  {exchangeForm(url.Values{"subject_token": {"revoked"}}), apigen.InvalidGrant},
 	} {
 		assert.Equal(t, c.code, refusalOf(t, post(h, c.body)), name)

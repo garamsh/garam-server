@@ -175,7 +175,6 @@ site:
       example.com/workload-identity: ci/garam-ci-site
   apiUrl: https://garam.example/api
   consoleUrl: https://console.garam.example
-  coworkUrl: https://cowork.garam.example
 migrate:
   serviceAccount:
     name: garam-migrate

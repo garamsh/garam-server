@@ -103,9 +103,6 @@ on, which a browser resolves to this machine without a hosts entry:
 - `http://console.garam.localhost:3000` — the console.
 - `http://garam.localhost:3001` — the site.
 
-cowork is not part of this stack: the site names the address compose
-gives it, and nothing answers there.
-
 To reach anything else — the api, the machine process's probes —
 forward its Service the same way.
 

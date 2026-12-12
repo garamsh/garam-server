@@ -27,7 +27,7 @@ const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const MIA: Named = ("Iam::User", "grn:globex/iam/user/mia");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
-const COWORK: &str = "grn:acme/iam/installation/cowork";
+const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 
 static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
 
@@ -230,7 +230,7 @@ async fn an_entity_written_over_http_decides_the_next_question(pool: PgPool) {
 
     // A scoped caller does not own `Iam::User`: refused, and the
     // member stays a member.
-    let refused = write(changes("11", &[]), token_of(COWORK)).await;
+    let refused = write(changes("11", &[]), token_of(CODEHUB)).await;
     assert_eq!(refused.status, 403, "{}", refused.body);
     assert_eq!(decide(&service, MIA, BOT).await["decision"], json!(true));
 

@@ -8,7 +8,7 @@ it through `garam policy-feed` (#1689, #1888).
 
 - `proto/garam/policy/v1/` — the gRPC contract in AuthZEN's shape.
 - `schema/<service>.cedarschema` — a service's manifest (ADR-0143):
-  one namespace, `Iam`, `Cowork` or `Codehub`, annotated with
+  one namespace, `Iam` or `Codehub`, annotated with
   `@service` on the namespace and `@grn` and `@caller` on each entity
   type. Together they
   are the entity types, actions and attributes a decision can name, and
@@ -74,7 +74,6 @@ it through `garam policy-feed` (#1689, #1888).
 | `sub` | Writes | Asks |
 |-------|--------|------|
 | `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Bot`, `Iam::Operator`, `Iam::Supervisor` | anything |
-| `grn:<org>/iam/installation/cowork` | the types whose `@caller` is `cowork`: `Cowork::Channel`, `Cowork::Page`, `Cowork::Task`, `Cowork::Artifact`, into `<org>` alone | `cowork:` actions on resources of `<org>` |
 | `grn:<org>/iam/installation/codehub` | the types whose `@caller` is `codehub`: `Codehub::Repo`, into `<org>` alone | `codehub:` actions on resources of `<org>` |
 
 - **No caller writes the rest.** `@caller("none")` holds `Iam::Policy`.
@@ -87,7 +86,7 @@ it through `garam policy-feed` (#1689, #1888).
   `PERMISSION_DENIED`, as a type the caller does not own does.
 - **A caller bound to an organization asks only for its own.** The
   action of an `Evaluate` or of an entry of `Evaluations` is of its
-  service (`cowork:...`) and the resource is of its organization;
+  service (`codehub:...`) and the resource is of its organization;
   anything else fails the call with `PERMISSION_DENIED`. The subject is
   not restricted: tenant isolation decides it (ADR-0137).
 - **An entity type and an action are written qualified.** A type is

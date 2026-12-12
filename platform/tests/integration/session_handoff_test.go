@@ -171,10 +171,10 @@ func TestSessionHandoff_SigningOutAnywhereEndsTheSignIn(t *testing.T) {
 	t.Run("on the app the sign-in was handed to", func(t *testing.T) {
 		site, _ := signIn(t, ctx, s, users, "ada", time.Hour)
 		console := handOff(t, ctx, s, site)
-		cowork := handOff(t, ctx, s, console)
+		third := handOff(t, ctx, s, console)
 
 		require.NoError(t, s.Delete(ctx, console))
-		for _, token := range []string{site, console, cowork} {
+		for _, token := range []string{site, console, third} {
 			_, err := s.Get(ctx, token)
 			assert.ErrorIs(t, err, authn.ErrSessionNotFound)
 		}

@@ -90,26 +90,26 @@ func TestDescribeGrn(t *testing.T) {
 		assert.NotContains(t, *d.Actions, "iam:bot.read", "an action of another type does not apply")
 	})
 
-	t.Run("a cowork name nested under a project", func(t *testing.T) {
-		d := describe(t, "grn:acme/cowork/project/frontend/channel/general")
+	t.Run("a name nested under a project", func(t *testing.T) {
+		d := describe(t, "grn:acme/iam/project/frontend/bot/b1")
 		assert.True(t, d.Known)
-		assert.Equal(t, "cowork", *d.Service)
-		assert.Equal(t, "channel", *d.Type)
-		assert.Equal(t, "Cowork::Channel", *d.EntityType)
+		assert.Equal(t, "iam", *d.Service)
+		assert.Equal(t, "bot", *d.Type)
+		assert.Equal(t, "Iam::Bot", *d.EntityType)
 		assert.Equal(t, "grn:acme/iam/project/frontend", *d.Parent)
 		parent := describe(t, *d.Parent)
 		assert.True(t, parent.Known, "a parent is a name garam knows")
 		assert.Equal(t, "project", *parent.Type)
-		assert.Contains(t, *d.Actions, "cowork:channel.post")
-		assert.NotContains(t, *d.Actions, "cowork:page.read")
+		assert.Contains(t, *d.Actions, "iam:bot.read")
+		assert.NotContains(t, *d.Actions, "iam:group.member-add")
 	})
 
 	t.Run("a name with a locator", func(t *testing.T) {
-		d := describe(t, "grn:acme/cowork/page/home#section-2")
+		d := describe(t, "grn:acme/codehub/repo/4821#src/a.go")
 		assert.True(t, d.Known)
-		assert.Equal(t, "grn:acme/cowork/page/home#section-2", d.Grn)
-		assert.Equal(t, "page", *d.Type)
-		assert.Equal(t, "section-2", *d.Locator)
+		assert.Equal(t, "grn:acme/codehub/repo/4821#src/a.go", d.Grn)
+		assert.Equal(t, "repo", *d.Type)
+		assert.Equal(t, "src/a.go", *d.Locator)
 		assert.Nil(t, d.Parent, "a locator is not a pair")
 	})
 
@@ -135,12 +135,12 @@ func TestDescribeGrn(t *testing.T) {
 
 	t.Run("a type its service does not declare is unknown", func(t *testing.T) {
 		assert.False(t, describe(t, "grn:acme/iam/widget/x").Known)
-		assert.False(t, describe(t, "grn:acme/cowork/user/alice").Known, "a type of another service")
+		assert.False(t, describe(t, "grn:acme/codehub/user/alice").Known, "a type of another service")
 	})
 
 	t.Run("what applies is what the catalogue says applies", func(t *testing.T) {
 		for _, name := range []string{
-			"grn:root/iam/org/acme", "grn:acme/iam/bot/bot-1", "grn:acme/cowork/task/t1",
+			"grn:root/iam/org/acme", "grn:acme/iam/bot/bot-1", "grn:acme/codehub/repo/t1",
 		} {
 			g, err := grn.Parse(name)
 			require.NoError(t, err)
@@ -220,9 +220,9 @@ func TestRegistry_PrintsEachOperationAsServed(t *testing.T) {
 	for _, path := range []string{
 		"/registry",
 		describePath("grn:acme/iam/group/eng"),
-		describePath("grn:acme/cowork/project/frontend/channel/general"),
+		describePath("grn:acme/iam/project/frontend/bot/b1"),
 		describePath("grn:acme/iam/project/frontend"),
-		describePath("grn:acme/cowork/page/home#section-2"),
+		describePath("grn:acme/codehub/repo/4821#src/a.go"),
 		describePath("grn:acme/codehub/repo/api-server"),
 		describePath("not-a-grn"),
 	} {

@@ -8,9 +8,8 @@ use crate::error::Error;
 use crate::service::{Action, AppliesTo, EntityType, Service, Writer};
 
 /// The manifests the service embeds, one per service (ADR-0143 item 1).
-const EMBEDDED: [&str; 3] = [
+const EMBEDDED: [&str; 2] = [
     include_str!("../../../schema/iam.cedarschema"),
-    include_str!("../../../schema/cowork.cedarschema"),
     include_str!("../../../schema/codehub.cedarschema"),
 ];
 

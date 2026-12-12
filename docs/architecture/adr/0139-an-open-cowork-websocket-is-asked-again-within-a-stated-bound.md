@@ -1,6 +1,7 @@
 # ADR 0139: An open cowork WebSocket is asked again within a stated bound
 
-> Status: accepted
+> Status: accepted; superseded by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-10-31
 
 Drafted for #1721; the PM reserved this number for it. It supersedes

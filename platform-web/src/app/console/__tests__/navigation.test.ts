@@ -253,12 +253,8 @@ describe("the sidebar's entries", () => {
   const sections = CONSOLE_MENU.filter((entry) => "sections" in entry);
   const entries = [...sections, SETTINGS_ENTRY];
 
-  it("are Chat, Documents and Bots (ADR-0224)", () => {
-    expect(CONSOLE_MENU.map((entry) => entry.label)).toEqual([
-      "Chat",
-      "Documents",
-      "Bots",
-    ]);
+  it("is Bots (ADR-0224)", () => {
+    expect(CONSOLE_MENU.map((entry) => entry.label)).toEqual(["Bots"]);
   });
 
   it("reach every section but Home exactly once (ADR-0224)", () => {

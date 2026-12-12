@@ -94,9 +94,9 @@ func TestGRNFunctions_AgreeWithLibGRN(t *testing.T) {
 		"grn:acme/iam/user/alice",
 		"grn:acme/iam/bot/9f2ac1b40d8e7a35",
 		"grn:acme/iam/project/frontend",
-		"grn:acme/cowork/project/frontend/channel/general",
-		"grn:acme/cowork/page/home#refs/heads/main:cmd/main.go",
-		"grn:acme/cowork/channel/general",
+		"grn:acme/iam/project/frontend/bot/b1",
+		"grn:acme/codehub/repo/4821#refs/heads/main:cmd/main.go",
+		"grn:acme/codehub/repo/4821",
 	} {
 		g, err := grn.Parse(name)
 		require.NoError(t, err, name)

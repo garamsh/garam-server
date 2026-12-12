@@ -3,20 +3,26 @@
 use manifest::{Manifests, Writer};
 
 const IAM: &str = include_str!("../../../schema/iam.cedarschema");
-const COWORK: &str = include_str!("../../../schema/cowork.cedarschema");
+const CODEHUB: &str = include_str!("../../../schema/codehub.cedarschema");
 
-/// The shipped manifests with one line of cowork's changed. `from` must
+/// The type line of codehub's repository, and the same line followed
+/// by a second type, the shape a test needs to put two types of one
+/// service side by side.
+const REPO: &str = "@grn(\"repo\") @caller(\"codehub\")\n  entity Repo in [Iam::Org] { org: Iam::Org };";
+const REPO_AND_MIRROR: &str = "@grn(\"repo\") @caller(\"codehub\")\n  entity Repo in [Iam::Org] { org: Iam::Org };\n  @grn(\"mirror\") @caller(\"codehub\")\n  entity Mirror in [Iam::Org] { org: Iam::Org };";
+
+/// The shipped manifests with one line of codehub's changed. `from` must
 /// exist, so a test cannot pass on a replacement that matched nothing.
-fn cowork_with(from: &str, to: &str) -> Manifests {
-    assert!(COWORK.contains(from), "cowork no longer holds {from:?}");
-    Manifests::from_sources(&[IAM, &COWORK.replacen(from, to, 1)]).unwrap()
+fn codehub_with(from: &str, to: &str) -> Manifests {
+    assert!(CODEHUB.contains(from), "codehub no longer holds {from:?}");
+    Manifests::from_sources(&[IAM, &CODEHUB.replacen(from, to, 1)]).unwrap()
 }
 
 /// The shipped manifests with one line of the platform's changed, by
-/// the same rule as [`cowork_with`].
+/// the same rule as [`codehub_with`].
 fn iam_with(from: &str, to: &str) -> Manifests {
     assert!(IAM.contains(from), "iam no longer holds {from:?}");
-    Manifests::from_sources(&[&IAM.replacen(from, to, 1), COWORK]).unwrap()
+    Manifests::from_sources(&[&IAM.replacen(from, to, 1), CODEHUB]).unwrap()
 }
 
 #[test]
@@ -25,22 +31,25 @@ fn the_shipped_manifests_break_no_rule() {
 
     assert_eq!(manifests.problems(), Vec::<String>::new());
     let names: Vec<_> = manifests.services().iter().map(|s| &s.name).collect();
-    assert_eq!(names, ["iam", "cowork", "codehub"]);
+    assert_eq!(names, ["iam", "codehub"]);
 }
 
 #[test]
 fn a_grn_segment_used_twice_in_a_service_is_named() {
-    let manifests = cowork_with(r#"@grn("page")"#, r#"@grn("task")"#);
+    let manifests = codehub_with(
+        REPO,
+        &REPO_AND_MIRROR.replacen(r#"@grn("mirror")"#, r#"@grn("repo")"#, 1),
+    );
 
     let problems = manifests.problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].contains("Cowork::Task"), "{problems:?}");
+    assert!(problems[0].contains("Codehub::Repo"), "{problems:?}");
     assert!(problems[0].contains("used twice"), "{problems:?}");
 }
 
 #[test]
 fn a_grn_segment_that_is_not_a_slug_is_named() {
-    let manifests = cowork_with(r#"@grn("page")"#, r#"@grn("Page_1")"#);
+    let manifests = codehub_with(r#"@grn("repo")"#, r#"@grn("Repo_1")"#);
 
     let problems = manifests.problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -49,20 +58,20 @@ fn a_grn_segment_that_is_not_a_slug_is_named() {
 
 #[test]
 fn a_type_without_a_caller_is_named() {
-    let manifests = cowork_with(r#"@grn("page") @caller("cowork")"#, r#"@grn("page")"#);
+    let manifests = codehub_with(r#"@grn("repo") @caller("codehub")"#, r#"@grn("repo")"#);
 
     let problems = manifests.problems();
-    assert_eq!(problems, ["Cowork::Page: no @caller"]);
+    assert_eq!(problems, ["Codehub::Repo: no @caller"]);
 }
 
 #[test]
 fn an_action_that_is_not_type_verb_is_named() {
     // A bare verb, the hyphen form ADR-0143 wrote, a second dot, and a
     // role group with no name.
-    for refused in ["read", "page-read", "page.read.all", "role-"] {
-        let manifests = cowork_with(
-            r#"action "page.read", "page.write""#,
-            &format!(r#"action "{refused}", "page.write""#),
+    for refused in ["read", "repo-read", "repo.read.all", "role-"] {
+        let manifests = codehub_with(
+            r#"action "repo.run", "repo.release", "repo.delete""#,
+            &format!(r#"action "{refused}", "repo.release", "repo.delete""#),
         );
 
         let problems = manifests.problems();
@@ -74,9 +83,9 @@ fn an_action_that_is_not_type_verb_is_named() {
     }
     // Control: the accepted forms, with a role group. The shipped
     // `<type>.*` groups are the control for the group form.
-    let manifests = cowork_with(
-        r#"action "page.read", "page.write""#,
-        r#"action "page.read", "page.write", "role-viewer""#,
+    let manifests = codehub_with(
+        r#"action "repo.run", "repo.release", "repo.delete""#,
+        r#"action "repo.run", "repo.release", "repo.delete", "role-viewer""#,
     );
     assert_eq!(manifests.problems(), Vec::<String>::new());
 }
@@ -128,9 +137,9 @@ fn a_group_is_no_wider_than_its_type_even_where_a_prefix_would_match() {
 
 #[test]
 fn a_service_declared_by_two_manifests_is_named() {
-    let again = COWORK.replacen("namespace Cowork", "namespace Other", 1);
-    let again = again.replace("Cowork", "Other");
-    let manifests = Manifests::from_sources(&[IAM, COWORK, &again]).unwrap();
+    let again = CODEHUB.replacen("namespace Codehub", "namespace Other", 1);
+    let again = again.replace("Codehub", "Other");
+    let manifests = Manifests::from_sources(&[IAM, CODEHUB, &again]).unwrap();
 
     let problems = manifests.problems();
     assert!(
@@ -141,14 +150,14 @@ fn a_service_declared_by_two_manifests_is_named() {
 
 #[test]
 fn a_manifest_declaring_two_namespaces_is_refused() {
-    let two = format!("{COWORK}\n@service(\"extra\")\nnamespace Extra {{}}\n");
+    let two = format!("{CODEHUB}\n@service(\"extra\")\nnamespace Extra {{}}\n");
 
     assert!(Manifests::from_sources(&[IAM, &two]).is_err());
 }
 
 #[test]
 fn a_namespace_without_a_service_is_refused() {
-    let anonymous = COWORK.replacen("@service(\"cowork\")\n", "", 1);
+    let anonymous = CODEHUB.replacen("@service(\"codehub\")\n", "", 1);
 
     assert!(Manifests::from_sources(&[IAM, &anonymous]).is_err());
 }
@@ -162,8 +171,8 @@ fn an_action_is_its_service_and_its_name_and_nothing_else() {
         r#"Iam::Action::"org.read""#
     );
     assert_eq!(
-        manifests.action("cowork:page.read").unwrap().to_string(),
-        r#"Cowork::Action::"page.read""#
+        manifests.action("codehub:repo.read").unwrap().to_string(),
+        r#"Codehub::Action::"repo.read""#
     );
     // Controls: no service, the unqualified form of a declared name, the
     // hyphen and old colon forms, a service no manifest declares, and
@@ -267,10 +276,6 @@ fn a_grn_names_the_entity_type_its_service_and_last_type_segment_declare() {
     assert_eq!(of("grn:acme/codehub/repo/4821").unwrap(), "Codehub::Repo");
     assert_eq!(of("grn:acme/iam/user/lee").unwrap(), "Iam::User");
     assert_eq!(of("grn:root/iam/org/acme").unwrap(), "Iam::Org");
-    assert_eq!(
-        of("grn:acme/cowork/project/web/channel/general").unwrap(),
-        "Cowork::Channel"
-    );
     assert_eq!(
         of("grn:acme/codehub/repo/4821#src/a").unwrap(),
         "Codehub::Repo"

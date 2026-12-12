@@ -12,17 +12,17 @@ import (
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 )
 
-// TestOAuthStateStore_HoldsACoworkHandoff stores the form a provider
-// sign-in for cowork holds, which `loginDestination` in
+// TestOAuthStateStore_HoldsAConsoleHandoff stores the form a provider
+// sign-in for the console holds, which `loginDestination` in
 // platform/internal/api/return_path.go writes, against the schema's
 // check, and reads it back. The handoff naming another app is refused
 // by the same check, so the first is the check admitting that form and
 // not a store that admits everything.
-func TestOAuthStateStore_HoldsACoworkHandoff(t *testing.T) {
+func TestOAuthStateStore_HoldsAConsoleHandoff(t *testing.T) {
 	ctx := context.Background()
 	s := authnpg.NewOAuthStateStore(pool(t))
 
-	const handoff = "/handoff?app=cowork&next=%2Facme%2Fpage-1"
+	const handoff = "/handoff?app=console&next=%2Fconsole%2Forgs%2Facme"
 	state, err := authn.NewToken()
 	require.NoError(t, err)
 	require.NoError(t, s.Issue(ctx, state, time.Minute, handoff))

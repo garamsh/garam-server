@@ -3,6 +3,8 @@
 > Status: accepted; superseded in part by
 > [ADR-0215](./0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md)
 > (the narrowing list is a document's, and the channel kinds go)
+> and superseded by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-10-27
 
 Drafted for #1664, which reserves this number. garam is read at

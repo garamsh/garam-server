@@ -197,7 +197,6 @@ services:
     environment:
       GARAM_API_URL: http://api:8080
       GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
-      GARAM_COWORK_URL: ${GARAM_COWORK_URL:-http://cowork.garam.localhost:3100}
     ports:
       - "127.0.0.1:${GARAM_LOCAL_SITE_PORT:-3001}:3000"
     depends_on:

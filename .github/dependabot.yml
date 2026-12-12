@@ -93,7 +93,7 @@ updates:
     schedule:
       interval: "weekly"
 
-  # deploy/local/docker-compose.yml's images — postgres, openbao, rustfs
+  # deploy/local/docker-compose.yml's images — postgres, openbao
   # and the alpine policy-tls runs — which the entry above does not
   # read.
   #

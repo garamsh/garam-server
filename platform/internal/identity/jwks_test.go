@@ -50,7 +50,7 @@ func newJWKSFixture(t *testing.T, other identity.KeySource) *jwksFixture {
 		_, _ = io.WriteString(w, f.app.body)
 	}))
 	t.Cleanup(server.Close)
-	urls, err := identity.ParseJWKSURLs([]byte(`{"` + coworkSlug + `":"` + server.URL + `/jwks"}`))
+	urls, err := identity.ParseJWKSURLs([]byte(`{"` + billingSlug + `":"` + server.URL + `/jwks"}`))
 	require.NoError(t, err)
 	f.source = identity.NewJWKSKeys(identity.JWKSConfig{
 		URLs: urls, Other: other, Logger: slog.New(slog.DiscardHandler),
@@ -100,14 +100,14 @@ func TestJWKSKeys_CacheForTheMaxAgeWithinTheBounds(t *testing.T) {
 			f := newJWKSFixture(t, nil)
 			f.app.body, f.app.cacheControl = jwks(t, published(t, key, "a")), tc.cacheControl
 
-			_, err := f.kids(t, coworkSlug, "a")
+			_, err := f.kids(t, billingSlug, "a")
 			require.NoError(t, err)
 			f.now = noon.Add(tc.held - time.Second)
-			_, err = f.kids(t, coworkSlug, "a")
+			_, err = f.kids(t, billingSlug, "a")
 			require.NoError(t, err)
 			assert.Equal(t, 1, f.app.asked, "held until the age")
 			f.now = noon.Add(tc.held)
-			_, err = f.kids(t, coworkSlug, "a")
+			_, err = f.kids(t, billingSlug, "a")
 			require.NoError(t, err)
 			assert.Equal(t, 2, f.app.asked, "asked again at the age")
 		})
@@ -118,25 +118,25 @@ func TestJWKSKeys_AskAgainForAnUnknownKIDOnceAMinute(t *testing.T) {
 	first, second := rsaKey(t), rsaKey(t)
 	f := newJWKSFixture(t, nil)
 	f.app.body, f.app.cacheControl = jwks(t, published(t, first, "a")), "max-age=3600"
-	kids, err := f.kids(t, coworkSlug, "a")
+	kids, err := f.kids(t, billingSlug, "a")
 	require.NoError(t, err)
 	require.Equal(t, []string{"a"}, kids)
 
 	f.app.body = jwks(t, published(t, first, "a"), published(t, second, "b"))
 	f.now = noon.Add(time.Minute - time.Second)
-	kids, err = f.kids(t, coworkSlug, "b")
+	kids, err = f.kids(t, billingSlug, "b")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a"}, kids, "not asked within the minute")
 	assert.Equal(t, 1, f.app.asked)
 
 	f.now = noon.Add(time.Minute)
-	kids, err = f.kids(t, coworkSlug, "b")
+	kids, err = f.kids(t, billingSlug, "b")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, kids)
 	assert.Equal(t, 2, f.app.asked)
 
 	for range 3 {
-		_, err = f.kids(t, coworkSlug, "nobody")
+		_, err = f.kids(t, billingSlug, "nobody")
 		require.NoError(t, err)
 	}
 	assert.Equal(t, 2, f.app.asked, "unknown kids do not drive the URL")
@@ -177,18 +177,18 @@ func TestJWKSKeys_KeepTheLastSetWhereAFetchFails(t *testing.T) {
 
 			unread := newJWKSFixture(t, nil)
 			*unread.app = bad
-			kids, err := unread.kids(t, coworkSlug, "a")
+			kids, err := unread.kids(t, billingSlug, "a")
 			assert.Empty(t, kids)
 			assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 
 			read := newJWKSFixture(t, nil)
 			read.app.body = good
-			_, err = read.kids(t, coworkSlug, "a")
+			_, err = read.kids(t, billingSlug, "a")
 			require.NoError(t, err)
 			bad.asked = read.app.asked
 			*read.app = bad
 			read.now = noon.Add(2 * time.Hour)
-			kids, err = read.kids(t, coworkSlug, "a")
+			kids, err = read.kids(t, billingSlug, "a")
 			require.NoError(t, err)
 			assert.Equal(t, []string{"a"}, kids)
 			assert.Equal(t, 2, read.app.asked, "it was asked and the answer refused")
@@ -199,18 +199,18 @@ func TestJWKSKeys_KeepTheLastSetWhereAFetchFails(t *testing.T) {
 func TestJWKSKeys_TakeAnEmptySetAsNoKey(t *testing.T) {
 	f := newJWKSFixture(t, nil)
 	f.app.body = jwks(t, published(t, rsaKey(t), "a"))
-	_, err := f.kids(t, coworkSlug, "a")
+	_, err := f.kids(t, billingSlug, "a")
 	require.NoError(t, err)
 
 	f.app.body, f.now = jwks(t), noon.Add(time.Minute)
-	kids, err := f.kids(t, coworkSlug, "a")
+	kids, err := f.kids(t, billingSlug, "a")
 	require.NoError(t, err)
 	assert.Empty(t, kids, "an app that withdraws every key is believed")
 }
 
 func TestJWKSKeys_AskTheOtherSourceOnlyForAnAppWithNoURL(t *testing.T) {
 	fromFile := identity.FixedKeys{
-		coworkSlug:  {publicKeyOf(t, rsaKey(t))},
+		billingSlug:  {publicKeyOf(t, rsaKey(t))},
 		codehubSlug: {publicKeyOf(t, rsaKey(t))},
 	}
 	f := newJWKSFixture(t, fromFile)
@@ -220,7 +220,7 @@ func TestJWKSKeys_AskTheOtherSourceOnlyForAnAppWithNoURL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{fromFile[codehubSlug][0].KID}, kids)
 
-	kids, err = f.kids(t, coworkSlug, fromFile[coworkSlug][0].KID)
+	kids, err = f.kids(t, billingSlug, fromFile[billingSlug][0].KID)
 	assert.Empty(t, kids, "a named app never falls back to the file")
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 
@@ -239,28 +239,28 @@ func TestPrincipals_AuthenticateByAPublishedKey(t *testing.T) {
 	principals := principalsFrom(f.source, listing())
 
 	_, err := authenticate(principals, identity.RouteExchange, "10.0.0.1",
-		coworkID.String(), assertion(t, private, coworkID, jtiA))
+		billingID.String(), assertion(t, private, billingID, jtiA))
 	require.NoError(t, err)
 
 	f.app.body, f.now = jwks(t, published(t, private, "renamed")), noon.Add(2*time.Minute)
 	_, err = authenticate(principals, identity.RouteExchange, "10.0.0.1",
-		coworkID.String(), assertion(t, private, coworkID, jtiB))
+		billingID.String(), assertion(t, private, billingID, jtiB))
 	assert.Error(t, err)
 }
 
 func TestParseJWKSURLs(t *testing.T) {
-	urls, err := identity.ParseJWKSURLs([]byte(`{"cowork":"https://cowork.example/jwks.json"}`))
+	urls, err := identity.ParseJWKSURLs([]byte(`{"billing":"https://billing.example/jwks.json"}`))
 	require.NoError(t, err)
-	assert.Equal(t, identity.JWKSURLs{"cowork": "https://cowork.example/jwks.json"}, urls)
+	assert.Equal(t, identity.JWKSURLs{"billing": "https://billing.example/jwks.json"}, urls)
 
 	for name, raw := range map[string]string{
-		"not an object":      `["https://cowork.example"]`,
-		"not a slug":         `{"Not A Slug":"https://cowork.example"}`,
-		"http":               `{"cowork":"http://cowork.example"}`,
-		"relative":           `{"cowork":"/jwks.json"}`,
-		"user information":   `{"cowork":"https://u:p@cowork.example"}`,
-		"a fragment":         `{"cowork":"https://cowork.example/#a"}`,
-		"an empty URL value": `{"cowork":""}`,
+		"not an object":      `["https://billing.example"]`,
+		"not a slug":         `{"Not A Slug":"https://billing.example"}`,
+		"http":               `{"billing":"http://billing.example"}`,
+		"relative":           `{"billing":"/jwks.json"}`,
+		"user information":   `{"billing":"https://u:p@billing.example"}`,
+		"a fragment":         `{"billing":"https://billing.example/#a"}`,
+		"an empty URL value": `{"billing":""}`,
 	} {
 		_, err := identity.ParseJWKSURLs([]byte(raw))
 		assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err), name)

@@ -13,12 +13,12 @@ import (
 // anything.
 func TestAppCommands_RefuseAPlatformApp(t *testing.T) {
 	t.Setenv("GARAM_DATABASE_URL", "")
-	const cowork = "grn:root/iam/app/cowork"
+	const billing = "grn:root/iam/app/billing"
 	for _, args := range [][]string{
-		{"app", "approve", cowork, "1"},
-		{"app", "reject", cowork, "1", "--reason", "no"},
-		{"app", "unpublish", cowork},
-		{"app", "delete", cowork},
+		{"app", "approve", billing, "1"},
+		{"app", "reject", billing, "1", "--reason", "no"},
+		{"app", "unpublish", billing},
+		{"app", "delete", billing},
 	} {
 		_, err := runRoot(t, args...)
 		assert.ErrorIs(t, err, app.ErrPlatformApp, args[1])

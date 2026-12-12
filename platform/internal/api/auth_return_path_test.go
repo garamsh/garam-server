@@ -84,9 +84,8 @@ type returnPathVectors struct {
 // TestLoginWithReturnPath_HoldsTheSharedVectors posts every vector
 // both rules share as `next`, for the app it names, and follows the
 // login to its callback: an accepted console path is where it lands
-// and a dropped one lands on /console, and a cowork path lands on the
-// site's handoff to cowork carrying it, or `/` where it was dropped or
-// its handoff would pass the bound (ADR-0135). A cross-site form can post any of them, so what it
+// and a dropped one lands on /console (ADR-0135). A cross-site form
+// can post any of them, so what it
 // decides is at most where inside one of the apps the login lands. A
 // path one rule accepts and the other drops fails here or in
 // lib/platform-sdk-ts/src/__tests__/return-path.test.ts; the accepted
@@ -120,16 +119,6 @@ func TestLoginWithReturnPath_HoldsTheSharedVectors(t *testing.T) {
 			if v.Accepted {
 				want = escapeNonASCII(next)
 			}
-			if v.App == "cowork" {
-				landed := "/"
-				if v.Accepted {
-					landed = next
-				}
-				if len(coworkHandoffPath(landed)) > maxReturnPath {
-					landed = "/"
-				}
-				want = coworkHandoffPath(landed)
-			}
 			assert.Equal(t, want, rec.Header().Get("Location"))
 		})
 	}
@@ -149,51 +138,20 @@ func escapeNonASCII(path string) string {
 	return b.String()
 }
 
-// coworkHandoffPath is the site's handoff to cowork carrying path,
-// where a provider sign-in for cowork lands (ADR-0135).
-func coworkHandoffPath(path string) string {
-	return "/handoff?" + url.Values{"app": {"cowork"}, "next": {path}}.Encode()
-}
-
-// TestLoginWithReturnPath_DropsACoworkPathItsHandoffWouldOverflow
-// posts a cowork path the rule accepts and whose handoff passes the
-// bound once encoded, and finds the login landing on cowork's home:
-// the row holds no more than the bound. The path one byte shorter,
-// whose handoff is exactly the bound, is the control.
-func TestLoginWithReturnPath_DropsACoworkPathItsHandoffWouldOverflow(t *testing.T) {
-	fits := "/" + strings.Repeat("a", 2020)
-	require.Len(t, coworkHandoffPath(fits), maxReturnPath)
-
-	for name, tc := range map[string]struct{ next, landed string }{
-		"the bound":      {fits, fits},
-		"past the bound": {fits + "a", "/"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := callbackFixture(t)
-			state, _ := startLoginFor(t, f, url.Values{"app": {"cowork"}, "next": {tc.next}})
-
-			rec := f.callback(t, state)
-
-			require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
-			assert.Equal(t, coworkHandoffPath(tc.landed), rec.Header().Get("Location"))
-		})
-	}
-}
-
 // TestLoginWithReturnPath_RefusesAnAppNotOnTheList posts an app the
 // site hands no sign-in to and finds the login refused before any
-// state is issued, rather than read as the console. cowork beside it
-// is the control: the same form, starting a login.
+// state is issued, rather than read as the console. The console beside
+// it is the control: the same form, starting a login.
 func TestLoginWithReturnPath_RefusesAnAppNotOnTheList(t *testing.T) {
 	f := callbackFixture(t)
-	_, control := startLoginFor(t, f, url.Values{"app": {"cowork"}, "next": {"/acme"}})
+	_, control := startLoginFor(t, f, url.Values{"app": {"console"}, "next": {"/console/acme"}})
 	require.Equal(t, http.StatusFound, control.Code)
 
-	for _, app := range []string{"evil", "", "console,cowork"} {
+	for _, app := range []string{"evil", "", "console,evil"} {
 		t.Run(app, func(t *testing.T) {
 			form := url.Values{"app": {app}, "next": {"/console"}}
-			if app == "console,cowork" {
-				form = url.Values{"app": {"console", "cowork"}, "next": {"/console"}}
+			if app == "console,evil" {
+				form = url.Values{"app": {"console", "evil"}, "next": {"/console"}}
 			}
 			req := httptest.NewRequest(http.MethodPost, "/auth/login/google", strings.NewReader(form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -209,20 +167,17 @@ func TestLoginWithReturnPath_RefusesAnAppNotOnTheList(t *testing.T) {
 // TestOauthCallback_ChecksTheStoredPathAgain issues a state whose
 // stored destination is off the apps, as a row nothing but this
 // surface should write would hold, and finds the callback landing on
-// /console rather than following it. The console path and cowork's
-// handoff beside them are the control: the same store, the same
-// callback, landing where it was told.
+// /console rather than following it. The console path beside them is
+// the control: the same store, the same callback, landing where it was
+// told.
 func TestOauthCallback_ChecksTheStoredPathAgain(t *testing.T) {
 	for _, tc := range []struct{ stored, want string }{
 		{stored: "/console/invitations/tok-1", want: "/console/invitations/tok-1"},
-		{stored: coworkHandoffPath("/acme/page-1"), want: coworkHandoffPath("/acme/page-1")},
 		{stored: "//evil.example", want: "/console"},
 		{stored: "https://evil.example/console", want: "/console"},
 		{stored: "/acme/page-1", want: "/console"},
-		{stored: coworkHandoffPath("//evil.example"), want: "/console"},
 		{stored: "/handoff?app=evil&next=%2F", want: "/console"},
-		{stored: "/handoff?app=cowork&next=%2F&state=x", want: "/console"},
-		{stored: "/handoff?next=%2F&app=cowork", want: "/console"},
+		{stored: "/handoff?app=console&next=%2Fconsole", want: "/console"},
 	} {
 		t.Run(tc.stored, func(t *testing.T) {
 			f := callbackFixture(t)

@@ -64,7 +64,7 @@ func TestExchangeClientAssertion_RoutesARegisteredAppsInstallationToItsKeys(t *t
 	require.NoError(t, err)
 	base, client, store := appKeyListener(t)
 	registered := grn.New("acme", "installation", "reports")
-	platform := grn.New("acme", "installation", "cowork")
+	platform := grn.New("acme", "installation", "billing")
 
 	resp, body := exchangeForm(t, client, base, clientForm(t, private, registered, "").Encode(), nil)
 	assert.Equal(t, "invalid_client", oauthError(t, body), body)

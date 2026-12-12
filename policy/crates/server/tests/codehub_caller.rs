@@ -268,10 +268,7 @@ async fn codehub_feeds_only_the_type_it_owns(pool: PgPool) {
 
     for (kind, id) in [
         ("Iam::User", "grn:acme/iam/user/new"),
-        (
-            "Cowork::Channel",
-            "grn:acme/cowork/project/web/channel/general",
-        ),
+        ("Iam::Team", "grn:acme/iam/team/eng"),
     ] {
         let reply = post(&service, CHANGES, &change(kind, id)).await;
         assert_eq!(reply.status, 403, "{kind}: {}", reply.body);

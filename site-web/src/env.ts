@@ -18,12 +18,6 @@ const schema = z.object({
     process.env.NODE_ENV === "production"
       ? z.url()
       : z.url().default("http://console.garam.localhost:3000"),
-  // Where cowork's web app is served (ADR-0135), the other app the site
-  // hands a sign-in to. Read when a request arrives, as the console's.
-  GARAM_COWORK_URL:
-    process.env.NODE_ENV === "production"
-      ? z.url()
-      : z.url().default("http://cowork.garam.localhost:3100"),
   // Where the release storage is served: `index.json`, each release's
   // package files and `signing-key.asc` sit under it. Unset, the
   // download page says no release is published yet.
@@ -44,7 +38,6 @@ const schema = z.object({
 export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
-  GARAM_COWORK_URL: process.env.GARAM_COWORK_URL,
   GARAM_RELEASES_URL: process.env.GARAM_RELEASES_URL || undefined,
   GARAM_SIGNING_KEY_FINGERPRINT:
     process.env.GARAM_SIGNING_KEY_FINGERPRINT || undefined,

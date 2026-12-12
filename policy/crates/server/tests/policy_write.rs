@@ -49,7 +49,6 @@ const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const PLATFORM: &str = "platform";
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
-const COWORK: &str = "grn:acme/iam/installation/cowork";
 /// The slug the platform names lee's administrator link by:
 /// `printf 'grn:acme/iam/user/lee' | sha256sum | cut -c1-32`, written
 /// out so the naming is held to a value and not to the function that
@@ -962,8 +961,8 @@ async fn a_scoped_caller_is_refused_every_write(pool: PgPool) {
         .await
         .unwrap();
 
-    for sub in [CODEHUB, COWORK] {
-        let mut scoped = as_caller(pool.clone(), sub).await;
+    {
+        let mut scoped = as_caller(pool.clone(), CODEHUB).await;
         let who = Some(OWEN);
         refused(
             scoped.create(who, "x", guardrail(NO_ONE_READS_BOT)).await,

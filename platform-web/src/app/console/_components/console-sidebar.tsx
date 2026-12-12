@@ -8,7 +8,6 @@ import {
   SidebarHeader,
 } from "@garam/design/ui/sidebar";
 import { Skeleton } from "@garam/design/ui/skeleton";
-import { env } from "@/env";
 import { getSession } from "@/features/auth";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
@@ -66,7 +65,7 @@ export async function ConsoleSidebar() {
         </div>
       </SidebarHeader>
       <SidebarContent>
-        <ConsoleNav orgs={list} cowork={env.COWORK_WEB_URL} />
+        <ConsoleNav orgs={list} />
         <StarredGroup orgs={list} />
       </SidebarContent>
       <SidebarFooter>

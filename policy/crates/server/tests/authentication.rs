@@ -129,21 +129,21 @@ async fn a_request_with_no_bearer_token_is_refused() {
 /// Subjects that are neither the bare `platform` nor a principal of a
 /// scoped caller in an organization other than `root`.
 const UNKNOWN_SUBJECTS: [&str; 16] = [
-    "cowork",
+    "codehub",
     "Platform",
     "platform ",
     "grn:root/iam/installation/platform",
     "grn:acme/iam/installation/platform",
-    "grn:root/iam/installation/cowork",
+    "grn:root/iam/installation/codehub",
     "grn:acme/iam/installation/other",
     "grn:acme/iam/installation/",
-    "grn:acme/iam/installation/cowork/x",
-    "grn:acme/iam/installation/cowork#x",
-    "grn:acme/iam/user/cowork",
-    "grn:acme/codehub/service/cowork",
-    "grn:Acme/iam/installation/cowork",
-    "grn:/iam/installation/cowork",
-    "grn:acme:iam:installation:cowork",
+    "grn:acme/iam/installation/codehub/x",
+    "grn:acme/iam/installation/codehub#x",
+    "grn:acme/iam/user/codehub",
+    "grn:acme/codehub/service/other",
+    "grn:Acme/iam/installation/codehub",
+    "grn:/iam/installation/codehub",
+    "grn:acme:iam:installation:codehub",
     "grn:root/iam/org/acme",
 ];
 
@@ -177,7 +177,7 @@ fn a_subject_outside_the_two_forms_is_no_known_service() {
         assert!(matches!(refused, Err(Refusal::UnknownService)), "{subject}");
     }
     let control = verifier.verify(&signer().sign(&Claims {
-        sub: "grn:acme/iam/installation/cowork".to_owned(),
+        sub: "grn:acme/iam/installation/codehub".to_owned(),
         ..claims()
     }));
     assert!(control.is_ok(), "{control:?}");
@@ -191,15 +191,6 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
     assert_eq!(platform.caller(), Caller::Platform);
     assert_eq!(platform.org(), None);
 
-    let cowork = verifier
-        .verify(&signer().sign(&Claims {
-            sub: "grn:acme/iam/installation/cowork".to_owned(),
-            ..claims()
-        }))
-        .unwrap();
-    assert_eq!(cowork.caller(), Caller::Cowork);
-    assert_eq!(cowork.org(), Some(&OrgGrn::named("acme")));
-
     let codehub = verifier
         .verify(&signer().sign(&Claims {
             sub: "grn:acme/iam/installation/codehub".to_owned(),
@@ -210,7 +201,7 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
     assert_eq!(codehub.org(), Some(&OrgGrn::named("acme")));
 
     let other = verifier.verify(&signer().sign(&Claims {
-        sub: "cowork".to_owned(),
+        sub: "codehub".to_owned(),
         ..claims()
     }));
     assert!(matches!(other, Err(Refusal::UnknownService)), "{other:?}");

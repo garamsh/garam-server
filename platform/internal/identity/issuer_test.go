@@ -138,7 +138,7 @@ func TestExchange_RefusesWhatIsNotALiveCLIAccessToken(t *testing.T) {
 func TestExchange_RefusesAnAudienceOutsideTheList(t *testing.T) {
 	issuer, _, _ := fixture(t)
 
-	for _, audience := range []string{"", "cowork", "Policy", "policy ", "https://policy"} {
+	for _, audience := range []string{"", "billing", "Policy", "policy ", "https://policy"} {
 		_, err := issuer.Exchange(context.Background(), exchange("cli-access", audience))
 		assert.ErrorIs(t, err, identity.ErrInvalidTarget, "%q", audience)
 	}

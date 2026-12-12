@@ -2,6 +2,9 @@
 
 > Status: accepted; supersedes ADR-0131 in part, on decision 2's
 > return path
+> and superseded in part by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md) (the list of apps
+> is the console alone, and cowork's host is gone)
 > Date: 2026-10-30
 
 Drafted for #1715, which reserves this number. The decisions are the

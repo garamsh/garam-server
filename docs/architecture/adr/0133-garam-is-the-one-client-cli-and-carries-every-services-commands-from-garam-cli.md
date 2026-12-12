@@ -1,6 +1,8 @@
 # ADR 0133: `garam` is the one client CLI, built from `garam-cli/`, and carries every service's client commands
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md) (the `garam cowork` and
+> `garam mcp` commands)
 > Date: 2026-10-28
 
 Drafted for #1709, which reserves this number. The direction is the

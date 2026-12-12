@@ -12,7 +12,7 @@ fn an_organization_owns_what_names_it_first() {
     let org = acme();
     assert_eq!(org.slug(), "acme");
     assert!(org.owns_grn("grn:acme/iam/user/kim"));
-    assert!(org.owns_grn("grn:acme/cowork/channel/general"));
+    assert!(org.owns_grn("grn:acme/codehub/repo/1"));
     for other in [
         "grn:acme2/iam/user/kim",
         "grn:ac/iam/user/kim",
@@ -54,7 +54,7 @@ fn a_policy_is_one_id_under_the_organizations_iam_policies() {
         "grn:acme/iam/policy/a/b",
         "grn:acme/iam/policy/a#b",
         "grn:acme/iam/group/eng",
-        "grn:acme/cowork/policy/x",
+        "grn:acme/codehub/policy/x",
         "grn:globex/iam/policy/x",
         "role-org-owner",
     ] {

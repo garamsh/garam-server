@@ -43,4 +43,3 @@ web:
 site:
   apiUrl: http://garam-api:8080
   consoleUrl: https://console.garam.example
-  coworkUrl: https://cowork.garam.example

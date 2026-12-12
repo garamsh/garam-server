@@ -591,10 +591,6 @@ spec:
               value: "http://api:8080"
             - name: GARAM_CONSOLE_URL
               value: "http://console.garam.localhost:3000"
-            # cowork is not part of this stack; the process exits
-            # without an address, so it names the one compose does.
-            - name: GARAM_COWORK_URL
-              value: "http://cowork.garam.localhost:3100"
           ports:
             - name: http
               containerPort: 3000

@@ -44,12 +44,12 @@ func TestIdentityServiceKeys_ReadTheJWKSURLs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, keys, "neither set")
 
-	t.Setenv(string(envIdentityServiceJWKSURLs), `{"cowork":"https://cowork.example/jwks"}`)
+	t.Setenv(string(envIdentityServiceJWKSURLs), `{"billing":"https://billing.example/jwks"}`)
 	keys, err = identityServiceKeys(logger)
 	require.NoError(t, err)
 	assert.NotNil(t, keys, "the URLs alone are a source")
 
-	t.Setenv(string(envIdentityServiceJWKSURLs), `{"cowork":"http://cowork.example/jwks"}`)
+	t.Setenv(string(envIdentityServiceJWKSURLs), `{"billing":"http://billing.example/jwks"}`)
 	_, err = identityServiceKeys(logger)
 	assert.ErrorContains(t, err, string(envIdentityServiceJWKSURLs))
 }

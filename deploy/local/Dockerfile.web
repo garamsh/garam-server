@@ -29,8 +29,7 @@ ARG APP
 # them: each is read again when a request arrives, so this stage's
 # values stop here and the runtime's are the ones served (ADR-0131).
 ENV GARAM_API_URL=http://api.invalid \
-  GARAM_CONSOLE_URL=http://console.invalid GARAM_SITE_URL=http://site.invalid \
-  GARAM_COWORK_URL=http://cowork-web.invalid
+  GARAM_CONSOLE_URL=http://console.invalid GARAM_SITE_URL=http://site.invalid
 
 COPY . .
 RUN test -n "$APP" || { echo "APP names the app's folder: platform-web or site-web" >&2; exit 1; }; \

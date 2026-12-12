@@ -151,7 +151,7 @@ func TestExchangeClientAssertion_AnswersAnInstallationTheIssuersTokenOfItsAudien
 	resp, body = exchangeForm(t, client, base, clientForm(t, private, installation, identity.AudienceCodehub).Encode(), nil)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode, body)
 	assert.Equal(t, "invalid_request", oauthError(t, body), "an audience its app does not list")
-	for name, audience := range map[string]string{"an unknown one": "cowork", "none": ""} {
+	for name, audience := range map[string]string{"an unknown one": "billing", "none": ""} {
 		resp, body := exchangeForm(t, client, base, clientForm(t, private, installation, audience).Encode(), nil)
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, name+": "+body)
 		assert.Equal(t, "invalid_request", oauthError(t, body), name)

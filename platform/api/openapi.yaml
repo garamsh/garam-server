@@ -117,14 +117,13 @@ paths:
         names the app the sign-in is for, the console where it is
         absent, and any other value is refused (ADR-0135). `next` is
         taken only where it is a path on that app (`/console` or below
-        it for the console, an absolute path with no host for cowork, at
-        most 2048 characters, no backslash and no control character);
+        it for the console, at most 2048 characters, no backslash and no
+        control character);
         anything else is dropped and the login lands on the app's
         default. It is held server-side with the login's state, spent
         with it by the callback that completes, and expires with it. It
         travels in the form body so a path that names an invitation
         reaches no URL (ADR-0006), and nothing in the answer repeats it.
-        A sign-in for cowork lands on the site's `/handoff` for it.
       security: []
       parameters:
         - $ref: '#/components/parameters/provider'
@@ -753,7 +752,7 @@ paths:
           description: The name to describe.
           schema:
             type: string
-            example: grn:acme/cowork/project/frontend/channel/general
+            example: grn:acme/codehub/repo/4821
       responses:
         '200':
           description: What the name is, or that no manifest declares it.
@@ -4824,7 +4823,7 @@ components:
         name:
           type: string
           description: The service's one name, the `service` segment of its GRNs.
-          example: cowork
+          example: codehub
         types:
           type: array
           description: The entity types a GRN of this service names, sorted by `name`.
@@ -4842,11 +4841,11 @@ components:
         name:
           type: string
           description: The `type` segment of a GRN of this type.
-          example: channel
+          example: repo
         entityType:
           type: string
           description: The qualified entity type the name is written as.
-          example: Cowork::Channel
+          example: Codehub::Repo
         parents:
           type: array
           description: The qualified types an entity of this type may be a member of.
@@ -4859,7 +4858,7 @@ components:
         name:
           type: string
           description: The action as it is written on the wire, `<service>:<type>.<verb>`.
-          example: cowork:channel.post
+          example: codehub:repo.write
         principals:
           type: array
           description: The qualified types that may take the action.
@@ -4884,21 +4883,21 @@ components:
             manifest. Every property below is absent then.
         service:
           type: string
-          example: cowork
+          example: codehub
         type:
           type: string
           description: The name's last type segment.
-          example: channel
+          example: repo
         entityType:
           type: string
           description: The qualified entity type the name is written as.
-          example: Cowork::Channel
+          example: Codehub::Repo
         parent:
           type: string
           description: >-
             The name with its last type and id pair removed. Absent for
             a name of one pair.
-          example: grn:acme/cowork/project/frontend
+          example: grn:acme/codehub/repo/4821
         locator:
           type: string
           description: The place inside the resource, as written after `#`.
@@ -5150,10 +5149,7 @@ components:
       description: >-
         A resource of the organization, named by its kind and the last
         segment of its identifier, as the paths under `/orgs/{org}`
-        name it. A `cowork-page`, a `cowork-channel`, a `cowork-task`
-        or a `cowork-artifact` is named as cowork names it (ADR-0127):
-        garam keeps none of them, and answers only what may be done to
-        one.
+        name it.
       required: [type, id]
       properties:
         type:
@@ -5163,7 +5159,7 @@ components:
           example: eng
     PermissionResourceType:
       type: string
-      enum: [group, project, agent, policy, installation, instance, cowork-page, cowork-channel, cowork-task, cowork-artifact]
+      enum: [group, project, agent, policy, installation, instance]
     PermissionCheckAnswer:
       type: object
       required: [results]
@@ -5485,7 +5481,7 @@ components:
       properties:
         app:
           type: string
-          enum: [console, cowork]
+          enum: [console]
           description: The app the sign-in is for; the console where absent.
         next:
           type: string

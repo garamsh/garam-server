@@ -1,6 +1,7 @@
 # ADR 0215: cowork is members, documents and mentions, and a mention is the only call
 
-> Status: accepted
+> Status: accepted; superseded by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-12-06
 
 Drafted for #2238, which reserves no number. garam is read at

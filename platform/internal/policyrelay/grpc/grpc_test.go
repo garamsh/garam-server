@@ -162,7 +162,7 @@ func TestListAudit_AsksAsTheReaderAndReadsARecordBack(t *testing.T) {
 		Records: []*policyv1.AuditRecord{{
 			Id: 7, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_DENIAL,
 			FirstAt: timestamppb.New(at), LastAt: timestamppb.New(at.Add(time.Hour)),
-			Count: 3, Service: "cowork", Subject: "grn:root/iam/user/bob",
+			Count: 3, Service: "billing", Subject: "grn:root/iam/user/bob",
 			Action: "iam:permit.write", Resource: "grn:acme/iam/policy/p-1",
 			Outcome: "deny", PolicyIds: []string{"p-1"},
 		}, {

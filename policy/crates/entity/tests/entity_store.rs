@@ -19,8 +19,8 @@ const ENG: Named = ("Iam::Team", "grn:acme/iam/group/eng");
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const OUTSIDER: Named = ("Iam::User", "grn:acme/iam/user/outsider");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
-const CHANNEL: Named = ("Cowork::Channel", "grn:acme/cowork/channel/general");
-const GONE: Named = ("Cowork::Channel", "grn:acme/cowork/channel/gone");
+const REPO: Named = ("Codehub::Repo", "grn:acme/codehub/repo/1");
+const GONE: Named = ("Codehub::Repo", "grn:acme/codehub/repo/2");
 
 fn uid(named: Named) -> EntityUid {
     EntityUid::from_type_name_and_id(
@@ -69,7 +69,7 @@ fn organization() -> Vec<EntityChange> {
         upsert(LEE, 1, None, &[MEMBERS, ENG]),
         upsert(OUTSIDER, 1, None, &[ENG]),
         upsert(BOT, 1, Some(ORG), &[MEMBERS, ORG, ENG]),
-        upsert(CHANNEL, 1, Some(ORG), &[]),
+        upsert(REPO, 1, Some(ORG), &[]),
     ]
 }
 
@@ -112,10 +112,10 @@ fn message(from: Named, to: Named) -> Evaluation<'static> {
 async fn a_slice_holds_each_resources_org_and_org_members(pool: PgPool) {
     let store = store(pool).await;
 
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
 
     assert_eq!(slice.org, Some(OrgGrn::new(ACME)));
-    for held in [LEE, CHANNEL, ORG, MEMBERS, ENG] {
+    for held in [LEE, REPO, ORG, MEMBERS, ENG] {
         assert!(holds(&slice, held), "{held:?}");
     }
     assert!(!holds(&slice, OUTSIDER), "a slice holds no other member");
@@ -127,7 +127,7 @@ async fn a_slice_holds_each_resources_org_and_org_members(pool: PgPool) {
         .await
         .unwrap();
     let slice = store
-        .read_slice(&uid(stranger), &uid(CHANNEL))
+        .read_slice(&uid(stranger), &uid(REPO))
         .await
         .unwrap();
     assert!(holds(&slice, ORG));
@@ -204,7 +204,7 @@ async fn an_earlier_change_arriving_late_is_dropped(pool: PgPool) {
             dropped: 1
         }
     );
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
     let members = uid(MEMBERS);
     assert!(!slice.entities.is_ancestor_of(&members, &uid(LEE)));
 }
@@ -234,33 +234,33 @@ async fn a_later_change_replaces_what_an_entity_reaches(pool: PgPool) {
 async fn a_deleted_entity_is_gone_and_an_earlier_write_does_not_revive_it(pool: PgPool) {
     let store = store(pool).await;
 
-    store.apply(&[delete(CHANNEL, 4)]).await.unwrap();
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
-    assert!(!holds(&slice, CHANNEL));
+    store.apply(&[delete(REPO, 4)]).await.unwrap();
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
+    assert!(!holds(&slice, REPO));
     assert_eq!(slice.org, None);
 
-    let late = [upsert(CHANNEL, 3, Some(ORG), &[])];
+    let late = [upsert(REPO, 3, Some(ORG), &[])];
     assert_eq!(store.apply(&late).await.unwrap().dropped, 1);
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
-    assert!(!holds(&slice, CHANNEL));
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
+    assert!(!holds(&slice, REPO));
 
-    let recreated = [upsert(CHANNEL, 5, Some(ORG), &[])];
+    let recreated = [upsert(REPO, 5, Some(ORG), &[])];
     assert_eq!(store.apply(&recreated).await.unwrap().written, 1);
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
-    assert!(holds(&slice, CHANNEL));
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
+    assert!(holds(&slice, REPO));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_slice_holds_no_parent_the_store_has_deleted(pool: PgPool) {
     let store = store(pool).await;
-    let before = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
+    let before = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
     assert!(before.entities.is_ancestor_of(&uid(ENG), &uid(LEE)));
     assert!(before.entities.is_ancestor_of(&uid(MEMBERS), &uid(LEE)));
 
     store.apply(&[delete(ENG, 2)]).await.unwrap();
 
-    let slice = store.read_slice(&uid(LEE), &uid(CHANNEL)).await.unwrap();
+    let slice = store.read_slice(&uid(LEE), &uid(REPO)).await.unwrap();
     assert!(!slice.entities.is_ancestor_of(&uid(ENG), &uid(LEE)));
     assert!(slice.entities.is_ancestor_of(&uid(MEMBERS), &uid(LEE)));
 }

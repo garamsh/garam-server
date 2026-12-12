@@ -42,9 +42,9 @@ pub const GLOBEX_OPERATOR: Named = ("Iam::Operator", "grn:globex/iam/operator/ho
 pub const IDLE_OPERATOR: Named = ("Iam::Operator", "grn:acme/iam/operator/idle");
 /// Acme's operator holding `bot.configure` alone.
 pub const CONFIGURE_ONLY: Named = ("Iam::Operator", "grn:acme/iam/operator/configure");
-/// Acme's cowork installation, holding `message.send` as its app's
+/// Acme's codehub installation, holding `message.send` as its app's
 /// fixed policy.
-pub const COWORK: Named = ("Iam::Installation", "grn:acme/iam/installation/cowork");
+pub const CODEHUB: Named = ("Iam::Installation", "grn:acme/iam/installation/codehub");
 /// Acme's installation with no fixed policy.
 pub const BARE_APP: Named = ("Iam::Installation", "grn:acme/iam/installation/bare");
 /// What `OPERATOR` and `GLOBEX_OPERATOR` hold.
@@ -236,7 +236,7 @@ fn directory_with_orgs(acme: Value, globex: Value) -> Value {
             ACME_MEMBERS,
             Some(&["iam:bot.configure"]),
         ),
-        installation(COWORK, Some(&["iam:message.send"])),
+        installation(CODEHUB, Some(&["iam:message.send"])),
         installation(BARE_APP, None),
         supervisor(SUPERVISOR, ACME, ACME_MEMBERS, Some(BOT)),
         supervisor(IDLE_SUPERVISOR, ACME, ACME_MEMBERS, None),

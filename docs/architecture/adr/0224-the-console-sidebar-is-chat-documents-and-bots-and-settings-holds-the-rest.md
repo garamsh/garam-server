@@ -1,6 +1,8 @@
 # ADR 0224: The console sidebar is Chat, Documents and Bots, and Settings holds the rest
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md) (the Chat and
+> Documents entries)
 > Date: 2026-12-11
 
 Drafted for #2460, whose body is the specification. It supersedes

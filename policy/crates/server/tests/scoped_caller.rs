@@ -32,9 +32,8 @@ use tonic::{Code, Request, Status};
 
 const ACME: &str = "grn:root/iam/org/acme";
 const GLOBEX: &str = "grn:root/iam/org/globex";
-const COWORK: &str = "grn:acme/iam/installation/cowork";
-const PROJECT: &str = "grn:acme/iam/project/web";
-const CHANNEL: &str = "grn:acme/cowork/project/web/channel/general";
+const CODEHUB: &str = "grn:acme/iam/installation/codehub";
+const REPO: &str = "grn:acme/codehub/repo/4821";
 
 /// Counts what reaches the store, and writes it nowhere. It holds no
 /// policy and no entity unless a test hands it some.
@@ -153,18 +152,18 @@ fn upsert(entity: EntityRef, org: Option<EntityRef>, parents: Vec<EntityRef>) ->
     }
 }
 
-/// A channel of acme under acme's project, as cowork writes it.
-fn channel() -> EntityChange {
+/// A repository of acme, as codehub writes it.
+fn repo() -> EntityChange {
     upsert(
-        named("Cowork::Channel", CHANNEL),
+        named("Codehub::Repo", REPO),
         Some(named("Iam::Org", ACME)),
-        vec![named("Iam::Org", ACME), named("Iam::Project", PROJECT)],
+        vec![named("Iam::Org", ACME)],
     )
 }
 
 async fn refused_whole(change: EntityChange) {
     let (mut client, reached) = served().await;
-    let refused = apply(&mut client, COWORK, vec![channel(), change])
+    let refused = apply(&mut client, CODEHUB, vec![repo(), change])
         .await
         .unwrap_err();
     assert_eq!(refused.code(), Code::PermissionDenied);
@@ -175,7 +174,7 @@ async fn refused_whole(change: EntityChange) {
 async fn a_scoped_caller_writes_what_it_owns_in_its_organization() {
     let (mut client, reached) = served().await;
 
-    let written = apply(&mut client, COWORK, vec![channel()]).await.unwrap();
+    let written = apply(&mut client, CODEHUB, vec![repo()]).await.unwrap();
 
     assert_eq!(written.written, 1);
     assert!(written.refusals.is_empty());
@@ -185,7 +184,7 @@ async fn a_scoped_caller_writes_what_it_owns_in_its_organization() {
 #[tokio::test]
 async fn an_entity_of_another_organization_refuses_the_whole_batch() {
     refused_whole(upsert(
-        named("Cowork::Channel", "grn:globex/cowork/channel/general"),
+        named("Codehub::Repo", "grn:globex/codehub/repo/1"),
         Some(named("Iam::Org", ACME)),
         vec![named("Iam::Org", ACME)],
     ))
@@ -195,7 +194,7 @@ async fn an_entity_of_another_organization_refuses_the_whole_batch() {
 #[tokio::test]
 async fn an_org_of_another_organization_refuses_the_whole_batch() {
     refused_whole(upsert(
-        named("Cowork::Channel", "grn:acme/cowork/channel/random"),
+        named("Codehub::Repo", "grn:acme/codehub/repo/2"),
         Some(named("Iam::Org", GLOBEX)),
         vec![named("Iam::Org", ACME)],
     ))
@@ -205,7 +204,7 @@ async fn an_org_of_another_organization_refuses_the_whole_batch() {
 #[tokio::test]
 async fn an_org_that_is_not_the_organizations_own_org_refuses_the_whole_batch() {
     refused_whole(upsert(
-        named("Cowork::Channel", "grn:acme/cowork/channel/random"),
+        named("Codehub::Repo", "grn:acme/codehub/repo/2"),
         Some(named("Iam::OrgMembers", ACME)),
         vec![named("Iam::Org", ACME)],
     ))
@@ -219,7 +218,7 @@ async fn a_parent_of_another_organization_refuses_the_whole_batch() {
         named("Iam::Org", GLOBEX),
     ] {
         refused_whole(upsert(
-            named("Cowork::Channel", "grn:acme/cowork/channel/random"),
+            named("Codehub::Repo", "grn:acme/codehub/repo/2"),
             Some(named("Iam::Org", ACME)),
             vec![named("Iam::Org", ACME), parent],
         ))
@@ -231,8 +230,8 @@ async fn a_parent_of_another_organization_refuses_the_whole_batch() {
 async fn a_delete_of_another_organizations_entity_refuses_the_whole_batch() {
     refused_whole(EntityChange {
         entity: Some(named(
-            "Cowork::Channel",
-            "grn:globex/cowork/channel/general",
+            "Codehub::Repo",
+            "grn:globex/codehub/repo/1",
         )),
         sequence: 1,
         operation: Some(Operation::Delete(EntityDelete {})),
@@ -299,7 +298,7 @@ async fn a_scoped_caller_does_not_write_a_supervisor_the_platform_does() {
         })),
     };
 
-    let refused = apply(&mut client, COWORK, vec![channel(), supervisor()])
+    let refused = apply(&mut client, CODEHUB, vec![repo(), supervisor()])
         .await
         .unwrap_err();
     assert_eq!(refused.code(), Code::PermissionDenied);
@@ -317,12 +316,12 @@ async fn a_scoped_caller_does_not_write_a_supervisor_the_platform_does() {
 async fn another_fault_of_a_scoped_caller_is_still_its_entry_s_alone() {
     let (mut client, reached) = served().await;
     let no_org = upsert(
-        named("Cowork::Channel", "grn:acme/cowork/channel/random"),
+        named("Codehub::Repo", "grn:acme/codehub/repo/2"),
         None,
         vec![named("Iam::Org", ACME)],
     );
 
-    let answer = apply(&mut client, COWORK, vec![no_org, channel()])
+    let answer = apply(&mut client, CODEHUB, vec![no_org, repo()])
         .await
         .unwrap();
 
@@ -390,30 +389,30 @@ async fn evaluate(sub: &str, request: EvaluateRequest) -> Result<bool, Code> {
 
 #[tokio::test]
 async fn a_scoped_caller_asks_its_services_actions_of_its_organization() {
-    let ask = question("cowork:channel.post", "Cowork::Channel", CHANNEL);
+    let ask = question("codehub:repo.write", "Codehub::Repo", REPO);
     // Nothing is granted in these stores, so the answer is a denial the
     // engine decided, not a refusal of the caller.
-    assert_eq!(evaluate(COWORK, ask).await, Ok(false));
+    assert_eq!(evaluate(CODEHUB, ask).await, Ok(false));
 
-    let org = question("cowork:channel.read", "Iam::Org", ACME);
-    assert_eq!(evaluate(COWORK, org).await, Ok(false));
+    let org = question("codehub:repo.read", "Iam::Org", ACME);
+    assert_eq!(evaluate(CODEHUB, org).await, Ok(false));
 }
 
 #[tokio::test]
 async fn a_scoped_caller_is_denied_what_is_not_its_services_or_organization() {
     let iam = question("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot");
-    assert_eq!(evaluate(COWORK, iam).await, Err(Code::PermissionDenied));
+    assert_eq!(evaluate(CODEHUB, iam).await, Err(Code::PermissionDenied));
 
     let foreign = question(
-        "cowork:channel.post",
-        "Cowork::Channel",
-        "grn:globex/cowork/channel/general",
+        "codehub:repo.write",
+        "Codehub::Repo",
+        "grn:globex/codehub/repo/1",
     );
-    assert_eq!(evaluate(COWORK, foreign).await, Err(Code::PermissionDenied));
+    assert_eq!(evaluate(CODEHUB, foreign).await, Err(Code::PermissionDenied));
 
-    let foreign_org = question("cowork:channel.read", "Iam::Org", GLOBEX);
+    let foreign_org = question("codehub:repo.read", "Iam::Org", GLOBEX);
     assert_eq!(
-        evaluate(COWORK, foreign_org).await,
+        evaluate(CODEHUB, foreign_org).await,
         Err(Code::PermissionDenied)
     );
 
@@ -453,22 +452,21 @@ async fn one_question_out_of_scope_in_a_batch_refuses_the_batch() {
         without_permits: false,
     };
 
-    let own = entry("cowork:channel.post", "Cowork::Channel", CHANNEL);
+    let own = entry("codehub:repo.write", "Codehub::Repo", REPO);
     let answered = client
-        .evaluations(bearer(batch(vec![own.clone()]), COWORK))
+        .evaluations(bearer(batch(vec![own.clone()]), CODEHUB))
         .await
         .unwrap();
     assert_eq!(answered.into_inner().evaluations.len(), 1);
 
     let foreign = entry("iam:org.read", "Iam::Org", ACME);
     let refused = client
-        .evaluations(bearer(batch(vec![own, foreign]), COWORK))
+        .evaluations(bearer(batch(vec![own, foreign]), CODEHUB))
         .await
         .unwrap_err();
     assert_eq!(refused.code(), Code::PermissionDenied);
 }
 
-const PAGE: &str = "grn:acme/cowork/page/home";
 const MEMBERS: &str = "grn:acme/iam/user/lee";
 const NOT_A_MEMBER: &str = "grn:globex/iam/user/mia";
 
@@ -480,7 +478,7 @@ fn entry(entity_type: &str, id: &str, attrs: Value, parents: &[(&str, &str)]) ->
     json!({"uid": {"type": entity_type, "id": id}, "attrs": attrs, "parents": parents})
 }
 
-/// Acme with its members, its page, a user who is a member and one who
+/// Acme with its members, its repository, a user who is a member and one who
 /// is not, and a role link that makes the member a `Member` of acme.
 fn acme() -> (Vec<RoleLink>, Value) {
     let org = json!({"__entity": {"type": "Iam::Org", "id": ACME}});
@@ -494,8 +492,8 @@ fn acme() -> (Vec<RoleLink>, Value) {
             &[]
         ),
         entry(
-            "Cowork::Page",
-            PAGE,
+            "Codehub::Repo",
+            REPO,
             json!({"org": org}),
             &[("Iam::Org", ACME)]
         ),
@@ -518,25 +516,25 @@ fn acme() -> (Vec<RoleLink>, Value) {
     (vec![link], directory)
 }
 
-fn page_read_by(subject: &str) -> EvaluateRequest {
+fn repo_read_by(subject: &str) -> EvaluateRequest {
     EvaluateRequest {
         subject: Some(Subject {
             r#type: "Iam::User".into(),
             id: subject.into(),
         }),
-        ..question("cowork:page.read", "Cowork::Page", PAGE)
+        ..question("codehub:repo.read", "Codehub::Repo", REPO)
     }
 }
 
-/// Prints what the service answered cowork, and asserts each thing it
+/// Prints what the service answered codehub, and asserts each thing it
 /// prints. Run it with `--nocapture` to read the answers.
 #[tokio::test]
-async fn what_the_service_answers_the_cowork_principal() {
+async fn what_the_service_answers_the_codehub_principal() {
     let (links, directory) = acme();
     let (mut client, reached) = serving(links, directory, Some(OrgGrn::new(ACME))).await;
 
     let allowed = client
-        .evaluate(bearer(page_read_by(MEMBERS), COWORK))
+        .evaluate(bearer(repo_read_by(MEMBERS), CODEHUB))
         .await
         .unwrap()
         .into_inner();
@@ -548,19 +546,19 @@ async fn what_the_service_answers_the_cowork_principal() {
             .map(|reason| reason.policy_id.clone())
             .collect()
     };
-    println!("sub: {COWORK}");
-    println!("evaluate member: cowork:page.read on {PAGE} for {MEMBERS}");
+    println!("sub: {CODEHUB}");
+    println!("evaluate member: codehub:repo.read on {REPO} for {MEMBERS}");
     println!("  decision: {}", allowed.decision);
     println!("  reason policy_ids: {:?}", policy_ids(&allowed));
     assert!(allowed.decision);
     assert_eq!(policy_ids(&allowed), ["link-lee-acme"]);
 
     let denied = client
-        .evaluate(bearer(page_read_by(NOT_A_MEMBER), COWORK))
+        .evaluate(bearer(repo_read_by(NOT_A_MEMBER), CODEHUB))
         .await
         .unwrap()
         .into_inner();
-    println!("evaluate non-member: cowork:page.read on {PAGE} for {NOT_A_MEMBER}");
+    println!("evaluate non-member: codehub:repo.read on {REPO} for {NOT_A_MEMBER}");
     println!("  decision: {}", denied.decision);
     println!("  reason policy_ids: {:?}", policy_ids(&denied));
     assert!(!denied.decision);
@@ -571,7 +569,7 @@ async fn what_the_service_answers_the_cowork_principal() {
         Some(named("Iam::Org", ACME)),
         vec![named("Iam::Org", ACME)],
     );
-    let refused = apply(&mut client, COWORK, vec![foreign]).await.unwrap_err();
+    let refused = apply(&mut client, CODEHUB, vec![foreign]).await.unwrap_err();
     println!("apply_entity_changes: write Iam::Team grn:acme/iam/team/eng");
     println!("  code: {:?}", refused.code());
     println!("  message: {}", refused.message());

@@ -135,7 +135,7 @@ describe("signInWithPassword", () => {
     );
   });
 
-  it("lands on the app the form names, and refuses one off the list", async () => {
+  it("lands on the console the form names, and refuses one off the list", async () => {
     accepts();
 
     await expect(
@@ -144,12 +144,12 @@ describe("signInWithPassword", () => {
         form({
           username: "alice",
           password: PASSWORD,
-          app: "cowork",
-          next: "/acme",
+          app: "console",
+          next: "/console/acme",
         }),
       ),
     ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/cowork\.garam\.localhost:3100\/acme$/,
+      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console\/acme$/,
     );
 
     await expect(
