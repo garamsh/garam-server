@@ -2087,4 +2087,13 @@ ADRs:
   garam registers a key per instance through an operator the deployment
   names and applies each organization in a namespace under a quota, with a bot,
   its engine and tools in one mvmd microVM whose egress reaches the
-  internet and garam alone; accepted, not built (#2502)
+  internet and garam alone; accepted, not built (#2502); decision 8, the
+  quota's cap and the egress rates are superseded by 0247
+- [0247](./adr/0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md)
+  — the default cluster runs on plan settings (concurrent bots, run
+  time, machine size, a cluster cap of 6 machines), limits each
+  machine's egress to keep the home IP clean, runs none of our
+  services on the mvmd hosts, and holds an organization's AI key sealed
+  by garam for its cluster's gateway, which garam can never open;
+  supersedes 0246 decision 8 and in part decisions 5 and 6; accepted,
+  not built (#2502, #2595, #2715)

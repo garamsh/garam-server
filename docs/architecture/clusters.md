@@ -157,9 +157,41 @@ instance, first met here.
   and obtains a registration token for each, and one connector
   registers a key per instance. A bot, its engine and its tools run in
   one mvmd machine, each organization's declaration objects sit in a
-  namespace of its own under a `ResourceQuota`, and a machine's egress
-  reaches the internet and garam alone. Built by #2722, #2712,
-  #2713, #2723 and #2714; an organization's AI key is #2715.
+  namespace of its own under a `ResourceQuota` at its plan's cap of
+  concurrent bots, and a machine's egress reaches the internet and garam
+  alone. Built by #2722, #2712, #2713, #2723 and #2714.
+- **Decided, not built: the default cluster runs on plan settings, keeps
+  the home IP and the hosts clean, and holds an organization's AI key
+  sealed**
+  ([ADR-0247](./adr/0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md),
+  #2502, #2595).
+  - Plans and limits are settings: concurrent bots, a month's run time,
+    a machine size and a disk for each bot. A machine is 1 vCPU and
+    2 GB for Free and Pro and up to 2 vCPU and 4 GB for Team, and the
+    cluster holds 6 machines at once with no memory overcommit; a bot
+    past that waits in a queue the page shows.
+  - Each machine's egress is limited by mvmd's host firewall
+    (`garamsh/mvmd#1027`): mail ports 25, 465 and 587 dropped, 20 Mbit/s
+    and 256 connections by default, one journal line for each finished
+    connection, and a stop with `machine.stopped` reason `egress-limit`
+    that garam reads and tells the administrators (#2727).
+    `garamsh/aurora#1104` is the backstop on the hosts' NICs.
+  - The mvmd hosts are Proxmox VMs that run none of our services.
+  - An organization's secrets are sealed by garam with the cluster
+    gateway's public key (HPKE, from the gateway-keys route of the
+    Machine API) and sent through mvmd's secrets API; garam can never
+    open them. A bot uses them by three paths: a model API key through
+    the LLM
+    gateway inside `mvm-egress` (the engine's base URL is
+    `http://<machine gateway>:8090/llm/<binding>/`, its key a
+    per-Machine placeholder, with an `llm` field of `{provider,
+    allowedModels, limits}` on the sealed secret and the events
+    `machine.llm-usage` and `machine.llm-limit`, `garamsh/mvmd#1029`);
+    an HTTP secret by egress substitution to its allowed addresses; and
+    a secret that is not HTTP inside the bot, shown as not protected,
+    whose way to the machine is an interface mvmd has not specified.
+    Model use is only shown to the organization and is never counted
+    in plan limits. Built by #2715.
 - **garam's host connector holds a record of the same kind for a PC or
   mvmd-host place**, built in part
   ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).

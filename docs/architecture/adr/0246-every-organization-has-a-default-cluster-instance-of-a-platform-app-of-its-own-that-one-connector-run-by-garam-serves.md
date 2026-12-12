@@ -1,6 +1,8 @@
 # ADR 0246: Every organization has a default-cluster instance of a platform app of its own, which one connector run by garam serves
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0247](./0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md)
+> (decision 8, the quota's cap and the egress rates; the rest stands)
 > Date: 2026-12-12
 
 Drafted for #2502. The coordinator reserved 0246.
