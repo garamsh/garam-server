@@ -356,6 +356,18 @@ func TestOauthCallback_StateAndVerifierGuards(t *testing.T) {
 			wantMessage: "oauth state mismatch",
 		},
 		{
+			name:        "state cookie holds a prefix of the returned state",
+			cookies:     []*http.Cookie{oauthStateCookie("state-ab"), oauthVerifierCookie(verifier)},
+			wantStatus:  http.StatusUnauthorized,
+			wantMessage: "oauth state mismatch",
+		},
+		{
+			name:        "state cookie extends the returned state",
+			cookies:     []*http.Cookie{oauthStateCookie(returnedState + "d"), oauthVerifierCookie(verifier)},
+			wantStatus:  http.StatusUnauthorized,
+			wantMessage: "oauth state mismatch",
+		},
+		{
 			name:        "state cookie is empty",
 			cookies:     []*http.Cookie{oauthStateCookie(""), oauthVerifierCookie(verifier)},
 			wantStatus:  http.StatusUnauthorized,

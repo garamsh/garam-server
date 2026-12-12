@@ -108,8 +108,11 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		writeError(w, errorx.New(errorx.KindNotFound, "unknown provider"))
 		return
 	}
+	// Compared in constant time, as formNickname compares the state its
+	// cookie is bound to: the time a refusal takes says nothing about
+	// how much of the cookie the query matched.
 	state, err := r.Cookie(stateCookie)
-	if err != nil || state.Value == "" || state.Value != params.State {
+	if err != nil || state.Value == "" || subtle.ConstantTimeCompare([]byte(state.Value), []byte(params.State)) != 1 {
 		writeError(w, errorx.New(errorx.KindUnauthenticated, "oauth state mismatch"))
 		return
 	}
