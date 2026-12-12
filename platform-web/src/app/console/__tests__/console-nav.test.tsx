@@ -162,6 +162,7 @@ describe("console navigation", () => {
       "projects",
       "permissions",
       "places",
+      "registered-bots",
       "apps",
       "consents",
       "audit",

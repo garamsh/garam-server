@@ -2152,3 +2152,10 @@ ADRs:
   the bot's mailbox or chat with it and an administrator reads it;
   completes 0251 decisions 9 and 12; accepted (#2775; desktop #2776,
   #2781)
+- [0256](./adr/0256-platform-web-takes-its-language-from-one-cookie-then-the-browser-and-words-its-screens-from-one-catalogue.md)
+  — platform-web takes its language from the `garam-locale` cookie, then
+  `Accept-Language`, then English, and words its screens from one
+  catalogue of English and Korean keys in the desktop's style; the
+  account menu sets the cookie; the registered-bot screens are the first
+  words in it; accepted, built in part (#2779; the rest of the console
+  is #2793)

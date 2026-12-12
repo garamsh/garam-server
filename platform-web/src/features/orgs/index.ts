@@ -148,3 +148,9 @@ export {
   type Lookup,
   type SubjectKind,
 } from "./subject";
+export {
+  lookupBotRegistration,
+  lookupBotRegistrations,
+  lookupRegisteredBots,
+  type RegisteredBot,
+} from "./api/registered-bots";

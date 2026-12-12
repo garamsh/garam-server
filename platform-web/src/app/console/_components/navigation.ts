@@ -73,6 +73,15 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: { create: "New bot", fallback: "Bot" },
   },
   {
+    // The personal bots members registered with the organization
+    // (ADR-0251), each with where it runs and its isolation.
+    segment: "registered-bots",
+    label: "Registered bots",
+    icon: Bot,
+    reads: ["iam:bot.read"],
+    items: { fallback: "Registered bot" },
+  },
+  {
     segment: "people",
     label: "Members",
     icon: UserRound,
@@ -175,6 +184,7 @@ export const SETTINGS_ENTRY: NavEntry = {
     "projects",
     "permissions",
     "places",
+    "registered-bots",
     "apps",
     "consents",
     "audit",

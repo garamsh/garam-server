@@ -17,6 +17,8 @@ import { OrgSwitcher } from "./org-switcher";
 import { SidebarResizeHandle } from "./sidebar-resize-handle";
 import { SidebarToggle } from "./sidebar-toggle";
 import { StarredGroup } from "./starred-group";
+import { readLocale } from "@/lib/locale-server";
+
 import { UserMenu } from "./user-menu";
 
 /**
@@ -40,7 +42,11 @@ const RAIL_INSET =
  * the outage.
  */
 export async function ConsoleSidebar() {
-  const [orgs, session] = await Promise.all([listConsoleOrgs(), getSession()]);
+  const [orgs, session, locale] = await Promise.all([
+    listConsoleOrgs(),
+    getSession(),
+    readLocale(),
+  ]);
   if (session.status === "signed-out") {
     await redirectToSignIn();
   }
@@ -71,6 +77,7 @@ export async function ConsoleSidebar() {
       <SidebarFooter>
         <SettingsNavLink orgs={list} />
         <UserMenu
+          locale={locale}
           nickname={
             session.status === "signed-in" ? session.user.nickname : null
           }

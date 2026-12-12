@@ -14,16 +14,19 @@ const loggedOut = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/auth/actions", () => ({ logOut: loggedOut }));
 
+const chosen = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/set-locale", () => ({ setLocale: chosen }));
+
 beforeEach(() => {
   stubLocalStorage();
   document.documentElement.className = "";
 });
 
-function renderMenu(nickname: string) {
+function renderMenu(nickname: string, locale: "en" | "ko" = "en") {
   return render(
     <TooltipProvider>
       <SidebarProvider>
-        <UserMenu nickname={nickname} />
+        <UserMenu nickname={nickname} locale={locale} />
       </SidebarProvider>
     </TooltipProvider>,
   );
@@ -61,5 +64,27 @@ describe("user menu", () => {
 
     expect(document.documentElement).toHaveClass("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+  });
+
+  it("offers the language and remembers the one chosen", async () => {
+    const user = userEvent.setup();
+    renderMenu("Alice");
+
+    await user.click(screen.getByRole("button", { name: /Alice/ }));
+    expect(
+      await screen.findByRole("menuitemradio", { name: "English" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "한국어" }));
+
+    expect(chosen).toHaveBeenCalledWith("ko");
+  });
+
+  it("words its language label in the language it is in", async () => {
+    const user = userEvent.setup();
+    renderMenu("Alice", "ko");
+
+    await user.click(screen.getByRole("button", { name: /Alice/ }));
+
+    expect(await screen.findByText("언어")).toBeInTheDocument();
   });
 });

@@ -271,6 +271,7 @@ describe("the sidebar's entries", () => {
       "projects",
       "permissions",
       "places",
+      "registered-bots",
       "apps",
       "consents",
       "audit",

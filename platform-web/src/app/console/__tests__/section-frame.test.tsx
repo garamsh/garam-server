@@ -48,6 +48,7 @@ describe("the frame around a section's page (ADR-0224)", () => {
       ["Projects", null],
       ["Permissions", null],
       ["Places", "page"],
+      ["Registered bots", null],
       ["Apps", null],
       ["App access", null],
       ["Audit log", null],
@@ -115,6 +116,7 @@ describe("the frame around a section's page (ADR-0224)", () => {
       "Projects",
       "Permissions",
       "Places",
+      "Registered bots",
       "App access",
     ]);
   });

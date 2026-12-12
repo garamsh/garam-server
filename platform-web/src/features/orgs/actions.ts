@@ -144,3 +144,9 @@ export {
   withdrawOrgConsent,
   type WithdrawOrgConsentState,
 } from "./api/withdraw-org-consent";
+export {
+  approveBotRegistration,
+  endBotRegistration,
+  inviteBotRegistration,
+  type RegistrationState,
+} from "./api/registration-writes";

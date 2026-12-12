@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTransition } from "react";
 import {
   ChevronsUpDown,
   KeyRound,
@@ -30,6 +31,9 @@ import {
 } from "@garam/design/ui/sidebar";
 import { logOut } from "@/features/auth/actions";
 import { useTheme } from "@/hooks/use-theme";
+import { LOCALES, isLocale, type Locale } from "@/lib/locale";
+import { translator } from "@/lib/messages";
+import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
 
 import { SESSIONS_LABEL } from "./navigation";
@@ -45,7 +49,15 @@ const THEMES = [
  * `nickname` is null when the API did not say who is signed in; the
  * theme and signing out stay offered, since neither needs the answer.
  */
-export function UserMenu({ nickname }: { nickname: string | null }) {
+export function UserMenu({
+  nickname,
+  locale = "en",
+}: {
+  nickname: string | null;
+  locale?: Locale;
+}) {
+  const t = translator(locale);
+  const [, choose] = useTransition();
   const { isMobile } = useSidebar();
   const { theme, setTheme } = useTheme();
 
@@ -102,6 +114,22 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
                 <DropdownMenuRadioItem key={value} value={value}>
                   <Icon />
                   {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              {t("locale.label")}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={locale}
+              onValueChange={(value) => {
+                if (isLocale(value)) choose(() => setLocale(value));
+              }}
+            >
+              {LOCALES.map((choice) => (
+                <DropdownMenuRadioItem key={choice} value={choice}>
+                  {t(`locale.${choice}`)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
