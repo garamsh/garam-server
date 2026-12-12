@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -9,10 +10,11 @@ import (
 	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
 )
 
-// newPolicyFeedCommand constructs `garam policy-feed start|stop`: how a
-// deployment turns on the feed of the policy service and turns it off
-// (ADR-0140 §10). They are siblings of `serve`, so no serving process
-// switches the feed.
+// newPolicyFeedCommand constructs `garam policy-feed start|ensure|stop|
+// status`: how a deployment turns on the feed of the policy service,
+// makes sure it is on, turns it off and reads where it stands
+// (ADR-0140 §10, ADR-0240). They are siblings of `serve`, so no
+// serving process switches the feed.
 func newPolicyFeedCommand() *cobra.Command {
 	feed := &cobra.Command{
 		Use:   "policy-feed",
@@ -36,6 +38,31 @@ func newPolicyFeedCommand() *cobra.Command {
 			},
 		},
 		&cobra.Command{
+			Use:   "ensure",
+			Short: "Start the feed when it is off, and touch nothing when it is on",
+			Long: "Start the feed when it is off, and touch nothing when it is on.\n\n" +
+				"The chart runs it after every install and upgrade, so a database " +
+				"restored with the feed off comes back with it on. Unlike start " +
+				"it takes no lock and marks nothing while the feed is on, so it " +
+				"is safe to run at any time and as often as asked.",
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return switchFeed(cmd, func(s policyfeed.Switch) (string, error) {
+					return ensureFeed(cmd.Context(), s)
+				})
+			},
+		},
+		&cobra.Command{
+			Use:   "status",
+			Short: "Print whether the feed is on and what its outbox holds",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return switchFeed(cmd, func(s policyfeed.Switch) (string, error) {
+					return feedStatus(cmd.Context(), s)
+				})
+			},
+		},
+		&cobra.Command{
 			Use:   "stop",
 			Short: "Disable the feed and empty the outbox",
 			Args:  cobra.NoArgs,
@@ -48,6 +75,36 @@ func newPolicyFeedCommand() *cobra.Command {
 		},
 	)
 	return feed
+}
+
+// ensureFeed starts the feed unless it is on.
+func ensureFeed(ctx context.Context, s policyfeed.Switch) (string, error) {
+	enabled, err := s.Enabled(ctx)
+	if err != nil {
+		return "", err
+	}
+	if enabled {
+		return "policy feed already on", nil
+	}
+	marked, err := s.Start(ctx)
+	return fmt.Sprintf("policy feed started: %d entities marked", marked), err
+}
+
+// feedStatus is the line `policy-feed status` prints.
+func feedStatus(ctx context.Context, s policyfeed.Switch) (string, error) {
+	enabled, err := s.Enabled(ctx)
+	if err != nil {
+		return "", err
+	}
+	standing, err := s.Outbox(ctx)
+	if err != nil {
+		return "", err
+	}
+	state := "off"
+	if enabled {
+		state = "on"
+	}
+	return fmt.Sprintf("policy feed: %s\noutbox: %d pending, %d set aside", state, standing.Pending, standing.SetAside), nil
 }
 
 func switchFeed(cmd *cobra.Command, do func(policyfeed.Switch) (string, error)) error {

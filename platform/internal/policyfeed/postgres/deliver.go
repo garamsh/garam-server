@@ -448,6 +448,11 @@ func (s *Store) Standing(ctx context.Context) (policyfeed.Standing, error) {
 	return standing, errorx.Wrap(pgxerr.Classify(err, "read outbox", nil, nil), "read policy feed standing")
 }
 
+// Outbox counts the outbox's marks, as Store.Standing does.
+func (s *Switch) Outbox(ctx context.Context) (policyfeed.Standing, error) {
+	return (&Store{pool: s.pool}).Standing(ctx)
+}
+
 // Enabled reports whether the feed is on.
 func (s *Switch) Enabled(ctx context.Context) (bool, error) {
 	var enabled bool

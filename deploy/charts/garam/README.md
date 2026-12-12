@@ -56,6 +56,10 @@ workload's file renders all of its own objects:
 - `templates/web.yaml` — the Next.js console, port 3000.
 - `templates/site.yaml` — the Next.js site, the landing page and the way
   in (ADR-0131), port 3000.
+- `templates/policy-feed.yaml` — `policy-feed ensure`, a `post-install`
+  and `post-upgrade` hook that turns the platform's feed on when it is
+  off (§Delivering the policy feed). It runs as `migrate`'s account and
+  with its resources, and `migrate.policyFeed: false` renders none.
 - `templates/migrate.yaml` — the migration Job, a `pre-install` and
   `pre-upgrade` hook. It carries no `hook-failed` delete policy: a
   failed run's log is the only place its error exists. A consumer that
@@ -731,8 +735,16 @@ The render always carries its variables, because this chart deploys the
 service they reach: `api.policy.address` is empty by default and then
 names the policy service this chart renders, `<release>-garam-policy`
 on 8443, and a deployment that runs the service elsewhere sets it. The
-feed itself is off by default, and an address with the feed off
-delivers nothing. `tokenIssuer`, `caSecretName` and `signingKeyFile` are
+feed is a flag in garam's own database, off in a fresh one, and an
+address with the feed off delivers nothing. So the chart runs `garam
+policy-feed ensure` as a `post-install` and `post-upgrade` hook
+(`templates/policy-feed.yaml`, [ADR-0240](../../../docs/architecture/adr/0240-the-chart-turns-the-policy-feed-on-after-every-install-and-upgrade-and-garam-policy-feed-status-reads-it.md)):
+it starts the feed when it is off and touches nothing when it is on, so
+an install, an upgrade and a database restored with the feed off all
+end with it on. `garam policy-feed status` prints whether it is on and
+what the outbox holds. `migrate.policyFeed: false` renders no hook, for
+a deployment whose operator switches the feed by hand with `start` and
+`stop`. `tokenIssuer`, `caSecretName` and `signingKeyFile` are
 required and the render refuses without each, naming it: garam refuses
 to start holding part of the setting.
 

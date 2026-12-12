@@ -2,9 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -411,4 +413,66 @@ func TestPolicyEntityState_ReturnsWhatTheOwnersTablesSay(t *testing.T) {
 		require.NotNil(t, got)
 		assert.Equal(t, []string{"Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg, "Iam::Team " + outboxTeam}, got.parents)
 	})
+}
+
+// runFeedCommand runs `garam policy-feed <verb>` as a deployment does
+// and returns what it printed.
+func runFeedCommand(t *testing.T, verb string) string {
+	t.Helper()
+	t.Setenv("GARAM_DATABASE_URL", os.Getenv("GARAM_TEST_DATABASE_URL"))
+	root := cli.NewRootCommand()
+	var out strings.Builder
+	root.SetArgs([]string{"policy-feed", verb})
+	root.SetOut(&out)
+	root.SetErr(io.Discard)
+	require.NoError(t, root.Execute())
+	return out.String()
+}
+
+// TestPolicyFeedStart_IsSafeToRunTwice holds that a second start leaves
+// the feed on with the same entities marked, which is what lets a
+// deployment run it after every install without asking whether it ran.
+func TestPolicyFeedStart_IsSafeToRunTwice(t *testing.T) {
+	p := pool(t)
+	seedOutboxOrg(t, p)
+
+	runFeedCommand(t, "start")
+	runFeedCommand(t, "start")
+
+	assert.True(t, feedEnabled(t, p))
+	assert.Equal(t, outboxEntities, markKeys(outboxMarks(t, p)))
+}
+
+// TestPolicyFeedEnsure_StartsAFeedThatIsOffAndLeavesOneThatIsOn holds
+// the restore case: a database restored with the feed off comes back
+// on, and a feed that is on is neither locked nor marked again.
+func TestPolicyFeedEnsure_StartsAFeedThatIsOffAndLeavesOneThatIsOn(t *testing.T) {
+	p := pool(t)
+	seedOutboxOrg(t, p)
+	require.False(t, feedEnabled(t, p))
+
+	out := runFeedCommand(t, "ensure")
+
+	assert.Contains(t, out, "policy feed started")
+	assert.True(t, feedEnabled(t, p))
+	assert.Equal(t, outboxEntities, markKeys(outboxMarks(t, p)))
+
+	before := outboxMarks(t, p)
+	out = runFeedCommand(t, "ensure")
+
+	assert.Contains(t, out, "already on")
+	assert.Equal(t, before, outboxMarks(t, p), "an ensure on a feed that is on re-marks nothing")
+}
+
+// TestPolicyFeedStatus_PrintsWhetherTheFeedIsOnAndWhatTheOutboxHolds
+// holds the command that replaces reading `policy_feed` in SQL.
+func TestPolicyFeedStatus_PrintsWhetherTheFeedIsOnAndWhatTheOutboxHolds(t *testing.T) {
+	p := pool(t)
+	seedOutboxOrg(t, p)
+
+	assert.Equal(t, "policy feed: off\noutbox: 0 pending, 0 set aside\n", runFeedCommand(t, "status"))
+
+	runFeedCommand(t, "start")
+	assert.Equal(t, fmt.Sprintf("policy feed: on\noutbox: %d pending, 0 set aside\n", len(outboxEntities)),
+		runFeedCommand(t, "status"))
 }

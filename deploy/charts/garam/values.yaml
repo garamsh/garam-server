@@ -441,3 +441,9 @@ migrate:
     create: false
     annotations: {}
   resources: {}
+  # Run `garam policy-feed ensure` after every install and upgrade, so
+  # the feed to the policy service is on without a manual step, a
+  # database restored with it off included (ADR-0240). It runs as the
+  # account and with the resources above. Set it false where an
+  # operator switches the feed by hand.
+  policyFeed: true

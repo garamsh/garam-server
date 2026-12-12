@@ -2048,3 +2048,8 @@ ADRs:
   gif, webp; 2 MiB an image, 32 and 16 MiB a canvas), put by whoever edits
   it and drawn by the hub as `data:` images in its SVG; amends 0229;
   accepted, built (#2544)
+- [0240](./adr/0240-the-chart-turns-the-policy-feed-on-after-every-install-and-upgrade-and-garam-policy-feed-status-reads-it.md)
+  — the chart runs `garam policy-feed ensure` as a post-install and
+  post-upgrade hook, so the feed is on after install, upgrade and
+  restore, and `status` reads it; refines 0140 §10; accepted, built
+  (#2198)

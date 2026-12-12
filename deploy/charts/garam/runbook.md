@@ -44,7 +44,9 @@ commands read names, counts and statuses.
    garam -f <cluster-values.yaml> --wait --timeout 10m`. The two
    migration Jobs run first, as `pre-install` hooks, one per database,
    and neither waits on the other (README §What it renders). The output
-   must end `STATUS: deployed`.
+   must end `STATUS: deployed`. After the release is ready a
+   `post-install` hook runs `garam policy-feed ensure`, which turns the
+   feed to the policy service on (README §Delivering the policy feed).
 6. **Check what ran.**
    - `kubectl -n garam get job` shows `garam-migrate` and
      `garam-policy-migrate` at `1/1` completions.
@@ -52,6 +54,10 @@ commands read names, counts and statuses.
      equal to `UP-TO-DATE`.
    - `kubectl -n garam logs job/garam-migrate` ends without an error
      line.
+   - `kubectl -n garam logs job/garam-policy-feed` ends `policy feed
+     started: <n> entities marked` on a first install and `policy feed
+     already on` after, and `kubectl -n garam exec deploy/garam-api --
+     garam policy-feed status` prints `policy feed: on`.
    - `helm -n garam status garam` prints `STATUS: deployed`.
 7. **Check the listeners.** The console answers over https on its host,
    and `openssl s_client -connect machine.garam.garam.sh:<port>
@@ -122,7 +128,12 @@ named.
      <cluster-values.yaml> --wait`. The migration Jobs run again and
      apply whatever the backup predates; `kubectl -n garam logs
      job/garam-migrate` reports no pending or an applied-to-latest
-     result and no error.
+     result and no error. The `post-upgrade` hook then runs `garam
+     policy-feed ensure`: a database restored with the feed off comes
+     back with it on and every live entity marked, and
+     `kubectl -n garam logs job/garam-policy-feed` says so. Where
+     `migrate.policyFeed` is false, run `garam policy-feed start` by
+     hand here.
   3. The `helm upgrade` restores `replicas` to the chart's value, 2,
      so no scale-up is run. `kubectl -n garam rollout status
      deploy/garam-api` prints `successfully rolled out`, and the check

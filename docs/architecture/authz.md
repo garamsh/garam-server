@@ -215,7 +215,10 @@ holding one row per entity and no document, and a loop reads each
 entity's state at delivery under one shared sequence. It is off by
 default, so a deployment with no policy service writes no rows and runs
 no loop, and a later one starts by a backfill from the owners' tables,
-which `garam policy-feed start` runs and `stop` undoes. Restoring the
+which `garam policy-feed start` runs and `stop` undoes. The chart runs
+`garam policy-feed ensure`, which starts it only when it is off, after
+every install and upgrade, and `garam policy-feed status` reads it
+([ADR-0240](./adr/0240-the-chart-turns-the-policy-feed-on-after-every-install-and-upgrade-and-garam-policy-feed-status-reads-it.md)). Restoring the
 platform's database rewinds that sequence, so it means rebuilding the
 entity store.
 

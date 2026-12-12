@@ -18,6 +18,9 @@ type Switch interface {
 	Stop(ctx context.Context) (removed int64, err error)
 	// Enabled reports whether the feed is on.
 	Enabled(ctx context.Context) (bool, error)
+	// Outbox counts the marks the outbox holds, by whether a pass reads
+	// them or the service refused them (Standing).
+	Outbox(ctx context.Context) (Standing, error)
 }
 
 // Entity names an entity of the policy service's schema.

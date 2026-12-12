@@ -1,0 +1,44 @@
+{{- if .Values.migrate.policyFeed }}
+# Makes sure the platform's feed to the policy service is on once the
+# release is installed or upgraded, and exits. The feed is garam's own
+# database state, so a database restored with it off, or a deployment
+# installed without it, would otherwise hold no organization in the
+# policy service and have every console read denied until an operator
+# ran `garam policy-feed start` by hand. `ensure` starts the feed only
+# when it is off and touches nothing when it is on, so this runs after
+# every install and upgrade without asking whether it ran
+# (ADR-0240). It runs as a post hook: the migrate Job has applied the
+# schema it reads by then. It uses the migrate Job's account and
+# resources, and carries no `hook-failed` delete policy for the reason
+# migrate.yaml gives.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "garam.name" (dict "root" $ "word" "policy-feed") }}
+  labels:
+    {{- include "garam.labels" (dict "root" $ "component" "policy-feed") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "garam.selectorLabels" (dict "root" $ "component" "policy-feed") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+{{- include "garam.serviceAccountName" (dict "root" $ "component" "policy-feed" "valuesKey" "migrate") }}
+{{- include "garam.imagePullSecrets" . }}
+{{- include "garam.podSecurityContext" (dict "root" $ "name" "server") }}
+      containers:
+        - name: policy-feed
+          image: {{ include "garam.image" (dict "root" $ "name" "server") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["policy-feed", "ensure"]
+{{- include "garam.containerSecurityContext" . }}
+          env:
+            {{- include "garam.databaseEnv" . | nindent 12 }}
+          resources: {{- toYaml .Values.migrate.resources | nindent 12 }}
+{{- end }}
