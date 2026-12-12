@@ -45,7 +45,6 @@ func TestPolicyOutbox_AnInstallationAndItsInstancesMarkThemselves(t *testing.T) 
 			func() []string {
 				return []string{"Iam::Org grn:root/iam/org/acme", "Iam::OrgMembers grn:root/iam/org/acme",
 					installationMark(installation.GRN),
-					installationMark(installationOf("acme", coworkSlug)),
 					installationMark(installationOf("acme", codehubSlug))}
 			}},
 		{"an instance is created",

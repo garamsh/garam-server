@@ -53,7 +53,7 @@
 # at commit 98786d7814bb4f7199ca3cdb08350b6180b82983.
 version: 2
 updates:
-  # deploy/local/Dockerfile, Dockerfile.cowork, Dockerfile.policy and
+  # deploy/local/Dockerfile, Dockerfile.policy and
   # Dockerfile.web.
   #
   # Covers a newer tag for each, rewriting the tag and the digest
@@ -68,8 +68,7 @@ updates:
   # searched.
   #
   # It also moves only the FROM line. platform/go.mod's `go` directive
-  # names the same Go version Dockerfile does, cowork/go.mod's the same
-  # as Dockerfile.cowork, policy/rust-toolchain.toml's channel the same
+  # names the same Go version Dockerfile does, policy/rust-toolchain.toml's channel the same
   # Rust version as Dockerfile.policy, and platform-web/.nvmrc the same
   # Node major as Dockerfile.web, so every bump this proposes arrives
   # half-done and splits the container's toolchain from the repository's
@@ -101,10 +100,6 @@ updates:
   # Covers a newer tag, rewriting the tag and the digest together. It
   # runs the docker ecosystem's own update checker, so the two cases
   # that entry does not cover are not covered here either.
-  #
-  # Not confirmed to cover: the caddy image cowork-gateway pulls from
-  # mirror.gcr.io in that file. Until a proposed bump shows it does, no
-  # bot moves that pin, so moving it is the PM's (AGENTS.md §Roles).
   #
   # Proposes no postgres major: the minikube cluster and the deployments
   # run the major this file pins, and a bump crossing it moves them all
@@ -215,7 +210,6 @@ updates:
   - package-ecosystem: "gomod"
     directories:
       - "/connector"
-      - "/lib/cowork-sdk-go"
       - "/lib/errorx"
       - "/lib/grn"
       - "/lib/platform-sdk-go"

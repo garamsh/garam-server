@@ -5,10 +5,8 @@ use (
 	./bot/api
 	./bot/operator
 	./connector
-	./cowork
 	./garam-cli
 	./garam-desktop
-	./lib/cowork-sdk-go
 	./lib/errorx
 	./lib/grn
 	./lib/platform-sdk-go

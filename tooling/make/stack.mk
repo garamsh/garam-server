@@ -11,9 +11,6 @@ STACK_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 # suite truncates every table, so no worktree shares another's.
 TEST_DB_NAME ?= garam_test$(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/|_|p')
 export TEST_DB_NAME
-# cowork owns its database (ADR-0125), so its suite has one of its own
-# on the same server, named on the same terms.
-COWORK_TEST_DB_NAME ?= cowork_test$(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/|_|p')
 
 # IMAGE_BUILD_CACHE=gha has `backend-up` and `image-build` read and
 # write their layers in the GitHub Actions cache, which only a CI run
@@ -52,17 +49,11 @@ POLICY_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port policy 8443 2>/dev/null)
 POLICY_LOCAL_DIR ?= $(STACK_ROOT)/deploy/local/policy-local
 POLICY_LOCAL_UID := $(shell id -u)
 export POLICY_LOCAL_DIR POLICY_LOCAL_UID
-# The RustFS cowork's blob store is tested against, and the keys
-# deploy/local/docker-compose.yml gives it.
-COWORK_S3_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port rustfs 9000 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
-COWORK_S3_ACCESS_KEY := cowork
-COWORK_S3_SECRET_KEY := cowork-local-secret
 
 # Empty rather than half a URL when no Postgres is published, so the
 # suites have one thing to test. Set it in the environment to run them
 # against a database outside compose.
 TEST_DATABASE_URL ?= $(if $(DB_HOST_ADDR),postgres://garam:garam@$(DB_HOST_ADDR)/$(TEST_DB_NAME)?sslmode=disable)
-COWORK_TEST_DATABASE_URL ?= $(if $(DB_HOST_ADDR),postgres://garam:garam@$(DB_HOST_ADDR)/$(COWORK_TEST_DB_NAME)?sslmode=disable)
 
 # The Playwright suites seed sessions for the api they drive, so this
 # URL names the stack's own `garam` rather than a database of its own.

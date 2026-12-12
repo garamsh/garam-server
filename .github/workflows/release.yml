@@ -41,8 +41,6 @@ jobs:
       server-digest: ${{ steps.push.outputs.server-digest }}
       console-digest: ${{ steps.push.outputs.console-digest }}
       site-digest: ${{ steps.push.outputs.site-digest }}
-      cowork-digest: ${{ steps.push.outputs.cowork-digest }}
-      cowork-web-digest: ${{ steps.push.outputs.cowork-web-digest }}
       policy-digest: ${{ steps.push.outputs.policy-digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,7 +97,7 @@ jobs:
       # driver, whose result stays in a build cache `docker push` cannot
       # reach, and `load` writes each image into the runner's image
       # store. `push: false` defers every push to the step below, which
-      # pushes no image unless all six were built (ADR-0039
+      # pushes no image unless all four were built (ADR-0039
       # §Consequences, tooling/image-push.sh).
       - id: server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -162,39 +160,6 @@ jobs:
             IMAGE_VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
 
-      - id: cowork
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/local/Dockerfile.cowork
-          platforms: linux/amd64
-          provenance: false
-          sbom: false
-          push: false
-          load: true
-          build-args: |
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
-
-      - id: cowork-web
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/local/Dockerfile.web
-          platforms: linux/amd64
-          provenance: false
-          sbom: false
-          push: false
-          load: true
-          # cowork-web has no `/api/*` rewrite and reads every address
-          # at runtime, so nothing is passed but the app it is.
-          build-args: |
-            APP=cowork-web
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
-
       - id: policy
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -210,11 +175,11 @@ jobs:
             IMAGE_VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
 
-      # All six images are in the runner's image store and no
+      # All four images are in the runner's image store and no
       # repository has been written to yet. Each reference is named
       # again here rather than read off the step that built it: the
       # `tags:` above are also what tooling/image-build.sh parses to
-      # build the same six on a pull request (#870), so they stay
+      # build the same four on a pull request (#870), so they stay
       # written out, and a rename reaching one site and not the other
       # fails this step before it pushes anything.
       - id: push
@@ -222,10 +187,8 @@ jobs:
           SERVER: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
           CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
           SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
-          COWORK: ${{ steps.registry.outputs.registry }}/garam/cowork:${{ steps.version.outputs.version }}
-          COWORK_WEB: ${{ steps.registry.outputs.registry }}/garam/cowork-web:${{ steps.version.outputs.version }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
-        run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "cowork=$COWORK" "cowork-web=$COWORK_WEB" "policy=$POLICY"
+        run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
 
   # The chart is published beside the images, under the release's
   # version, to the configured registry (README §Pinning a version). A job of
@@ -350,12 +313,6 @@ jobs:
 
             ${{ needs.images.outputs.registry }}/garam/site:${{ needs.images.outputs.version }}
             ${{ needs.images.outputs.site-digest }}
-
-            ${{ needs.images.outputs.registry }}/garam/cowork:${{ needs.images.outputs.version }}
-            ${{ needs.images.outputs.cowork-digest }}
-
-            ${{ needs.images.outputs.registry }}/garam/cowork-web:${{ needs.images.outputs.version }}
-            ${{ needs.images.outputs.cowork-web-digest }}
 
             ${{ needs.images.outputs.registry }}/garam/policy:${{ needs.images.outputs.version }}
             ${{ needs.images.outputs.policy-digest }}

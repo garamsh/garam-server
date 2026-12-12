@@ -69,23 +69,6 @@ services:
       timeout: 5s
       retries: 15
 
-  # The object store cowork's artifacts are kept in (ADR-0127 §2),
-  # over the S3 API. `make db-up` starts it for the integration suite;
-  # its keys are this stack's alone, never a deployment's.
-  rustfs:
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
-    environment:
-      RUSTFS_ACCESS_KEY: cowork
-      RUSTFS_SECRET_KEY: cowork-local-secret
-      RUSTFS_VOLUMES: /data
-    ports:
-      - "127.0.0.1:${COWORK_S3_PORT:-29000}:9000"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
-      interval: 2s
-      timeout: 5s
-      retries: 15
-
   # One-shot: applies pending migrations and exits. The servers wait for
   # it to succeed.
   migrate:
@@ -226,133 +209,8 @@ services:
       timeout: 5s
       retries: 10
 
-  # Opt-in: `docker compose --profile web --profile cowork up`, which
-  # starts cowork and its web app against the platform above, behind
-  # cowork-gateway at cowork.garam.localhost:3100. A person signs in on
-  # the site, which the `web` profile starts, and is handed a session of
-  # that host's own (ADR-0135).
-  #
-  # cowork owns its database (ADR-0125), `cowork` on the one server.
-  # Postgres has no CREATE DATABASE IF NOT EXISTS, so this one-shot asks
-  # first; output and exit status are read apart, as `make db-up` reads
-  # them (#344). It runs the postgres service's image, which Dependabot
-  # moves with that one.
-  cowork-db:
-    profiles: ["cowork"]
-    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
-    environment:
-      PGHOST: postgres
-      PGUSER: garam
-      PGPASSWORD: garam
-    entrypoint:
-      - sh
-      - -c
-      - >-
-        present=$$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='cowork'") || exit 1;
-        test -n "$$present" || createdb cowork
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-
-  cowork-migrate:
-    profiles: ["cowork"]
-    build:
-      context: ../..
-      dockerfile: deploy/local/Dockerfile.cowork
-    command: ["migrate"]
-    environment:
-      COWORK_DATABASE_URL: postgres://garam:garam@postgres:5432/cowork?sslmode=disable
-    depends_on:
-      cowork-db:
-        condition: service_completed_successfully
-    restart: "no"
-
-  # Artifacts go to the rustfs above, in a bucket serve creates where it
-  # is missing, and HTML artifacts are viewed from a user-content origin
-  # of their own on localhost:8092 (ADR-0127 §8). The API is published
-  # through cowork-gateway, as a deployment serves it, and directly for
-  # the browser suite. The signing key, like
-  # rustfs's keys, is this stack's alone and signs nothing a deployment
-  # trusts.
-  cowork:
-    profiles: ["cowork"]
-    build:
-      context: ../..
-      dockerfile: deploy/local/Dockerfile.cowork
-    command: ["serve"]
-    environment:
-      COWORK_DATABASE_URL: postgres://garam:garam@postgres:5432/cowork?sslmode=disable
-      COWORK_PLATFORM_URL: http://api:8080
-      COWORK_LISTEN_ADDR: ":8090"
-      COWORK_WEB_ORIGINS: cowork.garam.localhost:${COWORK_LOCAL_WEB_PORT:-3100}
-      COWORK_BLOB_STORE: s3
-      COWORK_S3_ENDPOINT: http://rustfs:9000
-      COWORK_S3_BUCKET: cowork
-      COWORK_S3_PATH_STYLE: "true"
-      COWORK_S3_CREATE_BUCKET: "true"
-      COWORK_S3_ACCESS_KEY: cowork
-      COWORK_S3_SECRET_KEY: cowork-local-secret
-      COWORK_USERCONTENT_ORIGIN: http://localhost:${COWORK_LOCAL_USERCONTENT_PORT:-8092}
-      COWORK_USERCONTENT_ADDR: ":8092"
-      COWORK_USERCONTENT_SECRET: local-stack-only-usercontent-signing-key
-      # The policy service cowork asks what a caller may do, with the
-      # token the machine listener issues it for the deployment key
-      # cowork-keys made. The CA file holds both certificates: the
-      # service's, and the listener's the token request verifies.
-      COWORK_POLICY_ADDR: policy:8443
-      COWORK_POLICY_CA_FILE: /cowork-keys/ca.crt
-      COWORK_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
-      COWORK_IDENTITY_ISSUER: *identity-issuer
-      COWORK_DEPLOYMENT_KEY_FILE: /cowork-keys/deployment.pem
-    # The API is published directly as well, for the browser suite
-    # that reaches cowork's API from its pages (cowork-web/e2e), which
-    # the gateway's path split does not serve it on.
-    ports:
-      - "127.0.0.1:${COWORK_LOCAL_USERCONTENT_PORT:-8092}:8092"
-      - "127.0.0.1:${COWORK_LOCAL_API_PORT:-8091}:8090"
-    volumes:
-      - cowork-keys:/cowork-keys:ro
-    depends_on:
-      cowork-keys:
-        condition: service_completed_successfully
-      machine:
-        condition: service_healthy
-      policy:
-        condition: service_healthy
-      cowork-migrate:
-        condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
-      api:
-        condition: service_healthy
-    # /readyz, which answers while the database does. The image is
-    # scratch, so the check runs the binary's own probe subcommand.
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/cowork", "probe", "http://127.0.0.1:8090/readyz"]
-      interval: 2s
-      timeout: 5s
-      retries: 10
-
-  # One-shot: turns the feed of cowork's entities on and marks every
-  # live one (ADR-0140), which serve delivers to the policy service.
-  # Until it has run, the service holds none of cowork's pages, tasks or
-  # channels and refuses a member's read of them.
-  cowork-policy-feed:
-    profiles: ["cowork"]
-    build:
-      context: ../..
-      dockerfile: deploy/local/Dockerfile.cowork
-    command: ["policy-feed", "start"]
-    environment:
-      COWORK_DATABASE_URL: postgres://garam:garam@postgres:5432/cowork?sslmode=disable
-    depends_on:
-      cowork-migrate:
-        condition: service_completed_successfully
-    restart: "no"
-
   # The policy service keeps a database of its own on the one Postgres
-  # (ADR-0130), created as cowork-db creates cowork's.
+  # (ADR-0130), created by the one-shot below.
   policy-db:
     image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
@@ -507,41 +365,10 @@ services:
       - machine-material:/material
     restart: "no"
 
-  # One-shot: makes, once, the deployment key cowork proves itself to
-  # the machine listener with, owned by the account cowork runs as, the
-  # service keys file that holds its public half, and the CA file cowork
-  # trusts. The two certificates are mounted alone, never the keys
-  # beside them.
-  cowork-keys:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-    command: ["sh", "/cowork-keys.sh", "10001"]
-    volumes:
-      - ./cowork-keys.sh:/cowork-keys.sh:ro
-      - cowork-keys:/keys
-      - type: volume
-        source: policy-tls
-        target: /policy.crt
-        read_only: true
-        volume:
-          subpath: tls.crt
-      - type: volume
-        source: machine-material
-        target: /machine.crt
-        read_only: true
-        volume:
-          subpath: machine.crt
-    depends_on:
-      policy-tls:
-        condition: service_completed_successfully
-      machine-material:
-        condition: service_completed_successfully
-    restart: "no"
-
-  # The machine listener (ADR-0017): the token endpoint cowork's
-  # principal exchanges its assertion at (ADR-0129), served over the TLS
-  # it terminates itself, with the identity issuer on beside the api's.
-  # Published to nothing; callers reach it as `machine:8443`. It is
-  # given the service keys file alone of cowork's volume.
+  # The machine listener (ADR-0017): the token endpoint a platform
+  # app's principal exchanges its assertion at (ADR-0129), served over
+  # the TLS it terminates itself, with the identity issuer on beside the
+  # api's. Published to nothing; callers reach it as `machine:8443`.
   machine:
     build:
       context: ../..
@@ -565,17 +392,10 @@ services:
       GARAM_POLICY_CA_FILE: /policy-tls/tls.crt
       GARAM_POLICY_SIGNING_KEY_FILE: /policy-keys/signing.pem
       GARAM_POLICY_TOKEN_ISSUER: *identity-issuer
-      GARAM_IDENTITY_SERVICE_KEYS_FILE: /cowork-keys/service-keys.json
     volumes:
       - machine-material:/machine-material:ro
       - policy-tls:/policy-tls:ro
       - policy-keys:/policy-keys:ro
-      - type: volume
-        source: cowork-keys
-        target: /cowork-keys/service-keys.json
-        read_only: true
-        volume:
-          subpath: service-keys.json
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -587,60 +407,10 @@ services:
         condition: service_completed_successfully
       policy:
         condition: service_healthy
-      cowork-keys:
-        condition: service_completed_successfully
     # /readyz on the listener's own health port, through the binary's
     # probe subcommand: the image carries no shell or wget.
     healthcheck:
       test: ["CMD", "/usr/local/bin/garam", "probe", "http://127.0.0.1:8444/readyz"]
-      interval: 2s
-      timeout: 5s
-      retries: 10
-
-  # cowork-web reads every address at runtime; nothing is baked. Its
-  # server reaches cowork and the api inside the network, and the
-  # browser reaches cowork's sync WebSocket through cowork-gateway, on
-  # the host its session cookie names.
-  cowork-web:
-    profiles: ["cowork"]
-    build:
-      context: ../..
-      dockerfile: deploy/local/Dockerfile.web
-      args:
-        APP: cowork-web
-    environment:
-      COWORK_API_URL: http://cowork:8090
-      COWORK_SYNC_URL: ws://cowork.garam.localhost:${COWORK_LOCAL_WEB_PORT:-3100}/api
-      GARAM_API_URL: http://api:8080
-      GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
-    depends_on:
-      cowork:
-        condition: service_healthy
-    # /readyz, as the other apps use. It reads nothing outside the
-    # process (ADR-0023).
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/readyz"]
-      interval: 2s
-      timeout: 5s
-      retries: 10
-
-  # cowork's one host, split by path as a deployment's gateway splits it
-  # (cowork-gateway.Caddyfile, ADR-0135). Digest as well as tag, the
-  # digest of the multi-platform index, pulled from Google's mirror for
-  # the reason deploy/local/Dockerfile states.
-  cowork-gateway:
-    profiles: ["cowork"]
-    image: mirror.gcr.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    volumes:
-      - ./cowork-gateway.Caddyfile:/etc/caddy/Caddyfile:ro
-    ports:
-      - "127.0.0.1:${COWORK_LOCAL_WEB_PORT:-3100}:8080"
-    depends_on:
-      cowork-web:
-        condition: service_healthy
-    # Through the split, so healthy means the route to the app works.
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz"]
       interval: 2s
       timeout: 5s
       retries: 10
@@ -650,4 +420,3 @@ volumes:
   policy-tls:
   policy-keys:
   machine-material:
-  cowork-keys:

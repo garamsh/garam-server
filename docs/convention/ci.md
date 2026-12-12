@@ -172,8 +172,8 @@ verbs, leaving out a verb it has no use for: `ci`, its fast gate, which
 needs no Docker; `install`, `format`, `lint`, `test`, `build`, `gen` and
 `check-gen`; `stack-up`, which brings up the stack its suites need;
 and `suites`, which runs them — `integration` and `e2e`. So
-`make -C platform-web e2e`, `make -C cowork-web e2e` and
-`make -C platform integration` are the same verbs in three modules.
+`make -C platform-web e2e` and `make -C platform integration` are the
+same verbs in two modules.
 The modules and the edges between them that no workspace file declares
 are listed in `tooling/ci/modules`.
 
@@ -183,22 +183,20 @@ is the whole set over both toolchains. The rest:
 - `make affected BASE=<ref>` prints the modules a change since `<ref>`
   can affect, each with its reason (§One entry point per task).
 - `db-up`, `db-down`, `db-prune` and `backend-up` are
-  `deploy/local`'s: the dockerised Postgres, OpenBao and RustFS the Go
+  `deploy/local`'s: the dockerised Postgres and OpenBao the Go
   suites need, and the backend the browser suites drive.
   `GARAM_DB_PORT` moves the one Postgres server's host port, default
   25432, and `db-prune` drops the per-worktree test databases for
   worktrees that are gone.
-- `e2e`, `web-e2e` and `cowork-web-e2e` are the platform's, the
-  console's and cowork-web's `e2e`, by the names they had before each
-  module had its own `Makefile`.
+- `e2e` and `web-e2e` are the platform's and the console's `e2e`, by
+  the names they had before each module had its own `Makefile`.
 - `image-build` builds the images a release publishes, each from what
   the release workflow says it is built from, and `web-image-e2e` runs
   `platform/tests/image/`'s checks against the web one rather than
   against the app.
 
 Locally the suites are `make db-up integration e2e`,
-`make -C platform stack-up policy-service`, `make backend-up web-e2e`,
-`make -C cowork-web stack-up suites` and `make web-image-e2e`. CI
+`make -C platform stack-up policy-service`, `make backend-up web-e2e` and `make web-image-e2e`. CI
 runs `make -C <module> ci` and `make -C <module> stack-up suites` for
 each module `make affected` selects; the image check builds two images
 before it checks one, so it runs from a workflow of its own that a

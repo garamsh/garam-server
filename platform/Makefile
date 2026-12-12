@@ -58,8 +58,8 @@ check-gen:
 CLUSTER_CONNECTION_SPEC := ../bot/api/cluster-connection/v1alpha1/openapi.yaml
 
 # The stack the suites below run against: postgres, the openbao
-# `integration` signs against and the rustfs it shares with cowork's,
-# and the backend policy-service asks the policy service of.
+# `integration` signs against, and the backend policy-service asks the
+# policy service of.
 stack-up:
 	@$(MAKE) --no-print-directory -C ../deploy/local db-up backend-up
 

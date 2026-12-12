@@ -67,7 +67,7 @@ jobs:
 
   # Each selected module's fast gate, `make -C <module> ci`. Both
   # toolchains are set up for every module: a Go module's gate can
-  # build a web package (cowork's gen bundles cowork/engine), and the
+  # build a web package (garam-desktop's gen bundles garam-desktop/engine), and the
   # setup costs less than a second list of which needs which.
   ci:
     needs: changes

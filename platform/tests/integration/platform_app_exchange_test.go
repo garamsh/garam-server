@@ -30,11 +30,10 @@ func machineRefusal(t *testing.T, body string) machinegen.OAuthErrorError {
 }
 
 // TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy runs the
-// exchange over Postgres for the installation of cowork in an
+// exchange over Postgres for the installation of the test app in an
 // organization: the token verifies against the issuer's key and names
 // the installation, the policy service and at most 300 seconds. It logs
-// the exchange's response exactly as served, which is what the cowork
-// part of #1758 reads its token from. The key is generated here.
+// the exchange's response exactly as served. The key is generated here.
 //
 //	go test ./tests/integration -v \
 //		-run TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy
@@ -42,8 +41,8 @@ func TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 	s := newIssuerStack(t)
 
 	form := url.Values{
-		"grant_type": {operator.GrantTypeClientCredentials}, "client_id": {s.coworkID.String()},
-		"client_assertion":      {principalAssertion(t, s.cowork, s.coworkID, "")},
+		"grant_type": {operator.GrantTypeClientCredentials}, "client_id": {s.testAppID.String()},
+		"client_assertion":      {principalAssertion(t, s.testApp, s.testAppID, "")},
 		"client_assertion_type": {operator.ClientAssertionTypeJWT},
 		"audience":              {identity.AudiencePolicy},
 	}
@@ -51,7 +50,7 @@ func TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, dump := serve(t, req)
-	t.Log("POST /oauth/token (client_id " + s.coworkID.String() + ", audience policy)\n" + dump)
+	t.Log("POST /oauth/token (client_id " + s.testAppID.String() + ", audience policy)\n" + dump)
 	require.Equal(t, http.StatusOK, resp.StatusCode, dump)
 
 	var granted machinegen.OAuthToken
@@ -59,7 +58,7 @@ func TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 	claims, err := s.key.Verify(granted.AccessToken, time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, issuerURL, claims.Issuer)
-	assert.Equal(t, "grn:globex/iam/installation/cowork", claims.Subject)
+	assert.Equal(t, "grn:globex/iam/installation/"+testAppSlug, claims.Subject)
 	assert.Equal(t, identity.AudiencePolicy, claims.Audience)
 	assert.LessOrEqual(t, claims.Lifetime, 300*time.Second)
 	assert.Empty(t, claims.SessionID, "no session stands behind an installation's token")
@@ -74,7 +73,7 @@ func TestPlatformApp_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.T) {
 func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *testing.T) {
 	s := newIssuerStack(t)
 	ask := func(listener string, jti, audience string) (int, string) {
-		return s.exchangeAs(t, listener, s.cowork, s.coworkID, jti, audience)
+		return s.exchangeAs(t, listener, s.testApp, s.testAppID, jti, audience)
 	}
 
 	for name, audience := range map[string]string{"another audience": identity.AudienceCodehub, "none": ""} {
@@ -83,7 +82,7 @@ func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *tes
 		assert.Equal(t, machinegen.InvalidRequest, machineRefusal(t, body), name)
 	}
 
-	status, body := s.exchangeAs(t, s.machine, s.policy, s.coworkID, "", identity.AudiencePolicy)
+	status, body := s.exchangeAs(t, s.machine, s.policy, s.testAppID, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, "a key of another app: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
@@ -91,18 +90,18 @@ func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *tes
 	status, body = ask(s.machine, "replayed-once-0123456789", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, body)
 	for name, listener := range map[string]string{"the same listener": s.machine, "a second one": second} {
-		status, body = s.exchangeAs(t, listener, s.cowork, s.coworkID, "replayed-once-0123456789", identity.AudiencePolicy)
+		status, body = s.exchangeAs(t, listener, s.testApp, s.testAppID, "replayed-once-0123456789", identity.AudiencePolicy)
 		assert.Equal(t, http.StatusBadRequest, status, "a replay at "+name+": "+body)
 	}
 
 	off := s.machineListener(t, nil)
-	status, body = s.exchangeAs(t, off, s.cowork, s.coworkID, "", identity.AudiencePolicy)
+	status, body = s.exchangeAs(t, off, s.testApp, s.testAppID, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusServiceUnavailable, status, "the issuer off: "+body)
 
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the control: the installation is live before its organization goes: "+body)
 	require.NoError(t, orgpg.New(s.pool).DeleteOrg(t.Context(), orgRootGRN(s.globex)))
-	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM installations WHERE grn = $1", s.coworkID.String()),
+	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM installations WHERE grn = $1", s.testAppID.String()),
 		"the organization's deletion removes its installations")
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, "the organization is deleted: "+body)
@@ -112,7 +111,7 @@ func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *tes
 
 // TestPlatformApp_IntrospectionAdmitsTheAudiencesOwnInstallationOnce
 // holds introspection's caller over Postgres: the installation of an
-// app that introspects its own audience reads a token of it, cowork's
+// app that introspects its own audience reads a token of it, the test app's
 // installation, whose app does not, is refused, an installation of the
 // root is no caller, and an assertion admitted by one listener is
 // refused by a second that shares the database.
@@ -131,8 +130,8 @@ func TestPlatformApp_IntrospectionAdmitsTheAudiencesOwnInstallationOnce(t *testi
 	require.NoError(t, json.Unmarshal([]byte(body), &read))
 	assert.True(t, read.Active, "the policy installation reads its own audience")
 
-	status, body = s.introspectAs(t, s.machine, s.cowork, s.coworkID, "", granted.AccessToken)
-	assert.NotEqual(t, http.StatusOK, status, "cowork's app introspects nothing: "+body)
+	status, body = s.introspectAs(t, s.machine, s.testApp, s.testAppID, "", granted.AccessToken)
+	assert.NotEqual(t, http.StatusOK, status, "the test app introspects nothing: "+body)
 
 	root := installationOf(grn.RootOwner, identity.AudiencePolicy)
 	status, body = s.introspectAs(t, s.machine, s.policy, root, "", granted.AccessToken)
@@ -182,14 +181,16 @@ func TestPlatformApp_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
 }
 
 // TestPlatformApp_CreateOrgWritesTheAutomaticInstallations holds that
-// an organization made by the store carries the installations of cowork
+// an organization made by the store carries the installations of the test app
 // and of codehub and no other.
+
 func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	p := pool(t)
+	addTestApp(t, p)
 	created := orgRootGRN("fresh")
 	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
 
-	for _, slug := range []string{coworkSlug, codehubSlug} {
+	for _, slug := range []string{testAppSlug, codehubSlug} {
 		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM installations WHERE grn = $1 AND org_grn = $2",
 			installationOf("fresh", slug).String(), created.String()), slug)
 	}
@@ -206,29 +207,30 @@ func TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued(t *testin
 	s := newIssuerStack(t)
 	ctx := t.Context()
 	records := apppg.New(s.pool)
+	require.NoError(t, orgpg.New(s.pool).CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
 	held := func(id grn.GRN) int {
 		return countRows(t, s.pool,
 			"SELECT count(*) FROM policy_entity_state('Iam::Installation', $1), unnest(operations) AS o WHERE o = 'iam:message.send'",
 			id.String())
 	}
 	exchange := func() (int, string) {
-		return s.exchangeAs(t, s.machine, s.cowork, s.coworkID, "", identity.AudiencePolicy)
+		return s.exchangeAs(t, s.machine, s.testApp, s.testAppID, "", identity.AudiencePolicy)
 	}
 	status, body := exchange()
 	require.Equal(t, http.StatusOK, status, "the control: "+body)
-	require.Equal(t, 1, held(s.coworkID), "the control: cowork's installation holds message.send")
+	require.Equal(t, 1, held(s.testAppID), "the control: the test app's installation holds message.send")
 
-	require.NoError(t, records.SetInstallationRevoked(ctx, s.coworkID, true))
+	require.NoError(t, records.SetInstallationRevoked(ctx, s.testAppID, true))
 	status, body = exchange()
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
-	assert.Zero(t, held(s.coworkID))
-	assert.Equal(t, 1, held(installationOf("acme", coworkSlug)), "another organization's stands")
+	assert.Zero(t, held(s.testAppID))
+	assert.Equal(t, 1, held(installationOf("initech", testAppSlug)), "another organization's stands")
 
-	require.NoError(t, records.SetInstallationRevoked(ctx, s.coworkID, false))
+	require.NoError(t, records.SetInstallationRevoked(ctx, s.testAppID, false))
 	status, body = exchange()
 	assert.Equal(t, http.StatusOK, status, body)
-	assert.Equal(t, 1, held(s.coworkID))
+	assert.Equal(t, 1, held(s.testAppID))
 
 	assert.ErrorIs(t, records.SetInstallationRevoked(ctx, s.policyID, true), app.ErrInstallationNotFound,
 		"policy's app is not automatically installed")

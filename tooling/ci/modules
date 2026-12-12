@@ -27,22 +27,16 @@ lib/session
 # they build from garam-cli, and ask the policy service it builds
 # from policy.
 platform garam-cli deploy/local policy
-# The client CLI derives its commands from the platform's and cowork's
-# OpenAPI specs, and its coverage test reads them.
-garam-cli platform cowork
-# cowork's Go client generates from cowork's OpenAPI spec.
-lib/cowork-sdk-go cowork
-cowork/engine
-# cowork's gen builds cowork/engine's bundle into internal/, and its
-# suites drive the client CLI they build from garam-cli.
-cowork cowork/engine deploy/local garam-cli
+# The client CLI derives its commands from the platform's OpenAPI spec,
+# and its coverage test reads it.
+garam-cli platform
 # A test of policy's role templates reads the platform's role table
 # until roles leave the platform (ADR-0130). It is a test reading a
 # file: policy/ calls no service. Its suites run against the stack.
 policy platform deploy/local
 # The chart's checks read the environment names the platform, the
-# console, the site, cowork, cowork-web and the policy service declare.
-deploy/charts platform platform-web site-web policy cowork cowork-web
+# console, the site and the policy service declare.
+deploy/charts platform platform-web site-web policy
 # The stack has no gate of its own; the suites of the modules naming it
 # check it.
 deploy/local
@@ -54,10 +48,6 @@ lib/platform-sdk-ts platform
 # The console's browser suite drives the platform's api, and starts the
 # site it sends a signed-out visitor to.
 platform-web platform deploy/local site-web
-# cowork-web generates its API types from cowork's spec, and its browser
-# suite drives the cowork binary and signs in through the platform and
-# the site.
-cowork-web cowork platform deploy/local site-web
 # The site's browser suite drives the platform's api, and signs in to
 # the console it hands a visitor to.
 site-web platform deploy/local platform-web

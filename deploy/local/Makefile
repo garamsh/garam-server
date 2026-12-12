@@ -5,20 +5,19 @@
 
 include ../../tooling/make/stack.mk
 
-.PHONY: db-up db-down db-prune backend-up cowork-up
+.PHONY: db-up db-down db-prune backend-up
 .PHONY: minikube-up minikube-down minikube-start minikube-images minikube-db
 .PHONY: minikube-secret minikube-migrate minikube-apps minikube-rebuild minikube-forward minikube-context
 
-# db-up starts postgres, the openbao `integration` signs against and the
-# rustfs cowork's blob store is tested against, and
-# creates the two test databases, the platform's and cowork's, beside
+# db-up starts postgres and the openbao `integration` signs against, and
+# creates the platform's test database beside
 # `garam` where absent: Postgres has no
 # CREATE DATABASE IF NOT EXISTS, so it asks psql first. Output and exit
 # status are read apart, because one non-zero status cannot tell a
 # failed query from a clean negative (#344).
 db-up:
-	$(COMPOSE_LOCAL) up -d --wait postgres openbao rustfs
-	@for db in $(TEST_DB_NAME) $(COWORK_TEST_DB_NAME); do \
+	$(COMPOSE_LOCAL) up -d --wait postgres openbao
+	@for db in $(TEST_DB_NAME); do \
 		present="$$($(COMPOSE_LOCAL) exec -T postgres psql -U garam -d postgres -tAc \
 			"SELECT 1 FROM pg_database WHERE datname='$$db'")" \
 			|| { echo "db-up: could not ask postgres whether $$db exists" >&2; exit 1; }; \
@@ -26,7 +25,7 @@ db-up:
 	done
 
 db-down:
-	$(COMPOSE_LOCAL) rm -sf postgres openbao rustfs
+	$(COMPOSE_LOCAL) rm -sf postgres openbao
 
 # db-prune drops the per-worktree databases db-up created for worktrees
 # that are gone. It is in no whole-set name and no workflow: a runner
@@ -56,19 +55,6 @@ backend-up:
 	@$(COMPOSE_LOCAL) wait policy-feed >/dev/null 2>&1; \
 		test "$$($(COMPOSE_LOCAL) ps -a --status exited --format '{{.ExitCode}}' policy-feed)" = 0 \
 			|| { echo "backend-up: policy-feed did not exit 0" >&2; exit 1; }
-
-# cowork-up starts the `cowork` service of the profile of that name and
-# what it waits on, beside the backend backend-up started: the server
-# image a deployment runs, asking the policy service, and then its feed
-# of cowork's own entities, a one-shot whose exit status is read as
-# backend-up reads the platform's. The profile's web app and gateway
-# stay down; cowork-web's suite runs its own app.
-cowork-up:
-	$(COMPOSE_LOCAL) up -d --build --wait cowork
-	$(COMPOSE_LOCAL) up -d --build cowork-policy-feed
-	@$(COMPOSE_LOCAL) wait cowork-policy-feed >/dev/null 2>&1; \
-		test "$$($(COMPOSE_LOCAL) ps -a --status exited --format '{{.ExitCode}}' cowork-policy-feed)" = 0 \
-			|| { echo "cowork-up: cowork-policy-feed did not exit 0" >&2; exit 1; }
 
 # ---------------------------------------------------------------------
 # deploy/local/minikube — the whole stack on a local Kubernetes cluster.

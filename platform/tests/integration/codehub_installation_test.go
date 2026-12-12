@@ -39,7 +39,7 @@ func TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy(t *testing.
 }
 
 // TestCodehubInstallation_ExchangeRefusesWhatIsNotCodehubsLiveAssertion
-// holds the exchange's refusals for codehub's installation: cowork's
+// holds the exchange's refusals for codehub's installation: the test app's
 // key, a key no configuration holds, a replayed jti on the same
 // listener and on a second, and an audience other than policy. The
 // success before each is its control, so a refusal is the mechanism's
@@ -50,8 +50,8 @@ func TestCodehubInstallation_ExchangeRefusesWhatIsNotCodehubsLiveAssertion(t *te
 	require.Equal(t, http.StatusOK, status, "the control: codehub's own key is accepted: "+body)
 
 	for name, key := range map[string]func() (int, string){
-		"cowork's key": func() (int, string) {
-			return s.exchangeAs(t, s.machine, s.cowork, s.codehubID, "", identity.AudiencePolicy)
+		"the test app's key": func() (int, string) {
+			return s.exchangeAs(t, s.machine, s.testApp, s.codehubID, "", identity.AudiencePolicy)
 		},
 		"a key no configuration holds": func() (int, string) {
 			return s.exchangeAs(t, s.machine, serviceKey(t), s.codehubID, "", identity.AudiencePolicy)
@@ -159,7 +159,7 @@ func TestCodehubInstallation_ExchangeTellsAnOrganizationNotHeldFromAWrongKey(t *
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Equal(t, machinegen.UnauthorizedClient, machineRefusal(t, body), "signed by codehub's key")
 
-	for name, key := range map[string]*rsa.PrivateKey{"cowork's key": s.cowork, "a key no configuration holds": serviceKey(t)} {
+	for name, key := range map[string]*rsa.PrivateKey{"the test app's key": s.testApp, "a key no configuration holds": serviceKey(t)} {
 		status, body = s.exchangeAs(t, s.machine, key, absent, "", identity.AudiencePolicy)
 		assert.Equal(t, http.StatusBadRequest, status, name+": "+body)
 		assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body), "signed by "+name)

@@ -3,13 +3,12 @@
 Runs the whole garam stack on one machine with Docker Compose:
 Postgres, migrations, the policy service with the feed that fills it,
 the API, the machine listener, and — behind
-profiles — the web frontend and cowork.
+a profile — the web frontend.
 
 This compose file is also what the test gates run against. `make db-up`
-starts only its `postgres`, `openbao` and `rustfs` services for the Go
+starts only its `postgres` and `openbao` services for the Go
 suites `make integration` and `make e2e`, and `make db-down` removes
-them again; `rustfs` is the S3 API cowork's blob store is tested
-against, under keys that are this stack's alone; `make
+them again; `make
 backend-up` starts everything but the profile-gated `web` service, the
 policy service and its feed included, which is the backend `make
 web-e2e` drives. Every concern shares the one
@@ -21,7 +20,6 @@ no second compose file.
 - Files
 - Up and down
 - Startup order
-- cowork
 - policy
 - machine
 - codehub-e2e
@@ -87,13 +85,10 @@ moves that one server rather than standing up a second.
 
 ## Files
 
-- `docker-compose.yml` — the stack; the `web` and `cowork` services are
+- `docker-compose.yml` — the stack; the `web` service is
   profile-gated.
 - `Dockerfile` — multi-stage build of the `garam` binary; context is the
   repository root.
-- `Dockerfile.cowork` — multi-stage build of the `cowork` binary;
-  context is the repository root, kept to cowork's module by
-  `Dockerfile.cowork.dockerignore`.
 - `Dockerfile.policy` — multi-stage build of the `policy` binary;
   context is the repository root, kept to `policy/` by
   `Dockerfile.policy.dockerignore`.
@@ -105,13 +100,10 @@ moves that one server rather than standing up a second.
   suite on the host (`ca.pem`, `signing.pem`); see policy below.
 - `machine-material.sh` — the machine listener's certificate and
   private key and its key-encryption key, made once.
-- `cowork-keys.sh` — cowork's deployment key, the service keys file
-  that holds its public half and the CA file cowork trusts, made once.
 - `docker-compose.codehub-e2e.yml`, `codehub-e2e-keys.sh` — what `make
   codehub-e2e` adds to the stack; see codehub-e2e below.
-- `cowork-gateway.Caddyfile` — the path split on cowork's host.
 - `Dockerfile.web` — multi-stage Next.js standalone build of the app
-  `APP` names: `platform-web`, `site-web` or `cowork-web`; context is
+  `APP` names: `platform-web` or `site-web`; context is
   the repository root, kept to the web packages by
   `Dockerfile.web.dockerignore`.
 - `.env.example` — every variable the stack reads.
@@ -152,58 +144,6 @@ console is handed its session by the site after a sign-in there
 (ADR-0131); a cookie names a host and not a port, so the two run on two
 hosts rather than on two ports of `localhost`. Every port, Postgres'
 included, is overridable — see `.env.example`.
-
-## cowork
-
-```sh
-docker compose -f deploy/local/docker-compose.yml --profile web --profile cowork up --build
-docker compose -f deploy/local/docker-compose.yml --profile web --profile cowork down
-```
-
-The `cowork` profile adds five services: `cowork-db`, a one-shot that
-creates the `cowork` database on the one Postgres where absent;
-`cowork-migrate`, which applies `cowork/migrations/` to it; `cowork`,
-the server; `cowork-web`, its web app; and `cowork-gateway`, which
-serves both on one host. cowork keeps artifacts in the `rustfs`
-service's `cowork` bucket. It asks the policy service what a caller
-may do, through the machine listener's token endpoint; see below.
-A sixth, `cowork-policy-feed`, is a one-shot that runs `cowork
-policy-feed start` once the database is migrated, so that the policy
-service holds the entities cowork wrote before the feed was on.
-
-Open cowork at `http://cowork.garam.localhost:3100`. It has no sign-in
-of its own: a visitor is sent to sign in on the site, which needs the
-`web` profile, and is handed a session of that host's own (ADR-0131,
-ADR-0135).
-
-The gateway splits the host by path as a deployment's does
-(`cowork-gateway.Caddyfile`, and
-[deployment-contract.md](../../docs/architecture/deployment-contract.md)
-§cowork's host), so the session cookie rides the sync and live
-WebSockets:
-
-- `/api/`, with the prefix stripped — cowork's API, sync, live,
-  `/healthz` and `/readyz`.
-- `/mcp` — cowork's MCP endpoint.
-- Everything else — cowork-web.
-
-`garam` refuses plain HTTP to a host that is not loopback, so point it
-at this gateway with `COWORK_ENDPOINT=http://localhost:3100`.
-`localhost:8092` is the user-content origin HTML artifacts are viewed
-from. `COWORK_LOCAL_WEB_PORT` and `COWORK_LOCAL_USERCONTENT_PORT` move
-them, and a moved gateway port moves `GARAM_COWORK_URL` with it. `make
-cowork-image-e2e cowork-web-image-e2e` checks both images outside the
-stack, as `images.yml` does.
-
-`make -C cowork-web stack-up suites` runs cowork-web's browser suite
-against this stack: `stack-up` starts the backend and then
-`make -C deploy/local cowork-up`, which starts only the `cowork`
-server, its feed and what they wait on, and publishes cowork's API on
-`127.0.0.1:8091` (`COWORK_LOCAL_API_PORT`) and its user-content origin
-on `localhost:8093`, where the specs name them. The suite runs its own
-copy of the web app and the site. Every decision comes from the policy
-service; the seed writes the platform's rows and returns once that
-service holds them.
 
 ## policy
 
@@ -266,15 +206,13 @@ committed here is gone: nothing held its private half.
 
 The default stack runs the machine listener, `garam serve machine`,
 with no profile, published to no port: callers reach it at
-`machine:8443` over TLS, and its health port is 8444. It adds three
+`machine:8443` over TLS, and its health port is 8444. It adds two
 services: `machine-material`, a one-shot that writes its certificate,
 private key and key-encryption key into the `machine-material` volume;
-`cowork-keys`, a one-shot that makes cowork's keys into the
-`cowork-keys` volume; and `machine`. The certificate names `machine`
-and is its own root. The listener has the identity issuer on, signs
-with the key `policy-keys` made, and checks a service's assertion
-against the service keys file `cowork-keys` wrote, whose one entry is
-cowork's public key (ADR-0129).
+and `machine`. The certificate names `machine` and is its own root. The
+listener has the identity issuer on and signs with the key
+`policy-keys` made. The stack holds no service keys file, so no
+service's assertion is accepted here.
 
 The policy service decides every send the listener takes (ADR-0168), so
 the listener reaches it as the api does: at `policy:8443`, trusting the
@@ -286,34 +224,16 @@ refuses to start without `GARAM_POLICY_ADDR` and waits for a healthy
 `policy`, as the api does. The run file that swaps its keys
 (`codehub-e2e`) leaves the address and the certificate as they are.
 
-Both scripts run on first start and generate what they hold:
-`machine-material.sh` an EC P-256 certificate and key and 32 random
-bytes in hex, `cowork-keys.sh` an RSA 2048 key and the JWKS holding its
-public half, whose `kid` is the key's RFC 7638 thumbprint. Each private
-file belongs to uid 10001, which is the account of the `garam` and
-`cowork` images, at mode 600 (ADR-0017). The machine listener mounts its
-volume read-only and the service keys file alone of cowork's, by volume
-subpath. cowork mounts its volume read-only and never the machine
-listener's. Nothing prints a key and nothing commits one. The files
+`machine-material.sh` runs on first start and generates what it holds:
+an EC P-256 certificate and key and 32 random bytes in hex. Each
+private file belongs to uid 10001, which is the account of the `garam`
+image, at mode 600 (ADR-0017). The machine listener mounts the volume
+read-only. Nothing prints a key and nothing commits one. The files
 stay across `up`, and a fresh set comes only with `down -v`. The
 machine listener's certificate is valid for 30 days and is not made
-again while its volume holds the set, so from day 31 cowork and the
-callers that verify it refuse it as expired; `down -v` makes a new one,
-as it does for the policy service's pair.
-
-cowork is given its five policy settings: `COWORK_POLICY_ADDR`,
-`COWORK_POLICY_CA_FILE`, `COWORK_MACHINE_TOKEN_URL`,
-`COWORK_IDENTITY_ISSUER` and `COWORK_DEPLOYMENT_KEY_FILE`. The issuer
-is the `https://garam.localhost/api` the api and the machine listener
-are given as `GARAM_IDENTITY_ISSUER`, and the assertion's only `aud`.
-It exchanges a `private_key_jwt` assertion signed with its deployment
-key at `https://machine:8443/oauth/token` and presents the issuer's
-token to the policy service. Its CA file holds the policy service's
-certificate and the machine listener's: the first is what the gRPC
-trusts, the second what the token request verifies. cowork waits for a healthy
-`machine` and `policy`. So every decision it asks for is answered by the
-policy service and not by the platform's `checkPermissions`, and a
-cowork that the service refuses fails the call.
+again while its volume holds the set, so from day 31 the callers that
+verify it refuse it as expired; `down -v` makes a new one, as it does
+for the policy service's pair.
 
 The service serves no plaintext, here or anywhere (`policy/README.md`
 §Transport). The stack's connection to Postgres is the one thing here
@@ -372,11 +292,8 @@ grant the garam CLI uses, approved with the owner's session.
 waits for it to have exited successfully. `api` additionally waits
 for `policy-tls` and `policy-keys`, and `web` and `site` for
 `api`. `machine` waits for `migrate` and a healthy
-`policy`, and the four one-shots that write its files,
-`machine-material`, `policy-tls`, `policy-keys` and `cowork-keys`. `cowork-migrate` waits for `cowork-db`, `cowork` for it,
-`rustfs`, `api`, `cowork-keys`, a healthy `machine` and a healthy
-`policy`, `cowork-web` for `cowork`, and `cowork-gateway` for
-`cowork-web`. `policy-migrate` waits
+`policy`, and the three one-shots that write its files,
+`machine-material`, `policy-tls` and `policy-keys`. `policy-migrate` waits
 for `policy-db`, `policy` for it, `policy-tls` and `policy-keys`, and
 `policy-feed` for `migrate` and a healthy `policy`. `api` waits for a
 healthy `policy` too, as `machine` does. Every server's

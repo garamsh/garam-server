@@ -42,7 +42,7 @@ const issuerURL = "https://garam.test/api"
 // browser listener and a machine listener beside it that authenticates
 // installations, as `serve api` and `serve machine` wire them
 // (ADR-0141, ADR-0192). The keys are generated here. The organization
-// "globex" holds the installations of cowork and codehub every
+// "globex" holds the installations of the test app and codehub every
 // organization is created with, and one of an app named policy, written
 // here, so that introspection of the policy audience has a caller.
 type issuerStack struct {
@@ -52,11 +52,11 @@ type issuerStack struct {
 	keys      identity.ServiceKeys
 	machine   string
 	policy    *rsa.PrivateKey
-	cowork    *rsa.PrivateKey
+	testApp   *rsa.PrivateKey
 	codehub   *rsa.PrivateKey
 	globex    string
 	policyID  grn.GRN
-	coworkID  grn.GRN
+	testAppID grn.GRN
 	codehubID grn.GRN
 }
 
@@ -76,6 +76,7 @@ func newIssuerStack(t *testing.T) *issuerStack {
 		require.NoError(t, err)
 		srv.WithIdentity(s.issuer)
 	})
+	addTestApp(t, s.pool)
 	require.NoError(t, orgpg.New(s.pool).CreateOrg(t.Context(), org.NewOrganization(orgRootGRN(s.globex), s.globex)))
 	// A platform app outlives the truncation between tests, so it is
 	// taken out with this one.
@@ -90,24 +91,47 @@ func newIssuerStack(t *testing.T) *issuerStack {
 	execSQL(t, s.pool, `INSERT INTO installations (grn, org_grn, app_grn, scope, created_by, created_at)
 		VALUES ($1, $2, 'grn:root/iam/app/policy', 'organization', 'grn:root/iam/app/policy', now())`,
 		s.policyID.String(), orgRootGRN(s.globex).String())
-	s.coworkID = installationOf(s.globex, coworkSlug)
+	s.testAppID = installationOf(s.globex, testAppSlug)
 	s.codehubID = installationOf(s.globex, codehubSlug)
 
-	s.policy, s.cowork, s.codehub = serviceKey(t), serviceKey(t), serviceKey(t)
+	s.policy, s.testApp, s.codehub = serviceKey(t), serviceKey(t), serviceKey(t)
 	s.keys = identity.ServiceKeys{
 		identity.AudiencePolicy: {publicKey(t, s.policy)},
-		coworkSlug:              {publicKey(t, s.cowork)},
+		testAppSlug:             {publicKey(t, s.testApp)},
 		codehubSlug:             {publicKey(t, s.codehub)},
 	}
 	s.machine = s.machineListener(t, s.issuer)
 	return s
 }
 
-// The slugs of the two automatically installed platform apps.
+// The slugs of the two automatically installed platform apps: codehub,
+// which the migrations seed, and the test app, which addTestApp writes
+// with the settings an app that sends messages through the machine
+// listener holds.
 const (
-	coworkSlug  = "cowork"
+	testAppSlug = "sample"
 	codehubSlug = "codehub"
 )
+
+// addTestApp writes the platform app every test of an automatic
+// installation uses, before the organizations it is installed in are
+// made: installed automatically, it reaches the operations of the
+// machine listener and holds the system permit of iam:message.send. A
+// platform app outlives the truncation between tests, so it is taken
+// out with the test.
+func addTestApp(t *testing.T, p *pgxpool.Pool) {
+	t.Helper()
+	t.Cleanup(func() {
+		execSQL(t, p, `DELETE FROM apps WHERE grn = 'grn:root/iam/app/`+testAppSlug+`'`)
+	})
+	execSQL(t, p, `INSERT INTO apps (grn, slug, org_grn, name, description, visibility, requested_actions,
+		requests_bot_hosting, instances, delivery, machine_operations,
+		issuer_audiences, automatic_install, introspects_own, fixed_policies)
+		VALUES ('grn:root/iam/app/`+testAppSlug+`', $1, NULL, 'Sample', 'An app the tests install.',
+		'public', '{}', false, 'none', 'pull',
+		ARRAY['GET /identity', 'POST /messages', 'GET /messages/{message}'],
+		ARRAY['policy'], true, false, ARRAY['iam:message.send'])`, testAppSlug)
+}
 
 // installationOf names org's installation of the platform app slug.
 func installationOf(orgName, slug string) grn.GRN {
@@ -309,7 +333,7 @@ func TestIssuer_ExchangesASessionAndAnswersForItWhileItsRowLives(t *testing.T) {
 	// buy nothing.
 	resp, dump = s.exchange(t, tokens.RefreshToken, "policy")
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode, "a refresh token is no subject token: %s", dump)
-	resp, dump = s.exchange(t, tokens.AccessToken, "cowork")
+	resp, dump = s.exchange(t, tokens.AccessToken, "unknown")
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode, "an unknown audience: %s", dump)
 
 	_, err = s.pool.Exec(t.Context(), "DELETE FROM sessions WHERE kind = 'cli'")
