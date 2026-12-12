@@ -176,6 +176,14 @@ instance, first met here.
     connection, and a stop with `machine.stopped` reason `egress-limit`
     that garam reads and tells the administrators (#2727).
     `garamsh/aurora#1104` is the backstop on the hosts' NICs.
+  - The month's run time is the one stop with a producer built: the
+    platform keeps the `stopped` notice, the desktop tells the
+    organization's owners and administrators of each stop after the last
+    it told, also one that came while the app was closed, and the
+    organization's usage page words the reason in English and Korean
+    (#2727). The `egress-limit` event, the cluster cap's queue and the
+    stops for concurrent bots and disk have no producer yet and are
+    #2742, #2743, #2744 and #2747.
   - The mvmd hosts are Proxmox VMs that run none of our services.
   - An organization's secrets are sealed by garam with the cluster
     gateway's public key (HPKE, from the gateway-keys route of the
