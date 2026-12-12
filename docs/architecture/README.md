@@ -2186,3 +2186,8 @@ ADRs:
   for one registered with it and active, by the registration's slug; a
   waiting or ended registration and a personal bot are 404; amends 0248
   (#2777)
+- [0261](./adr/0261-the-desktop-shell-is-a-rail-of-spaces-a-drill-down-list-column-a-tab-bar-and-a-floating-chat-dock.md)
+  — the desktop shell is a rail of spaces (the core's current
+  organization), a column that drills from a space's menu to a list, a
+  tab bar and a floating chat dock; the sidebar and its stars are
+  removed; accepted (#2805)
