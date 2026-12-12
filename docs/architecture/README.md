@@ -2119,3 +2119,9 @@ ADRs:
   through `/me/default-cluster/declarations`; amends 0246 and 0247
   where they say only organizations hold one; accepted, built in part
   (#2766; own cluster #2771, desktop #2772)
+- [0253](./adr/0253-a-bot-reaches-no-other-principals-workspace-by-path-in-any-workspace-kind-and-what-the-pc-cannot-close-is-shown-on-its-status.md)
+  — a bot reaches no other principal's workspace by path in any
+  workspace kind: the host sandbox refuses a read-only path or socket
+  directory over other bots' folders, and the isolation value (shared
+  kernel, developer mode) is derived for the bot's status; adds to 0250;
+  accepted (#2778; display #2779, owner's access #2781)
