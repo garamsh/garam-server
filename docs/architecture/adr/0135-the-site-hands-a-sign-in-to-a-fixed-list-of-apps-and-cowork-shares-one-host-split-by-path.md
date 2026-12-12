@@ -84,9 +84,9 @@ at the gateway.**
    else to cowork-web, so the handed-off cookie rides the sync and live
    WebSockets. The client's endpoint stays an origin, and `garam` calls
    the API at `<origin>/api` and MCP at `<origin>/mcp`.
-   [deployment-contract.md](../deployment-contract.md) §cowork's host
-   states the split, and `deploy/local/cowork-gateway.Caddyfile` mirrors
-   it locally.
+   deployment-contract.md's section on cowork's host stated the split
+   and `deploy/local/cowork-gateway.Caddyfile` mirrored it locally;
+   both went with ADR-0245.
 
 ## Alternatives rejected
 

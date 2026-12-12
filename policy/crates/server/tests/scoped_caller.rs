@@ -226,6 +226,34 @@ async fn a_parent_of_another_organization_refuses_the_whole_batch() {
     }
 }
 
+/// A project of the caller's own organization is no parent of a
+/// repository: codehub's schema admits `Iam::Org` alone, so the entity
+/// under an ancestor pair is refused for its shape, not for its
+/// organization, and nothing is written.
+#[tokio::test]
+async fn a_project_of_its_own_organization_is_no_parent_of_a_repository() {
+    let (mut client, _reached) = served().await;
+    let under_project = upsert(
+        named("Codehub::Repo", "grn:acme/codehub/project/web/repo/2"),
+        Some(named("Iam::Org", ACME)),
+        vec![
+            named("Iam::Org", ACME),
+            named("Iam::Project", "grn:acme/iam/project/web"),
+        ],
+    );
+
+    let answer = apply(&mut client, CODEHUB, vec![under_project])
+        .await
+        .unwrap();
+
+    assert_eq!(answer.written, 0);
+    assert_eq!(answer.refusals.len(), 1);
+    assert_eq!(
+        answer.refusals[0].error,
+        "the entity does not fit the schema"
+    );
+}
+
 #[tokio::test]
 async fn a_delete_of_another_organizations_entity_refuses_the_whole_batch() {
     refused_whole(EntityChange {

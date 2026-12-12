@@ -38,26 +38,22 @@ is `platform/`, and its server binary is
 Beside it:
 
 - **`lib/errorx/` and `lib/grn/`**, a library module each, created
-  because cowork is the second module to need them. The platform's
+  because a second module needed them. The platform's
   module requires them through a `replace` to their folders and
   imports them directly.
-- **`lib/platform-sdk-go/`** and **`lib/cowork-sdk-go/`**, the Go
-  clients generated from `platform/api/openapi.yaml` and
-  `cowork/api/openapi.yaml` (`lib/platform-sdk-go/machine` is the
+- **`lib/platform-sdk-go/`**, the Go client generated from
+  `platform/api/openapi.yaml` (`lib/platform-sdk-go/machine` is the
   platform module's second client, generated from
   `platform/api/machine.yaml` for a caller of the machine listener),
   **`lib/policy-sdk-go/`**, the Go client
   generated from `policy/proto` that the platform feeds the policy
-  service through and cowork is to ask it through (ADR-0140), and
+  service through and a service is to ask it through (ADR-0140), and
   **`garam-cli/`**, the one client CLI
   built on them ([cli.md](./cli.md),
   [ADR-0133](./adr/0133-garam-is-the-one-client-cli-and-carries-every-services-commands-from-garam-cli.md)).
 - **`lib/session/`**, the person's session with the platform: the
   credentials file, the device grant and the refresh, which
   `garam-cli/` and `garam-desktop/` both link (ADR-0120, ADR-0202).
-- **`cowork/`**, the first service in its own folder: its module,
-  binary, database and documents
-  ([cowork.md](../../cowork/docs/cowork.md)).
 - **`policy/`**, the policy service's Cargo workspace (ADR-0130): its
   contract, its schema, its system tier, its crates, its migrations and
   its binary. Its image runs in the local stack, the chart deploys it,
@@ -85,7 +81,7 @@ Beside it:
   then the connector takes interface 4 from `bot/api`
   (ADR-0210).
 - **`go.work`** at the root, naming `platform/`, `garam-cli/`,
-  `cowork/`, `connector/`, `bot/`, `bot/api/`, `bot/operator/` and
+  `connector/`, `bot/`, `bot/api/`, `bot/operator/` and
   each Go library under `lib/`. Every Go entry point in the `Makefile`
   covers every module it names.
 
@@ -97,11 +93,11 @@ on are boundaries inside a service.
 - **A top-level folder is one responsibility**, of one of three kinds
   ([ADR-0132](./adr/0132-a-root-folder-is-an-executable-unit-named-service-surface-and-code-libraries-sit-under-lib.md)):
   - **a service's own tree**, its server binary under `cmd/`:
-    `platform/` and `cowork/`. `policy/` is the Rust one, whose binary
-    is to sit at `crates/server/` (ADR-0130);
+    `platform/`. `policy/` is the Rust one, whose binary is to sit at
+    `crates/server/` (ADR-0130);
   - **an executable unit named `<service>-<surface>`**: `platform-web/`
-    (the console), `site-web/` (the site), `cowork-web/` and
-    `garam-desktop/` (the desktop app, ADR-0202). The one client
+    (the console), `site-web/` (the site) and `garam-desktop/`
+    (the desktop app, ADR-0202). The one client
     spanning services is named for the product, `garam-cli/`
     (ADR-0133);
   - **a supporting responsibility**: `lib/`, `tooling/`, `deploy/`,
@@ -109,7 +105,7 @@ on are boundaries inside a service.
 - **`lib/` holds code libraries, and no binary.** Each package in it is
   named for what it is and is linked by more than one unit:
   `lib/design/`, `lib/platform-sdk-ts/`, `lib/platform-sdk-go/`,
-  `lib/cowork-sdk-go/`, `lib/policy-sdk-go/`, `lib/session/`,
+  `lib/policy-sdk-go/`, `lib/session/`,
   `lib/grn/` and `lib/errorx/`. A Go library is a
   module of its own, its package at the module root, as
   `docs/convention/stack-go.md` §1 lays out a module that ships no
@@ -117,10 +113,7 @@ on are boundaries inside a service.
   `common/`, and a package in `lib/` that one unit alone imports
   belongs to that unit.
 - **An SDK is generated from its service's published API**, and a
-  client unit reaches a server only through it, except for what a
-  service publishes outside its API specification: `garam-cli/`
-  reaches cowork's MCP tools for a page's content, which cowork's
-  specification does not carry (ADR-0133).
+  client unit reaches a server only through it.
 - **A service's folder is created by its first pull request**, and not
   before.
 - **A service owns its database.** No table is read or written by a
@@ -131,7 +124,7 @@ on are boundaries inside a service.
   defect, even where it builds.
 - **Dependencies point toward `platform/`**, and none points back.
   `policy/` (ADR-0130, built in part) sits below it: the platform and
-  cowork are to call `policy/`, and `policy/` calls no service.
+  every service are to call `policy/`, and `policy/` calls no service.
 - **Services authenticate to one another with tokens `platform/`
   issues**, never by network position.
 - **`platform-web/` and `site-web/` call only the services' public

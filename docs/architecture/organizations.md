@@ -10,12 +10,12 @@ engine owns (ADR-0008), not through this list.
 
 **An organization is written with its automatic installations**
 ([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)):
-`grn:<org>/iam/installation/cowork` and `…/codehub`, in the transaction
-that creates the organization, and by migration `000097` for each that
-existed, with the fixed policies their app records name. Deleting the
+`grn:<org>/iam/installation/codehub`, in the transaction that creates
+the organization, and by migration `000097` for each that existed, with
+the fixed policies its app record names. Deleting the
 organization takes them by the cascade below. No member manages them: a
 server command of the deployment revokes and re-issues one
-([machine-identity.md](./machine-identity.md) §cowork's principal).
+([machine-identity.md](./machine-identity.md)).
 Every other app is installed in an organization by its owner
 ([apps.md](./apps.md)).
 

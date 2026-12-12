@@ -143,7 +143,7 @@ one ADR-0140's loop delivers.
 | 13 | Cross-organization consent on a send | `platform/internal/api/consent.go`, the send path | a fed attribute on the organization and one exception in tenant isolation (ADR-0147) |
 | 14 | A user actor's half of a delegated operation | `platform/internal/operator/authority_service.go` | `Evaluate` with `READ_CURRENT` for the user, whose roles are links |
 | 15 | A hosted operator's half of a delegated operation | `audienceAuthorization` in `platform/internal/cli/controller_proof.go` | a fed fact, no grant on the call: see §A hosted operator's delegation |
-| 16 | cowork's principal in `checkPermissions` | §cowork's principal | removed; cowork asks the service (item 8) |
+| 16 | cowork's principal in `checkPermissions` | the section on cowork's principal, since removed (ADR-0245) | removed; cowork asks the service (item 8) |
 | 17 | Explanation of a decision | `platform/internal/api/permission_explanation.go`; §Explain | an RPC of the service naming the policies that decided, the system tier's among them, named at the implementation |
 | 18 | `checkPermissions` | `platform/internal/api/permission_check.go` | `Evaluations`, bounded as today |
 | 19 | `listPermissionHolders` | `platform/internal/api/permission_holder.go` | `Evaluations` over the page's candidates, bounded as today |

@@ -252,7 +252,7 @@ garam's retired templates and the browser's `operatorGrn`
   and garam issues no PEM for a cluster
   ([ADR-0185](./adr/0185-every-cluster-garam-reaches-aurora-included-connects-by-the-connector-and-its-one-time-token.md)).
 - Apps. Decided and unbuilt: every system that connects to garam, the
-  connector, cowork, codehub and an app an organization registers
+  connector, codehub and an app an organization registers
   alike, is an app installed in an organization, each running copy an
   instance with its own key, and a connected cluster becomes such an
   instance
@@ -370,17 +370,15 @@ list below is today's tree
 - `garam-cli/` — the one client CLI, the `garam` a person signs in
   with (ADR-0120, ADR-0133, [cli.md](./cli.md)): `login` | `logout` |
   `whoami` | `orgs` | `operators` | `agents`, the commands derived from
-  the browser API, cowork's under `garam cowork`, and `garam mcp
-  cowork`. It reaches the platform through `lib/platform-sdk-go/` and
-  cowork through `lib/cowork-sdk-go/`, the Go clients generated from
-  their specifications, and never imports a service's `internal/`.
+  the browser API. It reaches the platform through
+  `lib/platform-sdk-go/`, the Go client generated from its
+  specification, and never imports a service's `internal/`.
 - `garam-desktop/` — the Linux desktop app, scaffolded with the PC's
   place (ADR-0202, [desktop-app.md](./desktop-app.md)): the PC's place
   through the daemon's local API, built, and the account through the
   public API, not yet.
 - `lib/grn/` and `lib/errorx/` — the identifier and the typed errors,
-  each a library module both the platform's and cowork's modules can
-  link.
+  each a library module any module can link.
 - `deploy/charts/garam/` — the Helm chart a cluster installs garam
   from (ADR-0042).
 - `deploy/local/` — Docker Compose stack running Postgres, migrations,

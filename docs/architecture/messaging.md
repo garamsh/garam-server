@@ -309,29 +309,6 @@ receives them
 - `platform/api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
   authoritative for the routes' members, statuses and challenge.
 
-## Delivery from cowork
-
-**Unbuilt (#1664).**
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-has cowork post to agents' queues as its organization's installation
-([machine-identity.md](./machine-identity.md) §cowork's principal).
-Today no message reaches a queue from cowork.
-
-- **The sender is the installation**,
-  `grn:<org>/iam/installation/cowork`,
-  as for any caller this domain stores a message under: the row, the
-  send event and the signature an agent verifies name it, and garam
-  vouches for nothing else.
-- **The author is cowork's claim.** cowork names the person or agent
-  who wrote the message, and its address in cowork, in the body. garam
-  stores the body as any other and reads nothing in it.
-- **The policy service decides its sends.** The listener asks it about
-  this principal as about any sender (ADR-0168), and the platform no
-  longer refuses a recipient outside the installation's organization
-  before the question is asked.
-- **No queue of its own.** The installation posts and reads the state of
-  what it sent; it claims, renews and completes nothing.
-
 ## Enrollment does not confer message trust
 
 **Unbuilt: common enrollment.**

@@ -13,7 +13,6 @@ what the binary enforces about key material, and what is not known.
 - A Transit provider for message signing keys
 - The message issuer is kept for the deployment's life
 - The migrate job
-- cowork's host
 - Termination
 - The PodSecurity level is the deployment's
 - Replicas, spreading and rollout
@@ -54,9 +53,8 @@ and the hook phase the migration Job runs in.
 Each image has one repository, named `<publishing repository>/<image>`
 ([ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)):
 `garam/server`, `garam/console`, `garam/site` and `garam/policy`, which
-the chart's `image.*.repository` names, and `garam/cowork` and
-`garam/cowork-web`, which no chart here deploys. A release publishes
-all six, and the chart itself as an OCI artifact under the release's
+the chart's `image.*.repository` names. A release publishes
+all four, and the chart itself as an OCI artifact under the release's
 version, pinned by digest
 ([ADR-0181](./adr/0181-a-release-publishes-the-chart-as-an-oci-artifact-under-the-release-version-and-a-consumer-pins-it-by-digest.md)).
 No image holds an address chosen when it was built
@@ -587,14 +585,14 @@ document and the key set are fetched from it, and it is never
 equal, so that a token of one never verifies as the other.
 
 **One issuer, so one `iss`.** The policy service trusts one issuer
-([ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)),
+([ADR-0138](./adr/0138-a-caller-of-the-policy-service-presents-a-short-lived-signed-token-and-owners-write-entities-through-a-sequenced-rpc.md)),
 so the feed's tokens carry `GARAM_POLICY_TOKEN_ISSUER` and the
 issuer's carry `GARAM_IDENTITY_ISSUER`, and both set and different is
 refused at start, before the signing key is read. Set only one, or set
 both to the same value.
 
 **`GARAM_IDENTITY_SERVICE_KEYS_FILE` is the keys of the platform
-apps.** It is a JSON object from an app slug, `cowork` or `codehub`, to
+apps.** It is a JSON object from an app slug (`codehub`) to
 the JSON Web Key Set holding the public keys that app signs its client
 assertions with: RSA keys, at most two per app so that one can be
 replaced beside another. The `kid` is each key's RFC 7638 thumbprint.
@@ -681,42 +679,6 @@ for `policy migrate`.
   `migrate` waits and then finds nothing to do. That claim holds at
   `github.com/golang-migrate/migrate/v4` v4.20.1 (`go.mod`) and is
   checkable against the driver it pins.
-
-## cowork's host
-
-cowork's server and web app share one host, `cowork.garam.sh`
-(ADR-0135). The session cookie is host-only to the host it was handed
-to and the browser opens the sync and live WebSockets to the server, so
-the two have to answer there. The gateway in front of the host owes
-this split:
-
-| Path | Goes to | Note |
-|---|---|---|
-| `/api/` | cowork's server, port 8090 | the `/api` prefix stripped; WebSocket upgrades carried |
-| `/mcp` | cowork's server, port 8090 | as it stands |
-| everything else | cowork-web, port 3000 | |
-
-The gateway keeps the request's `Host`, which cowork's WebSocket origin
-check compares the browser's `Origin` against, and says in
-`x-forwarded-proto` whether it terminated TLS, which decides whether
-cowork-web's state cookie is `Secure`.
-
-The two processes owe matching configuration:
-
-- `COWORK_SYNC_URL`, on cowork-web, is this host with the prefix:
-  `wss://cowork.garam.sh/api`. The browser opens the sync and live
-  WebSockets under it, and without `/api` they reach the web app.
-- `COWORK_API_URL`, on cowork-web, is the server's internal address,
-  with no prefix, since it does not pass the gateway.
-- `COWORK_WEB_ORIGINS`, on the server, names this host:
-  `cowork.garam.sh`. It lists the only ancestors an HTML artifact may
-  be framed by, so without it no artifact renders in the app.
-
-This chart deploys no cowork. The site's `site.coworkUrl` names this
-host, and its workloads and routes are the deployment's.
-`deploy/local/cowork-gateway.Caddyfile` is the same split on the local
-stack. No check runs it: the browser suite reaches the server on a port
-of its own.
 
 ## Termination
 
@@ -884,8 +846,6 @@ that would assert one:
   reached over plaintext gRPC inside the trust boundary
 - [ADR-0009](./adr/0009-web-frontend.md) — the web app and its `/api/*`
   rewrite
-- [ADR-0135](./adr/0135-the-site-hands-a-sign-in-to-a-fixed-list-of-apps-and-cowork-shares-one-host-split-by-path.md)
-  — the split on cowork's host
 - [ADR-0014](./adr/0014-agent-authentication.md) — a listener of its
   own for machine callers
 - [ADR-0015](./adr/0015-operator-identity.md) — key material travels as

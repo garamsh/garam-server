@@ -15,7 +15,6 @@ The platform's earlier engine, `garam serve authz`, is removed
 - Managing policies over HTTP
 - Policy attachment
 - An agent on the browser-facing listener
-- cowork's principal
 - Components
 - Roles vs policies
 - Explain
@@ -29,24 +28,23 @@ of its own (#1689), and the engine is removed (ADR-0177). The sections
 from Policy document to Policy attachment say what the engine did and
 where each part went.
 
-`policy/` holds the contract, the schema, the system tier, its stores
-of grants and entities, the access report and the binary.
+`policy/` holds the contract, the schema, the system tier, its stores of
+grants and entities, the access report and the binary.
 [ADR-0138](./adr/0138-a-caller-of-the-policy-service-presents-a-short-lived-signed-token-and-owners-write-entities-through-a-sequenced-rpc.md)
 states how a caller authenticates and how an owner writes, and
-`ApplyEntityChanges` serves that write. The platform signs its own
-calls with a minimal signer, and
+`ApplyEntityChanges` serves that write. The platform signs its own calls
+with a minimal signer, and
 [ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
 decides the issuer: garam is an OIDC issuer whose exchanged token a
 service verifies offline, and each service calls the policy service
 directly under its own caller token, owning a Cedar namespace and
 feeding its own entities. Nothing of that issuer is built.
 [ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)
-closes who may call: `platform` alone until cowork does, every other
-`sub` refused, and each caller writing only the types it owns. The list
-is `policy/README.md` §Callers.
-ADR-0141 supersedes in part its §2: the platform no longer asks for
-cowork's checks, since cowork asks the policy service itself, and the
-list stays closed and static.
+closes who may call: `platform` and each platform app's installation,
+every other `sub` refused, and each caller writing only the types it
+owns. The list is `policy/README.md` §Callers. ADR-0141 supersedes in
+part its §2: the platform asks for no app's checks, since an app asks
+the policy service itself, and the list stays closed and static.
 
 The platform has a client that asks the policy service for a decision
 (`platform/internal/policydecision`, #1915): `Evaluate` and
@@ -112,7 +110,7 @@ engines differed is retired.
 
 **Two further decisions are taken, both partly built.** The policy
 service loads `policy/schema/iam.cedarschema` and
-`policy/schema/cowork.cedarschema` as one schema, and the platform's
+`policy/schema/codehub.cedarschema` as one schema, and the platform's
 role table and console write `iam:<type>.<verb>`. An organization
 writes role links, `forbid` guardrails and `permit` policies, the last
 only in the policy service: nothing sends one yet.
@@ -121,7 +119,7 @@ only in the policy service: nothing sends one yet.
   ([ADR-0143](./adr/0143-a-service-is-declared-by-one-manifest-that-is-its-cedar-schema-and-garam-serves-what-the-manifests-say.md)).
   It is the service's Cedar schema file,
   `policy/schema/<service>.cedarschema`, declaring one namespace, `Iam`
-  or `Cowork`, with annotations for the service's name, an entity
+  or `Codehub`, with annotations for the service's name, an entity
   type's GRN type and the caller that writes it. The GRN catalogue
   ([grn-model.md](./grn-model.md) §Types by owning service) is generated
   from the manifests; the issuer's audience list and the closed list of
@@ -263,11 +261,7 @@ true of the platform.
   mark (§Role links). A request that changes any other entity does not
   wait, except those §Consents names, and the policy write the platform
   relays (§Managing policies over HTTP) waits for nothing: the service
-  stores it in the call that decides it. cowork's creates of a
-  channel, a page, a task and an artifact, and its delete of a page,
-  wait on the written entity's mark
-  ([ADR-0166](./adr/0166-a-cowork-create-or-delete-answers-after-the-policy-service-holds-the-change.md)),
-  where its policy client is configured.
+  stores it in the call that decides it.
 - **Every present capability has a place.** The ADR's inventory gives
   each origin of a statement and each surface that reads a decision
   its form. A hosted operator's delegation, handed to the earlier
@@ -301,12 +295,6 @@ true of the platform.
   owner writes a `permit`, so an administrator keeps assigning the
   roles it holds and writing guardrails and no longer writes an
   `Allow`.
-- **cowork asks the service alone,** and its path through
-  `checkPermissions` goes. Built in cowork (#1907): it asks the
-  platform for `me` and the organization list only, and refuses to
-  start without the four policy settings. The platform's
-  `checkPermissions` keeps cowork's kinds until its own round
-  (#1784).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an
@@ -321,7 +309,7 @@ true of the platform.
   logged and counted as lost, and read on `/metrics` of the service's
   health listener. Not built: the platform's relay of
   `ListAuditRecords`.
-- **cowork states its probes.** Each question cowork asks to filter a
+- **A caller states its probes.** A question a caller asks to filter a
   list or to decide whether a connection may write carries `probe` on
   its own entry of the batch, so a denied one is not recorded; every
   question a person or an agent made states nothing and is an attempt
@@ -1100,53 +1088,6 @@ replaces:
   membership and deleting the organization are left to policy, which
   a `forbid` naming the agent bounds. The floor is a system `forbid`
   under ADR-0130.
-
-## cowork's principal
-
-**Built in cowork (#1758); the principal's issue is unbuilt
-(#1664).**
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-gives each organization a cowork principal on the machine listener
-([machine-identity.md](./machine-identity.md) §cowork's principal).
-[ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
-supersedes in part ADR-0127 §5: cowork asks the policy service
-itself, under a caller token from `exchangeClientAssertion` with
-`audience` `policy` and `sub` its principal, and not through the
-platform. cowork builds that route (#1758) and asks nothing else
-(#1907): it refuses to start without its five settings
-(`COWORK_POLICY_ADDR`, `COWORK_POLICY_CA_FILE`,
-`COWORK_MACHINE_TOKEN_URL`, `COWORK_IDENTITY_ISSUER`,
-`COWORK_DEPLOYMENT_KEY_FILE`), naming the
-missing ones, asks one `Evaluations` per batch under the token of the
-organization asked about, and feeds its channels, pages, tasks and
-artifacts through an outbox, one organization at a time under that
-organization's token. It asks the platform for who a credential is
-and which organizations it has, and for no decision. The platform's
-own `checkPermissions` path for cowork's kinds goes with #1784.
-
-Where the route is built, a create, and a page's delete, answer after
-the policy service holds the change
-([ADR-0166](./adr/0166-a-cowork-create-or-delete-answers-after-the-policy-service-holds-the-change.md),
-#1919): without it, the read that follows is denied as a `fault` of
-`tenant-isolation` until the loop has run. The request wakes the loop
-and waits up to 5 seconds on the entity's own mark, and answers 503
-`change_not_applied` naming the stored entity's GRN at the bound. A
-page's delete waits on the mark of each page it removed, those beneath
-it too. Updates, reads and writes through a page's sync connection do
-not wait: the service holds an entity's type, identifier and
-organization, and none of them changes there.
-
-- **Decided as a machine sender.** Its `postMessage` asks
-  `iam:message.send` of the policy service with its GRN as subject and
-  the recipient as object.
-- **A floor before the service.** A recipient that is not an agent of
-  its organization is refused, and no consent relation carries it
-  across. Its token reaches no other operation.
-- **A revoked principal stops cowork for its organization.** While the
-  deployment holds an organization's principal revoked, the api server
-  refuses every `cowork:` action on that organization before it asks.
-- **Under ADR-0130** it is a `Service` entity, its sending a system
-  policy, and the floor and the revocation are system `forbid`s.
 
 ## Components
 

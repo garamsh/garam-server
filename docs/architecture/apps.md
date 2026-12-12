@@ -23,11 +23,10 @@ Organizations register, change and delete apps, publication and a
 public app's revisions are reviewed by server commands, and an owner
 sets app keys (#2083). Not yet built, and described below as decided:
 the events feed, webhooks and the console pages of registration
-(#2083). `cowork` and `codehub` are platform apps, installed
-automatically in every organization with their fixed policies, seeded by
+(#2083). `codehub` is a platform app, installed
+automatically in every organization with its fixed policies, seeded by
 `platform/migrations/000097_platform_apps_cowork_codehub.up.sql`
-([machine-identity.md](./machine-identity.md) §cowork's principal).
-cowork's machine-listener token for `/messages` is unbuilt (#1664).
+([machine-identity.md](./machine-identity.md)).
 
 | Type | Responsibility |
 |------|----------------|
@@ -81,7 +80,7 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   whether it introspects its own, and the fixed policies written with
   each installation.
 - **Registration and review.** The platform's apps,
-  `garam-bot-connector`, `cowork` and `codehub`, are written by a
+  `garam-bot-connector` and `codehub`, are written by a
   migration and the deployment's configuration, and are public. An
   organization's owner or administrator registers, changes and deletes
   its own under `iam:app.create`, `.update` and `.delete`; every member
@@ -159,8 +158,7 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   issuer's exchange and introspection as its record lists them, the
   browser-facing API only where the record says so, and the bot-token
   exchange only for an instance whose installation holds
-  `iam:bot.host`. cowork's floor (its own organization, agents only,
-  the system `permit` of `iam:message.send`) is its record's fixed
+  `iam:bot.host`. A platform app's floor is its record's fixed
   policies.
 - **Delivery.** `pull` reads a per-installation event log by long
   poll, kept 30 days. `webhook` posts each event as a JWS under
@@ -320,7 +318,7 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   installation (`identity.Issuer.IssueFor`). `issuer_audiences` is
   written by the platform alone (`000090`); the connector's is empty,
   so its installations exchange for nothing. The policy service accepts
-  the `cowork` and `codehub` installations as callers.
+  the `codehub` installation as a caller.
 - **The owner grants bot hosting apart from the requested actions**
   (ADR-0192 decision 10). `grantInstallationBotHosting` writes and
   activates, as the owner, a `permit` of `iam:bot.host` whose

@@ -42,9 +42,9 @@ are every instance's. An installation exchanges an assertion signed by
 a key its app publishes at its JWKS URL, or the service keys file holds
 under its app's slug, for the
 issuer's JWT of an audience its app lists (apps.md §Current
-decisions). cowork and codehub are platform apps installed in every
-organization, `grn:<org>/iam/installation/<slug>`, and their
-deployment keys are their app keys. An app an organization registers
+decisions). codehub is a platform app installed in every
+organization, `grn:<org>/iam/installation/<slug>`, and its
+deployment key is its app key. An app an organization registers
 authenticates by the same two paths. What follows describes the
 callers as built.
 
@@ -503,7 +503,7 @@ else.
   list held in code, `policy` and `codehub` first; an unknown one
   refuses. A service verifies the token offline against the JWKS and
   introspects (RFC 7662) only for an action that cannot wait out the
-  token's life, authenticating as cowork's installation does, by a
+  token's life, authenticating as codehub's installation does, by a
   `private_key_jwt` assertion, and for tokens of its own audience
   alone. A bot's service token is the exception to this list and to
   the two entries around it (§A declared bot's token, [ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)).
@@ -512,12 +512,12 @@ else.
   organization is named, since tenancy is the membership the policy
   service reads.
 - **A service's own caller token** comes from the machine listener's
-  `exchangeClientAssertion` (§cowork's principal): the assertion
+  `exchangeClientAssertion` (§A platform app's principal): the assertion
   signed with the service's deployment key, `audience` `policy`
   requested, the issuer's JWT with `sub` its installation
   returned. The browser-facing token endpoint takes no
   client-credentials grant, and the machine listener's existing
-  `POST /oauth/token` is unchanged. Built with cowork's direct calls.
+  `POST /oauth/token` is unchanged.
 - **One signer.** The key, the profile and the JWKS are the policy
   service's token profile
   ([ADR-0138](./adr/0138-a-caller-of-the-policy-service-presents-a-short-lived-signed-token-and-owners-write-entities-through-a-sequenced-rpc.md)),
@@ -532,30 +532,24 @@ else.
 Where its endpoints are served is
 [api-surface.md](./api-surface.md) §The issuer's endpoints.
 
-## cowork's principal
+## A platform app's principal
 
-**Partly built (#1758, #2085); the rest is unbuilt (#1664).** Where it
-says "a platform app", codehub (§codehub's principal) is built the same
-way.
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-had cowork act as a principal of its own kind, and
+**Partly built (#1758, #2085); the rest is unbuilt.** codehub
+(§codehub's principal) is the one platform app.
 [ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
-makes it cowork's automatic installation,
-`grn:<org>/iam/installation/cowork`. Built: the installation, written
+makes it an automatic installation of every organization,
+`grn:<org>/iam/installation/codehub`. Built: the installation, written
 with the organization and by migration `000097` for each that existed,
 and an exchange that answers it the issuer's token for the policy
-service (§The issuer). Its app record lists the machine operations
-`GET /identity`, `POST /messages` and `GET /messages/{message}`, and
-the fixed policy `iam:message.send`, which the system `permit` limits
-to agents of its own organization
-([apps.md](./apps.md)). Unbuilt: the hour-long machine token, its
-revocation and re-issue, so cowork reaches no queue.
+service (§The issuer). Its app record lists its machine operations and
+its fixed policies ([apps.md](./apps.md)). Unbuilt: the hour-long
+machine token, its revocation and re-issue.
 
 - **One per organization.** The platform writes it with the
   organization and a migration writes one for each existing one. No
   route creates or removes one, and the organization's deletion takes it
   by cascade.
-- **One deployment key for every organization.** cowork holds the
+- **One deployment key for every organization.** The app holds the
   private half in an owner-only file. The listener is configured with
   the public JWKs of each platform app under its slug, read per
   exchange, at most two per app for a rotation; nothing on either
@@ -776,20 +770,20 @@ read through each organization's installation
 [apps.md](./apps.md) §Current decisions). A bot obtains a token of that
 audience by the exchange of §A declared bot's token.
 
-Built, as cowork's installation is (§cowork's principal):
+Built, as §A platform app's principal states it:
 
 - **The record.** A new organization is written with codehub's
-  installation and cowork's, and migration `000097` wrote them for each
+  installation, and migration `000097` wrote it for each
   organization that existed. The organization's deletion removes them by
   cascade.
 - **One deployment key for every organization**, published at codehub's
-  JWKS URL or held in the service keys file under the name `codehub`, at most two keys, RS256 as §cowork's
-  principal states it. A deployment that configures no codehub key
-  authenticates no codehub installation, and nothing else about the
-  listener differs.
+  JWKS URL or held in the service keys file under the name `codehub`, at
+  most two keys, RS256 as §A platform app's principal states it. A
+  deployment that configures no codehub key authenticates no codehub
+  installation, and nothing else about the listener differs.
 - **The exchange** answers a codehub installation's assertion, with
   `audience` `policy`, the issuer's JWT whose `sub` is the
-  installation. Cowork's key, an unconfigured key, a replayed jti and
+  installation. An unconfigured key, a replayed jti and
   any other audience are refused.
 - **Introspection** answers a codehub installation for the tokens issued
   for the `codehub` audience, and reads one issued for `policy` as

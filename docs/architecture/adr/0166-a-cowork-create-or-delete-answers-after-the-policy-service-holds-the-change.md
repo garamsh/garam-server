@@ -11,9 +11,8 @@
 > Date: 2026-11-15
 
 Drafted for #1919, which reserves this number.
-[authz.md](../authz.md) §cowork's principal and
-[cowork.md](../../../cowork/docs/cowork.md) §Running it state the
-result as built.
+authz.md's section on cowork's principal and cowork.md's §Running it
+stated the result as built, until ADR-0245 removed both.
 
 ## Context
 

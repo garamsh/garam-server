@@ -12,7 +12,6 @@ authoritative for.
 - What decides the rest
 - The registry
 - An agent on the browser-facing listener
-- cowork's principal on the machine listener
 - The issuer's endpoints
 - What a specification is authoritative for
 - What nothing checks
@@ -535,15 +534,6 @@ and not in the same place on every surface.
   when it arrives, so an answer is a hint the console renders by and
   not a grant
   ([ADR-0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md) §Role-aware UI).
-  A `cowork-page`, a `cowork-channel`, a `cowork-task` and a
-  `cowork-artifact` are the kinds no path here addresses: cowork keeps
-  them and names them, and asks `cowork:page.read` and
-  `cowork:page.write`, `cowork:channel.read` and
-  `cowork:channel.post`, `cowork:task.read` and `cowork:task.write`,
-  or `cowork:artifact.read` and `cowork:artifact.write`, on the
-  organization or on one of them, before it acts. Every role grants
-  all eight, and a policy narrows them like any other action
-  ([ADR-0127](./adr/0127-cowork-is-a-service-where-people-and-agents-co-edit-message-and-work-through-tools-an-ai-can-use.md)).
   Each pair is answered allow, deny or unknown:
   - **allow or deny**, where enforcement is the policy service's
     decision alone, put as enforcement puts it. No answer says why. A
@@ -671,25 +661,6 @@ and `platform/api/openapi.yaml` declares no scheme for anything else.
 - **What records it.** The request line names the agent's GRN in the
   machine principal's field, not the user's.
 
-## cowork's principal on the machine listener
-
-**Unbuilt (#1664).**
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-admits a fourth machine caller: each organization's cowork principal.
-Until it is built, no token the listener reads names one.
-
-- **What admits it** is a token from `exchangeClientAssertion`, whose
-  assertion cowork signs with its one deployment key and whose
-  `client_id` is the organization's principal; it is read on every
-  request beside the principal's record and the configured key
-  ([machine-identity.md](./machine-identity.md) §cowork's principal).
-- **What it reaches** is `postMessage` to an agent of its
-  organization, `getMessageStatus` for a message it sent and
-  `getIdentity`. Every other operation on this listener refuses it,
-  and it takes no browser audience.
-- **What decides the rest** is `iam:message.send`, as for any sender
-  ([authz.md](./authz.md) §cowork's principal).
-
 ## The issuer's endpoints
 
 **Built (#1757).**
@@ -714,7 +685,7 @@ With none, none is registered and nothing else changes.
 - **An installation's token** is asked of the machine listener's
   `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
   and answered the issuer's JWT for the policy service
-  ([machine-identity.md](./machine-identity.md) §cowork's principal).
+  ([machine-identity.md](./machine-identity.md)).
 
 **Built, decided by
 [ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md):
@@ -800,16 +771,17 @@ unchanged.
 
 **A provider sign-in can land on a path of one of garam's apps.**
 `POST /auth/login/{provider}` starts the same flow as `GET` and takes
-`app` and `next` in its form body (ADR-0135). `app` names the console
-or cowork, the console where it is absent, and any other value is
-refused. A path off that app is dropped by the rule the site applies to
-the password sign-in (`platform/internal/api/return_path.go`,
+`app` and `next` in its form body (ADR-0135). `app` names the console,
+which is also the choice where it is absent, and any other value is
+refused
+([ADR-0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)).
+A path off that app is dropped by the rule the site applies to the
+password sign-in (`platform/internal/api/return_path.go`,
 `lib/platform-sdk-ts/src/return-path.ts`), which bounds it in UTF-8
 bytes and is tested on both sides against one table,
 `platform/internal/api/testdata/return-path-vectors.json`. What is kept
-is held on the login's `oauth_states` row: the console path, or the
-site's `/handoff` for cowork carrying the cowork path. It is spent with
-the state by the callback that completes and expires with it. The
+is held on the login's `oauth_states` row: the console path. It is spent
+with the state by the callback that completes and expires with it. The
 callback redirects to it, checked again, or to `/console`, and no answer
 repeats it. A cross-site form can start such a login, and the most it
 decides is where inside one of garam's apps that login lands.
@@ -1060,10 +1032,6 @@ document owes an update.
   — an agent calls the browser API with an agent token of the browser
   audience, authorized by the policies reaching its GRN, inside a
   floor no policy lifts; unbuilt
-- [ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-  — cowork acts in each organization as a principal the platform
-  writes with it, proving one deployment key for a machine-listener
-  token that posts to that organization's agents alone; unbuilt
 - [ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
   — the issuer's discovery, JWKS, token and introspection endpoints,
   served only with a signing key; built for a CLI session's exchange

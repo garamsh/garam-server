@@ -12,8 +12,8 @@
 > point 4's channels, direct messages and tasks, point 6's delivery of
 > an unmentioned direct message and point 7's tool list and agent token
 > are superseded in part by
-> [ADR-0215](./0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md)
-> and superseded by
+> [ADR-0215](./0215-cowork-is-members-documents-and-mentions-and-a-mention-is-the-only-call.md);
+> superseded in full by
 > [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
 > Date: 2026-10-27
 

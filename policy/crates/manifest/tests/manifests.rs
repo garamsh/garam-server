@@ -8,7 +8,8 @@ const CODEHUB: &str = include_str!("../../../schema/codehub.cedarschema");
 /// The type line of codehub's repository, and the same line followed
 /// by a second type, the shape a test needs to put two types of one
 /// service side by side.
-const REPO: &str = "@grn(\"repo\") @caller(\"codehub\")\n  entity Repo in [Iam::Org] { org: Iam::Org };";
+const REPO: &str =
+    "@grn(\"repo\") @caller(\"codehub\")\n  entity Repo in [Iam::Org] { org: Iam::Org };";
 const REPO_AND_MIRROR: &str = "@grn(\"repo\") @caller(\"codehub\")\n  entity Repo in [Iam::Org] { org: Iam::Org };\n  @grn(\"mirror\") @caller(\"codehub\")\n  entity Mirror in [Iam::Org] { org: Iam::Org };";
 
 /// The shipped manifests with one line of codehub's changed. `from` must
@@ -276,6 +277,8 @@ fn a_grn_names_the_entity_type_its_service_and_last_type_segment_declare() {
     assert_eq!(of("grn:acme/codehub/repo/4821").unwrap(), "Codehub::Repo");
     assert_eq!(of("grn:acme/iam/user/lee").unwrap(), "Iam::User");
     assert_eq!(of("grn:root/iam/org/acme").unwrap(), "Iam::Org");
+    // A name under ancestor pairs is the entity type of its last pair.
+    assert_eq!(of("grn:acme/iam/project/web/bot/b1").unwrap(), "Iam::Bot");
     assert_eq!(
         of("grn:acme/codehub/repo/4821#src/a").unwrap(),
         "Codehub::Repo"

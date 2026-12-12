@@ -56,8 +56,8 @@ Examples:
 | a platform type | `grn:acme/iam/user/alice` |
 | an organization | `grn:root/iam/org/acme` |
 | a project-scoped resource | `grn:acme/docs/project/frontend/doc/readme` |
-| a nested resource | `grn:acme/cowork/project/frontend/channel/general` |
-| a locator | `grn:acme/cowork/page/home#section-2` |
+| a nested resource | `grn:acme/codehub/project/frontend/repo/general` |
+| a locator | `grn:acme/codehub/repo/home#section-2` |
 
 ## Ownership
 
@@ -76,7 +76,7 @@ organization. Tenancy is structural, not a flag.
   pair names the platform's project and no entity of the service
   holding it, so the parent is the project's own name,
   `grn:<org>/iam/project/<id>`: the parent of
-  `grn:acme/cowork/project/web/channel/general` is
+  `grn:acme/codehub/project/web/repo/general` is
   `grn:acme/iam/project/web`. `GRN.Parent()` answers it, and every
   parent it answers parses.
 - **A project-scoped resource begins with `project/<id>`** after the
@@ -129,7 +129,7 @@ in their examples are illustrative.
 [ADR-0143](./adr/0143-a-service-is-declared-by-one-manifest-that-is-its-cedar-schema-and-garam-serves-what-the-manifests-say.md)
 makes a service's Cedar schema file its manifest, and a type's GRN
 type its `@grn` annotation there. Built: `policy/schema/iam.cedarschema`
-and `cowork.cedarschema` are the manifests, and the catalogue in
+and `codehub.cedarschema` are the manifests, and the catalogue in
 `lib/grn` is `catalogue_gen.go`, written by `make -C policy gen` from
 them with each type's qualified entity type, its parents and each
 action with the types it applies to, and held to them by `make -C

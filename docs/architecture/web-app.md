@@ -150,13 +150,12 @@ declared in one place,
 the sidebar, the breadcrumb, the command palette and the active marking
 all read. The sidebar is
 [ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md):
-the organization switcher, then Chat, Documents and Bots, then Starred,
-and at its foot Settings and the account. Chat and Documents are the
-organization's workspace in cowork, below `COWORK_WEB_URL/{org}`, and
-are offered where that variable is set; cowork is another app, so each
-is a plain link and no section
-([ADR-0127](./adr/0127-cowork-is-a-service-where-people-and-agents-co-edit-message-and-work-through-tools-an-ai-can-use.md)
-§10). A reader reorders and hides entries, and stars a bot from its
+the organization switcher, then Bots, then Starred, and at its foot
+Settings and the account. Chat and Documents are not entries: cowork,
+which they linked to, is removed, and chat and documents are decided
+by their own records
+([ADR-0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)).
+A reader reorders and hides entries, and stars a bot from its
 page; the browser keeps both, the stars apart per organization and per
 signed-in person (`menu-prefs.ts`, `starred.ts` beside
 `navigation.ts`). The sidebar is resized by its edge and collapses to a
@@ -328,8 +327,6 @@ Where the token may appear is fixed:
 - **In the invitation link and the sign-in's own URLs only:** the
   site's `/login?next=…`, `/register?next=…` and `/handoff?next=…`, and
   the console's `/auth/sign-in?next=…` and `/auth/handoff?next=…`.
-  cowork-web's routes of those names, and the site's with `app=cowork`,
-  carry a path on cowork (ADR-0135), from which no invitation is read.
   Every one is served or redirected to with `referrer: no-referrer`,
   and a link carrying one does not prefetch. The invitation link is
   the console's and the sign-in the site's, so a redirect between them

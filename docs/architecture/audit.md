@@ -89,18 +89,6 @@ that every record of it names the agent's GRN and never a person's:
   so an agent's act there is recorded by the request line, which names
   its GRN, and by its tokens' credential events.
 
-## cowork's principal
-
-**Unbuilt (#1664).**
-[ADR-0129](./adr/0129-cowork-acts-in-each-organization-as-a-principal-the-platform-issues-with-it-proving-one-deployment-key.md)
-records what cowork does on its own account under the organization's
-cowork principal, so each organization's record stays its own:
-
-- **A delivery** is a send event like any other, with the principal as
-  sender. The cowork message's author is not a party to it.
-- **The principal's token issuances and refusals** are credential
-  events with the principal as subject, in its organization.
-
 ## The policy service's record
 
 **Built in the policy service (#1785), read through the platform
@@ -110,7 +98,7 @@ decides it. The platform's database holds none of it, and
 `platform/internal/audit` is not where it goes:
 
 - **Kept by the policy service, in its own database,** because every
-  decision passes it, cowork's included.
+  decision passes it.
 - **Every write of a policy** (created, version added, activated,
   rolled back, removed) is recorded in the transaction of the write and
   kept as long as its organization exists.

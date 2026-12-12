@@ -385,8 +385,8 @@ organization, which ADR-0001 makes root-owned (#1150). It depends on
 status codes, the `Error` interface, and `New` / `Wrap` / `IsKind` /
 `KindOf`. It has no dependency of its own.
 
-Both sit under `lib/` since cowork became a second module needing them
-(ADR-0125, ADR-0132), and the platform's packages import them there
+Both sit under `lib/` since a second module needed them (ADR-0125,
+ADR-0132), and the platform's packages import them there
 directly (#1708).
 
 `platform/internal/pgxerr` maps a postgres driver error to an `errorx`
