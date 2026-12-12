@@ -2119,6 +2119,14 @@ ADRs:
   through `/me/default-cluster/declarations`; amends 0246 and 0247
   where they say only organizations hold one; accepted, built in part
   (#2766; own cluster #2771, desktop #2772)
+- [0252](./adr/0252-the-desktop-places-a-personal-bot-on-the-default-cluster-through-the-me-route-and-says-what-a-cluster-cannot-host.md)
+  — the desktop places a personal bot on the default cluster from the
+  bot's screen through `/me/default-cluster/declarations`, writing the
+  Bot object in the person's `user-<id>` namespace with who the bot is
+  and its agent and hosts, leaving out and saying what a cluster cannot
+  host (the hub, PC-served tools, secrets, services, harness accounts,
+  the home workspace), the bot of this PC unchanged; accepted, built
+  (#2772)
 - [0253](./adr/0253-a-bot-reaches-no-other-principals-workspace-by-path-in-any-workspace-kind-and-what-the-pc-cannot-close-is-shown-on-its-status.md)
   — a bot reaches no other principal's workspace by path in any
   workspace kind: the host sandbox refuses a read-only path or socket
