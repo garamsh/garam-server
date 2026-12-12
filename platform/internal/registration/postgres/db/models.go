@@ -23,4 +23,14 @@ type RegisteredBot struct {
 	DecidedAt      pgtype.Timestamptz
 	PlaceChangedAt pgtype.Timestamptz
 	EndedAt        pgtype.Timestamptz
+	TraceFullAt    pgtype.Timestamptz
+}
+
+type RegisteredBotAccessTrace struct {
+	ID         string
+	BotGrn     string
+	Actor      string
+	Target     string
+	OpenedAt   pgtype.Timestamptz
+	RecordedAt pgtype.Timestamptz
 }

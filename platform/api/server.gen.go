@@ -328,6 +328,81 @@ func (e AuditRecordKind) Valid() bool {
 	}
 }
 
+// Defines values for BotAccessActor.
+const (
+	BotAccessActorOwner       BotAccessActor = "owner"
+	BotAccessActorPersonalBot BotAccessActor = "personal_bot"
+)
+
+// Valid indicates whether the value is a known member of the BotAccessActor enum.
+func (e BotAccessActor) Valid() bool {
+	switch e {
+	case BotAccessActorOwner:
+		return true
+	case BotAccessActorPersonalBot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotAccessTarget.
+const (
+	BotAccessTargetChat       BotAccessTarget = "chat"
+	BotAccessTargetCredential BotAccessTarget = "credential"
+	BotAccessTargetMailbox    BotAccessTarget = "mailbox"
+)
+
+// Valid indicates whether the value is a known member of the BotAccessTarget enum.
+func (e BotAccessTarget) Valid() bool {
+	switch e {
+	case BotAccessTargetChat:
+		return true
+	case BotAccessTargetCredential:
+		return true
+	case BotAccessTargetMailbox:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotAccessBodyActor.
+const (
+	BotAccessBodyActorOwner       BotAccessBodyActor = "owner"
+	BotAccessBodyActorPersonalBot BotAccessBodyActor = "personal_bot"
+)
+
+// Valid indicates whether the value is a known member of the BotAccessBodyActor enum.
+func (e BotAccessBodyActor) Valid() bool {
+	switch e {
+	case BotAccessBodyActorOwner:
+		return true
+	case BotAccessBodyActorPersonalBot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotAccessBodyTarget.
+const (
+	BotAccessBodyTargetChat    BotAccessBodyTarget = "chat"
+	BotAccessBodyTargetMailbox BotAccessBodyTarget = "mailbox"
+)
+
+// Valid indicates whether the value is a known member of the BotAccessBodyTarget enum.
+func (e BotAccessBodyTarget) Valid() bool {
+	switch e {
+	case BotAccessBodyTargetChat:
+		return true
+	case BotAccessBodyTargetMailbox:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotAvailabilityStatus.
 const (
 	BotAvailabilityStatusFalse   BotAvailabilityStatus = "False"
@@ -1800,6 +1875,42 @@ type AuditRecordPage struct {
 	Records       []AuditRecord `json:"records"`
 }
 
+// BotAccess defines model for BotAccess.
+type BotAccess struct {
+	Actor      BotAccessActor  `json:"actor"`
+	Bot        string          `json:"bot"`
+	Id         string          `json:"id"`
+	OpenedAt   time.Time       `json:"openedAt"`
+	RecordedAt time.Time       `json:"recordedAt"`
+	Target     BotAccessTarget `json:"target"`
+}
+
+// BotAccessActor defines model for BotAccess.Actor.
+type BotAccessActor string
+
+// BotAccessTarget defines model for BotAccess.Target.
+type BotAccessTarget string
+
+// BotAccessBody defines model for BotAccessBody.
+type BotAccessBody struct {
+	Actor BotAccessBodyActor `json:"actor"`
+
+	// OpenedAt When the desktop opened it. It may not be later than now.
+	OpenedAt time.Time           `json:"openedAt"`
+	Target   BotAccessBodyTarget `json:"target"`
+}
+
+// BotAccessBodyActor defines model for BotAccessBody.Actor.
+type BotAccessBodyActor string
+
+// BotAccessBodyTarget defines model for BotAccessBody.Target.
+type BotAccessBodyTarget string
+
+// BotAccessList defines model for BotAccessList.
+type BotAccessList struct {
+	Entries []BotAccess `json:"entries"`
+}
+
 // BotApproval defines model for BotApproval.
 type BotApproval struct {
 	// SoulVersion The SOUL version the administrator read.
@@ -3178,6 +3289,9 @@ type RegisteredBot struct {
 	SoulVersion *int                   `json:"soulVersion,omitempty"`
 	StartedBy   RegisteredBotStartedBy `json:"startedBy"`
 	State       RegisteredBotState     `json:"state"`
+
+	// TraceFullAt When the bot's access record first refused an entry for being full, so the organization sees it is full and not quiet.
+	TraceFullAt *time.Time `json:"traceFullAt,omitempty"`
 }
 
 // RegisteredBotStartedBy defines model for RegisteredBot.StartedBy.
@@ -3185,6 +3299,15 @@ type RegisteredBotStartedBy string
 
 // RegisteredBotState defines model for RegisteredBot.State.
 type RegisteredBotState string
+
+// RegisteredBotCredential defines model for RegisteredBotCredential.
+type RegisteredBotCredential struct {
+	// Bot The registered bot's GRN.
+	Bot string `json:"bot"`
+
+	// Token The credential, presented as `Authorization: Bearer <token>` on the bot's mail and access routes. Answered once.
+	Token string `json:"token"`
+}
 
 // RegisteredBotList defines model for RegisteredBotList.
 type RegisteredBotList struct {
@@ -3495,6 +3618,9 @@ type ProjectSlug = string
 // Provider defines model for provider.
 type Provider = string
 
+// RegisteredBotMailId defines model for registeredBotMailId.
+type RegisteredBotMailId = string
+
 // RegisteredBotSlug defines model for registeredBotSlug.
 type RegisteredBotSlug = string
 
@@ -3673,6 +3799,12 @@ type ListProjectsParams struct {
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListRegisteredBotAccessParams defines parameters for ListRegisteredBotAccess.
+type ListRegisteredBotAccessParams struct {
+	// Before Only entries opened before this time.
+	Before *time.Time `form:"before,omitempty" json:"before,omitempty"`
+}
+
 // SearchOrgParams defines parameters for SearchOrg.
 type SearchOrgParams struct {
 	// Q What to find, 1 to 100 characters once trimmed.
@@ -3845,6 +3977,9 @@ type AddProjectMemberJSONRequestBody = MemberRef
 // RequestBotRegistrationJSONRequestBody defines body for RequestBotRegistration for application/json ContentType.
 type RequestBotRegistrationJSONRequestBody = BotOffer
 
+// RecordRegisteredBotAccessJSONRequestBody defines body for RecordRegisteredBotAccess for application/json ContentType.
+type RecordRegisteredBotAccessJSONRequestBody = BotAccessBody
+
 // AnswerBotInvitationJSONRequestBody defines body for AnswerBotInvitation for application/json ContentType.
 type AnswerBotInvitationJSONRequestBody = BotOffer
 
@@ -3856,6 +3991,9 @@ type SetBotIsolationJSONRequestBody = BotIsolationBody
 
 // SendRegisteredBotMailJSONRequestBody defines body for SendRegisteredBotMail for application/json ContentType.
 type SendRegisteredBotMailJSONRequestBody = BotMailBody
+
+// ReplyRegisteredBotMailJSONRequestBody defines body for ReplyRegisteredBotMail for application/json ContentType.
+type ReplyRegisteredBotMailJSONRequestBody = BotMailBody
 
 // SetBotRunsOnJSONRequestBody defines body for SetBotRunsOn for application/json ContentType.
 type SetBotRunsOnJSONRequestBody = BotRunsOnBody
@@ -4282,18 +4420,36 @@ type ServerInterface interface {
 	// GetBotRegistration Read one registration with its SOUL. Requires being its owner or holding `iam:bot.register`.
 	// (GET /orgs/{org}/registered-bots/{bot})
 	GetBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ListRegisteredBotAccess Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
+	// (GET /orgs/{org}/registered-bots/{bot}/access)
+	ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListRegisteredBotAccessParams)
+	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
+	// (POST /orgs/{org}/registered-bots/{bot}/access)
+	RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// AnswerBotInvitation Answer the organization's invitation by attaching a bot's SOUL. Requires being its owner.
 	// (POST /orgs/{org}/registered-bots/{bot}/answer)
 	AnswerBotInvitation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
 	// (POST /orgs/{org}/registered-bots/{bot}/approval)
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// IssueRegisteredBotCredential Issue the credential a registered bot acts with. Requires the registration's owner.
+	// (POST /orgs/{org}/registered-bots/{bot}/credential)
+	IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SetBotIsolation Set the isolation a registered bot runs with. Requires being its owner.
 	// (PUT /orgs/{org}/registered-bots/{bot}/isolation)
 	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
+	// (GET /orgs/{org}/registered-bots/{bot}/mail)
+	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role.
 	// (POST /orgs/{org}/registered-bots/{bot}/mail)
 	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ReplyRegisteredBotMail Answer mail as the registered bot. Presents the bot's credential.
+	// (POST /orgs/{org}/registered-bots/{bot}/mail/{mail}/reply)
+	ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
+	// TakeRegisteredBotMail Mark mail the registered bot read as taken. Presents the bot's credential.
+	// (POST /orgs/{org}/registered-bots/{bot}/mail/{mail}/taking)
+	TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
 	// SetBotRunsOn Set where a registered bot runs. Requires being its owner.
 	// (PUT /orgs/{org}/registered-bots/{bot}/runs-on)
 	SetBotRunsOn(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -9141,6 +9297,92 @@ func (siw *ServerInterfaceWrapper) GetBotRegistration(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListRegisteredBotAccess operation middleware
+func (siw *ServerInterfaceWrapper) ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRegisteredBotAccessParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRegisteredBotAccess(w, r, org, registeredBotSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecordRegisteredBotAccess operation middleware
+func (siw *ServerInterfaceWrapper) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecordRegisteredBotAccess(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AnswerBotInvitation operation middleware
 func (siw *ServerInterfaceWrapper) AnswerBotInvitation(w http.ResponseWriter, r *http.Request) {
 
@@ -9211,6 +9453,41 @@ func (siw *ServerInterfaceWrapper) ApproveBotRegistration(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// IssueRegisteredBotCredential operation middleware
+func (siw *ServerInterfaceWrapper) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueRegisteredBotCredential(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetBotIsolation operation middleware
 func (siw *ServerInterfaceWrapper) SetBotIsolation(w http.ResponseWriter, r *http.Request) {
 
@@ -9246,6 +9523,41 @@ func (siw *ServerInterfaceWrapper) SetBotIsolation(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListRegisteredBotMail operation middleware
+func (siw *ServerInterfaceWrapper) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRegisteredBotMail(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendRegisteredBotMail operation middleware
 func (siw *ServerInterfaceWrapper) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
 
@@ -9272,6 +9584,94 @@ func (siw *ServerInterfaceWrapper) SendRegisteredBotMail(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendRegisteredBotMail(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplyRegisteredBotMail operation middleware
+func (siw *ServerInterfaceWrapper) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mail" -------------
+	var registeredBotMailId RegisteredBotMailId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mail", r.PathValue("mail"), &registeredBotMailId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mail", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplyRegisteredBotMail(w, r, org, registeredBotSlug, registeredBotMailId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeRegisteredBotMail operation middleware
+func (siw *ServerInterfaceWrapper) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mail" -------------
+	var registeredBotMailId RegisteredBotMailId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mail", r.PathValue("mail"), &registeredBotMailId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mail", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeRegisteredBotMail(w, r, org, registeredBotSlug, registeredBotMailId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9757,7 +10157,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/answer", wrapper.AnswerBotInvitation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/runs-on", wrapper.SetBotRunsOn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/credential", wrapper.IssueRegisteredBotCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking", wrapper.TakeRegisteredBotMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply", wrapper.ReplyRegisteredBotMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.ListRegisteredBotAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.RecordRegisteredBotAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)

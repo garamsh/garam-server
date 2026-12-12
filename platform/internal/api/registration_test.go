@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,8 +23,11 @@ import (
 // terms, so the routes are held against the store's contract. The
 // store's own tests hold the contract against Postgres.
 type memoryRegistrations struct {
-	bots []registration.Bot
-	mail []registration.Mail
+	bots        []registration.Bot
+	mail        []registration.Mail
+	credentials map[string]grn.GRN
+	accesses    []registration.Access
+	taken       map[string]bool
 }
 
 func (m *memoryRegistrations) find(g grn.GRN) *registration.Bot {
@@ -153,6 +157,11 @@ func (m *memoryRegistrations) End(_ context.Context, g grn.GRN) error {
 	if b.State != registration.StateEnded {
 		b.State, b.EndedAt = registration.StateEnded, time.Unix(2, 0).UTC()
 	}
+	for hash, held := range m.credentials {
+		if held == g {
+			delete(m.credentials, hash)
+		}
+	}
 	return nil
 }
 
@@ -200,14 +209,104 @@ func (m *memoryRegistrations) Send(_ context.Context, g, person grn.GRN, body st
 	return mail, nil
 }
 
-func (m *memoryRegistrations) Waiting(context.Context, grn.GRN, int) ([]registration.Mail, error) {
-	return nil, nil
+func (m *memoryRegistrations) Waiting(_ context.Context, g grn.GRN, max int) ([]registration.Mail, error) {
+	var out []registration.Mail
+	for _, x := range m.mail {
+		if x.Bot == g && x.Direction == registration.DirectionIn && !m.taken[x.ID] && len(out) < max {
+			out = append(out, x)
+		}
+	}
+	return out, nil
 }
 
-func (m *memoryRegistrations) Take(context.Context, grn.GRN, string) error { return nil }
+func (m *memoryRegistrations) Take(_ context.Context, g grn.GRN, id string) error {
+	for _, x := range m.mail {
+		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
+			if m.taken == nil {
+				m.taken = map[string]bool{}
+			}
+			m.taken[id] = true
+			return nil
+		}
+	}
+	return registration.ErrMailNotFound
+}
 
-func (m *memoryRegistrations) Reply(context.Context, grn.GRN, string, string) (registration.Mail, error) {
+func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body string) (registration.Mail, error) {
+	for _, x := range m.mail {
+		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
+			for _, y := range m.mail {
+				if y.InReplyTo == id {
+					return registration.Mail{}, registration.ErrAnswered
+				}
+			}
+			reply := registration.Mail{
+				ID: "m" + strconv.Itoa(len(m.mail)+1), Bot: g, Person: x.Person, Direction: registration.DirectionOut,
+				Body: body, InReplyTo: id, CreatedAt: time.Unix(0, 0).UTC(),
+			}
+			m.mail = append(m.mail, reply)
+			return reply, nil
+		}
+	}
 	return registration.Mail{}, registration.ErrMailNotFound
+}
+
+func (m *memoryRegistrations) IssueCredential(_ context.Context, g, owner grn.GRN, hash string) error {
+	b, err := m.owned(g, owner)
+	if err != nil {
+		return err
+	}
+	if b.State != registration.StateActive {
+		return registration.ErrNotActive
+	}
+	if m.credentials == nil {
+		m.credentials = map[string]grn.GRN{}
+	}
+	for old, held := range m.credentials {
+		if held == g {
+			delete(m.credentials, old)
+			m.accesses = append(m.accesses, registration.Access{
+				ID: "a" + strconv.Itoa(len(m.accesses)+1), Bot: g, Actor: registration.ActorOwner,
+				Target: registration.TargetCredential, OpenedAt: time.Now().UTC(), RecordedAt: time.Now().UTC(),
+			})
+		}
+	}
+	m.credentials[hash] = g
+	return nil
+}
+
+func (m *memoryRegistrations) Authenticate(_ context.Context, hash string) (grn.GRN, error) {
+	g, ok := m.credentials[hash]
+	if b := m.find(g); !ok || b == nil || b.State != registration.StateActive {
+		return grn.GRN{}, registration.ErrCredentialInvalid
+	}
+	return g, nil
+}
+
+func (m *memoryRegistrations) RecordAccess(_ context.Context, g grn.GRN, actor registration.Actor, target registration.Target, openedAt time.Time) (registration.Access, error) {
+	b := m.find(g)
+	if b == nil {
+		return registration.Access{}, registration.ErrBotNotFound
+	}
+	if b.State != registration.StateActive {
+		return registration.Access{}, registration.ErrNotActive
+	}
+	a := registration.Access{
+		ID: "a" + strconv.Itoa(len(m.accesses)+1), Bot: g, Actor: actor, Target: target,
+		OpenedAt: openedAt.UTC(), RecordedAt: time.Unix(4, 0).UTC(),
+	}
+	m.accesses = append(m.accesses, a)
+	return a, nil
+}
+
+func (m *memoryRegistrations) Accesses(_ context.Context, g grn.GRN, before time.Time, max int) ([]registration.Access, error) {
+	var out []registration.Access
+	for i := len(m.accesses) - 1; i >= 0; i-- {
+		if a := m.accesses[i]; a.Bot == g && a.OpenedAt.Before(before) && len(out) < max {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 func (m *memoryRegistrations) Replies(_ context.Context, person grn.GRN, _ time.Time, _ int) ([]registration.Mail, error) {
@@ -531,4 +630,174 @@ func TestRegistration_NoStoreIsUnavailableAndOwnerMailRoutesAreGone(t *testing.T
 		code := f.do(t, c.method, c.path, `{}`, owner).Code
 		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, code, "%s %s", c.method, c.path)
 	}
+}
+
+// bearerDo calls a route with a bearer token alone, as a registered
+// bot does, and no session.
+func (f *registrationFixture) bearerDo(t *testing.T, method, path, body, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// activeBot registers a bot, has an administrator accept it, and has
+// its owner collect the credential.
+func (f *registrationFixture) activeBot(t *testing.T) (apigen.RegisteredBot, string) {
+	t.Helper()
+	bot := f.request(t, offerBody)
+	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
+	rec := f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.RegisteredBotCredential](t, rec)
+	assert.Equal(t, bot.Grn, got.Bot)
+	assert.True(t, strings.HasPrefix(got.Token, registration.CredentialPrefix))
+	return bot, got.Token
+}
+
+// TestRegistration_TheBotReadsTakesAndAnswersItsMailWithItsOwnCredential
+// holds the done condition of #2775: the registered bot lists, takes and
+// replies with its credential, and neither the owner's nor an
+// administrator's session reads that mailbox.
+func TestRegistration_TheBotReadsTakesAndAnswersItsMailWithItsOwnCredential(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot, token := f.activeBot(t)
+	require.Equal(t, http.StatusCreated, f.do(t, "POST", f.botPath(bot, "/mail"), `{"body":"hi"}`, f.reader).Code)
+
+	got := decodeBody[apigen.BotMailList](t, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token))
+	require.Len(t, got.Mail, 1)
+	assert.Equal(t, "hi", got.Mail[0].Body)
+
+	for name, cookie := range map[string]*http.Cookie{"owner": f.member, "administrator": f.admin, "sender": f.reader} {
+		assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", f.botPath(bot, "/mail"), "", cookie).Code,
+			"the %s's session does not read the bot's mailbox", name)
+		assert.Equal(t, http.StatusUnauthorized, f.do(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/taking"), "", cookie).Code, name)
+		assert.Equal(t, http.StatusUnauthorized,
+			f.do(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/reply"), `{"body":"x"}`, cookie).Code, name)
+	}
+	assert.Empty(t, f.store.taken, "nothing was taken by a session")
+
+	reply := f.bearerDo(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/reply"), `{"body":"done"}`, token)
+	require.Equal(t, http.StatusCreated, reply.Code, reply.Body.String())
+	assert.Equal(t, http.StatusConflict,
+		f.bearerDo(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/reply"), `{"body":"again"}`, token).Code)
+	assert.Equal(t, http.StatusBadRequest,
+		f.bearerDo(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/reply"), `{"body":" "}`, token).Code)
+	replies := decodeBody[apigen.BotMailList](t, f.do(t, "GET", "/me/bot-replies", "", f.reader))
+	require.Len(t, replies.Mail, 1)
+	assert.Equal(t, "done", replies.Mail[0].Body)
+
+	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "POST", f.botPath(bot, "/mail/"+got.Mail[0].Id+"/taking"), "", token).Code)
+	assert.Empty(t, decodeBody[apigen.BotMailList](t, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token)).Mail)
+	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "POST", f.botPath(bot, "/mail/nothing/taking"), "", token).Code)
+}
+
+// TestRegistration_ACredentialIsTheirsAloneAndFollowsTheRegistration
+// holds who is given one, that a second replaces the first, and that a
+// credential reaches only its own bot.
+func TestRegistration_ACredentialIsTheirsAloneAndFollowsTheRegistration(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot := f.request(t, offerBody)
+	assert.Equal(t, http.StatusConflict, f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member).Code,
+		"a registration not yet accepted has none")
+	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
+	for name, cookie := range map[string]*http.Cookie{"an administrator": f.admin, "another member": f.reader} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, "POST", f.botPath(bot, "/credential"), "", cookie).Code,
+			"%s is not given the bot's credential", name)
+	}
+	assert.Empty(t, f.store.credentials)
+
+	_, first := f.activeBotCredential(t, bot)
+	assert.Empty(t, decodeBody[apigen.BotAccessList](t, f.do(t, "GET", f.botPath(bot, "/access"), "", f.admin)).Entries,
+		"the first collection is free")
+	_, second := f.activeBotCredential(t, bot)
+	assert.NotEqual(t, first, second)
+	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", first).Code, "a rotation revokes the old at once")
+	rotations := decodeBody[apigen.BotAccessList](t, f.do(t, "GET", f.botPath(bot, "/access"), "", f.admin)).Entries
+	require.Len(t, rotations, 1, "a rotation is never silent: the organization reads it")
+	assert.Equal(t, apigen.BotAccessTargetCredential, rotations[0].Target)
+	assert.Equal(t, apigen.BotAccessActorOwner, rotations[0].Actor)
+	assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "POST", f.botPath(bot, "/access"),
+		`{"actor":"owner","target":"credential","openedAt":"`+time.Now().UTC().Add(-time.Second).Format(time.RFC3339)+`"}`, second).Code,
+		"the bot cannot write a rotation entry")
+	assert.Equal(t, http.StatusOK, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", second).Code)
+
+	other := f.request(t, offerBody)
+	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(other, "/approval"), `{"soulVersion":1}`, f.admin).Code)
+	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "GET", f.botPath(other, "/mail"), "", second).Code,
+		"a credential opens its own bot's mailbox and no other")
+	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", "garam_rbt_unknown").Code)
+	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", "not-a-credential").Code)
+}
+
+func (f *registrationFixture) activeBotCredential(t *testing.T, bot apigen.RegisteredBot) (apigen.RegisteredBot, string) {
+	t.Helper()
+	rec := f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	return bot, decodeBody[apigen.RegisteredBotCredential](t, rec).Token
+}
+
+// TestRegistration_EndingRevokesTheCredential holds revocation at the
+// route for an end by the owner and by an administrator.
+func TestRegistration_EndingRevokesTheCredential(t *testing.T) {
+	for name, ender := range map[string]func(*registrationFixture) *http.Cookie{
+		"the owner":        func(f *registrationFixture) *http.Cookie { return f.member },
+		"an administrator": func(f *registrationFixture) *http.Cookie { return f.admin },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRegistrationFixture(t)
+			bot, token := f.activeBot(t)
+			require.Equal(t, http.StatusOK, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token).Code)
+			require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", ender(f)).Code)
+			assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "GET", f.botPath(bot, "/mail"), "", token).Code)
+			assert.Equal(t, http.StatusConflict, f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member).Code,
+				"an ended registration is given no credential")
+		})
+	}
+}
+
+// TestRegistration_TheOrganizationReadsWhoOpenedTheBot holds the access
+// record: the bot's credential writes it, an administrator reads it, the
+// owner and other members do not, and it stays after the end.
+func TestRegistration_TheOrganizationReadsWhoOpenedTheBot(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot, token := f.activeBot(t)
+	opened := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	body := `{"actor":"personal_bot","target":"chat","openedAt":"` + opened + `"}`
+
+	for name, cookie := range map[string]*http.Cookie{"owner": f.member, "administrator": f.admin} {
+		assert.Equal(t, http.StatusUnauthorized, f.do(t, "POST", f.botPath(bot, "/access"), body, cookie).Code,
+			"the %s's session writes no entry; the bot's credential does", name)
+	}
+	rec := f.bearerDo(t, "POST", f.botPath(bot, "/access"), body, token)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, apigen.BotAccessActorPersonalBot, decodeBody[apigen.BotAccess](t, rec).Actor)
+	require.Equal(t, http.StatusCreated, f.bearerDo(t, "POST", f.botPath(bot, "/access"),
+		`{"actor":"owner","target":"mailbox","openedAt":"`+time.Now().UTC().Add(-time.Second).Format(time.RFC3339)+`"}`, token).Code)
+
+	for _, bad := range []string{
+		`{"actor":"stranger","target":"chat","openedAt":"` + opened + `"}`,
+		`{"actor":"owner","target":"workspace","openedAt":"` + opened + `"}`,
+		`{"actor":"owner","target":"chat","openedAt":"` + time.Now().UTC().Add(time.Hour).Format(time.RFC3339) + `"}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "POST", f.botPath(bot, "/access"), bad, token).Code, bad)
+	}
+
+	got := decodeBody[apigen.BotAccessList](t, f.do(t, "GET", f.botPath(bot, "/access"), "", f.admin))
+	require.Len(t, got.Entries, 2)
+	assert.Equal(t, apigen.BotAccessTargetMailbox, got.Entries[0].Target, "newest first")
+	for name, cookie := range map[string]*http.Cookie{"owner": f.member, "another member": f.reader} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, "GET", f.botPath(bot, "/access"), "", cookie).Code,
+			"the %s does not read the trace of their own bot", name)
+	}
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
+	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "POST", f.botPath(bot, "/access"), body, token).Code)
+	assert.Len(t, decodeBody[apigen.BotAccessList](t, f.do(t, "GET", f.botPath(bot, "/access"), "", f.admin)).Entries, 2,
+		"the record stays with the organization")
 }

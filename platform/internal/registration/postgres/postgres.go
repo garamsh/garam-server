@@ -167,9 +167,22 @@ func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, owner *grn.
 	return registration.ErrWrongState
 }
 
+// End ends the registration and deletes its credential in one
+// transaction, so no credential outlives the registration.
 func (s *Store) End(ctx context.Context, bot grn.GRN) error {
-	err := s.q.EndRegisteredBot(ctx, bot.String())
-	return pgxerr.Classify(err, "end registration", nil, nil)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	if err := q.EndRegisteredBot(ctx, bot.String()); err != nil {
+		return pgxerr.Classify(err, "end registration", nil, nil)
+	}
+	if err := q.DeleteRegisteredBotCredential(ctx, bot.String()); err != nil {
+		return pgxerr.Classify(err, "revoke credential", nil, nil)
+	}
+	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
 
 func (s *Store) ListActive(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
@@ -294,6 +307,118 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, before time.Time, m
 	return out, nil
 }
 
+// IssueCredential locks the owner's active registration, so an end
+// cannot interleave, stores the hash, and writes the rotation to the
+// access record when it replaces another credential, all in one
+// transaction.
+func (s *Store) IssueCredential(ctx context.Context, botGRN, owner grn.GRN, hash string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	if _, err := q.LockActiveBotOfOwner(ctx, db.LockActiveBotOfOwnerParams{Grn: botGRN.String(), OwnerGrn: owner.String()}); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "lock registration", registration.ErrBotNotFound, nil)
+		}
+		held, err := s.read(ctx, botGRN)
+		if err != nil {
+			return err
+		}
+		if held.Owner != owner {
+			return registration.ErrBotNotFound
+		}
+		return registration.ErrNotActive
+	}
+	rotates, err := q.HasRegisteredBotCredential(ctx, botGRN.String())
+	if err != nil {
+		return pgxerr.Classify(err, "read credential", nil, nil)
+	}
+	if rotates {
+		if _, err := q.RecordRegisteredBotRotation(ctx, db.RecordRegisteredBotRotationParams{
+			BotGrn: botGRN.String(), MaxRotations: registration.MaxRotations,
+		}); err != nil {
+			return pgxerr.Classify(err, "record rotation", registration.ErrTooManyRotations, nil)
+		}
+	}
+	if err := q.PutRegisteredBotCredential(ctx, db.PutRegisteredBotCredentialParams{BotGrn: botGRN.String(), TokenHash: hash}); err != nil {
+		return pgxerr.Classify(err, "issue credential", registration.ErrBotNotFound, nil)
+	}
+	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+}
+
+func (s *Store) Authenticate(ctx context.Context, hash string) (grn.GRN, error) {
+	g, err := s.q.AuthenticateRegisteredBot(ctx, hash)
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "authenticate registered bot", registration.ErrCredentialInvalid, nil)
+	}
+	return grn.Parse(g)
+}
+
+func (s *Store) RecordAccess(ctx context.Context, botGRN grn.GRN, actor registration.Actor, target registration.Target, openedAt time.Time) (registration.Access, error) {
+	r, err := s.q.RecordRegisteredBotAccess(ctx, db.RecordRegisteredBotAccessParams{
+		BotGrn: botGRN.String(), Actor: string(actor), Target: string(target),
+		OpenedAt: pgtype.Timestamptz{Time: openedAt, Valid: true}, MaxTraces: registration.MaxTraces,
+		MaxPerMinute: registration.MaxTraceWritesPerMinute,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		held, err := s.read(ctx, botGRN)
+		if err != nil {
+			return registration.Access{}, err
+		}
+		if held.State != registration.StateActive {
+			return registration.Access{}, registration.ErrNotActive
+		}
+		n, err := s.q.CountRegisteredBotAccesses(ctx, botGRN.String())
+		if err != nil {
+			return registration.Access{}, pgxerr.Classify(err, "count accesses", nil, nil)
+		}
+		if n < registration.MaxTraces {
+			return registration.Access{}, registration.ErrTraceRate
+		}
+		// The mark is written outside the refused insert, so the
+		// organization reads that the record is full.
+		if err := s.q.MarkRegisteredBotTraceFull(ctx, botGRN.String()); err != nil {
+			return registration.Access{}, pgxerr.Classify(err, "mark trace full", nil, nil)
+		}
+		return registration.Access{}, registration.ErrTraceFull
+	}
+	if err != nil {
+		return registration.Access{}, pgxerr.Classify(err, "record access", registration.ErrBotNotFound, nil)
+	}
+	return access(r.ID, r.BotGrn, r.Actor, r.Target, r.OpenedAt, r.RecordedAt)
+}
+
+func (s *Store) Accesses(ctx context.Context, botGRN grn.GRN, before time.Time, max int) ([]registration.Access, error) {
+	rows, err := s.q.ListRegisteredBotAccesses(ctx, db.ListRegisteredBotAccessesParams{
+		BotGrn: botGRN.String(), Before: pgtype.Timestamptz{Time: before, Valid: true}, Max: int32(max),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list accesses", nil, nil)
+	}
+	out := make([]registration.Access, 0, len(rows))
+	for _, r := range rows {
+		a, err := access(r.ID, r.BotGrn, r.Actor, r.Target, r.OpenedAt, r.RecordedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func access(id, botGRN, actor, target string, openedAt, recordedAt pgtype.Timestamptz) (registration.Access, error) {
+	bg, err := grn.Parse(botGRN)
+	if err != nil {
+		return registration.Access{}, errorx.Wrap(err, "stored access", errorx.KindInternal)
+	}
+	return registration.Access{
+		ID: id, Bot: bg, Actor: registration.Actor(actor), Target: registration.Target(target),
+		OpenedAt: openedAt.Time.UTC(), RecordedAt: recordedAt.Time.UTC(),
+	}, nil
+}
+
 // text is a present text column.
 func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: true} }
 
@@ -321,7 +446,7 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 		RunsOn: registration.RunsOn(r.RunsOn.String), Isolation: registration.Isolation(r.Isolation.String),
 		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
 		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),
-		PlaceChangedAt: r.PlaceChangedAt.Time.UTC(),
+		PlaceChangedAt: r.PlaceChangedAt.Time.UTC(), TraceFullAt: r.TraceFullAt.Time.UTC(),
 	}, nil
 }
 

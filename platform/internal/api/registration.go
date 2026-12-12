@@ -403,8 +403,8 @@ func (s *Server) SetBotRunsOn(w http.ResponseWriter, r *http.Request, orgSlug ap
 }
 
 // SendRegisteredBotMail stores mail from a member for an active
-// registered bot of the organization. It wakes nothing, and the owner
-// reads it only as the bot (#2775).
+// registered bot of the organization. It wakes nothing, and only the
+// bot reads it, with its own credential (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	if s.registrations == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "registered bots are not configured"))
@@ -491,6 +491,9 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	}
 	if !b.DecidedAt.IsZero() {
 		out.DecidedAt = &b.DecidedAt
+	}
+	if !b.TraceFullAt.IsZero() {
+		out.TraceFullAt = &b.TraceFullAt
 	}
 	if !b.PlaceChangedAt.IsZero() {
 		out.PlaceChangedAt = &b.PlaceChangedAt

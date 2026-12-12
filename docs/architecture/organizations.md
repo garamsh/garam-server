@@ -70,8 +70,17 @@ ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
 `sendRegisteredBotMail`; any other state is refused. Nothing wakes a
 registered bot, and the owner cannot read its mailbox from garam.sh:
-the bot's own credential and routes are #2775, and the trace of who
-opened it waits for that and for #2781. A bot the organization asks a
+the bot reads, takes and answers its mail with a credential of its own
+that the owner collects after acceptance, a later collection rotating it and being written to the trace
+(`issueRegisteredBotCredential`, `listRegisteredBotMail`,
+`takeRegisteredBotMail`, `replyRegisteredBotMail`), which every session
+is refused on and which ends with the registration and with its
+registrant
+([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)).
+The desktop writes each time the owner or their personal bot opened the
+bot's mailbox or chat (`recordRegisteredBotAccess`, with that
+credential) and an administrator reads it (`listRegisteredBotAccess`,
+`iam:bot.register`); the desktop's side is #2781. A bot the organization asks a
 person to create is not in this table (#2780). A member who leaves or
 is removed takes their registrations with them.
 `platform/api/openapi.yaml` §registration is authoritative for the

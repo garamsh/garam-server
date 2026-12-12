@@ -114,3 +114,55 @@ WHERE m.person_grn = @person_grn AND m.direction = 'out' AND m.created_at < @bef
               WHERE b.grn = m.bot_grn AND b.state = 'active')
 ORDER BY m.created_at DESC, m.id
 LIMIT @max;
+
+-- name: LockActiveBotOfOwner :one
+SELECT grn FROM registered_bots
+WHERE grn = @grn AND owner_grn = @owner_grn AND state = 'active'
+FOR UPDATE;
+
+-- name: HasRegisteredBotCredential :one
+SELECT EXISTS (SELECT 1 FROM registered_bot_credentials WHERE bot_grn = @bot_grn);
+
+-- name: PutRegisteredBotCredential :exec
+INSERT INTO registered_bot_credentials (bot_grn, token_hash) VALUES (@bot_grn, @token_hash)
+ON CONFLICT (bot_grn) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now();
+
+-- name: RecordRegisteredBotRotation :one
+INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at)
+SELECT @bot_grn::text, 'owner', 'credential', now()
+WHERE (SELECT count(*) FROM registered_bot_access_traces t
+       WHERE t.bot_grn = @bot_grn AND t.target = 'credential') < @max_rotations::bigint
+RETURNING id;
+
+-- name: DeleteRegisteredBotCredential :exec
+DELETE FROM registered_bot_credentials WHERE bot_grn = @bot_grn;
+
+-- name: AuthenticateRegisteredBot :one
+SELECT c.bot_grn FROM registered_bot_credentials c JOIN registered_bots b ON b.grn = c.bot_grn
+WHERE c.token_hash = @token_hash AND b.state = 'active';
+
+-- name: RecordRegisteredBotAccess :one
+INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at)
+SELECT b.grn, @actor::text, @target::text, @opened_at::timestamptz
+FROM registered_bots b
+WHERE b.grn = @bot_grn AND b.state = 'active'
+  AND (SELECT count(*) FROM registered_bot_access_traces t
+       WHERE t.bot_grn = b.grn AND t.target <> 'credential') < @max_traces::bigint
+  AND (SELECT count(*) FROM registered_bot_access_traces t
+       WHERE t.bot_grn = b.grn AND t.target <> 'credential'
+         AND t.recorded_at > now() - interval '1 minute') < @max_per_minute::bigint
+RETURNING id, bot_grn, actor, target, opened_at, recorded_at;
+
+-- name: CountRegisteredBotAccesses :one
+SELECT count(*)::bigint FROM registered_bot_access_traces
+WHERE bot_grn = @bot_grn AND target <> 'credential';
+
+-- name: MarkRegisteredBotTraceFull :exec
+UPDATE registered_bots SET trace_full_at = COALESCE(trace_full_at, now()) WHERE grn = @grn;
+
+-- name: ListRegisteredBotAccesses :many
+SELECT id, bot_grn, actor, target, opened_at, recorded_at
+FROM registered_bot_access_traces
+WHERE bot_grn = @bot_grn AND opened_at < @before
+ORDER BY opened_at DESC, id
+LIMIT @max;

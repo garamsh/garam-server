@@ -3376,6 +3376,212 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+    get:
+      operationId: listRegisteredBotMail
+      tags: [registration]
+      summary: Read the mail waiting for the registered bot. Presents the bot's credential.
+      description: >-
+        The mail members sent this bot that it has not taken, oldest
+        first, at most 100. Only the bot's own credential reads it
+        (ADR-0255): an owner's or an administrator's session does not.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The waiting mail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotMailList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/credential:
+    post:
+      operationId: issueRegisteredBotCredential
+      tags: [registration]
+      summary: Issue the credential a registered bot acts with. Requires the registration's owner.
+      description: >-
+        For an `active` registration the signed-in person owns. Answers
+        the credential once; garam keeps its hash only, so it cannot be
+        read again. The first call is free; a later one rotates the
+        credential: the old one stops at once and an entry with target
+        `credential` is written to the bot's access record, which the
+        organization's administrators read, so a credential is never
+        minted silently. A rotation past 1000 is refused with 429. Ending
+        the registration, or its owner leaving or being removed, revokes
+        the credential (ADR-0255). It reaches this bot's mail and access
+        routes and nothing else, and the owner's session reaches none of
+        them.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      responses:
+        '201':
+          description: The credential.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredBotCredential'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/mail/{mail}/taking:
+    post:
+      operationId: takeRegisteredBotMail
+      tags: [registration]
+      summary: Mark mail the registered bot read as taken. Presents the bot's credential.
+      description: >-
+        Taking mail twice changes nothing. Mail of another bot, or a
+        reply, is not found.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/registeredBotMailId'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '204':
+          description: Taken.
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/mail/{mail}/reply:
+    post:
+      operationId: replyRegisteredBotMail
+      tags: [registration]
+      summary: Answer mail as the registered bot. Presents the bot's credential.
+      description: >-
+        Stores the bot's reply for the member who wrote the mail, once; a
+        second reply is 409. The member reads it with `listMyBotReplies`
+        while they are a member and the registration is active.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/registeredBotMailId'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotMailBody'
+      responses:
+        '201':
+          description: The reply, stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotMail'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/access:
+    post:
+      operationId: recordRegisteredBotAccess
+      tags: [registration]
+      summary: Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
+      description: >-
+        The desktop writes one entry each time the owner, or a personal
+        bot acting for them, opens this registered bot's mailbox or chats
+        with it (ADR-0255, #2481). The organization reads the entries with
+        `listRegisteredBotAccess`. An entry is kept after the registration
+        ends; a registration that is not active takes none. A bot's credential writes at most 60 entries
+        a minute (429), and a record holds 10000 entries it wrote: past
+        that further entries are refused with 429 and the registration's
+        `traceFullAt` is set, so the organization sees the record is full
+        and not quiet. Nothing is dropped.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotAccessBody'
+      responses:
+        '201':
+          description: The entry, stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotAccess'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listRegisteredBotAccess
+      tags: [registration]
+      summary: Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
+      description: >-
+        Newest first, at most 100; a caller reaches older entries by
+        asking again with `before` set to the oldest `openedAt` it holds.
+        Authorized as `iam:bot.register` on the organization, so the
+        administrators who accepted the bot read it and its owner does
+        not. Entries stay after the registration ends.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - name: before
+          in: query
+          required: false
+          description: Only entries opened before this time.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotAccessList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/bot-usage:
     get:
       operationId: getBotUsage
@@ -4930,6 +5136,15 @@ components:
       description: Authentication provider name (`google`, `apple`).
       schema:
         type: string
+    registeredBotMailId:
+      name: mail
+      in: path
+      required: true
+      description: A registered bot's mail identifier.
+      x-go-name: RegisteredBotMailId
+      schema:
+        type: string
+        maxLength: 64
     registeredBotSlug:
       name: bot
       in: path
@@ -7455,6 +7670,12 @@ components:
           type: string
           format: date-time
           description: When where the bot runs or its isolation last changed while active.
+        traceFullAt:
+          type: string
+          format: date-time
+          description: >-
+            When the bot's access record first refused an entry for being
+            full, so the organization sees it is full and not quiet.
         endedAt:
           type: string
           format: date-time
@@ -7496,6 +7717,60 @@ components:
         createdAt:
           type: string
           format: date-time
+    RegisteredBotCredential:
+      type: object
+      required: [bot, token]
+      properties:
+        bot:
+          type: string
+          description: The registered bot's GRN.
+        token:
+          type: string
+          description: >-
+            The credential, presented as `Authorization: Bearer <token>`
+            on the bot's mail and access routes. Answered once.
+    BotAccessBody:
+      type: object
+      required: [actor, target, openedAt]
+      properties:
+        actor:
+          type: string
+          enum: [owner, personal_bot]
+        target:
+          type: string
+          enum: [mailbox, chat]
+        openedAt:
+          type: string
+          format: date-time
+          description: When the desktop opened it. It may not be later than now.
+    BotAccess:
+      type: object
+      required: [id, bot, actor, target, openedAt, recordedAt]
+      properties:
+        id:
+          type: string
+        bot:
+          type: string
+        actor:
+          type: string
+          enum: [owner, personal_bot]
+        target:
+          type: string
+          enum: [mailbox, chat, credential]
+        openedAt:
+          type: string
+          format: date-time
+        recordedAt:
+          type: string
+          format: date-time
+    BotAccessList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotAccess'
     BotMailList:
       type: object
       required: [mail]
@@ -7989,6 +8264,13 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   securitySchemes:
+    registeredBotCredential:
+      type: http
+      scheme: bearer
+      description: >-
+        A registered bot's own credential (ADR-0255), answered once by
+        `issueRegisteredBotCredential`. It reaches that bot's mail and
+        access routes and nothing else.
     sessionCookie:
       type: apiKey
       in: cookie

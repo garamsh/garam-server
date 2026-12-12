@@ -3,6 +3,7 @@ package registration_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -66,5 +67,51 @@ func TestNewBotGRNIsABotOfTheOrganization(t *testing.T) {
 	}
 	if err := g.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCredential_CarriesItsPrefixAndGaramKeepsOnlyItsHash(t *testing.T) {
+	a, err := registration.NewCredential()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := registration.NewCredential()
+	if !strings.HasPrefix(a.Token, registration.CredentialPrefix) || a.Token == b.Token {
+		t.Fatalf("token %q is not a fresh prefixed secret", a.Token)
+	}
+	if a.Hash != registration.HashCredential(a.Token) || len(a.Hash) != 64 || strings.Contains(a.Hash, a.Token) {
+		t.Fatalf("hash %q does not stand for the token alone", a.Hash)
+	}
+}
+
+func TestValidateAccess(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	tests := []struct {
+		name   string
+		actor  registration.Actor
+		target registration.Target
+		at     time.Time
+		valid  bool
+	}{
+		{"the owner opened the mailbox", registration.ActorOwner, registration.TargetMailbox, now.Add(-time.Second), true},
+		{"a personal bot opened the chat", registration.ActorPersonalBot, registration.TargetChat, now.Add(-time.Hour), true},
+		{"a little clock skew", registration.ActorOwner, registration.TargetChat, now.Add(time.Minute), true},
+		{"an unknown actor", "stranger", registration.TargetChat, now, false},
+		{"an unknown target", registration.ActorOwner, "workspace", now, false},
+		{"a time in 1970", registration.ActorOwner, registration.TargetChat, time.Unix(0, 0), false},
+		{"a rotation is no entry a bot writes", registration.ActorOwner, registration.TargetCredential, now, false},
+		{"no time", registration.ActorOwner, registration.TargetChat, time.Time{}, false},
+		{"a time that has not come", registration.ActorOwner, registration.TargetChat, now.Add(time.Hour), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := registration.ValidateAccess(tc.actor, tc.target, tc.at, now)
+			if tc.valid != (err == nil) {
+				t.Fatalf("err = %v, want valid=%v", err, tc.valid)
+			}
+			if err != nil && !errorx.IsKind(err, errorx.KindInvalidArgument) {
+				t.Fatalf("kind = %v, want invalid argument", err)
+			}
+		})
 	}
 }

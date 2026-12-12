@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -24,6 +25,7 @@ type registrationWorld struct {
 	users         *userpg.Store
 	orgs          *orgpg.Store
 	store         registration.Store
+	pool          *pgxpool.Pool
 	org           grn.GRN
 	owner, sender grn.GRN
 }
@@ -34,7 +36,7 @@ func newRegistrationWorld(t *testing.T, name string) registrationWorld {
 	p := pool(t)
 	users, orgs := userpg.New(p), orgpg.New(p)
 	w := registrationWorld{
-		users: users, orgs: orgs, store: registrationpg.New(p), org: grnOf("org", name),
+		users: users, orgs: orgs, store: registrationpg.New(p), pool: p, org: grnOf("org", name),
 		owner: grnOf("user", name+"-owner"), sender: grnOf("user", name+"-sender"),
 	}
 	require.NoError(t, users.Create(ctx, user.New(w.owner, "Ada")))
@@ -277,4 +279,200 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	got, err = w.store.Replies(ctx, w.sender, time.Now().Add(time.Minute), registration.MaxMail)
 	require.NoError(t, err)
 	assert.Empty(t, got, "after the end nobody reads the replies")
+}
+
+// activeRegistration registers owner's bot and has it accepted.
+func activeRegistration(t *testing.T, w registrationWorld, owner grn.GRN) registration.Bot {
+	t.Helper()
+	ctx := context.Background()
+	b, err := w.store.Request(ctx, w.org, owner, offer)
+	require.NoError(t, err)
+	b, err = w.store.Approve(ctx, b.GRN, b.SoulVersion)
+	require.NoError(t, err)
+	return b
+}
+
+// issue gives the bot a credential and answers its token.
+func issue(t *testing.T, w registrationWorld, b registration.Bot) registration.Credential {
+	t.Helper()
+	c, err := registration.NewCredential()
+	require.NoError(t, err)
+	require.NoError(t, w.store.IssueCredential(context.Background(), b.GRN, b.Owner, c.Hash))
+	return c
+}
+
+// TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone
+// holds #2775 against the schema: only the owner of an active bot is
+// given one, a second replaces the first, and the credential stops
+// standing for the bot when the registration ends and when its
+// registrant is removed or leaves, which is the same cascade as the mail.
+func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "regcred")
+	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
+	require.NoError(t, err)
+	c, err := registration.NewCredential()
+	require.NoError(t, err)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, w.owner, c.Hash), registration.ErrNotActive)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, w.sender, c.Hash), registration.ErrBotNotFound)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, registration.NewBotGRN(w.org, "reg-missing"), w.owner, c.Hash), registration.ErrBotNotFound)
+
+	b, err := w.store.Approve(ctx, requested.GRN, requested.SoulVersion)
+	require.NoError(t, err)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, w.sender, c.Hash), registration.ErrBotNotFound, "only the owner")
+	_, err = w.store.Authenticate(ctx, c.Hash)
+	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a refused issue leaves nothing")
+
+	first := issue(t, w, b)
+	got, err := w.store.Authenticate(ctx, first.Hash)
+	require.NoError(t, err)
+	assert.Equal(t, b.GRN, got)
+	none, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	require.NoError(t, err)
+	assert.Empty(t, none, "the first collection writes no entry")
+	second := issue(t, w, b)
+	_, err = w.store.Authenticate(ctx, first.Hash)
+	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a rotation revokes the old at once")
+	rotations, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	require.NoError(t, err)
+	require.Len(t, rotations, 1, "and is written to the access record")
+	assert.Equal(t, registration.TargetCredential, rotations[0].Target)
+	assert.Equal(t, registration.ActorOwner, rotations[0].Actor)
+	_, err = w.store.Authenticate(ctx, second.Hash)
+	require.NoError(t, err)
+	_, err = w.store.Authenticate(ctx, registration.HashCredential("garam_rbt_unknown"))
+	assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
+
+	// The credential's mail is the bot's: it takes and answers it and
+	// no other bot's.
+	mail, err := w.store.Send(ctx, b.GRN, w.sender, "hello")
+	require.NoError(t, err)
+	other := activeRegistration(t, w, w.owner)
+	_, err = w.store.Reply(ctx, other.GRN, mail.ID, "not mine")
+	assert.ErrorIs(t, err, registration.ErrMailNotFound)
+	require.NoError(t, w.store.Take(ctx, b.GRN, mail.ID))
+	_, err = w.store.Reply(ctx, b.GRN, mail.ID, "hi")
+	require.NoError(t, err)
+
+	t.Run("ending revokes it", func(t *testing.T) {
+		require.NoError(t, w.store.End(ctx, b.GRN))
+		_, err := w.store.Authenticate(ctx, second.Hash)
+		assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
+		assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, w.owner, second.Hash), registration.ErrNotActive)
+		assert.Equal(t, 0, countRows(t, w.pool, `SELECT count(*) FROM registered_bot_credentials WHERE bot_grn = $1`, b.GRN.String()),
+			"the hash is deleted, not only refused")
+	})
+}
+
+// TestRegistrationStore_RemovalAndLeavingRevokeTheCredential holds the
+// two ways a registrant stops being a member, each by its own call.
+func TestRegistrationStore_RemovalAndLeavingRevokeTheCredential(t *testing.T) {
+	ctx := context.Background()
+	for name, authorizedAs := range map[string]org.Role{"removed by an administrator": org.RoleMember, "leaving": ""} {
+		t.Run(name, func(t *testing.T) {
+			w := newRegistrationWorld(t, "regleave")
+			b := activeRegistration(t, w, w.owner)
+			c := issue(t, w, b)
+			_, err := w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetMailbox, time.Now().Add(-time.Second))
+			require.NoError(t, err)
+			_, err = w.store.Authenticate(ctx, c.Hash)
+			require.NoError(t, err)
+
+			require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, authorizedAs))
+			_, err = w.store.Authenticate(ctx, c.Hash)
+			assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
+			entries, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+			require.NoError(t, err)
+			assert.Empty(t, entries, "the registrant's registration and what hangs on it go with them")
+		})
+	}
+}
+
+// TestRegistrationStore_TheAccessRecordKeepsWhoOpenedTheBot holds the
+// record against the schema: an active bot takes an entry, newest first
+// and paged by time, an ended one takes none and keeps what it has.
+func TestRegistrationStore_TheAccessRecordKeepsWhoOpenedTheBot(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "regtrace")
+	b := activeRegistration(t, w, w.owner)
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	for i, step := range []struct {
+		actor  registration.Actor
+		target registration.Target
+	}{
+		{registration.ActorOwner, registration.TargetMailbox},
+		{registration.ActorPersonalBot, registration.TargetChat},
+		{registration.ActorOwner, registration.TargetChat},
+	} {
+		a, err := w.store.RecordAccess(ctx, b.GRN, step.actor, step.target, base.Add(time.Duration(i)*time.Minute))
+		require.NoError(t, err)
+		assert.False(t, a.RecordedAt.IsZero())
+	}
+	entries, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), 2)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, registration.ActorOwner, entries[0].Actor)
+	assert.Equal(t, registration.TargetChat, entries[0].Target)
+	older, err := w.store.Accesses(ctx, b.GRN, entries[1].OpenedAt, 2)
+	require.NoError(t, err)
+	require.Len(t, older, 1, "asking again before the oldest reaches the rest")
+	assert.Equal(t, registration.TargetMailbox, older[0].Target)
+
+	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
+	require.NoError(t, err)
+	_, err = w.store.RecordAccess(ctx, requested.GRN, registration.ActorOwner, registration.TargetChat, base)
+	assert.ErrorIs(t, err, registration.ErrNotActive)
+	_, err = w.store.RecordAccess(ctx, registration.NewBotGRN(w.org, "reg-missing"), registration.ActorOwner, registration.TargetChat, base)
+	assert.ErrorIs(t, err, registration.ErrBotNotFound)
+
+	require.NoError(t, w.store.End(ctx, b.GRN))
+	_, err = w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetChat, base)
+	assert.ErrorIs(t, err, registration.ErrNotActive)
+	kept, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	require.NoError(t, err)
+	assert.Len(t, kept, 3, "the record stays with the organization")
+}
+
+// TestRegistrationStore_AFloodNeitherErasesNorHidesEntries holds the
+// limits of the access record against the schema: a credential writes
+// at most a minute's worth of entries, a record that holds as many as
+// it may refuses more and marks the registration, and a rotation is
+// still written beside a full record.
+func TestRegistrationStore_AFloodNeitherErasesNorHidesEntries(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "regflood")
+	b := activeRegistration(t, w, w.owner)
+	issue(t, w, b)
+	opened := time.Now().Add(-time.Minute)
+
+	for i := 0; i < registration.MaxTraceWritesPerMinute; i++ {
+		_, err := w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetChat, opened)
+		require.NoError(t, err)
+	}
+	_, err := w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetChat, opened)
+	assert.ErrorIs(t, err, registration.ErrTraceRate, "past a minute's writes")
+	held, err := w.store.Get(ctx, b.GRN)
+	require.NoError(t, err)
+	assert.True(t, held.TraceFullAt.IsZero(), "a rate refusal does not say the record is full")
+
+	// Fill the record as old entries, so the rate window is clear.
+	_, err = w.pool.Exec(ctx, `INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at, recorded_at)
+		SELECT $1, 'owner', 'chat', now(), now() - interval '1 hour' FROM generate_series(1, $2::int)`,
+		b.GRN.String(), registration.MaxTraces-registration.MaxTraceWritesPerMinute)
+	require.NoError(t, err)
+	// Wait out the minute without sleeping: age the entries written above.
+	_, err = w.pool.Exec(ctx, `UPDATE registered_bot_access_traces SET recorded_at = now() - interval '1 hour'`)
+	require.NoError(t, err)
+	_, err = w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetChat, opened)
+	assert.ErrorIs(t, err, registration.ErrTraceFull)
+	held, err = w.store.Get(ctx, b.GRN)
+	require.NoError(t, err)
+	assert.False(t, held.TraceFullAt.IsZero(), "the organization sees the record is full")
+	assert.Equal(t, registration.MaxTraces, countRows(t, w.pool,
+		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1`, b.GRN.String()), "nothing was dropped")
+
+	issue(t, w, b)
+	assert.Equal(t, 1, countRows(t, w.pool,
+		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1 AND target = 'credential'`, b.GRN.String()),
+		"a rotation is written beside a full record")
 }
