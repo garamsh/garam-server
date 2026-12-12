@@ -322,6 +322,11 @@ INSERT INTO agent_recoveries (
 -- A managed creation writes these four in one transaction, the
 -- execution row before the assignment: the lock order every
 -- transaction follows (ADR-0080).
+-- ListAgentEvents answers an agent's latest changes of state, newest
+-- first (migration 000102).
+-- name: ListAgentEvents :many
+SELECT * FROM agent_events WHERE agent_grn = $1 ORDER BY at DESC, id DESC LIMIT $2;
+
 -- name: CreateManagedAgent :exec
 INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
 VALUES ($1, $2, $3, $4, $5, $5, sqlc.narg('name'));

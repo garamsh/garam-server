@@ -843,6 +843,18 @@ type fakeAgentStore struct {
 	mu          sync.Mutex
 	agents      map[string]*agent.Agent
 	assignments map[string]*agent.Assignment
+	events      map[string][]agent.Event
+}
+
+// ListEvents answers the events a test put in events, newest first.
+func (s *fakeAgentStore) ListEvents(_ context.Context, g grn.GRN, limit int) ([]agent.Event, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := s.events[g.String()]
+	if len(all) > limit {
+		all = all[:limit]
+	}
+	return slices.Clone(all), nil
 }
 
 func newFakeAgentStore() *fakeAgentStore {

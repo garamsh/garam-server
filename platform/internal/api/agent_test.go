@@ -3,6 +3,7 @@ package api_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,4 +195,54 @@ func registerOperator(t *testing.T, f *fixture, orgSlug, id string) grn.GRN {
 // operatorGRNOf names an operator of the org.
 func operatorGRNOf(orgSlug, id string) grn.GRN {
 	return grn.New(orgSlug, agent.ServiceTypeOperator, id)
+}
+
+func TestAgentStatus_CarriesWhenEachStateBeganAndItsEvents(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	otherOwner := f.sessionCookieFor(t, "other-owner-sub", "Other Owner")
+	otherSlug := createOrg(t, f, otherOwner, "globex")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionAgentRead}, permission{userGRNOf("other-owner-sub"), org.ActionAgentRead})
+
+	g := seedAgent(t, f, slug)
+	a, err := f.agents.Get(testCtx(t), g)
+	require.NoError(t, err)
+	setupDone := a.CreatedAt.Add(-3 * time.Minute).Truncate(time.Second)
+	a.ProvisioningSince = setupDone
+	a.RuntimeSince = setupDone.Add(time.Minute)
+	f.agents.events = map[string][]agent.Event{g.String(): {
+		{At: setupDone.Add(time.Minute), Kind: agent.EventRuntime, State: "connected", Previous: "unknown"},
+		{At: setupDone, Kind: agent.EventProvisioning, State: "ready", Previous: "provisioned"},
+	}}
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	got := decodeBody[apigen.Agent](t, rec)
+	assert.True(t, got.ProvisioningSince.Equal(setupDone))
+	assert.True(t, got.RuntimeSince.Equal(setupDone.Add(time.Minute)))
+
+	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	events := decodeBody[[]apigen.AgentEvent](t, rec)
+	require.Len(t, events, 2)
+	assert.Equal(t, apigen.AgentEventKind("runtime"), events[0].Kind)
+	assert.Equal(t, "connected", events[0].State)
+	assert.Equal(t, "unknown", events[0].Previous)
+
+	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?limit=1", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Len(t, decodeBody[[]apigen.AgentEvent](t, rec), 1)
+
+	// An agent with no change of state answers an empty list, not null.
+	quiet := seedAgent(t, f, slug)
+	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+quiet.Identifier+"/events", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `[]`, rec.Body.String())
+
+	// Refusals: signed out, no permission, another org's agent, a bad limit.
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "").Code)
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "", f.sessionCookieFor(t, "stranger-sub", "Stranger")).Code)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", "/orgs/"+otherSlug+"/agents/"+g.Identifier+"/events", "", otherOwner).Code)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?limit=-1", "", owner).Code)
 }

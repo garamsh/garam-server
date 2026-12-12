@@ -162,6 +162,8 @@ export const reportedAgent: Agent = {
   runtimeState: "disconnected",
   createdAt: "2026-01-02T03:04:05Z",
   updatedAt: "2026-01-03T04:05:06Z",
+  provisioningSince: "2026-01-02T03:10:00Z",
+  runtimeSince: "2026-01-03T04:05:06Z",
 };
 
 /**
@@ -551,6 +553,24 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     body: { declarations: [] },
   },
   { path: "/orgs/acme/agents", guarded: true, body: [reportedAgent] },
+  {
+    path: "/orgs/acme/agents/1c3d5e7f90a2b4c6/events",
+    guarded: true,
+    body: [
+      {
+        at: "2026-01-03T04:05:06Z",
+        kind: "runtime",
+        state: "disconnected",
+        previous: "connected",
+      },
+      {
+        at: "2026-01-02T03:10:00Z",
+        kind: "provisioning",
+        state: "failed",
+        previous: "provisioned",
+      },
+    ],
+  },
   { path: "/orgs/acme/consents", guarded: true, body: [globexConsent] },
   {
     path: "/orgs/acme/agent-enrollments",

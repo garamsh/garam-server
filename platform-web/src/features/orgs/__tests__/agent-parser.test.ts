@@ -9,6 +9,8 @@ const agent = {
   runtimeState: "unknown",
   createdAt: "2026-01-02T03:04:05Z",
   updatedAt: "2026-01-02T03:04:05Z",
+  provisioningSince: "2026-01-02T03:04:05Z",
+  runtimeSince: "2026-01-02T03:04:05Z",
 };
 
 describe("AgentParser", () => {
@@ -32,6 +34,18 @@ describe("AgentParser", () => {
         assignment: { epoch: 1, since: "2026-01-02T03:04:05Z" },
       }),
     ).toThrow();
+  });
+
+  it("keeps when each state began, and refuses a record without them", () => {
+    const parsed = AgentParser.parse({
+      ...agent,
+      provisioningSince: "2026-01-02T03:10:00Z",
+      runtimeSince: "2026-01-02T03:20:00Z",
+    });
+    expect(parsed.provisioningSince).toBe("2026-01-02T03:10:00Z");
+    expect(parsed.runtimeSince).toBe("2026-01-02T03:20:00Z");
+    const { runtimeSince: _, ...without } = agent;
+    expect(() => AgentParser.parse(without)).toThrow();
   });
 
   it("keeps the generation garam last activated, where it answers one", () => {

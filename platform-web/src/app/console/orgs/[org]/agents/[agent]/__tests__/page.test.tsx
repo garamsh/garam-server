@@ -137,6 +137,39 @@ describe("agent page", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
+  it("says since when the bot is in its state and lists its events, newest first (#2206)", async () => {
+    await renderAgent();
+
+    // A failed setup began with the provisioning report, not the later
+    // runtime one, and the duration is stated beside it.
+    const status = screen.getByRole("region", { name: "Status" });
+    expect(status).toHaveTextContent(/Since .+ — \d+ (day|days)/);
+    const events = screen.getByRole("region", { name: "Events" });
+    const lines = within(events)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent ?? "");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("The bot stopped responding");
+    expect(lines[1]).toContain("Setup failed");
+  });
+
+  it("says the events are not shown where their read is refused, and an empty list as nothing changed", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/agents/1c3d5e7f90a2b4c6/events`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "refused" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await renderAgent();
+    expect(
+      within(screen.getByRole("region", { name: "Events" })).getByText(
+        "Events are not shown to you.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("answers 404 for an identifier the agents list does not hold", async () => {
     await expect(renderAgent("9f2ac1b40d8e7a35")).rejects.toThrow(
       "NEXT_NOT_FOUND",

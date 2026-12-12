@@ -62,6 +62,17 @@ export function reportedState(agent: Agent): ReportedState {
 }
 
 /**
+ * When the agent entered the state `reportedState` derives: a failed
+ * setup began with the provisioning report, anything else with the
+ * runtime one (#2206).
+ */
+export function reportedSince(agent: Agent): string {
+  return reportedState(agent) === "setupFailed"
+    ? agent.provisioningSince
+    : agent.runtimeSince;
+}
+
+/**
  * The one sentence for a reported state, on the bot's card and under its
  * state in the list. It names the place and never the bot.
  */

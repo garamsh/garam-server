@@ -231,9 +231,6 @@ type CreateManagedAgentParams struct {
 	Name              pgtype.Text
 }
 
-// A managed creation writes these four in one transaction, the
-// execution row before the assignment: the lock order every
-// transaction follows (ADR-0080).
 func (q *Queries) CreateManagedAgent(ctx context.Context, arg CreateManagedAgentParams) error {
 	_, err := q.db.Exec(ctx, createManagedAgent,
 		arg.Grn,
@@ -448,7 +445,7 @@ func (q *Queries) GetAdmittedReplacementByReference(ctx context.Context, operati
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name FROM agents WHERE grn = $1
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents WHERE grn = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, grn string) (Agent, error) {
@@ -462,6 +459,8 @@ func (q *Queries) GetAgent(ctx context.Context, grn string) (Agent, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Name,
+		&i.ProvisioningSince,
+		&i.RuntimeSince,
 	)
 	return i, err
 }
@@ -1253,8 +1252,49 @@ func (q *Queries) ListAgentAssignmentsByOrg(ctx context.Context, orgGrn string) 
 	return items, nil
 }
 
+const listAgentEvents = `-- name: ListAgentEvents :many
+SELECT id, agent_grn, at, kind, state, previous FROM agent_events WHERE agent_grn = $1 ORDER BY at DESC, id DESC LIMIT $2
+`
+
+type ListAgentEventsParams struct {
+	AgentGrn string
+	Limit    int32
+}
+
+// A managed creation writes these four in one transaction, the
+// execution row before the assignment: the lock order every
+// transaction follows (ADR-0080).
+// ListAgentEvents answers an agent's latest changes of state, newest
+// first (migration 000102).
+func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams) ([]AgentEvent, error) {
+	rows, err := q.db.Query(ctx, listAgentEvents, arg.AgentGrn, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentEvent
+	for rows.Next() {
+		var i AgentEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentGrn,
+			&i.At,
+			&i.Kind,
+			&i.State,
+			&i.Previous,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentsByOrg = `-- name: ListAgentsByOrg :many
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name FROM agents
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents
 WHERE org_grn = $1
 ORDER BY grn
 LIMIT $3 OFFSET $2
@@ -1283,6 +1323,8 @@ func (q *Queries) ListAgentsByOrg(ctx context.Context, arg ListAgentsByOrgParams
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Name,
+			&i.ProvisioningSince,
+			&i.RuntimeSince,
 		); err != nil {
 			return nil, err
 		}
@@ -1746,7 +1788,7 @@ func (q *Queries) RemintActivation(ctx context.Context, id pgtype.UUID) (AgentAc
 const renameAgent = `-- name: RenameAgent :one
 UPDATE agents SET name = $1
 WHERE grn = $2
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
 `
 
 type RenameAgentParams struct {
@@ -1768,6 +1810,8 @@ func (q *Queries) RenameAgent(ctx context.Context, arg RenameAgentParams) (Agent
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Name,
+		&i.ProvisioningSince,
+		&i.RuntimeSince,
 	)
 	return i, err
 }
@@ -1797,7 +1841,7 @@ WHERE grn = $3
       SELECT 1 FROM agent_assignments a
       WHERE a.agent_grn = agents.grn AND a.epoch = $4
   )
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
 `
 
 type ReportAgentProvisioningStateParams struct {
@@ -1826,6 +1870,8 @@ func (q *Queries) ReportAgentProvisioningState(ctx context.Context, arg ReportAg
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Name,
+		&i.ProvisioningSince,
+		&i.RuntimeSince,
 	)
 	return i, err
 }
@@ -1839,7 +1885,7 @@ WHERE grn = $3
       SELECT 1 FROM agent_assignments a
       WHERE a.agent_grn = agents.grn AND a.epoch = $4
   )
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
 `
 
 type ReportAgentRuntimeStateParams struct {
@@ -1865,6 +1911,8 @@ func (q *Queries) ReportAgentRuntimeState(ctx context.Context, arg ReportAgentRu
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Name,
+		&i.ProvisioningSince,
+		&i.RuntimeSince,
 	)
 	return i, err
 }
@@ -1926,7 +1974,7 @@ func (q *Queries) ResolveSupervisorToken(ctx context.Context, tokenHash string) 
 }
 
 const searchAgentsByOrg = `-- name: SearchAgentsByOrg :many
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name FROM agents
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents
 WHERE org_grn = $1
   AND (grn ILIKE $2 OR name ILIKE $3::text)
 ORDER BY grn
@@ -1959,6 +2007,8 @@ func (q *Queries) SearchAgentsByOrg(ctx context.Context, arg SearchAgentsByOrgPa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Name,
+			&i.ProvisioningSince,
+			&i.RuntimeSince,
 		); err != nil {
 			return nil, err
 		}

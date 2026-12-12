@@ -185,6 +185,8 @@ func agentToAPI(a *agent.Agent, assignment *agent.Assignment, generation *agent.
 		RuntimeState:      apigen.AgentRuntimeState(a.RuntimeState),
 		CreatedAt:         a.CreatedAt,
 		UpdatedAt:         a.UpdatedAt,
+		ProvisioningSince: a.ProvisioningSince,
+		RuntimeSince:      a.RuntimeSince,
 	}
 	if name := a.Name; name != "" {
 		n := string(name)
@@ -202,4 +204,49 @@ func agentToAPI(a *agent.Agent, assignment *agent.Assignment, generation *agent.
 		}
 	}
 	return out
+}
+
+// The events a listing answers when the caller sets no limit, and the
+// most it answers.
+const (
+	defaultAgentEvents = 20
+	maxAgentEvents     = 100
+)
+
+// ListAgentEvents answers an agent's latest changes of state, newest
+// first.
+func (s *Server) ListAgentEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, agentSlug apigen.AgentSlug, params apigen.ListAgentEventsParams) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := agentGRN(orgSlug, agentSlug)
+	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, org.ActionAgentRead); err != nil {
+		writeError(w, err)
+		return
+	}
+	f, err := listfilter.Parse(params.Limit, nil)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	limit := min(f.Limit, maxAgentEvents)
+	if limit == 0 {
+		limit = defaultAgentEvents
+	}
+	if _, err := s.agents.Get(r.Context(), g); err != nil {
+		writeError(w, err)
+		return
+	}
+	events, err := s.agents.ListEvents(r.Context(), g, limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := make([]apigen.AgentEvent, 0, len(events))
+	for _, e := range events {
+		out = append(out, apigen.AgentEvent{At: e.At, Kind: apigen.AgentEventKind(e.Kind), State: e.State, Previous: e.Previous})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

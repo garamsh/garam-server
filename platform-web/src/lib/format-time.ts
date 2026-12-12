@@ -75,3 +75,20 @@ function formatRelative(
   if (distance < DAY) return words.format(Math.round(delta / HOUR), "hour");
   return words.format(Math.round(delta / DAY), "day");
 }
+
+/**
+ * How long a span lasted, in the one unit that reads best: "45 seconds",
+ * "2 minutes", "3 hours", "5 days". A span under a second, or one the
+ * clocks put below zero, reads "0 seconds".
+ */
+export function formatDuration(from: string | Date, now: Date = new Date()) {
+  const start = from instanceof Date ? from : new Date(from);
+  if (Number.isNaN(start.getTime())) return null;
+  const ms = Math.max(0, now.getTime() - start.getTime());
+  const unit = (n: number, name: string) =>
+    `${n} ${name}${n === 1 ? "" : "s"}`;
+  if (ms < MINUTE) return unit(Math.floor(ms / SECOND), "second");
+  if (ms < HOUR) return unit(Math.floor(ms / MINUTE), "minute");
+  if (ms < DAY) return unit(Math.floor(ms / HOUR), "hour");
+  return unit(Math.floor(ms / DAY), "day");
+}

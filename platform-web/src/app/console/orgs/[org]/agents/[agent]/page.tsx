@@ -8,6 +8,7 @@ import {
   getOrg,
   hostedFor,
   listHostedOperators,
+  lookupAgentEvents,
   lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
@@ -33,6 +34,7 @@ import {
   readAccess,
 } from "../../../../_components/your-access";
 import { ExecutionPanel } from "../_components/execution-panel";
+import { BotEventsCard } from "./_components/bot-events-card";
 import { BotMenu } from "./_components/bot-menu";
 import { BotStatusCard } from "./_components/bot-status-card";
 
@@ -68,13 +70,21 @@ export default async function AgentPage({ params }: Params) {
       check: { action: "iam:bot.rename", resource: self },
     },
   ]);
-  const [organization, agents, operators, hosted, supervisors, readings] =
-    await Promise.all([
+  const [
+    organization,
+    agents,
+    operators,
+    hosted,
+    supervisors,
+    events,
+    readings,
+  ] = await Promise.all([
       getOrg(org),
       lookupAgents(org),
       lookupOperators(org),
       listHostedOperators(org),
       lookupAgentSupervisors(org),
+      lookupAgentEvents(org, agent),
       access,
     ]);
 
@@ -138,7 +148,12 @@ export default async function AgentPage({ params }: Params) {
     {
       value: "overview",
       label: "Overview",
-      content: <p className="text-muted-foreground">{origin(holder)}</p>,
+      content: (
+        <div className="flex flex-col gap-4">
+          <p className="text-muted-foreground">{origin(holder)}</p>
+          <BotEventsCard events={events.status === "ok" ? events.data : null} />
+        </div>
+      ),
     },
     {
       value: "execution",

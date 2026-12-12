@@ -172,6 +172,8 @@ export const AgentParser = parserFor<Agent>()(
     generation: z.string().optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    provisioningSince: z.string(),
+    runtimeSince: z.string(),
   }),
 );
 
@@ -354,6 +356,34 @@ export function lookupAgents(org: string): Promise<RefusableRead<Agent[]>> {
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/agents`,
       z.array(AgentParser),
+    ),
+  );
+}
+
+/** One change of an agent's state, as the API lists it (#2206). */
+export type AgentEvent = components["schemas"]["AgentEvent"];
+
+const AgentEventParser = parserFor<AgentEvent>()(
+  z.object({
+    at: z.string(),
+    kind: z.enum(["provisioning", "runtime"]),
+    state: z.string(),
+    previous: z.string(),
+  }),
+);
+
+/**
+ * An agent's recent changes of state, newest first. A refusal is
+ * returned rather than answered with not-found: the card says so.
+ */
+export function lookupAgentEvents(
+  org: string,
+  agent: string,
+): Promise<RefusableRead<AgentEvent[]>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/agents/${orgPath(agent)}/events`,
+      z.array(AgentEventParser),
     ),
   );
 }

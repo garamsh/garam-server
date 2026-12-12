@@ -116,6 +116,10 @@ type Agent struct {
 	RuntimeState      RuntimeState
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	// ProvisioningSince and RuntimeSince are when the agent entered the
+	// state it reports now: a report that repeats a state moves neither.
+	ProvisioningSince time.Time
+	RuntimeSince      time.Time
 	// Name is what the organization calls the agent, "" where it calls
 	// it nothing and the agent is known by its identifier (ADR-0119).
 	Name Name
@@ -137,6 +141,8 @@ func New(g, orgGRN grn.GRN) (*Agent, error) {
 		RuntimeState:      RuntimeStateUnknown,
 		CreatedAt:         now,
 		UpdatedAt:         now,
+		ProvisioningSince: now,
+		RuntimeSince:      now,
 	}, nil
 }
 
@@ -161,4 +167,22 @@ func NewGRN(orgGRN grn.GRN) (grn.GRN, error) {
 		return grn.GRN{}, errorx.Wrap(err, "agent id")
 	}
 	return grn.New(orgGRN.Identifier, ServiceType, hex.EncodeToString(b)), nil
+}
+
+// EventKind names which state an Event changed.
+type EventKind string
+
+// The two states an agent reports.
+const (
+	EventProvisioning EventKind = "provisioning"
+	EventRuntime      EventKind = "runtime"
+)
+
+// Event is one change of an agent's state: what it was and what it
+// became, and when the report that changed it landed.
+type Event struct {
+	At       time.Time
+	Kind     EventKind
+	State    string
+	Previous string
 }

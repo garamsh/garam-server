@@ -53,7 +53,11 @@ record of its own and addresses an operator by GRN. Every assignment
 raises the
 epoch, and a state report is accepted only at the current one — the
 operator a reassignment replaced reports nothing about the agent it
-lost. An agent is never an organization member (ADR-0014), so nothing
+lost. When each state began and the changes of state are the database's
+([ADR-0243](./adr/0243-an-agent-records-when-each-reported-state-began-and-its-changes-of-state-in-the-database.md)):
+`provisioning_since` and `runtime_since` move only when a state changes,
+and `agent_events` holds one row per change, both written by a trigger on
+`agents`, so a report that repeats a state moves neither. An agent is never an organization member (ADR-0014), so nothing
 here references `users`.
 
 `Service` is what an operator or a supervisor does to the agents it

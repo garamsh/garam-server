@@ -16,6 +16,8 @@ type Agent struct {
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 	Name              pgtype.Text
+	ProvisioningSince pgtype.Timestamptz
+	RuntimeSince      pgtype.Timestamptz
 }
 
 type AgentActivation struct {
@@ -82,6 +84,15 @@ type AgentEnrollmentApproval struct {
 	AdmittedEpoch       pgtype.Int4
 	AdmittedLineage     pgtype.UUID
 	Name                pgtype.Text
+}
+
+type AgentEvent struct {
+	ID       int64
+	AgentGrn string
+	At       pgtype.Timestamptz
+	Kind     string
+	State    string
+	Previous string
 }
 
 type AgentExecution struct {

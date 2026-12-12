@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
+import { formatDuration } from "@/lib/format-time";
 import type { Agent } from "@/features/orgs";
 import { BOT_STATUS } from "@garam/design/lib/bot-status";
 import { cn } from "@garam/design/lib/utils";
@@ -11,6 +12,7 @@ import {
   botSentence,
   isFailingHealth,
   reportedDots,
+  reportedSince,
   reportedState,
   type Holder,
 } from "../../../../../_components/agent-status";
@@ -34,6 +36,8 @@ export function BotStatusCard({
   const status = BOT_STATUS[state];
   const failing = isFailingHealth(status);
   const { setup, connection } = reportedDots(agent);
+  const since = reportedSince(agent);
+  const lasted = formatDuration(since);
   return (
     <section
       aria-label="Status"
@@ -45,6 +49,10 @@ export function BotStatusCard({
       <div className="flex flex-col gap-1">
         <StatusDot {...status} />
         <p>{botSentence(state, holder?.name ?? null)}</p>
+        <p className="text-muted-foreground">
+          Since <Time value={since} />
+          {lasted && ` — ${lasted}`}
+        </p>
       </div>
       {placeHref && holder && (
         <Button asChild variant="outline" size="sm" className="self-start">
@@ -57,8 +65,13 @@ export function BotStatusCard({
         </summary>
         <dl className="grid gap-x-6 gap-y-1.5 pt-2 sm:grid-cols-[10rem_1fr]">
           <dt className="text-muted-foreground">Setup on its place</dt>
-          <dd>
+          <dd className="flex flex-wrap items-center gap-x-2">
             <StatusDot {...setup} />
+            {agent.provisioningState === "ready" && (
+              <span className="text-muted-foreground">
+                finished <Time value={agent.provisioningSince} />
+              </span>
+            )}
           </dd>
           <dt className="text-muted-foreground">Connection</dt>
           <dd className="flex flex-wrap items-center gap-x-2">

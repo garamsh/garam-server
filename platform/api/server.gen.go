@@ -94,6 +94,24 @@ func (e AgentEnrollmentListingState) Valid() bool {
 	}
 }
 
+// Defines values for AgentEventKind.
+const (
+	Provisioning AgentEventKind = "provisioning"
+	Runtime      AgentEventKind = "runtime"
+)
+
+// Valid indicates whether the value is a known member of the AgentEventKind enum.
+func (e AgentEventKind) Valid() bool {
+	switch e {
+	case Provisioning:
+		return true
+	case Runtime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentProvisioningState.
 const (
 	AgentProvisioningStateFailed      AgentProvisioningState = "failed"
@@ -1334,8 +1352,14 @@ type Agent struct {
 	Name   *string `json:"name,omitempty"`
 	OrgGrn string  `json:"orgGrn"`
 
+	// ProvisioningSince When the agent entered the provisioning state it reports now. For a `ready` agent this is when its setup finished.
+	ProvisioningSince time.Time `json:"provisioningSince"`
+
 	// ProvisioningState What the operator reports about the agent's pod. `pending` is an agent no operator has reported on yet. `provisioned` is an agent whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is an agent whose workload reports a ready replica, so its containers are running; it says nothing about whether the agent inside them works. `failed` is an agent an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
 	ProvisioningState AgentProvisioningState `json:"provisioningState"`
+
+	// RuntimeSince When the agent entered the runtime state it reports now.
+	RuntimeSince time.Time `json:"runtimeSince"`
 
 	// RuntimeState What the agent reports about itself. `unknown` is an agent that has not reported since it was created. `connected` and `disconnected` are what the agent last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the agent last said rather than what is true now.
 	RuntimeState AgentRuntimeState `json:"runtimeState"`
@@ -1429,6 +1453,23 @@ type AgentEnrollmentReplacement struct {
 	AssigneeGrn string `json:"assigneeGrn"`
 	Epoch       int    `json:"epoch"`
 }
+
+// AgentEvent One change of an agent's state.
+type AgentEvent struct {
+	At time.Time `json:"at"`
+
+	// Kind Which of the two states changed.
+	Kind AgentEventKind `json:"kind"`
+
+	// Previous The state it left.
+	Previous string `json:"previous"`
+
+	// State The state the agent entered.
+	State string `json:"state"`
+}
+
+// AgentEventKind Which of the two states changed.
+type AgentEventKind string
 
 // AgentPatch defines model for AgentPatch.
 type AgentPatch struct {
@@ -3158,6 +3199,12 @@ type ListAgentsParams struct {
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListAgentEventsParams defines parameters for ListAgentEvents.
+type ListAgentEventsParams struct {
+	// Limit Maximum entries to return; 0 means no limit.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListAuditRecordsParams defines parameters for ListAuditRecords.
 type ListAuditRecordsParams struct {
 	// PageSize Maximum records to return; 0 and anything above the policy service's bound mean the bound.
@@ -3542,6 +3589,9 @@ type ServerInterface interface {
 	// RenameAgent Rename an agent. Requires `iam:bot.rename`.
 	// (PATCH /orgs/{org}/agents/{agent})
 	RenameAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
+	// ListAgentEvents List an agent's recent changes of state. Requires the `member` role.
+	// (GET /orgs/{org}/agents/{agent}/events)
+	ListAgentEvents(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug, params ListAgentEventsParams)
 	// WatchAgent Watch an agent work. Requires the `iam:bot.watch` action.
 	// (GET /orgs/{org}/agents/{agent}/watch)
 	WatchAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
@@ -4696,6 +4746,57 @@ func (siw *ServerInterfaceWrapper) RenameAgent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RenameAgent(w, r, org, agentSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agent" -------------
+	var agentSlug AgentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentEvents(w, r, org, agentSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8559,6 +8660,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/projects/{project}/members", wrapper.AddProjectMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/projects/{project}/members/{member}", wrapper.RemoveProjectMember)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/events", wrapper.ListAgentEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.GetAgent)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.RenameAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/watch", wrapper.WatchAgent)

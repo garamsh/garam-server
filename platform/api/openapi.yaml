@@ -1694,6 +1694,37 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/agents/{agent}/events:
+    get:
+      operationId: listAgentEvents
+      tags: [agent]
+      summary: List an agent's recent changes of state. Requires the `member` role.
+      description: >-
+        The latest changes of the agent's provisioning and runtime
+        states, newest first: what each was and what it became, and when
+        the report that changed it landed. A report that repeats a state
+        is not an event. `limit` defaults to 20 and is at most 100.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: The events, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentEvent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/agents/{agent}:
     get:
       operationId: getAgent
@@ -5783,7 +5814,7 @@ components:
         parties, and neither substitutes for the other. `assignment` is
         absent while no operator holds the agent, and `updatedAt` is
         when a state report last landed — either party's report moves it.
-      required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt]
+      required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt, provisioningSince, runtimeSince]
       properties:
         grn:
           type: string
@@ -5817,6 +5848,34 @@ components:
         updatedAt:
           type: string
           format: date-time
+        provisioningSince:
+          type: string
+          format: date-time
+          description: >-
+            When the agent entered the provisioning state it reports now.
+            For a `ready` agent this is when its setup finished.
+        runtimeSince:
+          type: string
+          format: date-time
+          description: When the agent entered the runtime state it reports now.
+    AgentEvent:
+      type: object
+      description: One change of an agent's state.
+      required: [at, kind, state, previous]
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [provisioning, runtime]
+          description: Which of the two states changed.
+        state:
+          type: string
+          description: The state the agent entered.
+        previous:
+          type: string
+          description: The state it left.
     CredentialEvent:
       type: object
       required: [subjectGrn, credential, action, outcome, replay, recordedAt]

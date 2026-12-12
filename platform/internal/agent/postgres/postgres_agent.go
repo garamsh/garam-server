@@ -195,6 +195,8 @@ func rowToAgent(row db.Agent) (*agent.Agent, error) {
 		RuntimeState:      runtime,
 		CreatedAt:         row.CreatedAt.Time,
 		UpdatedAt:         row.UpdatedAt.Time,
+		ProvisioningSince: row.ProvisioningSince.Time,
+		RuntimeSince:      row.RuntimeSince.Time,
 		Name:              agent.Name(row.Name.String),
 	}, nil
 }
@@ -253,4 +255,19 @@ func limit(n int) pgtype.Int4 {
 		return pgtype.Int4{}
 	}
 	return pgtype.Int4{Int32: int32(n), Valid: true}
+}
+
+// ListEvents returns an agent's latest changes of state, newest first.
+func (s *Store) ListEvents(ctx context.Context, g grn.GRN, limit int) ([]agent.Event, error) {
+	rows, err := s.q.ListAgentEvents(ctx, db.ListAgentEventsParams{AgentGrn: g.String(), Limit: int32(limit)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list agent events", nil, nil)
+	}
+	out := make([]agent.Event, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, agent.Event{
+			At: row.At.Time, Kind: agent.EventKind(row.Kind), State: row.State, Previous: row.Previous,
+		})
+	}
+	return out, nil
 }
