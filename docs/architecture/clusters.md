@@ -170,11 +170,26 @@ instance, first met here.
   organization delegates; no organization role holds it. Each token,
   and each refused request for one, is a credential event in the audit
   of the instance's organization; the list hands out GRNs only and is
-  not one. A bot, its engine and its tools run in
+  not one. The connector, `connector/cmd/default`, is built (#2713):
+  it authenticates as that operator with the operator's own key,
+  lists the instances in pages after a kept cursor, takes a
+  registration token for each it holds no key for and registers one key
+  of its own, and long-polls each instance's declarations after that
+  instance's kept cursor and reports for it, each instance under its own
+  identity and in a loop of its own, so one refused registration or one
+  withdrawn key leaves the others served. Its state file holds each
+  instance's key, record, cursor and outcomes (0600), a key is rotated
+  every 30 days as the host connector's is, and an instance whose key
+  garam withdrew is dropped. Its applier is `NotApplied` until #2723
+  fills it: every declaration is reported `namespaceNotWatched` with a
+  message that opens `NotApplied:` and names why, in a `reportOnly`
+  report that watches no namespace, since the wire has no outcome of its
+  own for a declaration that was not tried, and nothing is applied. A
+  bot, its engine and its tools run in
   one mvmd machine, each organization's declaration objects sit in a
   namespace of its own under a `ResourceQuota` at its plan's cap of
   concurrent bots, and a machine's egress reaches the internet and garam
-  alone. Built by #2713, #2723 and #2714.
+  alone. Built by #2723 and #2714.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
   sealed**
