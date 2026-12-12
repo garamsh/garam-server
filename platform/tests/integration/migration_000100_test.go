@@ -159,13 +159,13 @@ func renamed(t *testing.T, conn *pgx.Conn) []any {
 		(SELECT operations FROM operator_delegations WHERE id = 'g-1'),
 		(SELECT array_agg(DISTINCT entity_type || ' ' || entity_id ORDER BY entity_type || ' ' || entity_id)
 		 FROM policy_outbox WHERE entity_id LIKE 'grn:mig/iam/%/a1'),
-		(SELECT array_agg(DISTINCT a ORDER BY a) FROM apps, unnest(requested_actions) AS a
+		(SELECT array_agg(DISTINCT a COLLATE "C" ORDER BY a COLLATE "C") FROM apps, unnest(requested_actions) AS a
 		 WHERE slug = 'rename-app'),
-		(SELECT array_agg(DISTINCT a ORDER BY a) FROM apps, unnest(fixed_policies) AS a
+		(SELECT array_agg(DISTINCT a COLLATE "C" ORDER BY a COLLATE "C") FROM apps, unnest(fixed_policies) AS a
 		 WHERE slug = 'rename-app'),
-		(SELECT array_agg(DISTINCT a ORDER BY a) FROM apps, unnest(review_actions) AS a
+		(SELECT array_agg(DISTINCT a COLLATE "C" ORDER BY a COLLATE "C") FROM apps, unnest(review_actions) AS a
 		 WHERE slug = 'rename-app'),
-		(SELECT array_agg(DISTINCT a ORDER BY a) FROM installations, unnest(accepted_actions) AS a
+		(SELECT array_agg(DISTINCT a COLLATE "C" ORDER BY a COLLATE "C") FROM installations, unnest(accepted_actions) AS a
 		 WHERE org_grn = 'grn:root/iam/org/other')`).
 		Scan(&agent, &token, &execution, &operations, &outbox, &requested, &fixed, &review, &accepted))
 	return []any{agent, token, execution, operations, outbox, requested, fixed, review, accepted}

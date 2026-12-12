@@ -65,11 +65,20 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 	require.NoError(t, err)
 	require.NoError(t, orgpg.New(p).DeleteOrg(t.Context(), orgRootGRN("acme")))
 
-	require.Len(t, removed, 1)
-	assert.Equal(t, installed.GRN, removed[0].Installation)
+	// Every organization holds an installation of the platform app
+	// codehub, so acme's own leaves with it beside globex's of the
+	// deleted app.
+	var gone []grn.GRN
+	for _, r := range removed {
+		gone = append(gone, r.Installation)
+	}
+	assert.ElementsMatch(t, []grn.GRN{
+		installed.GRN, grn.New("acme", "installation", "codehub"),
+	}, gone)
 	assert.True(t, policies.purgedIn(orgRootGRN("globex"), installed.GRN),
 		"globex's permits for the installation were purged in globex")
-	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM installations"))
+	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1 OR app_grn = $2",
+		orgRootGRN("acme").String(), a.GRN.String()))
 	_, err = orgpg.New(p).GetOrg(t.Context(), orgRootGRN("acme"))
 	assert.ErrorIs(t, err, org.ErrOrgNotFound)
 }

@@ -92,7 +92,7 @@ func TestAgentName_AManagedCreationNamesTheAgentAndARetryAsksForTheSameName(t *t
 
 	again := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "watson"))
 	assert.Equal(t, http.StatusOK, again.status, "the same name is the same request: %s", again.body)
-	other := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "watson"))
+	other := s.enrollment(t, s.hostedTLS, path, namedCreationBody("named-1", ref, "mycroft"))
 	assert.Equal(t, http.StatusConflict, other.status, "another name is another request: %s", other.body)
 	none := s.createManaged(t, s.hostedTLS, s.controller, "named-1", ref)
 	assert.Equal(t, http.StatusConflict, none.status, "and so is no name: %s", none.body)
@@ -131,7 +131,7 @@ func TestAgentName_AnApprovalBindsTheNameAndAdmissionWritesIt(t *testing.T) {
 
 	again := s.prepare(t, body)
 	assert.Equal(t, http.StatusOK, again.status, again.body)
-	other := s.prepare(t, namedBindingBody("enrol-named", s.controller, ref, "watson"))
+	other := s.prepare(t, namedBindingBody("enrol-named", s.controller, ref, "mycroft"))
 	assert.Equal(t, http.StatusConflict, other.status, "another name under the request identifier: %s", other.body)
 	assert.Equal(t, "binding_conflict", reasonOf(t, other))
 
@@ -177,10 +177,10 @@ func TestAgentName_RenameIsAuthorizedOnTheAgentsOwnGRN(t *testing.T) {
 	assert.Equal(t, "watson", agentName(t, s.url, s.ada, denied), "and changes nothing")
 
 	s.decisions.forbidOn(s.adaGRN, org.ActionAgentRename, denied)
-	status, body = rename(s.ada, denied, `{"name":"watson"}`)
+	status, body = rename(s.ada, denied, `{"name":"mycroft"}`)
 	assert.Equal(t, http.StatusForbidden, status, "the service forbidding the pair refuses the rename: %s", body)
 	assert.Equal(t, "watson", agentName(t, s.url, s.dan, denied))
-	status, body = rename(s.ada, sibling, `{"name":"watson"}`)
+	status, body = rename(s.ada, sibling, `{"name":"mycroft"}`)
 	assert.Equal(t, http.StatusOK, status, "control: the sibling renames: %s", body)
 	status, body = rename(s.dan, denied, `{"name":null}`)
 	require.Equal(t, http.StatusOK, status, "control: the forbid does not reach dan: %s", body)
@@ -215,7 +215,7 @@ func TestAgentName_SearchFindsAnAgentByItsName(t *testing.T) {
 	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, s.ada, `{"name":"Watson"}`)
 	require.Equal(t, http.StatusOK, status, body)
 
-	for _, q := range []string{"herloc", g.Identifier[:6]} {
+	for _, q := range []string{"atso", g.Identifier[:6]} {
 		status, body = s.get(t, "/orgs/acme/search", url.Values{"q": {q}}, s.ada)
 		require.Equal(t, http.StatusOK, status, body)
 		var found apigen.OrgSearch

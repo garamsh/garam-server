@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -133,9 +134,13 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 	if held {
 		return grn.GRN{}, ErrDatabaseNotEmpty
 	}
+	prefs, err := json.Marshal(u.Preferences)
+	if err != nil {
+		return grn.GRN{}, errorx.Wrap(err, "user preferences", errorx.KindInternal)
+	}
 	now := pgxtype.Timestamptz(time.Now().UTC())
 	if err := userdb.New(tx).CreateUser(ctx, userdb.CreateUserParams{
-		Grn: g.String(), Nickname: u.Nickname, Policies: []string{},
+		Grn: g.String(), Nickname: u.Nickname, Policies: []string{}, Preferences: prefs,
 		CreatedAt: pgxtype.Timestamptz(u.CreatedAt), UpdatedAt: pgxtype.Timestamptz(u.UpdatedAt),
 	}); err != nil {
 		return grn.GRN{}, pgxerr.Classify(err, "create user", nil, nil)
