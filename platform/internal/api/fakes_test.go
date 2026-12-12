@@ -89,6 +89,19 @@ func (s *fakeUserStore) Get(_ context.Context, g grn.GRN) (*user.User, error) {
 	return u, nil
 }
 
+func (s *fakeUserStore) Update(_ context.Context, g grn.GRN, p user.Patch) (*user.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.byID[g.String()]
+	if !ok {
+		return nil, user.ErrUserNotFound
+	}
+	if p.Nickname != nil {
+		u.Nickname = *p.Nickname
+	}
+	return u, nil
+}
+
 func (s *fakeUserStore) ListByGRNs(_ context.Context, grns []grn.GRN) ([]*user.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

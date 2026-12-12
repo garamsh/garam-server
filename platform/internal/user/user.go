@@ -9,7 +9,9 @@
 package user
 
 import (
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -45,4 +47,23 @@ type User struct {
 func New(g grn.GRN, nickname string) *User {
 	now := time.Now().UTC()
 	return &User{GRN: g, Nickname: nickname, CreatedAt: now, UpdatedAt: now}
+}
+
+// NicknameMaxLength is the most characters a nickname holds.
+const NicknameMaxLength = 100
+
+// ParseNickname reads a nickname a person typed: trimmed, at least one
+// character, at most NicknameMaxLength characters, and text PostgreSQL
+// stores, which is valid UTF-8 without NUL.
+func ParseNickname(s string) (string, error) {
+	n := strings.TrimSpace(s)
+	switch {
+	case !utf8.ValidString(n) || strings.ContainsRune(n, 0):
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname must be UTF-8 text without NUL characters")
+	case n == "":
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname must not be empty")
+	case utf8.RuneCountInString(n) > NicknameMaxLength:
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname is at most 100 characters")
+	}
+	return n, nil
 }

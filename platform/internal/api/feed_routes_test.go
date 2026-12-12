@@ -51,6 +51,7 @@ var feedClassification = map[string]string{
 	"deviceToken": "spends a device grant", "decideDeviceCode": "decides a device grant",
 	"exchangeSessionToken": "mints a token", "revokeMySession": "ends a session",
 	"updateOrg":        "writes orgs.name, which no trigger watches",
+	"updateMe":         "writes users.nickname, which no trigger watches",
 	"checkPermissions": "reads", "renameAgent": "writes agents.name, which no trigger watches",
 	"approveAgentEnrollment": "stores an approval", "withdrawAgentEnrollment": "ends an approval",
 	"updateOperator":   "writes the name and description, which no trigger watches",

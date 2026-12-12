@@ -29,3 +29,9 @@ organizations domain (`Membership` / `org_members`), never duplicated on
 the user. Roles on the user are direct grants, collected by the api
 server alongside group- and project-derived grants at check time
 ([authz.md](./authz.md)).
+
+A signed-in user changes their own nickname with `PATCH /me`. The
+route names no user: the session does, so a person cannot change
+another's. The nickname is trimmed and must keep one to 100
+characters of UTF-8 text without NUL (`user.ParseNickname`). The
+write is a row no outbox trigger watches, so it raises no feed mark.

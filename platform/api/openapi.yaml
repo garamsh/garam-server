@@ -643,6 +643,32 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateMe
+      tags: [auth]
+      summary: Change the signed-in user's nickname.
+      description: >-
+        The user is the one the session names, so a person changes only
+        their own nickname. The nickname is trimmed; it must keep at
+        least one character and be at most 100 characters of UTF-8 text
+        without NUL, or the answer is 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatch'
+      responses:
+        '200':
+          description: The user, with the new nickname.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
   /registry:
     get:
       operationId: getRegistry
@@ -4691,6 +4717,14 @@ components:
           example: grn:garam/iam/user/117421510527410544321
         nickname:
           type: string
+    UserPatch:
+      type: object
+      required: [nickname]
+      additionalProperties: false
+      properties:
+        nickname:
+          type: string
+          description: The new nickname, 1 to 100 characters once trimmed.
     Registry:
       type: object
       required: [services]

@@ -3090,6 +3090,12 @@ type User struct {
 	Nickname string `json:"nickname"`
 }
 
+// UserPatch defines model for UserPatch.
+type UserPatch struct {
+	// Nickname The new nickname, 1 to 100 characters once trimmed.
+	Nickname string `json:"nickname"`
+}
+
 // AgentSlug defines model for agent.
 type AgentSlug = string
 
@@ -3380,6 +3386,9 @@ type LoginPasswordJSONRequestBody = PasswordLogin
 // RegisterPasswordJSONRequestBody defines body for RegisterPassword for application/json ContentType.
 type RegisterPasswordJSONRequestBody = PasswordRegistration
 
+// UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
+type UpdateMeJSONRequestBody = UserPatch
+
 // ExchangeSessionTokenFormdataRequestBody defines body for ExchangeSessionToken for application/x-www-form-urlencoded ContentType.
 type ExchangeSessionTokenFormdataRequestBody = TokenExchangeRequest
 
@@ -3538,6 +3547,9 @@ type ServerInterface interface {
 	// Me Return the signed-in user.
 	// (GET /me)
 	Me(w http.ResponseWriter, r *http.Request)
+	// UpdateMe Change the signed-in user's nickname.
+	// (PATCH /me)
+	UpdateMe(w http.ResponseWriter, r *http.Request)
 	// ListMySessions List the signed-in user's sessions, browser and CLI.
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -4209,6 +4221,20 @@ func (siw *ServerInterfaceWrapper) Me(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Me(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8626,6 +8652,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.Me)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me", wrapper.UpdateMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry", wrapper.GetRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry/grn", wrapper.DescribeGrn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs", wrapper.ListOrgs)

@@ -344,6 +344,33 @@ func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
+// UpdateMe changes the signed-in user's nickname. A user is named by
+// their session and by nothing in the request, so they can change no
+// one's but their own.
+func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.UserPatch
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	nickname, err := user.ParseNickname(body.Nickname)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	updated, err := s.users.Update(r.Context(), u.GRN, user.Patch{Nickname: &nickname})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.User{Grn: updated.GRN.String(), Nickname: updated.Nickname})
+}
+
 // upsertUser returns the user for the identity provider asserted,
 // creating it on first login. The provider subject becomes the user's
 // GRN identifier.

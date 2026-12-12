@@ -981,3 +981,47 @@ func TestListPaging_AnswersNoPageTheCallerDidNotAskFor(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateMe_ChangesOnlyTheSessionsOwnNickname(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	f.sessionCookieFor(t, "bo", "Bo")
+
+	rec := f.do(t, "PATCH", "/me", `{"nickname":"  Ada L.  ","grn":"grn:root/iam/user/bo"}`, ada)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "Ada L.", decodeBody[apigen.User](t, rec).Nickname)
+	rec = f.do(t, "GET", "/me", "", ada)
+	assert.Equal(t, "Ada L.", decodeBody[apigen.User](t, rec).Nickname)
+	bo, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "bo"))
+	require.NoError(t, err)
+	assert.Equal(t, "Bo", bo.Nickname, "a request names no one but its session's user")
+}
+
+func TestUpdateMe_RefusesWhatIsNotANickname(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	for name, body := range map[string]string{
+		"empty":    `{"nickname":""}`,
+		"blank":    `{"nickname":"   "}`,
+		"too long": `{"nickname":"` + strings.Repeat("a", user.NicknameMaxLength+1) + `"}`,
+		"NUL":      `{"nickname":"a\u0000b"}`,
+		"no field": `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := f.do(t, "PATCH", "/me", body, ada)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			me := f.do(t, "GET", "/me", "", ada)
+			assert.Equal(t, "Ada", decodeBody[apigen.User](t, me).Nickname)
+		})
+	}
+}
+
+func TestUpdateMe_NeedsASession(t *testing.T) {
+	f := newFixture(t)
+
+	rec := f.do(t, "PATCH", "/me", `{"nickname":"Ada"}`)
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
