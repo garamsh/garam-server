@@ -44,6 +44,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     icon: MessagesSquare,
     home: "chat",
     items: [{ label: "shell.chat.chat", segment: "chat" }],
+    action: { label: "chat.new", segment: "chat?new=1" },
   },
   {
     id: "bots",

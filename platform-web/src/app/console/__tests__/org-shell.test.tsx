@@ -3,7 +3,10 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { OrgShellRead } from "@/app/console/_components/org-shell-read";
-import { useOrgShell } from "@/app/console/_components/org-shell";
+import {
+  useOrgShell,
+  type ShellChats,
+} from "@/app/console/_components/org-shell";
 import { useOrgRole } from "@/app/console/_components/org-role";
 import {
   API_URL,
@@ -37,12 +40,21 @@ function RoleProbe() {
   return <p>{role ? en[`shared.role.${role}`] : "No role"}</p>;
 }
 
+function chatsText(chats: ShellChats | null | undefined): string {
+  if (!chats) return "Chats: none (-, next -)";
+  const rows = chats.rows
+    .map((row) => `${row.name}/${row.unread}/${row.last}`)
+    .join("; ");
+  return `Chats: ${rows || "empty"} (${chats.unread}, next ${chats.next ?? "-"})`;
+}
+
 function ShellProbe() {
   const shell = useOrgShell();
   return (
     <>
       <p>Name: {shell?.name ?? "none"}</p>
       <p>Hidden: {shell?.hidden.join(", ") || "none"}</p>
+      <p>{chatsText(shell?.chats)}</p>
     </>
   );
 }
@@ -230,7 +242,7 @@ describe("the sections the shell leaves out", () => {
 });
 
 describe("what the shell reads", () => {
-  it("is the organizations, the role and one permission check, and no object list", async () => {
+  it("is the organizations, the role, one permission check and the first page of chats, and no object list", async () => {
     const asked: string[] = [];
     server.events.on("request:start", ({ request }) => {
       asked.push(`${request.method} ${new URL(request.url).pathname}`);
@@ -241,8 +253,132 @@ describe("what the shell reads", () => {
     expect([...asked].sort()).toEqual([
       "GET /me",
       "GET /orgs",
+      "GET /orgs/acme/agents",
+      "GET /orgs/acme/chat",
+      "GET /orgs/acme/groups",
       "GET /orgs/acme/members",
+      "GET /orgs/acme/registered-bots",
       "POST /orgs/acme/permission-checks",
     ]);
+  });
+});
+
+const ENG = "grn:acme/iam/group/eng";
+const BOT = "grn:acme/iam/registered-bot/helper";
+
+/** The chat of the caller, as the API answers its first page. */
+function answerChats(
+  chats: Record<string, unknown> | "denied",
+  seen: string[] = [],
+) {
+  server.use(
+    http.get(`${API_URL}/orgs/acme/chat`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return chats === "denied"
+        ? HttpResponse.json(
+            { kind: "permission_denied", message: "no" },
+            { status: 403 },
+          )
+        : HttpResponse.json(chats as Record<string, unknown>);
+    }),
+    http.get(`${API_URL}/orgs/acme/groups`, () =>
+      HttpResponse.json([
+        {
+          grn: ENG,
+          orgGrn: "grn:root/iam/org/acme",
+          name: "Engineers",
+          roles: [],
+        },
+      ]),
+    ),
+    http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      HttpResponse.json({ bots: [] }),
+    ),
+    http.get(`${API_URL}/orgs/acme/agents`, () => HttpResponse.json([])),
+  );
+}
+
+describe("the chats the shell reads", () => {
+  const sent = {
+    id: "m1",
+    kind: "chat",
+    sender: BOT,
+    recipient: aliceMembership.userGrn,
+    toGroup: false,
+    body: "x".repeat(200),
+    sentAt: "2026-12-13T09:00:00Z",
+  };
+
+  it("are the first page with each chat's name, unread count and last words, and the total", async () => {
+    answerChats({
+      conversations: [
+        {
+          with: ENG,
+          group: true,
+          unread: 2,
+          last: { ...sent, recipient: ENG, toGroup: true, body: "ship it" },
+        },
+        { with: BOT, group: false, unread: 0, last: sent },
+      ],
+      next: "cursor-2",
+      unread: 7,
+    });
+
+    await renderRead();
+
+    expect(
+      screen.getByText(
+        `Chats: Engineers/2/ship it; helper/0/${"x".repeat(80)} (7, next cursor-2)`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("are none, and unread for no one, when the server denies the chat", async () => {
+    const asked: string[] = [];
+    answerChats({ conversations: [], unread: 0 }, asked);
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:chat.read" ? "deny" : "allow",
+      ),
+    );
+
+    await renderRead();
+
+    expect(screen.getByText("Hidden: chat")).toBeInTheDocument();
+    expect(screen.getByText("Chats: none (-, next -)")).toBeInTheDocument();
+    expect(asked, "a denied chat is not read").toEqual([]);
+  });
+
+  it("are none, not an empty list, when the read is refused or never answered", async () => {
+    answerChats("denied");
+    await renderRead();
+    expect(screen.getByText("Chats: none (-, next -)")).toBeInTheDocument();
+  });
+
+  it("are none, not a failed page, when the API does not answer", async () => {
+    answerChats({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/orgs/acme/chat`, () => HttpResponse.error()),
+    );
+    await renderRead();
+    expect(screen.getByText("Chats: none (-, next -)")).toBeInTheDocument();
+  });
+
+  it("keep their names where a list of names was refused: the GRN's last segment", async () => {
+    answerChats({
+      conversations: [{ with: BOT, group: false, unread: 1 }],
+      unread: 1,
+    });
+    server.use(
+      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({ message: "no" }, { status: 403 }),
+      ),
+    );
+
+    await renderRead();
+
+    expect(
+      screen.getByText("Chats: helper/1/null (1, next -)"),
+    ).toBeInTheDocument();
   });
 });

@@ -28,6 +28,12 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.older": "이전 메시지",
   "chat.latest": "최신 메시지로",
   "chat.moreChats": "채팅 더 보기",
-  "chat.latestChats": "최근 채팅",
+  "chat.dock": "채팅",
+  "chat.search": "채팅 검색",
+  "chat.searching": "나머지 채팅을 불러오는 중…",
+  "chat.noMatch": "일치하는 채팅이 없습니다.",
+  "chat.allChats": "모든 채팅",
+  "chat.listUnavailable": "채팅을 불러오지 못했습니다.",
+  "chat.moreFailed": "채팅을 더 불러오지 못했습니다.",
   "chat.closed": "{name} 님은 더 이상 없습니다. 이 채팅은 읽을 수만 있습니다.",
 };

@@ -37,6 +37,15 @@ func (s *Server) chatCall(r *http.Request, orgSlug apigen.Org, action string) (*
 	return c, nil
 }
 
+// chatSelf is who a chat route acts as: a member through a session, or a
+// registered bot through its own credential (ADR-0276). The routes of both
+// are one set of handlers over it, so a person and a bot are one kind of
+// participant in what they read and write.
+type chatSelf struct {
+	org grn.GRN
+	me  string
+}
+
 // chatPeer checks that with names a group the caller is in or a member
 // or bot of the organization other than the caller, and says which. A
 // group the caller is not in, a participant of another organization and
@@ -47,13 +56,13 @@ func (s *Server) chatCall(r *http.Request, orgSlug apigen.Org, action string) (*
 // member or bot who has since left, or whose registration has ended, is
 // still the caller's to read, since it holds what they said to each
 // other; it is not open, and a post to it is refused (writing).
-func (s *Server) chatPeer(r *http.Request, c *caller, with string, writing bool) (isGroup, open bool, err error) {
+func (s *Server) chatPeer(r *http.Request, who chatSelf, with string, writing bool) (isGroup, open bool, err error) {
 	g, err := grn.Parse(with)
 	if err != nil {
 		return false, false, chat.ErrNoPartner
 	}
 	if g.Service == "iam" && g.ServiceType == "group" {
-		in, err := s.chats.InGroup(r.Context(), c.org, with, c.user.GRN.String())
+		in, err := s.chats.InGroup(r.Context(), who.org, with, who.me)
 		if err != nil {
 			return false, false, err
 		}
@@ -62,10 +71,10 @@ func (s *Server) chatPeer(r *http.Request, c *caller, with string, writing bool)
 		}
 		return true, true, nil
 	}
-	if with == c.user.GRN.String() {
+	if with == who.me {
 		return false, false, chat.ErrSelf
 	}
-	open, err = s.chats.Participant(r.Context(), c.org, with)
+	open, err = s.chats.Participant(r.Context(), who.org, with)
 	if err != nil {
 		return false, false, err
 	}
@@ -75,7 +84,7 @@ func (s *Server) chatPeer(r *http.Request, c *caller, with string, writing bool)
 	if writing {
 		return false, false, chat.ErrNoPartner
 	}
-	had, err := s.chats.HasDirectChat(r.Context(), c.org, c.user.GRN.String(), with)
+	had, err := s.chats.HasDirectChat(r.Context(), who.org, who.me, with)
 	if err != nil {
 		return false, false, err
 	}
@@ -96,14 +105,53 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	return out
 }
 
+// memberChat is the chat call of a signed-in member: the organization
+// and the member, once they hold action.
+func (s *Server) memberChat(r *http.Request, orgSlug apigen.Org, action string) (chatSelf, error) {
+	c, err := s.chatCall(r, orgSlug, action)
+	if err != nil {
+		return chatSelf{}, err
+	}
+	return chatSelf{org: c.org, me: c.user.GRN.String()}, nil
+}
+
+// botChat is the chat call of a registered bot: the organization and the
+// bot the credential stands for. The credential is the whole of its
+// authority, as for its mail, so no action is asked.
+func (s *Server) botChat(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) (chatSelf, error) {
+	if s.chats == nil {
+		return chatSelf{}, errorx.New(errorx.KindUnavailable, "chat is not configured")
+	}
+	held, err := s.botCall(r, orgSlug, bot)
+	if err != nil {
+		return chatSelf{}, err
+	}
+	return chatSelf{org: orgGRN(orgSlug), me: held.String()}, nil
+}
+
 // ListChats lists the caller's conversations.
 func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListChatsParams) {
-	c, err := s.chatCall(r, orgSlug, org.ActionChatRead)
+	who, err := s.memberChat(r, orgSlug, org.ActionChatRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	page, err := s.chats.Conversations(r.Context(), c.org, c.user.GRN.String(), chatQuery(params.Before))
+	s.listChats(w, r, who, params.Before)
+}
+
+// ListBotChats lists the conversations of the bot that presents its
+// credential.
+func (s *Server) ListBotChats(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListBotChatsParams) {
+	who, err := s.botChat(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.listChats(w, r, who, params.Before)
+}
+
+func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf, before *string) {
+	page, err := s.chats.Conversations(r.Context(), who.org, who.me, chatQuery(before))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -125,17 +173,32 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, orgSlug apige
 
 // ListChatMessages reads one conversation of the caller.
 func (s *Server) ListChatMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListChatMessagesParams) {
-	c, err := s.chatCall(r, orgSlug, org.ActionChatRead)
+	who, err := s.memberChat(r, orgSlug, org.ActionChatRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	isGroup, open, err := s.chatPeer(r, c, params.With, false)
+	s.listChatMessages(w, r, who, params.With, params.Before)
+}
+
+// ListBotChatMessages reads one conversation of the bot that presents its
+// credential.
+func (s *Server) ListBotChatMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListBotChatMessagesParams) {
+	who, err := s.botChat(r, orgSlug, bot)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	page, err := s.chats.Messages(r.Context(), c.org, c.user.GRN.String(), params.With, isGroup, chatQuery(params.Before))
+	s.listChatMessages(w, r, who, params.With, params.Before)
+}
+
+func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who chatSelf, with string, before *string) {
+	isGroup, open, err := s.chatPeer(r, who, with, false)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	page, err := s.chats.Messages(r.Context(), who.org, who.me, with, isGroup, chatQuery(before))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -152,11 +215,26 @@ func (s *Server) ListChatMessages(w http.ResponseWriter, r *http.Request, orgSlu
 
 // PostChatMessage says something to a member, a bot or a group.
 func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.chatCall(r, orgSlug, org.ActionChatPost)
+	who, err := s.memberChat(r, orgSlug, org.ActionChatPost)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	s.postChatMessage(w, r, who)
+}
+
+// PostBotChatMessage says something as the bot that presents its
+// credential.
+func (s *Server) PostBotChatMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
+	who, err := s.botChat(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.postChatMessage(w, r, who)
+}
+
+func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who chatSelf) {
 	var body apigen.ChatDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -167,7 +245,7 @@ func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	isGroup, _, err := s.chatPeer(r, c, body.To, true)
+	isGroup, _, err := s.chatPeer(r, who, body.To, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -176,7 +254,7 @@ func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug
 	if body.RepliedTo != nil {
 		d.RepliedTo = *body.RepliedTo
 	}
-	m, err := s.chats.Post(r.Context(), c.org, c.user.GRN.String(), isGroup, d)
+	m, err := s.chats.Post(r.Context(), who.org, who.me, isGroup, d)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -186,17 +264,32 @@ func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug
 
 // ReadChat marks a conversation of the caller read.
 func (s *Server) ReadChat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ReadChatParams) {
-	c, err := s.chatCall(r, orgSlug, org.ActionChatRead)
+	who, err := s.memberChat(r, orgSlug, org.ActionChatRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	isGroup, _, err := s.chatPeer(r, c, params.With, false)
+	s.readChat(w, r, who, params.With, params.UpTo)
+}
+
+// ReadBotChat marks a conversation of the bot that presents its
+// credential read.
+func (s *Server) ReadBotChat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ReadBotChatParams) {
+	who, err := s.botChat(r, orgSlug, bot)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.chats.Read(r.Context(), c.org, c.user.GRN.String(), params.With, isGroup, params.UpTo); err != nil {
+	s.readChat(w, r, who, params.With, params.UpTo)
+}
+
+func (s *Server) readChat(w http.ResponseWriter, r *http.Request, who chatSelf, with, upTo string) {
+	isGroup, _, err := s.chatPeer(r, who, with, false)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.chats.Read(r.Context(), who.org, who.me, with, isGroup, upTo); err != nil {
 		writeError(w, err)
 		return
 	}

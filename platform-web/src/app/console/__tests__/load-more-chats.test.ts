@@ -1,0 +1,119 @@
+import { HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { moreChats } from "@/app/console/_components/load-more-chats";
+import { API_URL, aliceMembership } from "@/testing/mocks/handlers";
+import { server } from "@/testing/setup";
+
+const ENG = "grn:acme/iam/group/eng";
+const OLD = "grn:root/iam/user/old";
+
+const message = (body: string) => ({
+  id: "m1",
+  kind: "chat",
+  sender: OLD,
+  recipient: aliceMembership.userGrn,
+  toGroup: false,
+  body,
+  sentAt: "2026-12-13T09:00:00Z",
+});
+
+/** The organization's chat answering what is read before a cursor. */
+function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
+  server.use(
+    http.get(`${API_URL}/orgs/acme/chat`, ({ request }) => {
+      seen.push(new URL(request.url).search);
+      return chat();
+    }),
+    http.get(`${API_URL}/orgs/acme/members`, () =>
+      HttpResponse.json([aliceMembership]),
+    ),
+    http.get(`${API_URL}/orgs/acme/groups`, () =>
+      HttpResponse.json([
+        {
+          grn: ENG,
+          orgGrn: "grn:root/iam/org/acme",
+          name: "Engineers",
+          roles: [],
+        },
+      ]),
+    ),
+    http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      HttpResponse.json({ bots: [] }),
+    ),
+    http.get(`${API_URL}/orgs/acme/agents`, () => HttpResponse.json([])),
+  );
+}
+
+describe("moreChats", () => {
+  it("reads the page after the cursor, with names, unread and last words", async () => {
+    const seen: string[] = [];
+    answer(
+      () =>
+        HttpResponse.json({
+          conversations: [
+            {
+              with: ENG,
+              group: true,
+              unread: 1,
+              last: message("x".repeat(200)),
+            },
+            { with: OLD, group: false, unread: 0 },
+          ],
+          next: "cursor-3",
+          unread: 4,
+        }),
+      seen,
+    );
+
+    const page = await moreChats("acme", "cursor-2");
+
+    expect(seen, "the cursor goes to the server as `before`").toEqual([
+      "?before=cursor-2",
+    ]);
+    expect(page?.next).toBe("cursor-3");
+    expect(page?.unread).toBe(4);
+    expect(page?.rows[0]).toMatchObject({
+      with: ENG,
+      group: true,
+      name: "Engineers",
+      unread: 1,
+    });
+    expect(page?.rows[0]?.last).toHaveLength(80);
+    expect(page?.rows[1]).toMatchObject({ name: "old", last: null });
+  });
+
+  it("is the end of the list where the page has no next cursor", async () => {
+    answer(() => HttpResponse.json({ conversations: [], unread: 0 }));
+
+    expect(await moreChats("acme", "cursor-2")).toEqual({
+      rows: [],
+      next: null,
+      unread: 0,
+    });
+  });
+
+  it("gives null, not a thrown error, where the read is refused or unreachable", async () => {
+    answer(() =>
+      HttpResponse.json(
+        { kind: "permission_denied", message: "no" },
+        { status: 403 },
+      ),
+    );
+    expect(await moreChats("acme", "cursor-2")).toBeNull();
+
+    answer(() => HttpResponse.error());
+    expect(await moreChats("acme", "cursor-2")).toBeNull();
+  });
+
+  it("reads nothing for an organization or a cursor that is empty", async () => {
+    const seen: string[] = [];
+    answer(() => HttpResponse.json({ conversations: [], unread: 0 }), seen);
+
+    expect(await moreChats("", "cursor-2")).toBeNull();
+    expect(await moreChats("acme", "")).toBeNull();
+    expect(seen, "control: a valid call does read").toEqual([]);
+    await moreChats("acme", "cursor-2");
+    expect(seen).toHaveLength(1);
+  });
+});

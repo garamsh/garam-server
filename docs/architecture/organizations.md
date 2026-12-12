@@ -73,7 +73,8 @@ registered bot, and the owner cannot read its mailbox from garam.sh:
 the bot reads, takes and answers its mail with a credential of its own
 that the owner collects after acceptance, a later collection rotating it and being written to the trace
 (`issueRegisteredBotCredential`, `listRegisteredBotMail`,
-`takeRegisteredBotMail`, `replyRegisteredBotMail`), which every session
+`takeRegisteredBotMail`, `replyRegisteredBotMail`, and the bot's chat
+under §Chat), which every session
 is refused on and which ends with the registration and with its
 registrant
 ([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)).
@@ -242,6 +243,14 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
+- A registered bot reads and answers the chat with its own credential
+  ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
+  `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
+  `readBotChat` under `/orgs/{org}/registered-bots/{bot}/chat`, the same
+  handlers over who is acting. The credential names the bot, so it is
+  the sender; no session opens these routes, and no `iam:chat.*` action
+  is asked of a bot. Ending the registration revokes the credential and
+  closes the chat.
 
 ### Presence and work
 

@@ -1,0 +1,65 @@
+// Next.js exports no public test for its redirect throw; this is the
+// module `redirect()` itself builds the error from.
+import { isRedirectError } from "next/dist/client/components/redirect-error";
+
+import {
+  lookupAgents,
+  lookupChats,
+  lookupGroups,
+  lookupOrgMembers,
+  lookupRegisteredBots,
+} from "@/features/orgs";
+
+import { chatNames } from "./chat-names";
+import type { ShellChats } from "./org-shell";
+
+/** What a read answered, or null where it failed in any way. */
+export async function settle<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return null;
+  }
+}
+
+/** The longest last-message preview the column and the dock carry. */
+const PREVIEW = 80;
+
+/**
+ * The caller's first page of conversations with their names (ADR-0276),
+ * or null where the server denied the read or never answered it: the
+ * column and the dock then show no chats, and the page says why.
+ */
+export async function readChats(
+  slug: string,
+  members?: Awaited<ReturnType<typeof lookupOrgMembers>> | null,
+  before?: string,
+): Promise<ShellChats | null> {
+  const [chats, read, agents, bots, groups] = await Promise.all([
+    settle(lookupChats(slug, before)),
+    members === undefined ? settle(lookupOrgMembers(slug)) : members,
+    settle(lookupAgents(slug)),
+    settle(lookupRegisteredBots(slug)),
+    settle(lookupGroups(slug)),
+  ]);
+  if (chats?.status !== "ok") return null;
+  const unavailable = { status: "unreachable" } as const;
+  const { nameOf } = chatNames({
+    members: read ?? unavailable,
+    agents: agents ?? unavailable,
+    bots: bots ?? unavailable,
+    groups: groups ?? unavailable,
+  });
+  return {
+    rows: chats.data.conversations.map((c) => ({
+      with: c.with,
+      group: c.group,
+      name: nameOf(c.with),
+      unread: c.unread,
+      last: c.last ? c.last.body.slice(0, PREVIEW) : null,
+    })),
+    next: chats.data.next ?? null,
+    unread: chats.data.unread,
+  };
+}

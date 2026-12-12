@@ -22,6 +22,7 @@ import {
 import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { ChatList } from "./chat-list";
 import { IntentLink } from "./intent-link";
 import {
   isUnknownOrg,
@@ -241,18 +242,28 @@ function OrgColumn({ orgs, onNavigate }: Props) {
           </Button>
         )}
       </div>
-      <ul aria-label={t(entry.label)} className="flex flex-col gap-1 p-3">
-        {entry.items.map((item) => (
-          <ItemRow
-            key={item.segment}
-            item={item}
+      {entry.id === "chat" ? (
+        <div className="p-3">
+          <ChatList
             org={location.org}
-            current={location.section.segment}
-            hidden={hidden}
+            chats={shell?.chats}
             onNavigate={onNavigate}
           />
-        ))}
-      </ul>
+        </div>
+      ) : (
+        <ul aria-label={t(entry.label)} className="flex flex-col gap-1 p-3">
+          {entry.items.map((item) => (
+            <ItemRow
+              key={item.segment}
+              item={item}
+              org={location.org}
+              current={location.section.segment}
+              hidden={hidden}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </ul>
+      )}
     </>
   );
 }

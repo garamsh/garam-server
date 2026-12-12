@@ -1,7 +1,3 @@
-// Next.js exports no public test for its redirect throw; this is the
-// module `redirect()` itself builds the error from.
-import { isRedirectError } from "next/dist/client/components/redirect-error";
-
 import { getSession } from "@/features/auth";
 import { lookupOrgMembers } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
@@ -9,22 +5,14 @@ import { checkPermissions } from "@/lib/permission-check";
 import { listConsoleOrgs } from "./console-orgs";
 import { CONSOLE_SECTIONS } from "./navigation";
 import { ReportOrgShell } from "./org-shell";
-
-/** What a read answered, or null where it failed in any way. */
-async function settle<T>(read: Promise<T>): Promise<T | null> {
-  try {
-    return await read;
-  } catch (error) {
-    if (isRedirectError(error)) throw error;
-    return null;
-  }
-}
+import { readChats, settle } from "./read-chats";
 
 /**
  * Reads what the shell above the organization's pages needs and
  * reports it: the organization's name and the caller, the caller's
  * role for the list column, and which sections the server denies,
- * asked in one check. The palette searches
+ * asked in one check, and the first page of the caller's chats unless
+ * the chat is denied. The palette searches
  * by name when something is typed (`searchOrgObjects`), so no object
  * list is read here. Nothing here is a page's, so no failure reaches an
  * error or not-found boundary: a read that fails leaves its part empty,
@@ -63,6 +51,7 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
       ),
     )
     .map((entry) => entry.segment);
+  const chats = hidden.includes("chat") ? null : await readChats(slug, members);
 
   return (
     <ReportOrgShell
@@ -71,6 +60,7 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
       user={user && { grn: user.grn, nickname: user.nickname }}
       role={me?.role ?? null}
       hidden={hidden}
+      chats={chats}
     />
   );
 }

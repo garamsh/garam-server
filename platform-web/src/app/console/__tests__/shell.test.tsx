@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,13 +8,17 @@ import { ShellList } from "@/app/console/_components/shell-list";
 import { ShellRail } from "@/app/console/_components/shell-rail";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
+import type { ShellChats } from "@/app/console/_components/org-shell";
 
-const path = vi.hoisted(() => ({ current: "/console/orgs/acme" }));
+const path = vi.hoisted(() => ({ current: "/console/orgs/acme", search: "" }));
+const more = vi.hoisted(() => ({ moreChats: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => path.current,
   useRouter: () => ({ push: () => {} }),
+  useSearchParams: () => new URLSearchParams(path.search),
 }));
+vi.mock("@/app/console/_components/load-more-chats", () => more);
 vi.mock("@/features/auth/actions", () => ({ logOut: vi.fn() }));
 vi.mock("@/lib/set-locale", () => ({ setLocale: vi.fn() }));
 
@@ -44,6 +48,8 @@ function renderList(
 
 beforeEach(() => {
   path.current = "/console/orgs/acme";
+  path.search = "";
+  more.moreChats.mockReset();
 });
 
 describe("the rail", () => {
@@ -316,5 +322,165 @@ describe("the list column of an organization the caller does not hold", () => {
     expect(
       screen.queryByRole("link", { name: "Bots" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+const ENG = "grn:acme/iam/group/eng";
+const MINA = "grn:root/iam/user/mina";
+const OPS = "grn:acme/iam/registered-bot/ops";
+
+const chats: ShellChats = {
+  rows: [
+    { with: ENG, group: true, name: "eng", unread: 3, last: "ship it" },
+    { with: MINA, group: false, name: "Mina", unread: 0, last: "ok" },
+    { with: OPS, group: false, name: "Ops", unread: 1, last: null },
+  ],
+  next: null,
+  unread: 4,
+};
+
+function renderChat(shellChats: ShellChats | null | undefined = chats) {
+  path.current = "/console/orgs/acme/chat";
+  return render(
+    <LocaleProvider locale="en">
+      <ReportOrgShell
+        org="acme"
+        name="Acme"
+        user={null}
+        role="member"
+        hidden={[]}
+        chats={shellChats}
+      />
+      <ShellList orgs={orgs} />
+    </LocaleProvider>,
+  );
+}
+
+describe("the list column under Chat", () => {
+  it("lists the groups and the direct chats with their unread counts", () => {
+    renderChat();
+
+    const list = screen.getByRole("navigation", { name: "Chat list" });
+    const groups = within(list).getByRole("heading", { name: "Groups" });
+    const direct = within(list).getByRole("heading", { name: "Direct" });
+    expect(groups).toBeInTheDocument();
+    expect(direct).toBeInTheDocument();
+    const eng = within(list).getByRole("link", { name: /eng/ });
+    expect(eng).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/chat?with=" + encodeURIComponent(ENG),
+    );
+    expect(within(eng).getByLabelText("3 unread")).toBeInTheDocument();
+    expect(within(list).getByRole("link", { name: /Mina/ })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/chat?with=" + encodeURIComponent(MINA),
+    );
+    expect(
+      within(list).queryByLabelText("0 unread"),
+      "a chat with nothing unread shows no count",
+    ).not.toBeInTheDocument();
+    expect(within(list).getByLabelText("1 unread")).toBeInTheDocument();
+  });
+
+  it("marks the chat that is open", () => {
+    path.search = "with=" + encodeURIComponent(MINA);
+    renderChat();
+
+    expect(screen.getByRole("link", { name: /Mina/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: /eng/ })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("opens a new chat from the row's plus", () => {
+    renderChat();
+
+    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/chat?new=1",
+    );
+    expect(
+      screen.getByRole("link", { name: "Chat, back to the menu" }),
+    ).toHaveAttribute("href", "/console/orgs/acme");
+  });
+
+  it("says so when there is no chat yet", () => {
+    renderChat({ rows: [], next: null, unread: 0 });
+
+    expect(
+      screen.getByText("No chat yet. Start one with New chat."),
+    ).toBeInTheDocument();
+  });
+
+  it("says the chats could not be read rather than showing none", () => {
+    renderChat(null);
+
+    expect(
+      screen.getByText("The chats could not be read."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No chat yet. Start one with New chat."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the next page by its cursor and adds it below", async () => {
+    more.moreChats.mockResolvedValue({
+      rows: [{ with: OPS, group: false, name: "Late", unread: 0, last: null }],
+      next: null,
+      unread: 4,
+    });
+    renderChat({ ...chats, next: "cursor-2" });
+
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+
+    expect(more.moreChats).toHaveBeenCalledWith("acme", "cursor-2");
+    expect(
+      await screen.findByRole("link", { name: /Late/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /eng/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "More chats" }),
+      "the last page has no more",
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps what it has and says so when the next page cannot be read", async () => {
+    more.moreChats.mockResolvedValue(null);
+    renderChat({ ...chats, next: "cursor-2" });
+
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "More chats could not be read.",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "More chats" })).toBeEnabled(),
+    );
+    expect(screen.getByRole("link", { name: /eng/ })).toBeInTheDocument();
+  });
+
+  it("is the entry's own static list for every other entry", () => {
+    path.current = "/console/orgs/acme/agents";
+    render(
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          org="acme"
+          name="Acme"
+          user={null}
+          role="member"
+          hidden={[]}
+          chats={chats}
+        />
+        <ShellList orgs={orgs} />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.queryByRole("navigation", { name: "Chat list" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
   });
 });

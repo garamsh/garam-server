@@ -3573,6 +3573,131 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/chat:
+    get:
+      operationId: listBotChats
+      tags: [chat]
+      summary: List the registered bot's conversations. Presents the bot's credential.
+      description: >-
+        The same answer `listChats` gives a member, for the bot the
+        credential stands for: the chats it takes part in, the latest
+        first, 50 to a page, with how many it has not read (ADR-0276). Only
+        the bot's own credential reads it; a session does not, and the
+        credential of another bot is not found.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/chatBefore'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/chat/messages:
+    get:
+      operationId: listBotChatMessages
+      tags: [chat]
+      summary: Read one conversation of the registered bot. Presents the bot's credential.
+      description: >-
+        The same answer `listChatMessages` gives a member, for the bot: a
+        page of 50 messages, oldest first, of its chat with a member or
+        another bot, or of a group it is in, with `before` and `next` as
+        there. A participant who has left keeps the chat readable with
+        `canPost` false.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/chatWith'
+        - $ref: '#/components/parameters/chatBefore'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: postBotChatMessage
+      tags: [chat]
+      summary: Say something as the registered bot. Presents the bot's credential.
+      description: >-
+        The same as `postChatMessage` with the bot as the sender: the
+        sender is the bot's GRN and a request never names one. `to` is a
+        member or bot of the organization, or a group the bot is in.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatDraft'
+      responses:
+        '201':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/chat/read:
+    post:
+      operationId: readBotChat
+      tags: [chat]
+      summary: Mark a conversation of the registered bot read. Presents the bot's credential.
+      description: >-
+        The same as `readChat` for the bot: marks the conversation read up
+        to the message `upTo`, never back.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/chatWith'
+        - $ref: '#/components/parameters/chatUpTo'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '204':
+          description: Marked read.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/registered-bots/{bot}/credential:
     post:
       operationId: issueRegisteredBotCredential
@@ -3587,7 +3712,7 @@ paths:
         organization's administrators read, so a credential is never
         minted silently. A rotation past 1000 is refused with 429. Ending
         the registration, or its owner leaving or being removed, revokes
-        the credential (ADR-0255). It reaches this bot's mail and access
+        the credential (ADR-0255). It reaches this bot's mail, chat and access
         routes and nothing else, and the owner's session reaches none of
         them.
       parameters:
@@ -9548,7 +9673,7 @@ components:
           type: string
           description: >-
             The credential, presented as `Authorization: Bearer <token>`
-            on the bot's mail and access routes. Answered once.
+            on the bot's mail, chat and access routes. Answered once.
     BotAccessBody:
       type: object
       required: [actor, target, openedAt]
@@ -10558,8 +10683,8 @@ components:
       scheme: bearer
       description: >-
         A registered bot's own credential (ADR-0255), answered once by
-        `issueRegisteredBotCredential`. It reaches that bot's mail, access and
-        presence routes and nothing else.
+        `issueRegisteredBotCredential`. It reaches that bot's mail, chat, access
+        and presence routes and nothing else.
     sessionCookie:
       type: apiKey
       in: cookie

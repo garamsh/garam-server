@@ -6,16 +6,13 @@ import { LocalTime } from "@/components/local-time";
 import { MemberMark } from "@/components/member-mark";
 import { getSession } from "@/features/auth";
 import {
-  agentDisplayName,
   lookupAgents,
   lookupChatMessages,
   lookupChats,
   lookupGroups,
   lookupOrgMembers,
   lookupRegisteredBots,
-  slugFromGrn,
   type ChatMessages,
-  type Conversation,
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 import { readLocale } from "@/lib/locale-server";
@@ -23,6 +20,8 @@ import { translator } from "@/lib/messages";
 import { cn } from "@garam/design/lib/utils";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
+import { chatNames } from "../../../_components/chat-names";
+import { ChatRow } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
 import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
@@ -37,16 +36,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ with?: string; before?: string; chats?: string }>;
+  searchParams: Promise<{ with?: string; before?: string; new?: string }>;
 };
 
-const ROW =
-  "flex h-9 items-center gap-3 rounded-lg px-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
-
 /**
- * The organization's chat (ADR-0274, mockup 8 OChat): the caller's
- * groups and direct chats with an unread count on each, and the one
- * open beside them with its messages and where to write. A person and a
+ * The organization's chat (ADR-0274, mockup 8 OChat): the conversation
+ * the list column opened, with its messages and where to write; the
+ * list itself, with an unread count on each chat, is the column's
+ * (ADR-0276), and the page offers a new chat where none is open. A person and a
  * bot are one kind of participant here: both are named and drawn alike,
  * since only the administration screens say which is which (ADR-0265).
  * Opening a conversation marks it read. A read the server refused or
@@ -60,7 +57,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
 
   const [chats, members, agents, bots, groups, session, thread] =
     await Promise.all([
-      lookupChats(org, query.chats),
+      lookupChats(org),
       lookupOrgMembers(org),
       lookupAgents(org),
       lookupRegisteredBots(org),
@@ -91,104 +88,20 @@ export default async function ChatPage({ params, searchParams }: Params) {
     );
   }
 
-  // Who each GRN is: a name where one was read, else the GRN's own
-  // identifier, so a participant whose list was refused is still shown.
-  const names = new Map<string, string>();
-  if (members.status === "ok") {
-    for (const member of members.data) {
-      names.set(member.userGrn, member.nickname ?? slugFromGrn(member.userGrn));
-    }
-  }
-  if (agents.status === "ok") {
-    for (const agent of agents.data) {
-      names.set(
-        agent.grn,
-        agentDisplayName({
-          identifier: slugFromGrn(agent.grn),
-          name: agent.name ?? null,
-        }),
-      );
-    }
-  }
-  if (bots.status === "ok") {
-    for (const bot of bots.data) names.set(bot.grn, bot.name);
-  }
-  if (groups.status === "ok") {
-    for (const group of groups.data) names.set(group.grn, group.name);
-  }
-  const nameOf = (grn: string) => names.get(grn) ?? slugFromGrn(grn);
+  const { nameOf, candidates: startable } = chatNames({
+    members,
+    agents,
+    bots,
+    groups,
+  });
   const me = session.status === "signed-in" ? session.user.grn : null;
 
   const conversations = chats.data.conversations;
-  const groupChats = conversations.filter((c) => c.group);
-  const directChats = conversations.filter((c) => !c.group);
   // The open conversation may be on another page of the list, so what
-  // is known of it is read where it is found; a group is named by its
-  // GRN, and an unread count that is not known is asked to be marked.
+  // is known of it is read where it is found; an unread count that is
+  // not known is asked to be marked.
   const current = conversations.find((c) => c.with === open);
-
-  // Who a new chat can start with: the other members, the agents and the
-  // active registered bots, which are the ones a message is accepted
-  // for, without a chat with them yet.
-  const startable = new Map<string, string>();
-  if (members.status === "ok") {
-    for (const member of members.data) {
-      startable.set(member.userGrn, nameOf(member.userGrn));
-    }
-  }
-  if (agents.status === "ok") {
-    for (const agent of agents.data)
-      startable.set(agent.grn, nameOf(agent.grn));
-  }
-  if (bots.status === "ok") {
-    for (const bot of bots.data) {
-      if (bot.state === "active") startable.set(bot.grn, bot.name);
-    }
-  }
-  const started = new Set(conversations.map((c) => c.with));
-  const candidates = [...startable.entries()]
-    .filter(([grn]) => grn !== me && !started.has(grn))
-    .sort((a, b) => a[1].localeCompare(b[1]));
-
-  const href = (grn: string) =>
-    `${orgHref(org, "chat")}?with=${encodeURIComponent(grn)}`;
-  const listHref = (cursor?: string) => {
-    const query = new URLSearchParams({
-      ...(open ? { with: open } : {}),
-      ...(cursor ? { chats: cursor } : {}),
-    }).toString();
-    return query ? `${orgHref(org, "chat")}?${query}` : orgHref(org, "chat");
-  };
-
-  const row = (c: Conversation) => (
-    <li key={c.with}>
-      <Link
-        href={href(c.with)}
-        aria-current={c.with === open ? "page" : undefined}
-        className={ROW}
-      >
-        {c.group ? (
-          <span
-            aria-hidden="true"
-            className="w-8 text-center text-lg font-medium text-muted-foreground"
-          >
-            #
-          </span>
-        ) : (
-          <MemberMark kind="person" name={nameOf(c.with)} />
-        )}
-        <span className="flex-1 truncate">{nameOf(c.with)}</span>
-        {c.unread > 0 && (
-          <span
-            aria-label={t("chat.unread", { count: c.unread })}
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
-          >
-            {c.unread}
-          </span>
-        )}
-      </Link>
-    </li>
-  );
+  const candidates = startable(me, new Set(conversations.map((c) => c.with)));
 
   return (
     <div className="flex flex-col gap-6">
@@ -196,75 +109,47 @@ export default async function ChatPage({ params, searchParams }: Params) {
         title={t("chat.title")}
         count={chats.data.unread > 0 ? chats.data.unread : undefined}
       />
-      <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-        <nav aria-label={t("chat.list")} className="flex flex-col gap-4">
-          {groupChats.length > 0 && (
-            <section className="flex flex-col gap-1">
-              <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("chat.groups")}
-              </h2>
-              <ul className="flex flex-col gap-1">{groupChats.map(row)}</ul>
-            </section>
-          )}
-          {directChats.length > 0 && (
-            <section className="flex flex-col gap-1">
-              <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t("chat.direct")}
-              </h2>
-              <ul className="flex flex-col gap-1">{directChats.map(row)}</ul>
-            </section>
-          )}
-          {conversations.length === 0 && (
-            <p className="px-3 text-sm text-muted-foreground">
-              {t("chat.empty")}
-            </p>
-          )}
-          {(chats.data.next || query.chats) && (
-            <p className="flex flex-col gap-1 px-3 text-sm">
-              {chats.data.next && (
-                <Link href={listHref(chats.data.next)} className="underline">
-                  {t("chat.moreChats")}
-                </Link>
-              )}
-              {query.chats && (
-                <Link href={listHref()} className="underline">
-                  {t("chat.latestChats")}
-                </Link>
-              )}
-            </p>
-          )}
-          <details className="group rounded-lg border">
-            <summary className="flex h-9 cursor-pointer items-center px-3 text-sm font-medium">
-              {t("chat.new")}
-            </summary>
-            {candidates.length === 0 ? (
-              <p className="px-3 pb-3 text-sm text-muted-foreground">
-                {t("chat.nobody")}
-              </p>
-            ) : (
-              <ul
-                aria-label={t("chat.newTo")}
-                className="flex flex-col gap-1 p-2"
-              >
-                {candidates.map(([grn, name]) => (
-                  <li key={grn}>
-                    <Link href={href(grn)} className={ROW}>
-                      <MemberMark kind="person" name={name} />
-                      <span className="flex-1 truncate">{name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
-        </nav>
-
+      <div className="flex flex-col gap-6">
         <section
           aria-label={t("chat.messages")}
           className={cn("flex min-w-0 flex-col gap-4")}
         >
           {open === undefined || thread === undefined ? (
-            <EmptyState icon={MessagesSquare} title={t("chat.choose")} />
+            <>
+              <EmptyState icon={MessagesSquare} title={t("chat.choose")} />
+              <section
+                aria-label={t("chat.new")}
+                className="flex flex-col gap-1"
+              >
+                <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {t("chat.new")}
+                </h2>
+                {candidates.length === 0 ? (
+                  <p className="px-3 text-sm text-muted-foreground">
+                    {t("chat.nobody")}
+                  </p>
+                ) : (
+                  <ul
+                    aria-label={t("chat.newTo")}
+                    className="flex flex-col gap-1"
+                  >
+                    {candidates.map(([grn, name]) => (
+                      <ChatRow
+                        key={grn}
+                        org={org}
+                        chat={{
+                          with: grn,
+                          group: false,
+                          name,
+                          unread: 0,
+                          last: null,
+                        }}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
           ) : thread.status === "unreachable" ? (
             <ApiUnreachable subject={t("chat.subject")} />
           ) : thread.status === "forbidden" ? (

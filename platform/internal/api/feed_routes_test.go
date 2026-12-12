@@ -68,6 +68,8 @@ var feedClassification = map[string]string{
 	"reportPresence":               "writes the presence table, which no trigger watches (ADR-0278)",
 	"giveWork":                     "writes the work item table, which no trigger watches (ADR-0278)",
 	"changeWorkItem":               "writes the work item table, which no trigger watches (ADR-0278)",
+	"postBotChatMessage":           "writes the chat tables, which no trigger watches (ADR-0276)",
+	"readBotChat":                  "writes the chat tables, which no trigger watches (ADR-0276)",
 	"changeProduct":                "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductItem":            "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductProcess":         "writes the product tables, which no trigger watches (ADR-0266)",

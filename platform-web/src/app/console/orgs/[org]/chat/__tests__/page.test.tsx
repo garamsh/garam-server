@@ -76,7 +76,7 @@ function answer(
 
 const render = (
   withGrn?: string,
-  cursors: { before?: string; chats?: string } = {},
+  cursors: { before?: string; new?: string } = {},
 ) =>
   renderServerComponent(
     ChatPage({
@@ -103,14 +103,15 @@ describe("the organization's Chat", () => {
 
     expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
     expect(
-      screen.getByText("No chat yet. Start one with New chat."),
+      screen.getByText("Choose a chat from the list."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Choose a chat from the list."),
+      screen.getByRole("region", { name: "New chat" }),
+      "where no chat is open, a new one is offered",
     ).toBeInTheDocument();
   });
 
-  it("lists groups and direct chats with an unread count on each", async () => {
+  it("leaves the list of chats to the list column and counts what is unread over all", async () => {
     answer({
       conversations: [
         {
@@ -119,29 +120,58 @@ describe("the organization's Chat", () => {
           last: message("1", BOT, ENG, "build is green"),
           unread: 2,
         },
-        {
-          with: BOT,
-          group: false,
-          last: message("2", BOT, ALICE, "done"),
-          unread: 0,
-        },
       ],
-      unread: 2,
+      unread: 5,
     });
     await render();
 
-    const list = screen.getByRole("navigation", { name: "Chat list" });
-    const group = within(list).getByRole("link", { name: /Engineering|eng/ });
-    expect(group).toHaveAttribute(
-      "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(ENG)}`,
-    );
-    expect(within(group).getByLabelText("2 unread")).toHaveTextContent("2");
-    expect(within(list).getByText("Groups")).toBeInTheDocument();
-    expect(within(list).getByText("Direct")).toBeInTheDocument();
     expect(
-      within(list).getByRole("link", { name: /helper/ }),
-    ).toBeInTheDocument();
+      screen.queryByRole("navigation", { name: "Chat list" }),
+      "the column carries the list (ADR-0276)",
+    ).toBeNull();
+    expect(screen.queryByText("build is green")).toBeNull();
+    expect(screen.getByRole("heading", { name: /Chat/ })).toHaveTextContent(
+      "5",
+    );
+  });
+
+  it("offers a new chat only with who the caller has not talked to", async () => {
+    answer(
+      {
+        conversations: [
+          {
+            with: "grn:acme/iam/registered-bot/live",
+            group: false,
+            last: message("1", ALICE, "grn:acme/iam/registered-bot/live", "hi"),
+            unread: 0,
+          },
+        ],
+        unread: 0,
+      },
+      undefined,
+      [],
+      [
+        bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
+        bot("grn:acme/iam/registered-bot/fresh", "Fresh bot", "active"),
+      ],
+    );
+    await render(undefined, { new: "1" });
+
+    const people = screen.getByRole("list", { name: "Chat with" });
+    expect(
+      within(people).getByRole("link", { name: /Fresh bot/ }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
+    );
+    expect(within(people).queryByText("Live bot")).toBeNull();
+  });
+
+  it("offers no new chat beside a conversation that is open", async () => {
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    await render(BOT);
+
+    expect(screen.queryByRole("region", { name: "New chat" })).toBeNull();
   });
 
   it("opens a conversation with its messages and a place to write", async () => {
@@ -272,23 +302,6 @@ describe("the organization's Chat", () => {
     expect(
       screen.queryByRole("link", { name: "Back to the latest" }),
     ).toBeNull();
-  });
-
-  it("pages the conversations by their cursor", async () => {
-    const seen: URL[] = [];
-    answer({ conversations: [], unread: 0, next: "7|grn:x" }, undefined, seen);
-    await render(undefined, { chats: "9|grn:y" });
-
-    const asked = seen.find((url) => url.pathname.endsWith("/orgs/acme/chat"));
-    expect(asked?.searchParams.get("before")).toBe("9|grn:y");
-    expect(screen.getByRole("link", { name: "More chats" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/chat?chats=7%7Cgrn%3Ax",
-    );
-    expect(screen.getByRole("link", { name: "Latest chats" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/chat",
-    );
   });
 
   it("reads a chat with someone who is gone but does not offer to write to them", async () => {

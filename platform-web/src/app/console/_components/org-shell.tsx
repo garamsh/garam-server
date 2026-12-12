@@ -6,11 +6,34 @@ import { useEffect, useSyncExternalStore } from "react";
 import { parseConsolePath } from "./navigation";
 import type { OrgRole } from "./org-role";
 
+/** One chat of the caller as the list column and the dock draw it (ADR-0276). */
+export type ShellChat = {
+  /** The GRN of the other participant, or of the group. */
+  with: string;
+  group: boolean;
+  /** The name the organization's lists gave it, else the GRN's last segment. */
+  name: string;
+  unread: number;
+  /** The body of the last message, where there is one. */
+  last: string | null;
+};
+
+/**
+ * The first page of the caller's conversations, the latest first, and
+ * how many messages are unread over all of them. `next` is the cursor
+ * of the page after it.
+ */
+export type ShellChats = {
+  rows: readonly ShellChat[];
+  next: string | null;
+  unread: number;
+};
+
 /**
  * What the organization's layout read for the shell around its pages:
  * its name, who the caller is, their role and the sections the
- * server denies them. A part whose read failed is empty: no name, no
- * user, no role, no entry left out.
+ * server denies them, and their chats. A part whose read failed is
+ * empty: no name, no user, no role, no entry left out, no chats.
  */
 export type OrgShell = {
   org: string;
@@ -19,6 +42,8 @@ export type OrgShell = {
   role: OrgRole | null;
   /** Keys of the sections whose read the server denied. */
   hidden: readonly string[];
+  /** Null where the chats were not read or the server denied them. */
+  chats?: ShellChats | null;
 };
 
 // The organization's layout reads these; the list column and the palette
@@ -60,6 +85,7 @@ export function ReportOrgShell(shell: OrgShell) {
     shell.user?.nickname,
     shell.role,
     shell.hidden,
+    shell.chats,
   ]);
   return null;
 }
