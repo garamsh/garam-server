@@ -8,8 +8,9 @@ WHERE visibility = 'public' OR org_grn = sqlc.arg('org_grn')
 ORDER BY grn;
 
 -- name: CreateInstallation :one
-INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO installations (grn, org_grn, user_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
+VALUES (sqlc.arg('grn'), sqlc.narg('org_grn'), sqlc.narg('user_grn'), sqlc.arg('app_grn'), sqlc.arg('scope'),
+        sqlc.arg('project_grns'), sqlc.arg('created_by'), sqlc.arg('created_at'), sqlc.arg('accepted_actions'))
 RETURNING *;
 
 -- Held while an installation is written, so the app is not made private
@@ -69,6 +70,9 @@ SELECT * FROM installations WHERE grn = $1;
 -- name: ListInstallations :many
 SELECT * FROM installations WHERE org_grn = $1 ORDER BY grn;
 
+-- name: ListUserInstallations :many
+SELECT * FROM installations WHERE user_grn = $1 ORDER BY grn;
+
 -- name: CountLiveInstallations :one
 SELECT count(*)::bigint FROM installations WHERE grn = $1 AND revoked_at IS NULL;
 
@@ -101,8 +105,9 @@ FOR NO KEY UPDATE OF n;
 SELECT count(*)::bigint FROM instances WHERE installation_grn = $1;
 
 -- name: CreateInstance :one
-INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO instances (grn, org_grn, user_grn, installation_grn, created_by, created_at, name, description, kind)
+VALUES (sqlc.arg('grn'), sqlc.narg('org_grn'), sqlc.narg('user_grn'), sqlc.arg('installation_grn'),
+        sqlc.arg('created_by'), sqlc.arg('created_at'), sqlc.arg('name'), sqlc.arg('description'), sqlc.arg('kind'))
 RETURNING *;
 
 -- name: GetInstance :one
@@ -304,7 +309,8 @@ SELECT 'grn:user-' || grn_id(held.user_grn) || '/iam/instance/'
        held.user_grn, held.grn, held.created_by, sqlc.arg('created_at'),
        'default cluster', 'The bot cluster garam runs for every person.', '', false
 FROM held
-ON CONFLICT (installation_grn) WHERE user_grn IS NOT NULL DO NOTHING;
+ON CONFLICT (installation_grn)
+    WHERE user_grn IS NOT NULL AND installation_grn LIKE '%/iam/installation/garam-default-cluster' DO NOTHING;
 
 -- name: GetPersonalDefaultInstance :one
 SELECT i.* FROM instances AS i

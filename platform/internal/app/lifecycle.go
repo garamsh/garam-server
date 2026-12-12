@@ -40,6 +40,11 @@ type Removed struct {
 // first purge leaves the installation standing, so the uninstall can
 // be asked again.
 func (l Lifecycle) Uninstall(ctx context.Context, actor grn.GRN, installation *Installation) ([]grn.GRN, error) {
+	if installation.User != (grn.GRN{}) {
+		// A person's installation is decided by the person: no policy
+		// names it or its instances (ADR-0250 decision 1).
+		return l.Store.DeleteInstallation(ctx, installation.GRN)
+	}
 	held, err := l.Store.ListInstances(ctx, installation.GRN)
 	if err != nil {
 		return nil, err
@@ -81,6 +86,10 @@ func (l Lifecycle) Withdraw(ctx context.Context, actor grn.GRN, a *App) error {
 }
 
 func (l Lifecycle) withdrawFrom(ctx context.Context, actor grn.GRN, a *App, i *Installation) error {
+	if i.User != (grn.GRN{}) {
+		// A person's installation holds no permit to withdraw.
+		return nil
+	}
 	purge := policyrelay.Purge{Actor: actor, Org: i.Organization, Entities: []grn.GRN{i.GRN}}
 	kept := []string{}
 	for _, action := range i.AcceptedActions {

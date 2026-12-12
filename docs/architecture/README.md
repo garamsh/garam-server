@@ -2119,7 +2119,7 @@ ADRs:
   the plan table's personal plan (tentative, settings only), placed
   through `/me/default-cluster/declarations`; amends 0246 and 0247
   where they say only organizations hold one; accepted, built in part
-  (#2766; own cluster #2771, desktop #2772)
+  (#2766; own cluster 0254, desktop #2772)
 - [0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)
   — a registered personal bot is a SOUL its owner hands an organization
   by a handshake (requested, invited, active, ended) and nothing else
@@ -2144,6 +2144,12 @@ ADRs:
   directory over other bots' folders, and the isolation value (shared
   kernel, developer mode) is derived for the bot's status; adds to 0250;
   accepted (#2778; display #2779, owner's access #2781)
+- [0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)
+  — a person registers a cluster of their own by installing
+  `garam-bot-connector` for themselves under `/me/installations`, makes
+  its instances and places a personal bot on one in any namespace,
+  decided by the person with no policy asked, so only an app that
+  requests no action; adds to 0250; accepted (#2771; desktop placement #2787)
 - [0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)
   — a registered bot reads, takes and answers its mail with a credential
   of its own (`garam_rbt_`, garam keeps its hash, the owner collects it

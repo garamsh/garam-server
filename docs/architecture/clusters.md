@@ -35,6 +35,15 @@ instance, first met here.
   [apps.md](./apps.md)'s, and every instance's registration, exchange,
   rotation and revocation are what the bullets below describe for a
   cluster.
+- **A person registers a cluster of their own the same way.** Their
+  installation of `garam-bot-connector` and its instances are
+  `grn:user-<id>/iam/installation/...` and `grn:user-<id>/iam/instance/<id>`,
+  made and authorized by the person through `/me/installations`
+  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
+  Registration, exchange and rotation are the instance's and read no
+  organization. The cluster is the person's whole, so a declaration on it
+  may name any namespace, where the default cluster fixes `org-<id>` or
+  `user-<id>`.
 - **Every cluster garam reaches is such a record**, the one garam's
   own deployment runs on included, and garam issues no PEM for a
   cluster

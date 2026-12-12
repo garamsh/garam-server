@@ -2179,9 +2179,25 @@ func (s *fakeAppStore) PersonalDefaultInstance(_ context.Context, user grn.GRN) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, i := range s.instances {
-		if i.User == user {
+		if i.User == user && i.Installation.Identifier == app.DefaultClusterSlug {
 			return i, nil
 		}
 	}
 	return nil, app.ErrInstanceNotFound
+}
+
+// ListUserInstallations answers the person's installations, ordered by
+// GRN.
+func (s *fakeAppStore) ListUserInstallations(_ context.Context, user grn.GRN) ([]*app.Installation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*app.Installation
+	for _, i := range s.installations {
+		if i.User == user {
+			answered := *i
+			out = append(out, &answered)
+		}
+	}
+	slices.SortFunc(out, func(a, b *app.Installation) int { return strings.Compare(a.GRN.String(), b.GRN.String()) })
+	return out, nil
 }

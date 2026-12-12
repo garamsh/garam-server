@@ -79,7 +79,7 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 	}
 	// The request was read before the hold: an app made private or
 	// changed since is not installed on what it no longer says.
-	if !a.InstallableIn(i.Organization) {
+	if i.User != (grn.GRN{}) && !a.InstallableByPerson() || i.User == (grn.GRN{}) && !a.InstallableIn(i.Organization) {
 		return nil, app.ErrAppNotFound
 	}
 	if i.Accept(a, i.AcceptedActions) != nil {
@@ -87,7 +87,8 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 	}
 	row, err := q.CreateInstallation(ctx, db.CreateInstallationParams{
 		Grn:         i.GRN.String(),
-		OrgGrn:      pgtype.Text{String: i.Organization.String(), Valid: true},
+		OrgGrn:      ownerText(i.Organization),
+		UserGrn:     ownerText(i.User),
 		AppGrn:      i.App.String(),
 		Scope:       scope,
 		ProjectGrns: projects,
@@ -200,7 +201,8 @@ func (s *Store) CreateInstance(ctx context.Context, i *app.Instance) (*app.Insta
 	}
 	row, err := q.CreateInstance(ctx, db.CreateInstanceParams{
 		Grn:             i.GRN.String(),
-		OrgGrn:          pgtype.Text{String: i.Organization.String(), Valid: true},
+		OrgGrn:          ownerText(i.Organization),
+		UserGrn:         ownerText(i.User),
 		InstallationGrn: i.Installation.String(),
 		CreatedBy:       i.CreatedBy.String(),
 		CreatedAt:       pgxtype.Timestamptz(i.CreatedAt),
@@ -441,3 +443,12 @@ func (s *Store) IsDefaultInstance(ctx context.Context, g grn.GRN) (bool, error) 
 }
 
 var _ app.DefaultClusterStore = (*Store)(nil)
+
+// ownerText is g as the nullable column of an owner: null for the zero
+// GRN, the owner an installation or an instance does not have.
+func ownerText(g grn.GRN) pgtype.Text {
+	if g == (grn.GRN{}) {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: g.String(), Valid: true}
+}

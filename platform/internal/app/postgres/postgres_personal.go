@@ -34,6 +34,15 @@ func (s *Store) PersonalDefaultInstance(ctx context.Context, user grn.GRN) (*app
 	return rowToInstance(row)
 }
 
+// ListUserInstallations reads the person's installations.
+func (s *Store) ListUserInstallations(ctx context.Context, user grn.GRN) ([]*app.Installation, error) {
+	rows, err := s.q.ListUserInstallations(ctx, pgtype.Text{String: user.String(), Valid: true})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list user installations", nil, nil)
+	}
+	return each(rows, rowToInstallation)
+}
+
 // rowToPersonalInstallation reads a person's own installation.
 func rowToPersonalInstallation(row db.Installation) (*app.Installation, error) {
 	g, err := storedGRNs("installation", row.Grn, row.UserGrn.String, row.AppGrn, row.CreatedBy)

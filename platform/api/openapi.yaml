@@ -4066,6 +4066,390 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /me/installations:
+    post:
+      operationId: createMyInstallation
+      tags: [installation]
+      summary: Install an app for the signed-in person, as their own.
+      description: >-
+        Installs the app for the person under `grn:user-<id>/iam/installation/<app>`
+        (ADR-0254): a person registers a cluster of their own by installing
+        `garam-bot-connector`, then creating an instance of it. A person holds one
+        installation of an app at most: a second answers 409. The app must be
+        public and request no action, since a person's installation is decided
+        by the person and no `permit` is written for it; one that requests
+        actions answers 409. The platform's own apps (`garam-default-cluster`)
+        are answered 403. The route names no person: the session does.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyInstallationCreation'
+      responses:
+        '201':
+          description: The installation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Installation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listMyInstallations
+      tags: [installation]
+      summary: List the installations the signed-in person holds.
+      description: >-
+        Ordered by GRN. It lists the person's installation of the default
+        cluster too, once they placed a bot there (ADR-0250).
+      responses:
+        '200':
+          description: The person's installations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Installation'
+        '401':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}:
+    get:
+      operationId: getMyInstallation
+      tags: [installation]
+      summary: Read one of the signed-in person's installations.
+      description: >-
+        An installation of another owner answers 404.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+      responses:
+        '200':
+          description: The installation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Installation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMyInstallation
+      tags: [installation]
+      summary: Uninstall an app the signed-in person installed.
+      description: >-
+        Deletes the installation with its instances, their keys and tokens.
+        The installation of the default cluster is answered 403, as garam runs it.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+      responses:
+        '204':
+          description: Installation deleted.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}/instances:
+    post:
+      operationId: createMyInstance
+      tags: [instance]
+      summary: Create an instance's record on the signed-in person's installation.
+      description: >-
+        Records that the installation has an instance, under an identifier garam
+        mints in `grn:user-<id>/iam/instance/<id>`, and answers its one-time
+        registration token as `createInstance` does for an organization
+        (ADR-0254). An app whose instance setting is `none` answers 404, and one
+        whose setting is `one` answers 409 while the installation holds its
+        instance. The installation of the default cluster is answered 403.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceCreation'
+      responses:
+        '201':
+          description: Instance created, with its registration token.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedInstance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listMyInstances
+      tags: [instance]
+      summary: List the instances of one of the signed-in person's installations.
+      description: >-
+        Ordered by GRN.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+      responses:
+        '200':
+          description: The installation's instances.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Instance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}/instances/{instance}:
+    get:
+      operationId: getMyInstance
+      tags: [instance]
+      summary: Read one of the signed-in person's instances.
+      description: >-
+        An instance of another installation answers 404.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+      responses:
+        '200':
+          description: The instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMyInstance
+      tags: [instance]
+      summary: Remove an instance of the signed-in person's installation.
+      description: >-
+        Removes the record, which is what the instance authenticates as, so its
+        keys and tokens go with it. An instance of the default cluster is
+        answered 403.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+      responses:
+        '204':
+          description: Instance deleted.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}/instances/{instance}/registration-token:
+    post:
+      operationId: reissueMyInstanceRegistrationToken
+      tags: [instance]
+      summary: Answer a new registration token for one of the signed-in person's instances.
+      description: >-
+        As `reissueInstanceRegistrationToken` does for an organization's
+        instance: a new one-time token, answered once, spending any held. An
+        instance of the default cluster is answered 403.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+      responses:
+        '201':
+          description: The registration token.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceRegistrationToken'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}/instances/{instance}/declarations:
+    get:
+      operationId: listMyInstanceDeclarations
+      tags: [instance]
+      summary: List the declarations placed on one of the signed-in person's instances.
+      description: >-
+        The live declarations, in the order each was last written.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+      responses:
+        '200':
+          description: The instance's live declarations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeclarationList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createMyInstanceDeclaration
+      tags: [instance]
+      summary: Place a new declaration on one of the signed-in person's instances.
+      description: >-
+        Places the object under an identifier garam draws. The instance is the
+        person's own, so no policy is asked; the object is checked as
+        `createInstanceDeclaration` checks one, and may name any namespace, as
+        the person's own cluster accepts any (ADR-0254 decision 4). The
+        installation must belong to an app that hosts bots.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclarationWrite'
+      responses:
+        '201':
+          description: The declaration as stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /me/installations/{installation}/instances/{instance}/declarations/{declaration}:
+    get:
+      operationId: getMyInstanceDeclaration
+      tags: [instance]
+      summary: Read one live declaration on the signed-in person's instance.
+      description: >-
+        A tombstoned declaration answers 404.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+        - $ref: '#/components/parameters/declaration'
+      responses:
+        '200':
+          description: The declaration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putMyInstanceDeclaration
+      tags: [instance]
+      summary: Place a declaration on the signed-in person's instance under the identifier named, or its next generation.
+      description: >-
+        As `putInstanceDeclaration` does for an organization's instance.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+        - $ref: '#/components/parameters/declaration'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclarationWrite'
+      responses:
+        '200':
+          description: The declaration's next generation, as stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '201':
+          description: The declaration, placed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Declaration'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMyInstanceDeclaration
+      tags: [instance]
+      summary: Tombstone a declaration on the signed-in person's instance.
+      description: >-
+        As `deleteInstanceDeclaration` does for an organization's instance.
+      parameters:
+        - $ref: '#/components/parameters/installation'
+        - $ref: '#/components/parameters/instance'
+        - $ref: '#/components/parameters/declaration'
+      responses:
+        '204':
+          description: Declaration tombstoned.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /me/default-cluster/declarations:
     get:
       operationId: listMyDeclarations
@@ -7483,6 +7867,10 @@ components:
           example: grn:acme/iam/installation/garam-bot-connector
         orgGrn:
           type: string
+          description: The organization that owns it, empty where a person does.
+        userGrn:
+          type: string
+          description: The person that owns it, absent where an organization does (ADR-0250, ADR-0254).
         appGrn:
           type: string
         incarnation:
@@ -7516,6 +7904,17 @@ components:
         createdAt:
           type: string
           format: date-time
+    MyInstallationCreation:
+      type: object
+      description: >-
+        What a person says to install an app for themselves (ADR-0254): the
+        app's slug, and nothing of projects, which a person has none of.
+      required: [app]
+      properties:
+        app:
+          type: string
+          description: The slug of the app to install.
+          example: garam-bot-connector
     InstallationCreation:
       type: object
       required: [app]
@@ -7564,6 +7963,10 @@ components:
           example: cluster
         orgGrn:
           type: string
+          description: The organization that owns it, empty where a person does.
+        userGrn:
+          type: string
+          description: The person that owns it, absent where an organization does (ADR-0250, ADR-0254).
         createdBy:
           type: string
           description: The member that created the record.

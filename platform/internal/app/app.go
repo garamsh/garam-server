@@ -381,13 +381,18 @@ func NewInstance(installation *Installation, createdBy grn.GRN, details DetailsP
 	if _, err := rand.Read(b); err != nil {
 		return nil, errorx.Wrap(err, "instance: mint identifier", errorx.KindInternal)
 	}
-	g, err := InstanceGRN(installation.Organization, hex.EncodeToString(b))
+	segment, err := installation.OwnerSegment()
 	if err != nil {
 		return nil, err
+	}
+	g := grn.New(segment, InstanceType, hex.EncodeToString(b))
+	if err := g.Validate(); err != nil {
+		return nil, errorx.Wrap(err, "instance: identifier", errorx.KindInternal)
 	}
 	i := &Instance{
 		GRN:          g,
 		Organization: installation.Organization,
+		User:         installation.User,
 		Installation: installation.GRN,
 		CreatedBy:    createdBy,
 		CreatedAt:    time.Now().UTC(),

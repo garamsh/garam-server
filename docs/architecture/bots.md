@@ -103,6 +103,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   function, written on the first declaration the person places through
   `/me/default-cluster/declarations`
   ([ADR-0250](./adr/0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)).
+  A cluster the person registered takes a declaration through the
+  declaration routes of `/me/installations/{installation}/instances/{instance}`
+  in any namespace, as the person's whole cluster, and the bot is the
+  person's, owned through the instance
+  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
   `bot.ParseDeclaredObject` is the check. Two live declarations of an
   instance never name one object, and the index
   `bot_declarations_live_object_idx` holds that too (created by

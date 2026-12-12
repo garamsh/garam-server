@@ -208,6 +208,20 @@ installation, since no member made them.
   authoritative for them. An instance of another installation is
   answered 404, as one that is not there is. An app the organization
   may not install is answered as one it cannot see.
+- **A person's own installations are the routes under
+  `/me/installations`** (`createMyInstallation`, `listMyInstallations`,
+  `getMyInstallation`, `deleteMyInstallation`, `createMyInstance`,
+  `listMyInstances`, `getMyInstance`, `deleteMyInstance`,
+  `reissueMyInstanceRegistrationToken` and the declaration routes
+  beneath an instance), for a person's own cluster
+  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
+  The session names the person and decides everything, so no policy is
+  asked: a person installs a public app that requests no action, since
+  no `permit` can be written on an entity the policy service does not
+  hold. The GRNs are `grn:user-<id>/iam/installation/<app>` and
+  `grn:user-<id>/iam/instance/<id>`, a person holds one installation of
+  an app, and `Lifecycle.Uninstall` and `Lifecycle.Withdraw` purge and
+  withdraw nothing for it.
 - **The records are held by the tables, not by the code alone.**
   000088 holds one installation per app and organization, an
   installation's GRN naming its app's slug, an instance's GRN naming

@@ -2596,10 +2596,15 @@ type Installation struct {
 
 	// Incarnation Tells this installation from an earlier one of the same app, which held the same GRN.
 	Incarnation string `json:"incarnation"`
-	OrgGrn      string `json:"orgGrn"`
+
+	// OrgGrn The organization that owns it, empty where a person does.
+	OrgGrn string `json:"orgGrn"`
 
 	// Projects The GRNs of the projects its grants reach, empty where they reach the whole organization.
 	Projects []string `json:"projects"`
+
+	// UserGrn The person that owns it, absent where an organization does (ADR-0250, ADR-0254).
+	UserGrn *string `json:"userGrn,omitempty"`
 }
 
 // InstallationAcceptance defines model for InstallationAcceptance.
@@ -2647,8 +2652,13 @@ type Instance struct {
 	// Name What the organization calls the instance. It is not unique and not an identity. A creation that named none is called by its identifier.
 	//
 	// Example: EKS production
-	Name   string `json:"name"`
+	Name string `json:"name"`
+
+	// OrgGrn The organization that owns it, empty where a person does.
 	OrgGrn string `json:"orgGrn"`
+
+	// UserGrn The person that owns it, absent where an organization does (ADR-0250, ADR-0254).
+	UserGrn *string `json:"userGrn,omitempty"`
 }
 
 // InstanceCreation defines model for InstanceCreation.
@@ -2888,6 +2898,14 @@ type MemberRef struct {
 // MemberUpdate defines model for MemberUpdate.
 type MemberUpdate struct {
 	Role Role `json:"role"`
+}
+
+// MyInstallationCreation What a person says to install an app for themselves (ADR-0254): the app's slug, and nothing of projects, which a person has none of.
+type MyInstallationCreation struct {
+	// App The slug of the app to install.
+	//
+	// Example: garam-bot-connector
+	App string `json:"app"`
 }
 
 // Notifications Which desktop notifications are raised.
@@ -3961,6 +3979,18 @@ type CreateMyDeclarationJSONRequestBody = DeclarationWrite
 // PutMyDeclarationJSONRequestBody defines body for PutMyDeclaration for application/json ContentType.
 type PutMyDeclarationJSONRequestBody = DeclarationWrite
 
+// CreateMyInstallationJSONRequestBody defines body for CreateMyInstallation for application/json ContentType.
+type CreateMyInstallationJSONRequestBody = MyInstallationCreation
+
+// CreateMyInstanceJSONRequestBody defines body for CreateMyInstance for application/json ContentType.
+type CreateMyInstanceJSONRequestBody = InstanceCreation
+
+// CreateMyInstanceDeclarationJSONRequestBody defines body for CreateMyInstanceDeclaration for application/json ContentType.
+type CreateMyInstanceDeclarationJSONRequestBody = DeclarationWrite
+
+// PutMyInstanceDeclarationJSONRequestBody defines body for PutMyInstanceDeclaration for application/json ContentType.
+type PutMyInstanceDeclarationJSONRequestBody = DeclarationWrite
+
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
@@ -4188,6 +4218,48 @@ type ServerInterface interface {
 	// PutMyDeclaration Place a declaration on the signed-in person's own instance under the identifier named, or its next generation.
 	// (PUT /me/default-cluster/declarations/{declaration})
 	PutMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
+	// ListMyInstallations List the installations the signed-in person holds.
+	// (GET /me/installations)
+	ListMyInstallations(w http.ResponseWriter, r *http.Request)
+	// CreateMyInstallation Install an app for the signed-in person, as their own.
+	// (POST /me/installations)
+	CreateMyInstallation(w http.ResponseWriter, r *http.Request)
+	// DeleteMyInstallation Uninstall an app the signed-in person installed.
+	// (DELETE /me/installations/{installation})
+	DeleteMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// GetMyInstallation Read one of the signed-in person's installations.
+	// (GET /me/installations/{installation})
+	GetMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// ListMyInstances List the instances of one of the signed-in person's installations.
+	// (GET /me/installations/{installation}/instances)
+	ListMyInstances(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// CreateMyInstance Create an instance's record on the signed-in person's installation.
+	// (POST /me/installations/{installation}/instances)
+	CreateMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// DeleteMyInstance Remove an instance of the signed-in person's installation.
+	// (DELETE /me/installations/{installation}/instances/{instance})
+	DeleteMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// GetMyInstance Read one of the signed-in person's instances.
+	// (GET /me/installations/{installation}/instances/{instance})
+	GetMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// ListMyInstanceDeclarations List the declarations placed on one of the signed-in person's instances.
+	// (GET /me/installations/{installation}/instances/{instance}/declarations)
+	ListMyInstanceDeclarations(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// CreateMyInstanceDeclaration Place a new declaration on one of the signed-in person's instances.
+	// (POST /me/installations/{installation}/instances/{instance}/declarations)
+	CreateMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// DeleteMyInstanceDeclaration Tombstone a declaration on the signed-in person's instance.
+	// (DELETE /me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	DeleteMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// GetMyInstanceDeclaration Read one live declaration on the signed-in person's instance.
+	// (GET /me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	GetMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// PutMyInstanceDeclaration Place a declaration on the signed-in person's instance under the identifier named, or its next generation.
+	// (PUT /me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	PutMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// ReissueMyInstanceRegistrationToken Answer a new registration token for one of the signed-in person's instances.
+	// (POST /me/installations/{installation}/instances/{instance}/registration-token)
+	ReissueMyInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// GetMyPreferences Read the signed-in user's preferences.
 	// (GET /me/preferences)
 	GetMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -5150,6 +5222,445 @@ func (siw *ServerInterfaceWrapper) PutMyDeclaration(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyDeclaration(w, r, declarationID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyInstallations operation middleware
+func (siw *ServerInterfaceWrapper) ListMyInstallations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyInstallations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyInstallation operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyInstallation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyInstallation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyInstallation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyInstallation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyInstallation(w, r, installationSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyInstallation operation middleware
+func (siw *ServerInterfaceWrapper) GetMyInstallation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyInstallation(w, r, installationSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyInstances operation middleware
+func (siw *ServerInterfaceWrapper) ListMyInstances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyInstances(w, r, installationSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyInstance operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyInstance(w, r, installationSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyInstance operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyInstance(w, r, installationSlug, instanceSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyInstance operation middleware
+func (siw *ServerInterfaceWrapper) GetMyInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyInstance(w, r, installationSlug, instanceSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyInstanceDeclarations operation middleware
+func (siw *ServerInterfaceWrapper) ListMyInstanceDeclarations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyInstanceDeclarations(w, r, installationSlug, instanceSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyInstanceDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyInstanceDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyInstanceDeclaration(w, r, installationSlug, instanceSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyInstanceDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyInstanceDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "declaration" -------------
+	var declarationID DeclarationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "declaration", r.PathValue("declaration"), &declarationID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "declaration", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyInstanceDeclaration(w, r, installationSlug, instanceSlug, declarationID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyInstanceDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) GetMyInstanceDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "declaration" -------------
+	var declarationID DeclarationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "declaration", r.PathValue("declaration"), &declarationID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "declaration", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyInstanceDeclaration(w, r, installationSlug, instanceSlug, declarationID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyInstanceDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) PutMyInstanceDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "declaration" -------------
+	var declarationID DeclarationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "declaration", r.PathValue("declaration"), &declarationID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "declaration", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyInstanceDeclaration(w, r, installationSlug, instanceSlug, declarationID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReissueMyInstanceRegistrationToken operation middleware
+func (siw *ServerInterfaceWrapper) ReissueMyInstanceRegistrationToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "installation" -------------
+	var installationSlug InstallationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installation", r.PathValue("installation"), &installationSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installation", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "instance" -------------
+	var instanceSlug InstanceSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instanceSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReissueMyInstanceRegistrationToken(w, r, installationSlug, instanceSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10451,6 +10962,20 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteInstanceDeclaration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetInstanceDeclaration)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations", wrapper.ListMyInstallations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations", wrapper.CreateMyInstallation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}", wrapper.DeleteMyInstallation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}", wrapper.GetMyInstallation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances", wrapper.ListMyInstances)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances", wrapper.CreateMyInstance)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}", wrapper.DeleteMyInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}", wrapper.GetMyInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueMyInstanceRegistrationToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations", wrapper.ListMyInstanceDeclarations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations", wrapper.CreateMyInstanceDeclaration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteMyInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetMyInstanceDeclaration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutMyInstanceDeclaration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/default-cluster/declarations", wrapper.ListMyDeclarations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/default-cluster/declarations", wrapper.CreateMyDeclaration)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/default-cluster/declarations/{declaration}", wrapper.DeleteMyDeclaration)
