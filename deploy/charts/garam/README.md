@@ -58,8 +58,8 @@ workload's file renders all of its own objects:
   in (ADR-0131), port 3000.
 - `templates/policy-feed.yaml` — `policy-feed ensure`, a `post-install`
   and `post-upgrade` hook that turns the platform's feed on when it is
-  off (§Delivering the policy feed). It runs as `migrate`'s account and
-  with its resources, and `migrate.policyFeed: false` renders none. The
+  off (§Delivering the policy feed). It runs as the account `policyFeed.serviceAccount` names and
+  with `policyFeed.resources`, and `migrate.policyFeed: false` renders none. The
   Job stops after `migrate.policyFeedDeadlineSeconds` (300) so a hung hook
   fails the upgrade rather than blocking it.
 - `templates/migrate.yaml` — the migration Job, a `pre-install` and
@@ -135,9 +135,10 @@ Every workload can run as an account of its own, and **the chart creates
 none by default**. `<workload>.serviceAccount.name` is the account it
 runs as and `<workload>.serviceAccount.create` renders the object under
 that name; both are off until a deployment sets them, so the chart
-renders none, one, or seven accounts and the values decide which.
-`policy-migrate` is the one whose component label carries a hyphen a
-values key does not, so its values sit under `policyMigrate`.
+renders none, one, or eight accounts and the values decide which.
+`policy-migrate` and `policy-feed` are the ones whose component label
+carries a hyphen a values key does not, so their values sit under
+`policyMigrate` and `policyFeed`.
 
 | Workload | Kind | Account name |
 |---|---|---|
@@ -145,6 +146,7 @@ values key does not, so its values sit under `policyMigrate`.
 | `machine` | Deployment | `machine.serviceAccount.name` |
 | `migrate` | Job | `migrate.serviceAccount.name` |
 | `policy` | Deployment | `policy.serviceAccount.name` |
+| `policy-feed` | Job | `policyFeed.serviceAccount.name` |
 | `policy-migrate` | Job | `policyMigrate.serviceAccount.name` |
 | `site` | Deployment | `site.serviceAccount.name` |
 | `web` | Deployment | `web.serviceAccount.name` |

@@ -8,8 +8,8 @@
 # when it is off and touches nothing when it is on, so this runs after
 # every install and upgrade without asking whether it ran
 # (ADR-0240). It runs as a post hook: the migrate Job has applied the
-# schema it reads by then. It uses the migrate Job's account and
-# resources, and carries no `hook-failed` delete policy for the reason
+# schema it reads by then. It runs as an account of its own, `policyFeed.serviceAccount`,
+# and carries no `hook-failed` delete policy for the reason
 # migrate.yaml gives.
 apiVersion: batch/v1
 kind: Job
@@ -32,7 +32,7 @@ spec:
         {{- include "garam.selectorLabels" (dict "root" $ "component" "policy-feed") | nindent 8 }}
     spec:
       restartPolicy: Never
-{{- include "garam.serviceAccountName" (dict "root" $ "component" "policy-feed" "valuesKey" "migrate") }}
+{{- include "garam.serviceAccountName" (dict "root" $ "component" "policy-feed" "valuesKey" "policyFeed") }}
 {{- include "garam.imagePullSecrets" . }}
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server") }}
       containers:
@@ -43,5 +43,13 @@ spec:
 {{- include "garam.containerSecurityContext" . }}
           env:
             {{- include "garam.databaseEnv" . | nindent 12 }}
-          resources: {{- toYaml .Values.migrate.resources | nindent 12 }}
+          resources: {{- toYaml .Values.policyFeed.resources | nindent 12 }}
+---
+{{- /*
+The Job's account is created in the same phase and at a lower weight, so
+it exists when the Job starts, and `before-hook-creation` replaces it on
+the next upgrade, as policy-migrate.yaml's does.
+*/}}
+{{- $hook := dict "helm.sh/hook" "post-install,post-upgrade" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation" -}}
+{{- include "garam.serviceAccount" (dict "root" $ "component" "policy-feed" "valuesKey" "policyFeed" "hookAnnotations" $hook) }}
 {{- end }}

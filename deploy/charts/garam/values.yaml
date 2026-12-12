@@ -254,6 +254,16 @@ policyMigrate:
     annotations: {}
   resources: {}
 
+# Turns the feed to the policy service on after an install or an upgrade
+# (`migrate.policyFeed`). It holds an account of its own: the Job needs
+# the database and nothing else, so it shares none with `migrate`.
+policyFeed:
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  resources: {}
+
 machine:
   # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
   # deployment with one schedulable Node sets one; zero is refused.
