@@ -75,10 +75,14 @@ type Notifications struct {
 	HandOffs bool `json:"handOffs"`
 	// Faults is a bot that stopped responding or failed to start.
 	Faults bool `json:"faults"`
+	// Email is what notifies them sent to their email as well. It is
+	// off for a person who chose nothing: garam writes to an address
+	// only on the person's say-so (ADR-0280).
+	Email bool `json:"email"`
 }
 
 // DefaultPreferences are the preferences of a person who chose nothing:
-// every notification is raised.
+// every notification is raised on the desktop and none is mailed.
 func DefaultPreferences() Preferences {
 	return Preferences{Notifications: Notifications{Chats: true, HandOffs: true, Faults: true}, Language: "system"}
 }
@@ -122,6 +126,7 @@ type NotificationsPatch struct {
 	Chats    *bool `json:"chats,omitempty"`
 	HandOffs *bool `json:"handOffs,omitempty"`
 	Faults   *bool `json:"faults,omitempty"`
+	Email    *bool `json:"email,omitempty"`
 }
 
 // Apply is p over base: what a store holds once it has applied p.
@@ -135,6 +140,9 @@ func (p PreferencesPatch) Apply(base Preferences) Preferences {
 		}
 		if n.Faults != nil {
 			base.Notifications.Faults = *n.Faults
+		}
+		if n.Email != nil {
+			base.Notifications.Email = *n.Email
 		}
 	}
 	if p.Language != nil {

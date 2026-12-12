@@ -290,8 +290,10 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   active registered bots they own, and for no one else. An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
-  which the desktop does every 30 seconds while it runs the bot. No
-  route lets an agent report, so an agent is shown no dot.
+  which the desktop does every 30 seconds while it runs the bot. An
+  agent reports itself on the machine listener under its execution
+  fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
+  and is shown its dot as a person is.
 - Every member reads the organization's presence and the work items of
   any of its participants; nothing of another organization is listed,
   and a participant who left is not.

@@ -150,6 +150,7 @@ var feedClassification = map[string]string{
 	"introspectIssuedToken": "reads", "mintAgentToken": "mints a token",
 	"reportProvisioningState": "writes agents.provisioning_state, which no trigger watches",
 	"reportRuntimeState":      "writes agents.runtime_state, which no trigger watches",
+	"reportAgentPresence":     "writes org_presence, which no trigger watches (ADR-0280)",
 	"postMessage":             "writes messages", "postOutboxMessage": "writes messages",
 	"claimMessage": "writes messages", "renewClaim": "writes messages", "forwardTurnEvent": "forwards",
 	"completeClaim": "writes messages", "introspectOperationAuthority": "reads",

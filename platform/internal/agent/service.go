@@ -6,6 +6,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // Service is what an operator does to the agents it runs — it mints
@@ -31,6 +32,11 @@ type Service interface {
 	// is read: the connection is what bounds it, and the epoch is what
 	// fences it.
 	ReportRuntimeState(ctx context.Context, caller, agentGRN grn.GRN, epoch int, state RuntimeState, fence Fencing) error
+	// ReportPresence records that an agent is online, away or offline,
+	// at the epoch its assignment is on, under the same bounds as
+	// ReportRuntimeState (ADR-0280). The caller reports for the identity
+	// it authenticated as and for no other.
+	ReportPresence(ctx context.Context, caller, agentGRN grn.GRN, epoch int, status presence.Status, fence Fencing) error
 	// MintAccessToken answers a token the agent authenticates with in
 	// place of a certificate, for an agent the calling operator or
 	// supervisor holds at the current epoch, accepted by garam where
@@ -167,6 +173,16 @@ func (s *service) ReportRuntimeState(ctx context.Context, caller, agentGRN grn.G
 	}
 	_, err := s.store.ReportRuntimeState(ctx, agentGRN, epoch, state, fence)
 	return err
+}
+
+func (s *service) ReportPresence(ctx context.Context, caller, agentGRN grn.GRN, epoch int, status presence.Status, fence Fencing) error {
+	if caller != agentGRN {
+		return ErrNotTheAgent
+	}
+	if fence.Agent != agentGRN {
+		return errorx.New(errorx.KindInternal, "agent: the fence names another agent")
+	}
+	return s.store.ReportPresence(ctx, agentGRN, epoch, status, fence)
 }
 
 // operates refuses a caller that is not an operator. An agent

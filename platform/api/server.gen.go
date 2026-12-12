@@ -3392,6 +3392,9 @@ type Notifications struct {
 	// Chats A bot writes to the person or replies.
 	Chats bool `json:"chats"`
 
+	// Email The person wants what notifies them sent to their email as well. Off until they turn it on (ADR-0280).
+	Email bool `json:"email"`
+
 	// Faults A bot stops responding or fails to start.
 	Faults bool `json:"faults"`
 
@@ -3402,6 +3405,7 @@ type Notifications struct {
 // NotificationsPatch defines model for NotificationsPatch.
 type NotificationsPatch struct {
 	Chats    *bool `json:"chats,omitempty"`
+	Email    *bool `json:"email,omitempty"`
 	Faults   *bool `json:"faults,omitempty"`
 	HandOffs *bool `json:"handOffs,omitempty"`
 }

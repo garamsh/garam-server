@@ -823,6 +823,9 @@ These decide the application itself:
 - [ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)
   — an active registered bot's page shows its dot and Working on; People
   draws no dot on an agent
+- [ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)
+  — People and an agent's page show the agent's dot; the app-settings
+  gear sets the member's notifications
 - [ADR-0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md)
   — Admin lists Overview, Members, Bots and Requests; People is a
   directory of people and bots; it amends ADR-0260's Admin

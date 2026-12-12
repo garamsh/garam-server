@@ -12,13 +12,17 @@ import {
   lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
+  lookupPresence,
   slugFromGrn,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import type { Replaces } from "../../../../_components/approve-host-dialog";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
+import { PresenceDot } from "../../../../_components/presence-dot";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Section } from "../../../../_components/section";
 import {
@@ -75,6 +79,7 @@ export default async function AgentPage({ params }: Params) {
     hosted,
     supervisors,
     events,
+    presence,
     readings,
   ] = await Promise.all([
     getOrg(org),
@@ -83,9 +88,11 @@ export default async function AgentPage({ params }: Params) {
     listHostedOperators(org),
     lookupAgentSupervisors(org),
     lookupAgentEvents(org, agent),
+    lookupPresence(org),
     access,
   ]);
 
+  const t = translator(await readLocale());
   const fallback = <PageHeader title="Agent" />;
   if (
     organization.status === "unreachable" ||
@@ -183,6 +190,16 @@ export default async function AgentPage({ params }: Params) {
     <>
       <DetailPage
         name={name}
+        status={
+          presence.status === "ok" ? (
+            <PresenceDot
+              status={presence.data.get(agentGrn) ?? "offline"}
+              label={t(
+                `people.presence.${presence.data.get(agentGrn) ?? "offline"}`,
+              )}
+            />
+          ) : undefined
+        }
         actions={
           <>
             <BotMenu

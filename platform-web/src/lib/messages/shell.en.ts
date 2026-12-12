@@ -12,6 +12,13 @@ export const shellEn = {
   "shell.theme.system": "System",
   "shell.theme.light": "Light",
   "shell.theme.dark": "Dark",
+  "shell.notifications": "Notifications",
+  "shell.notifications.chats": "Chats",
+  "shell.notifications.handOffs": "Hand-offs",
+  "shell.notifications.faults": "Bot problems",
+  "shell.notifications.unavailable":
+    "Your notification settings could not be read.",
+  "shell.notifications.saveFailed": "That change was not saved.",
   "shell.sessions": "Sessions",
   "shell.signOut": "Sign out",
   "shell.menu.chat": "Chat",

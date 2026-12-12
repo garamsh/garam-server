@@ -36,7 +36,9 @@ therefore drew every bot offline, which is a claim nobody made.
    does not stop the others, and the failure is logged and tried again
    next round. The desktop reports no `away`: it knows only that it is
    running the bot.
-3. **An agent is not shown a dot.** No route lets an agent report its
+3. **An agent is not shown a dot.** (Superseded by
+   [ADR-0280](./0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md):
+   an agent reports and is shown one.) No route lets an agent report its
    presence, and a dot that can only ever say offline says something
    untrue. People draws none on an agent's row. An agent still holds
    work, which the API reads and gives. A route for an agent to
@@ -59,7 +61,7 @@ therefore drew every bot offline, which is a claim nobody made.
 
 - **A bot is as online as its PC.** A bot on a cluster has no desktop to
   report it, so it stays unreported until an agent can report for
-  itself (#2860).
+  itself (#2860, done by ADR-0280).
 - **People does not list registered bots.** They are reached from the
   Bots screen, where the dot is; adding them to People's list is a
   decision about that list, not this one.

@@ -156,6 +156,14 @@ func TestUserStore_PreferencesDefaultAndFollowTheUser(t *testing.T) {
 	chosen.Notifications.Faults = false
 	assert.Equal(t, chosen, updated.Preferences, "a patch naming another field keeps the first")
 
+	on := true
+	updated, err = s.Update(ctx, g, user.Patch{Preferences: &user.PreferencesPatch{
+		Notifications: &user.NotificationsPatch{Email: &on},
+	}})
+	require.NoError(t, err)
+	chosen.Notifications.Email = true
+	assert.Equal(t, chosen, updated.Preferences, "email is kept with the kinds already chosen, and was off before")
+
 	language := "ko"
 	updated, err = s.Update(ctx, g, user.Patch{Preferences: &user.PreferencesPatch{Language: &language}})
 	require.NoError(t, err)

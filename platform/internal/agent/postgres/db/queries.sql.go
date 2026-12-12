@@ -127,6 +127,29 @@ func (q *Queries) AssignFirst(ctx context.Context, arg AssignFirstParams) (int32
 	return epoch, err
 }
 
+const assignedAgentOrg = `-- name: AssignedAgentOrg :one
+SELECT agents.org_grn FROM agents
+WHERE agents.grn = $1
+  AND EXISTS (
+      SELECT 1 FROM agent_assignments a
+      WHERE a.agent_grn = agents.grn AND a.epoch = $2
+  )
+`
+
+type AssignedAgentOrgParams struct {
+	Grn   string
+	Epoch int32
+}
+
+// AssignedAgentOrg answers the organization of the agent whose assignment
+// is at epoch, so that a report at any other epoch matches no row.
+func (q *Queries) AssignedAgentOrg(ctx context.Context, arg AssignedAgentOrgParams) (string, error) {
+	row := q.db.QueryRow(ctx, assignedAgentOrg, arg.Grn, arg.Epoch)
+	var org_grn string
+	err := row.Scan(&org_grn)
+	return org_grn, err
+}
+
 const clearActivation = `-- name: ClearActivation :exec
 UPDATE agent_executions SET activation_id = NULL, token_hash = NULL, updated_at = $2
 WHERE agent_grn = $1
@@ -1829,6 +1852,41 @@ type ReplaceTokenParams struct {
 
 func (q *Queries) ReplaceToken(ctx context.Context, arg ReplaceTokenParams) error {
 	_, err := q.db.Exec(ctx, replaceToken, arg.AgentGrn, arg.TokenHash, arg.UpdatedAt)
+	return err
+}
+
+const reportAgentPresence = `-- name: ReportAgentPresence :exec
+INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_grn, participant_grn)
+DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
+WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= $5)
+   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= $6)
+`
+
+type ReportAgentPresenceParams struct {
+	OrgGrn        string
+	Who           string
+	Status        string
+	SeenAt        pgtype.Timestamptz
+	SameBefore    pgtype.Timestamptz
+	ChangedBefore pgtype.Timestamptz
+}
+
+// ReportAgentPresence keeps the agent's status in the organization's
+// presence, under the write floor ADR-0278 sets: a report of the same
+// status needs the last one older than same_before, and a change of
+// status older than changed_before. One the floor refuses changes
+// nothing.
+func (q *Queries) ReportAgentPresence(ctx context.Context, arg ReportAgentPresenceParams) error {
+	_, err := q.db.Exec(ctx, reportAgentPresence,
+		arg.OrgGrn,
+		arg.Who,
+		arg.Status,
+		arg.SeenAt,
+		arg.SameBefore,
+		arg.ChangedBefore,
+	)
 	return err
 }
 

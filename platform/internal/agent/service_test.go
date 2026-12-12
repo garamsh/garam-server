@@ -11,6 +11,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/listfilter"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // memoryStore is a Store in memory. It keeps the assignment rules the
@@ -25,12 +26,14 @@ type memoryStore struct {
 
 	agents      map[grn.GRN]*Agent
 	assignments map[grn.GRN]*Assignment
+	presences   map[grn.GRN]presence.Status
 }
 
 func newMemoryStore() *memoryStore {
 	return &memoryStore{
 		agents:      map[grn.GRN]*Agent{},
 		assignments: map[grn.GRN]*Assignment{},
+		presences:   map[grn.GRN]presence.Status{},
 	}
 }
 
@@ -107,6 +110,14 @@ func (s *memoryStore) ReportRuntimeState(_ context.Context, agentGRN grn.GRN, ep
 	}
 	a.RuntimeState = state
 	return a, nil
+}
+
+func (s *memoryStore) ReportPresence(_ context.Context, agentGRN grn.GRN, epoch int, status presence.Status, _ Fencing) error {
+	if _, err := s.reportable(agentGRN, epoch); err != nil {
+		return err
+	}
+	s.presences[agentGRN] = status
+	return nil
 }
 
 // reportable is the fence both reports pass: the agent exists, and the
@@ -266,4 +277,31 @@ func mustService(t *testing.T, store Store) Service {
 		t.Fatal(err)
 	}
 	return svc
+}
+
+// TestService_ReportPresenceIsAcceptedOnlyFromTheAgentItself holds the
+// presence report to the same two facts as the runtime report: only
+// the agent speaks for itself, and only at the epoch it holds.
+func TestService_ReportPresenceIsAcceptedOnlyFromTheAgentItself(t *testing.T) {
+	ctx := context.Background()
+	store := newMemoryStore()
+	svc := mustService(t, store)
+
+	operator := operatorGRN("acme", "one")
+	held := place(t, store, operator)
+	sibling := place(t, store, operator)
+
+	require.NoError(t, svc.ReportPresence(ctx, held.Agent, held.Agent, 1, presence.Online, Fencing{Agent: held.Agent}))
+	assert.Equal(t, presence.Online, store.presences[held.Agent])
+
+	assert.ErrorIs(t, svc.ReportPresence(ctx, sibling.Agent, held.Agent, 1, presence.Away, Fencing{Agent: held.Agent}), ErrNotTheAgent)
+	assert.ErrorIs(t, svc.ReportPresence(ctx, operator, held.Agent, 1, presence.Away, Fencing{Agent: held.Agent}), ErrNotTheAgent)
+	assert.Equal(t, presence.Online, store.presences[held.Agent], "a refused report was recorded")
+
+	reassigned, err := store.Assign(ctx, held.Agent, operator)
+	require.NoError(t, err)
+	require.Equal(t, 2, reassigned.Epoch)
+	assert.ErrorIs(t, svc.ReportPresence(ctx, held.Agent, held.Agent, 1, presence.Away, Fencing{Agent: held.Agent}), ErrStaleEpoch)
+	require.NoError(t, svc.ReportPresence(ctx, held.Agent, held.Agent, 2, presence.Away, Fencing{Agent: held.Agent}))
+	assert.Equal(t, presence.Away, store.presences[held.Agent])
 }

@@ -15,6 +15,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 // The control service's authority is counted, which is what a re-read
@@ -60,6 +61,29 @@ async function openTab(name: string) {
 }
 
 describe("agent page", () => {
+  it("shows whether the agent is online, away or offline by what it reported (ADR-0280)", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () =>
+        HttpResponse.json({
+          entries: [
+            {
+              who: reportedAgent.grn,
+              status: "away",
+              seenAt: "2026-12-13T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await renderAgent();
+    expect(screen.getByText("Away")).toBeInTheDocument();
+  });
+
+  it("shows an agent that has not reported as offline", async () => {
+    await renderAgent();
+    expect(screen.getByText("Offline")).toBeInTheDocument();
+  });
+
   it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/agents`, () =>

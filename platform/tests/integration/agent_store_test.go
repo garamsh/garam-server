@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // TestAgentStore_RoundTrip drives an agent through the shape ADR-0012
@@ -315,4 +316,89 @@ func TestAgentAssignment_StaysInsideItsOrg(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, operator, stored.Assignee, "the rejected reassignment left the row alone")
 	assert.Equal(t, 1, stored.Epoch)
+}
+
+// TestAgentStore_ReportsPresenceUnderTheFenceAndTheFloor covers the
+// agent's own presence write: it lands in the agent's organization at
+// the current epoch, a stale epoch writes nothing, and a repeat under
+// the write floor changes nothing.
+func TestAgentStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := agentpg.New(p)
+	acme := orgRootGRN("acme")
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	held := seedAgent(t, s, acme)
+	operator := scopedGRN(acme.Identifier, agent.ServiceTypeOperator, "field-one")
+	assigned, err := s.Assign(ctx, held, operator)
+	require.NoError(t, err)
+	fence, _ := activatedFence(t, p, held, operator, "r1", 1, nil)
+
+	read := func() (string, time.Time) {
+		var status string
+		var seen time.Time
+		require.NoError(t, p.QueryRow(ctx,
+			`SELECT status, seen_at FROM org_presence WHERE org_grn = $1 AND participant_grn = $2`,
+			acme.String(), held.String()).Scan(&status, &seen))
+		return status, seen
+	}
+
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, fence))
+	status, seen := read()
+	assert.Equal(t, "online", status)
+
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, fence))
+	status, again := read()
+	assert.Equal(t, "online", status)
+	assert.True(t, again.Equal(seen), "a repeat under the floor moved the stamp")
+
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Away, fence))
+	status, _ = read()
+	assert.Equal(t, "online", status, "a change inside the change floor landed")
+
+	assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch+1, presence.Away, fence), agent.ErrStaleEpoch)
+	assert.ErrorIs(t, s.ReportPresence(ctx, grnOf("bot", "missing"), 1, presence.Away, tokenless(grnOf("bot", "missing"))), agent.ErrAgentNotFound)
+}
+
+// TestAgentStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne
+// holds that the report is admitted by the activation's token and by
+// nothing else: no token, a token garam never issued and a token an
+// activation has replaced each write nothing.
+func TestAgentStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := agentpg.New(p)
+	acme := orgRootGRN("acme")
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
+	held := seedAgent(t, s, acme)
+	operator := scopedGRN(acme.Identifier, agent.ServiceTypeOperator, "field-one")
+	assigned, err := s.Assign(ctx, held, operator)
+	require.NoError(t, err)
+	fence, first := activatedFence(t, p, held, operator, "r1", 1, nil)
+
+	stranger, err := agent.NewToken()
+	require.NoError(t, err)
+	refused := map[string]struct {
+		fence agent.Fencing
+		err   error
+	}{
+		"no token":                   {agent.Fencing{Agent: held, Credential: fence.Credential}, agent.ErrExecutionTokenRequired},
+		"a token garam never issued": {fencing(held, &stranger, fence.Credential), agent.ErrExecutionTokenStale},
+	}
+	replaced, _ := activatedFence(t, p, held, operator, "r2", 2, &first)
+	refused["a token a later activation replaced"] = struct {
+		fence agent.Fencing
+		err   error
+	}{fence, agent.ErrExecutionTokenStale}
+	for name, tt := range refused {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, tt.fence), tt.err)
+		})
+	}
+
+	var rows int
+	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM org_presence WHERE participant_grn = $1`, held.String()).Scan(&rows))
+	assert.Zero(t, rows, "a refused report was recorded")
+
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, replaced), "control: the current token reports")
 }

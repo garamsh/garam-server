@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/audit"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/operator"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // ReportProvisioningState records what the calling operator says about
@@ -66,6 +67,35 @@ func (s *Server) ReportRuntimeState(w http.ResponseWriter, r *http.Request, agen
 		fence = &agent.Fencing{Agent: caller}
 	}
 	if err := s.agents.ReportRuntimeState(r.Context(), caller, subject, report.Epoch, state, *fence); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ReportAgentPresence records that an agent is online, away or offline
+// (ADR-0280). The caller reports for the agent it authenticates as and
+// is refused every other one, under the same execution fence and epoch as
+// ReportRuntimeState.
+func (s *Server) ReportAgentPresence(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) {
+	caller, subject, fence, ok := fencedParties(w, r, agentGRN)
+	if !ok {
+		return
+	}
+	var report machinegen.AgentPresenceReport
+	if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+		writeError(w, errorx.Wrap(err, "presence report", errorx.KindInvalidArgument))
+		return
+	}
+	status, err := presence.ParseStatus(string(report.Status))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if fence == nil {
+		fence = &agent.Fencing{Agent: caller}
+	}
+	if err := s.agents.ReportPresence(r.Context(), caller, subject, report.Epoch, status, *fence); err != nil {
 		writeError(w, err)
 		return
 	}

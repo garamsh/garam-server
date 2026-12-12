@@ -697,6 +697,56 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
+  /agents/{agent}/presence:
+    put:
+      operationId: reportAgentPresence
+      tags: [agent]
+      security:
+        - machineToken: []
+        - machineBearer: []
+          executionHeader: []
+        - machineToken: []
+        - machineBearer: []
+      summary: Report whether an agent is online, away or offline.
+      description: >-
+        The agent's own report that it is here (ADR-0280), as a member
+        reports for themselves and a registered bot for itself: the same
+        store the organization's People reads, the same 90 seconds a
+        report holds and the same write floor (ADR-0278 decision 1). A
+        report that comes sooner than the floor is accepted and changes
+        nothing, and an agent that stops reporting reads offline once
+        90 seconds pass, which is the difference from `reportRuntimeState`
+        whose last report stands until another replaces it.
+
+        The caller reports for the agent it authenticates as and is
+        refused every other one. The report carries the epoch and is
+        admitted against the current activation and credential lineage in
+        the transaction of its own write, with the refusals
+        `reportRuntimeState` states: a stale epoch is
+        `failed_precondition`, a missing execution token 401, one that is
+        not current 403, and an agent token outside the agent's lineage,
+        epoch or dates 409.
+      parameters:
+        - $ref: '#/components/parameters/agent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPresenceReport'
+      responses:
+        '204':
+          description: Recorded, or turned away by the write floor.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /messages:
     post:
       operationId: postMessage
@@ -2472,6 +2522,20 @@ components:
             serves it to the agent on no route.
         state:
           $ref: '#/components/schemas/RuntimeState'
+    AgentPresenceReport:
+      type: object
+      description: >-
+        One agent's account of whether it is here, at the epoch its
+        assignment is on.
+      required: [epoch, status]
+      properties:
+        epoch:
+          type: integer
+          minimum: 1
+          description: The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
+        status:
+          type: string
+          enum: [online, away, offline]
     TokenExchange:
       type: object
       description: >-

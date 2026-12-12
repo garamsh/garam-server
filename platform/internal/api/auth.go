@@ -375,7 +375,7 @@ func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request) {
 func preferencesOf(p user.Preferences) apigen.Preferences {
 	return apigen.Preferences{
 		Notifications: apigen.Notifications{
-			Chats: p.Notifications.Chats, HandOffs: p.Notifications.HandOffs, Faults: p.Notifications.Faults,
+			Chats: p.Notifications.Chats, HandOffs: p.Notifications.HandOffs, Faults: p.Notifications.Faults, Email: p.Notifications.Email,
 		},
 		Language: apigen.Language(p.Language),
 	}
@@ -407,7 +407,7 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := user.PreferencesPatch{}
 	if n := body.Notifications; n != nil {
-		patch.Notifications = &user.NotificationsPatch{Chats: n.Chats, HandOffs: n.HandOffs, Faults: n.Faults}
+		patch.Notifications = &user.NotificationsPatch{Chats: n.Chats, HandOffs: n.HandOffs, Faults: n.Faults, Email: n.Email}
 	}
 	if body.Language != nil {
 		language, err := user.ParseLanguage(string(*body.Language))

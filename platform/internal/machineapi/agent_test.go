@@ -78,3 +78,51 @@ func TestServer_ReportsTheStateTheBodyNamesAndParsesItFirst(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, status)
 	assert.JSONEq(t, `{"kind":"failed_precondition","message":"`+agent.ErrStaleEpoch.Error()+`"}`, body)
 }
+
+// TestServer_ReportsAgentPresenceFromTheAgentItself shows what the
+// surface adds to a presence report: the caller from the connection,
+// the agent from the path, and a status the presence domain names.
+func TestServer_ReportsAgentPresenceFromTheAgentItself(t *testing.T) {
+	held := agentGRN("acme", "0a1b2c3d4e5f6071")
+	agents := &agentService{}
+	agentURL, self := listener(t, agents, nil, &messageService{}, unwatched(t), &decider{}, &roster{}, held)
+	route := agentURL + "/agents/" + neturl.PathEscape(held.String()) + "/presence"
+
+	status, body := send(t, self, http.MethodPut, route, `{"epoch":3,"status":"online"}`)
+	require.Equal(t, http.StatusNoContent, status, body)
+	assert.Equal(t, []stateReport{{call: call{operator: held, subject: held}, epoch: 3, state: "online"}}, agents.presence)
+
+	for name, payload := range map[string]string{
+		"a status the domain does not name": `{"epoch":3,"status":"busy"}`,
+		"a body that is not an object":      `"online"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			status, body := send(t, self, http.MethodPut, route, payload)
+			assert.Equal(t, http.StatusBadRequest, status, body)
+		})
+	}
+	assert.Len(t, agents.presence, 1, "a report the surface could not parse reached the service")
+
+	agents.err = agent.ErrStaleEpoch
+	status, _ = send(t, self, http.MethodPut, route, `{"epoch":1,"status":"away"}`)
+	assert.Equal(t, http.StatusConflict, status)
+}
+
+// TestServer_RefusesAnotherAgentsPresenceReport sends a report for one
+// agent over another agent's connection. The surface hands the service
+// the caller the connection proved and the agent the path named, which
+// is what lets the service refuse the pair, and what the service
+// refuses answers as forbidden with nothing recorded as accepted.
+func TestServer_RefusesAnotherAgentsPresenceReport(t *testing.T) {
+	held := agentGRN("acme", "0a1b2c3d4e5f6071")
+	other := agentGRN("acme", "1b2c3d4e5f607182")
+	agents := &agentService{err: agent.ErrNotTheAgent}
+	url, client := listener(t, agents, nil, &messageService{}, unwatched(t), &decider{}, &roster{}, other)
+	route := url + "/agents/" + neturl.PathEscape(held.String()) + "/presence"
+
+	status, body := send(t, client, http.MethodPut, route, `{"epoch":1,"status":"online"}`)
+
+	assert.Equal(t, http.StatusForbidden, status, body)
+	assert.Equal(t, []stateReport{{call: call{operator: other, subject: held}, epoch: 1, state: "online"}},
+		agents.presence, "the service saw the caller and the agent apart")
+}

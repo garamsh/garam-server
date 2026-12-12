@@ -93,6 +93,27 @@ func (e AgentEnrollmentBindingPlacement) Valid() bool {
 	}
 }
 
+// Defines values for AgentPresenceReportStatus.
+const (
+	Away    AgentPresenceReportStatus = "away"
+	Offline AgentPresenceReportStatus = "offline"
+	Online  AgentPresenceReportStatus = "online"
+)
+
+// Valid indicates whether the value is a known member of the AgentPresenceReportStatus enum.
+func (e AgentPresenceReportStatus) Valid() bool {
+	switch e {
+	case Away:
+		return true
+	case Offline:
+		return true
+	case Online:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotAvailabilityStatus.
 const (
 	BotAvailabilityStatusFalse   BotAvailabilityStatus = "False"
@@ -638,6 +659,16 @@ type AgentEnrollmentReplacement struct {
 	ExpectedAssignee string `json:"expectedAssignee"`
 	ExpectedEpoch    string `json:"expectedEpoch"`
 }
+
+// AgentPresenceReport One agent's account of whether it is here, at the epoch its assignment is on.
+type AgentPresenceReport struct {
+	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
+	Epoch  int                       `json:"epoch"`
+	Status AgentPresenceReportStatus `json:"status"`
+}
+
+// AgentPresenceReportStatus defines model for AgentPresenceReport.Status.
+type AgentPresenceReportStatus string
 
 // AgentToken defines model for AgentToken.
 type AgentToken struct {
@@ -1439,6 +1470,9 @@ type RecoverAgentCredentialJSONRequestBody = CredentialRecoveryRequest
 // IntrospectAgentExecutionJSONRequestBody defines body for IntrospectAgentExecution for application/json ContentType.
 type IntrospectAgentExecutionJSONRequestBody = ExecutionIntrospectionRequest
 
+// ReportAgentPresenceJSONRequestBody defines body for ReportAgentPresence for application/json ContentType.
+type ReportAgentPresenceJSONRequestBody = AgentPresenceReport
+
 // ReportProvisioningStateJSONRequestBody defines body for ReportProvisioningState for application/json ContentType.
 type ReportProvisioningStateJSONRequestBody = ProvisioningStateReport
 
@@ -1507,6 +1541,9 @@ type ServerInterface interface {
 	// IntrospectAgentExecution Ask whether an agent token and a generation are current, together.
 	// (POST /agents/{agent}/execution/introspection)
 	IntrospectAgentExecution(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, params IntrospectAgentExecutionParams)
+	// ReportAgentPresence Report whether an agent is online, away or offline.
+	// (PUT /agents/{agent}/presence)
+	ReportAgentPresence(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
 	// ReportProvisioningState Report what the operator sees of an agent's pod.
 	// (POST /agents/{agent}/provisioning-state)
 	ReportProvisioningState(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
@@ -2037,6 +2074,32 @@ func (siw *ServerInterfaceWrapper) IntrospectAgentExecution(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.IntrospectAgentExecution(w, r, agentGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportAgentPresence operation middleware
+func (siw *ServerInterfaceWrapper) ReportAgentPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent" -------------
+	var agentGrn AgentGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportAgentPresence(w, r, agentGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2909,6 +2972,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/tokens", wrapper.MintAgentToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/provisioning-state", wrapper.ReportProvisioningState)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/runtime-state", wrapper.ReportRuntimeState)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/agents/{agent}/presence", wrapper.ReportAgentPresence)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/messages", wrapper.PostMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/outbox-messages", wrapper.PostOutboxMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message}", wrapper.GetMessageStatus)

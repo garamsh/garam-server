@@ -5,6 +5,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/listfilter"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // Store persists Agents and the operator each one is assigned to, and
@@ -48,6 +49,11 @@ type Store interface {
 	// about itself, or ErrStaleEpoch, in one transaction the execution
 	// fence admits first (ADR-0080).
 	ReportRuntimeState(ctx context.Context, agentGRN grn.GRN, epoch int, state RuntimeState, fence Fencing) (*Agent, error)
+	// ReportPresence records that the agent assigned at epoch is
+	// status, into the organization's presence, or ErrStaleEpoch, in one
+	// transaction the execution fence admits first (ADR-0280). A report
+	// the write floor turns away is accepted and changes nothing.
+	ReportPresence(ctx context.Context, agentGRN grn.GRN, epoch int, status presence.Status, fence Fencing) error
 	// CountByOrg counts the organization's agents, which deleting the
 	// organization removes with it. An
 	// organization that does not exist holds none, so the zero

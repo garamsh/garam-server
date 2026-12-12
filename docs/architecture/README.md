@@ -2285,3 +2285,7 @@ ADRs:
   — a registered bot reports its own presence with its credential and
   its page shows its dot and what it was given; an agent is shown no
   dot; completes 0278; accepted (#2853)
+- [0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)
+  — an agent reports its own presence under its execution fence and
+  People shows its dot, and a member sets their notifications, email
+  included, from the web gear; completes 0279; accepted (#2860, #2823)

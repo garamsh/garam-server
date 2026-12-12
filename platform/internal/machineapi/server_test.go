@@ -31,6 +31,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/policydecision"
+	"github.com/garamsh/garam/platform/internal/presence"
 	"github.com/garamsh/garam/platform/internal/watch"
 )
 
@@ -66,6 +67,7 @@ type agentService struct {
 	calls        []call
 	provisioning []stateReport
 	runtime      []stateReport
+	presence     []stateReport
 	// audiences is what each mint asked for.
 	audiences []*grn.GRN
 }
@@ -92,6 +94,12 @@ func (s *agentService) ReportProvisioningState(_ context.Context, operator, agen
 func (s *agentService) ReportRuntimeState(_ context.Context, caller, agentGRN grn.GRN, epoch int, state agent.RuntimeState, _ agent.Fencing) error {
 	s.runtime = append(s.runtime, stateReport{
 		call: call{operator: caller, subject: agentGRN}, epoch: epoch, state: string(state)})
+	return s.err
+}
+
+func (s *agentService) ReportPresence(_ context.Context, caller, agentGRN grn.GRN, epoch int, status presence.Status, _ agent.Fencing) error {
+	s.presence = append(s.presence, stateReport{
+		call: call{operator: caller, subject: agentGRN}, epoch: epoch, state: string(status)})
 	return s.err
 }
 

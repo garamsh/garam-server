@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
 	"github.com/garamsh/garam/platform/internal/pgxtype"
+	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // Create persists a new Agent and its execution row, in one
@@ -140,6 +141,53 @@ func (s *Store) ReportRuntimeState(ctx context.Context, agentGRN grn.GRN, epoch 
 		return nil, errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}
 	return rowToAgent(row)
+}
+
+// ReportPresence records that the agent assigned at epoch is status. The
+// execution fence admits it first and the epoch fences it, in the one
+// transaction, as ReportRuntimeState does; the write floor then turns
+// away a report that comes too soon, which is no error.
+func (s *Store) ReportPresence(ctx context.Context, agentGRN grn.GRN, epoch int, status presence.Status, fence agent.Fencing) error {
+	e, err := narrowEpoch(epoch)
+	if err != nil {
+		return err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	answer, err := q.AdmitExecution(ctx, db.AdmitExecutionParams{
+		AgentGrn:  fence.Agent.String(),
+		TokenHash: fence.TokenBytes(),
+		Serial:    fence.Credential.Serial,
+		NotBefore: pgxtype.Timestamptz(fence.Credential.NotBefore),
+		NotAfter:  pgxtype.Timestamptz(fence.Credential.NotAfter),
+	})
+	if err != nil {
+		return errorx.Wrap(err, "report presence: admit", errorx.KindUnavailable)
+	}
+	if err := agent.Admission(answer).Err(); err != nil {
+		return err
+	}
+	org, err := q.AssignedAgentOrg(ctx, db.AssignedAgentOrgParams{Grn: agentGRN.String(), Epoch: e})
+	if err != nil {
+		return s.fenced(ctx, q, err, "report presence", agentGRN)
+	}
+	now := time.Now().UTC()
+	if err := q.ReportAgentPresence(ctx, db.ReportAgentPresenceParams{
+		OrgGrn: org, Who: agentGRN.String(), Status: string(status),
+		SeenAt:        pgxtype.Timestamptz(now),
+		SameBefore:    pgxtype.Timestamptz(now.Add(-presence.MinGap)),
+		ChangedBefore: pgxtype.Timestamptz(now.Add(-presence.MinChangeGap)),
+	}); err != nil {
+		return errorx.Wrap(err, "report presence", errorx.KindUnavailable)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errorx.Wrap(err, "commit", errorx.KindUnavailable)
+	}
+	return nil
 }
 
 // narrowEpoch converts a reported epoch to the width of the `epoch`

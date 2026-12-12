@@ -1049,6 +1049,27 @@ func TestUpdateMyPreferences_ChangesTheNamedFieldsOfTheSessionsOwnUserOnly(t *te
 		decodeBody[apigen.Preferences](t, rec).Notifications, "another person's are untouched")
 }
 
+func TestMyPreferences_MailNothingUntilThePersonTurnsEmailOn(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	bo := f.sessionCookieFor(t, "bo", "Bo")
+
+	rec := f.do(t, "GET", "/me/preferences", "", ada)
+	assert.False(t, decodeBody[apigen.Preferences](t, rec).Notifications.Email, "off for a person who chose nothing")
+
+	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"email":true}}`, ada)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, apigen.Notifications{Chats: true, HandOffs: true, Faults: true, Email: true},
+		decodeBody[apigen.Preferences](t, rec).Notifications, "the choice leaves the other kinds on")
+
+	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"chats":false}}`, ada)
+	assert.True(t, decodeBody[apigen.Preferences](t, rec).Notifications.Email, "a patch naming another kind keeps it")
+	rec = f.do(t, "GET", "/me/preferences", "", bo)
+	assert.False(t, decodeBody[apigen.Preferences](t, rec).Notifications.Email, "another person's is untouched")
+	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"email":"yes"}}`, ada)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
 func TestUpdateMyPreferences_RefusesWhatIsNotABoolean(t *testing.T) {
 	f := newFixture(t)
 	ada := f.sessionCookieFor(t, "ada", "Ada")

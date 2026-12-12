@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   KeyRound,
   LogOut,
@@ -14,6 +14,7 @@ import {
 import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -22,7 +23,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
-import { logOut } from "@/features/auth/actions";
+import {
+  logOut,
+  readNotifications,
+  setNotification,
+  type NotificationKind,
+  type NotificationsState,
+} from "@/features/auth/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { LOCALES, isLocale } from "@/lib/locale";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
@@ -37,10 +44,73 @@ const THEMES = [
   { value: "dark", label: "shell.theme.dark", icon: Moon },
 ] as const;
 
+const NOTIFICATIONS = [
+  { kind: "chats", label: "shell.notifications.chats" },
+  { kind: "handOffs", label: "shell.notifications.handOffs" },
+  { kind: "faults", label: "shell.notifications.faults" },
+] as const satisfies readonly { kind: NotificationKind; label: string }[];
+
+/**
+ * The member's notification choices, read from the platform each
+ * time the menu opens and written back one kind at a time (ADR-0280).
+ * What a checkbox shows is what the platform answered it holds.
+ */
+function NotificationChoices() {
+  const t = useTranslator();
+  const [state, setState] = useState<NotificationsState | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    void readNotifications().then((read) => {
+      if (current) setState(read);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const choose = (kind: NotificationKind, on: boolean) => {
+    void setNotification(kind, on).then((saved) => {
+      setFailed(saved.status !== "ok");
+      if (saved.status === "ok") setState(saved);
+    });
+  };
+
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs text-muted-foreground">
+        {t("shell.notifications")}
+      </DropdownMenuLabel>
+      {state === null ? null : state.status === "unavailable" ? (
+        <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
+          {t("shell.notifications.unavailable")}
+        </p>
+      ) : (
+        NOTIFICATIONS.map(({ kind, label }) => (
+          <DropdownMenuCheckboxItem
+            key={kind}
+            checked={state.notifications[kind]}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(on) => choose(kind, on)}
+          >
+            {t(label)}
+          </DropdownMenuCheckboxItem>
+        ))
+      )}
+      {failed && (
+        <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
+          {t("shell.notifications.saveFailed")}
+        </p>
+      )}
+    </>
+  );
+}
+
 /**
  * The app's own settings, the gear at the rail's foot (mockup 8,
  * decision 2): the console's theme and language, which belong to this
- * browser and to no organization.
+ * browser, and the member's notifications, which belong to them.
  */
 export function AppSettingsMenu() {
   const locale = useLocale();
@@ -96,6 +166,8 @@ export function AppSettingsMenu() {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <NotificationChoices />
       </DropdownMenuContent>
     </DropdownMenu>
   );

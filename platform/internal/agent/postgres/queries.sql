@@ -86,6 +86,29 @@ WHERE grn = sqlc.arg('grn')
   )
 RETURNING *;
 
+-- AssignedAgentOrg answers the organization of the agent whose assignment
+-- is at epoch, so that a report at any other epoch matches no row.
+-- name: AssignedAgentOrg :one
+SELECT agents.org_grn FROM agents
+WHERE agents.grn = sqlc.arg('grn')
+  AND EXISTS (
+      SELECT 1 FROM agent_assignments a
+      WHERE a.agent_grn = agents.grn AND a.epoch = sqlc.arg('epoch')
+  );
+
+-- ReportAgentPresence keeps the agent's status in the organization's
+-- presence, under the write floor ADR-0278 sets: a report of the same
+-- status needs the last one older than same_before, and a change of
+-- status older than changed_before. One the floor refuses changes
+-- nothing.
+-- name: ReportAgentPresence :exec
+INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
+VALUES (sqlc.arg('org_grn'), sqlc.arg('who'), sqlc.arg('status'), sqlc.arg('seen_at'))
+ON CONFLICT (org_grn, participant_grn)
+DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
+WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= sqlc.arg('same_before'))
+   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= sqlc.arg('changed_before'));
+
 -- SearchAgentsByOrg answers the org's agents whose name matches
 -- pattern, or whose GRN matches id_pattern, case aside, ordered by GRN.
 -- id_pattern is a LIKE pattern over the whole GRN that lib/grn builds,
