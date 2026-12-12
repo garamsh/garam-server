@@ -181,6 +181,8 @@ garam's retired templates and the browser's `operatorGrn`
 - Org / group / project structure; groups and projects are created,
   read, updated, deleted, and populated with members over the HTTP API
   under their organization's paths.
+  The web console creates, renames and deletes them and edits their
+  members.
 - An organization granting and withdrawing its own half of a
   cross-organization consent, and reading the relations it is a side
   of, over the browser API under `/orgs/{org}/consents`. All three are
@@ -335,8 +337,6 @@ garam's retired templates and the browser's `operatorGrn`
   subject is decimal and fits; `auth0|abc123` would not. A subject
   under the reserved `local-` prefix is refused rather than adopted,
   because that prefix names a password account (ADR-0041).
-- Editing groups and projects from the web console; those endpoints
-  exist, the console reads them but does not write them.
 
 ## Module boundaries
 
