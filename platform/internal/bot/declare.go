@@ -2,15 +2,19 @@ package bot
 
 import (
 	"context"
+	"strconv"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // Declare places raw on g under id, or under an identifier it draws
 // where id is empty, answering the declaration and whether it was new
 // (ADR-0187). raw is refused unless ParseDeclaredObject admits it, and
-// nothing refused reaches declarations.
-func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id string, raw []byte) (Declaration, bool, error) {
+// nothing refused reaches declarations. A namespace that is not empty
+// is the one namespace the object may name: the default cluster's
+// connector applies an object in no other.
+func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, namespace string, raw []byte) (Declaration, bool, error) {
 	if id == "" {
 		drawn, err := NewDeclarationID()
 		if err != nil {
@@ -24,6 +28,10 @@ func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id s
 	object, err := ParseDeclaredObject(raw)
 	if err != nil {
 		return Declaration{}, false, err
+	}
+	if namespace != "" && object.Namespace() != namespace {
+		return Declaration{}, false, errorx.Wrap(ErrDeclaredObjectInvalid,
+			"metadata.namespace is "+strconv.Quote(object.Namespace())+", and this instance's is "+strconv.Quote(namespace))
 	}
 	return declarations.Declare(ctx, g, id, object)
 }

@@ -94,7 +94,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   - it is at most 64 KiB once kept;
   - DECL-7's members alone are kept, numbers as written.
 
-  A refusal of the first two is answered 422 naming the field.
+  A refusal of the first two is answered 422 naming the field. A
+  declaration written on an organization's default-cluster instance
+  must name the namespace `grn.NamespaceOf` gives its owner (`grn:acme`
+  is `org-acme`), the one rule the default-cluster connector applies
+  too, and another is answered 422 naming the namespace expected.
   `bot.ParseDeclaredObject` is the check. Two live declarations of an
   instance never name one object, and the index
   `bot_declarations_live_object_idx` holds that too (created by

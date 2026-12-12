@@ -76,7 +76,7 @@ func TestDefaultClusterInstance_IsSeenAndHoldsDeclarationsAndNothingElseChanges(
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.True(t, decodeBody[apigen.Instance](t, rec).DefaultCluster)
 
-	rec = f.do(t, "POST", path+"/declarations", declarationWrite("reviewer"), owner)
+	rec = f.do(t, "POST", path+"/declarations", `{"object":`+declaredBotIn("org-"+slug, "reviewer")+`}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	id := decodeBody[apigen.Declaration](t, rec).Id
 	rec = f.do(t, "DELETE", path+"/declarations/"+id, "", owner)
@@ -149,4 +149,30 @@ func TestDefaultClusterInstance_AForbidOfBotHostStaysWritable(t *testing.T) {
 
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Contains(t, f.policies.held(), decodeBody[apigen.IamPolicy](t, rec).Id)
+}
+
+// TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace
+// holds that a declaration on the default instance names `org-<id>`
+// (grn:acme is org-acme), the one namespace the connector applies, and
+// that any other is refused 422 and stored nowhere. An instance of the
+// organization's own connector takes any namespace, as declaringOrg's
+// tests place on it.
+func TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, path := defaultClusterOrg(t, f)
+	want, err := grn.NamespaceOf(orgGRNOf(slug).String())
+	require.NoError(t, err)
+
+	for _, write := range []struct{ method, path string }{{"POST", ""}, {"PUT", "/placed"}} {
+		rec := f.do(t, write.method, path+"/declarations"+write.path,
+			`{"object":`+declaredBotIn("team-a", "reviewer")+`}`, owner)
+		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, write.method+rec.Body.String())
+		assert.Contains(t, rec.Body.String(), want)
+	}
+	rec := f.do(t, "GET", path+"/declarations", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, decodeBody[apigen.DeclarationList](t, rec).Declarations, "nothing refused was stored")
+
+	rec = f.do(t, "PUT", path+"/declarations/placed", `{"object":`+declaredBotIn(want, "reviewer")+`}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }

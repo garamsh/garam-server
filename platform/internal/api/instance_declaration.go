@@ -16,31 +16,43 @@ import (
 // on its installation, and to place a declaration on the instance
 // where declare is set (iam:bot.place, ADR-0192 decision 10) of an
 // instance whose installation hosts bots, and the declarations.
-func (s *Server) declarationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, declare bool) (grn.GRN, bot.DeclarationStore, error) {
-	stores, i, err := s.instanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
+func (s *Server) declarationCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, declare bool) (grn.GRN, bot.DeclarationStore, string, error) {
+	stores, i, installation, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceRead)
 	if err != nil {
-		return grn.GRN{}, nil, err
+		return grn.GRN{}, nil, "", err
 	}
+	var namespace string
 	if declare {
 		u, err := s.currentUser(r)
 		if err != nil {
-			return grn.GRN{}, nil, err
+			return grn.GRN{}, nil, "", err
 		}
 		if err := s.authorizeOn(r, orgGRN(orgSlug), i.GRN, u, org.ActionBotPlace); err != nil {
-			return grn.GRN{}, nil, err
+			return grn.GRN{}, nil, "", err
+		}
+		if installation.IsDefaultCluster() {
+			// The default cluster's connector applies a bot only in its
+			// organization's namespace, so a declaration naming another
+			// is refused here rather than reported conflict there.
+			// A stored instance whose organization names no namespace is the
+			// platform's fault, not the caller's.
+			if namespace, err = grn.NamespaceOf(i.Organization.String()); err != nil {
+				return grn.GRN{}, nil, "", errorx.Wrap(err,
+					"the default instance's organization has no namespace", errorx.KindInternal)
+			}
 		}
 		asks, err := s.asksToHostBots(r, stores, i.Installation)
 		if err != nil {
-			return grn.GRN{}, nil, err
+			return grn.GRN{}, nil, "", err
 		}
 		if err := bot.Hosts(r.Context(), s.decisions, i.Installation, asks); err != nil {
-			return grn.GRN{}, nil, err
+			return grn.GRN{}, nil, "", err
 		}
 	}
 	if stores.declarations == nil {
-		return grn.GRN{}, nil, errorx.New(errorx.KindUnavailable, "declarations are not configured")
+		return grn.GRN{}, nil, "", errorx.New(errorx.KindUnavailable, "declarations are not configured")
 	}
-	return i.GRN, stores.declarations, nil
+	return i.GRN, stores.declarations, namespace, nil
 }
 
 // asksToHostBots reads whether installation's app asks to host bots,
@@ -59,7 +71,7 @@ func (s *Server) asksToHostBots(r *http.Request, stores *appStores, installation
 
 // ListInstanceDeclarations answers the instance's live declarations.
 func (s *Server) ListInstanceDeclarations(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, false)
+	g, declarations, _, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -96,7 +108,7 @@ func (s *Server) PutInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 // where id is empty, answering 201 for a declaration placed and 200
 // for a next generation.
 func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id string) {
-	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
+	g, declarations, namespace, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -106,7 +118,7 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 		writeError(w, err)
 		return
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, g, id, body.Object)
+	d, created, err := bot.Declare(r.Context(), declarations, g, id, namespace, body.Object)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -120,7 +132,7 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 
 // GetInstanceDeclaration answers one live declaration.
 func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID) {
-	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, false)
+	g, declarations, _, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -140,7 +152,7 @@ func (s *Server) GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, 
 // DeleteInstanceDeclaration tombstones a declaration, which has the
 // connector delete its object.
 func (s *Server) DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, id apigen.DeclarationID) {
-	g, declarations, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
+	g, declarations, _, err := s.declarationCall(r, orgSlug, installationSlug, instanceSlug, true)
 	if err != nil {
 		writeError(w, err)
 		return

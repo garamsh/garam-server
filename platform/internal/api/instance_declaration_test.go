@@ -21,7 +21,12 @@ import (
 // declaredBot is an interface-1 Bot named name, which the connector
 // admits.
 func declaredBot(name string) string {
-	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"` + name +
+	return declaredBotIn("team-a", name)
+}
+
+// declaredBotIn is declaredBot in namespace.
+func declaredBotIn(namespace, name string) string {
+	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"` + namespace + `","name":"` + name +
 		`"},"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"secrets":["bot-token/value"]}}}`
 }
 
