@@ -94,8 +94,8 @@ var feedClassification = map[string]string{
 	"introspectController": "reads", "activateAgent": "writes agent_executions",
 	"deactivateAgent": "writes agent_executions", "introspectAgentExecution": "reads",
 	"recoverAgentCredential": "writes agent_executions", "prepareAgentEnrollment": "stores an approval",
-	// api/cluster-connection/v1alpha1/openapi.yaml, vendored (ADR-0186),
-	// what raises no mark.
+	// bot/api/cluster-connection/v1alpha1/openapi.yaml, read in place
+	// (ADR-0196), what raises no mark.
 	"register":  "writes instance_keys and instance_registration_tokens",
 	"rotateKey": "writes instance_keys",
 	"report":    "answers unimplemented until #2050 decides what it writes",
@@ -108,7 +108,7 @@ var feedClassification = map[string]string{
 func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	written := map[string]string{}
 	for _, spec := range []string{"../../api/openapi.yaml", "../../api/machine.yaml",
-		"../../api/cluster-connection/v1alpha1/openapi.yaml"} {
+		"../../../bot/api/cluster-connection/v1alpha1/openapi.yaml"} {
 		raw, err := os.ReadFile(spec)
 		require.NoError(t, err)
 		var doc struct {
