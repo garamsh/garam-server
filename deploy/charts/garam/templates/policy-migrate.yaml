@@ -16,6 +16,7 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: {{ include "garam.deadlineSeconds" (dict "key" "migrate.deadlineSeconds" "value" .Values.migrate.deadlineSeconds) }}
   template:
     metadata:
       labels:

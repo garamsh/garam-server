@@ -93,6 +93,42 @@ func TestBootstrapOwner_RefusesASecondRun(t *testing.T) {
 	assert.Equal(t, 1, bootstrapRows(t, "orgs"))
 }
 
+// A write that fails after the first leaves nothing of the earlier
+// ones: the user, the credential and the organization are written in the
+// transaction the owner row's failure rolls back (ADR-0239). The owner
+// row is made to fail by a trigger that refuses it, dropped again when
+// the test ends so no other test meets it.
+func TestBootstrapOwner_AFailureAfterTheFirstWriteRollsEverythingBack(t *testing.T) {
+	p := pool(t)
+	execSQL(t, p, `CREATE FUNCTION bootstrap_refuse_owner() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'owner row refused for the test'; END $$`)
+	execSQL(t, p, `CREATE TRIGGER bootstrap_refuse_owner BEFORE INSERT ON org_members FOR EACH ROW EXECUTE FUNCTION bootstrap_refuse_owner()`)
+	dropped := false
+	drop := func() {
+		if dropped {
+			return
+		}
+		dropped = true
+		execSQL(t, p, `DROP TRIGGER bootstrap_refuse_owner ON org_members`)
+		execSQL(t, p, `DROP FUNCTION bootstrap_refuse_owner()`)
+	}
+	t.Cleanup(drop)
+
+	_, err := runBootstrapOwner(t, bootstrapPassword+"\n", "--username", "first", "--org-name", "Acme")
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, cli.ErrDatabaseNotEmpty)
+	for _, table := range []string{"users", "password_credentials", "orgs", "org_members"} {
+		assert.Equal(t, 0, bootstrapRows(t, table), table+" holds a row of the failed run")
+	}
+
+	// The next run finds the database as it was and succeeds.
+	drop()
+	_, err = runBootstrapOwner(t, bootstrapPassword+"\n", "--username", "first", "--org-name", "Acme")
+	require.NoError(t, err)
+	assert.Equal(t, 1, bootstrapRows(t, "users"))
+	assert.Equal(t, 1, bootstrapRows(t, "org_members"))
+}
+
 func TestBootstrapOwner_WritesNothingForARefusedInput(t *testing.T) {
 	pool(t)
 	for name, c := range map[string]struct {

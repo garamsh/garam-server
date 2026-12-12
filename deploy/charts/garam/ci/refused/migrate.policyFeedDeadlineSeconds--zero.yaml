@@ -1,0 +1,4 @@
+# A deadline of zero. Kubernetes rejects activeDeadlineSeconds: 0, so the render must refuse and name the value rather than pass it on.
+# expects: 0 is refused
+migrate:
+  policyFeedDeadlineSeconds: 0

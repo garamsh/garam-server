@@ -1,0 +1,4 @@
+# A deadline that is not a whole number.
+# expects: 1.5 is refused
+migrate:
+  policyFeedDeadlineSeconds: 1.5

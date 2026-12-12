@@ -262,6 +262,8 @@ policyFeed:
     name: ""
     create: false
     annotations: {}
+  # Empty, the Job takes `migrate.resources`: it reads the same database
+  # and needs no more than a migration does. Set it to size the hook alone.
   resources: {}
 
 machine:
@@ -453,10 +455,15 @@ migrate:
   resources: {}
   # Run `garam policy-feed ensure` after every install and upgrade, so
   # the feed to the policy service is on without a manual step, a
-  # database restored with it off included (ADR-0240). It runs as the
-  # account and with the resources above. Set it false where an
+  # database restored with it off included (ADR-0240). It runs as
+  # `policyFeed.serviceAccount` and with `policyFeed.resources`. Set it false where an
   # operator switches the feed by hand.
   policyFeed: true
   # Seconds the hook may run, retries included, before Kubernetes stops
   # it and the install or upgrade fails instead of waiting for ever.
   policyFeedDeadlineSeconds: 300
+  # Seconds each migration Job (the server's and the policy service's)
+  # may run, retries included, before Kubernetes stops it and the
+  # upgrade fails instead of waiting for ever. A migration that is
+  # legitimately long needs a larger value; a positive whole number.
+  deadlineSeconds: 1800

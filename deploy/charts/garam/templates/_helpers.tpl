@@ -475,3 +475,19 @@ spec:
     matchLabels:
       {{- include "garam.selectorLabels" . | nindent 6 }}
 {{- end -}}
+
+{{/*
+A Job's activeDeadlineSeconds, read off the value that names it and
+refused where Kubernetes would refuse it later: the API server rejects a
+deadline that is not a positive integer, and a render that passed it on
+would fail at install with a message that does not name the value. Takes
+`key` (the value's path, which opens the message) and `value`. A string
+is refused too, since `| int` would read "soon" as 0.
+*/}}
+{{- define "garam.deadlineSeconds" -}}
+{{- if and (or (kindIs "float64" .value) (kindIs "int" .value) (kindIs "int64" .value)) (gt (float64 .value) 0.0) (eq (float64 .value) (floor (float64 .value))) -}}
+{{- .value | int64 -}}
+{{- else -}}
+{{- fail (printf "%s %v is refused: it is the seconds a Job may run before Kubernetes stops it, so it must be a positive whole number" .key .value) }}
+{{- end -}}
+{{- end }}

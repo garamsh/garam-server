@@ -25,7 +25,7 @@ spec:
   backoffLimit: 3
   # A hook that hangs would hold `helm upgrade` open for ever: the Job
   # is stopped after this long, which fails the hook and the release.
-  activeDeadlineSeconds: {{ .Values.migrate.policyFeedDeadlineSeconds | int }}
+  activeDeadlineSeconds: {{ include "garam.deadlineSeconds" (dict "key" "migrate.policyFeedDeadlineSeconds" "value" .Values.migrate.policyFeedDeadlineSeconds) }}
   template:
     metadata:
       labels:
@@ -43,7 +43,7 @@ spec:
 {{- include "garam.containerSecurityContext" . }}
           env:
             {{- include "garam.databaseEnv" . | nindent 12 }}
-          resources: {{- toYaml .Values.policyFeed.resources | nindent 12 }}
+          resources: {{- toYaml (default .Values.migrate.resources .Values.policyFeed.resources) | nindent 12 }}
 ---
 {{- /*
 The Job's account is created in the same phase and at a lower weight, so

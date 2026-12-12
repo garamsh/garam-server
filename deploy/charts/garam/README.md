@@ -61,9 +61,12 @@ workload's file renders all of its own objects:
   off (§Delivering the policy feed). It runs as the account `policyFeed.serviceAccount` names and
   with `policyFeed.resources`, and `migrate.policyFeed: false` renders none. The
   Job stops after `migrate.policyFeedDeadlineSeconds` (300) so a hung hook
-  fails the upgrade rather than blocking it.
+  fails the upgrade rather than blocking it. The render refuses a
+  deadline that is not a positive whole number, naming the value, since
+  Kubernetes rejects `activeDeadlineSeconds: 0` only at install.
 - `templates/migrate.yaml` — the migration Job, a `pre-install` and
-  `pre-upgrade` hook. It carries no `hook-failed` delete policy: a
+  `pre-upgrade` hook. It stops after `migrate.deadlineSeconds` (1800), as
+  does `policy-migrate.yaml`'s. Neither carries a `hook-failed` delete policy: a
   failed run's log is the only place its error exists. A consumer that
   renders with `helm template` receives the Job as an ordinary manifest
   and orders it itself (helm v4.2.4, the version `deploy/charts/Makefile` pins).
