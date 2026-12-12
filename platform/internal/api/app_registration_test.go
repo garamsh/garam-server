@@ -352,6 +352,69 @@ func TestDeleteApp_UninstallsItFromEveryOrganization(t *testing.T) {
 	}
 }
 
+// TestDeleteOrg_TakesThePermitsOtherOrganizationsWroteForItsApps holds
+// that deleting an organization ends, through the app lifecycle, what
+// the cascade alone leaves: the installations other organizations hold
+// of its apps with the permits they wrote for them.
+func TestDeleteOrg_TakesThePermitsOtherOrganizationsWroteForItsApps(t *testing.T) {
+	r := newRegistry(t)
+	r.register(t, "reports", `["iam:org.read"]`)
+	r.approve(t, "reports", r.patch(t, "reports", `{"visibility":"public"}`).Review.Number)
+	rec := r.f.do(t, "POST", "/orgs/"+r.globex+"/installations", `{"app":"reports"}`, r.other)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	require.NotEmpty(t, r.f.policies.held(), "the install wrote its permits in globex")
+
+	rec = r.f.do(t, "DELETE", "/orgs/"+r.acme, "", r.other)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "only a member who may delete the organization ends its apps")
+	assert.NotEmpty(t, r.f.policies.held())
+	_, err := r.f.apps.GetInstallation(testCtx(t), grn.New(r.globex, app.InstallationType, "reports"))
+	require.NoError(t, err, "a refused delete removed nothing")
+
+	rec = r.f.do(t, "DELETE", "/orgs/"+r.acme, "", r.owner)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+
+	assert.Empty(t, r.f.policies.held(), "globex's permits for the deleted app's installation are gone")
+	_, err = r.f.apps.GetInstallation(testCtx(t), grn.New(r.globex, app.InstallationType, "reports"))
+	assert.ErrorIs(t, err, app.ErrInstallationNotFound)
+}
+
+// TestDeleteOrg_UninstallsWhatItInstalledOfAnotherOrganizationsApp
+// holds that the organization's own installations end with it too, with
+// the permits written for them.
+func TestDeleteOrg_UninstallsWhatItInstalledOfAnotherOrganizationsApp(t *testing.T) {
+	r := newRegistry(t)
+	r.register(t, "reports", `["iam:org.read"]`)
+	r.approve(t, "reports", r.patch(t, "reports", `{"visibility":"public"}`).Review.Number)
+	rec := r.f.do(t, "POST", "/orgs/"+r.globex+"/installations", `{"app":"reports"}`, r.other)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	rec = r.f.do(t, "DELETE", "/orgs/"+r.globex, "", r.other)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+
+	assert.Empty(t, r.f.policies.held())
+	_, err := r.f.apps.GetApp(testCtx(t), grn.New(r.acme, app.AppType, "reports"))
+	assert.NoError(t, err, "the app of another organization stands")
+}
+
+// TestDeleteOrg_StopsWhenThePermitsCannotBeTaken holds that a purge that
+// fails leaves the organization standing, so asking again completes it.
+func TestDeleteOrg_StopsWhenThePermitsCannotBeTaken(t *testing.T) {
+	r := newRegistry(t)
+	r.register(t, "reports", `["iam:org.read"]`)
+	r.approve(t, "reports", r.patch(t, "reports", `{"visibility":"public"}`).Review.Number)
+	rec := r.f.do(t, "POST", "/orgs/"+r.globex+"/installations", `{"app":"reports"}`, r.other)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	r.f.policies.purgeFailAt = len(r.f.policies.purges) + 1
+
+	rec = r.f.do(t, "DELETE", "/orgs/"+r.acme, "", r.owner)
+	require.NotEqual(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, http.StatusOK, r.f.do(t, "GET", "/orgs/"+r.acme, "", r.owner).Code, "the organization still stands")
+
+	rec = r.f.do(t, "DELETE", "/orgs/"+r.acme, "", r.owner)
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	assert.Empty(t, r.f.policies.held())
+}
+
 // TestAppKeys_HoldTwoPublicHalvesUnderTheUpdateAction holds ADR-0192
 // decision 5's key routes.
 func TestAppKeys_HoldTwoPublicHalvesUnderTheUpdateAction(t *testing.T) {

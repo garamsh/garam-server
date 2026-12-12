@@ -147,6 +147,15 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
+	// What the organization owns or installed ends through the app
+	// lifecycle first, so the permits other organizations wrote for it
+	// go with it and not only the rows that cascade (ADR-0192
+	// decision 4).
+	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	if err := s.orgs.DeleteOrg(ctx, g); err != nil {
 		writeError(w, err)
@@ -156,7 +165,25 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
+	if err := s.awaitRemoved(r.Context(), removed...); err != nil {
+		writeError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// endOrgApps ends the apps and installations of the organization about
+// to be deleted, and answers what it removed. A server without apps has
+// none to end; one with apps and no policy service refuses, since the
+// permits could not be taken.
+func (s *Server) endOrgApps(ctx context.Context, actor, orgGRN grn.GRN) ([]app.Removed, error) {
+	if s.apps == nil {
+		return nil, nil
+	}
+	if s.policyRelay == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "policy service is not configured")
+	}
+	return s.lifecycle(s.apps).EndOrg(ctx, actor, orgGRN)
 }
 
 // GetOrgDeletionPreview answers what deleting the organization would

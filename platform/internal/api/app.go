@@ -219,7 +219,7 @@ func (s *Server) grantInstallation(ctx context.Context, stores *appStores, a *ap
 			Entities: []grn.GRN{installation.GRN}, Within: app.GrantPrefix})
 	}
 	if err == nil {
-		err = s.lifecycle(stores).WriteGrants(ctx, owner, installation.Organization, grants, false)
+		err = s.lifecycle(stores).GrantInstallation(ctx, owner, installation, grants, false)
 	}
 	if err == nil {
 		return nil

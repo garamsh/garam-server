@@ -142,10 +142,74 @@ func (l Lifecycle) Accept(ctx context.Context, actor grn.GRN, installation *Inst
 	if err := l.Store.SetAcceptedActions(ctx, installation.GRN, installation.AcceptedActions); err != nil {
 		return nil, err
 	}
-	if err := l.WriteGrants(ctx, actor, installation.Organization, grants, true); err != nil {
+	if err := l.GrantInstallation(ctx, actor, installation, grants, true); err != nil {
 		return nil, err
 	}
 	return installation, l.withdrawCurrent(ctx, actor, installation.App)
+}
+
+// GrantInstallation writes the grants of an installation as writer and
+// then reads the installation again. An installation gone by then was
+// uninstalled, or deleted with its app or organization, while the
+// grants were written, and the purge of that deletion may have run
+// before them: the grants are purged here and the answer is
+// ErrInstallationNotFound. A deletion that commits after the read
+// purges after the grants were written, so no order leaves one behind.
+func (l Lifecycle) GrantInstallation(ctx context.Context, writer grn.GRN, installation *Installation, grants []Grant, repeat bool) error {
+	if err := l.WriteGrants(ctx, writer, installation.Organization, grants, repeat); err != nil {
+		return err
+	}
+	_, err := l.Store.GetInstallation(ctx, installation.GRN)
+	if err == nil {
+		return nil
+	}
+	if !errorx.IsKind(err, errorx.KindNotFound) {
+		return err
+	}
+	purge := policyrelay.Purge{Actor: writer, Org: installation.Organization, Entities: []grn.GRN{installation.GRN}}
+	if _, err := l.Policies.Purge(ctx, purge); err != nil {
+		return err
+	}
+	return ErrInstallationNotFound
+}
+
+// EndOrg takes away, for actor, what the deletion of an organization
+// ends in every organization: each app it owns is deleted as Delete
+// does, and each installation it holds of another organization's app is
+// uninstalled, so the permits that other organizations wrote for them
+// leave with them. It deletes no organization record; the caller does,
+// once this answered. Running it again completes one that failed.
+func (l Lifecycle) EndOrg(ctx context.Context, actor, orgGRN grn.GRN) ([]Removed, error) {
+	apps, err := l.Store.ListApps(ctx, orgGRN)
+	if err != nil {
+		return nil, err
+	}
+	var removed []Removed
+	for _, a := range apps {
+		if a.GRN.Organization != orgGRN.Identifier {
+			continue
+		}
+		gone, err := l.Delete(ctx, actor, a)
+		removed = append(removed, gone...)
+		if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
+			return removed, err
+		}
+	}
+	installations, err := l.Store.ListInstallations(ctx, orgGRN)
+	if err != nil {
+		return removed, err
+	}
+	for _, i := range installations {
+		instances, err := l.Uninstall(ctx, actor, i)
+		if errorx.IsKind(err, errorx.KindNotFound) {
+			continue
+		}
+		if err != nil {
+			return removed, err
+		}
+		removed = append(removed, Removed{Installation: i.GRN, Instances: instances})
+	}
+	return removed, nil
 }
 
 // WriteGrants writes and activates each grant as writer. repeat

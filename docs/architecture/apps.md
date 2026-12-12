@@ -212,7 +212,10 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   one. Deleting an installation holds the same row, deletes its
   instances, and their keys and tokens with them, and answers the
   instances it deleted, which the route waits on in the policy feed;
-  deleting an organization deletes its installations and its own apps.
+  deleting an organization first ends its own apps and its own
+  installations through `Lifecycle.EndOrg`, so the policies other
+  organizations wrote for them are purged, and then deletes the
+  organization, whose cascade deletes the rows.
 - **A slug is taken for good.** Every app's insertion writes its slug
   to `app_slugs`, which references nothing, in the same transaction
   (`platform/migrations/000099_app_registration.up.sql`). No
@@ -220,7 +223,10 @@ cowork's machine-listener token for `/messages` is unbuilt (#1664).
   leaves them to platform apps seeded later.
 - **A deletion first retires the app.** A retiring app is installable
   nowhere, so none lands behind the uninstalls, and a delete that
-  failed part way stays so until it is asked again.
+  failed part way stays so until it is asked again. An install that
+  committed before the retirement and writes its `permit`s after the
+  purge reads its installation again once they are written, and purges
+  them itself when it is gone (`Lifecycle.GrantInstallation`).
 - **A review is one numbered submission.** A change that asks for
   something else replaces it under the next number, and the commands
   name the number they decide, so a replaced one is not approved.
