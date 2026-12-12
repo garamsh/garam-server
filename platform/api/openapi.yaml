@@ -78,6 +78,10 @@ tags:
     description: >-
       The bots an organization declares, and whether each can take a
       message (ADR-0197).
+  - name: chat
+    description: >-
+      An organization's chat: what its members and bots say to each other and
+      to a group, with the unread state of each conversation (ADR-0274).
   - name: product
     description: >-
       An organization's products, their process board, the orders they
@@ -5666,6 +5670,137 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/chat:
+    get:
+      operationId: listChats
+      tags: [chat]
+      summary: List the caller's conversations. Requires `iam:chat.read`.
+      description: >-
+        Every chat the caller takes part in, the latest first, 50 to a page:
+        each with a member or bot who wrote to the caller or was written to by
+        them, and each group the caller is in, with its last message and how
+        many the caller has not read. A group nobody has written in has no last
+        message and comes last. `next` of a page is the `before` of the one
+        after it, and is absent on the last. `unread` counts every
+        conversation, not only the page. The conversations of other members
+        are not listed, whatever their role (ADR-0274).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/chatBefore'
+      responses:
+        '200':
+          description: The conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/chat/messages:
+    get:
+      operationId: listChatMessages
+      tags: [chat]
+      summary: Read one conversation. Requires `iam:chat.read`.
+      description: >-
+        A page of 50 messages, oldest first, of the caller's chat with a member
+        or bot, or of a group the caller is in: the latest page, or with
+        `before` the page just older than that cursor. `next` is the `before`
+        of the page older than this one, and is absent when there is none.
+        `with` is the GRN of the other participant or of the group and is a
+        query parameter because a GRN holds `/`. A member or bot who has left
+        keeps the chat readable to the caller, with `canPost` false. A member
+        who is not in the group, a participant of another organization and one
+        that does not exist all answer 404, alike (ADR-0274).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/chatWith'
+        - $ref: '#/components/parameters/chatBefore'
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: postChatMessage
+      tags: [chat]
+      summary: Say something to a member, a bot or a group. Requires `iam:chat.post`.
+      description: >-
+        `to` is the GRN of a member or bot of the organization, or of a group the
+        caller is in. The body is up to 32 KiB of text. A reply names a message of
+        the same conversation. A message to a bot is kept with the
+        conversation; the bot's own side of reading and answering is not part of
+        this route (ADR-0274).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatDraft'
+      responses:
+        '201':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/chat/read:
+    post:
+      operationId: readChat
+      tags: [chat]
+      summary: Mark a conversation read. Requires `iam:chat.read`.
+      description: >-
+        Marks the conversation read by the caller up to the message `upTo`,
+        the last one the caller was shown, which is the state `listChats`
+        counts unread messages against. A message after it stays unread. It
+        never moves a mark back, and a message that is not of the conversation
+        is refused.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/chatWith'
+        - $ref: '#/components/parameters/chatUpTo'
+      responses:
+        '204':
+          description: Marked read.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/products:
     get:
       operationId: listProducts
@@ -6469,6 +6604,29 @@ components:
       schema:
         type: string
         maxLength: 64
+    chatWith:
+      name: with
+      in: query
+      required: true
+      description: The GRN of the other member or bot, or of the group.
+      schema:
+        type: string
+    chatBefore:
+      name: before
+      in: query
+      required: false
+      description: >-
+        The `next` of the page before, to read the page after it. Opaque.
+      schema:
+        type: string
+        maxLength: 512
+    chatUpTo:
+      name: upTo
+      in: query
+      required: true
+      description: The identifier of the last message of the conversation the caller was shown.
+      schema:
+        type: string
     product:
       name: product
       in: path
@@ -9716,6 +9874,90 @@ components:
         hasImage:
           type: boolean
           description: The cover is read at the product's image path.
+    ChatDraft:
+      type: object
+      required: [to, body]
+      properties:
+        to:
+          type: string
+          description: The GRN of a member or bot of the organization, or of a group.
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+        repliedTo:
+          type: string
+          description: The identifier of the message this one answers, in the same conversation.
+    ChatMessage:
+      type: object
+      required: [id, kind, sender, recipient, toGroup, body, sentAt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [chat]
+        sender:
+          type: string
+          description: The GRN of the member or bot who wrote it.
+        recipient:
+          type: string
+          description: The GRN of the member, bot or group it went to.
+        toGroup:
+          type: boolean
+        body:
+          type: string
+        repliedTo:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+    ChatMessageList:
+      type: object
+      required: [messages, canPost]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        next:
+          type: string
+          description: The `before` of the page of older messages, absent when there is none.
+        canPost:
+          type: boolean
+          description: >-
+            Whether the other participant is still one, or the group still the
+            caller's, so that a message to them is accepted. The caller's own
+            `iam:chat.post` is separate.
+    Conversation:
+      type: object
+      required: [with, group, unread]
+      properties:
+        with:
+          type: string
+          description: The GRN of the other member or bot, or of the group.
+        group:
+          type: boolean
+        last:
+          $ref: '#/components/schemas/ChatMessage'
+        unread:
+          type: integer
+          minimum: 0
+    ChatList:
+      type: object
+      required: [conversations, unread]
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+        next:
+          type: string
+          description: The `before` of the next page of conversations, absent on the last.
+        unread:
+          type: integer
+          minimum: 0
+          description: How many messages across all the caller's conversations the caller has not read.
     ProductDraft:
       type: object
       required: [name, manager]

@@ -175,6 +175,14 @@ const (
 	ActionProductManage = "iam:product.manage"
 	ActionProductOrder  = "iam:product.order"
 
+	// The organization's chat (ADR-0274). Reading the conversations a
+	// member takes part in and marking them read is ActionChatRead, and
+	// writing to a member, a bot or a group is ActionChatPost, both a
+	// member's: who may read a conversation beyond the role is its
+	// participants and a group's members.
+	ActionChatRead = "iam:chat.read"
+	ActionChatPost = "iam:chat.post"
+
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
 	// api server enforces them, and internal/agent does not import
@@ -273,6 +281,7 @@ var actions = []string{
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
 	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister, ActionBotRequest,
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
+	ActionChatRead, ActionChatPost,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -340,6 +349,8 @@ var machineActions = []struct {
 	{ActionProductWork, false},
 	{ActionProductManage, false},
 	{ActionProductOrder, false},
+	{ActionChatRead, false},
+	{ActionChatPost, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

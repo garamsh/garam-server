@@ -12,6 +12,7 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.registeredBots": "등록된 봇",
   "nav.people": "사람",
   "nav.members": "구성원",
+  "nav.chat": "채팅",
   "nav.products": "제품",
   "nav.groups": "그룹과 리드",
   "nav.settings": "설정",

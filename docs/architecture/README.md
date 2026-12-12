@@ -2248,3 +2248,8 @@ ADRs:
   — the Store is an icon on both rails opening a shop window, a product,
   an order and my orders; the desktop's organization Products screen is
   the maker's side on the platform API; accepted (#2810)
+- [0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)
+  — an organization has a chat between its members and bots, kept per
+  organization and read with `iam:chat.read`; a direct message is seen
+  by its two participants alone; the console lists Chat first in the
+  menu; amends 0260; accepted (#2816)

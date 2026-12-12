@@ -1,0 +1,353 @@
+package integration_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam/platform/internal/chat"
+	chatpg "github.com/garamsh/garam/platform/internal/chat/postgres"
+)
+
+// TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema holds
+// ADR-0274 against the schema: a direct chat is the two participants'
+// alone, a group's is its members', unread counts what others said after
+// the reader's mark, and one organization's participants, groups and
+// messages are none of another's.
+func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatflow")
+	store := chatpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+	stranger := grnOf("user", "stranger").String()
+	group := grnOf("group", "release").String()
+	bot := grnOf("bot", "reviewer").String()
+	other := grnOf("org", "someone-else")
+
+	_, err := w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'release', now(), now())`, group, w.org.String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, group, ada)
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'owner', 'member_pc', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
+	require.NoError(t, err)
+
+	for who, want := range map[string]bool{ada: true, bob: true, bot: true, stranger: false, group: false} {
+		ok, err := store.Participant(ctx, w.org, who)
+		require.NoError(t, err)
+		assert.Equal(t, want, ok, who)
+	}
+	ok, err := store.Participant(ctx, other, ada)
+	require.NoError(t, err)
+	assert.False(t, ok, "another organization holds none of this one's participants")
+	ok, err = store.InGroup(ctx, w.org, group, ada)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = store.InGroup(ctx, w.org, group, bob)
+	require.NoError(t, err)
+	assert.False(t, ok, "not a member of the group")
+	ok, err = store.InGroup(ctx, other, group, ada)
+	require.NoError(t, err)
+	assert.False(t, ok, "another organization holds none of this one's groups")
+
+	first, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "ship it"})
+	require.NoError(t, err)
+	now, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "now"})
+	require.NoError(t, err)
+	reply, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bob, Body: "yes", RepliedTo: first.ID})
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, reply.RepliedTo)
+	_, err = store.Post(ctx, w.org, ada, true, chat.Draft{To: group, Body: "at five"})
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot, Body: "review it"})
+	require.NoError(t, err)
+
+	_, err = store.Post(ctx, w.org, ada, true, chat.Draft{To: group, Body: "x", RepliedTo: first.ID})
+	assert.ErrorIs(t, err, chat.ErrRepliedTo, "a group's message answers none of a direct chat")
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot, Body: "x", RepliedTo: "not-an-id"})
+	assert.ErrorIs(t, err, chat.ErrRepliedTo)
+	_, err = store.Post(ctx, other, ada, false, chat.Draft{To: bob, Body: "x", RepliedTo: first.ID})
+	assert.Error(t, err, "another organization's post is none of this one's, and the organization must exist")
+
+	page, err := store.Messages(ctx, w.org, ada, bob, false, "")
+	require.NoError(t, err)
+	msgs := page.Messages
+	require.Len(t, msgs, 3)
+	assert.Equal(t, []string{"ship it", "now", "yes"}, []string{msgs[0].Body, msgs[1].Body, msgs[2].Body})
+	page, err = store.Messages(ctx, w.org, bob, ada, false, "")
+	require.NoError(t, err)
+	assert.Len(t, page.Messages, 3, "the same conversation from the other side")
+	page, err = store.Messages(ctx, w.org, bob, bot, false, "")
+	require.NoError(t, err)
+	assert.Empty(t, page.Messages, "a third person's chat is none of bob's")
+	page, err = store.Messages(ctx, other, ada, bob, false, "")
+	require.NoError(t, err)
+	assert.Empty(t, page.Messages, "another organization reads none")
+
+	lp, err := store.Conversations(ctx, w.org, ada, "")
+	require.NoError(t, err)
+	list := lp.Conversations
+	assert.Equal(t, 2, lp.Unread)
+	require.Len(t, list, 3, "bob, the bot and the group")
+	assert.Equal(t, bot, list[0].With, "the latest first")
+	byWith := map[string]chat.Conversation{}
+	for _, c := range list {
+		byWith[c.With] = c
+	}
+	assert.Equal(t, 2, byWith[bob].Unread, "bob's two messages, not ada's own reply")
+	assert.Equal(t, "yes", byWith[bob].Last.Body)
+	assert.Equal(t, 0, byWith[group].Unread, "ada wrote the only group message")
+	assert.True(t, byWith[group].IsGroup)
+
+	bp, err := store.Conversations(ctx, w.org, bob, "")
+	require.NoError(t, err)
+	bobs := bp.Conversations
+	require.Len(t, bobs, 1, "bob is in no group and wrote to nobody else")
+	assert.Equal(t, 1, bobs[0].Unread)
+	theirs, err := store.Conversations(ctx, other, ada, "")
+	require.NoError(t, err)
+	assert.Empty(t, theirs.Conversations)
+
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, now.ID))
+	lp, err = store.Conversations(ctx, w.org, ada, "")
+	require.NoError(t, err)
+	for _, c := range lp.Conversations {
+		assert.Zero(t, c.Unread, c.With)
+	}
+	again, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "again"})
+	require.NoError(t, err)
+	lp, err = store.Conversations(ctx, w.org, ada, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, map[string]chat.Conversation{lp.Conversations[0].With: lp.Conversations[0]}[bob].Unread, "only what came after the mark")
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, again.ID))
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, now.ID), "reading an earlier message moves nothing back")
+	lp, err = store.Conversations(ctx, w.org, ada, "")
+	require.NoError(t, err)
+	assert.Zero(t, lp.Unread)
+
+	// An empty group is listed for its members with no last message.
+	_, err = w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'ops', now(), now())`, grnOf("group", "ops").String(), w.org.String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, grnOf("group", "ops").String(), bob)
+	require.NoError(t, err)
+	bp, err = store.Conversations(ctx, w.org, bob, "")
+	require.NoError(t, err)
+	bobs = bp.Conversations
+	require.Len(t, bobs, 2)
+	assert.Nil(t, bobs[1].Last)
+	assert.Equal(t, grnOf("group", "ops").String(), bobs[1].With)
+}
+
+// TestChatStore_AConversationOutlivesTheParticipantWhoLeft holds that a
+// bot or member who is no longer a participant leaves the conversation
+// readable to the other, which is how the store tells the API to read
+// but not to write.
+func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatleft")
+	store := chatpg.New(w.pool)
+	ada := w.owner.String()
+	bot := grnOf("bot", "gone").String()
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Gone', 'active', 'owner', 'member_pc', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
+	require.NoError(t, err)
+	said, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot, Body: "run it"})
+	require.NoError(t, err)
+
+	_, err = w.pool.Exec(ctx, `DELETE FROM registered_bots WHERE grn = $1`, bot)
+	require.NoError(t, err)
+
+	ok, err := store.Participant(ctx, w.org, bot)
+	require.NoError(t, err)
+	assert.False(t, ok, "the bot is gone")
+	had, err := store.HasDirectChat(ctx, w.org, ada, bot)
+	require.NoError(t, err)
+	assert.True(t, had, "but what they said to each other is still there")
+	had, err = store.HasDirectChat(ctx, w.org, w.sender.String(), bot)
+	require.NoError(t, err)
+	assert.False(t, had, "and is no one else's")
+	page, err := store.Messages(ctx, w.org, ada, bot, false, "")
+	require.NoError(t, err)
+	require.Len(t, page.Messages, 1)
+	require.NoError(t, store.Read(ctx, w.org, ada, bot, false, said.ID))
+	lp, err := store.Conversations(ctx, w.org, ada, "")
+	require.NoError(t, err)
+	require.Len(t, lp.Conversations, 1)
+	assert.Equal(t, bot, lp.Conversations[0].With, "the chat is still listed")
+}
+
+// TestChatStore_AGroupsUnreadStartsWhenTheMemberJoined holds that what a
+// group said before a member joined is readable but is not unread.
+func TestChatStore_AGroupsUnreadStartsWhenTheMemberJoined(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatjoin")
+	store := chatpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+	group := grnOf("group", "late").String()
+	_, err := w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'late', now(), now())`, group, w.org.String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, group, ada)
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, true, chat.Draft{To: group, Body: "before bob"})
+	require.NoError(t, err)
+
+	time.Sleep(20 * time.Millisecond)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, group, bob)
+	require.NoError(t, err)
+	time.Sleep(20 * time.Millisecond)
+
+	lp, err := store.Conversations(ctx, w.org, bob, "")
+	require.NoError(t, err)
+	require.Len(t, lp.Conversations, 1)
+	assert.Zero(t, lp.Conversations[0].Unread, "the history is not news to a new member")
+	assert.Zero(t, lp.Unread)
+	assert.Equal(t, "before bob", lp.Conversations[0].Last.Body, "though it is there to read")
+	page, err := store.Messages(ctx, w.org, bob, group, true, "")
+	require.NoError(t, err)
+	assert.Len(t, page.Messages, 1)
+
+	_, err = store.Post(ctx, w.org, ada, true, chat.Draft{To: group, Body: "after bob"})
+	require.NoError(t, err)
+	lp, err = store.Conversations(ctx, w.org, bob, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, lp.Conversations[0].Unread, "what is said after the join is")
+	assert.Equal(t, 1, lp.Unread)
+}
+
+// TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat holds that
+// both lists are read a page at a time and that the pages together are
+// everything once.
+func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatpage")
+	store := chatpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+	total := chat.PageSize*2 + 7
+	for i := 0; i < total; i++ {
+		_, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: fmt.Sprintf("m%03d", i)})
+		require.NoError(t, err)
+	}
+
+	var bodies []string
+	before, pages := "", 0
+	for {
+		page, err := store.Messages(ctx, w.org, ada, bob, false, before)
+		require.NoError(t, err)
+		pages++
+		var these []string
+		for _, m := range page.Messages {
+			these = append(these, m.Body)
+		}
+		bodies = append(these, bodies...)
+		if page.Next == "" {
+			break
+		}
+		assert.Len(t, page.Messages, chat.PageSize, "a page with an older one behind it is full")
+		before = page.Next
+	}
+	assert.Equal(t, 3, pages)
+	require.Len(t, bodies, total)
+	for i, b := range bodies {
+		require.Equal(t, fmt.Sprintf("m%03d", i), b, "oldest first, none twice, none missing")
+	}
+	_, err := store.Messages(ctx, w.org, ada, bob, false, "zero")
+	assert.ErrorIs(t, err, chat.ErrCursor)
+
+	// More conversations than a page: each peer says one thing to ada.
+	for i := 0; i < chat.PageSize+5; i++ {
+		_, err := store.Post(ctx, w.org, grnOf("user", fmt.Sprintf("peer%03d", i)).String(), false, chat.Draft{To: ada, Body: "hi"})
+		require.NoError(t, err)
+	}
+	seen := map[string]bool{}
+	before = ""
+	var order []string
+	for {
+		lp, err := store.Conversations(ctx, w.org, ada, before)
+		require.NoError(t, err)
+		assert.Equal(t, total+chat.PageSize+5, lp.Unread, "unread counts every page")
+		for _, c := range lp.Conversations {
+			require.False(t, seen[c.With], "%s is on two pages", c.With)
+			seen[c.With] = true
+			order = append(order, c.With)
+		}
+		if lp.Next == "" {
+			break
+		}
+		assert.Len(t, lp.Conversations, chat.PageSize)
+		before = lp.Next
+	}
+	assert.Len(t, seen, chat.PageSize+6, "the peers and bob")
+	assert.Equal(t, bob, order[len(order)-1], "bob wrote first, so his chat is the last")
+	_, err = store.Conversations(ctx, w.org, ada, "nonsense")
+	assert.ErrorIs(t, err, chat.ErrCursor)
+}
+
+// TestChatStore_AReadMarkStopsAtTheMessageGiven holds that a mark covers
+// what the reader was shown and not what arrived since, never moves
+// back, and takes only a message of the conversation.
+func TestChatStore_AReadMarkStopsAtTheMessageGiven(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatmark")
+	store := chatpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+	one, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "one"})
+	require.NoError(t, err)
+	two, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "two"})
+	require.NoError(t, err)
+	elsewhere, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: grnOf("user", "third").String(), Body: "else"})
+	require.NoError(t, err)
+
+	unread := func() int {
+		lp, err := store.Conversations(ctx, w.org, ada, "")
+		require.NoError(t, err)
+		return lp.Unread
+	}
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, one.ID))
+	assert.Equal(t, 1, unread(), "the second was not shown")
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, two.ID))
+	assert.Zero(t, unread())
+	require.NoError(t, store.Read(ctx, w.org, ada, bob, false, one.ID))
+	assert.Zero(t, unread(), "an earlier message moves the mark nowhere")
+
+	assert.ErrorIs(t, store.Read(ctx, w.org, ada, bob, false, elsewhere.ID), chat.ErrReadUpTo, "a message of another conversation")
+	assert.ErrorIs(t, store.Read(ctx, w.org, bob, ada, false, elsewhere.ID), chat.ErrReadUpTo, "even to one who could see it in theirs")
+	assert.ErrorIs(t, store.Read(ctx, w.org, ada, bob, false, "no-id"), chat.ErrReadUpTo)
+	assert.ErrorIs(t, store.Read(ctx, w.org, ada, bob, false, "00000000-0000-0000-0000-000000000000"), chat.ErrReadUpTo)
+}
+
+// TestChatStore_APostWaitsForTheOrganizationsChatLock holds what keeps a
+// read mark from passing a message that commits late: a post takes the
+// organization's lock before it takes its sequence number, so numbers
+// are issued in the order the posts commit.
+func TestChatStore_APostWaitsForTheOrganizationsChatLock(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatlock")
+	store := chatpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, w.org.String())
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "waits"})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("a post went through while the organization's chat was locked: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, tx.Rollback(ctx))
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the post did not go through once the lock was released")
+	}
+}

@@ -63,6 +63,8 @@ var feedClassification = map[string]string{
 	"endBotRegistration":           "sets registered_bots.state, which no trigger watches (ADR-0251)",
 	"addProductItem":               "writes the product tables, which no trigger watches (ADR-0266)",
 	"addProductProcess":            "writes the product tables, which no trigger watches (ADR-0266)",
+	"postChatMessage":              "writes the chat tables, which no trigger watches (ADR-0274)",
+	"readChat":                     "writes the chat tables, which no trigger watches (ADR-0274)",
 	"changeProduct":                "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductItem":            "writes the product tables, which no trigger watches (ADR-0266)",
 	"changeProductProcess":         "writes the product tables, which no trigger watches (ADR-0266)",

@@ -154,6 +154,7 @@ export {
   requestBotCreation,
   withdrawBotCreationRequest,
 } from "./api/bot-request-writes";
+export { markChatRead, postChatMessage } from "./api/chat-writes";
 export {
   addProductItem,
   addProductProcess,

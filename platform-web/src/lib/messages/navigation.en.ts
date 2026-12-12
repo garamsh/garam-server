@@ -10,6 +10,7 @@ export const navigationEn = {
   "nav.registeredBots": "Registered bots",
   "nav.people": "People",
   "nav.members": "Members",
+  "nav.chat": "Chat",
   "nav.products": "Products",
   "nav.groups": "Groups and leads",
   "nav.settings": "Settings",

@@ -4,6 +4,7 @@ import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
 import { peopleEn } from "./people.en";
+import { chatEn } from "./chat.en";
 import { productsEn } from "./products.en";
 import { storeEn } from "./store.en";
 import { registeredBotsEn } from "./registered-bots.en";
@@ -19,6 +20,7 @@ export const en = {
   ...registeredBotsEn,
   ...sharedEn,
   ...botRequestsEn,
+  ...chatEn,
   ...productsEn,
   ...storeEn,
   ...shellEn,

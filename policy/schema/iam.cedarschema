@@ -201,6 +201,13 @@ namespace Iam {
   // Ordering from the Store in the organization's name (ADR-0267).
   action "product.order" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org] };
+
+  // An organization's chat (ADR-0274): reading the conversations a
+  // member takes part in and writing to a member, a bot or a group.
+  action "chat.read" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "chat.post" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

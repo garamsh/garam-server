@@ -6,6 +6,7 @@ import {
   House,
   Inbox,
   LayoutDashboard,
+  MessagesSquare,
   Package,
   Server,
   ScrollText,
@@ -107,6 +108,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.requests",
     icon: Inbox,
     reads: ["iam:bot.request"],
+  },
+  {
+    // What the organization's members and bots say to each other (ADR-0274).
+    segment: "chat",
+    label: "nav.chat",
+    icon: MessagesSquare,
+    reads: ["iam:chat.read"],
+    items: {},
   },
   {
     // The products an organization makes and sells (ADR-0266).

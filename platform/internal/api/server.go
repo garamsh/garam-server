@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/botrequest"
+	"github.com/garamsh/garam/platform/internal/chat"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -63,6 +64,7 @@ type Server struct {
 	registrations registration.Store
 	botRequests   botrequest.Store
 	products      product.Store
+	chats         chat.Store
 	market        product.Market
 	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process

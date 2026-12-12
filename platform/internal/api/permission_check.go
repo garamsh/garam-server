@@ -139,6 +139,8 @@ var actionRules = map[string]actionRule{
 	org.ActionProductWork:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductManage:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductOrder:       {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionChatRead:           {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionChatPost:           {on: []apigen.PermissionResourceType{onOrg}},
 
 	org.ActionAgentRead:            {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
 	org.ActionAgentWatch:           {on: []apigen.PermissionResourceType{kindAgent}},

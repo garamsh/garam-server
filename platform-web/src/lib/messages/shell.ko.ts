@@ -16,6 +16,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.theme.dark": "다크",
   "shell.sessions": "세션",
   "shell.signOut": "로그아웃",
+  "shell.menu.chat": "채팅",
   "shell.menu.bots": "봇",
   "shell.menu.people": "사람",
   "shell.menu.products": "제품",
@@ -34,5 +35,6 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.admin.settings": "설정",
   "shell.bots.bots": "봇",
   "shell.bots.new": "새 봇",
+  "shell.chat.chat": "채팅",
   "shell.products.products": "제품",
 };

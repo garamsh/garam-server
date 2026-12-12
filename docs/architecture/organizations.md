@@ -224,6 +224,25 @@ that are open, waiting or done, and a promotion the Store shows.
   routes, and `platform/migrations/000114_org_products.up.sql` for the
   tables.
 
+### Chat
+
+Members and bots of an organization talk in its chat
+([ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)).
+
+- A message goes to a participant (a member, an agent or an active
+  registered bot of the organization) or to one of its groups, and is
+  kept with the organization. A recipient of another organization and one
+  that does not exist are refused alike.
+- A direct message is read by its two participants alone, administrators
+  included; a group's message by the group's members.
+- `iam:chat.read` reads and `iam:chat.post` writes; owners,
+  administrators and members hold both.
+- A conversation with someone who has since left stays readable to the
+  other, and is closed to writing.
+- Unread is a per-reader mark that only moves forward and stops at the
+  last message the reader was shown; a group's unread starts when the
+  member joined it. Both lists are read in pages by a cursor.
+
 ### The Store and orders
 
 A published product is listed to every signed-in person in the Store, and
