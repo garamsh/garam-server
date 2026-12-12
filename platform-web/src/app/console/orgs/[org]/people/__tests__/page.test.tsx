@@ -27,6 +27,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: route.push, refresh: () => {} }),
 }));
 
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 // cmdk-free, but Radix Select measures with ResizeObserver.

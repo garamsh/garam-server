@@ -14,6 +14,7 @@ import {
 import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
 import { useState } from "react";
 
+import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import {
@@ -75,6 +76,7 @@ export function DataTable<TData>({
     actions: (selected: TData[], clear: () => void) => React.ReactNode;
   };
 }) {
+  const t = useTranslator();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [query, setQuery] = useState("");
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
@@ -158,7 +160,8 @@ export function DataTable<TData>({
             className="text-muted-foreground tabular-nums"
             aria-live="polite"
           >
-            {selected.length > 0 && `${selected.length} selected`}
+            {selected.length > 0 &&
+              t("shared.selected", { count: selected.length })}
           </span>
           {selected.length > 0 &&
             selection.actions(selected, () => setRowSelection({}))}
@@ -174,7 +177,7 @@ export function DataTable<TData>({
                   <TableHead className="w-10 px-3">
                     <input
                       type="checkbox"
-                      aria-label="Select every row shown"
+                      aria-label={t("shared.selectAll")}
                       checked={table.getIsAllPageRowsSelected()}
                       ref={(input) => {
                         if (input) {
@@ -235,7 +238,7 @@ export function DataTable<TData>({
                   colSpan={span}
                   className="h-24 text-center text-muted-foreground"
                 >
-                  Nothing matches “{query}”.
+                  {t("shared.noMatch", { query })}
                 </TableCell>
               </TableRow>
             ) : (
@@ -271,11 +274,11 @@ export function DataTable<TData>({
       </div>
       {matched > pageSize && (
         <nav
-          aria-label={`${label} pages`}
+          aria-label={t("shared.pages", { label })}
           className="flex items-center justify-between gap-3 text-muted-foreground"
         >
           <span aria-live="polite">
-            {first}–{last} of {matched}
+            {t("shared.range", { first, last, total: matched })}
           </span>
           <div className="flex gap-2">
             <Button
@@ -285,7 +288,7 @@ export function DataTable<TData>({
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
             >
-              Previous
+              {t("shared.previous")}
             </Button>
             <Button
               type="button"
@@ -294,7 +297,7 @@ export function DataTable<TData>({
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
             >
-              Next
+              {t("shared.next")}
             </Button>
           </div>
         </nav>

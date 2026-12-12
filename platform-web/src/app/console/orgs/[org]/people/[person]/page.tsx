@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+import { roleLabel } from "../../../../_components/org-role";
 import { notFound } from "next/navigation";
 
 import { DescriptionList } from "@/components/description-list";
@@ -28,8 +31,6 @@ export const metadata: Metadata = { title: "Member — garam" };
 
 type Params = { params: Promise<{ org: string; person: string }> };
 
-const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member" };
-
 /**
  * One person of the organization, on the member layout an agent's page
  * shares (ADR-0113): their mark, name and identifier, their role and
@@ -39,6 +40,7 @@ const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member" };
  * itself, so one the caller cannot read answers 404 (ADR-0011).
  */
 export default async function PersonPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org, person } = await params;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
@@ -137,7 +139,7 @@ export default async function PersonPage({ params }: Params) {
       });
     }
   }
-  const role = { tone: "neutral" as const, label: ROLE_LABEL[member.role] };
+  const role = { tone: "neutral" as const, label: roleLabel(t, member.role) };
 
   return (
     <>

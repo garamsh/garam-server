@@ -12,21 +12,15 @@ import {
   type UpdateOrgMemberState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
-import { ROLE_LABEL, type OrgRole } from "../../../../../_components/org-role";
+import { roleLabel, type OrgRole } from "../../../../../_components/org-role";
 
 const updateState: UpdateOrgMemberState = { status: "idle" };
 const removeState: RemoveOrgMemberState = { status: "idle" };
 const transferState: TransferOrgOwnershipState = { status: "idle" };
 const leaveState: LeaveOrgState = { status: "idle" };
-
-/** What each role lets its holder do, as the role dialog says it. */
-const ROLE_EFFECT: Record<OrgRole, string> = {
-  owner: "An owner manages the organization, its owners and its deletion.",
-  admin: "An admin manages members, teams and projects.",
-  member: "A member uses what the organization shares with them.",
-};
 
 /** Changes the member to one other role, after naming what it means. */
 export function ChangeRole({
@@ -41,20 +35,22 @@ export function ChangeRole({
   role: OrgRole;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
+  const label = roleLabel(t, role).toLowerCase();
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="outline" disabled={!hydrated}>
-          Make {ROLE_LABEL[role].toLowerCase()}
+          {t("shared.makeRole", { role: label })}
         </Button>
       }
-      title={`Make ${name} ${ROLE_LABEL[role].toLowerCase()}?`}
-      description={<p>{ROLE_EFFECT[role]}</p>}
+      title={t("shared.makeRoleTitle", { name, role: label })}
+      description={<p>{t(`shared.roleEffect.${role}`)}</p>}
       action={updateOrgMember}
       initialState={updateState}
       fields={{ org, member, role }}
-      confirmLabel={`Make ${ROLE_LABEL[role].toLowerCase()}`}
-      pendingLabel="Changing…"
+      confirmLabel={t("shared.makeRole", { role: label })}
+      pendingLabel={t("shared.makeRolePending")}
       done={(state) => state.status === "updated"}
     />
   );

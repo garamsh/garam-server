@@ -7,6 +7,7 @@ import OperatorPage from "@/app/console/orgs/[org]/places/[operator]/page";
 import OperatorsPage from "@/app/console/orgs/[org]/places/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { CONTROL_UNAVAILABLE } from "@/lib/control-refusal-copy";
+import { en } from "@/lib/messages/en";
 import {
   API_URL,
   answerPermissionChecks,
@@ -461,7 +462,7 @@ describe("the places list: each cluster's last contact", () => {
         "Second control's control service did not answer, so what it reports of the operators it serves was not checked.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(CONTROL_UNAVAILABLE)).not.toBeInTheDocument();
+    expect(screen.queryByText(en[CONTROL_UNAVAILABLE])).not.toBeInTheDocument();
   });
 
   it("says a connected cluster with no recorded contact has no report yet", async () => {

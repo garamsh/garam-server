@@ -17,6 +17,9 @@ import { InactiveButton } from "../../../_components/inactive-button";
 import { readMemberChoices } from "../../../_components/member-choices";
 import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { orgHref } from "../../../_components/navigation";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+import { roleLabel } from "../../../_components/org-role";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { InviteDialog } from "./_components/invite-dialog";
@@ -31,8 +34,6 @@ type Params = {
 };
 
 const TITLE = "Members";
-
-const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member" };
 
 /**
  * The invitations still pending, each inviter named from the people
@@ -83,6 +84,7 @@ function PendingPart({
  * answers 404 (ADR-0011).
  */
 export default async function PeoplePage({ params, searchParams }: Params) {
+  const t = translator(await readLocale());
   const [{ org }, query] = await Promise.all([params, searchParams]);
   const [organization, people, choices] = await Promise.all([
     getOrg(org),
@@ -139,7 +141,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
       identifier,
       name: person.nickname ?? "No name on record",
       href: orgHref(org, `people/${identifier}`),
-      status: { tone: "neutral", label: ROLE_LABEL[person.role] },
+      status: { tone: "neutral", label: roleLabel(t, person.role) },
       detail: null,
       runsOn: null,
       lastSeen: null,

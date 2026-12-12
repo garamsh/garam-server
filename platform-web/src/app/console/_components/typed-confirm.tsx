@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 
 /**
@@ -24,6 +25,12 @@ export function TypedConfirm({
 }) {
   const [typed, setTyped] = useState("");
   const id = useId();
+  const t = useTranslator();
+  // The phrase sits inside the sentence at the marker, so a language
+  // that puts it elsewhere in the sentence still reads right.
+  const [before, after] = t("shared.typeToConfirm", { phrase: "\uE000" }).split(
+    "\uE000",
+  );
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>
@@ -31,7 +38,7 @@ export function TypedConfirm({
             around the phrase; the phrase keeps its spaces as stored,
             so what is shown is what is typed. */}
         <span>
-          Type{" "}
+          {before}
           <span
             className={cn(
               "whitespace-pre-wrap",
@@ -39,8 +46,8 @@ export function TypedConfirm({
             )}
           >
             {phrase}
-          </span>{" "}
-          to confirm
+          </span>
+          {after}
         </span>
       </Label>
       <Input

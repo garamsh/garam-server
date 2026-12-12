@@ -16,6 +16,7 @@ import {
 } from "@garam/design/ui/select";
 import type { DelegatedOperator } from "@/features/orgs";
 import { slugFromGrn } from "@/lib/grn";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import { mintOperationAuthority } from "@/features/orgs/actions";
 import {
@@ -58,6 +59,7 @@ export function CreateFromTemplate({
   controllers: Readonly<Record<string, string>>;
   onCreated: (created: CreatedAgent) => void;
 }) {
+  const t = useTranslator();
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
   const [pending, setPending] = useState(false);
   // Each starts unchosen: Radix resets a select in a form to the value
@@ -98,7 +100,7 @@ export function CreateFromTemplate({
     return (
       <ControlNotice
         operatorsHref={orgHref(org, "places")}
-        reason={controlFailureCopy(templates, "iam:bot-template.read")}
+        reason={controlFailureCopy(templates, "iam:bot-template.read", t)}
         fix={NO_FIX}
       />
     );
@@ -156,7 +158,7 @@ export function CreateFromTemplate({
     }
     setOutcome({
       status: "refused",
-      message: controlFailureCopy(result, "iam:bot.create"),
+      message: controlFailureCopy(result, "iam:bot.create", t),
     });
   }
 

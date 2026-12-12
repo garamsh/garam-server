@@ -3,6 +3,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { Button } from "@garam/design/ui/button";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { useSidebar } from "@garam/design/ui/sidebar";
 
 /**
@@ -11,10 +12,11 @@ import { useSidebar } from "@garam/design/ui/sidebar";
  */
 export function SidebarToggle({ action }: { action: "hide" | "show" }) {
   const { setOpen, isMobile } = useSidebar();
+  const t = useTranslator();
   if (isMobile) return null;
   const hide = action === "hide";
   const Icon = hide ? PanelLeftClose : PanelLeftOpen;
-  const label = hide ? "Hide sidebar" : "Show sidebar";
+  const label = hide ? t("shared.hideSidebar") : t("shared.showSidebar");
   return (
     <Button
       type="button"

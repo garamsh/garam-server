@@ -8,6 +8,7 @@ import { Geist_Mono } from "next/font/google";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { readLocale } from "@/lib/locale-server";
+import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import "@garam/design/styles/globals.css";
 
@@ -44,7 +45,9 @@ export default async function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+      </body>
     </html>
   );
 }

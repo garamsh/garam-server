@@ -20,7 +20,8 @@ import {
 import { cn } from "@garam/design/lib/utils";
 
 import { orgHref, parseConsolePath, type ConsoleOrg } from "./navigation";
-import { ROLE_LABEL, useOrgRole } from "./org-role";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { roleLabel, useOrgRole } from "./org-role";
 import { OrgTile } from "./org-tile";
 
 /**
@@ -33,6 +34,7 @@ import { OrgTile } from "./org-tile";
  * leads to the list.
  */
 export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
+  const t = useTranslator();
   const { isMobile } = useSidebar();
   const location = parseConsolePath(usePathname());
   const activeSlug = location.kind === "org" ? location.org : null;
@@ -95,7 +97,7 @@ export function OrgSwitcher({ orgs }: { orgs: readonly ConsoleOrg[] | null }) {
                       <span className="truncate">{org.name}</span>
                       {current && role && (
                         <span className="ml-auto text-xs text-muted-foreground">
-                          {ROLE_LABEL[role]}
+                          {roleLabel(t, role)}
                         </span>
                       )}
                       {current && <Check className={cn(!role && "ml-auto")} />}

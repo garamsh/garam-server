@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ActionDialog } from "@/app/console/_components/action-dialog";
 import { Button } from "@garam/design/ui/button";
-import { UNSENT_COPY } from "@/lib/unsent-action";
+import { en } from "@/lib/messages/en";
 
 type State = { status: "idle" } | { status: "error"; message: string };
 
@@ -43,7 +43,7 @@ describe("action dialog", () => {
     const dialog = await confirm();
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      UNSENT_COPY,
+      en["shared.unsent"],
     );
     expect(
       screen.getByRole("alertdialog", { name: "Revoke this key?" }),
@@ -62,6 +62,6 @@ describe("action dialog", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "You can't revoke this key.",
     );
-    expect(dialog).not.toHaveTextContent(UNSENT_COPY);
+    expect(dialog).not.toHaveTextContent(en["shared.unsent"]);
   });
 });

@@ -9,6 +9,7 @@ import { CopyId } from "@/components/copy-id";
 import { DescriptionList } from "@/components/description-list";
 import { Time } from "@/components/time";
 import type { HostedOperator } from "@/features/orgs";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import { ExecutionParser, segment } from "@/lib/operation-authority";
 
@@ -32,6 +33,7 @@ export function ExecutionPanel({
   agentGrn: string;
   hosted: HostedOperator | null;
 }) {
+  const t = useTranslator();
   const blocker = controlBlocker(hosted, "iam:bot.execution-read");
   const execution = useControlRead(
     org,
@@ -62,7 +64,7 @@ export function ExecutionPanel({
     return (
       <ControlNotice
         operatorsHref={orgHref(org, "places")}
-        reason={controlFailureCopy(execution, "iam:bot.execution-read")}
+        reason={controlFailureCopy(execution, "iam:bot.execution-read", t)}
         fix={NO_FIX}
       />
     );

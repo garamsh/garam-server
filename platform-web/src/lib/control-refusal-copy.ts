@@ -12,6 +12,7 @@
  * try.
  */
 
+import type { MessageKey, Translate } from "./messages";
 import type { ControlOperation, ControlRefusal } from "./operation-authority";
 
 /**
@@ -30,25 +31,19 @@ export const CONTROL_REFUSAL_KINDS = [
 ] as const;
 export type ControlRefusalKind = (typeof CONTROL_REFUSAL_KINDS)[number];
 
-/** What a person reads where the control service did not answer. */
-export const CONTROL_UNAVAILABLE =
-  "The control service is unavailable, so its controls are disabled. Groups, members and agents are unaffected.";
+/** The words for where the control service did not answer. */
+export const CONTROL_UNAVAILABLE = "control.unavailable" satisfies MessageKey;
 
-/** What a person reads for a refusal no entry maps. */
-export const CONTROL_REFUSED =
-  "The control service refused this request. Try again; if it keeps refusing, ask an administrator to check the operator on its page.";
+/** The words for a refusal no entry maps. */
+export const CONTROL_REFUSED = "control.refused" satisfies MessageKey;
 
-/** What a person reads for an answer outside the agreed wire. */
-export const CONTROL_UNREADABLE =
-  "The control service answered outside the agreed contract.";
+/** The words for an answer outside the agreed wire. */
+export const CONTROL_UNREADABLE = "control.unreadable" satisfies MessageKey;
 
-const BY_KIND: Record<ControlRefusalKind, string> = {
-  invalid_api_key_ref:
-    "An API key reference is written as secret-name/key: the Secret that holds the key, a slash, and the key in it. Correct the reference and try again.",
-  embedding_required:
-    "This model needs an embeddings endpoint. Give the embedding's base URL and model name, then try again.",
-  embedding_immutable:
-    "An agent's embeddings endpoint can't be changed or removed once it is set. Keep the base URL and model name it has.",
+const BY_KIND: Record<ControlRefusalKind, MessageKey> = {
+  invalid_api_key_ref: "control.kind.invalid_api_key_ref",
+  embedding_required: "control.kind.embedding_required",
+  embedding_immutable: "control.kind.embedding_immutable",
   // Answered with 503, so the seam reads it as unavailable before its
   // kind is looked at; the sentence is the same either way.
   garam_contract_unsupported: CONTROL_UNAVAILABLE,
@@ -57,54 +52,39 @@ const BY_KIND: Record<ControlRefusalKind, string> = {
 /** A refusal with no kind, keyed by its HTTP status. */
 type StatusKey = `${number}`;
 
-const BY_STATUS: Partial<Record<StatusKey, string>> = {
-  "400":
-    "The control service couldn't read the request the console sent. Reload the page and try again.",
-  "401":
-    "The control service didn't accept garam's authority for this request. Try again in a moment.",
-  "403":
-    "The control service refused this for you: garam no longer authorizes it, or the operator's delegation no longer covers it. Reload the page to see what you can do now.",
-  "404":
-    "The control service holds nothing here for this organization. Reload the page to see what it holds now.",
-  "409":
-    "The control service already holds a different request like this one. Reload the page and try again.",
+const BY_STATUS: Partial<Record<StatusKey, MessageKey>> = {
+  "400": "control.status.400",
+  "401": "control.status.401",
+  "403": "control.status.403",
+  "404": "control.status.404",
+  "409": "control.status.409",
 };
 
 const BY_OPERATION: Partial<
   Record<
     ControlOperation,
-    Partial<Record<ControlRefusalKind | StatusKey, string>>
+    Partial<Record<ControlRefusalKind | StatusKey, MessageKey>>
   >
 > = {
   // A create copies a published version, so what is wrong with its
   // model is fixed by publishing another version, not here.
   "iam:bot.create": {
-    embedding_required:
-      "This template version names a model without an embeddings endpoint, so no agent can start from it. Publish a version that names one, then create the agent from that version.",
-    invalid_api_key_ref:
-      "This template version's API key reference isn't written as secret-name/key, so no agent can start from it. Publish a version with a corrected reference, then create the agent from that version.",
-    "403":
-      "garam refused to create an agent on that controller for you. Choose another controller, or ask an admin of the organization to check the operator's delegation.",
-    "404":
-      "That template version or its profile is no longer published. Reload the page and choose from what is.",
-    "409":
-      "The control service holds an agent or request that conflicts with this one. Reload the page; an agent that was created is listed there.",
+    embedding_required: "control.create.embedding_required",
+    invalid_api_key_ref: "control.create.invalid_api_key_ref",
+    "403": "control.create.403",
+    "404": "control.create.404",
+    "409": "control.create.409",
   },
   "iam:bot-template.publish": {
-    "400":
-      "The control service couldn't read this version. Check every field, then publish again.",
-    "404":
-      "That profile version isn't published. Check the profile's name and version against the published profiles.",
-    "409":
-      "This conflicts with a publication the control service already recorded. Publish again.",
+    "400": "control.publish.400",
+    "404": "control.publish.404",
+    "409": "control.publish.409",
   },
   "iam:bot-template.read": {
-    "404":
-      "That template version isn't published here any more. Reload the page to see what is.",
+    "404": "control.templateRead.404",
   },
   "iam:bot.execution-read": {
-    "404":
-      "The control service holds no revision for this agent, so it has no execution to show. Reload the page to check again.",
+    "404": "control.execution.404",
   },
 };
 
@@ -117,27 +97,32 @@ function isKnownKind(kind: string): kind is ControlRefusalKind {
   return Object.hasOwn(BY_KIND, kind);
 }
 
-/** The sentence for a control call that did not succeed. */
+/**
+ * The sentence for a control call that did not succeed, in the language
+ * `t` words. A refusal garam's mint gave is garam's own sentence and is
+ * shown as it came.
+ */
 export function controlFailureCopy(
   failure:
     { status: "unavailable" } | { status: "refused"; refusal: ControlRefusal },
   operation: ControlOperation,
+  t: Translate,
 ): string {
-  if (failure.status === "unavailable") return CONTROL_UNAVAILABLE;
+  if (failure.status === "unavailable") return t(CONTROL_UNAVAILABLE);
   const { refusal } = failure;
   switch (refusal.source) {
     case "mint":
       return refusal.sentence;
     case "unreadable":
-      return CONTROL_UNREADABLE;
+      return t(CONTROL_UNREADABLE);
     case "control": {
       const byOperation = BY_OPERATION[operation] ?? {};
       if (refusal.kind !== null) {
-        if (!isKnownKind(refusal.kind)) return CONTROL_REFUSED;
-        return byOperation[refusal.kind] ?? BY_KIND[refusal.kind];
+        if (!isKnownKind(refusal.kind)) return t(CONTROL_REFUSED);
+        return t(byOperation[refusal.kind] ?? BY_KIND[refusal.kind]);
       }
       const key: StatusKey = `${refusal.status}`;
-      return byOperation[key] ?? BY_STATUS[key] ?? CONTROL_REFUSED;
+      return t(byOperation[key] ?? BY_STATUS[key] ?? CONTROL_REFUSED);
     }
   }
 }

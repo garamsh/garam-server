@@ -3,6 +3,8 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { cn } from "@garam/design/lib/utils";
 
 type CopyState = "idle" | "copied" | "failed";
@@ -46,14 +48,15 @@ export function CopyId({
     }
   }
 
+  const t = useTranslator();
   const Icon = state === "copied" ? Check : Copy;
   return (
     <span className={cn("inline-flex max-w-full", className)}>
       <button
         type="button"
         onClick={copy}
-        title="Copy identifier"
-        aria-label={`Copy the identifier of ${label}: ${value}`}
+        title={t("shared.copyIdentifier")}
+        aria-label={t("shared.copyIdentifierOf", { label, value })}
         className="inline-flex min-h-6 min-w-6 max-w-full items-center gap-1 rounded-sm font-mono text-xs font-normal text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <span className="truncate">{value}</span>
@@ -61,9 +64,9 @@ export function CopyId({
       </button>
       <span aria-live="polite" className="sr-only">
         {state === "copied"
-          ? "Copied"
+          ? t("shared.copied")
           : state === "failed"
-            ? "Couldn't copy: this browser blocked the clipboard."
+            ? t("shared.copyBlocked")
             : ""}
       </span>
     </span>

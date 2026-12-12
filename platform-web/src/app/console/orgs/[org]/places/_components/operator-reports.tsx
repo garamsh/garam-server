@@ -10,6 +10,8 @@ import {
 import { Time } from "@/components/time";
 import type { DelegatedOperator } from "@/features/orgs";
 import { mintOperationAuthority } from "@/features/orgs/actions";
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import {
   OperatorReportsParser,
@@ -67,18 +69,21 @@ function servicesOf(source: ReportsSource | null): ReportService[] {
 }
 
 /** What a person reads where a service did not answer the read. */
-function unansweredReason(service: ReportService): string {
-  return `${service.operator.name}'s control service did not answer, so what it reports of the operators it serves was not checked.`;
+function unansweredReason(service: ReportService, t: Translate): string {
+  return t("control.unanswered", { name: service.operator.name });
 }
 
 /** Why one service's read went unchecked, or null where it answered. */
-function noticeOf({ service, read }: ServiceAnswer): ControlBlock | null {
+function noticeOf(
+  { service, read }: ServiceAnswer,
+  t: Translate,
+): ControlBlock | null {
   if (read.status === "ok") return null;
   return {
     reason:
       read.status === "unavailable"
-        ? unansweredReason(service)
-        : controlFailureCopy(read, "iam:operator.read"),
+        ? unansweredReason(service, t)
+        : controlFailureCopy(read, "iam:operator.read", t),
     fix: NO_FIX,
   };
 }
@@ -92,6 +97,7 @@ function noticeOf({ service, read }: ServiceAnswer): ControlBlock | null {
 export function useOperatorReports(
   source: ReportsSource | null,
 ): ReportsRead | null {
+  const t = useTranslator();
   const [answered, setAnswered] = useState<{
     source: ReportsSource;
     answers: ServiceAnswer[];
@@ -151,7 +157,7 @@ export function useOperatorReports(
     status: "read",
     answers: answered.answers,
     identities,
-    notices: answered.answers.flatMap((a) => noticeOf(a) ?? []),
+    notices: answered.answers.flatMap((a) => noticeOf(a, t) ?? []),
   };
 }
 

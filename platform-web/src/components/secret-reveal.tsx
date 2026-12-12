@@ -3,6 +3,7 @@
 import { Check, Copy, Download } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useTranslator } from "@/lib/messages/locale-context";
 import { Refusal } from "@garam/design/components/refusal";
 import {
   AlertDialog,
@@ -56,6 +57,7 @@ function OpenSecretReveal({
   onDone,
 }: SecretRevealProps) {
   const acknowledgeId = useId();
+  const t = useTranslator();
   const { outcome, copy } = useCopy(secret);
   const [downloaded, setDownloaded] = useState<boolean | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -106,20 +108,20 @@ function OpenSecretReveal({
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={copy}>
             {outcome === "copied" ? <Check className="text-ok" /> : <Copy />}
-            {outcome === "copied" ? "Copied" : "Copy"}
+            {outcome === "copied" ? t("shared.copied") : t("shared.copy")}
           </Button>
           {filename && (
             <Button type="button" variant="outline" onClick={download}>
               {downloaded ? <Check className="text-ok" /> : <Download />}
-              {downloaded ? "Downloaded" : "Download"}
+              {downloaded ? t("shared.downloaded") : t("shared.download")}
             </Button>
           )}
         </div>
         {downloaded === false && (
-          <Refusal>Download failed. Copy it instead.</Refusal>
+          <Refusal>{t("shared.downloadFailed")}</Refusal>
         )}
         {outcome === "failed" && (
-          <Refusal>Copy failed. Select it and copy it yourself.</Refusal>
+          <Refusal>{t("shared.copyFailedManual")}</Refusal>
         )}
         <div className="flex items-start gap-2">
           <input
@@ -130,12 +132,12 @@ function OpenSecretReveal({
             className="mt-0.5 size-4 accent-primary"
           />
           <label htmlFor={acknowledgeId}>
-            I have stored the {noun}. It won&apos;t be shown again.
+            {t("shared.storedAck", { noun })}
           </label>
         </div>
         <AlertDialogFooter>
           <Button type="button" disabled={!kept} onClick={onDone}>
-            Done
+            {t("shared.done")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

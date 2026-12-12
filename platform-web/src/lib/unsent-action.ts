@@ -1,11 +1,20 @@
 import { unstable_rethrow } from "next/navigation";
 
+import { isLocale } from "@/lib/locale";
+import { translator, type MessageKey } from "@/lib/messages";
+
 /**
- * What a dialog says when garam's answer never arrived (#1631). The
- * write may have landed before a proxy gave up, so it claims neither.
+ * What a dialog says when garam's answer never arrived (#1631), in the
+ * language the page was drawn in: the document's `lang`, which the root
+ * layout sets from the request. The write may have landed before a proxy
+ * gave up, so the sentence claims neither. Browser only: it answers
+ * English where there is no document.
  */
-export const UNSENT_COPY =
-  "garam didn't answer, so this may or may not have been saved. Check before trying again.";
+export function unsentCopy(key: MessageKey = "shared.unsent"): string {
+  const lang =
+    typeof document === "undefined" ? "" : document.documentElement.lang;
+  return translator(isLocale(lang) ? lang : "en")(key);
+}
 
 /**
  * Whether a Server Action call ended with no answer from garam: the
@@ -28,14 +37,14 @@ export function isUnsent(error: unknown): boolean {
  */
 export function refuseUnsent<S, P>(
   action: (state: S, payload: P) => Promise<S>,
-  message: string = UNSENT_COPY,
+  message: MessageKey = "shared.unsent",
 ): (state: S, payload: P) => Promise<S | { status: "error"; message: string }> {
   return async (state, payload) => {
     try {
       return await action(state, payload);
     } catch (error) {
       if (!isUnsent(error)) throw error;
-      return { status: "error", message };
+      return { status: "error", message: unsentCopy(message) };
     }
   };
 }

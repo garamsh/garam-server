@@ -1,7 +1,3 @@
-import Link from "next/link";
-
-import { Banner } from "@garam/design/components/banner";
-import { Button } from "@garam/design/ui/button";
 import { DELEGATED_OPERATION_LABEL } from "@/lib/delegated-operations";
 import type { components } from "@garam/platform-sdk-ts/api";
 
@@ -93,37 +89,4 @@ export function controlBlocker(
   return reach.status === "blocked" ? reach.block : null;
 }
 
-/**
- * What a disabled control service panel shows: the reason, and a link
- * to the page that fixes it where one does. `operatorsHref` is the
- * organization's Operators list, which the calling page names.
- */
-export function ControlNotice({
-  operatorsHref,
-  reason,
-  fix,
-}: { operatorsHref: string } & ControlBlock) {
-  return (
-    <Banner
-      tone="warn"
-      title="The control service can't be used here"
-      action={
-        fix.at === "none" ? undefined : (
-          <Button asChild variant="outline" size="sm">
-            <Link
-              href={
-                fix.at === "operators"
-                  ? operatorsHref
-                  : `${operatorsHref}/${fix.identifier}`
-              }
-            >
-              {fix.at === "operators" ? "Open places" : "Open the cluster"}
-            </Link>
-          </Button>
-        )
-      }
-    >
-      {reason}
-    </Banner>
-  );
-}
+export { ControlNotice } from "./control-notice-view";

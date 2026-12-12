@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { en } from "@/lib/messages/en";
+import { ko } from "@/lib/messages/ko";
 import { isUnsent, refuseUnsent } from "@/lib/unsent-action";
 
 /** The rejection Next.js gives a Server Action call answered by a 503. */
@@ -10,12 +12,28 @@ describe("refuseUnsent", () => {
   it("answers a call garam's answer never came back from as a refusal", async () => {
     const action = refuseUnsent(async (): Promise<{ status: "idle" }> => {
       throw transportFailure();
-    }, "garam didn't answer.");
+    }, "shared.unsentApp");
 
     await expect(action({ status: "idle" }, undefined)).resolves.toEqual({
       status: "error",
-      message: "garam didn't answer.",
+      message: en["shared.unsentApp"],
     });
+  });
+
+  it("words the refusal in the language the page was drawn in", async () => {
+    document.documentElement.lang = "ko";
+    try {
+      const action = refuseUnsent(async (): Promise<{ status: "idle" }> => {
+        throw transportFailure();
+      });
+
+      await expect(action({ status: "idle" }, undefined)).resolves.toEqual({
+        status: "error",
+        message: ko["shared.unsent"],
+      });
+    } finally {
+      document.documentElement.lang = "";
+    }
   });
 
   it("passes an answer through unchanged", async () => {

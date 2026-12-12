@@ -48,10 +48,7 @@ const NEW_OPERATOR = "new";
 
 // A call garam's answer never came back from stays in the dialog as a
 // refusal rather than closing it as if cancelled (#1631).
-const register = refuseUnsent(
-  registerOperator,
-  "garam didn't answer, so the operator may or may not have been registered. Check the operator list before trying again.",
-);
+const register = refuseUnsent(registerOperator, "shared.unsentOperator");
 
 function errorOf(parsed: Parsed<string>): string | undefined {
   return parsed.status === "error" ? parsed.message : undefined;

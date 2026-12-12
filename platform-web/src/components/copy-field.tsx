@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { Button } from "@garam/design/ui/button";
 import { useCopy } from "@/hooks/use-copy";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 
 /**
@@ -27,6 +28,7 @@ export function CopyField({
 }) {
   const id = useId();
   const { outcome, copy } = useCopy(value);
+  const t = useTranslator();
 
   return (
     // The group carries the label: `code` takes no name of its own
@@ -50,16 +52,16 @@ export function CopyField({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={`Copy ${label.toLowerCase()}`}
+          aria-label={t("shared.copyLabel", { label: label.toLowerCase() })}
           onClick={copy}
         >
           {outcome === "copied" ? <Check className="text-ok" /> : <Copy />}
         </Button>
         <span aria-live="polite" className="text-xs text-muted-foreground">
           {outcome === "copied"
-            ? "Copied"
+            ? t("shared.copied")
             : outcome === "failed"
-              ? "Copy failed — select the text instead"
+              ? t("shared.copyFailed")
               : ""}
         </span>
       </div>

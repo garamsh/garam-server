@@ -9,6 +9,7 @@ import { defineConfig } from "vitest/config";
 const domTs = [
   "src/hooks/__tests__/use-mobile.test.ts",
   "src/lib/__tests__/theme.test.ts",
+  "src/lib/__tests__/unsent-action.test.ts",
 ];
 
 export default defineConfig({

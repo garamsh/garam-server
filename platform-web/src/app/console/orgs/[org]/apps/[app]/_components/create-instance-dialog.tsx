@@ -30,10 +30,7 @@ const initialState: CreateInstanceState = { status: "idle" };
 
 // A call garam's answer never came back from stays in the dialog as a
 // refusal rather than closing it as if cancelled (#1631).
-const create = refuseUnsent(
-  createInstance,
-  "garam didn't answer, so the instance may or may not have been created. Check the instance list before trying again.",
-);
+const create = refuseUnsent(createInstance, "shared.unsentInstance");
 
 /**
  * Records that the installation has one more instance and shows the

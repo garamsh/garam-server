@@ -1,8 +1,15 @@
+"use client";
+
 import { diffLines, diffStat } from "@/lib/line-diff";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 
 const MARK = { same: " ", added: "+", removed: "−" } as const;
-const SPOKEN = { same: "", added: "Added: ", removed: "Removed: " } as const;
+const SPOKEN = {
+  same: undefined,
+  added: "shared.diffAdded",
+  removed: "shared.diffRemoved",
+} as const;
 
 /**
  * Two versions of a text, line by line: what the change removes and
@@ -24,6 +31,11 @@ export function JsonDiff({
   afterLabel: string;
   className?: string;
 }) {
+  const t = useTranslator();
+  const spoken = (kind: keyof typeof SPOKEN) => {
+    const key = SPOKEN[kind];
+    return key === undefined ? "" : t(key);
+  };
   const lines = diffLines(before, after);
   const { added, removed } = diffStat(lines);
   const unchanged = added === 0 && removed === 0;
@@ -39,12 +51,12 @@ export function JsonDiff({
         </span>
         <span className="font-mono text-table tabular-nums">
           {unchanged ? (
-            "No changes"
+            t("shared.diffNone")
           ) : (
             <>
               <span>+{added}</span> <span>−{removed}</span>
               <span className="sr-only">
-                {` (${added} lines added, ${removed} removed)`}
+                {t("shared.diffCounts", { added, removed })}
               </span>
             </>
           )}
@@ -54,7 +66,10 @@ export function JsonDiff({
           diffs scroll, and arrow keys scroll only what holds focus. */}
       <div
         role="region"
-        aria-label={`Lines from ${beforeLabel} to ${afterLabel}`}
+        aria-label={t("shared.diffRegion", {
+          before: beforeLabel,
+          after: afterLabel,
+        })}
         tabIndex={0}
         className="max-h-80 overflow-auto rounded-lg border bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
@@ -82,8 +97,8 @@ export function JsonDiff({
                 {MARK[line.kind]}
               </span>
               <span className="whitespace-pre">
-                {SPOKEN[line.kind] && (
-                  <span className="sr-only">{SPOKEN[line.kind]}</span>
+                {spoken(line.kind) && (
+                  <span className="sr-only">{spoken(line.kind)}</span>
                 )}
                 {line.text}
               </span>

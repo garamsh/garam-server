@@ -27,7 +27,8 @@ import {
 } from "@/features/orgs/actions";
 import { refuseUnsent } from "@/lib/unsent-action";
 
-import { ROLE_LABEL } from "../../../../_components/org-role";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { roleLabel } from "../../../../_components/org-role";
 
 const initialState: CreateInvitationState = { status: "idle" };
 
@@ -78,6 +79,7 @@ export function InviteDialog({ org }: { org: string }) {
  * refused role stays chosen.
  */
 function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(invite, initialState);
   const [role, setRole] = useState<InvitedRole | "">("");
   const issued =
@@ -108,8 +110,8 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
                 <SelectValue placeholder="Choose a role" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="member">{ROLE_LABEL.member}</SelectItem>
-                <SelectItem value="admin">{ROLE_LABEL.admin}</SelectItem>
+                <SelectItem value="member">{roleLabel(t, "member")}</SelectItem>
+                <SelectItem value="admin">{roleLabel(t, "admin")}</SelectItem>
               </SelectContent>
             </Select>
           )}
@@ -124,7 +126,7 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
         open={issued !== null}
         title="Invitation link"
         description={
-          issued && `Admits one member as ${ROLE_LABEL[issued.role]}, once.`
+          issued && t("shared.admitsAs", { role: roleLabel(t, issued.role) })
         }
         secret={
           issued

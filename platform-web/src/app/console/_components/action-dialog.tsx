@@ -15,7 +15,8 @@ import {
   AlertDialogTrigger,
 } from "@garam/design/ui/alert-dialog";
 import { Button } from "@garam/design/ui/button";
-import { UNSENT_COPY, isUnsent } from "@/lib/unsent-action";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { isUnsent } from "@/lib/unsent-action";
 
 import { useReportOutcome, type OutcomeArea } from "./outcome";
 import { usePageAction } from "./page-actions";
@@ -171,9 +172,10 @@ function ConfirmForm<S extends ActionState>({
   typed,
   blocked = false,
   done,
-  dismissLabel = "Cancel",
+  dismissLabel,
   onAnswer,
 }: FormProps<S> & { onAnswer: (state: S) => void }) {
+  const t = useTranslator();
   const [state, setState] = useState<S>(initialState);
   const [matched, setMatched] = useState(typed === undefined);
   const [pending, startTransition] = useTransition();
@@ -219,12 +221,14 @@ function ConfirmForm<S extends ActionState>({
         <TypedConfirm {...typed} onMatch={setMatched} />
       )}
       {unsent ? (
-        <Refusal>{UNSENT_COPY}</Refusal>
+        <Refusal>{t("shared.unsent")}</Refusal>
       ) : (
         refused && <Refusal>{state.message}</Refusal>
       )}
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>{dismissLabel}</AlertDialogCancel>
+        <AlertDialogCancel disabled={pending}>
+          {dismissLabel ?? t("shared.cancel")}
+        </AlertDialogCancel>
         <Button
           type="submit"
           variant={destructive ? "destructive" : "default"}

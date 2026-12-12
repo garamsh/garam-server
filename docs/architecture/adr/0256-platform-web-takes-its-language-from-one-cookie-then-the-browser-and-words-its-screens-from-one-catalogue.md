@@ -36,9 +36,12 @@ Moving the rest of the console onto this is #2793.
    a test fails a Korean word with no Korean in it and a slot (`{name}`)
    the English does not have. `translator(locale)` answers a word with
    its slots filled. A Server Action that words a refusal itself reads
-   the language with `readLocale`; a client component takes `locale` as
-   a prop and builds its own `translator`, since a function does not
-   cross the boundary.
+   the language with `readLocale`; a client component reads the
+   language from the `LocaleProvider` the root layout mounts
+   (`useTranslator`), so a shared component words itself without each
+   page passing `locale` down. A component that already receives
+   `locale` as a prop may build its own `translator` from it; a
+   function does not cross the server/client boundary.
 3. **The person chooses in the account menu.** A language control sets
    the cookie for a year through the `setLocale` Server Action, which
    refuses a value that is not a language and redraws the console. No
@@ -56,6 +59,11 @@ Moving the rest of the console onto this is #2793.
 - Keeping the choice with the account, as garam-desktop does
   (`preferences.language`). It needs a decision on whether the console
   and the desktop share one value.
+- **Words for the server's refusals.** The SDK (`@garam/platform-sdk-ts`)
+  keeps returning the server's error code and its cause and carries no
+  language. The page words a refusal by that code through the catalogue,
+  as garam-desktop does with `error.<code>`. The SDK's own sentences in
+  `refusal-copy.ts` move to catalogue keys under #2793.
 - site-web, which has its own pages and is not read here.
 
 ## Consequences

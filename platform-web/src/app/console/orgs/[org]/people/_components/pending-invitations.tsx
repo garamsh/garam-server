@@ -10,7 +10,8 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 
 import { ActionDialog } from "../../../../_components/action-dialog";
-import { ROLE_LABEL, type OrgRole } from "../../../../_components/org-role";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { roleLabel, type OrgRole } from "../../../../_components/org-role";
 import { Section } from "../../../../_components/section";
 
 const initialState: RevokeInvitationState = { status: "idle" };
@@ -63,12 +64,13 @@ export function PendingInvitations({
   org: string;
   invitations: PendingInvitationRow[];
 }) {
+  const t = useTranslator();
   if (invitations.length === 0) return null;
   const columns: ColumnDef<PendingInvitationRow, unknown>[] = [
     {
       accessorKey: "role",
       header: "Role",
-      cell: ({ row }) => ROLE_LABEL[row.original.role],
+      cell: ({ row }) => roleLabel(t, row.original.role),
     },
     { accessorKey: "invitedBy", header: "Invited by" },
     {

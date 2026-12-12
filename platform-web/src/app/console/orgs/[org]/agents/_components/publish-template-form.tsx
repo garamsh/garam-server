@@ -10,6 +10,7 @@ import { Input } from "@garam/design/ui/input";
 import { Textarea } from "@garam/design/ui/textarea";
 import { mintOperationAuthority } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import {
   PublishedParser,
@@ -111,6 +112,7 @@ export function PublishTemplateForm({
   onValuesChange: (values: PublishDraft) => void;
   onPublished: (published: { name: string; version: number }) => void;
 }) {
+  const t = useTranslator();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -187,7 +189,7 @@ export function PublishTemplateForm({
     if (result.status === "ok") {
       onPublished(result.data);
     } else {
-      setRefusal(controlFailureCopy(result, "iam:bot-template.publish"));
+      setRefusal(controlFailureCopy(result, "iam:bot-template.publish", t));
     }
   }
 

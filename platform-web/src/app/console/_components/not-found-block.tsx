@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 
+import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
 import { MarkMissing } from "./missing-page";
@@ -11,6 +14,7 @@ import { MarkMissing } from "./missing-page";
  * names both.
  */
 export function NotFoundBlock() {
+  const t = useTranslator();
   return (
     <section
       aria-labelledby="console-not-found-title"
@@ -20,15 +24,12 @@ export function NotFoundBlock() {
       <p className="font-mono text-xs text-muted-foreground">404</p>
       <div className="flex flex-col gap-1.5">
         <h1 id="console-not-found-title" className="text-2xl tracking-tight">
-          Page not found
+          {t("shared.notFoundTitle")}
         </h1>
-        <p className="text-muted-foreground">
-          This page doesn’t exist, or you don’t have access to it. Check the
-          address, or start again from your organizations.
-        </p>
+        <p className="text-muted-foreground">{t("shared.notFoundBody")}</p>
       </div>
       <Button asChild variant="outline">
-        <Link href="/console/orgs">Your organizations</Link>
+        <Link href="/console/orgs">{t("shared.yourOrganizations")}</Link>
       </Button>
     </section>
   );

@@ -12,6 +12,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");

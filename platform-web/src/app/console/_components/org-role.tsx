@@ -1,16 +1,16 @@
 "use client";
 
+import type { Translate } from "@/lib/messages";
+
 import { useOrgShell } from "./org-shell";
 
 /** A member's role in an organization, as garam names it. */
 export type OrgRole = "owner" | "admin" | "member";
 
-/** How the switcher names each role. */
-export const ROLE_LABEL: Record<OrgRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
-};
+/** How a role is named in a language. */
+export function roleLabel(t: Translate, role: OrgRole): string {
+  return t(`shared.role.${role}`);
+}
 
 /**
  * The caller's role in the organization the pathname is inside, once

@@ -1,5 +1,7 @@
 "use client";
 
+import { readClientLocale } from "@/lib/locale-client";
+import { translator } from "@/lib/messages";
 import { Button } from "@garam/design/ui/button";
 
 /**
@@ -14,18 +16,20 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const locale = readClientLocale();
+  const t = translator(locale);
   return (
-    <html lang="en">
+    <html lang={locale} suppressHydrationWarning>
       <body>
         <main className="flex min-h-screen flex-col items-start justify-center gap-4 p-8">
           <div className="flex flex-col gap-1">
             <h1 className="font-heading text-2xl font-semibold">
-              Something went wrong
+              {t("shared.somethingWrong")}
             </h1>
             <p className="text-sm text-muted-foreground">{error.message}</p>
           </div>
           <Button onClick={reset} variant="outline">
-            Try again
+            {t("shared.tryAgain")}
           </Button>
         </main>
       </body>

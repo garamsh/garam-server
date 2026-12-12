@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@garam/design/ui/dialog";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import type { DelegatedOperation, HostedOperator } from "@/features/orgs";
 import {
@@ -61,6 +62,7 @@ export function OperatorTemplates({
   hosted: HostedOperator | null;
   publishDenied: boolean;
 }) {
+  const t = useTranslator();
   const [generation, setGeneration] = useState(0);
   const [selected, setSelected] = useState<VersionRef | null>(null);
   // The draft lives here rather than in the dialog, so closing the
@@ -121,7 +123,7 @@ export function OperatorTemplates({
     return (
       <ControlNotice
         operatorsHref={orgHref(org, "places")}
-        reason={controlFailureCopy(templates, "iam:bot-template.read")}
+        reason={controlFailureCopy(templates, "iam:bot-template.read", t)}
         fix={NO_FIX}
       />
     );
@@ -222,7 +224,11 @@ export function OperatorTemplates({
         ) : (
           <ControlNotice
             operatorsHref={orgHref(org, "places")}
-            reason={controlFailureCopy(profiles, "iam:execution-profile.read")}
+            reason={controlFailureCopy(
+              profiles,
+              "iam:execution-profile.read",
+              t,
+            )}
             fix={NO_FIX}
           />
         )}
@@ -265,7 +271,7 @@ export function OperatorTemplates({
             </>
           ) : (
             <Refusal>
-              {controlFailureCopy(detail, "iam:bot-template.read")}
+              {controlFailureCopy(detail, "iam:bot-template.read", t)}
             </Refusal>
           )}
         </DialogContent>

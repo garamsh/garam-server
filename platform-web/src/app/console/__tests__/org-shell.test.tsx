@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { OrgShellRead } from "@/app/console/_components/org-shell-read";
 import { useOrgShell } from "@/app/console/_components/org-shell";
-import { ROLE_LABEL, useOrgRole } from "@/app/console/_components/org-role";
+import { useOrgRole } from "@/app/console/_components/org-role";
 import {
   API_URL,
   acme,
   aliceMembership,
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
+import { en } from "@/lib/messages/en";
 import { server } from "@/testing/setup";
 
 const route = vi.hoisted(() => ({ pathname: "/console/orgs/acme" }));
@@ -33,7 +34,7 @@ vi.mock("next/navigation", () => ({
 
 function RoleProbe() {
   const role = useOrgRole();
-  return <p>{role ? ROLE_LABEL[role] : "No role"}</p>;
+  return <p>{role ? en[`shared.role.${role}`] : "No role"}</p>;
 }
 
 function ShellProbe() {
@@ -65,7 +66,7 @@ describe("the caller's role in an organization", () => {
     await renderRead();
 
     expect(
-      screen.getByText(ROLE_LABEL[aliceMembership.role]),
+      screen.getByText(en[`shared.role.${aliceMembership.role}`]),
     ).toBeInTheDocument();
   });
 

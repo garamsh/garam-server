@@ -36,10 +36,7 @@ const initialState: InstallAppState = { status: "idle" };
 
 // A call garam's answer never came back from stays in the dialog as a
 // refusal rather than closing it as if cancelled (#1631).
-const install = refuseUnsent(
-  installApp,
-  "garam didn't answer, so the app may or may not have been installed. Check the app list before trying again.",
-);
+const install = refuseUnsent(installApp, "shared.unsentApp");
 
 /**
  * Installs one app, after the owner has read what installing does

@@ -3,6 +3,8 @@
 import { Star } from "lucide-react";
 import { useEffect, useId } from "react";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { Button } from "@garam/design/ui/button";
 
 import {
@@ -12,8 +14,6 @@ import {
 } from "@garam/design/ui/tooltip";
 
 import { useStarred } from "./starred";
-
-const REASON = "Your session could not be read. Reload to star this bot.";
 
 /**
  * Stars a bot into the sidebar's Starred group, or takes it out. It
@@ -36,6 +36,7 @@ export function StarButton({
     rename({ id, name });
   });
   const reasonId = useId();
+  const t = useTranslator();
   if (unreadable) {
     return (
       <Tooltip>
@@ -46,16 +47,18 @@ export function StarButton({
             size="icon"
             aria-disabled="true"
             aria-describedby={reasonId}
-            aria-label={`Star ${name}`}
+            aria-label={t("shared.star", { name })}
             onClick={(event) => event.preventDefault()}
             className="cursor-not-allowed opacity-50"
           >
             <Star aria-hidden />
           </Button>
         </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{REASON}</TooltipContent>
+        <TooltipContent className="max-w-xs">
+          {t("shared.starUnread")}
+        </TooltipContent>
         <span id={reasonId} className="sr-only">
-          {REASON}
+          {t("shared.starUnread")}
         </span>
       </Tooltip>
     );
@@ -67,7 +70,7 @@ export function StarButton({
       size="icon"
       aria-pressed={on}
       disabled={!known}
-      aria-label={`Star ${name}`}
+      aria-label={t("shared.star", { name })}
       onClick={() => toggle({ id, name })}
     >
       <Star aria-hidden className={on ? "fill-current" : undefined} />

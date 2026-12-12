@@ -1,4 +1,7 @@
+"use client";
+
 import { Banner } from "@garam/design/components/banner";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
  * A read garam refused the caller, said in the one wording the console
@@ -13,8 +16,9 @@ export function RefusedRead({
   subject: string;
   children?: React.ReactNode;
 }) {
+  const t = useTranslator();
   return (
-    <Banner tone="info" title={`You can't view ${subject}`}>
+    <Banner tone="info" title={t("shared.cannotView", { subject })}>
       {children}
     </Banner>
   );
