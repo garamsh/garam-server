@@ -6,18 +6,25 @@ import { notFound } from "next/navigation";
 
 import { DescriptionList } from "@/components/description-list";
 import { MemberMark } from "@/components/member-mark";
-import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
 import { getSession } from "@/features/auth";
-import { getOrg, lookupOrgMembers, slugFromGrn } from "@/features/orgs";
+import {
+  getOrg,
+  lookupOrgMembers,
+  lookupPresence,
+  lookupWorkItems,
+  slugFromGrn,
+} from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../_components/page-header";
+import { PresenceDot } from "../../../../_components/presence-dot";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { DetailPage } from "../../../../_components/templates/detail-page";
 import type { DangerAction } from "../../../../_components/templates/danger-zone";
 import { YourAccess, readAccess } from "../../../../_components/your-access";
+import { WorkItems } from "./_components/work-items";
 import {
   ChangeRole,
   LeaveOrganization,
@@ -61,6 +68,8 @@ export default async function PersonPage({ params }: Params) {
     checkPermissions(org, {
       invite: { action: "iam:org.invite" },
       owner: { action: "iam:org.delete" },
+      give: { action: "iam:work.give" },
+      update: { action: "iam:work.update" },
     }),
   ]);
 
@@ -91,6 +100,10 @@ export default async function PersonPage({ params }: Params) {
   );
   if (member === undefined) notFound();
 
+  const [presence, work] = await Promise.all([
+    lookupPresence(org),
+    lookupWorkItems(org, member.userGrn),
+  ]);
   const name = member.nickname ?? "No name on record";
   const isSelf =
     session.status === "signed-in" && session.user.grn === member.userGrn;
@@ -139,6 +152,18 @@ export default async function PersonPage({ params }: Params) {
     }
   }
   const role = { tone: "neutral" as const, label: roleLabel(t, member.role) };
+  const me = session.status === "signed-in" ? session.user.grn : null;
+  const mayMoveWork = may.get("update") === "allowed";
+  const movable =
+    work.status === "ok" && mayMoveWork
+      ? work.data
+          .filter((item) => isSelf || item.givenBy === me)
+          .map((item) => item.id)
+      : [];
+  const presenceStatus =
+    presence.status === "ok"
+      ? (presence.data.get(member.userGrn) ?? "offline")
+      : null;
 
   return (
     <>
@@ -147,7 +172,20 @@ export default async function PersonPage({ params }: Params) {
         name={name}
         idLabel="Member identifier"
         id={person}
-        status={<StatusDot {...role} />}
+        status={
+          presenceStatus !== null ? (
+            <PresenceDot
+              status={presenceStatus}
+              label={t(`people.presence.${presenceStatus}`)}
+            />
+          ) : (
+            <span className="text-muted-foreground text-xs">
+              {presence.status === "forbidden"
+                ? t("people.presenceRefused")
+                : t("people.presenceUnreachable")}
+            </span>
+          )
+        }
         actions={changeRole || undefined}
         dangerZone={danger.length > 0 ? danger : undefined}
         facts={[
@@ -159,18 +197,35 @@ export default async function PersonPage({ params }: Params) {
             value: "overview",
             label: "Overview",
             content: (
-              <DescriptionList
-                items={[
-                  {
-                    term: "Role in this organization",
-                    description: role.label,
-                  },
-                  {
-                    term: "Member since",
-                    description: <Time value={member.since} />,
-                  },
-                ]}
-              />
+              <div className="flex flex-col gap-6">
+                {work.status === "ok" ? (
+                  <WorkItems
+                    org={org}
+                    assignee={member.userGrn}
+                    items={work.data}
+                    mayGive={may.get("give") === "allowed"}
+                    movable={movable}
+                  />
+                ) : (
+                  <p className="text-muted-foreground">
+                    {work.status === "forbidden"
+                      ? t("people.work.partRefused")
+                      : t("people.work.unreachable")}
+                  </p>
+                )}
+                <DescriptionList
+                  items={[
+                    {
+                      term: "Role in this organization",
+                      description: role.label,
+                    },
+                    {
+                      term: "Member since",
+                      description: <Time value={member.since} />,
+                    },
+                  ]}
+                />
+              </div>
             ),
           },
         ]}

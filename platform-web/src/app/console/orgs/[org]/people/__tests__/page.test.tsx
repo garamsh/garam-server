@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import PeoplePage from "@/app/console/orgs/[org]/people/page";
 import { renderServerComponent } from "@/testing/render";
-import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import {
+  API_URL,
+  aliceMembership,
+  answerPermissionChecks,
+  reportedAgent,
+} from "@/testing/mocks/handlers";
+
+const reportedAgentGrn = reportedAgent.grn;
 import { server } from "@/testing/setup";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
@@ -135,6 +142,10 @@ describe("the People directory", () => {
         asked.push("globex agents");
         return HttpResponse.json([]);
       }),
+      http.get(`${API_URL}/orgs/globex/presence`, () => {
+        asked.push("globex presence");
+        return HttpResponse.json({ entries: [] });
+      }),
     );
     language.value = "en";
     await render();
@@ -144,5 +155,90 @@ describe("the People directory", () => {
     for (const link of within(screen.getByRole("list")).getAllByRole("link")) {
       expect(link.getAttribute("href")).toMatch(/^\/console\/orgs\/acme\//);
     }
+  });
+
+  it("marks each person and bot online, away or offline by what garam reports", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () =>
+        HttpResponse.json({
+          entries: [
+            {
+              who: aliceMembership.userGrn,
+              status: "online",
+              seenAt: "2026-12-13T00:00:00Z",
+            },
+            {
+              who: reportedAgentGrn,
+              status: "away",
+              seenAt: "2026-12-13T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await render();
+
+    const rows = within(screen.getByRole("list")).getAllByRole("listitem");
+    const rowOf = (href: string) =>
+      rows.find((row) =>
+        within(row).queryByRole("link")?.getAttribute("href")?.includes(href),
+      )!;
+    expect(within(rowOf("/people/")).getByText("Online")).toBeInTheDocument();
+    expect(within(rowOf("/agents/")).getByText("Away")).toBeInTheDocument();
+  });
+
+  it("shows one who has not reported as offline", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () =>
+        HttpResponse.json({ entries: [] }),
+      ),
+    );
+    await render();
+    expect(
+      within(screen.getByRole("list")).getAllByText("Offline").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows no dot when presence was refused, rather than a false offline", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+    expect(screen.queryByText("Offline")).toBeNull();
+    expect(screen.queryByText("Online")).toBeNull();
+    expect(screen.getByText("You can't see who is online.")).toBeVisible();
+  });
+
+  it("says an unanswered presence read, never everyone offline", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () => HttpResponse.error()),
+    );
+    await render();
+    expect(screen.queryByText("Offline")).toBeNull();
+    expect(
+      screen.getByText(
+        "garam didn't answer, so who is online isn't shown. Try again in a moment.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("words the dots in Korean", async () => {
+    language.value = "ko";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/presence`, () =>
+        HttpResponse.json({ entries: [] }),
+      ),
+    );
+    await render();
+    expect(screen.getAllByText("오프라인").length).toBeGreaterThan(0);
   });
 });

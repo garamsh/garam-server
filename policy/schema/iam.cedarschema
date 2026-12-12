@@ -208,6 +208,19 @@ namespace Iam {
     appliesTo { principal: [User], resource: [Org] };
   action "chat.post" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
+
+  // Presence and work items of an organization's members and bots
+  // (ADR-0278): who is online, and what each has been given to do.
+  action "presence.read" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "presence.report" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "work.read" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "work.give" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "work.update" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

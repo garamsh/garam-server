@@ -78,6 +78,10 @@ tags:
     description: >-
       The bots an organization declares, and whether each can take a
       message (ADR-0197).
+  - name: presence
+    description: >-
+      Whether an organization's members and bots are online, and the work
+      items each has been given (ADR-0278).
   - name: chat
     description: >-
       An organization's chat: what its members and bots say to each other and
@@ -5801,6 +5805,173 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/presence:
+    get:
+      operationId: listPresence
+      tags: [presence]
+      summary: Who of the organization is online. Requires `iam:presence.read`.
+      description: >-
+        The status that holds now of every member, agent and active registered
+        bot of the organization that has reported one: a report older than 90
+        seconds counts as `offline`, and a participant that never reported is
+        not listed, which is also offline. Another organization's participants
+        are never listed (ADR-0278).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The statuses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: reportPresence
+      tags: [presence]
+      summary: Report a participant's status. Requires `iam:presence.report`.
+      description: >-
+        Reports the caller's own status, or with `who` that of an active
+        registered bot the caller owns. A report holds for 90 seconds, so a
+        client reports about every 45. Reporting for anyone else, a bot that
+        is not the caller's, or a participant of another organization answers
+        404 alike (ADR-0278).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceReport'
+      responses:
+        '204':
+          description: Reported.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/work-items:
+    get:
+      operationId: listWorkItems
+      tags: [presence]
+      summary: List what a member or bot has been given. Requires `iam:work.read`.
+      description: >-
+        The work items of one participant of the organization, the open ones
+        first and each group newest first, at most 200. Any member reads
+        another's (ADR-0278). A participant of another organization answers
+        404.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: assignee
+          in: query
+          required: true
+          description: The GRN of the member or bot.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The work items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkItemList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: giveWork
+      tags: [presence]
+      summary: Give work to a member or a bot. Requires `iam:work.give`.
+      description: >-
+        Keeps a work item for the assignee, who is a member, agent or active
+        registered bot of the organization, in the state `working` (ADR-0278).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkDraft'
+      responses:
+        '201':
+          description: The work item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkItem'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/work-items/{item}:
+    patch:
+      operationId: changeWorkItem
+      tags: [presence]
+      summary: Move a work item. Requires `iam:work.update`.
+      description: >-
+        Sets the state of a work item. Its assignee, the member who gave it and
+        the owner of an assignee bot may; anyone else, and an item of another
+        organization, is answered 404 alike (ADR-0278).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: item
+          in: path
+          required: true
+          description: The work item's identifier.
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkChange'
+      responses:
+        '200':
+          description: The work item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkItem'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/products:
     get:
       operationId: listProducts
@@ -9874,6 +10045,93 @@ components:
         hasImage:
           type: boolean
           description: The cover is read at the product's image path.
+    PresenceStatus:
+      type: string
+      enum: [online, away, offline]
+    PresenceEntry:
+      type: object
+      required: [who, status, seenAt]
+      properties:
+        who:
+          type: string
+          description: The GRN of the member, agent or bot.
+        status:
+          $ref: '#/components/schemas/PresenceStatus'
+        seenAt:
+          type: string
+          format: date-time
+          description: When the participant last reported.
+    PresenceList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PresenceEntry'
+    PresenceReport:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/PresenceStatus'
+        who:
+          type: string
+          description: The GRN of an active registered bot the caller owns; absent for the caller.
+    WorkState:
+      type: string
+      enum: [working, waiting, done]
+    WorkItem:
+      type: object
+      required: [id, assignee, givenBy, title, state, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        assignee:
+          type: string
+        givenBy:
+          type: string
+        title:
+          type: string
+        context:
+          type: string
+          description: Where the work lives, such as a product and its process.
+        state:
+          $ref: '#/components/schemas/WorkState'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WorkItemList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkItem'
+    WorkDraft:
+      type: object
+      required: [assignee, title]
+      properties:
+        assignee:
+          type: string
+          description: The GRN of a member or bot of the organization.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        context:
+          type: string
+          maxLength: 200
+    WorkChange:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/WorkState'
     ChatDraft:
       type: object
       required: [to, body]

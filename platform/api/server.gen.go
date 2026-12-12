@@ -1444,6 +1444,27 @@ func (e PolicyStatus) Valid() bool {
 	}
 }
 
+// Defines values for PresenceStatus.
+const (
+	Away    PresenceStatus = "away"
+	Offline PresenceStatus = "offline"
+	Online  PresenceStatus = "online"
+)
+
+// Valid indicates whether the value is a known member of the PresenceStatus enum.
+func (e PresenceStatus) Valid() bool {
+	switch e {
+	case Away:
+		return true
+	case Offline:
+		return true
+	case Online:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProductItemState.
 const (
 	ProductItemStateDone    ProductItemState = "done"
@@ -1711,6 +1732,27 @@ const (
 func (e TokenExchangeResponseIssuedTokenType) Valid() bool {
 	switch e {
 	case TokenExchangeResponseIssuedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkState.
+const (
+	WorkStateDone    WorkState = "done"
+	WorkStateWaiting WorkState = "waiting"
+	WorkStateWorking WorkState = "working"
+)
+
+// Valid indicates whether the value is a known member of the WorkState enum.
+func (e WorkState) Valid() bool {
+	switch e {
+	case WorkStateDone:
+		return true
+	case WorkStateWaiting:
+		return true
+	case WorkStateWorking:
 		return true
 	default:
 		return false
@@ -3629,6 +3671,32 @@ type PreferencesPatch struct {
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
 }
 
+// PresenceEntry defines model for PresenceEntry.
+type PresenceEntry struct {
+	// SeenAt When the participant last reported.
+	SeenAt time.Time      `json:"seenAt"`
+	Status PresenceStatus `json:"status"`
+
+	// Who The GRN of the member, agent or bot.
+	Who string `json:"who"`
+}
+
+// PresenceList defines model for PresenceList.
+type PresenceList struct {
+	Entries []PresenceEntry `json:"entries"`
+}
+
+// PresenceReport defines model for PresenceReport.
+type PresenceReport struct {
+	Status PresenceStatus `json:"status"`
+
+	// Who The GRN of an active registered bot the caller owns; absent for the caller.
+	Who *string `json:"who,omitempty"`
+}
+
+// PresenceStatus defines model for PresenceStatus.
+type PresenceStatus string
+
 // Product defines model for Product.
 type Product struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -4075,6 +4143,41 @@ type UserPatch struct {
 	Nickname string `json:"nickname"`
 }
 
+// WorkChange defines model for WorkChange.
+type WorkChange struct {
+	State WorkState `json:"state"`
+}
+
+// WorkDraft defines model for WorkDraft.
+type WorkDraft struct {
+	// Assignee The GRN of a member or bot of the organization.
+	Assignee string  `json:"assignee"`
+	Context  *string `json:"context,omitempty"`
+	Title    string  `json:"title"`
+}
+
+// WorkItem defines model for WorkItem.
+type WorkItem struct {
+	Assignee string `json:"assignee"`
+
+	// Context Where the work lives, such as a product and its process.
+	Context   *string   `json:"context,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	GivenBy   string    `json:"givenBy"`
+	Id        string    `json:"id"`
+	State     WorkState `json:"state"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// WorkItemList defines model for WorkItemList.
+type WorkItemList struct {
+	Items []WorkItem `json:"items"`
+}
+
+// WorkState defines model for WorkState.
+type WorkState string
+
 // AgentSlug defines model for agent.
 type AgentSlug = string
 
@@ -4398,6 +4501,12 @@ type ListSendEventsParams struct {
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListWorkItemsParams defines parameters for ListWorkItems.
+type ListWorkItemsParams struct {
+	// Assignee The GRN of the member or bot.
+	Assignee string `form:"assignee" json:"assignee"`
+}
+
 // DescribeGrnParams defines parameters for DescribeGrn.
 type DescribeGrnParams struct {
 	// Grn The name to describe.
@@ -4566,6 +4675,9 @@ type SetOperatorManagerJSONRequestBody = OperatorManagerWrite
 // CheckPermissionsJSONRequestBody defines body for CheckPermissions for application/json ContentType.
 type CheckPermissionsJSONRequestBody = PermissionCheckRequest
 
+// ReportPresenceJSONRequestBody defines body for ReportPresence for application/json ContentType.
+type ReportPresenceJSONRequestBody = PresenceReport
+
 // AddProductItemJSONRequestBody defines body for AddProductItem for application/json ContentType.
 type AddProductItemJSONRequestBody = ProductItemDraft
 
@@ -4634,6 +4746,12 @@ type ReviseBotSoulJSONRequestBody = BotSoul
 
 // TransferOrgOwnershipJSONRequestBody defines body for TransferOrgOwnership for application/json ContentType.
 type TransferOrgOwnershipJSONRequestBody = OwnershipTransfer
+
+// GiveWorkJSONRequestBody defines body for GiveWork for application/json ContentType.
+type GiveWorkJSONRequestBody = WorkDraft
+
+// ChangeWorkItemJSONRequestBody defines body for ChangeWorkItem for application/json ContentType.
+type ChangeWorkItemJSONRequestBody = WorkChange
 
 // AskOrderChangesJSONRequestBody defines body for AskOrderChanges for application/json ContentType.
 type AskOrderChangesJSONRequestBody = OrderMessageDraft
@@ -5096,6 +5214,12 @@ type ServerInterface interface {
 	// ListPermissionHolders List the members and agents the policy service allows one action. Requires `iam:org.member-list`.
 	// (GET /orgs/{org}/permission-holders)
 	ListPermissionHolders(w http.ResponseWriter, r *http.Request, org Org, params ListPermissionHoldersParams)
+	// ListPresence Who of the organization is online. Requires `iam:presence.read`.
+	// (GET /orgs/{org}/presence)
+	ListPresence(w http.ResponseWriter, r *http.Request, org Org)
+	// ReportPresence Report a participant's status. Requires `iam:presence.report`.
+	// (PUT /orgs/{org}/presence)
+	ReportPresence(w http.ResponseWriter, r *http.Request, org Org)
 	// AddProductItem Add an item to a process. Requires `iam:product.work`.
 	// (POST /orgs/{org}/product-items)
 	AddProductItem(w http.ResponseWriter, r *http.Request, org Org)
@@ -5234,6 +5358,15 @@ type ServerInterface interface {
 	// TransferOrgOwnership Hand the caller's ownership to another member. Requires `iam:org.delete`.
 	// (POST /orgs/{org}/transfer-ownership)
 	TransferOrgOwnership(w http.ResponseWriter, r *http.Request, org Org)
+	// ListWorkItems List what a member or bot has been given. Requires `iam:work.read`.
+	// (GET /orgs/{org}/work-items)
+	ListWorkItems(w http.ResponseWriter, r *http.Request, org Org, params ListWorkItemsParams)
+	// GiveWork Give work to a member or a bot. Requires `iam:work.give`.
+	// (POST /orgs/{org}/work-items)
+	GiveWork(w http.ResponseWriter, r *http.Request, org Org)
+	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
+	// (PATCH /orgs/{org}/work-items/{item})
+	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
 	// GetRegistry List the services, their types and their actions. Requires a signed-in caller.
 	// (GET /registry)
 	GetRegistry(w http.ResponseWriter, r *http.Request)
@@ -10441,6 +10574,58 @@ func (siw *ServerInterfaceWrapper) ListPermissionHolders(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListPresence operation middleware
+func (siw *ServerInterfaceWrapper) ListPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPresence(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportPresence operation middleware
+func (siw *ServerInterfaceWrapper) ReportPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportPresence(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AddProductItem operation middleware
 func (siw *ServerInterfaceWrapper) AddProductItem(w http.ResponseWriter, r *http.Request) {
 
@@ -12091,6 +12276,109 @@ func (siw *ServerInterfaceWrapper) TransferOrgOwnership(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkItems operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkItemsParams
+
+	// ------------- Required query parameter "assignee" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "assignee", r.URL.Query(), &params.Assignee, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkItems(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GiveWork operation middleware
+func (siw *ServerInterfaceWrapper) GiveWork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GiveWork(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeWorkItem operation middleware
+func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "item" -------------
+	var item string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "item", r.PathValue("item"), &item, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "item", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeWorkItem(w, r, org, item)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRegistry operation middleware
 func (siw *ServerInterfaceWrapper) GetRegistry(w http.ResponseWriter, r *http.Request) {
 
@@ -12666,6 +12954,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.ListChatMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.PostChatMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/read", wrapper.ReadChat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ListPresence)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ReportPresence)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/work-items", wrapper.ListWorkItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/work-items", wrapper.GiveWork)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/work-items/{item}", wrapper.ChangeWorkItem)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products", wrapper.ListProducts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/products", wrapper.CreateProduct)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/products/{product}", wrapper.RemoveProduct)

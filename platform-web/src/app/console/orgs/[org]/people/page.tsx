@@ -9,6 +9,7 @@ import {
   getOrg,
   lookupAgents,
   lookupOrgMembers,
+  lookupPresence,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -20,6 +21,7 @@ import { Banner } from "@garam/design/components/banner";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
+import { PresenceDot } from "../../../_components/presence-dot";
 import { RefusedRead } from "../../../_components/refused-read";
 
 /** Head metadata for the people route, in the request's language. */
@@ -47,8 +49,10 @@ type Entry = {
 /**
  * The people of the organization and its bots in one directory, each
  * linked to their own page, filtered to people or to bots by the
- * address. Only what garam reports is shown: nobody is marked present
- * or at work, since no presence or work is recorded to read. A list
+ * address, each with a dot for whether they are online (ADR-0278).
+ * Only what garam reports is shown: one who has not reported is
+ * offline, and a presence read that was refused or never answered
+ * shows no dot at all rather than a false offline. A list
  * garam refused or never answered is said, never shown as empty. The
  * organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011).
@@ -57,13 +61,15 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   const t = translator(await readLocale());
   const [{ org }, query] = await Promise.all([params, searchParams]);
   const kind: Kind = KINDS.find((name) => name === query.kind) ?? "all";
-  const [organization, people, agents, session, may] = await Promise.all([
-    getOrg(org),
-    lookupOrgMembers(org),
-    lookupAgents(org),
-    getSession(),
-    checkPermissions(org, { invite: { action: "iam:org.invite" } }),
-  ]);
+  const [organization, people, agents, presence, session, may] =
+    await Promise.all([
+      getOrg(org),
+      lookupOrgMembers(org),
+      lookupAgents(org),
+      lookupPresence(org),
+      getSession(),
+      checkPermissions(org, { invite: { action: "iam:org.invite" } }),
+    ]);
 
   if (
     organization.status === "unreachable" ||
@@ -142,6 +148,16 @@ export default async function PeoplePage({ params, searchParams }: Params) {
           }
         />
       )}
+      {presence.status !== "ok" && (
+        <Banner
+          tone={presence.status === "forbidden" ? "info" : "warn"}
+          title={
+            presence.status === "forbidden"
+              ? t("people.presenceRefused")
+              : t("people.presenceUnreachable")
+          }
+        />
+      )}
       {shown.length === 0 ? (
         <p className="text-muted-foreground">{t("people.empty")}</p>
       ) : (
@@ -155,6 +171,16 @@ export default async function PeoplePage({ params, searchParams }: Params) {
               >
                 {entry.name}
               </Link>
+              {presence.status === "ok" && (
+                <PresenceDot
+                  compact
+                  status={presence.data.get(entry.key) ?? "offline"}
+                  label={t(
+                    `people.presence.${presence.data.get(entry.key) ?? "offline"}`,
+                  )}
+                  className="order-last ml-auto"
+                />
+              )}
               {entry.kind === "agent" && (
                 <span className="text-sm text-muted-foreground">
                   {t("people.bot")}

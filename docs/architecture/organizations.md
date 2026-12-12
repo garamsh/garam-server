@@ -243,6 +243,25 @@ Members and bots of an organization talk in its chat
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
 
+### Presence and work
+
+Members and bots show whether they are online and what each was given
+to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)).
+
+- A participant (a member, an agent or an active registered bot) reports
+  `online`, `away` or `offline`; a report holds 90 seconds, then the
+  participant is offline. A member reports for themselves and for the
+  active registered bots they own, and for no one else.
+- Every member reads the organization's presence and the work items of
+  any of its participants; nothing of another organization is listed,
+  and a participant who left is not.
+- A work item has an assignee, a title, an optional place, a state
+  (`working`, `waiting`, `done`) and who gave it. Any member gives work
+  to a participant; the assignee, the giver and a bot's owner move it.
+- `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
+  `iam:work.give` and `iam:work.update` decide; owners, administrators
+  and members hold all five.
+
 ### The Store and orders
 
 A published product is listed to every signed-in person in the Store, and

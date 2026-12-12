@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
+	presencepg "github.com/garamsh/garam/platform/internal/presence/postgres"
 	productpg "github.com/garamsh/garam/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam/platform/internal/registration/postgres"
 	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
@@ -180,6 +181,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRequests(botrequestpg.New(pool)).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithPresence(presencepg.New(pool)).
 		WithMarket(productpg.New(pool))
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)

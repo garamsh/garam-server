@@ -11,6 +11,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { parseConsolePath, type ConsoleOrg } from "./navigation";
 import { IntentLink } from "./intent-link";
 import { OrgTile } from "./org-tile";
+import { PresenceBeat } from "./presence-beat";
 import { ShellListSheet } from "./shell-list";
 import { AppSettingsMenu, UserMenu } from "./user-menu";
 
@@ -104,7 +105,10 @@ export function ShellRail({
       </ul>
       <div className="mt-auto flex flex-col items-center gap-3">
         <AppSettingsMenu />
-        <UserMenu nickname={nickname} />
+        <div className="relative">
+          <UserMenu nickname={nickname} />
+          {active !== null && <PresenceBeat org={active} />}
+        </div>
       </div>
     </nav>
   );

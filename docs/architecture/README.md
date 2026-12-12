@@ -2259,3 +2259,7 @@ ADRs:
   organization and read with `iam:chat.read`; a direct message is seen
   by its two participants alone; the console lists Chat first in the
   menu; amends 0260; accepted (#2816)
+- [0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)
+  — an organization shows whether its members and bots are online and
+  what each was given to do, kept per organization and read with
+  `iam:presence.read` and `iam:work.read`; amends 0271; accepted (#2820)

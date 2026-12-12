@@ -1,0 +1,220 @@
+package api
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam/platform/internal/presence"
+)
+
+// WithPresence gives the server the store of the organizations'
+// presence and work items (ADR-0278). A server without it answers those
+// routes unavailable.
+func (s *Server) WithPresence(store presence.Store) *Server {
+	s.presences = store
+	return s
+}
+
+// presenceCall is what a presence or work route reads before it acts:
+// the signed-in member of the organization, who holds action in it.
+func (s *Server) presenceCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	if s.presences == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "presence is not configured")
+	}
+	u, err := s.currentUser(r)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.authorize(r, c.org, c.user, action); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func workItemToAPI(i presence.Item) apigen.WorkItem {
+	out := apigen.WorkItem{
+		Id: i.ID, Assignee: i.Assignee, GivenBy: i.GivenBy, Title: i.Title,
+		State: apigen.WorkState(i.State), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
+	}
+	if i.Context != "" {
+		out.Context = &i.Context
+	}
+	return out
+}
+
+// ListPresence lists who of the organization is online.
+func (s *Server) ListPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.presenceCall(r, orgSlug, org.ActionPresenceRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	entries, err := s.presences.Entries(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	now := time.Now().UTC()
+	out := apigen.PresenceList{Entries: make([]apigen.PresenceEntry, 0, len(entries))}
+	for _, e := range entries {
+		out.Entries = append(out.Entries, apigen.PresenceEntry{
+			Who: e.Who, Status: apigen.PresenceStatus(e.Effective(now)), SeenAt: e.SeenAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ReportPresence keeps the caller's status, or that of a bot they own.
+func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.presenceCall(r, orgSlug, org.ActionPresenceReport)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.PresenceReport
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	status, err := presence.ParseStatus(string(body.Status))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	who := c.user.GRN.String()
+	if body.Who != nil && *body.Who != who {
+		owner, ok, err := s.presences.BotOwner(r.Context(), c.org, *body.Who)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if !ok || owner != who {
+			writeError(w, presence.ErrParticipant)
+			return
+		}
+		who = *body.Who
+	}
+	if err := s.presences.Report(r.Context(), c.org, who, status, time.Now().UTC()); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListWorkItems lists what a member or bot has been given.
+func (s *Server) ListWorkItems(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListWorkItemsParams) {
+	c, err := s.presenceCall(r, orgSlug, org.ActionWorkRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	ok, err := s.presences.Participant(r.Context(), c.org, params.Assignee)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !ok {
+		writeError(w, presence.ErrParticipant)
+		return
+	}
+	items, err := s.presences.Items(r.Context(), c.org, params.Assignee)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.WorkItemList{Items: make([]apigen.WorkItem, 0, len(items))}
+	for _, i := range items {
+		out.Items = append(out.Items, workItemToAPI(i))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GiveWork gives a work item to a member or a bot.
+func (s *Server) GiveWork(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.presenceCall(r, orgSlug, org.ActionWorkGive)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.WorkDraft
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	title, err := presence.Line(body.Title, presence.MaxTitle, true)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var ctx string
+	if body.Context != nil {
+		if ctx, err = presence.Line(*body.Context, presence.MaxContext, false); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	ok, err := s.presences.Participant(r.Context(), c.org, body.Assignee)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !ok {
+		writeError(w, presence.ErrParticipant)
+		return
+	}
+	item, err := s.presences.Give(r.Context(), c.org, c.user.GRN.String(), presence.Draft{Assignee: body.Assignee, Title: title, Context: ctx})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, workItemToAPI(item))
+}
+
+// ChangeWorkItem moves a work item to another state.
+func (s *Server) ChangeWorkItem(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, itemID string) {
+	c, err := s.presenceCall(r, orgSlug, org.ActionWorkUpdate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.WorkChange
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	state, err := presence.ParseState(string(body.State))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	item, err := s.presences.Item(r.Context(), c.org, itemID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	me := c.user.GRN.String()
+	if item.Assignee != me && item.GivenBy != me {
+		owner, ok, err := s.presences.BotOwner(r.Context(), c.org, item.Assignee)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if !ok || owner != me {
+			writeError(w, presence.ErrNoItem)
+			return
+		}
+	}
+	item, err = s.presences.Change(r.Context(), c.org, itemID, state)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, workItemToAPI(item))
+}

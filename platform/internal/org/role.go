@@ -183,6 +183,16 @@ const (
 	ActionChatRead = "iam:chat.read"
 	ActionChatPost = "iam:chat.post"
 
+	// Presence and work items (ADR-0278). A member reads who is online
+	// and what each has been given, reports their own presence and that
+	// of the bots they own, gives work to a member or a bot, and moves
+	// work they were given, gave or whose bot they own.
+	ActionPresenceRead   = "iam:presence.read"
+	ActionPresenceReport = "iam:presence.report"
+	ActionWorkRead       = "iam:work.read"
+	ActionWorkGive       = "iam:work.give"
+	ActionWorkUpdate     = "iam:work.update"
+
 	// Reading the agents an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
 	// api server enforces them, and internal/agent does not import
@@ -282,6 +292,7 @@ var actions = []string{
 	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister, ActionBotRequest,
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost,
+	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -351,6 +362,11 @@ var machineActions = []struct {
 	{ActionProductOrder, false},
 	{ActionChatRead, false},
 	{ActionChatPost, false},
+	{ActionPresenceRead, false},
+	{ActionPresenceReport, false},
+	{ActionWorkRead, false},
+	{ActionWorkGive, false},
+	{ActionWorkUpdate, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

@@ -156,6 +156,11 @@ export {
 } from "./api/bot-request-writes";
 export { markChatRead, postChatMessage } from "./api/chat-writes";
 export {
+  changeWorkItem,
+  giveWork,
+  reportPresence,
+} from "./api/presence-writes";
+export {
   addProductItem,
   addProductProcess,
   createProduct,

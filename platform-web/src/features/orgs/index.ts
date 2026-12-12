@@ -167,6 +167,13 @@ export {
   type Conversation,
 } from "./api/chat";
 export {
+  lookupPresence,
+  lookupWorkItems,
+  type PresenceStatus,
+  type WorkItem,
+  type WorkState,
+} from "./api/presence";
+export {
   lookupProductBoard,
   lookupProductOrder,
   lookupProductOrders,

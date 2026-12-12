@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
+	"github.com/garamsh/garam/platform/internal/presence"
 	"github.com/garamsh/garam/platform/internal/product"
 	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -65,6 +66,7 @@ type Server struct {
 	botRequests   botrequest.Store
 	products      product.Store
 	chats         chat.Store
+	presences     presence.Store
 	market        product.Market
 	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process
