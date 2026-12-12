@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks tooling/release-publish.sh (ADR-0231) against a stand-in curl
 # and a stand-in S3 client on the PATH: what it sends and in what order,
-# and that it sends nothing when a file is too large, already published,
+# and that it sends nothing when a file is already published,
 # unanswerable, or when the public index is not an index. Every refusal
 # is read beside the accepted control one edit away.
 set -eu
@@ -11,10 +11,9 @@ script=$root/tooling/release-publish.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 
-mkdir "$work/bin" "$work/dist" "$work/big"
+mkdir "$work/bin" "$work/dist"
 printf 'deb' >"$work/dist/garam_0.1.0_amd64.deb"
 printf 'arch' >"$work/dist/garam-0.1.0-x86_64.pkg.tar.zst"
-dd if=/dev/zero of="$work/big/garam_0.1.0_amd64.deb" bs=1000000 count=100 2>/dev/null
 
 # The stand-in curl answers from $work/answers: "<url> <status>", the
 # body of an index from $work/index-body. Anything unlisted is a 500.
@@ -77,6 +76,12 @@ test "$(grep -c 's3 cp' "$work/aws.log")" -eq 3 || fail "expected three uploads"
 tail -n 1 "$work/aws.log" | grep -q 's3://releases/garam/index.json' || fail "the index was not last"
 grep -q -- '--endpoint-url https://s3.test' "$work/aws.log" || fail "the endpoint was not used"
 
+for f in garam_0.1.0_amd64.deb garam-0.1.0-x86_64.pkg.tar.zst; do
+	grep "garam/0.1.0/$f" "$work/aws.log" | grep -q -- "--cache-control public, max-age=31536000, immutable" ||
+		fail "$f was not marked immutable"
+done
+tail -n 1 "$work/aws.log" | grep -q -- "--cache-control public, max-age=60" || fail "the index was not marked max-age=60"
+
 # A 200 index that is an index is read; the new release is added.
 run "$work/dist" "${free}https://dl.test/garam/index.json 200
 "
@@ -87,9 +92,6 @@ refused() {
 	test "$status" -ne 0 || fail "$1: accepted"
 	test ! -s "$work/aws.log" || fail "$1: something was sent"
 }
-run "$work/big" "${free}https://dl.test/garam/index.json 404
-"
-refused "a file of 100 MB"
 run "$work/dist" "https://dl.test/garam/0.1.0/garam_0.1.0_amd64.deb 200
 https://dl.test/garam/0.1.0/garam-0.1.0-x86_64.pkg.tar.zst 404
 https://dl.test/garam/index.json 404

@@ -9,7 +9,9 @@
 # RELEASES_PUBLIC. The access key reaches the client through the
 # environment the caller gives this one script.
 #
-# Nothing is sent until every file is under 100 MB and none of them is
+# A request through the public edge is capped at 100 MB, so the client
+# sends a large file as a multipart upload (its default part is 8 MB;
+# nothing here raises it). Nothing is sent until none of the files is
 # published yet (a public 404 frees a name; a 200 stops, as does any
 # other answer). The index is built from the public one: a 404 is an
 # empty list, a 200 that is not an index stops. It is written last, so
@@ -35,12 +37,7 @@ trap 'rm -rf "$work"' EXIT INT TERM
 
 found=false
 for file in "$dist"/*; do
-	test -f "$file" || continue
-	found=true
-	test "$(wc -c <"$file")" -lt 100000000 ||
-		{
-			echo "release-publish: ${file##*/} is 100 MB or more: nothing published" >&2; exit 1
-		}
+	test -f "$file" && found=true
 done
 test "$found" = true ||
 	{
@@ -73,9 +70,12 @@ case $status in
 	;;
 esac
 
+# A versioned file never changes, so it is cached for a year; the index
+# changes in place, so it is cached for a minute.
 aws configure set default.s3.addressing_style path
 for file in "$dist"/*; do
-	aws --endpoint-url "$RELEASES_ENDPOINT" s3 cp "$file" "s3://$RELEASES_BUCKET/garam/$version/${file##*/}"
+	aws --endpoint-url "$RELEASES_ENDPOINT" s3 cp "$file" "s3://$RELEASES_BUCKET/garam/$version/${file##*/}" \
+		--cache-control 'public, max-age=31536000, immutable'
 done
 aws --endpoint-url "$RELEASES_ENDPOINT" s3 cp "$work/index.json" "s3://$RELEASES_BUCKET/garam/index.json" \
-	--content-type application/json --cache-control 'max-age=60'
+	--content-type application/json --cache-control 'public, max-age=60'

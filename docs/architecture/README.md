@@ -2023,6 +2023,12 @@ ADRs:
   the site lists it at `/releases` and `/download` with the signing
   key's fingerprint, and packages declare the license `Proprietary`;
   accepted, built (#2486)
+- [0242](./adr/0242-a-release-upload-sends-a-large-file-as-multipart-and-marks-each-object-with-its-cache-lifetime.md)
+  — the release upload sends a large file as multipart instead of
+  refusing it, marks versioned files immutable and `index.json` with a
+  one-minute lifetime, and uses a key that puts under `garam/` and
+  cannot list or delete; supersedes 0231 decision 2 in part; accepted,
+  built (#2554)
 - [0232](./adr/0232-images-and-charts-are-published-to-the-oci-registry-the-deployment-configures-and-no-address-or-cloud-account-is-written-in-the-repository.md)
   — images and charts are published to the OCI registry the variable
   `OCI_REGISTRY` and the secrets `OCI_REGISTRY_USERNAME` and
