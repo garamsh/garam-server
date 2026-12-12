@@ -288,8 +288,9 @@ the site by a one-time code the console redeems on its own host
 the backend rejects behind a cookie the browser still holds is sent the
 same way:
 `platform-web/src/proxy.ts` stamps each console request with its path,
-and the redirect reads it back. The Google button
-posts the same path in its form body to `POST /auth/login/{provider}`,
+and the redirect reads it back. Each provider button, Google's and
+Apple's, posts the same path in its form body to
+`POST /auth/login/{provider}`,
 which holds it with the login's state, so the provider round trip lands
 on it too.
 

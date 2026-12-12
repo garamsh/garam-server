@@ -97,6 +97,43 @@ describe("login page", () => {
     expect(screen.queryByText("or")).not.toBeInTheDocument();
   });
 
+  it("offers the Apple button only where the backend registers apple, above Google's", async () => {
+    server.use(...signedOutWith(["google", "apple"]));
+    const both = await renderServerComponent(LoginPage(NO_PARAMS));
+    const apple = screen.getByRole("button", { name: "Sign in with Apple" });
+    const google = screen.getByRole("button", { name: "Sign in with Google" });
+    expect(apple.closest("form")).toHaveAttribute(
+      "action",
+      "/api/auth/login/apple",
+    );
+    expect(
+      apple.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Presence: the clause shares a paragraph with the others.
+    expect(
+      screen.getByText(/Signing in with Apple or Google creates an account/),
+    ).toBeInTheDocument();
+    both.unmount();
+
+    server.use(...signedOutWith(["apple"]));
+    const appleOnly = await renderServerComponent(LoginPage(NO_PARAMS));
+    expect(
+      screen.getByRole("button", { name: "Sign in with Apple" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sign in with Google" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Google/)).not.toBeInTheDocument();
+    appleOnly.unmount();
+
+    server.use(...signedOutWith(["google"]));
+    await renderServerComponent(LoginPage(NO_PARAMS));
+    expect(
+      screen.queryByRole("button", { name: "Sign in with Apple" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Apple/)).not.toBeInTheDocument();
+  });
+
   it("offers no button for a provider it holds none for", async () => {
     server.use(...signedOutWith(["google"]));
     const known = await renderServerComponent(LoginPage(NO_PARAMS));

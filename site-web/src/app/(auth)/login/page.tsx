@@ -9,6 +9,7 @@ import {
   CardHeader,
 } from "@garam/design/ui/card";
 import {
+  AppleSignInButton,
   GoogleSignInButton,
   PasswordSignInForm,
   getSession,
@@ -79,7 +80,14 @@ export default async function LoginPage({ searchParams }: Props) {
     listProviders(),
     readInvitationContext(app === "console" ? returnPath : null),
   ]);
+  const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
+  // Apple's first, as discussion 9 decided; a name for each the backend
+  // registered, so the copy names no provider it does not offer.
+  const providerNames = [
+    ...(offersApple ? ["Apple"] : []),
+    ...(offersGoogle ? ["Google"] : []),
+  ].join(" or ");
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
       <CardHeader className="gap-2">
@@ -96,8 +104,8 @@ export default async function LoginPage({ searchParams }: Props) {
           {invitation?.usable
             ? "Sign in to accept the invitation, or create an account if you don't have one yet."
             : `${
-                offersGoogle
-                  ? "Use the account you registered, or the Google account your organization invited. Signing in with Google creates an account the first time."
+                providerNames !== ""
+                  ? `Use the account you registered, or the ${providerNames} account your organization invited. Signing in with ${providerNames} creates an account the first time.`
                   : "Use the account you registered."
               } Membership in an organization is by invitation, not by signup.`}
         </p>
@@ -105,7 +113,7 @@ export default async function LoginPage({ searchParams }: Props) {
       <CardContent className="flex flex-col gap-6">
         {invitation !== null && <InvitationContext context={invitation} />}
         <PasswordSignInForm app={app} returnPath={returnPath} />
-        {offersGoogle && (
+        {providerNames !== "" && (
           <>
             <div className="flex items-center gap-3">
               <span aria-hidden className="h-px flex-1 bg-border" />
@@ -113,7 +121,12 @@ export default async function LoginPage({ searchParams }: Props) {
               <span aria-hidden className="h-px flex-1 bg-border" />
             </div>
             <div className="flex flex-col items-center gap-3">
-              <GoogleSignInButton app={app} returnPath={returnPath} />
+              {offersApple && (
+                <AppleSignInButton app={app} returnPath={returnPath} />
+              )}
+              {offersGoogle && (
+                <GoogleSignInButton app={app} returnPath={returnPath} />
+              )}
             </div>
           </>
         )}
