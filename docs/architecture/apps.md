@@ -26,7 +26,14 @@ the events feed, webhooks and the console pages of registration
 (#2083). `codehub` is a platform app, installed
 automatically in every organization with its fixed policies, seeded by
 `platform/migrations/000097_platform_apps_cowork_codehub.up.sql`
-([machine-identity.md](./machine-identity.md)).
+([machine-identity.md](./machine-identity.md)). `garam-default-cluster`
+is the platform app of ADR-0246 decision 1, seeded by
+`platform/migrations/000106_default_cluster.up.sql` and installed
+automatically in every organization with the fixed policy
+`iam:bot.host`; it allows one instance, and `CreateOrg` and the
+migration write that instance, metered, with the installation. Both
+record the app's GRN as `created_by`, as 000097 does for an automatic
+installation, since no member made them.
 
 | Type | Responsibility |
 |------|----------------|
@@ -80,11 +87,12 @@ automatically in every organization with its fixed policies, seeded by
   whether it introspects its own, and the fixed policies written with
   each installation.
 - **Registration and review.** The platform's apps,
-  `garam-bot-connector` and `codehub`, are written by a
-  migration and the deployment's configuration, and are public. An
-  organization's owner or administrator registers, changes and deletes
-  its own under `iam:app.create`, `.update` and `.delete`; every member
-  reads its own and every public app under `iam:app.read`.
+  `garam-bot-connector`, `codehub` and `garam-default-cluster`, are
+  written by a migration and the deployment's configuration, and are
+  public. An organization's owner or administrator registers, changes
+  and deletes its own under `iam:app.create`, `.update` and
+  `.delete`; every member reads its own and every public app under
+  `iam:app.read`.
   - A registered app starts `private`, installable only in its own
     organization, and needs no review.
   - Asking for `public` makes it `pending` until a platform

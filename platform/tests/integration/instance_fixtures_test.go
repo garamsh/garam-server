@@ -18,6 +18,10 @@ import (
 // 11), the one every connected cluster's instance is of.
 const connectorSlug = "garam-bot-connector"
 
+// defaultClusterSlug is the app migration 000106 seeds (ADR-0246
+// decision 1), installed automatically in every organization.
+const defaultClusterSlug = "garam-default-cluster"
+
 // connectorInstallation creates the organization slug and installs
 // garam-bot-connector in it.
 func connectorInstallation(t *testing.T, p *pgxpool.Pool, slug string) *app.Installation {

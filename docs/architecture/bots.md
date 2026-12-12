@@ -215,9 +215,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   tokens; the warning, the limit and the stop are each kept once a
   month in `bot_usage_notices`, and `getBotUsage` answers them with the
   count and the limit. `garam bot-usage` sets the flag and an
-  organization's own limit. Which instance is the default cluster is
-  decided, not built: each organization's instance of the
-  `garam-default-cluster` installation (#2711), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
+  organization's own limit. The default cluster is each organization's
+  one instance of its `garam-default-cluster` installation, written
+  metered with the organization and by migration 000106 for those that
+  existed (#2711), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
   ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
 
 ## Rationale

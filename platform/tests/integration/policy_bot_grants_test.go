@@ -75,3 +75,38 @@ func TestPolicyRelay_ABotsGrantIsWhatDecidesItsCodehubActions(t *testing.T) {
 	s.rp.deliver(t)
 	assert.False(t, allowed(granted, "codehub:repo.read"), "a tombstoned bot is no member")
 }
+
+// TestPolicyRelay_AnOrganizationsForbidStopsItsDefaultClusterAlone holds
+// ADR-0246 decision 2 against the real service: the default cluster's
+// installation hosts bots by its fixed policy with no permit written,
+// an organization's forbid of iam:bot.host written through its policies
+// API stops that organization's hosting, and the other organization's
+// installation, which holds the same fixed policy, still hosts.
+func TestPolicyRelay_AnOrganizationsForbidStopsItsDefaultClusterAlone(t *testing.T) {
+	ctx := context.Background()
+	s := newRelayStack(t, realRelay)
+	acme := installationOf("acme", defaultClusterSlug)
+	rival := installationOf("rival", defaultClusterSlug)
+	hosts := func(installation grn.GRN) error {
+		return bot.Hosts(ctx, s.rp.asked, installation, true)
+	}
+	require.NoError(t, hosts(acme), "control: the fixed policy hosts with no permit written")
+	require.NoError(t, hosts(rival))
+
+	status, got := s.create(t, s.owner, textBody("guardrail", `forbid (
+		principal == Iam::Installation::"`+acme.String()+`",
+		action == Iam::Action::"bot.host",
+		resource
+	);`))
+	require.Equal(t, http.StatusCreated, status, got)
+	id := policyID(t, got)
+	status, got = s.send(t, http.MethodPost, "/"+id+"/activate", s.owner, "")
+	require.Equal(t, http.StatusNoContent, status, got)
+
+	assert.ErrorIs(t, hosts(acme), bot.ErrNotHosting, "the forbid stops its own default cluster")
+	assert.NoError(t, hosts(rival), "and no other organization's")
+
+	status, got = s.send(t, http.MethodDelete, "/"+id, s.owner, "")
+	require.Equal(t, http.StatusNoContent, status, got)
+	assert.NoError(t, hosts(acme), "withdrawing the forbid returns the fixed policy's hosting")
+}

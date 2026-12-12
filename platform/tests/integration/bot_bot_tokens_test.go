@@ -28,11 +28,17 @@ type actor struct {
 // and exchanges a token for each.
 func connectedActors(t *testing.T, p *pgxpool.Pool, n int) []actor {
 	t.Helper()
+	return connectedOn(t, p, declarationRecords(t, p, n))
+}
+
+// connectedOn registers each record under its own key and exchanges a
+// token for it.
+func connectedOn(t *testing.T, p *pgxpool.Pool, records []grn.GRN) []actor {
+	t.Helper()
 	ctx := context.Background()
 	s := apppg.New(p)
 	keys := connectorKeys(t)
-	records := declarationRecords(t, p, n)
-	out := make([]actor, 0, n)
+	out := make([]actor, 0, len(records))
 	for i, g := range records {
 		require.NoError(t, s.BindKey(ctx, g, keys[i]))
 		token := &app.Token{Instance: g, Value: "garam_ct_actor-" + g.Identifier}

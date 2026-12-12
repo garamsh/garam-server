@@ -43,9 +43,14 @@ func TestPolicyOutbox_AnInstallationAndItsInstancesMarkThemselves(t *testing.T) 
 		{"an app is installed, in an organization made for it",
 			func() { installation = connectorInstallation(t, p, "acme") },
 			func() []string {
+				cluster, err := s.ListInstances(ctx, installationOf("acme", defaultClusterSlug))
+				require.NoError(t, err)
+				require.Len(t, cluster, 1)
 				return []string{"Iam::Org grn:root/iam/org/acme", "Iam::OrgMembers grn:root/iam/org/acme",
 					installationMark(installation.GRN),
-					installationMark(installationOf("acme", codehubSlug))}
+					installationMark(installationOf("acme", codehubSlug)),
+					installationMark(installationOf("acme", defaultClusterSlug)),
+					instanceMark(cluster[0].GRN)}
 			}},
 		{"an instance is created",
 			func() { first = instancesOf(t, p, installation, 1)[0] },

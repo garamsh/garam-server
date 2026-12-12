@@ -45,6 +45,17 @@ pub const CONFIGURE_ONLY: Named = ("Iam::Operator", "grn:acme/iam/operator/confi
 /// Acme's codehub installation, holding `message.send` as its app's
 /// fixed policy.
 pub const CODEHUB: Named = ("Iam::Installation", "grn:acme/iam/installation/codehub");
+/// Acme's default-cluster installation, holding `bot.host` as its app's
+/// fixed policy.
+pub const DEFAULT_CLUSTER: Named = (
+    "Iam::Installation",
+    "grn:acme/iam/installation/garam-default-cluster",
+);
+/// Globex's default-cluster installation, holding the same.
+pub const GLOBEX_DEFAULT_CLUSTER: Named = (
+    "Iam::Installation",
+    "grn:globex/iam/installation/garam-default-cluster",
+);
 /// Acme's installation with no fixed policy.
 pub const BARE_APP: Named = ("Iam::Installation", "grn:acme/iam/installation/bare");
 /// What `OPERATOR` and `GLOBEX_OPERATOR` hold.
@@ -187,11 +198,15 @@ fn operator(named: Named, org: Named, members: Named, operations: Option<&[&str]
 }
 
 fn installation(named: Named, operations: Option<&[&str]>) -> Value {
-    let mut attrs = json!({"org": {"__entity": parent(ACME)}});
+    installation_of(named, ACME, ACME_MEMBERS, operations)
+}
+
+fn installation_of(named: Named, org: Named, members: Named, operations: Option<&[&str]>) -> Value {
+    let mut attrs = json!({"org": {"__entity": parent(org)}});
     if let Some(operations) = operations {
         attrs["operations"] = json!(operations);
     }
-    entity(named, attrs, &[ACME_MEMBERS, ACME])
+    entity(named, attrs, &[members, org])
 }
 
 fn supervisor(named: Named, org: Named, members: Named, agent: Option<Named>) -> Value {
@@ -238,6 +253,13 @@ fn directory_with_orgs(acme: Value, globex: Value) -> Value {
         ),
         installation(CODEHUB, Some(&["iam:message.send"])),
         installation(BARE_APP, None),
+        installation(DEFAULT_CLUSTER, Some(&["iam:bot.host"])),
+        installation_of(
+            GLOBEX_DEFAULT_CLUSTER,
+            GLOBEX,
+            GLOBEX_MEMBERS,
+            Some(&["iam:bot.host"]),
+        ),
         supervisor(SUPERVISOR, ACME, ACME_MEMBERS, Some(BOT)),
         supervisor(IDLE_SUPERVISOR, ACME, ACME_MEMBERS, None),
         supervisor(MISFED_SUPERVISOR, ACME, ACME_MEMBERS, Some(RIVAL)),

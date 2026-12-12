@@ -22,10 +22,11 @@ it through `garam policy-feed` (#1689, #1888).
   `policy`.
 - `system-policies/` — the system tier: tenant isolation and its one
   exception, an agent's sending, the sending of an installation whose
-  app holds it (`installation-message-send`), a hosted operator's ten
-  delegated operations (`operator-<type>-<verb>`), a supervisor's
-  activation of the agent it holds (`supervisor-bot-activate`), and
-  the role templates. One policy per file, and the file's stem is the
+  app holds it (`installation-message-send`), the hosting of bots by an
+  installation whose app holds it (`installation-bot-host`), a hosted
+  operator's ten delegated operations (`operator-<type>-<verb>`), a
+  supervisor's activation of the agent it holds
+  (`supervisor-bot-activate`), and the role templates. One policy per file, and the file's stem is the
   id a decision's reasons name. Their tests sit in
   `crates/decision/tests/`.
 - `migrations/` — the service's own database.

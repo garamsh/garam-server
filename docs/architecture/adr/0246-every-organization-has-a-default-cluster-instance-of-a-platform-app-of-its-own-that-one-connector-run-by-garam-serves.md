@@ -74,15 +74,19 @@ Drafted for #2502. The coordinator reserved 0246.
    stops it. The administrator's `iam:installation.delete` and the
    owner's `iam:installation.update` therefore reach neither the
    installation nor the instance, and the instance routes refuse
-   updating, deleting and re-registering it (403). A `forbid` of
-   `iam:bot.host` is an ordinary policy write that no instance route
-   refuses, and an organization may write one: it stops its own default
-   cluster and no other organization's. Until #2722 builds those
-   refusals, #2711 leaves the instance changeable by the owner and the
-   administrator, so the deployment does not run the default cluster's
-   connector, and no organization is offered the cluster, before both
-   have merged; the window costs an organization only an instance it
-   was not yet using. Deleting the
+   updating, deleting and re-registering it (403). Withdrawing
+   bot hosting from the installation, the owner's write that deletes a
+   `permit`, answers 403 as well: the fixed policy is no `permit` to
+   delete. A `forbid` of `iam:bot.host` is an ordinary policy write
+   that no instance route refuses, and it is the organization's one
+   way to stop its default cluster: it stops its own and no other
+   organization's (held against the real policy service by #2711).
+   Until #2722 builds those refusals, #2711 leaves the instance
+   changeable by the owner and the administrator, so #2722 merges
+   before #2712 and #2713, the deployment does not run the default
+   cluster's connector, and no organization is offered the cluster,
+   before both have merged; the window costs an organization only an
+   instance it was not yet using. Deleting the
    organization removes both.
 3. **One connector run by garam serves every default instance.** The
    deployment registers one operator as the default cluster's. That

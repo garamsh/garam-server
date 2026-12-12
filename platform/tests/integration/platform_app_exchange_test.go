@@ -181,8 +181,8 @@ func TestPlatformApp_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
 }
 
 // TestPlatformApp_CreateOrgWritesTheAutomaticInstallations holds that
-// an organization made by the store carries the installations of the test app
-// and of codehub and no other.
+// an organization made by the store carries the installations of the
+// test app, of codehub and of the default cluster, and no other.
 
 func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	p := pool(t)
@@ -190,11 +190,11 @@ func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	created := orgRootGRN("fresh")
 	require.NoError(t, orgpg.New(p).CreateOrg(t.Context(), org.NewOrganization(created, "fresh")))
 
-	for _, slug := range []string{testAppSlug, codehubSlug} {
+	for _, slug := range []string{testAppSlug, codehubSlug, defaultClusterSlug} {
 		assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM installations WHERE grn = $1 AND org_grn = $2",
 			installationOf("fresh", slug).String(), created.String()), slug)
 	}
-	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1", created.String()))
+	assert.Equal(t, 3, countRows(t, p, "SELECT count(*) FROM installations WHERE org_grn = $1", created.String()))
 }
 
 // TestPlatformApp_ARevokedInstallationExchangesNothingUntilReissued
