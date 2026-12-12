@@ -2248,6 +2248,12 @@ ADRs:
   — the Store is an icon on both rails opening a shop window, a product,
   an order and my orders; the desktop's organization Products screen is
   the maker's side on the platform API; accepted (#2810)
+- [0273](./adr/0273-the-desktops-admin-reads-and-decides-an-organizations-bot-requests-access-log-and-invitations-and-its-bots-detail-embeds-the-registered-bots-screen.md)
+  — the desktop's Admin gains Requests, Access log and the invitations to
+  the organization, read and decided through `AdministrationService`
+  with the organization's own refusal standing, and an active
+  registration's Bots detail embeds the registered bot's screen; amends
+  0269; accepted (#2838, #2842)
 - [0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)
   — an organization has a chat between its members and bots, kept per
   organization and read with `iam:chat.read`; a direct message is seen
