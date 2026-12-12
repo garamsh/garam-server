@@ -174,6 +174,7 @@ export {
   moveProductItem,
   promoteProduct,
   publishProduct,
+  removeOrderResult,
   sayToOrderer,
 } from "./api/product-writes";
 export {

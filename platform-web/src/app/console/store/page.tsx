@@ -2,22 +2,35 @@ import { Store } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { lookupStoreProducts } from "@/features/orgs";
+import {
+  lookupStoreProducts,
+  storeKinds,
+  type StoreKind,
+} from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Button } from "@garam/design/ui/button";
+import { cn } from "@garam/design/lib/utils";
 import { Input } from "@garam/design/ui/input";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
 import { EmptyState } from "../_components/empty-state";
 import { PageHeader } from "../_components/page-header";
+import { durationText } from "./_components/duration";
 
 /** Head metadata for the Store, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("store.pageTitle") };
 }
 
-type Props = { searchParams: Promise<{ q?: string | string[] }> };
+type Props = {
+  searchParams: Promise<{ q?: string | string[]; kind?: string | string[] }>;
+};
+
+/** The kind a query names, none for anything else. */
+function kindOf(value: string | string[] | undefined): StoreKind | undefined {
+  return storeKinds.find((kind) => kind === value);
+}
 
 /**
  * The Store's shop window (mockup 9): every published product as a
@@ -25,15 +38,25 @@ type Props = { searchParams: Promise<{ q?: string | string[] }> };
  * search. A card opens the product's page.
  */
 export default async function StorePage({ searchParams }: Props) {
-  const { q } = await searchParams;
+  const { q, kind: kindParam } = await searchParams;
   const query = typeof q === "string" ? q : "";
+  const kind = kindOf(kindParam);
   const t = translator(await readLocale());
-  const products = await lookupStoreProducts(query);
+  const products = await lookupStoreProducts(query, kind);
+  const kindHref = (next: StoreKind | undefined) => {
+    const params = new URLSearchParams();
+    if (query !== "") params.set("q", query);
+    if (next !== undefined) params.set("kind", next);
+    return params.size === 0
+      ? "/console/store"
+      : `/console/store?${params.toString()}`;
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("store.title")} />
       <form role="search" className="flex gap-2">
+        {kind !== undefined && <input type="hidden" name="kind" value={kind} />}
         <Input
           name="q"
           type="search"
@@ -46,6 +69,23 @@ export default async function StorePage({ searchParams }: Props) {
           {t("store.search")}
         </Button>
       </form>
+      <nav aria-label={t("store.kindLabel")} className="flex flex-wrap gap-2">
+        {[undefined, ...storeKinds].map((choice) => (
+          <Link
+            key={choice ?? "all"}
+            href={kindHref(choice)}
+            aria-current={choice === kind ? "page" : undefined}
+            className={cn(
+              "inline-flex h-8 items-center rounded-full border px-3 text-sm",
+              choice === kind
+                ? "border-primary bg-primary text-primary-foreground"
+                : "bg-background hover:bg-accent",
+            )}
+          >
+            {t(`store.kind.${choice ?? "all"}`)}
+          </Link>
+        ))}
+      </nav>
       {products.status !== "ok" ? (
         <ApiUnreachable subject={t("store.title")} />
       ) : products.data.length === 0 ? (
@@ -81,6 +121,11 @@ export default async function StorePage({ searchParams }: Props) {
                   <span className="text-muted-foreground">
                     {t("store.by", { org: product.orgName })}
                   </span>
+                  {product.durationHours > 0 && (
+                    <span className="text-muted-foreground">
+                      {durationText(t, product.durationHours)}
+                    </span>
+                  )}
                 </div>
               </Link>
             </li>

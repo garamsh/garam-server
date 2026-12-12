@@ -2259,6 +2259,13 @@ ADRs:
   organization and read with `iam:chat.read`; a direct message is seen
   by its two participants alone; the console lists Chat first in the
   menu; amends 0260; accepted (#2816)
+- [0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)
+  — an order carries attached documents and result files kept behind
+  `product.Market`, a product a kind and a duration, a product's page its
+  chain and the maker's counts, and an order whose turn it waits for;
+  the desktop's hub-backed product and order services and screens are
+  removed and a notified item opens the organization's Products;
+  accepted (#2836, #2843, #2844)
 - [0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)
   — a registered bot reads and answers an organization's chat with its
   own credential, through the same four operations a member has; the

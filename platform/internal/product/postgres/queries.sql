@@ -3,7 +3,7 @@ INSERT INTO products (org_grn, name, manager_grn) VALUES (@org_grn, @name, @mana
 
 -- name: ListProducts :many
 SELECT p.id, p.org_grn, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p
@@ -13,7 +13,7 @@ LIMIT @max;
 
 -- name: GetProduct :one
 SELECT p.id, p.org_grn, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p
@@ -29,7 +29,7 @@ WHERE org_grn = @org_grn AND id = @id;
 -- name: UpdatePromotion :exec
 UPDATE products
 SET promotion_title = @title, promotion_summary = @summary, promotion_intro = @intro,
-    image_type = @image_type, image = sqlc.narg('image'), updated_at = now()
+    image_type = @image_type, image = sqlc.narg('image'), kind = @kind, duration_hours = @duration_hours, updated_at = now()
 WHERE org_grn = @org_grn AND id = @id;
 
 -- name: SetPublished :exec
@@ -135,11 +135,12 @@ WHERE p.org_grn = @org_grn AND i.id = @id;
 
 -- name: Catalogue :many
 SELECT p.id, p.org_grn, o.name AS org_name, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p JOIN orgs o ON o.grn = p.org_grn
 WHERE p.published
+  AND (@kind::text = '' OR p.kind = @kind::text)
   AND (@query::text = ''
        OR position(lower(@query::text) in lower(p.promotion_title)) > 0
        OR position(lower(@query::text) in lower(p.promotion_summary)) > 0
@@ -149,7 +150,7 @@ LIMIT @max;
 
 -- name: Offered :one
 SELECT p.id, p.org_grn, o.name AS org_name, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p JOIN orgs o ON o.grn = p.org_grn
@@ -213,3 +214,51 @@ UPDATE store_orders SET state = 'withdrawn' WHERE id = @id;
 
 -- name: ReopenItem :exec
 UPDATE product_items SET state = 'open', changed_at = now() WHERE id = @id AND state = 'done';
+
+-- name: LastSides :many
+SELECT DISTINCT ON (order_id) order_id, side FROM store_order_messages
+WHERE order_id = ANY (@ids::uuid[]) ORDER BY order_id, at DESC, id DESC;
+
+-- name: MakerCounts :one
+SELECT (SELECT count(*) FROM products p WHERE p.org_grn = @org_grn AND p.published)::int AS products,
+       (SELECT count(*) FROM org_members m WHERE m.org_grn = @org_grn)::int AS people,
+       (SELECT count(*) FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active')::int AS bots;
+
+-- name: LockStagedFiles :exec
+-- One person's uploads wait on each other, so the count below is the
+-- count the insert follows and two uploads cannot both pass the cap.
+SELECT pg_advisory_xact_lock(hashtextextended('store_files/' || @owner::text, 0));
+
+-- name: DeleteStagedFiles :exec
+DELETE FROM store_files WHERE order_id IS NULL AND created_at < now() - make_interval(secs => @ttl_seconds::int);
+
+-- name: CountStagedFiles :one
+SELECT count(*)::int FROM store_files WHERE order_id IS NULL AND owner_grn = @owner;
+
+-- name: InsertStagedFile :one
+INSERT INTO store_files (owner_grn, role, name, media_type, size, data)
+VALUES (@owner, 'attachment', @name, @media_type, @size, @data)
+RETURNING id, created_at;
+
+-- name: AttachStagedFile :execrows
+UPDATE store_files SET order_id = @order_id
+WHERE id = @id AND order_id IS NULL AND owner_grn = @owner AND role = 'attachment';
+
+-- name: OrderFiles :many
+SELECT id, role, name, media_type, size, created_at FROM store_files
+WHERE order_id = @order_id ORDER BY created_at, id;
+
+-- name: OrderFile :one
+SELECT id, role, name, media_type, size, created_at, data FROM store_files
+WHERE order_id = @order_id AND id = @id;
+
+-- name: CountOrderFiles :one
+SELECT count(*)::int FROM store_files WHERE order_id = @order_id AND role = @role;
+
+-- name: InsertResultFile :one
+INSERT INTO store_files (order_id, owner_grn, role, name, media_type, size, data)
+VALUES (@order_id, @owner, 'result', @name, @media_type, @size, @data)
+RETURNING id, created_at;
+
+-- name: DeleteResultFile :execrows
+DELETE FROM store_files WHERE order_id = @order_id AND id = @id AND role = 'result';

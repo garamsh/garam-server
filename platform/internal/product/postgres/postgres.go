@@ -92,6 +92,8 @@ type productRow struct {
 	PromotionSummary string
 	PromotionIntro   string
 	ImageType        string
+	Kind             string
+	DurationHours    int32
 	HasImage         bool
 	Published        bool
 	CreatedAt        pgtype.Timestamptz
@@ -108,7 +110,7 @@ func productOf(r productRow) (product.Product, error) {
 		ID: str(r.ID), Organization: o, Name: r.Name, Manager: r.ManagerGrn,
 		Promotion: product.Promotion{
 			Title: r.PromotionTitle, Summary: r.PromotionSummary, Introduction: r.PromotionIntro,
-			ImageType: r.ImageType,
+			ImageType: r.ImageType, Kind: r.Kind, DurationHours: int(r.DurationHours),
 		},
 		Published: r.Published, CreatedAt: r.CreatedAt.Time,
 		Processes: int(r.Processes), Open: int(r.OpenItems),
@@ -189,6 +191,9 @@ func (s *Store) Promote(ctx context.Context, org grn.GRN, pid string, p product.
 	if err != nil {
 		return product.Product{}, err
 	}
+	if p.Kind == "" {
+		p.Kind = product.KindOther
+	}
 	err = s.tx(ctx, func(q *db.Queries) error {
 		published, err := q.LockProduct(ctx, db.LockProductParams{OrgGrn: org.String(), ID: u})
 		if err != nil {
@@ -197,6 +202,7 @@ func (s *Store) Promote(ctx context.Context, org grn.GRN, pid string, p product.
 		if err := q.UpdatePromotion(ctx, db.UpdatePromotionParams{
 			OrgGrn: org.String(), ID: u, Title: p.Title, Summary: p.Summary, Intro: p.Introduction,
 			ImageType: p.ImageType, Image: p.Image,
+			Kind: p.Kind, DurationHours: int32(p.DurationHours),
 		}); err != nil {
 			return pgxerr.Classify(err, "update promotion", nil, nil)
 		}

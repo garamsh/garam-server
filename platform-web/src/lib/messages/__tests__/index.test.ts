@@ -5,7 +5,12 @@ import { translator } from "../index";
 import { ko } from "../ko";
 
 // Words that read the same in both languages.
-const SAME = new Set(["registeredBots.soul", "locale.en"]);
+const SAME = new Set([
+  "registeredBots.soul",
+  "locale.en",
+  "shared.size.kib",
+  "shared.size.mib",
+]);
 
 describe("the message catalogue", () => {
   it("words every key in Korean, and in Korean", () => {

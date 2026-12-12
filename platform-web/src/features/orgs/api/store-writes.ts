@@ -42,6 +42,15 @@ export async function placeOrder(
   if (kind !== "me" && kind !== "organization" && kind !== "bot") {
     return refused();
   }
+  // The documents were sent apart, each as its own bytes to the Store's
+  // upload route (a Server Action reads at most 1 MB), and arrive here
+  // as the identifiers it answered.
+  const files = formData
+    .getAll("file")
+    .filter(
+      (entry): entry is string => typeof entry === "string" && entry !== "",
+    );
+  if (files.length > 10) return refused();
   let id: string;
   try {
     const order = await garamFetchAuthenticated(
@@ -55,6 +64,7 @@ export async function placeOrder(
           request,
           for: kind,
           ...(subject === undefined ? {} : { subject }),
+          ...(files.length === 0 ? {} : { files }),
         } satisfies Schemas["OrderDraft"]),
       },
     );

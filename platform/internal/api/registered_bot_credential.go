@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/registration"
+	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // botCall is what a route a registered bot calls reads before it acts:
@@ -187,4 +188,45 @@ func accessToAPI(a registration.Access) apigen.BotAccess {
 		Id: a.ID, Bot: a.Bot.String(), Actor: apigen.BotAccessActor(a.Actor), Target: apigen.BotAccessTarget(a.Target),
 		OpenedAt: a.OpenedAt, RecordedAt: a.RecordedAt,
 	}
+}
+
+// botCredentialPresented says whether a request carries a registered
+// bot's credential, which is read by it alone: a request that presents
+// one is never read as a session (ADR-0255, ADR-0275).
+func botCredentialPresented(r *http.Request) bool {
+	scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	return found && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, registration.CredentialPrefix)
+}
+
+// actingBot answers the active bot a request's credential stands for.
+func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
+	if s.registrations == nil {
+		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
+	}
+	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	return s.registrations.Authenticate(r.Context(), registration.HashCredential(token))
+}
+
+// actor is who a route the board and the Store share acts for: the
+// signed-in person, or, where the request carries a registered bot's
+// credential, that bot acting as itself. The bot stands in the person's
+// place with its own GRN alone, so every check and every record the
+// route makes is the bot's, and the policy service decides it as the
+// principal (ADR-0275). A route lists the credential among its
+// securitySchemes to be one a bot calls.
+func (s *Server) actor(r *http.Request) (*user.User, error) {
+	if !botCredentialPresented(r) {
+		return s.currentUser(r)
+	}
+	b, err := s.actingBot(r)
+	if err != nil {
+		return nil, err
+	}
+	return &user.User{GRN: b}, nil
+}
+
+// isRegisteredBot says whether u is a registered bot standing in a
+// person's place, which only actor builds.
+func isRegisteredBot(u *user.User) bool {
+	return u.GRN.ServiceType == registration.ServiceType
 }

@@ -33,7 +33,14 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const PRODUCT = "11111111-1111-1111-1111-111111111111";
 const DESIGN = "22222222-2222-2222-2222-222222222222";
 const SHIP = "33333333-3333-3333-3333-333333333333";
-const promotion = { title: "", summary: "", introduction: "", hasImage: false };
+const promotion = {
+  title: "",
+  summary: "",
+  introduction: "",
+  hasImage: false,
+  kind: "other",
+  durationHours: 0,
+};
 const product = {
   id: PRODUCT,
   org: acme.grn,
@@ -190,6 +197,8 @@ describe("products section", () => {
               state: "delivered",
               result: "Shipped Monday",
               placedAt: "2026-12-13T00:00:00Z",
+              turn: "maker",
+              files: [],
               deliveredAt: "2026-12-14T00:00:00Z",
             },
           ],
@@ -217,6 +226,8 @@ describe("products section", () => {
     state: "open",
     result: "",
     placedAt: "2026-12-13T00:00:00Z",
+    turn: "maker",
+    files: [],
   };
 
   it("counts the orders on the tab and says who each is from, in Korean", async () => {
@@ -247,6 +258,7 @@ describe("products section", () => {
       http.get(`${API_URL}/orgs/acme/product-orders/o-1`, () =>
         HttpResponse.json({
           order: received,
+          files: [],
           steps: [{ process: DESIGN, at: "2026-12-13T01:00:00Z" }],
           messages: [
             {

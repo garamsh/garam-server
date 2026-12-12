@@ -190,6 +190,7 @@ export {
   lookupProducts,
   type Product,
   type ProductBoard,
+  type OrderFile,
   type ProductOrder,
   type ProductOrderDetail,
   type ProductItem,
@@ -204,3 +205,4 @@ export {
   type OrderingName,
   type StoreProduct,
 } from "./api/store";
+export { storeKinds, type StoreKind } from "./store-kinds";

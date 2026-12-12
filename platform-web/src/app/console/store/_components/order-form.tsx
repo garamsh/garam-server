@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 
 import { placeOrder, type RegistrationState } from "@/features/orgs/actions";
 import type { OrderingName } from "@/features/orgs";
+import { uploadFile, uploadWords } from "@/lib/upload-client";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
@@ -29,8 +30,50 @@ export function OrderForm({
   const t = useTranslator();
   const [as, setAs] = useState("me");
   const [state, place, placing] = useActionState(placeOrder, initialState);
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  // Each chosen file goes to the Store's upload route as its own bytes,
+  // which a Server Action could not take over 1 MB, and the order is
+  // placed naming the files by identifier.
+  async function submit(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const chosen = data
+      .getAll("files")
+      .filter(
+        (entry): entry is File => entry instanceof File && entry.size > 0,
+      );
+    data.delete("files");
+    setRefused(null);
+    setSending(true);
+    for (const file of chosen) {
+      const sent = await uploadFile("/console/store/files", file);
+      if (!sent.ok) {
+        setSending(false);
+        setRefused(uploadWords(t, sent, file));
+        return;
+      }
+      const id =
+        typeof sent.body === "object" && sent.body !== null && "id" in sent.body
+          ? sent.body.id
+          : undefined;
+      if (typeof id !== "string") {
+        setSending(false);
+        setRefused(t("shared.upload.failed"));
+        return;
+      }
+      data.append("file", id);
+    }
+    setSending(false);
+    startTransition(() => place(data));
+  }
   return (
-    <form action={place} className="flex flex-col gap-3">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit(event.currentTarget);
+      }}
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="product" value={product} />
       <label className="flex flex-col gap-1">
         <span>{t("store.order.title")}</span>
@@ -39,6 +82,13 @@ export function OrderForm({
       <label className="flex flex-col gap-1">
         <span>{t("store.order.need")}</span>
         <Textarea name="request" rows={6} maxLength={131072} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span>{t("store.order.attach")}</span>
+        <Input name="files" type="file" multiple />
+        <span className="text-muted-foreground">
+          {t("store.order.attachHint")}
+        </span>
       </label>
       <div className="flex flex-col gap-1">
         <span id="order-as">{t("store.order.as")}</span>
@@ -86,14 +136,22 @@ export function OrderForm({
         <Button asChild variant="ghost">
           <Link href="/console/store">{t("store.order.cancel")}</Link>
         </Button>
-        <Button type="submit" disabled={placing}>
-          {placing ? t("store.order.sending") : t("store.order.send")}
+        <Button type="submit" disabled={placing || sending}>
+          {placing || sending
+            ? t("store.order.sending")
+            : t("store.order.send")}
         </Button>
       </div>
-      {state.status === "error" && (
+      {refused !== null ? (
         <p role="alert" className="text-destructive">
-          {state.message}
+          {refused}
         </p>
+      ) : (
+        state.status === "error" && (
+          <p role="alert" className="text-destructive">
+            {state.message}
+          </p>
+        )
       )}
     </form>
   );

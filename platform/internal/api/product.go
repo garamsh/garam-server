@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -8,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/product"
+	"github.com/garamsh/garam/platform/internal/registration"
 )
 
 // WithProducts gives the server the store of the organizations'
@@ -19,12 +23,13 @@ func (s *Server) WithProducts(store product.Store) *Server {
 }
 
 // productCall is what a product route reads before it acts: the
-// signed-in person, who holds action in the organization.
+// signed-in person or the registered bot acting as itself, who holds
+// action in the organization.
 func (s *Server) productCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
 	if s.products == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "products are not configured")
 	}
-	u, err := s.currentUser(r)
+	u, err := s.actor(r)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +82,7 @@ func productToAPI(p product.Product) apigen.Product {
 		Promotion: apigen.ProductPromotionView{
 			Title: p.Promotion.Title, Summary: p.Promotion.Summary,
 			Introduction: p.Promotion.Introduction, HasImage: p.Promotion.HasImage,
+			Kind: apigen.ProductKind(p.Promotion.Kind), DurationHours: p.Promotion.DurationHours,
 		},
 		Published: p.Published, Processes: p.Processes, OpenItems: p.Open, CreatedAt: p.CreatedAt,
 	}
@@ -228,9 +234,16 @@ func (s *Server) PromoteProduct(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	promo, err := product.Promotion{
+	draft := product.Promotion{
 		Title: body.Title, Summary: body.Summary, Introduction: body.Introduction, ImageType: kind, Image: data,
-	}.Valid()
+	}
+	if body.Kind != nil {
+		draft.Kind = string(*body.Kind)
+	}
+	if body.DurationHours != nil {
+		draft.DurationHours = *body.DurationHours
+	}
+	promo, err := draft.Valid()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -434,6 +447,7 @@ func (s *Server) AddProductItem(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	s.wakeAfterMove(r.Context(), c, i, 0)
 	writeJSON(w, http.StatusCreated, itemToAPI(i))
 }
 
@@ -504,6 +518,11 @@ func (s *Server) HandOnProductItem(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
+	split := 0
+	if len(body.Next) > 1 {
+		split = len(body.Next)
+	}
+	s.wakeAfterMove(r.Context(), c, i, split)
 	writeJSON(w, http.StatusOK, itemToAPI(i))
 }
 
@@ -519,5 +538,62 @@ func (s *Server) FinishProductItem(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
+	s.wakeAfterMove(r.Context(), c, i, 0)
 	writeJSON(w, http.StatusOK, itemToAPI(i))
+}
+
+// wakeOwnerOf tells the owner of the process an item is in, where the
+// owner is a registered bot of the organization other than the one that
+// moved it, that the item waits, as mail from whoever moved it. The
+// bot's own tools read the board with its credential, so the mail only
+// wakes it (ADR-0275). The move stands whether the mail is sent or
+// not: a mailbox that is full or a bot that has ended is a bot with
+// nothing to wake, and the item stays on the board for whoever does
+// the process.
+func (s *Server) wakeOwnerOf(ctx context.Context, c *caller, i product.Item) {
+	if s.registrations == nil {
+		return
+	}
+	_, owner, err := s.products.ItemParties(ctx, c.org, i.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "the owner of a moved item is unread", slog.String("item", i.ID), slog.String("error", err.Error()))
+		return
+	}
+	bot, err := grn.Parse(owner)
+	if err != nil || bot.ServiceType != registration.ServiceType || bot == c.user.GRN {
+		return
+	}
+	text := fmt.Sprintf("The item %q (%s) of the product %s waits for you.", i.Title, i.ID, i.Product)
+	if _, err := s.registrations.Send(ctx, bot, c.user.GRN, text); err != nil {
+		slog.WarnContext(ctx, "the owner of a moved item was not woken",
+			slog.String("item", i.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
+	}
+}
+
+// wakeAfterMove wakes the owners an item's move reached: the item
+// where it moved on whole, each sub-item where it was split, and the
+// parent of a sub-item whose finishing opened the parent again.
+func (s *Server) wakeAfterMove(ctx context.Context, c *caller, moved product.Item, split int) {
+	if split > 0 {
+		subs := moved.SubItems
+		for _, id := range subs[max(len(subs)-split, 0):] {
+			s.wakeOwnerOf(ctx, c, product.Item{ID: id, Product: moved.Product, Title: moved.Title})
+		}
+		return
+	}
+	if moved.State == product.StateDone && moved.Parent != "" {
+		board, err := s.products.Board(ctx, c.org, moved.Product)
+		if err != nil {
+			return
+		}
+		for _, parent := range board.Items {
+			if parent.ID == moved.Parent && parent.State == product.StateOpen {
+				s.wakeOwnerOf(ctx, c, parent)
+			}
+		}
+		return
+	}
+	if moved.State == product.StateOpen {
+		s.wakeOwnerOf(ctx, c, moved)
+	}
 }

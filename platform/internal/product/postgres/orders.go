@@ -20,7 +20,7 @@ func offerOf(r db.CatalogueRow) (product.Offer, error) {
 	p, err := productOf(productRow{
 		ID: r.ID, OrgGrn: r.OrgGrn, Name: r.Name, ManagerGrn: r.ManagerGrn,
 		PromotionTitle: r.PromotionTitle, PromotionSummary: r.PromotionSummary, PromotionIntro: r.PromotionIntro,
-		ImageType: r.ImageType, HasImage: r.HasImage, Published: r.Published, CreatedAt: r.CreatedAt,
+		ImageType: r.ImageType, Kind: r.Kind, DurationHours: r.DurationHours, HasImage: r.HasImage, Published: r.Published, CreatedAt: r.CreatedAt,
 		Processes: r.Processes, OpenItems: r.OpenItems,
 	})
 	if err != nil {
@@ -29,9 +29,38 @@ func offerOf(r db.CatalogueRow) (product.Offer, error) {
 	return product.Offer{Product: withMarker(p, r.HasImage), OrganizationName: r.OrgName}, nil
 }
 
+// withTurns settles whose move each open order waits for: the
+// orderer's when the maker spoke last, the maker's otherwise.
+func (s *Store) withTurns(ctx context.Context, list []product.Order) error {
+	ids := make([]pgtype.UUID, 0, len(list))
+	for _, o := range list {
+		if o.State == product.OrderOpen {
+			u, _ := id(o.ID, product.ErrOrderNotFound)
+			ids = append(ids, u)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.q.LastSides(ctx, ids)
+	if err != nil {
+		return pgxerr.Classify(err, "read turns", nil, nil)
+	}
+	last := make(map[string]string, len(rows))
+	for _, r := range rows {
+		last[str(r.OrderID)] = r.Side
+	}
+	for i := range list {
+		if list[i].State == product.OrderOpen && last[list[i].ID] == string(product.Maker) {
+			list[i].Turn = product.TurnOrderer
+		}
+	}
+	return nil
+}
+
 // Catalogue lists the published products, newest first.
-func (s *Store) Catalogue(ctx context.Context, query string, limit int) ([]product.Offer, error) {
-	rows, err := s.q.Catalogue(ctx, db.CatalogueParams{Query: query, Max: int32(min(limit, product.MaxListed))})
+func (s *Store) Catalogue(ctx context.Context, query, kind string, limit int) ([]product.Offer, error) {
+	rows, err := s.q.Catalogue(ctx, db.CatalogueParams{Query: query, Kind: kind, Max: int32(min(limit, product.MaxListed))})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list catalogue", nil, nil)
 	}
@@ -56,7 +85,24 @@ func (s *Store) Offered(ctx context.Context, pid string) (product.Offer, error) 
 	if err != nil {
 		return product.Offer{}, notFound(err, product.ErrNotFound)
 	}
-	return offerOf(db.CatalogueRow(r))
+	o, err := offerOf(db.CatalogueRow(r))
+	if err != nil {
+		return product.Offer{}, err
+	}
+	list, err := s.processes(ctx, s.q, u)
+	if err != nil {
+		return product.Offer{}, err
+	}
+	o.Chain = make([]product.Link, 0, len(list))
+	for _, x := range list {
+		o.Chain = append(o.Chain, product.Link{ID: x.ID, Name: x.Name, Next: x.Next})
+	}
+	c, err := s.q.MakerCounts(ctx, r.OrgGrn)
+	if err != nil {
+		return product.Offer{}, pgxerr.Classify(err, "count maker", nil, nil)
+	}
+	o.Maker = product.MakerCounts{Products: int(c.Products), People: int(c.People), Bots: int(c.Bots)}
+	return o, nil
 }
 
 // OfferedImage answers the cover of a published product.
@@ -90,7 +136,10 @@ func orderOf(o db.StoreOrder) (product.Order, error) {
 		ID: str(o.ID), Product: str(o.ProductID), ProductName: o.ProductName, Maker: maker,
 		PlacedBy: o.PlacedByGrn, ForKind: product.ForKind(o.ForKind), For: o.ForGrn,
 		Title: o.Title, Request: o.Request, State: product.OrderState(o.State), Result: o.Result,
-		PlacedAt: o.PlacedAt.Time,
+		PlacedAt: o.PlacedAt.Time, Turn: product.TurnNone,
+	}
+	if out.State == product.OrderOpen {
+		out.Turn = product.TurnMaker
 	}
 	if o.DeliveredAt.Valid {
 		out.DeliveredAt = o.DeliveredAt.Time
@@ -98,7 +147,7 @@ func orderOf(o db.StoreOrder) (product.Order, error) {
 	return out, nil
 }
 
-func orders(rows []db.StoreOrder) ([]product.Order, error) {
+func (s *Store) orders(ctx context.Context, rows []db.StoreOrder) ([]product.Order, error) {
 	out := make([]product.Order, 0, len(rows))
 	for _, r := range rows {
 		o, err := orderOf(r)
@@ -107,7 +156,7 @@ func orders(rows []db.StoreOrder) ([]product.Order, error) {
 		}
 		out = append(out, o)
 	}
-	return out, nil
+	return out, s.withTurns(ctx, out)
 }
 
 // Place records an order and the item that carries it at the product's
@@ -144,6 +193,19 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		if err != nil {
 			return pgxerr.Classify(err, "insert order", nil, nil)
 		}
+		for _, f := range d.Files {
+			fu, err := id(f, product.ErrFileNotFound)
+			if err != nil {
+				return err
+			}
+			n, err := q.AttachStagedFile(ctx, db.AttachStagedFileParams{OrderID: r.ID, ID: fu, Owner: by})
+			if err != nil {
+				return pgxerr.Classify(err, "attach file", nil, nil)
+			}
+			if n != 1 {
+				return product.ErrFileNotFound
+			}
+		}
 		got, err := q.GetOrder(ctx, r.ID)
 		if err != nil {
 			return notFound(err, product.ErrOrderNotFound)
@@ -160,7 +222,7 @@ func (s *Store) Placed(ctx context.Context, by string) ([]product.Order, error) 
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list orders", nil, nil)
 	}
-	return orders(rows)
+	return s.orders(ctx, rows)
 }
 
 // Received lists the orders of the organization's products.
@@ -180,7 +242,7 @@ func (s *Store) Received(ctx context.Context, org grn.GRN, pid string) ([]produc
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list received orders", nil, nil)
 	}
-	return orders(rows)
+	return s.orders(ctx, rows)
 }
 
 // Order answers one order.
@@ -193,7 +255,15 @@ func (s *Store) Order(ctx context.Context, oid string) (product.Order, error) {
 	if err != nil {
 		return product.Order{}, notFound(err, product.ErrOrderNotFound)
 	}
-	return orderOf(r)
+	o, err := orderOf(r)
+	if err != nil {
+		return product.Order{}, err
+	}
+	list := []product.Order{o}
+	if err := s.withTurns(ctx, list); err != nil {
+		return product.Order{}, err
+	}
+	return list[0], nil
 }
 
 // Steps lists where the order's item has been.
@@ -344,4 +414,131 @@ func (s *Store) Withdraw(ctx context.Context, oid string) (product.Order, error)
 		return err
 	})
 	return out, err
+}
+
+func fileOf(id pgtype.UUID, role string, name, media string, size int32, at pgtype.Timestamptz) product.File {
+	return product.File{ID: str(id), Role: product.FileRole(role), Name: name, MediaType: media, Size: int(size), CreatedAt: at.Time}
+}
+
+// Upload keeps a file the person will attach to an order, and takes
+// the files that were uploaded and never attached.
+func (s *Store) Upload(ctx context.Context, by string, u product.Upload) (product.File, error) {
+	var out product.File
+	err := s.tx(ctx, func(q *db.Queries) error {
+		if err := q.LockStagedFiles(ctx, by); err != nil {
+			return pgxerr.Classify(err, "lock staged files", nil, nil)
+		}
+		if err := q.DeleteStagedFiles(ctx, int32(product.StagedTTL.Seconds())); err != nil {
+			return pgxerr.Classify(err, "clean staged files", nil, nil)
+		}
+		n, err := q.CountStagedFiles(ctx, by)
+		if err != nil {
+			return pgxerr.Classify(err, "count staged files", nil, nil)
+		}
+		if int(n) >= product.MaxAttachments {
+			return product.ErrFileCount
+		}
+		r, err := q.InsertStagedFile(ctx, db.InsertStagedFileParams{
+			Owner: by, Name: u.Name, MediaType: u.MediaType, Size: int32(len(u.Data)), Data: u.Data,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "insert file", nil, nil)
+		}
+		out = fileOf(r.ID, string(product.Attachment), u.Name, u.MediaType, int32(len(u.Data)), r.CreatedAt)
+		return nil
+	})
+	return out, err
+}
+
+// Files lists the files an order carries, the orderer's documents
+// before the maker's results by the time each was kept.
+func (s *Store) Files(ctx context.Context, oid string) ([]product.File, error) {
+	u, err := id(oid, product.ErrOrderNotFound)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.OrderFiles(ctx, u)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list files", nil, nil)
+	}
+	out := make([]product.File, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fileOf(r.ID, r.Role, r.Name, r.MediaType, r.Size, r.CreatedAt))
+	}
+	return out, nil
+}
+
+// File answers one file of the order with its bytes.
+func (s *Store) File(ctx context.Context, oid, fid string) (product.File, []byte, error) {
+	ou, err := id(oid, product.ErrOrderNotFound)
+	if err != nil {
+		return product.File{}, nil, err
+	}
+	fu, err := id(fid, product.ErrFileNotFound)
+	if err != nil {
+		return product.File{}, nil, err
+	}
+	r, err := s.q.OrderFile(ctx, db.OrderFileParams{OrderID: ou, ID: fu})
+	if err != nil {
+		return product.File{}, nil, notFound(err, product.ErrFileNotFound)
+	}
+	return fileOf(r.ID, r.Role, r.Name, r.MediaType, r.Size, r.CreatedAt), r.Data, nil
+}
+
+// AddResult keeps a result file on an order that is not withdrawn.
+func (s *Store) AddResult(ctx context.Context, oid string, u product.Upload) (product.File, error) {
+	var out product.File
+	err := s.tx(ctx, func(q *db.Queries) error {
+		ou, err := id(oid, product.ErrOrderNotFound)
+		if err != nil {
+			return err
+		}
+		o, err := q.LockOrder(ctx, ou)
+		if err != nil {
+			return notFound(err, product.ErrOrderNotFound)
+		}
+		if product.OrderState(o.State) == product.OrderWithdrawn {
+			return product.ErrOrderClosed
+		}
+		n, err := q.CountOrderFiles(ctx, db.CountOrderFilesParams{OrderID: ou, Role: string(product.Result)})
+		if err != nil {
+			return pgxerr.Classify(err, "count files", nil, nil)
+		}
+		if int(n) >= product.MaxResultFiles {
+			return product.ErrFileCount
+		}
+		r, err := q.InsertResultFile(ctx, db.InsertResultFileParams{
+			OrderID: ou, Owner: o.MakerOrgGrn, Name: u.Name, MediaType: u.MediaType,
+			Size: int32(len(u.Data)), Data: u.Data,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "insert file", nil, nil)
+		}
+		out = fileOf(r.ID, string(product.Result), u.Name, u.MediaType, int32(len(u.Data)), r.CreatedAt)
+		return nil
+	})
+	return out, err
+}
+
+// RemoveResult removes a result file; an attached document stays.
+func (s *Store) RemoveResult(ctx context.Context, oid, fid string) error {
+	ou, err := id(oid, product.ErrOrderNotFound)
+	if err != nil {
+		return err
+	}
+	fu, err := id(fid, product.ErrFileNotFound)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.DeleteResultFile(ctx, db.DeleteResultFileParams{OrderID: ou, ID: fu})
+	if err != nil {
+		return pgxerr.Classify(err, "delete file", nil, nil)
+	}
+	if n == 0 {
+		if _, err := s.q.OrderFile(ctx, db.OrderFileParams{OrderID: ou, ID: fu}); err == nil {
+			return product.ErrFileKept
+		}
+		return product.ErrFileNotFound
+	}
+	return nil
 }

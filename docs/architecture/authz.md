@@ -295,6 +295,12 @@ true of the platform.
   owner writes a `permit`, so an administrator keeps assigning the
   roles it holds and writing guardrails and no longer writes an
   `Allow`.
+- **A registered bot is the principal of its own product work.** It
+  calls the platform's products and orders routes with the bearer of its
+  own credential, and a system policy (`bot-product-work`) permits the
+  `Iam::Bot` principal `iam:product.read` and `iam:product.work` and not
+  `iam:product.manage`; an organization narrows it with a forbid
+  ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an

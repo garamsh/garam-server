@@ -274,8 +274,14 @@ person and not for an organization
 product with its order form, `…/store/orders` the person's orders and
 `…/store/orders/{order}` one with its steps, conversation and result. A
 cover is served through `…/store/cover/{product}`, which carries the
-session. The kind filter, duration, process chain and maker counts the
-mockup shows wait for the API (#2836).
+session. The shop window filters by kind and a card says how long the
+product usually takes; a product's page shows how it is made (its chain of
+processes), the maker's counts, and an order form that attaches documents;
+an order shows "Your turn" when it waits for the person, the documents they
+attached and the files the maker handed over, each read through
+`…/store/orders/{order}/files/{file}`. The maker's order page reads and
+hands over files through `…/products/{product}/orders/{order}/files`
+([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
 
 Every section's empty state is one line, and the page's create action
 where it has one, the header's repeated (ADR-0116). What an empty state
@@ -751,6 +757,7 @@ this document owes an update.
 These decide the application itself:
 
 - [ADR-0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md) — the Store on the
+- [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md) — files on an order, a kind and a duration, how a product is made, and whose turn an order waits for
   rail: the shop window, a product, an order and my orders
 - [ADR-0009](./adr/0009-web-frontend.md) — a Next.js application in
   `platform-web/` in this repository, reaching the API through a

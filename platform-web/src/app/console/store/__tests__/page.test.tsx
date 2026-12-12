@@ -43,6 +43,8 @@ const storeProduct = {
   summary: "A mug for your desk",
   introduction: "Thrown and glazed by hand.",
   hasImage: true,
+  kind: "other",
+  durationHours: 0,
   createdAt: "2026-12-13T00:00:00Z",
 };
 const order = {
@@ -59,6 +61,8 @@ const order = {
   result: "Shipped to you.",
   placedAt: "2026-12-13T00:00:00Z",
   deliveredAt: "2026-12-14T00:00:00Z",
+  turn: "none",
+  files: [],
 };
 
 function listProducts() {
@@ -249,6 +253,63 @@ describe("the Store", () => {
     });
   });
 
+  it("asks the platform for the kind a chip names and keeps it in the search", async () => {
+    let asked: string | null = null;
+    server.use(
+      http.get(`${API_URL}/store/products`, ({ request }) => {
+        asked = new URL(request.url).searchParams.get("kind");
+        return HttpResponse.json({ products: [storeProduct] });
+      }),
+    );
+    await renderServerComponent(
+      StorePage({ searchParams: Promise.resolve({ kind: "design" }) }),
+    );
+
+    expect(asked).toBe("design");
+    expect(document.querySelector('input[name="kind"]')).toHaveValue("design");
+  });
+
+  it("shows how a product is made, how long it takes and who makes it", async () => {
+    server.use(
+      http.get(`${API_URL}/store/products/${PRODUCT}`, () =>
+        HttpResponse.json({
+          ...storeProduct,
+          durationHours: 48,
+          chain: [
+            { id: "p1", name: "Sketch", next: ["p2"] },
+            { id: "p2", name: "Glaze", next: [] },
+          ],
+          maker: { products: 3, people: 4, bots: 2 },
+        }),
+      ),
+      http.get(`${API_URL}/orgs`, () => HttpResponse.json([])),
+    );
+    await renderServerComponent(
+      StoreProductPage({ params: Promise.resolve({ product: PRODUCT }) }),
+    );
+
+    expect(screen.getByText("How it's made")).toBeVisible();
+    expect(screen.getByText("Sketch")).toBeVisible();
+    expect(screen.getByText(/Glaze/)).toBeVisible();
+    expect(screen.getByText("Usually 2 days")).toBeVisible();
+    expect(screen.getByText("3 products · 4 people · 2 bots")).toBeVisible();
+  });
+
+  it("says it is the person's turn when the maker spoke last on an open order", async () => {
+    server.use(
+      http.get(`${API_URL}/store/orders`, () =>
+        HttpResponse.json({
+          orders: [{ ...order, state: "open", turn: "orderer" }],
+        }),
+      ),
+    );
+    await renderServerComponent(MyOrdersPage());
+
+    expect(screen.getByRole("link", { name: /Two mugs/ })).toHaveTextContent(
+      "Your turn",
+    );
+  });
+
   it("lists the person's orders with their state", async () => {
     server.use(
       http.get(`${API_URL}/store/orders`, () =>
@@ -267,6 +328,7 @@ describe("the Store", () => {
       http.get(`${API_URL}/store/orders/${ORDER}`, () =>
         HttpResponse.json({
           order,
+          files: [],
           steps: [{ process: "Design", at: "2026-12-13T05:00:00Z" }],
           messages: [
             {
@@ -305,6 +367,7 @@ describe("the Store", () => {
         http.get(`${API_URL}/store/orders/${ORDER}`, () =>
           HttpResponse.json({
             order: { ...order, state, result: "", deliveredAt: undefined },
+            files: [],
             steps: [],
             messages: [],
           }),

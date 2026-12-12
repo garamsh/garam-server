@@ -7,6 +7,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Badge } from "@garam/design/ui/badge";
 
+import { orderStateText } from "../_components/order-state";
 import { ApiUnreachable } from "../../_components/api-unreachable";
 import { EmptyState } from "../../_components/empty-state";
 import { PageHeader } from "../../_components/page-header";
@@ -50,9 +51,7 @@ export default async function MyOrdersPage() {
                     {when(order.placedAt)}
                   </span>
                 </span>
-                <Badge variant="secondary">
-                  {t(`store.order.state.${order.state}`)}
-                </Badge>
+                <Badge variant="secondary">{orderStateText(t, order)}</Badge>
               </Link>
             </li>
           ))}

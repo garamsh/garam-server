@@ -14,6 +14,7 @@ import { ApiUnreachable } from "../../../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../../_components/refused-read";
 import { fromLabel } from "../../_components/order-from";
+import { ResultFiles } from "../../_components/result-files";
 import { SayToOrderer } from "../../_components/say-to-orderer";
 
 /** Head metadata for a received order's route, in the request's language. */
@@ -44,7 +45,7 @@ export default async function ProductOrderPage({ params }: Params) {
   if (detail.status === "forbidden") {
     return <RefusedRead subject={t("products.subject")} />;
   }
-  const { order, steps, messages } = detail.data;
+  const { order, steps, messages, files } = detail.data;
   const processes = board.status === "ok" ? board.data.processes : [];
   const processName = (process: string) =>
     processes.find((candidate) => candidate.id === process)?.name ?? process;
@@ -67,6 +68,11 @@ export default async function ProductOrderPage({ params }: Params) {
         <Badge variant="secondary">
           {t(`products.orders.state.${order.state}`)}
         </Badge>
+        {order.state === "open" && order.turn !== "none" && (
+          <Badge variant="outline">
+            {t(`products.orders.turn.${order.turn}`)}
+          </Badge>
+        )}
         <span className="text-muted-foreground">
           {fromLabel(t, order.for, order.forSubject)}
         </span>
@@ -91,6 +97,13 @@ export default async function ProductOrderPage({ params }: Params) {
           <p className="wrap-anywhere whitespace-pre-wrap">{order.result}</p>
         </section>
       )}
+      <ResultFiles
+        org={org}
+        product={product}
+        order={order.id}
+        files={files}
+        withdrawn={order.state === "withdrawn"}
+      />
       <section className="flex flex-col gap-1">
         <h2 className="font-medium">{t("products.orders.steps")}</h2>
         {steps.length === 0 ? (

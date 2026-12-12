@@ -191,13 +191,16 @@ namespace Iam {
     appliesTo { principal: [User], resource: [Org, Bot] };
   // An organization's products (ADR-0266): reading them with their
   // board and the orders they received, working the board, and making
-  // and publishing the products themselves.
+  // and publishing the products themselves. A registered bot is a
+  // principal of the three, so the organization's policy decides what
+  // it does with the board (ADR-0275); `product.manage` is none a
+  // bot is permitted by default.
   action "product.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User], resource: [Org] };
+    appliesTo { principal: [User, Bot], resource: [Org] };
   action "product.work" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User], resource: [Org] };
+    appliesTo { principal: [User, Bot], resource: [Org] };
   action "product.manage" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User], resource: [Org] };
+    appliesTo { principal: [User, Bot], resource: [Org] };
   // Ordering from the Store in the organization's name (ADR-0267).
   action "product.order" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org] };

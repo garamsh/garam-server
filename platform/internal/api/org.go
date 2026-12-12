@@ -428,6 +428,15 @@ func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*calle
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
 	}
+	if isRegisteredBot(u) {
+		// A registered bot belongs to the one organization that holds
+		// it, and holds no membership: the policy service decides what
+		// it does there (ADR-0275).
+		if u.GRN.Organization != orgGRN.Identifier {
+			return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+		}
+		return &caller{org: orgGRN, user: u}, nil
+	}
 	_, err := s.orgs.GetMember(r.Context(), orgGRN, u.GRN)
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")

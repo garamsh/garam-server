@@ -22,8 +22,122 @@ var (
 	ErrOrderFor      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.for", "an order is placed for yourself, for an organization you are a member of with the right to order, or for a bot of yours", nil)
 	ErrOrderMessage  = errorx.NewWithCode(errorx.KindInvalidArgument, "order.message", "a message is not empty and at most 10000 characters", nil)
 	ErrOrderGone     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.gone", "the maker no longer keeps the work of this order", nil)
+	ErrFileName      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_name", "a file has a name of 1 to 200 characters, without a path or control characters", nil)
+	ErrFileSize      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_size", "a file is at most 8 MiB", nil)
+	ErrFileEmpty     = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_empty", "a file is not empty", nil)
+	ErrFileType      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_type", "a file is a document, a sheet, a slide deck, text, data, an image or an archive: its name ends in a known extension", nil)
+	ErrFileCount     = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_count", "an order carries at most 10 attached documents and 20 result files", nil)
+	ErrFileNotFound  = errorx.NewWithCode(errorx.KindNotFound, "order.file_not_found", "file not found", nil)
+	ErrFileKept      = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.file_kept", "an attached document is the orderer's record and is not removed; a result file is", nil)
 	ErrNoProcess     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.no_process", "the product has no process to take an order", nil)
 )
+
+// Limits of the files an order carries.
+const (
+	// MaxFileBytes is the largest file, attached or a result.
+	MaxFileBytes = 8 << 20
+	// MaxAttachments is how many documents an order is placed with.
+	MaxAttachments = 10
+	// MaxResultFiles is how many result files an order holds.
+	MaxResultFiles = 20
+	// MaxFileNameRunes is the longest name of a file.
+	MaxFileNameRunes = 200
+	// StagedTTL is how long an uploaded file waits for the order that
+	// will carry it.
+	StagedTTL = time.Hour
+)
+
+// Turn says whose move an order waits for.
+type Turn string
+
+// The turns of an order. A delivered or withdrawn order waits for
+// nobody.
+const (
+	TurnOrderer Turn = "orderer"
+	TurnMaker   Turn = "maker"
+	TurnNone    Turn = "none"
+)
+
+// FileRole says what a file is to its order.
+type FileRole string
+
+// The roles of a file.
+const (
+	// Attachment is a document the orderer placed the order with.
+	Attachment FileRole = "attachment"
+	// Result is a file the maker handed over.
+	Result FileRole = "result"
+)
+
+// File is a file an order carries, without its bytes.
+type File struct {
+	ID        string
+	Role      FileRole
+	Name      string
+	MediaType string
+	Size      int
+	CreatedAt time.Time
+}
+
+// Upload is a file as it arrives: a name and its bytes. Its type is
+// the one its name's extension stands for, and is set by Valid.
+type Upload struct {
+	Name      string
+	MediaType string
+	Data      []byte
+}
+
+// mediaTypes are the files an order carries, by the extension of their
+// names: documents, sheets and slide decks, text and data, images, and
+// archives. A file with any other extension, or with none, is refused.
+// Whatever it is, it is served as opaque bytes (ADR-0275 decision 4).
+var mediaTypes = map[string]string{
+	".pdf": "application/pdf", ".rtf": "application/rtf",
+	".doc": "application/msword", ".xls": "application/vnd.ms-excel", ".ppt": "application/vnd.ms-powerpoint",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".odt":  "application/vnd.oasis.opendocument.text", ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+	".odp": "application/vnd.oasis.opendocument.presentation",
+	".txt": "text/plain", ".md": "text/markdown", ".csv": "text/csv", ".tsv": "text/tab-separated-values",
+	".json": "application/json", ".yaml": "application/yaml", ".yml": "application/yaml", ".xml": "application/xml",
+	".diff": "text/x-diff", ".patch": "text/x-diff", ".log": "text/plain",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".svg": "image/svg+xml", ".zip": "application/zip", ".tar": "application/x-tar", ".gz": "application/gzip",
+	".tgz": "application/gzip",
+}
+
+// MediaTypeOf answers the type a file's name stands for, by its
+// extension, and whether the Store takes such a file.
+func MediaTypeOf(name string) (string, bool) {
+	dot := strings.LastIndexByte(name, '.')
+	if dot < 0 {
+		return "", false
+	}
+	media, ok := mediaTypes[strings.ToLower(name[dot:])]
+	return media, ok
+}
+
+// Valid answers u with its name cleaned and its type set, or why it is
+// not kept.
+func (u Upload) Valid() (Upload, error) {
+	name := strings.TrimSpace(u.Name)
+	if !clean(name) || name == "" || strings.ContainsAny(name, `/\`) ||
+		utf8.RuneCountInString(name) > MaxFileNameRunes {
+		return Upload{}, ErrFileName
+	}
+	if len(u.Data) == 0 {
+		return Upload{}, ErrFileEmpty
+	}
+	if len(u.Data) > MaxFileBytes {
+		return Upload{}, ErrFileSize
+	}
+	media, ok := MediaTypeOf(name)
+	if !ok {
+		return Upload{}, ErrFileType
+	}
+	return Upload{Name: name, MediaType: media, Data: u.Data}, nil
+}
 
 // OrderState is where an order stands: with the maker, delivered, or
 // withdrawn by the one who placed it (ADR-0236).
@@ -55,13 +169,15 @@ type Order struct {
 	ProductName string
 	// Maker is the organization that makes the product; the order
 	// records it, so that a count on its plan can read it.
-	Maker       grn.GRN
-	PlacedBy    string
-	ForKind     ForKind
-	For         string
-	Title       string
-	Request     string
-	State       OrderState
+	Maker    grn.GRN
+	PlacedBy string
+	ForKind  ForKind
+	For      string
+	Title    string
+	Request  string
+	State    OrderState
+	// Turn is whose move the order waits for.
+	Turn        Turn
 	Result      string
 	PlacedAt    time.Time
 	DeliveredAt time.Time
@@ -75,6 +191,8 @@ type OrderDraft struct {
 	Request string
 	For     ForKind
 	Subject string
+	// Files are the ids of files the orderer uploaded to attach.
+	Files []string
 }
 
 // Step is one place an order's item has been: the name of a process
@@ -113,11 +231,31 @@ type Message struct {
 	At     time.Time
 }
 
+// Link is one process of a product's chain and the processes after it.
+type Link struct {
+	ID   string
+	Name string
+	Next []string
+}
+
+// MakerCounts is what the Store says of the organization that makes a
+// product: its published products, its people and its registered bots.
+type MakerCounts struct {
+	Products int
+	People   int
+	Bots     int
+}
+
 // Offer is a published product as the Store shows it: the product and
-// the organization that makes it.
+// the organization that makes it. Chain and Maker are read for one
+// product and left empty in a listing.
 type Offer struct {
 	Product
 	OrganizationName string
+	// Chain is how the product is made, its processes in the order
+	// they were added with the processes each names as next.
+	Chain []Link
+	Maker MakerCounts
 }
 
 // Market is the Store: what is published, and the orders placed
@@ -126,7 +264,8 @@ type Offer struct {
 type Market interface {
 	// Catalogue lists the published products whose promotion holds
 	// query, newest first.
-	Catalogue(ctx context.Context, query string, limit int) ([]Offer, error)
+	// A kind that is not empty keeps the products of that kind.
+	Catalogue(ctx context.Context, query, kind string, limit int) ([]Offer, error)
 	// Offered answers one published product, ErrNotFound otherwise.
 	Offered(ctx context.Context, id string) (Offer, error)
 	// OfferedImage answers the cover of a published product.
@@ -134,6 +273,9 @@ type Market interface {
 
 	// OwnsBot answers whether bot is an active registered bot of user.
 	OwnsBot(ctx context.Context, user, bot string) (bool, error)
+	// Upload keeps a file the orderer will attach to an order they
+	// place; it waits as theirs.
+	Upload(ctx context.Context, by string, u Upload) (File, error)
 	// Place records the order and the item that carries it at the
 	// product's first process, in one step.
 	Place(ctx context.Context, product string, by string, d OrderDraft, forGRN string) (Order, error)
@@ -146,6 +288,14 @@ type Market interface {
 	Order(ctx context.Context, id string) (Order, error)
 	Steps(ctx context.Context, id string) ([]Step, error)
 	Messages(ctx context.Context, id string) ([]Message, error)
+	// Files lists the files an order carries.
+	Files(ctx context.Context, id string) ([]File, error)
+	// File answers one file of the order, with its bytes.
+	File(ctx context.Context, id, file string) (File, []byte, error)
+	// AddResult keeps a result file on an order that is not withdrawn.
+	AddResult(ctx context.Context, id string, u Upload) (File, error)
+	// RemoveResult removes a result file of the order.
+	RemoveResult(ctx context.Context, id, file string) error
 	// Say adds a line to the conversation.
 	Say(ctx context.Context, id string, m Message) (Message, error)
 	// AskChanges reopens a delivered order's item and records the ask.

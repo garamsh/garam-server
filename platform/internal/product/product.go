@@ -59,6 +59,8 @@ var (
 	ErrPromotion       = errorx.NewWithCode(errorx.KindInvalidArgument, "product.promotion", "a promotion's title is at most 200 characters, its short intro 300 and its introduction 128 KiB", nil)
 	ErrImage           = errorx.NewWithCode(errorx.KindInvalidArgument, "product.image", "a cover image is a PNG, JPEG, WebP or GIF data: URL of at most 512 KiB", nil)
 	ErrNotPublishable  = errorx.NewWithCode(errorx.KindFailedPrecondition, "product.not_publishable", "only a product with a promotion and a process is published", nil)
+	ErrKind            = errorx.NewWithCode(errorx.KindInvalidArgument, "product.kind", "a product's kind is code, docs, design, ops or other", nil)
+	ErrDuration        = errorx.NewWithCode(errorx.KindInvalidArgument, "product.duration", "a duration is 0, for none stated, to 8760 hours", nil)
 	ErrPublished       = errorx.NewWithCode(errorx.KindFailedPrecondition, "product.published", "a published product keeps at least one process", nil)
 )
 
@@ -75,6 +77,28 @@ const (
 	StateDone State = "done"
 )
 
+// Kinds a product is filed under in the Store; the filter reads them.
+const (
+	KindCode   = "code"
+	KindDocs   = "docs"
+	KindDesign = "design"
+	KindOps    = "ops"
+	KindOther  = "other"
+)
+
+// MaxDurationHours is the longest duration a product states, a year.
+const MaxDurationHours = 8760
+
+// Kinds lists the kinds, in the order the Store's filter offers them.
+func Kinds() []string {
+	return []string{KindCode, KindDocs, KindDesign, KindOps, KindOther}
+}
+
+// ValidKind answers whether k is one of Kinds.
+func ValidKind(k string) bool {
+	return slices.Contains(Kinds(), k)
+}
+
 // Promotion is what the Store shows of a product, written by its
 // manager. Each text is empty until it is written. Image holds the
 // bytes of the cover, of the type ImageType, or none.
@@ -84,6 +108,11 @@ type Promotion struct {
 	Introduction string
 	ImageType    string
 	Image        []byte
+	// Kind is what the Store files the product under, KindOther until
+	// its manager says; DurationHours is how long it usually takes, 0
+	// where none is stated.
+	Kind          string
+	DurationHours int
 	// HasImage says a cover is kept; a read of a list leaves its bytes
 	// to Image.
 	HasImage bool
@@ -291,6 +320,15 @@ func (p Promotion) Valid() (Promotion, error) {
 	p.Title = strings.TrimSpace(p.Title)
 	p.Summary = strings.TrimSpace(p.Summary)
 	p.Introduction = strings.TrimSpace(p.Introduction)
+	if p.Kind == "" {
+		p.Kind = KindOther
+	}
+	if !ValidKind(p.Kind) {
+		return Promotion{}, ErrKind
+	}
+	if p.DurationHours < 0 || p.DurationHours > MaxDurationHours {
+		return Promotion{}, ErrDuration
+	}
 	if utf8.RuneCountInString(p.Title) > MaxNameRunes ||
 		utf8.RuneCountInString(p.Summary) > MaxSummaryRunes ||
 		len(p.Introduction) > MaxContentBytes {

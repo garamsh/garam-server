@@ -197,11 +197,11 @@ func TestStoreOrders_AnOrderIsPlacedDeliveredAndReopenedAgainstTheSchema(t *test
 	_, err = store.Publish(ctx, w.org, p.ID, true)
 	require.NoError(t, err)
 
-	found, err := store.Catalogue(ctx, "blue", 10)
+	found, err := store.Catalogue(ctx, "blue", "", 10)
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	assert.Equal(t, w.org, found[0].Organization)
-	none, err := store.Catalogue(ctx, "zebra", 10)
+	none, err := store.Catalogue(ctx, "zebra", "", 10)
 	require.NoError(t, err)
 	assert.Empty(t, none)
 
@@ -303,4 +303,80 @@ func TestProductStore_APromotionClearedWhilePublishingLeavesNoPublishedProductUn
 		require.NoError(t, err)
 		require.False(t, got.Published, "a product without a title is not published")
 	}
+}
+
+// TestProductStore_FilesTurnsKindAndMakerCountsHoldAgainstTheSchema holds
+// ADR-0275 against the schema: a kind filters the catalogue, a staged
+// file is attached to the order it is placed with and to no other, a
+// result file is kept and removed while a document is not, an order's
+// turn follows the last line, and the files go with the order.
+func TestProductStore_FilesTurnsKindAndMakerCountsHoldAgainstTheSchema(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "prodfiles")
+	store := productpg.New(w.pool)
+	maker := w.owner.String()
+	orderer := "grn:root/iam/user/orderer"
+
+	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(t, err)
+	_, err = store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
+	require.NoError(t, err)
+	_, err = store.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order", Kind: product.KindDesign, DurationHours: 72})
+	require.NoError(t, err)
+	_, err = store.Publish(ctx, w.org, p.ID, true)
+	require.NoError(t, err)
+
+	design, err := store.Catalogue(ctx, "", product.KindDesign, 10)
+	require.NoError(t, err)
+	require.Len(t, design, 1)
+	assert.Equal(t, 72, design[0].Promotion.DurationHours)
+	code, err := store.Catalogue(ctx, "", product.KindCode, 10)
+	require.NoError(t, err)
+	assert.Empty(t, code)
+
+	offered, err := store.Offered(ctx, p.ID)
+	require.NoError(t, err)
+	require.Len(t, offered.Chain, 1)
+	assert.Equal(t, "Make", offered.Chain[0].Name)
+	assert.Equal(t, 1, offered.Maker.Products)
+	assert.GreaterOrEqual(t, offered.Maker.People, 1)
+
+	up, err := store.Upload(ctx, orderer, product.Upload{Name: "brief.txt", MediaType: "text/plain", Data: []byte("blue")})
+	require.NoError(t, err)
+	_, err = store.Place(ctx, p.ID, "grn:root/iam/user/other", product.OrderDraft{Title: "x", For: product.ForMe, Files: []string{up.ID}}, "grn:root/iam/user/other")
+	assert.ErrorIs(t, err, product.ErrFileNotFound, "another person's waiting file is not attached")
+	o, err := store.Place(ctx, p.ID, orderer, product.OrderDraft{Title: "A mug", For: product.ForMe, Files: []string{up.ID}}, orderer)
+	require.NoError(t, err)
+	assert.Equal(t, product.TurnMaker, o.Turn)
+	files, err := store.Files(ctx, o.ID)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	assert.Equal(t, product.Attachment, files[0].Role)
+	_, data, err := store.File(ctx, o.ID, up.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("blue"), data)
+	_, err = store.Place(ctx, p.ID, orderer, product.OrderDraft{Title: "Again", For: product.ForMe, Files: []string{up.ID}}, orderer)
+	assert.ErrorIs(t, err, product.ErrFileNotFound, "a file is attached to one order only")
+
+	res, err := store.AddResult(ctx, o.ID, product.Upload{Name: "a.png", MediaType: "image/png", Data: []byte("png")})
+	require.NoError(t, err)
+	assert.ErrorIs(t, store.RemoveResult(ctx, o.ID, up.ID), product.ErrFileKept)
+	require.NoError(t, store.RemoveResult(ctx, o.ID, res.ID))
+	assert.ErrorIs(t, store.RemoveResult(ctx, o.ID, res.ID), product.ErrFileNotFound)
+
+	_, err = store.Say(ctx, o.ID, product.Message{Author: maker, Side: product.Maker, Kind: product.KindMessage, Body: "Which blue?"})
+	require.NoError(t, err)
+	o, err = store.Order(ctx, o.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.TurnOrderer, o.Turn)
+	o, err = store.Withdraw(ctx, o.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.TurnNone, o.Turn)
+	_, err = store.AddResult(ctx, o.ID, product.Upload{Name: "late.png", MediaType: "image/png", Data: []byte("x")})
+	assert.ErrorIs(t, err, product.ErrOrderClosed)
+
+	require.NoError(t, store.Remove(ctx, w.org, p.ID))
+	kept, err := store.Files(ctx, o.ID)
+	require.NoError(t, err)
+	assert.Len(t, kept, 1, "the order outlives the product and keeps its documents")
 }

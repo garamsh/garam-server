@@ -6377,6 +6377,10 @@ paths:
     get:
       operationId: listProducts
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: List the organization's products. Requires `iam:product.read`.
       description: >-
         Every product of the organization, oldest first, at most 1000, with how many
@@ -6609,6 +6613,12 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: kind
+          in: query
+          required: false
+          description: Only the products of this kind.
+          schema:
+            $ref: '#/components/schemas/ProductKind'
       responses:
         '200':
           description: The products.
@@ -6669,6 +6679,10 @@ paths:
     post:
       operationId: placeOrder
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Order a published product. Requires a signed-in person.
       description: >-
         The order is placed for the person, for an organization they belong to and hold `iam:product.order` in, or for an active registered bot of theirs. There is no payment. The work enters the product's first process as an item, and the order records the maker organization.
@@ -6701,6 +6715,10 @@ paths:
     get:
       operationId: listMyOrders
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: List the orders the caller placed. Requires a signed-in person.
       description: >-
         Newest first. An order placed for an organization or a bot is the placing person's to read.
@@ -6719,6 +6737,10 @@ paths:
     get:
       operationId: getMyOrder
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Read an order the caller placed. Requires a signed-in person.
       description: >-
         The order with the places its item has been and the conversation with the maker. An order another person placed is not found.
@@ -6848,6 +6870,152 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /store/files:
+    post:
+      operationId: uploadOrderFile
+      tags: [product]
+      summary: Upload a document to attach to an order. Requires a signed-in person.
+      description: >-
+        The body is the file's bytes, at most 8 MiB (413 above it); its media
+        type is read from the name's extension, which is one of a document, a
+        sheet, a slide deck, text, data, an image or an archive (415 for any
+        other). The file waits as the person's until an order is
+        placed with its identifier, and is removed after an hour if none is.
+        A person has at most 10 waiting files.
+      parameters:
+        - $ref: '#/components/parameters/fileName'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '201':
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderFile'
+        '400':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /store/orders/{order}/files/{file}:
+    get:
+      operationId: getMyOrderFile
+      tags: [product]
+      summary: Download a file of an order the caller placed. Requires a signed-in person.
+      description: >-
+        An attached document or a result file; the file is sent as an
+        attachment with its own media type.
+      parameters:
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/orderFile'
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/product-orders/{order}/files:
+    post:
+      operationId: addOrderResult
+      tags: [product]
+      summary: Hand over a result file of an order. Requires `iam:product.work`.
+      description: >-
+        The body is the file's bytes, at most 8 MiB (413 above it), and its
+        name ends in an extension a file of an order may have (415 for any
+        other). An order holds at most 20 result files; a withdrawn order
+        takes none.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/fileName'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '201':
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderFile'
+        '400':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/product-orders/{order}/files/{file}:
+    get:
+      operationId: getReceivedOrderFile
+      tags: [product]
+      summary: Download a file of an order the organization received. Requires `iam:product.read`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/orderFile'
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeOrderResult
+      tags: [product]
+      summary: Remove a result file of an order. Requires `iam:product.work`.
+      description: An attached document is the orderer's record and is not removed.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/order'
+        - $ref: '#/components/parameters/orderFile'
+      responses:
+        '204':
+          description: The file is removed.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/product-orders/{order}:
     get:
       operationId: getReceivedOrder
@@ -6908,6 +7076,10 @@ paths:
     get:
       operationId: getProductBoard
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Read a product's process board. Requires `iam:product.read`.
       description: >-
         The processes in the order they were made and the items in them,
@@ -7022,6 +7194,10 @@ paths:
     post:
       operationId: addProductItem
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Add an item to a process. Requires `iam:product.work`.
       description: >-
         The item opens in the process named. The caller is its product's manager
@@ -7055,6 +7231,10 @@ paths:
     patch:
       operationId: changeProductItem
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Rewrite an item's title and content. Requires `iam:product.work`.
       description: >-
         An item that is done is not changed again (409).
@@ -7090,6 +7270,10 @@ paths:
     post:
       operationId: handOnProductItem
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Hand an item on to the next process, or split it across several. Requires `iam:product.work`.
       description: >-
         The caller is the product's manager or the owner of the process the item
@@ -7127,6 +7311,10 @@ paths:
     post:
       operationId: finishProductItem
       tags: [product]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Finish an item at a final process. Requires `iam:product.work`.
       description: >-
         The last sub-item finished opens its parent again.
@@ -7224,6 +7412,23 @@ components:
       x-go-name: OrderID
       schema:
         type: string
+    orderFile:
+      name: file
+      in: path
+      required: true
+      description: A file of an order, by identifier.
+      x-go-name: OrderFileID
+      schema:
+        type: string
+    fileName:
+      name: name
+      in: query
+      required: true
+      description: The file's name, without a path.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
     productProcess:
       name: process
       in: path
@@ -10442,10 +10647,28 @@ components:
         image:
           type: string
           description: 'A data: URL of a PNG, JPEG, WebP or GIF, empty for none.'
+        kind:
+          $ref: '#/components/schemas/ProductKind'
+        durationHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+          description: Hours the product usually takes; 0 or left out for none stated.
+    ProductKind:
+      type: string
+      description: What the Store files a product under.
+      enum: [code, docs, design, ops, other]
     ProductPromotionView:
       type: object
-      required: [title, summary, introduction, hasImage]
+      required: [title, summary, introduction, hasImage, kind, durationHours]
       properties:
+        kind:
+          $ref: '#/components/schemas/ProductKind'
+        durationHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+          description: How many hours the product usually takes; 0 where its maker states none.
         title:
           type: string
         summary:
@@ -10940,10 +11163,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ProductItem'
+    StoreChainLink:
+      type: object
+      description: One process of how a product is made and the ones after it.
+      required: [id, name, next]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        next:
+          type: array
+          items: {type: string}
+    StoreMaker:
+      type: object
+      description: What the Store says of the organization that makes a product.
+      required: [products, people, bots]
+      properties:
+        products: {type: integer, description: Its published products.}
+        people: {type: integer, description: Its members.}
+        bots: {type: integer, description: Its active registered bots.}
     StoreProduct:
       type: object
-      required: [id, org, orgName, name, title, summary, introduction, hasImage, createdAt]
+      required: [id, org, orgName, name, title, summary, introduction, hasImage, kind, durationHours, createdAt]
       properties:
+        kind:
+          $ref: '#/components/schemas/ProductKind'
+        durationHours:
+          type: integer
+          description: Hours the product usually takes; 0 where none is stated.
+        chain:
+          type: array
+          description: How the product is made, its processes in the order they were added. Left out of the listing.
+          items:
+            $ref: '#/components/schemas/StoreChainLink'
+        maker:
+          $ref: '#/components/schemas/StoreMaker'
         id: {type: string}
         org: {type: string, description: The maker organization's identifier.}
         orgName: {type: string}
@@ -10979,10 +11232,34 @@ components:
           description: >-
             The organization's identifier or the bot's GRN the order is
             placed for; left out for `me`.
+        files:
+          type: array
+          maxItems: 10
+          description: The identifiers of files uploaded to attach as documents.
+          items: {type: string}
+    OrderFile:
+      type: object
+      required: [id, role, name, mediaType, size, createdAt]
+      properties:
+        id: {type: string}
+        role:
+          type: string
+          enum: [attachment, result]
+        name: {type: string}
+        mediaType: {type: string}
+        size: {type: integer}
+        createdAt: {type: string, format: date-time}
     Order:
       type: object
-      required: [id, productName, maker, placedBy, for, forSubject, title, request, state, result, placedAt]
+      required: [id, productName, maker, placedBy, for, forSubject, title, request, state, turn, result, placedAt]
       properties:
+        turn:
+          type: string
+          enum: [orderer, maker, none]
+          description: >-
+            Whose move the order waits for: the orderer's once the maker spoke
+            last, the maker's otherwise while it is open, and nobody's once it
+            is delivered or withdrawn.
         id: {type: string}
         product:
           type: string
@@ -11037,8 +11314,13 @@ components:
         at: {type: string, format: date-time}
     OrderDetail:
       type: object
-      required: [order, steps, messages]
+      required: [order, steps, messages, files]
       properties:
+        files:
+          type: array
+          description: The documents attached and the result files handed over.
+          items:
+            $ref: '#/components/schemas/OrderFile'
         order:
           $ref: '#/components/schemas/Order'
         steps:
@@ -11088,7 +11370,10 @@ components:
       description: >-
         A registered bot's own credential (ADR-0255), answered once by
         `issueRegisteredBotCredential`. It reaches that bot's mail, chat, access
-        and presence routes and nothing else.
+        and presence routes, and the routes that name it in their `security`: the
+        organization's products, the board's items and the orders the bot
+        places as itself (ADR-0275). The bot is the principal the policy
+        service decides there, and a route that does not name it refuses it.
     sessionCookie:
       type: apiKey
       in: cookie

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   lookupOrgMembers,
   lookupProductBoard,
+  storeKinds,
   lookupProductOrders,
   slugFromGrn,
   type ProductBoard,
@@ -155,6 +156,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
           product={product}
           promotion={board.data.product.promotion}
           published={board.data.product.published}
+          kinds={storeKinds}
         />
       ) : (
         <>

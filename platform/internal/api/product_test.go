@@ -22,14 +22,16 @@ import (
 // product.Finish), so the routes are held against the store's contract.
 // The store's own tests hold the contract against Postgres.
 type memoryProducts struct {
-	products  []*product.Product
-	processes []*product.Process
-	items     []*product.Item
-	known     map[string]bool
-	orders    []*product.Order
-	messages  map[string][]product.Message
-	bots      map[string]string
-	itemOf    map[string]string
+	products    []*product.Product
+	processes   []*product.Process
+	items       []*product.Item
+	known       map[string]bool
+	orders      []*product.Order
+	messages    map[string][]product.Message
+	bots        map[string]string
+	itemOf      map[string]string
+	waitingFile map[string]waitingFile
+	files       map[string][]keptFile
 }
 
 func (m *memoryProducts) id(kind string, n int) string { return kind + "-" + strconv.Itoa(n) }
@@ -320,7 +322,7 @@ type productFixture struct {
 func newProductFixture(t *testing.T) *productFixture {
 	t.Helper()
 	f := newRegistrationFixture(t)
-	store := &memoryProducts{messages: map[string][]product.Message{}, bots: map[string]string{}, itemOf: map[string]string{}, known: map[string]bool{
+	store := &memoryProducts{messages: map[string][]product.Message{}, bots: map[string]string{}, itemOf: map[string]string{}, waitingFile: map[string]waitingFile{}, files: map[string][]keptFile{}, known: map[string]bool{
 		userGRNOf("member-sub").String(): true, userGRNOf("reader-sub").String(): true, userGRNOf("admin-sub").String(): true,
 	}}
 	f.server.WithProducts(store).WithMarket(store)

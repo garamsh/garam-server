@@ -24,11 +24,25 @@ func (m *memoryProducts) offer(p *product.Product) product.Offer {
 	return product.Offer{Product: *p, OrganizationName: "Acme"}
 }
 
-func (m *memoryProducts) Catalogue(_ context.Context, query string, _ int) ([]product.Offer, error) {
+// offered is an offer as one product's read has it, with how it is
+// made and the maker's counts.
+func (m *memoryProducts) offered(p *product.Product) product.Offer {
+	o := m.offer(p)
+	o.Chain = []product.Link{}
+	for _, x := range m.processes {
+		if x.Product == p.ID {
+			o.Chain = append(o.Chain, product.Link{ID: x.ID, Name: x.Name, Next: x.Next})
+		}
+	}
+	o.Maker = product.MakerCounts{Products: 1, People: 3, Bots: 2}
+	return o
+}
+
+func (m *memoryProducts) Catalogue(_ context.Context, query, kind string, _ int) ([]product.Offer, error) {
 	out := []product.Offer{}
 	for _, p := range m.products {
 		hay := strings.ToLower(p.Promotion.Title + " " + p.Promotion.Summary)
-		if p.Published && strings.Contains(hay, strings.ToLower(query)) {
+		if p.Published && strings.Contains(hay, strings.ToLower(query)) && (kind == "" || p.Promotion.Kind == kind) {
 			out = append(out, m.offer(p))
 		}
 	}
@@ -49,7 +63,7 @@ func (m *memoryProducts) Offered(_ context.Context, id string) (product.Offer, e
 	if err != nil {
 		return product.Offer{}, err
 	}
-	return m.offer(p), nil
+	return m.offered(p), nil
 }
 
 func (m *memoryProducts) OfferedImage(_ context.Context, id string) (string, []byte, error) {
@@ -86,7 +100,15 @@ func (m *memoryProducts) Place(ctx context.Context, pid, by string, d product.Or
 	o := &product.Order{
 		ID: "o-" + strconv.Itoa(len(m.orders)+1), Product: pid, ProductName: p.Name, Maker: p.Organization,
 		PlacedBy: by, ForKind: d.For, For: forGRN, Title: d.Title, Request: d.Request, State: product.OrderOpen,
-		PlacedAt: time.Unix(0, 0).UTC(),
+		Turn: product.TurnMaker, PlacedAt: time.Unix(0, 0).UTC(),
+	}
+	for _, f := range d.Files {
+		waitingFile, ok := m.waitingFile[f]
+		if !ok || waitingFile.owner != by {
+			return product.Order{}, product.ErrFileNotFound
+		}
+		delete(m.waitingFile, f)
+		m.files[o.ID] = append(m.files[o.ID], keptFile{file: waitingFile.file, data: waitingFile.data})
 	}
 	m.orders = append(m.orders, o)
 	m.itemOf[o.ID] = item.ID
@@ -132,7 +154,92 @@ func (m *memoryProducts) Order(_ context.Context, id string) (product.Order, err
 	if err != nil {
 		return product.Order{}, err
 	}
-	return *o, nil
+	out := *o
+	if out.State != product.OrderOpen {
+		out.Turn = product.TurnNone
+	} else if msgs := m.messages[id]; len(msgs) > 0 && msgs[len(msgs)-1].Side == product.Maker {
+		out.Turn = product.TurnOrderer
+	} else {
+		out.Turn = product.TurnMaker
+	}
+	return out, nil
+}
+
+type keptFile struct {
+	file product.File
+	data []byte
+}
+
+type waitingFile struct {
+	keptFile
+	owner string
+}
+
+func (m *memoryProducts) Upload(_ context.Context, by string, u product.Upload) (product.File, error) {
+	n := 0
+	for _, s := range m.waitingFile {
+		if s.owner == by {
+			n++
+		}
+	}
+	if n >= product.MaxAttachments {
+		return product.File{}, product.ErrFileCount
+	}
+	f := product.File{ID: "f-" + strconv.Itoa(len(m.waitingFile)+1+len(m.files)), Role: product.Attachment, Name: u.Name, MediaType: u.MediaType, Size: len(u.Data)}
+	m.waitingFile[f.ID] = waitingFile{keptFile: keptFile{file: f, data: u.Data}, owner: by}
+	return f, nil
+}
+
+func (m *memoryProducts) Files(_ context.Context, id string) ([]product.File, error) {
+	out := []product.File{}
+	for _, s := range m.files[id] {
+		out = append(out, s.file)
+	}
+	return out, nil
+}
+
+func (m *memoryProducts) File(_ context.Context, id, file string) (product.File, []byte, error) {
+	for _, s := range m.files[id] {
+		if s.file.ID == file {
+			return s.file, s.data, nil
+		}
+	}
+	return product.File{}, nil, product.ErrFileNotFound
+}
+
+func (m *memoryProducts) AddResult(_ context.Context, id string, u product.Upload) (product.File, error) {
+	o, err := m.order(id)
+	if err != nil {
+		return product.File{}, err
+	}
+	if o.State == product.OrderWithdrawn {
+		return product.File{}, product.ErrOrderClosed
+	}
+	n := 0
+	for _, s := range m.files[id] {
+		if s.file.Role == product.Result {
+			n++
+		}
+	}
+	if n >= product.MaxResultFiles {
+		return product.File{}, product.ErrFileCount
+	}
+	f := product.File{ID: "r-" + strconv.Itoa(len(m.files[id])+1), Role: product.Result, Name: u.Name, MediaType: u.MediaType, Size: len(u.Data)}
+	m.files[id] = append(m.files[id], keptFile{file: f, data: u.Data})
+	return f, nil
+}
+
+func (m *memoryProducts) RemoveResult(_ context.Context, id, file string) error {
+	for i, s := range m.files[id] {
+		if s.file.ID == file {
+			if s.file.Role != product.Result {
+				return product.ErrFileKept
+			}
+			m.files[id] = append(m.files[id][:i], m.files[id][i+1:]...)
+			return nil
+		}
+	}
+	return product.ErrFileNotFound
 }
 
 func (m *memoryProducts) Steps(_ context.Context, id string) ([]product.Step, error) {
@@ -284,7 +391,7 @@ func TestStore_AnOrderIsDeliveredWhenItsItemIsDoneAndChangesReopenIt(t *testing.
 	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.path("/product-orders/"+o.Id+"/messages"), `{"body":"x"}`, f.reader).Code, "a reader does not write")
 	rec = f.do(t, "POST", f.path("/product-orders/"+o.Id+"/messages"), `{"body":"Tomorrow"}`, f.member)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	assert.Equal(t, apigen.Maker, decodeBody[apigen.OrderMessage](t, rec).Side)
+	assert.Equal(t, apigen.OrderMessageSideMaker, decodeBody[apigen.OrderMessage](t, rec).Side)
 
 	itemID := f.store.itemOf[o.Id]
 	assert.Equal(t, http.StatusOK, f.do(t, "PATCH", f.path("/product-items/"+itemID), `{"title":"A mug","content":"A blue mug."}`, f.member).Code)

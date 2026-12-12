@@ -1,6 +1,13 @@
 // The shared components' and the console shell's words, in Korean.
 // Merged into `ko` in ko.ts.
 export const sharedKo = {
+  "shared.size.bytes": "{n} 바이트",
+  "shared.size.kib": "{n} KiB",
+  "shared.size.mib": "{n} MiB",
+  "shared.upload.tooLarge": "파일은 최대 8 MiB까지 보낼 수 있어요.",
+  "shared.upload.nameless": "보낼 파일을 고르세요.",
+  "shared.upload.failed": "파일을 보내지 못했어요. 다시 시도하세요.",
+  "shared.upload.tooLargeNamed": "{name}은(는) 8 MiB를 넘어서 보내지 않았어요.",
   "shared.copied": "복사했습니다",
   "shared.copyFailed": "복사하지 못했습니다. 글자를 직접 선택해 복사하세요",
   "shared.copyLabel": "{label} 복사",

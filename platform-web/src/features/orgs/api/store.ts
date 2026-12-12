@@ -9,6 +9,7 @@ import { OrderDetailParser, OrderParser } from "./products";
 import type { ProductOrder, ProductOrderDetail } from "./products";
 import { listOrgs, refusableRead, type OrgRead } from "./orgs";
 import { lookupRegisteredBots } from "./registered-bots";
+import type { StoreKind } from "../store-kinds";
 
 /** A published product as the Store shows it (ADR-0267). */
 export type StoreProduct = components["schemas"]["StoreProduct"];
@@ -23,9 +24,32 @@ const StoreProductParser = parserFor<StoreProduct>()(
     summary: z.string(),
     introduction: z.string(),
     hasImage: z.boolean(),
+    kind: z.enum(["code", "docs", "design", "ops", "other"]),
+    durationHours: z.number(),
+    chain: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          next: z.array(z.string()),
+        }),
+      )
+      .optional(),
+    maker: z
+      .object({ products: z.number(), people: z.number(), bots: z.number() })
+      .optional(),
     createdAt: z.string(),
   }),
 );
+
+/** The kinds in the order the filter shows them. */
+export const storeKinds: readonly StoreKind[] = [
+  "code",
+  "docs",
+  "design",
+  "ops",
+  "other",
+];
 
 const StoreListParser = parserFor<components["schemas"]["StoreProductList"]>()(
   z.object({ products: z.array(StoreProductParser) }),
@@ -43,8 +67,12 @@ async function settled<T>(read: Promise<T>): Promise<OrgRead<T>> {
 /** The published products, newest first, narrowed by a search over title, intro and organization. */
 export function lookupStoreProducts(
   query: string,
+  kind?: StoreKind,
 ): Promise<OrgRead<StoreProduct[]>> {
-  const search = query.trim() === "" ? "" : `?q=${encodeURIComponent(query)}`;
+  const params = new URLSearchParams();
+  if (query.trim() !== "") params.set("q", query);
+  if (kind !== undefined) params.set("kind", kind);
+  const search = params.size === 0 ? "" : `?${params.toString()}`;
   return settled(
     garamFetchAuthenticated(`/store/products${search}`, StoreListParser).then(
       (list) => list.products,

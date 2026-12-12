@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import type { StoreKind } from "@/features/orgs";
 import {
   promoteProduct,
   publishProduct,
@@ -23,11 +24,20 @@ export function AboutForm({
   product,
   promotion,
   published,
+  kinds,
 }: {
   org: string;
   product: string;
-  promotion: { title: string; summary: string; introduction: string };
+  promotion: {
+    title: string;
+    summary: string;
+    introduction: string;
+    kind: string;
+    durationHours: number;
+  };
   published: boolean;
+  /** What a product may be filed under, as the Store offers them. */
+  kinds: readonly StoreKind[];
 }) {
   const t = useTranslator();
   const [saved, save, saving] = useActionState(promoteProduct, initialState);
@@ -62,6 +72,31 @@ export function AboutForm({
             rows={8}
             defaultValue={promotion.introduction}
             className="rounded-md border bg-background px-2 py-1"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span>{t("store.kindLabel")}</span>
+          <select
+            name="kind"
+            defaultValue={promotion.kind}
+            className="h-9 rounded-md border bg-background px-2"
+          >
+            {kinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {t(`store.kind.${kind}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span>{t("products.promotionDuration")}</span>
+          <Input
+            name="durationHours"
+            type="number"
+            min={0}
+            max={8760}
+            step={1}
+            defaultValue={promotion.durationHours}
           />
         </label>
         <label className="flex flex-col gap-1">

@@ -13,6 +13,8 @@ import {
   SayInOrder,
   WithdrawOrder,
 } from "../../_components/order-actions";
+import { OrderFiles } from "../../_components/order-files";
+import { orderStateText } from "../../_components/order-state";
 
 /** Head metadata for one order of the person, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,7 +36,9 @@ export default async function MyOrderPage({ params }: Params) {
   if (detail.status !== "ok") {
     return <ApiUnreachable subject={t("store.yourOrders")} />;
   }
-  const { order, steps, messages } = detail.data;
+  const { order, steps, messages, files } = detail.data;
+  const attachments = files.filter((file) => file.role === "attachment");
+  const results = files.filter((file) => file.role === "result");
   const when = (at: string) =>
     new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
@@ -55,9 +59,7 @@ export default async function MyOrderPage({ params }: Params) {
         {t("store.yourOrders")}
       </Link>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">
-          {t(`store.order.state.${order.state}`)}
-        </Badge>
+        <Badge variant="secondary">{orderStateText(t, order)}</Badge>
         <span className="text-muted-foreground">{name}</span>
         <span className="text-muted-foreground">{when(order.placedAt)}</span>
       </div>
@@ -65,6 +67,15 @@ export default async function MyOrderPage({ params }: Params) {
         <section className="flex flex-col gap-1">
           <h2 className="font-medium">{t("store.order.request")}</h2>
           <p className="wrap-anywhere whitespace-pre-wrap">{order.request}</p>
+        </section>
+      )}
+      {attachments.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <h2 className="font-medium">{t("store.order.attachments")}</h2>
+          <OrderFiles
+            base={`/console/store/orders/${order.id}/files`}
+            files={attachments}
+          />
         </section>
       )}
       <section className="flex flex-col gap-1">
@@ -97,7 +108,18 @@ export default async function MyOrderPage({ params }: Params) {
         {order.result ? (
           <p className="wrap-anywhere whitespace-pre-wrap">{order.result}</p>
         ) : (
-          <p className="text-muted-foreground">{t("store.order.noResult")}</p>
+          results.length === 0 && (
+            <p className="text-muted-foreground">{t("store.order.noResult")}</p>
+          )
+        )}
+        {results.length > 0 && (
+          <>
+            <h3 className="text-muted-foreground">{t("store.order.files")}</h3>
+            <OrderFiles
+              base={`/console/store/orders/${order.id}/files`}
+              files={results}
+            />
+          </>
         )}
       </section>
       <section className="flex flex-col gap-2">

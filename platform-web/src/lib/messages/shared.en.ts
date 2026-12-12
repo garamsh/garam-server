@@ -1,6 +1,13 @@
 // The words the shared components and the console's shell speak, in
 // English. Merged into `en` in en.ts.
 export const sharedEn = {
+  "shared.size.bytes": "{n} B",
+  "shared.size.kib": "{n} KiB",
+  "shared.size.mib": "{n} MiB",
+  "shared.upload.tooLarge": "A file is at most 8 MiB.",
+  "shared.upload.nameless": "Choose a file to send.",
+  "shared.upload.failed": "The file was not sent. Try again.",
+  "shared.upload.tooLargeNamed": "{name} is over 8 MiB, so it was not sent.",
   "shared.copied": "Copied",
   "shared.copyFailed": "Copy failed — select the text instead",
   "shared.copyLabel": "Copy {label}",

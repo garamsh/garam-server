@@ -11,22 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attachStagedFile = `-- name: AttachStagedFile :execrows
+UPDATE store_files SET order_id = $1
+WHERE id = $2 AND order_id IS NULL AND owner_grn = $3 AND role = 'attachment'
+`
+
+type AttachStagedFileParams struct {
+	OrderID pgtype.UUID
+	ID      pgtype.UUID
+	Owner   string
+}
+
+func (q *Queries) AttachStagedFile(ctx context.Context, arg AttachStagedFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachStagedFile, arg.OrderID, arg.ID, arg.Owner)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const catalogue = `-- name: Catalogue :many
 SELECT p.id, p.org_grn, o.name AS org_name, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p JOIN orgs o ON o.grn = p.org_grn
 WHERE p.published
-  AND ($1::text = ''
-       OR position(lower($1::text) in lower(p.promotion_title)) > 0
-       OR position(lower($1::text) in lower(p.promotion_summary)) > 0
-       OR position(lower($1::text) in lower(o.name)) > 0)
+  AND ($1::text = '' OR p.kind = $1::text)
+  AND ($2::text = ''
+       OR position(lower($2::text) in lower(p.promotion_title)) > 0
+       OR position(lower($2::text) in lower(p.promotion_summary)) > 0
+       OR position(lower($2::text) in lower(o.name)) > 0)
 ORDER BY p.created_at DESC, p.id
-LIMIT $2
+LIMIT $3
 `
 
 type CatalogueParams struct {
+	Kind  string
 	Query string
 	Max   int32
 }
@@ -41,6 +62,8 @@ type CatalogueRow struct {
 	PromotionSummary string
 	PromotionIntro   string
 	ImageType        string
+	Kind             string
+	DurationHours    int32
 	HasImage         bool
 	Published        bool
 	CreatedAt        pgtype.Timestamptz
@@ -49,7 +72,7 @@ type CatalogueRow struct {
 }
 
 func (q *Queries) Catalogue(ctx context.Context, arg CatalogueParams) ([]CatalogueRow, error) {
-	rows, err := q.db.Query(ctx, catalogue, arg.Query, arg.Max)
+	rows, err := q.db.Query(ctx, catalogue, arg.Kind, arg.Query, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +90,8 @@ func (q *Queries) Catalogue(ctx context.Context, arg CatalogueParams) ([]Catalog
 			&i.PromotionSummary,
 			&i.PromotionIntro,
 			&i.ImageType,
+			&i.Kind,
+			&i.DurationHours,
 			&i.HasImage,
 			&i.Published,
 			&i.CreatedAt,
@@ -92,6 +117,22 @@ func (q *Queries) ClearNext(ctx context.Context, processID pgtype.UUID) error {
 	return err
 }
 
+const countOrderFiles = `-- name: CountOrderFiles :one
+SELECT count(*)::int FROM store_files WHERE order_id = $1 AND role = $2
+`
+
+type CountOrderFilesParams struct {
+	OrderID pgtype.UUID
+	Role    string
+}
+
+func (q *Queries) CountOrderFiles(ctx context.Context, arg CountOrderFilesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countOrderFiles, arg.OrderID, arg.Role)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countProcessesOf = `-- name: CountProcessesOf :one
 SELECT count(*)::int FROM product_processes WHERE product_id = $1 AND id = ANY($2::uuid[])
 `
@@ -103,6 +144,17 @@ type CountProcessesOfParams struct {
 
 func (q *Queries) CountProcessesOf(ctx context.Context, arg CountProcessesOfParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countProcessesOf, arg.ProductID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countStagedFiles = `-- name: CountStagedFiles :one
+SELECT count(*)::int FROM store_files WHERE order_id IS NULL AND owner_grn = $1
+`
+
+func (q *Queries) CountStagedFiles(ctx context.Context, owner string) (int32, error) {
+	row := q.db.QueryRow(ctx, countStagedFiles, owner)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -132,6 +184,32 @@ func (q *Queries) DeleteProduct(ctx context.Context, arg DeleteProductParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteResultFile = `-- name: DeleteResultFile :execrows
+DELETE FROM store_files WHERE order_id = $1 AND id = $2 AND role = 'result'
+`
+
+type DeleteResultFileParams struct {
+	OrderID pgtype.UUID
+	ID      pgtype.UUID
+}
+
+func (q *Queries) DeleteResultFile(ctx context.Context, arg DeleteResultFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteResultFile, arg.OrderID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteStagedFiles = `-- name: DeleteStagedFiles :exec
+DELETE FROM store_files WHERE order_id IS NULL AND created_at < now() - make_interval(secs => $1::int)
+`
+
+func (q *Queries) DeleteStagedFiles(ctx context.Context, ttlSeconds int32) error {
+	_, err := q.db.Exec(ctx, deleteStagedFiles, ttlSeconds)
+	return err
 }
 
 const deliverOrderOfItem = `-- name: DeliverOrderOfItem :exec
@@ -246,7 +324,7 @@ func (q *Queries) GetProcess(ctx context.Context, arg GetProcessParams) (GetProc
 
 const getProduct = `-- name: GetProduct :one
 SELECT p.id, p.org_grn, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p
@@ -267,6 +345,8 @@ type GetProductRow struct {
 	PromotionSummary string
 	PromotionIntro   string
 	ImageType        string
+	Kind             string
+	DurationHours    int32
 	HasImage         bool
 	Published        bool
 	CreatedAt        pgtype.Timestamptz
@@ -286,6 +366,8 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (GetProd
 		&i.PromotionSummary,
 		&i.PromotionIntro,
 		&i.ImageType,
+		&i.Kind,
+		&i.DurationHours,
 		&i.HasImage,
 		&i.Published,
 		&i.CreatedAt,
@@ -470,6 +552,72 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (p
 	return id, err
 }
 
+const insertResultFile = `-- name: InsertResultFile :one
+INSERT INTO store_files (order_id, owner_grn, role, name, media_type, size, data)
+VALUES ($1, $2, 'result', $3, $4, $5, $6)
+RETURNING id, created_at
+`
+
+type InsertResultFileParams struct {
+	OrderID   pgtype.UUID
+	Owner     string
+	Name      string
+	MediaType string
+	Size      int32
+	Data      []byte
+}
+
+type InsertResultFileRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertResultFile(ctx context.Context, arg InsertResultFileParams) (InsertResultFileRow, error) {
+	row := q.db.QueryRow(ctx, insertResultFile,
+		arg.OrderID,
+		arg.Owner,
+		arg.Name,
+		arg.MediaType,
+		arg.Size,
+		arg.Data,
+	)
+	var i InsertResultFileRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
+const insertStagedFile = `-- name: InsertStagedFile :one
+INSERT INTO store_files (owner_grn, role, name, media_type, size, data)
+VALUES ($1, 'attachment', $2, $3, $4, $5)
+RETURNING id, created_at
+`
+
+type InsertStagedFileParams struct {
+	Owner     string
+	Name      string
+	MediaType string
+	Size      int32
+	Data      []byte
+}
+
+type InsertStagedFileRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertStagedFile(ctx context.Context, arg InsertStagedFileParams) (InsertStagedFileRow, error) {
+	row := q.db.QueryRow(ctx, insertStagedFile,
+		arg.Owner,
+		arg.Name,
+		arg.MediaType,
+		arg.Size,
+		arg.Data,
+	)
+	var i InsertStagedFileRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
 const isOrContains = `-- name: IsOrContains :one
 SELECT ($1::text = $2::text OR EXISTS (
     SELECT 1 FROM group_members gm JOIN groups g ON g.grn = gm.group_grn
@@ -514,9 +662,39 @@ func (q *Queries) ItemParties(ctx context.Context, arg ItemPartiesParams) (ItemP
 	return i, err
 }
 
+const lastSides = `-- name: LastSides :many
+SELECT DISTINCT ON (order_id) order_id, side FROM store_order_messages
+WHERE order_id = ANY ($1::uuid[]) ORDER BY order_id, at DESC, id DESC
+`
+
+type LastSidesRow struct {
+	OrderID pgtype.UUID
+	Side    string
+}
+
+func (q *Queries) LastSides(ctx context.Context, ids []pgtype.UUID) ([]LastSidesRow, error) {
+	rows, err := q.db.Query(ctx, lastSides, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastSidesRow
+	for rows.Next() {
+		var i LastSidesRow
+		if err := rows.Scan(&i.OrderID, &i.Side); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProducts = `-- name: ListProducts :many
 SELECT p.id, p.org_grn, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p
@@ -539,6 +717,8 @@ type ListProductsRow struct {
 	PromotionSummary string
 	PromotionIntro   string
 	ImageType        string
+	Kind             string
+	DurationHours    int32
 	HasImage         bool
 	Published        bool
 	CreatedAt        pgtype.Timestamptz
@@ -564,6 +744,8 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.PromotionSummary,
 			&i.PromotionIntro,
 			&i.ImageType,
+			&i.Kind,
+			&i.DurationHours,
 			&i.HasImage,
 			&i.Published,
 			&i.CreatedAt,
@@ -717,9 +899,39 @@ func (q *Queries) LockSiblings(ctx context.Context, parentID pgtype.UUID) ([]Loc
 	return items, nil
 }
 
+const lockStagedFiles = `-- name: LockStagedFiles :exec
+SELECT pg_advisory_xact_lock(hashtextextended('store_files/' || $1::text, 0))
+`
+
+// One person's uploads wait on each other, so the count below is the
+// count the insert follows and two uploads cannot both pass the cap.
+func (q *Queries) LockStagedFiles(ctx context.Context, owner string) error {
+	_, err := q.db.Exec(ctx, lockStagedFiles, owner)
+	return err
+}
+
+const makerCounts = `-- name: MakerCounts :one
+SELECT (SELECT count(*) FROM products p WHERE p.org_grn = $1 AND p.published)::int AS products,
+       (SELECT count(*) FROM org_members m WHERE m.org_grn = $1)::int AS people,
+       (SELECT count(*) FROM registered_bots b WHERE b.org_grn = $1 AND b.state = 'active')::int AS bots
+`
+
+type MakerCountsRow struct {
+	Products int32
+	People   int32
+	Bots     int32
+}
+
+func (q *Queries) MakerCounts(ctx context.Context, orgGrn string) (MakerCountsRow, error) {
+	row := q.db.QueryRow(ctx, makerCounts, orgGrn)
+	var i MakerCountsRow
+	err := row.Scan(&i.Products, &i.People, &i.Bots)
+	return i, err
+}
+
 const offered = `-- name: Offered :one
 SELECT p.id, p.org_grn, o.name AS org_name, p.name, p.manager_grn, p.promotion_title, p.promotion_summary, p.promotion_intro,
-       p.image_type, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
+       p.image_type, p.kind, p.duration_hours, (p.image IS NOT NULL)::boolean AS has_image, p.published, p.created_at,
        (SELECT count(*) FROM product_processes x WHERE x.product_id = p.id)::int AS processes,
        (SELECT count(*) FROM product_items i WHERE i.product_id = p.id AND i.state <> 'done')::int AS open_items
 FROM products p JOIN orgs o ON o.grn = p.org_grn
@@ -736,6 +948,8 @@ type OfferedRow struct {
 	PromotionSummary string
 	PromotionIntro   string
 	ImageType        string
+	Kind             string
+	DurationHours    int32
 	HasImage         bool
 	Published        bool
 	CreatedAt        pgtype.Timestamptz
@@ -756,6 +970,8 @@ func (q *Queries) Offered(ctx context.Context, id pgtype.UUID) (OfferedRow, erro
 		&i.PromotionSummary,
 		&i.PromotionIntro,
 		&i.ImageType,
+		&i.Kind,
+		&i.DurationHours,
 		&i.HasImage,
 		&i.Published,
 		&i.CreatedAt,
@@ -779,6 +995,82 @@ func (q *Queries) OfferedImage(ctx context.Context, id pgtype.UUID) (OfferedImag
 	var i OfferedImageRow
 	err := row.Scan(&i.ImageType, &i.Image)
 	return i, err
+}
+
+const orderFile = `-- name: OrderFile :one
+SELECT id, role, name, media_type, size, created_at, data FROM store_files
+WHERE order_id = $1 AND id = $2
+`
+
+type OrderFileParams struct {
+	OrderID pgtype.UUID
+	ID      pgtype.UUID
+}
+
+type OrderFileRow struct {
+	ID        pgtype.UUID
+	Role      string
+	Name      string
+	MediaType string
+	Size      int32
+	CreatedAt pgtype.Timestamptz
+	Data      []byte
+}
+
+func (q *Queries) OrderFile(ctx context.Context, arg OrderFileParams) (OrderFileRow, error) {
+	row := q.db.QueryRow(ctx, orderFile, arg.OrderID, arg.ID)
+	var i OrderFileRow
+	err := row.Scan(
+		&i.ID,
+		&i.Role,
+		&i.Name,
+		&i.MediaType,
+		&i.Size,
+		&i.CreatedAt,
+		&i.Data,
+	)
+	return i, err
+}
+
+const orderFiles = `-- name: OrderFiles :many
+SELECT id, role, name, media_type, size, created_at FROM store_files
+WHERE order_id = $1 ORDER BY created_at, id
+`
+
+type OrderFilesRow struct {
+	ID        pgtype.UUID
+	Role      string
+	Name      string
+	MediaType string
+	Size      int32
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) OrderFiles(ctx context.Context, orderID pgtype.UUID) ([]OrderFilesRow, error) {
+	rows, err := q.db.Query(ctx, orderFiles, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrderFilesRow
+	for rows.Next() {
+		var i OrderFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Role,
+			&i.Name,
+			&i.MediaType,
+			&i.Size,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const orderMessages = `-- name: OrderMessages :many
@@ -1252,18 +1544,20 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (i
 const updatePromotion = `-- name: UpdatePromotion :exec
 UPDATE products
 SET promotion_title = $1, promotion_summary = $2, promotion_intro = $3,
-    image_type = $4, image = $5, updated_at = now()
-WHERE org_grn = $6 AND id = $7
+    image_type = $4, image = $5, kind = $6, duration_hours = $7, updated_at = now()
+WHERE org_grn = $8 AND id = $9
 `
 
 type UpdatePromotionParams struct {
-	Title     string
-	Summary   string
-	Intro     string
-	ImageType string
-	Image     []byte
-	OrgGrn    string
-	ID        pgtype.UUID
+	Title         string
+	Summary       string
+	Intro         string
+	ImageType     string
+	Image         []byte
+	Kind          string
+	DurationHours int32
+	OrgGrn        string
+	ID            pgtype.UUID
 }
 
 func (q *Queries) UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error {
@@ -1273,6 +1567,8 @@ func (q *Queries) UpdatePromotion(ctx context.Context, arg UpdatePromotionParams
 		arg.Intro,
 		arg.ImageType,
 		arg.Image,
+		arg.Kind,
+		arg.DurationHours,
 		arg.OrgGrn,
 		arg.ID,
 	)
