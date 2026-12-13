@@ -22,6 +22,14 @@ export const TYPE_ICON: Record<CoworkNodeType, LucideIcon> = {
   canvas: PenTool,
 };
 
+/**
+ * Every node type, in the order the type picker offers them (mockup 14
+ * screen 08). It is read from the icon record, which the type checker
+ * keeps whole, so a client module needs nothing from the orgs feature's
+ * server-only `index.ts` to list them.
+ */
+export const NODE_TYPES = Object.keys(TYPE_ICON) as CoworkNodeType[];
+
 /** How deep drawers nest (ADR-0287 decision 3). */
 export const MAX_DEPTH = 3;
 

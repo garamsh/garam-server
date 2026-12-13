@@ -14,11 +14,17 @@ import {
   unpinCoworkNode,
   type RegistrationState,
 } from "@/features/orgs/actions";
-import { COWORK_TYPES, type CoworkNodeType } from "@/features/orgs";
+import type { CoworkNodeType } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../action-dialog";
-import { MAX_DEPTH, TYPE_ICON, depthOf, type TreeNode } from "./types";
+import {
+  MAX_DEPTH,
+  NODE_TYPES,
+  TYPE_ICON,
+  depthOf,
+  type TreeNode,
+} from "./types";
 
 const idle: RegistrationState = { status: "idle" };
 const done = (state: RegistrationState) => state.status === "done";
@@ -84,7 +90,7 @@ export function NewNodeDialog({
             aria-label={t("cowork.column.type")}
             className="flex flex-col gap-1"
           >
-            {COWORK_TYPES.map((candidate) => {
+            {NODE_TYPES.map((candidate) => {
               const Icon = TYPE_ICON[candidate];
               const tooDeep = candidate === "drawer" && depth > MAX_DEPTH;
               return (

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -169,6 +170,36 @@ describe("the organization's Cowork", () => {
     expect(
       within(trail).getByRole("link", { name: "garam release" }),
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/n-release");
+  });
+
+  it("offers every node type in the picker, the drawer's default chosen", async () => {
+    answer(
+      { "garam release/Meetings": { nodes: [SYNC] } },
+      { "n-meetings": MEETINGS },
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-meetings" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New" }));
+    const picker = within(await screen.findByRole("alertdialog")).getByRole(
+      "radiogroup",
+    );
+    const types = within(picker).getAllByRole("radio");
+    expect(types.map((type) => type.textContent)).toEqual([
+      expect.stringMatching(/^Drawer/),
+      expect.stringMatching(/^Page/),
+      expect.stringMatching(/^Chat room/),
+      expect.stringMatching(/^Schedule/),
+      expect.stringMatching(/^To-do/),
+      expect.stringMatching(/^File/),
+      expect.stringMatching(/^Canvas/),
+    ]);
+    expect(types[2]).toHaveAttribute("aria-checked", "true");
   });
 
   it("offers the first item in an empty drawer, in Korean", async () => {
