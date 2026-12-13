@@ -2310,3 +2310,9 @@ ADRs:
   files with properties on top, in the organization's node format whose
   rules the desktop copies, with a history, a trash and the bots'
   memory; counterpart of 0287; accepted (#2882)
+- [0291](./adr/0291-the-desktop-cowork-is-a-node-tree-in-the-column-with-pins-on-top-and-the-memory-and-trash-below-and-a-drawer-shown-as-cards-a-table-a-board-or-a-calendar.md)
+  — the desktop Cowork is a node tree in the column with pins on top
+  and the bots' memory and the trash below, a type picker with the
+  drawer's default first, and a drawer shown as cards, a table, a board
+  or a calendar; pins are kept on the PC; extends 0261 and 0290;
+  accepted (#2883)
