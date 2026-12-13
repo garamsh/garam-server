@@ -2299,3 +2299,9 @@ ADRs:
   the web console draws its Cowork as mockup 14 does: the tree, pins,
   trash and memory in the list column, the root drawer as home;
   extends 0287; accepted (#2884)
+- [0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)
+  — the desktop's Inbox holds messages, a thread for each counterpart,
+  and notifications that point to where something happened, what needs
+  the owner on top; Chat lists only the bots the owner runs and sends
+  chat alone; the screens never say "mail"; amends 0264; accepted
+  (#2880)

@@ -35,6 +35,8 @@ is rebuilt; until then it shows the word it showed before.
 | Replacing a host | Move to another PC |
 | Standalone host | PC; a bot "Joined from the PC <name>" |
 | Bot hosting | Can run bots |
+| Mail, a message that wakes nobody | Message; the desktop's screens never say "mail" ([ADR-0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)) |
+| Mailbox | Inbox |
 
 ## Bot state
 
