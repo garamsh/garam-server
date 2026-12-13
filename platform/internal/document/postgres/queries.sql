@@ -217,6 +217,8 @@ WHERE n.org_grn = @org_grn AND f.node_id = @node_id;
 WITH o AS (SELECT @org_grn::text AS grn)
 SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
       + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
 
 -- name: ListNodeTree :many
@@ -245,3 +247,87 @@ DELETE FROM cowork_pins WHERE node_id = @node_id AND org_grn = @org_grn;
 
 -- name: CountNodePins :one
 SELECT count(*)::integer FROM cowork_pins WHERE org_grn = @org_grn;
+
+-- name: RoomParticipants :many
+-- Who of ids is a member or an active registered bot of the
+-- organization, with their name; an agent is not one (ADR-0293).
+SELECT u.grn::text AS id, u.nickname::text AS name, false::boolean AS bot
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = @org_grn AND m.user_grn = ANY(@ids::text[])
+UNION ALL
+SELECT b.grn::text, b.name::text, true::boolean
+FROM registered_bots b
+WHERE b.org_grn = @org_grn AND b.state = 'active' AND b.grn = ANY(@ids::text[]);
+
+-- name: JoinableParticipants :many
+-- Every member and active registered bot of the organization, the
+-- people first, by name.
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot
+    FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = @org_grn
+    UNION ALL
+    SELECT b.grn, b.name, true FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active'
+) p
+ORDER BY p.bot, p.name, p.id
+LIMIT @max;
+
+-- name: ListRoomMembers :many
+-- Who is in a room, the first added first. One who has left the
+-- organization since keeps their place and the name they had.
+SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot
+FROM cowork_room_members r
+LEFT JOIN users u ON u.grn = r.member_grn
+LEFT JOIN registered_bots b ON b.grn = r.member_grn
+WHERE r.room_id = @room_id
+ORDER BY r.added_at, r.member_grn;
+
+-- name: KeepRoomMembers :exec
+DELETE FROM cowork_room_members WHERE room_id = @room_id AND NOT (member_grn = ANY(@keep::text[]));
+
+-- name: AddRoomMember :exec
+INSERT INTO cowork_room_members (room_id, member_grn) VALUES (@room_id, @member_grn) ON CONFLICT DO NOTHING;
+
+-- name: CountRoomMembers :one
+SELECT count(*)::int AS members FROM cowork_room_members WHERE room_id = @room_id;
+
+-- name: InRoom :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_room_members r JOIN cowork_nodes n ON n.id = r.room_id
+    WHERE n.org_grn = @org_grn AND r.room_id = @room_id AND r.member_grn = @member_grn
+)::boolean AS found;
+
+-- name: InsertRoomMessage :one
+INSERT INTO cowork_room_messages (room_id, sender_grn, body) VALUES (@room_id, @sender_grn, @body)
+RETURNING id, seq, sent_at;
+
+-- name: RoomMessages :many
+-- A page of a room read newest first, one more than a page long, so the
+-- store can tell whether an older page exists. before is a seq, 0 for
+-- the latest.
+SELECT id, seq, sender_grn, body, sent_at FROM cowork_room_messages
+WHERE room_id = @room_id AND (@before::bigint = 0 OR seq < @before)
+ORDER BY seq DESC LIMIT @max;
+
+-- name: InsertMeeting :one
+INSERT INTO cowork_meetings (room_id, page_id, note_taker, started_by)
+VALUES (@room_id, @page_id, sqlc.narg('note_taker'), @started_by)
+RETURNING id, started_at;
+
+-- name: ListMeetings :many
+-- A room's meetings, the one on now first, then the latest started.
+SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+       m.started_at, m.ended_at
+FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
+WHERE m.room_id = @room_id
+ORDER BY (m.ended_at IS NULL) DESC, m.started_at DESC
+LIMIT @max;
+
+-- name: LockMeeting :one
+SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+       m.started_at, m.ended_at
+FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
+WHERE m.room_id = @room_id AND m.id = @id
+FOR UPDATE OF m;
+
+-- name: EndMeeting :one
+UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;

@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addRoomMember = `-- name: AddRoomMember :exec
+INSERT INTO cowork_room_members (room_id, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type AddRoomMemberParams struct {
+	RoomID    pgtype.UUID
+	MemberGrn string
+}
+
+func (q *Queries) AddRoomMember(ctx context.Context, arg AddRoomMemberParams) error {
+	_, err := q.db.Exec(ctx, addRoomMember, arg.RoomID, arg.MemberGrn)
+	return err
+}
+
 const childProperties = `-- name: ChildProperties :many
 SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent = $2 ORDER BY name FOR UPDATE
 `
@@ -56,6 +70,17 @@ func (q *Queries) CountNodePins(ctx context.Context, orgGrn string) (int32, erro
 	return column_1, err
 }
 
+const countRoomMembers = `-- name: CountRoomMembers :one
+SELECT count(*)::int AS members FROM cowork_room_members WHERE room_id = $1
+`
+
+func (q *Queries) CountRoomMembers(ctx context.Context, roomID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countRoomMembers, roomID)
+	var members int32
+	err := row.Scan(&members)
+	return members, err
+}
+
 const countTopDocuments = `-- name: CountTopDocuments :one
 SELECT count(*)::bigint FROM org_documents WHERE org_grn = $1 AND folder_id IS NULL
 `
@@ -71,6 +96,8 @@ const coworkUsage = `-- name: CoworkUsage :one
 WITH o AS (SELECT $1::text AS grn)
 SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
       + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes
 `
 
@@ -116,6 +143,17 @@ func (q *Queries) DrawerDepthUnder(ctx context.Context, arg DrawerDepthUnderPara
 	var depth int32
 	err := row.Scan(&depth)
 	return depth, err
+}
+
+const endMeeting = `-- name: EndMeeting :one
+UPDATE cowork_meetings SET ended_at = now() WHERE id = $1 RETURNING ended_at
+`
+
+func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, endMeeting, id)
+	var ended_at pgtype.Timestamptz
+	err := row.Scan(&ended_at)
+	return ended_at, err
 }
 
 const ensureReservedNodes = `-- name: EnsureReservedNodes :exec
@@ -322,6 +360,26 @@ func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) 
 	return i, err
 }
 
+const inRoom = `-- name: InRoom :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_room_members r JOIN cowork_nodes n ON n.id = r.room_id
+    WHERE n.org_grn = $1 AND r.room_id = $2 AND r.member_grn = $3
+)::boolean AS found
+`
+
+type InRoomParams struct {
+	OrgGrn    string
+	RoomID    pgtype.UUID
+	MemberGrn string
+}
+
+func (q *Queries) InRoom(ctx context.Context, arg InRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, inRoom, arg.OrgGrn, arg.RoomID, arg.MemberGrn)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const insertDocument = `-- name: InsertDocument :one
 INSERT INTO org_documents (org_grn, folder_id, title, description, format, content, access, author_grn, editor_grn)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
@@ -385,6 +443,36 @@ func (q *Queries) InsertFolder(ctx context.Context, arg InsertFolderParams) (Ins
 	return i, err
 }
 
+const insertMeeting = `-- name: InsertMeeting :one
+INSERT INTO cowork_meetings (room_id, page_id, note_taker, started_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, started_at
+`
+
+type InsertMeetingParams struct {
+	RoomID    pgtype.UUID
+	PageID    pgtype.UUID
+	NoteTaker pgtype.Text
+	StartedBy string
+}
+
+type InsertMeetingRow struct {
+	ID        pgtype.UUID
+	StartedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertMeeting(ctx context.Context, arg InsertMeetingParams) (InsertMeetingRow, error) {
+	row := q.db.QueryRow(ctx, insertMeeting,
+		arg.RoomID,
+		arg.PageID,
+		arg.NoteTaker,
+		arg.StartedBy,
+	)
+	var i InsertMeetingRow
+	err := row.Scan(&i.ID, &i.StartedAt)
+	return i, err
+}
+
 const insertNode = `-- name: InsertNode :one
 INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, author_grn, editor_grn, size)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, 0)
@@ -444,6 +532,30 @@ func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionPa
 	return err
 }
 
+const insertRoomMessage = `-- name: InsertRoomMessage :one
+INSERT INTO cowork_room_messages (room_id, sender_grn, body) VALUES ($1, $2, $3)
+RETURNING id, seq, sent_at
+`
+
+type InsertRoomMessageParams struct {
+	RoomID    pgtype.UUID
+	SenderGrn string
+	Body      string
+}
+
+type InsertRoomMessageRow struct {
+	ID     pgtype.UUID
+	Seq    pgtype.Int8
+	SentAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertRoomMessage(ctx context.Context, arg InsertRoomMessageParams) (InsertRoomMessageRow, error) {
+	row := q.db.QueryRow(ctx, insertRoomMessage, arg.RoomID, arg.SenderGrn, arg.Body)
+	var i InsertRoomMessageRow
+	err := row.Scan(&i.ID, &i.Seq, &i.SentAt)
+	return i, err
+}
+
 const insertVersion = `-- name: InsertVersion :exec
 INSERT INTO org_document_versions (document_id, version, content, kind, editor_grn)
 VALUES ($1, $2, $3, $4, $5)
@@ -465,6 +577,64 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) er
 		arg.Kind,
 		arg.EditorGrn,
 	)
+	return err
+}
+
+const joinableParticipants = `-- name: JoinableParticipants :many
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot
+    FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = $1
+    UNION ALL
+    SELECT b.grn, b.name, true FROM registered_bots b WHERE b.org_grn = $1 AND b.state = 'active'
+) p
+ORDER BY p.bot, p.name, p.id
+LIMIT $2
+`
+
+type JoinableParticipantsParams struct {
+	OrgGrn string
+	Max    int32
+}
+
+type JoinableParticipantsRow struct {
+	ID   string
+	Name string
+	Bot  bool
+}
+
+// Every member and active registered bot of the organization, the
+// people first, by name.
+func (q *Queries) JoinableParticipants(ctx context.Context, arg JoinableParticipantsParams) ([]JoinableParticipantsRow, error) {
+	rows, err := q.db.Query(ctx, joinableParticipants, arg.OrgGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []JoinableParticipantsRow
+	for rows.Next() {
+		var i JoinableParticipantsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const keepRoomMembers = `-- name: KeepRoomMembers :exec
+DELETE FROM cowork_room_members WHERE room_id = $1 AND NOT (member_grn = ANY($2::text[]))
+`
+
+type KeepRoomMembersParams struct {
+	RoomID pgtype.UUID
+	Keep   []string
+}
+
+func (q *Queries) KeepRoomMembers(ctx context.Context, arg KeepRoomMembersParams) error {
+	_, err := q.db.Exec(ctx, keepRoomMembers, arg.RoomID, arg.Keep)
 	return err
 }
 
@@ -571,6 +741,63 @@ func (q *Queries) ListFolders(ctx context.Context, orgGrn string) ([]ListFolders
 	for rows.Next() {
 		var i ListFoldersRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.Documents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMeetings = `-- name: ListMeetings :many
+SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+       m.started_at, m.ended_at
+FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
+WHERE m.room_id = $1
+ORDER BY (m.ended_at IS NULL) DESC, m.started_at DESC
+LIMIT $2
+`
+
+type ListMeetingsParams struct {
+	RoomID pgtype.UUID
+	Max    int32
+}
+
+type ListMeetingsRow struct {
+	ID        pgtype.UUID
+	RoomID    pgtype.UUID
+	PageID    pgtype.UUID
+	Path      string
+	Name      string
+	NoteTaker string
+	StartedBy string
+	StartedAt pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+}
+
+// A room's meetings, the one on now first, then the latest started.
+func (q *Queries) ListMeetings(ctx context.Context, arg ListMeetingsParams) ([]ListMeetingsRow, error) {
+	rows, err := q.db.Query(ctx, listMeetings, arg.RoomID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMeetingsRow
+	for rows.Next() {
+		var i ListMeetingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoomID,
+			&i.PageID,
+			&i.Path,
+			&i.Name,
+			&i.NoteTaker,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -859,6 +1086,43 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 	return items, nil
 }
 
+const listRoomMembers = `-- name: ListRoomMembers :many
+SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot
+FROM cowork_room_members r
+LEFT JOIN users u ON u.grn = r.member_grn
+LEFT JOIN registered_bots b ON b.grn = r.member_grn
+WHERE r.room_id = $1
+ORDER BY r.added_at, r.member_grn
+`
+
+type ListRoomMembersRow struct {
+	ID   string
+	Name string
+	Bot  bool
+}
+
+// Who is in a room, the first added first. One who has left the
+// organization since keeps their place and the name they had.
+func (q *Queries) ListRoomMembers(ctx context.Context, roomID pgtype.UUID) ([]ListRoomMembersRow, error) {
+	rows, err := q.db.Query(ctx, listRoomMembers, roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRoomMembersRow
+	for rows.Next() {
+		var i ListRoomMembersRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDocument = `-- name: LockDocument :one
 SELECT id, folder_id, title, description, format, content, access, author_grn, editor_grn, version, created_at, changed_at
 FROM org_documents WHERE org_grn = $1 AND id = $2 FOR UPDATE
@@ -900,6 +1164,48 @@ func (q *Queries) LockDocument(ctx context.Context, arg LockDocumentParams) (Loc
 		&i.Version,
 		&i.CreatedAt,
 		&i.ChangedAt,
+	)
+	return i, err
+}
+
+const lockMeeting = `-- name: LockMeeting :one
+SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+       m.started_at, m.ended_at
+FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
+WHERE m.room_id = $1 AND m.id = $2
+FOR UPDATE OF m
+`
+
+type LockMeetingParams struct {
+	RoomID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+type LockMeetingRow struct {
+	ID        pgtype.UUID
+	RoomID    pgtype.UUID
+	PageID    pgtype.UUID
+	Path      string
+	Name      string
+	NoteTaker string
+	StartedBy string
+	StartedAt pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) LockMeeting(ctx context.Context, arg LockMeetingParams) (LockMeetingRow, error) {
+	row := q.db.QueryRow(ctx, lockMeeting, arg.RoomID, arg.ID)
+	var i LockMeetingRow
+	err := row.Scan(
+		&i.ID,
+		&i.RoomID,
+		&i.PageID,
+		&i.Path,
+		&i.Name,
+		&i.NoteTaker,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.EndedAt,
 	)
 	return i, err
 }
@@ -1149,6 +1455,98 @@ func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, e
 	var size int64
 	err := row.Scan(&size)
 	return size, err
+}
+
+const roomMessages = `-- name: RoomMessages :many
+SELECT id, seq, sender_grn, body, sent_at FROM cowork_room_messages
+WHERE room_id = $1 AND ($2::bigint = 0 OR seq < $2)
+ORDER BY seq DESC LIMIT $3
+`
+
+type RoomMessagesParams struct {
+	RoomID pgtype.UUID
+	Before int64
+	Max    int32
+}
+
+type RoomMessagesRow struct {
+	ID        pgtype.UUID
+	Seq       pgtype.Int8
+	SenderGrn string
+	Body      string
+	SentAt    pgtype.Timestamptz
+}
+
+// A page of a room read newest first, one more than a page long, so the
+// store can tell whether an older page exists. before is a seq, 0 for
+// the latest.
+func (q *Queries) RoomMessages(ctx context.Context, arg RoomMessagesParams) ([]RoomMessagesRow, error) {
+	rows, err := q.db.Query(ctx, roomMessages, arg.RoomID, arg.Before, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoomMessagesRow
+	for rows.Next() {
+		var i RoomMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Seq,
+			&i.SenderGrn,
+			&i.Body,
+			&i.SentAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const roomParticipants = `-- name: RoomParticipants :many
+SELECT u.grn::text AS id, u.nickname::text AS name, false::boolean AS bot
+FROM org_members m JOIN users u ON u.grn = m.user_grn
+WHERE m.org_grn = $1 AND m.user_grn = ANY($2::text[])
+UNION ALL
+SELECT b.grn::text, b.name::text, true::boolean
+FROM registered_bots b
+WHERE b.org_grn = $1 AND b.state = 'active' AND b.grn = ANY($2::text[])
+`
+
+type RoomParticipantsParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+type RoomParticipantsRow struct {
+	ID   string
+	Name string
+	Bot  bool
+}
+
+// Who of ids is a member or an active registered bot of the
+// organization, with their name; an agent is not one (ADR-0293).
+func (q *Queries) RoomParticipants(ctx context.Context, arg RoomParticipantsParams) ([]RoomParticipantsRow, error) {
+	rows, err := q.db.Query(ctx, roomParticipants, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoomParticipantsRow
+	for rows.Next() {
+		var i RoomParticipantsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchNodes = `-- name: SearchNodes :many

@@ -307,6 +307,13 @@ beside its documents until #2890.
   the memory drawers included and what they hold left out; the web
   console draws it, with the pins, in the list column of its Cowork
   entry, and opens on the root drawer.
+- A chat room holds up to 50 members and active registered bots, who
+  talk in it in messages of up to 32 KiB; posting joins the room, and a
+  bot reads and posts with its own credential only in a room it is in.
+  A meeting started in a room is a page in the room's drawer whose body
+  is the notes, one on at a time, with who takes the notes; an action
+  item is a to-do linked from them
+  ([ADR-0293](./adr/0293-a-cowork-chat-room-holds-people-and-bots-and-its-meetings-keep-their-notes-in-a-meeting-page-whose-action-items-are-to-dos.md)).
 
 ### Presence and work
 

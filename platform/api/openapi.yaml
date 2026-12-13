@@ -6759,6 +6759,319 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room:
+    get:
+      operationId: getCoworkRoom
+      tags: [cowork]
+      summary: Who is in a chat room and its meetings. Requires `iam:document.read`.
+      description: >-
+        The people and bots in a chat room, the meeting on in it now, its
+        20 latest meetings, and the members and active bots of the
+        organization who may be added (ADR-0293). A node that is no chat
+        room is refused.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The room.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoom'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room/members:
+    put:
+      operationId: setCoworkRoomMembers
+      tags: [cowork]
+      summary: Set who is in a chat room. Requires `iam:document.write`.
+      description: >-
+        Makes the listed members and active registered bots of the
+        organization the room's, at most 50; anyone else is refused, and so
+        is a room in the trash (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkRoomMembers'
+      responses:
+        '200':
+          description: The room.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoom'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room/messages:
+    get:
+      operationId: listCoworkRoomMessages
+      tags: [cowork]
+      summary: Read a chat room. Requires `iam:document.read`.
+      description: >-
+        A page of 50 messages of the room, oldest first: the latest, or
+        the one before `before`, which is the `next` of the page after it
+        (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+        - $ref: '#/components/parameters/coworkRoomBefore'
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoomMessageList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: postCoworkRoomMessage
+      tags: [cowork]
+      summary: Say something in a chat room. Requires `iam:chat.post`.
+      description: >-
+        Keeps the message with the room, the caller as its sender, and adds
+        the caller to the room where they are not in it. A room in the trash
+        is refused, and what is said counts against the Cowork's limit
+        (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkRoomMessageDraft'
+      responses:
+        '201':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoomMessage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room/meetings:
+    post:
+      operationId: startCoworkMeeting
+      tags: [cowork]
+      summary: Start a meeting in a chat room. Requires `iam:document.write`.
+      description: >-
+        Makes the meeting page, a page node whose body is the notes, in the
+        room's drawer or the one `parent` names, and starts the meeting. A
+        note taker is a member or bot of the organization asked to take
+        the notes, and joins the room with the caller. A room holds one
+        meeting at a time (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkMeetingDraft'
+      responses:
+        '201':
+          description: The meeting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkMeeting'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end:
+    post:
+      operationId: endCoworkMeeting
+      tags: [cowork]
+      summary: End a meeting of a chat room. Requires `iam:document.write`.
+      description: >-
+        Ends the meeting on in the room; its page stays where it is. One
+        that has ended is refused (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+        - $ref: '#/components/parameters/coworkMeeting'
+      responses:
+        '200':
+          description: The meeting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkMeeting'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos:
+    post:
+      operationId: addCoworkMeetingTodo
+      tags: [cowork]
+      summary: Add an action item of a meeting. Requires `iam:document.write`.
+      description: >-
+        Makes a to-do node in the meeting page's drawer or the one `parent`
+        names, and adds the line `- [ ] [[path]]` linking it at the end of
+        the meeting's notes, as a version of the page (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+        - $ref: '#/components/parameters/coworkMeeting'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkActionItem'
+      responses:
+        '201':
+          description: The to-do.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages:
+    get:
+      operationId: listBotCoworkRoomMessages
+      tags: [cowork]
+      summary: Read a chat room the registered bot is in. Presents the bot's credential.
+      description: >-
+        The same answer `listCoworkRoomMessages` gives a member, for a room
+        the bot was added to; any other room answers as one that does not
+        exist (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+        - $ref: '#/components/parameters/coworkRoomBefore'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoomMessageList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: postBotCoworkRoomMessage
+      tags: [cowork]
+      summary: Say something in a chat room as the registered bot. Presents the bot's credential.
+      description: >-
+        The same as `postCoworkRoomMessage` with the bot as the sender, in a
+        room the bot was added to (ADR-0293).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkRoomMessageDraft'
+      responses:
+        '201':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRoomMessage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/presence:
     get:
       operationId: listPresence
@@ -7958,6 +8271,23 @@ components:
       schema:
         type: string
         maxLength: 64
+    coworkMeeting:
+      name: meeting
+      in: path
+      required: true
+      description: A chat room meeting's identifier.
+      x-go-name: CoworkMeetingID
+      schema:
+        type: string
+        maxLength: 64
+    coworkRoomBefore:
+      name: before
+      in: query
+      required: false
+      description: The `next` of the later page; the latest page where absent.
+      schema:
+        type: string
+        maxLength: 32
     product:
       name: product
       in: path
@@ -11752,6 +12082,150 @@ components:
           type: string
           maxLength: 100
           description: The name it takes there, its own where absent.
+    CoworkRoomMember:
+      type: object
+      required: [id, name, bot]
+      properties:
+        id:
+          type: string
+          description: The member's or the bot's GRN.
+        name:
+          type: string
+          description: Their nickname or the bot's name, empty where neither is kept.
+        bot:
+          type: boolean
+    CoworkMeeting:
+      type: object
+      required: [id, room, page, pagePath, name, startedBy, startedAt]
+      properties:
+        id:
+          type: string
+        room:
+          type: string
+          description: The chat room's node.
+        page:
+          type: string
+          description: The meeting page's node, whose body is the notes.
+        pagePath:
+          type: string
+        name:
+          type: string
+          description: The meeting page's name.
+        noteTaker:
+          type: string
+          description: Who was asked to take the notes, absent for none.
+        startedBy:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          description: Absent while the meeting is on.
+    CoworkRoom:
+      type: object
+      required: [members, meetings, joinable]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkRoomMember'
+        live:
+          $ref: '#/components/schemas/CoworkMeeting'
+        meetings:
+          type: array
+          description: The latest 20, the one on now first.
+          items:
+            $ref: '#/components/schemas/CoworkMeeting'
+        joinable:
+          type: array
+          description: The members and active bots of the organization, who may be added.
+          items:
+            $ref: '#/components/schemas/CoworkRoomMember'
+    CoworkRoomMembers:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 512
+    CoworkRoomMessage:
+      type: object
+      required: [id, sender, body, sentAt]
+      properties:
+        id:
+          type: string
+        sender:
+          type: string
+        body:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+    CoworkRoomMessageList:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkRoomMessage'
+        next:
+          type: string
+          description: The `before` of the page of older messages, absent on the first.
+    CoworkRoomMessageDraft:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+    CoworkMeetingDraft:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The meeting page's name.
+        parent:
+          type: string
+          maxLength: 1000
+          description: The drawer the meeting page goes in, the room's own where absent.
+        body:
+          type: string
+          maxLength: 131072
+          description: The notes it starts with, the drawer's template where absent.
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
+        noteTaker:
+          type: string
+          maxLength: 512
+          description: A member or bot of the organization asked to take the notes.
+    CoworkActionItem:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The to-do's name.
+        parent:
+          type: string
+          maxLength: 1000
+          description: The drawer the to-do goes in, the meeting page's own where absent.
+        body:
+          type: string
+          maxLength: 131072
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
     CoworkNodeVersion:
       type: object
       required: [version, kind, path, properties, editor, at]
