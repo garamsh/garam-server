@@ -2334,3 +2334,8 @@ ADRs:
   node store apart from Chat and the Inbox; a meeting started in it is a
   page whose body is the notes, a bot may take them, and an action item
   is a to-do linked from them; extends 0287 and 0290; accepted (#2885)
+- [0296](./adr/0296-the-desktop-keeps-a-gateway-copy-of-each-http-secret-for-each-bot-given-it-and-hands-the-daemon-mvmds-caller-and-each-bots-bindings.md)
+  — the gateway keeps a copy of an HTTP secret for each bot given and
+  allowed it, taken back by deleting that copy; a bot on mvmd sends a
+  stand-in; the hub hands the daemon mvmd's caller, mvm-proxy and each
+  bot's bindings over interface 12; amends 0263; accepted (#2485)
