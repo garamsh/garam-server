@@ -2203,6 +2203,13 @@ ADRs:
   document a bot handles in `bot_material`, so the mixed-organization
   notice counts them beside delivered orders; amends 0253; accepted
   (#2786)
+- [0263](./adr/0263-the-desktop-sets-mvmd-up-once-with-one-admin-prompt-and-keeps-each-http-secret-in-its-egress-gateway-as-a-caller-owned-secret.md)
+  — the desktop runs `mvmctl setup single-host` once through pkexec at
+  its first start with mvmd installed, keeps the outcome in `hub.db`,
+  asks no more after a refusal or no KVM unless the owner turns
+  protection on, renews the caller certificate, and keeps each HTTP
+  secret as a caller-owned secret of the Machine API, its sites as the
+  hosts; narrows 0227; accepted, built in part (#2485)
 - [0264](./adr/0264-the-you-space-screens-are-one-chat-for-each-bot-or-person-a-mailbox-with-what-needs-the-owner-and-a-tree-of-documents-with-search.md)
   — the You space's Chat is one chat for each bot or person with files
   on a message, Inbox is a column of mailboxes and filters with what
