@@ -11,7 +11,7 @@ import { EmptyState } from "../../../../_components/empty-state";
 import { orgHref } from "../../../../_components/navigation";
 import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { roleLabel, type OrgRole } from "../../../../_components/org-role";
+import { roleLabel, type OrgRole } from "../../../../_components/role-label";
 
 /** One team as its row shows it. */
 export type TeamRow = {

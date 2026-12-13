@@ -3,6 +3,8 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -277,7 +279,10 @@ func TestPrincipalFixture_DrivesDelegationThroughThePublicAPI(t *testing.T) {
 
 	status, body = c.do(http.MethodPost, "/orgs/"+acme+"/invitations", owner, `{"role":"member"}`)
 	require.Equal(t, http.StatusCreated, status, body)
-	member := c.register(field(t, body, "token"), "bob")
+	// The policy service is shared with the integration suite, which
+	// leaves state under the user name bob, so this run's member has a
+	// name of its own.
+	member := c.register(field(t, body, "token"), "bob-"+uniqueSuffix(t))
 	awaitDelivery(t, p.DatabaseURL)
 
 	status, body = c.delegate(member, acme)
@@ -446,4 +451,14 @@ func TestPrincipalFixture_PrepareRemovesWhatItCreatedWhenItFails(t *testing.T) {
 	assert.Contains(t, errOut, "database "+left+" was left behind")
 	assert.Contains(t, errOut, "cannot drop a template database")
 	assert.Contains(t, principalDatabases(t, conn), left)
+}
+
+// uniqueSuffix is a random suffix for a name this run owns, which the
+// integration suite's state in the shared policy service cannot hold.
+func uniqueSuffix(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 4)
+	_, err := rand.Read(b)
+	require.NoError(t, err)
+	return hex.EncodeToString(b)
 }

@@ -11,7 +11,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 
 import { ActionDialog } from "../../../../_components/action-dialog";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { roleLabel, type OrgRole } from "../../../../_components/org-role";
+import { roleLabel, type OrgRole } from "../../../../_components/role-label";
 import { Section } from "../../../../_components/section";
 
 const initialState: RevokeInvitationState = { status: "idle" };

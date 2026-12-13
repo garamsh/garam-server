@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
-import { roleLabel } from "../../../../_components/org-role";
+import { roleLabel } from "../../../../_components/role-label";
 import { notFound } from "next/navigation";
 
 import { DescriptionList } from "@/components/description-list";

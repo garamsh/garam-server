@@ -15,7 +15,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
-import { roleLabel, type OrgRole } from "../../../../../_components/org-role";
+import { roleLabel, type OrgRole } from "../../../../../_components/role-label";
 
 const updateState: UpdateOrgMemberState = { status: "idle" };
 const removeState: RemoveOrgMemberState = { status: "idle" };

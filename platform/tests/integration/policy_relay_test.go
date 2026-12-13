@@ -182,7 +182,7 @@ func TestPolicyRelay_AnOwnerWritesEachKindThroughItsLifecycle(t *testing.T) {
 			require.Equal(t, http.StatusOK, status, got)
 			var detail apigen.IamPolicyDetail
 			require.NoError(t, json.Unmarshal([]byte(got), &detail))
-			assert.Equal(t, apigen.Active, detail.Policy.Status)
+			assert.Equal(t, apigen.PolicyStatusActive, detail.Policy.Status)
 			assert.Equal(t, int32(2), detail.Policy.DefaultVersion)
 			assert.Equal(t, apigen.IamPolicyKind(name), detail.Policy.Kind)
 			require.Len(t, detail.Versions, 2, "versions, oldest first")

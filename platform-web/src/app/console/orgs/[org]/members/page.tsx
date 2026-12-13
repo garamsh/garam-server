@@ -20,7 +20,7 @@ import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { orgHref } from "../../../_components/navigation";
 import { readLocale } from "@/lib/locale-server";
 import { translator, type Translate } from "@/lib/messages";
-import { roleLabel } from "../../../_components/org-role";
+import { roleLabel } from "../../../_components/role-label";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { InviteDialog } from "./_components/invite-dialog";

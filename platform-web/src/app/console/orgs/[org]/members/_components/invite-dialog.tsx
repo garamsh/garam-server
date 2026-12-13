@@ -28,7 +28,7 @@ import {
 import { refuseUnsent } from "@/lib/unsent-action";
 
 import { useTranslator } from "@/lib/messages/locale-context";
-import { roleLabel } from "../../../../_components/org-role";
+import { roleLabel } from "../../../../_components/role-label";
 
 const initialState: CreateInvitationState = { status: "idle" };
 
