@@ -69,6 +69,7 @@ type Server struct {
 	chats         chat.Store
 	presences     presence.Store
 	documents     document.Store
+	cowork        document.NodeStore
 	market        product.Market
 	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process

@@ -66,3 +66,155 @@ UPDATE org_documents
 SET folder_id = sqlc.narg('folder_id')
 WHERE org_grn = @org_grn AND author_grn = @author_grn
   AND folder_id IS DISTINCT FROM sqlc.narg('folder_id');
+
+-- Cowork nodes (ADR-0287). A node's size is the bytes its row keeps:
+-- body, properties, drawer and file, each written as it is stored.
+
+-- name: EnsureReservedNodes :exec
+-- The trash and the bots' memory, made with the first node an
+-- organization writes and kept from then on.
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, reserved, drawer, author_grn, editor_grn, size)
+SELECT @org_grn, r.path, '', r.path, 'drawer', r.reserved, d.drawer, 'garam', 'garam', octet_length(d.drawer::text)
+FROM (VALUES ('.trash', 'trash'), ('.memory', 'memory')) AS r (path, reserved), (SELECT @drawer::jsonb AS drawer) AS d
+ON CONFLICT (org_grn, path) DO NOTHING;
+
+-- name: ListNodeChildren :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.parent = @parent AND n.name > @after
+ORDER BY n.name
+LIMIT @max;
+
+-- name: GetNode :one
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.id = @id;
+
+-- name: LockNode :one
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
+       coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.id = @id
+FOR UPDATE OF n;
+
+-- name: LockNodeAtPath :one
+-- The drawer a node is written into, held so that it is neither moved
+-- nor its fields changed while the write lasts.
+SELECT id, type, drawer FROM cowork_nodes WHERE org_grn = @org_grn AND path = @path FOR UPDATE;
+
+-- name: PathTaken :one
+SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE org_grn = @org_grn AND path = @path)::boolean AS taken;
+
+-- name: DrawerDepthUnder :one
+-- How many names the deepest drawer under the path has, 0 where none is.
+SELECT coalesce(max(array_length(string_to_array(path, '/'), 1)), 0)::integer AS depth
+FROM cowork_nodes
+WHERE org_grn = @org_grn AND type = 'drawer' AND starts_with(path, @path::text || '/');
+
+-- name: InsertNode :one
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, author_grn, editor_grn, size)
+VALUES (@org_grn, @path, @parent, @name, @type, @body, @properties, sqlc.narg('drawer'), @author_grn, @author_grn, 0)
+RETURNING id, created_at, changed_at;
+
+-- name: RefreshNodeSize :one
+-- A node's size, read off what its row and its file keep.
+UPDATE cowork_nodes
+SET size = octet_length(body) + octet_length(properties::text) + coalesce(octet_length(drawer::text), 0)
+         + coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
+WHERE id = @id
+RETURNING size;
+
+-- name: InsertNodeVersion :exec
+INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, editor_grn, size)
+SELECT n.id, n.version, @kind, n.path, n.body, n.properties, n.drawer, @editor_grn,
+       octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.drawer::text), 0)
+FROM cowork_nodes n WHERE n.id = @node_id;
+
+-- name: NodeVersionBody :one
+SELECT body FROM cowork_node_versions WHERE node_id = @node_id AND version = @version;
+
+-- name: UpdateNode :one
+UPDATE cowork_nodes
+SET body = @body, properties = @properties, drawer = sqlc.narg('drawer'), editor_grn = @editor_grn, version = @version,
+    changed_at = now()
+WHERE org_grn = @org_grn AND id = @id
+RETURNING changed_at;
+
+-- name: ChildProperties :many
+SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent = @parent ORDER BY name FOR UPDATE;
+
+-- name: SetNodeProperties :exec
+UPDATE cowork_nodes
+SET properties = @properties WHERE id = @id;
+
+-- name: MoveSubtree :execrows
+-- The node at old_path takes new_path, new_parent and new_name, and
+-- everything under it follows. Every SET reads the row as it was.
+UPDATE cowork_nodes
+SET path = @new_path::text || substr(path, char_length(@old_path::text) + 1),
+    parent = CASE WHEN path = @old_path::text THEN @new_parent::text
+                  ELSE @new_path::text || substr(parent, char_length(@old_path::text) + 1) END,
+    name = CASE WHEN path = @old_path::text THEN @new_name::text ELSE name END
+WHERE org_grn = @org_grn AND (path = @old_path::text OR starts_with(path, @old_path::text || '/'));
+
+-- name: MarkMoved :exec
+UPDATE cowork_nodes
+SET trashed_from = sqlc.narg('trashed_from'), properties = @properties, editor_grn = @editor_grn,
+    version = version + 1, changed_at = now()
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: DeleteSubtree :execrows
+DELETE FROM cowork_nodes
+WHERE org_grn = @org_grn AND (path = @path::text OR starts_with(path, @path::text || '/'));
+
+-- name: ListNodeVersions :many
+SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.editor_grn, v.at
+FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
+WHERE n.org_grn = @org_grn AND v.node_id = @node_id
+ORDER BY v.version DESC;
+
+-- name: GetNodeVersion :one
+SELECT v.version, v.kind, v.path, v.body, v.properties, v.drawer, v.editor_grn, v.at
+FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
+WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
+
+-- name: SearchNodes :many
+-- Nodes under the path under ('' for the whole space) whose name or body
+-- holds the query, the latest change first. The bots' memory is never
+-- searched here, and the trash only when under is in it.
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.reserved IS NULL
+  AND (n.search @@ websearch_to_tsquery('simple'::regconfig, @query::text) OR strpos(lower(n.name), lower(@query::text)) > 0)
+  AND (@under::text = '' OR n.path = @under::text OR starts_with(n.path, @under::text || '/'))
+  AND NOT starts_with(n.path, '.memory/')
+  AND (starts_with(@under::text, '.trash') OR NOT starts_with(n.path, '.trash/'))
+ORDER BY n.changed_at DESC, n.id
+LIMIT @max;
+
+-- name: PutNodeFile :exec
+INSERT INTO cowork_files (node_id, media_type, data) VALUES (@node_id, @media_type, @data)
+ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data;
+
+-- name: TouchNodeFile :exec
+UPDATE cowork_nodes
+SET editor_grn = @editor_grn, version = version + 1, changed_at = now()
+WHERE id = @id;
+
+-- name: GetNodeFile :one
+SELECT f.media_type, f.data FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
+WHERE n.org_grn = @org_grn AND f.node_id = @node_id;
+
+-- name: CoworkUsage :one
+WITH o AS (SELECT @org_grn::text AS grn)
+SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
+                  WHERE n.org_grn = o.grn), 0))::bigint AS bytes;

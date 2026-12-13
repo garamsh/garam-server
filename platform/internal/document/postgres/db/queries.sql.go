@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const childProperties = `-- name: ChildProperties :many
+SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent = $2 ORDER BY name FOR UPDATE
+`
+
+type ChildPropertiesParams struct {
+	OrgGrn string
+	Parent string
+}
+
+type ChildPropertiesRow struct {
+	ID         pgtype.UUID
+	Properties []byte
+}
+
+func (q *Queries) ChildProperties(ctx context.Context, arg ChildPropertiesParams) ([]ChildPropertiesRow, error) {
+	rows, err := q.db.Query(ctx, childProperties, arg.OrgGrn, arg.Parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChildPropertiesRow
+	for rows.Next() {
+		var i ChildPropertiesRow
+		if err := rows.Scan(&i.ID, &i.Properties); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countTopDocuments = `-- name: CountTopDocuments :one
 SELECT count(*)::bigint FROM org_documents WHERE org_grn = $1 AND folder_id IS NULL
 `
@@ -20,6 +54,79 @@ func (q *Queries) CountTopDocuments(ctx context.Context, orgGrn string) (int64, 
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const coworkUsage = `-- name: CoworkUsage :one
+WITH o AS (SELECT $1::text AS grn)
+SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
+                  WHERE n.org_grn = o.grn), 0))::bigint AS bytes
+`
+
+func (q *Queries) CoworkUsage(ctx context.Context, orgGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, coworkUsage, orgGrn)
+	var bytes int64
+	err := row.Scan(&bytes)
+	return bytes, err
+}
+
+const deleteSubtree = `-- name: DeleteSubtree :execrows
+DELETE FROM cowork_nodes
+WHERE org_grn = $1 AND (path = $2::text OR starts_with(path, $2::text || '/'))
+`
+
+type DeleteSubtreeParams struct {
+	OrgGrn string
+	Path   string
+}
+
+func (q *Queries) DeleteSubtree(ctx context.Context, arg DeleteSubtreeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSubtree, arg.OrgGrn, arg.Path)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const drawerDepthUnder = `-- name: DrawerDepthUnder :one
+SELECT coalesce(max(array_length(string_to_array(path, '/'), 1)), 0)::integer AS depth
+FROM cowork_nodes
+WHERE org_grn = $1 AND type = 'drawer' AND starts_with(path, $2::text || '/')
+`
+
+type DrawerDepthUnderParams struct {
+	OrgGrn string
+	Path   string
+}
+
+// How many names the deepest drawer under the path has, 0 where none is.
+func (q *Queries) DrawerDepthUnder(ctx context.Context, arg DrawerDepthUnderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, drawerDepthUnder, arg.OrgGrn, arg.Path)
+	var depth int32
+	err := row.Scan(&depth)
+	return depth, err
+}
+
+const ensureReservedNodes = `-- name: EnsureReservedNodes :exec
+
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, reserved, drawer, author_grn, editor_grn, size)
+SELECT $1, r.path, '', r.path, 'drawer', r.reserved, d.drawer, 'garam', 'garam', octet_length(d.drawer::text)
+FROM (VALUES ('.trash', 'trash'), ('.memory', 'memory')) AS r (path, reserved), (SELECT $2::jsonb AS drawer) AS d
+ON CONFLICT (org_grn, path) DO NOTHING
+`
+
+type EnsureReservedNodesParams struct {
+	OrgGrn string
+	Drawer []byte
+}
+
+// Cowork nodes (ADR-0287). A node's size is the bytes its row keeps:
+// body, properties, drawer and file, each written as it is stored.
+// The trash and the bots' memory, made with the first node an
+// organization writes and kept from then on.
+func (q *Queries) EnsureReservedNodes(ctx context.Context, arg EnsureReservedNodesParams) error {
+	_, err := q.db.Exec(ctx, ensureReservedNodes, arg.OrgGrn, arg.Drawer)
+	return err
 }
 
 const folderInOrg = `-- name: FolderInOrg :one
@@ -79,6 +186,127 @@ func (q *Queries) GetDocument(ctx context.Context, arg GetDocumentParams) (GetDo
 		&i.Version,
 		&i.CreatedAt,
 		&i.ChangedAt,
+	)
+	return i, err
+}
+
+const getNode = `-- name: GetNode :one
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = $1 AND n.id = $2
+`
+
+type GetNodeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type GetNodeRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, error) {
+	row := q.db.QueryRow(ctx, getNode, arg.OrgGrn, arg.ID)
+	var i GetNodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Path,
+		&i.Parent,
+		&i.Name,
+		&i.Type,
+		&i.Reserved,
+		&i.Body,
+		&i.Properties,
+		&i.Drawer,
+		&i.TrashedFrom,
+		&i.AuthorGrn,
+		&i.EditorGrn,
+		&i.Version,
+		&i.Size,
+		&i.CreatedAt,
+		&i.ChangedAt,
+		&i.MediaType,
+		&i.FileBytes,
+	)
+	return i, err
+}
+
+const getNodeFile = `-- name: GetNodeFile :one
+SELECT f.media_type, f.data FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
+WHERE n.org_grn = $1 AND f.node_id = $2
+`
+
+type GetNodeFileParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+type GetNodeFileRow struct {
+	MediaType string
+	Data      []byte
+}
+
+func (q *Queries) GetNodeFile(ctx context.Context, arg GetNodeFileParams) (GetNodeFileRow, error) {
+	row := q.db.QueryRow(ctx, getNodeFile, arg.OrgGrn, arg.NodeID)
+	var i GetNodeFileRow
+	err := row.Scan(&i.MediaType, &i.Data)
+	return i, err
+}
+
+const getNodeVersion = `-- name: GetNodeVersion :one
+SELECT v.version, v.kind, v.path, v.body, v.properties, v.drawer, v.editor_grn, v.at
+FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
+WHERE n.org_grn = $1 AND v.node_id = $2 AND v.version = $3
+`
+
+type GetNodeVersionParams struct {
+	OrgGrn  string
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+type GetNodeVersionRow struct {
+	Version    int32
+	Kind       string
+	Path       string
+	Body       string
+	Properties []byte
+	Drawer     []byte
+	EditorGrn  string
+	At         pgtype.Timestamptz
+}
+
+func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) (GetNodeVersionRow, error) {
+	row := q.db.QueryRow(ctx, getNodeVersion, arg.OrgGrn, arg.NodeID, arg.Version)
+	var i GetNodeVersionRow
+	err := row.Scan(
+		&i.Version,
+		&i.Kind,
+		&i.Path,
+		&i.Body,
+		&i.Properties,
+		&i.Drawer,
+		&i.EditorGrn,
+		&i.At,
 	)
 	return i, err
 }
@@ -144,6 +372,65 @@ func (q *Queries) InsertFolder(ctx context.Context, arg InsertFolderParams) (Ins
 	var i InsertFolderRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const insertNode = `-- name: InsertNode :one
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, author_grn, editor_grn, size)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, 0)
+RETURNING id, created_at, changed_at
+`
+
+type InsertNodeParams struct {
+	OrgGrn     string
+	Path       string
+	Parent     string
+	Name       string
+	Type       string
+	Body       string
+	Properties []byte
+	Drawer     []byte
+	AuthorGrn  string
+}
+
+type InsertNodeRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	ChangedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertNodeRow, error) {
+	row := q.db.QueryRow(ctx, insertNode,
+		arg.OrgGrn,
+		arg.Path,
+		arg.Parent,
+		arg.Name,
+		arg.Type,
+		arg.Body,
+		arg.Properties,
+		arg.Drawer,
+		arg.AuthorGrn,
+	)
+	var i InsertNodeRow
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.ChangedAt)
+	return i, err
+}
+
+const insertNodeVersion = `-- name: InsertNodeVersion :exec
+INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, editor_grn, size)
+SELECT n.id, n.version, $1, n.path, n.body, n.properties, n.drawer, $2,
+       octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.drawer::text), 0)
+FROM cowork_nodes n WHERE n.id = $3
+`
+
+type InsertNodeVersionParams struct {
+	Kind      string
+	EditorGrn string
+	NodeID    pgtype.UUID
+}
+
+func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionParams) error {
+	_, err := q.db.Exec(ctx, insertNodeVersion, arg.Kind, arg.EditorGrn, arg.NodeID)
+	return err
 }
 
 const insertVersion = `-- name: InsertVersion :exec
@@ -283,6 +570,140 @@ func (q *Queries) ListFolders(ctx context.Context, orgGrn string) ([]ListFolders
 	return items, nil
 }
 
+const listNodeChildren = `-- name: ListNodeChildren :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = $1 AND n.parent = $2 AND n.name > $3
+ORDER BY n.name
+LIMIT $4
+`
+
+type ListNodeChildrenParams struct {
+	OrgGrn string
+	Parent string
+	After  string
+	Max    int32
+}
+
+type ListNodeChildrenRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+func (q *Queries) ListNodeChildren(ctx context.Context, arg ListNodeChildrenParams) ([]ListNodeChildrenRow, error) {
+	rows, err := q.db.Query(ctx, listNodeChildren,
+		arg.OrgGrn,
+		arg.Parent,
+		arg.After,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeChildrenRow
+	for rows.Next() {
+		var i ListNodeChildrenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Parent,
+			&i.Name,
+			&i.Type,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.TrashedFrom,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeVersions = `-- name: ListNodeVersions :many
+SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.editor_grn, v.at
+FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
+WHERE n.org_grn = $1 AND v.node_id = $2
+ORDER BY v.version DESC
+`
+
+type ListNodeVersionsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
+
+type ListNodeVersionsRow struct {
+	Version    int32
+	Kind       string
+	Path       string
+	Body       string
+	Properties []byte
+	Drawer     []byte
+	EditorGrn  string
+	At         pgtype.Timestamptz
+}
+
+func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsParams) ([]ListNodeVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listNodeVersions, arg.OrgGrn, arg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeVersionsRow
+	for rows.Next() {
+		var i ListNodeVersionsRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Kind,
+			&i.Path,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.EditorGrn,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDocument = `-- name: LockDocument :one
 SELECT id, folder_id, title, description, format, content, access, author_grn, editor_grn, version, created_at, changed_at
 FROM org_documents WHERE org_grn = $1 AND id = $2 FOR UPDATE
@@ -328,6 +749,118 @@ func (q *Queries) LockDocument(ctx context.Context, arg LockDocumentParams) (Loc
 	return i, err
 }
 
+const lockNode = `-- name: LockNode :one
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
+       coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+FROM cowork_nodes n
+WHERE n.org_grn = $1 AND n.id = $2
+FOR UPDATE OF n
+`
+
+type LockNodeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type LockNodeRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow, error) {
+	row := q.db.QueryRow(ctx, lockNode, arg.OrgGrn, arg.ID)
+	var i LockNodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Path,
+		&i.Parent,
+		&i.Name,
+		&i.Type,
+		&i.Reserved,
+		&i.Body,
+		&i.Properties,
+		&i.Drawer,
+		&i.TrashedFrom,
+		&i.AuthorGrn,
+		&i.EditorGrn,
+		&i.Version,
+		&i.Size,
+		&i.CreatedAt,
+		&i.ChangedAt,
+		&i.MediaType,
+		&i.FileBytes,
+	)
+	return i, err
+}
+
+const lockNodeAtPath = `-- name: LockNodeAtPath :one
+SELECT id, type, drawer FROM cowork_nodes WHERE org_grn = $1 AND path = $2 FOR UPDATE
+`
+
+type LockNodeAtPathParams struct {
+	OrgGrn string
+	Path   string
+}
+
+type LockNodeAtPathRow struct {
+	ID     pgtype.UUID
+	Type   string
+	Drawer []byte
+}
+
+// The drawer a node is written into, held so that it is neither moved
+// nor its fields changed while the write lasts.
+func (q *Queries) LockNodeAtPath(ctx context.Context, arg LockNodeAtPathParams) (LockNodeAtPathRow, error) {
+	row := q.db.QueryRow(ctx, lockNodeAtPath, arg.OrgGrn, arg.Path)
+	var i LockNodeAtPathRow
+	err := row.Scan(&i.ID, &i.Type, &i.Drawer)
+	return i, err
+}
+
+const markMoved = `-- name: MarkMoved :exec
+UPDATE cowork_nodes
+SET trashed_from = $1, properties = $2, editor_grn = $3,
+    version = version + 1, changed_at = now()
+WHERE org_grn = $4 AND id = $5
+`
+
+type MarkMovedParams struct {
+	TrashedFrom pgtype.Text
+	Properties  []byte
+	EditorGrn   string
+	OrgGrn      string
+	ID          pgtype.UUID
+}
+
+func (q *Queries) MarkMoved(ctx context.Context, arg MarkMovedParams) error {
+	_, err := q.db.Exec(ctx, markMoved,
+		arg.TrashedFrom,
+		arg.Properties,
+		arg.EditorGrn,
+		arg.OrgGrn,
+		arg.ID,
+	)
+	return err
+}
+
 const moveOwnDocuments = `-- name: MoveOwnDocuments :execrows
 UPDATE org_documents
 SET folder_id = $1
@@ -349,6 +882,223 @@ func (q *Queries) MoveOwnDocuments(ctx context.Context, arg MoveOwnDocumentsPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const moveSubtree = `-- name: MoveSubtree :execrows
+UPDATE cowork_nodes
+SET path = $1::text || substr(path, char_length($2::text) + 1),
+    parent = CASE WHEN path = $2::text THEN $3::text
+                  ELSE $1::text || substr(parent, char_length($2::text) + 1) END,
+    name = CASE WHEN path = $2::text THEN $4::text ELSE name END
+WHERE org_grn = $5 AND (path = $2::text OR starts_with(path, $2::text || '/'))
+`
+
+type MoveSubtreeParams struct {
+	NewPath   string
+	OldPath   string
+	NewParent string
+	NewName   string
+	OrgGrn    string
+}
+
+// The node at old_path takes new_path, new_parent and new_name, and
+// everything under it follows. Every SET reads the row as it was.
+func (q *Queries) MoveSubtree(ctx context.Context, arg MoveSubtreeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveSubtree,
+		arg.NewPath,
+		arg.OldPath,
+		arg.NewParent,
+		arg.NewName,
+		arg.OrgGrn,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const nodeVersionBody = `-- name: NodeVersionBody :one
+SELECT body FROM cowork_node_versions WHERE node_id = $1 AND version = $2
+`
+
+type NodeVersionBodyParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+func (q *Queries) NodeVersionBody(ctx context.Context, arg NodeVersionBodyParams) (string, error) {
+	row := q.db.QueryRow(ctx, nodeVersionBody, arg.NodeID, arg.Version)
+	var body string
+	err := row.Scan(&body)
+	return body, err
+}
+
+const pathTaken = `-- name: PathTaken :one
+SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE org_grn = $1 AND path = $2)::boolean AS taken
+`
+
+type PathTakenParams struct {
+	OrgGrn string
+	Path   string
+}
+
+func (q *Queries) PathTaken(ctx context.Context, arg PathTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pathTaken, arg.OrgGrn, arg.Path)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
+}
+
+const putNodeFile = `-- name: PutNodeFile :exec
+INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, $2, $3)
+ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data
+`
+
+type PutNodeFileParams struct {
+	NodeID    pgtype.UUID
+	MediaType string
+	Data      []byte
+}
+
+func (q *Queries) PutNodeFile(ctx context.Context, arg PutNodeFileParams) error {
+	_, err := q.db.Exec(ctx, putNodeFile, arg.NodeID, arg.MediaType, arg.Data)
+	return err
+}
+
+const refreshNodeSize = `-- name: RefreshNodeSize :one
+UPDATE cowork_nodes
+SET size = octet_length(body) + octet_length(properties::text) + coalesce(octet_length(drawer::text), 0)
+         + coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
+WHERE id = $1
+RETURNING size
+`
+
+// A node's size, read off what its row and its file keep.
+func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, refreshNodeSize, id)
+	var size int64
+	err := row.Scan(&size)
+	return size, err
+}
+
+const searchNodes = `-- name: SearchNodes :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = $1 AND n.reserved IS NULL
+  AND (n.search @@ websearch_to_tsquery('simple'::regconfig, $2::text) OR strpos(lower(n.name), lower($2::text)) > 0)
+  AND ($3::text = '' OR n.path = $3::text OR starts_with(n.path, $3::text || '/'))
+  AND NOT starts_with(n.path, '.memory/')
+  AND (starts_with($3::text, '.trash') OR NOT starts_with(n.path, '.trash/'))
+ORDER BY n.changed_at DESC, n.id
+LIMIT $4
+`
+
+type SearchNodesParams struct {
+	OrgGrn string
+	Query  string
+	Under  string
+	Max    int32
+}
+
+type SearchNodesRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+// Nodes under the path under (” for the whole space) whose name or body
+// holds the query, the latest change first. The bots' memory is never
+// searched here, and the trash only when under is in it.
+func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]SearchNodesRow, error) {
+	rows, err := q.db.Query(ctx, searchNodes,
+		arg.OrgGrn,
+		arg.Query,
+		arg.Under,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchNodesRow
+	for rows.Next() {
+		var i SearchNodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Parent,
+			&i.Name,
+			&i.Type,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.TrashedFrom,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setNodeProperties = `-- name: SetNodeProperties :exec
+UPDATE cowork_nodes
+SET properties = $1 WHERE id = $2
+`
+
+type SetNodePropertiesParams struct {
+	Properties []byte
+	ID         pgtype.UUID
+}
+
+func (q *Queries) SetNodeProperties(ctx context.Context, arg SetNodePropertiesParams) error {
+	_, err := q.db.Exec(ctx, setNodeProperties, arg.Properties, arg.ID)
+	return err
+}
+
+const touchNodeFile = `-- name: TouchNodeFile :exec
+UPDATE cowork_nodes
+SET editor_grn = $1, version = version + 1, changed_at = now()
+WHERE id = $2
+`
+
+type TouchNodeFileParams struct {
+	EditorGrn string
+	ID        pgtype.UUID
+}
+
+func (q *Queries) TouchNodeFile(ctx context.Context, arg TouchNodeFileParams) error {
+	_, err := q.db.Exec(ctx, touchNodeFile, arg.EditorGrn, arg.ID)
+	return err
 }
 
 const updateDocument = `-- name: UpdateDocument :one
@@ -378,6 +1128,39 @@ func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) 
 		arg.Content,
 		arg.Access,
 		arg.FolderID,
+		arg.EditorGrn,
+		arg.Version,
+		arg.OrgGrn,
+		arg.ID,
+	)
+	var changed_at pgtype.Timestamptz
+	err := row.Scan(&changed_at)
+	return changed_at, err
+}
+
+const updateNode = `-- name: UpdateNode :one
+UPDATE cowork_nodes
+SET body = $1, properties = $2, drawer = $3, editor_grn = $4, version = $5,
+    changed_at = now()
+WHERE org_grn = $6 AND id = $7
+RETURNING changed_at
+`
+
+type UpdateNodeParams struct {
+	Body       string
+	Properties []byte
+	Drawer     []byte
+	EditorGrn  string
+	Version    int32
+	OrgGrn     string
+	ID         pgtype.UUID
+}
+
+func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, updateNode,
+		arg.Body,
+		arg.Properties,
+		arg.Drawer,
 		arg.EditorGrn,
 		arg.Version,
 		arg.OrgGrn,

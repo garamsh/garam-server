@@ -279,6 +279,27 @@ together ([ADR-0277](./adr/0277-an-organization-keeps-documents-in-folders-that-
   with `iam:document.write`; it moves no one else's and writes no
   version.
 
+### Cowork
+
+An organization keeps its Cowork as a tree of typed nodes in drawers
+([ADR-0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)),
+beside its documents until #2890.
+
+- A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
+  or `canvas` at a path unique in the organization; a rename is a move.
+- Only a drawer holds nodes, three deep. A drawer names its nodes'
+  fields, default type, template and view, and a node's properties are
+  refused unless its drawer's fields take them.
+- `.trash` and `.memory` are reserved. Deleting moves into the trash;
+  restoring returns to the drawer left, or the top. Deleting for good is
+  the author's or theirs with `iam:document.manage`. Members do not reach
+  the memory.
+- Every change is a version, merged over the version it was written on.
+- Search matches names and bodies under a path, leaving out the trash
+  unless the path is in it.
+- A file node keeps one file of up to 8 MiB, and the Cowork holds at most
+  1 GiB per organization.
+
 ### Presence and work
 
 Members and bots show whether they are online and what each was given

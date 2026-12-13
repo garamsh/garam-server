@@ -2289,3 +2289,8 @@ ADRs:
   — an agent reports its own presence under its execution fence and
   People shows its dot, and a member sets their notifications, email
   included, from the web gear; completes 0279; accepted (#2860, #2823)
+- [0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)
+  — an organization keeps its Cowork as a tree of typed nodes in
+  drawers three deep, each drawer a schema for what it holds, with a
+  trash, the bots' memory, a version per change, scoped search and a
+  size limit; extends 0277; accepted (#2881)

@@ -86,6 +86,11 @@ tags:
     description: >-
       An organization's chat: what its members and bots say to each other and
       to a group, with the unread state of each conversation (ADR-0274).
+  - name: cowork
+    description: >-
+      An organization's Cowork: a tree of drawers, pages, chat rooms,
+      schedules, to-dos, files and canvases keyed by path, every node a
+      markdown body plus properties and every change a version (ADR-0287).
   - name: document
     description: >-
       An organization's documents, in folders, in md, html, txt or canvas,
@@ -6206,6 +6211,462 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes:
+    get:
+      operationId: listCoworkNodes
+      tags: [cowork]
+      summary: List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The nodes in the drawer at `parent`, the top where absent, by name and
+        without their bodies, 200 to a page; `next` of a page is the `after` of
+        the one after it. The top holds the reserved drawers `.trash` and
+        `.memory`; nothing under `.memory` is listed here, since a bot's memory
+        is the bot's and its owner's (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: parent
+          in: query
+          required: false
+          description: The path of a drawer, names joined by `/`.
+          schema:
+            type: string
+            maxLength: 1000
+        - name: after
+          in: query
+          required: false
+          description: The name the page before ended at.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: The nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createCoworkNode
+      tags: [cowork]
+      summary: Make a node in a drawer of the organization's Cowork. Requires `iam:document.write`.
+      description: >-
+        The caller is its author. A node without a type takes its drawer's
+        default type, and without a body its drawer's template where the types
+        match. Its properties are the drawer's fields; a new drawer says what
+        its own children follow, and drawers nest at most three deep. Nothing
+        is made in `.trash` or `.memory`, and the organization's Cowork holds at
+        most 1 GiB (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkNodeDraft'
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}:
+    get:
+      operationId: getCoworkNode
+      tags: [cowork]
+      summary: Read a node of the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The node with its body. A node of another organization, or under
+        `.memory`, is answered as one that does not exist (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: changeCoworkNode
+      tags: [cowork]
+      summary: Change a node's body, properties or drawer. Requires `iam:document.write`.
+      description: >-
+        Each field that is present is changed, and every change is a version. A
+        body written over `version` is merged into what others wrote since:
+        where they changed the same place the answer is 409. Properties are
+        replaced whole and follow the drawer's fields. A drawer whose fields
+        change keeps in each child only the values its fields still hold. A
+        change that changes nothing is 400; a node in `.trash` is restored
+        before it is changed (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkNodeChange'
+      responses:
+        '200':
+          description: The node as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: trashCoworkNode
+      tags: [cowork]
+      summary: Move a node and what it holds to the trash. Requires `iam:document.write`.
+      description: >-
+        The node goes into `.trash` with what it holds, under its own name or
+        its name with the lowest free ` (n)`, and remembers the drawer it was
+        in. The reserved drawers are not trashed (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The node in the trash.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/move:
+    post:
+      operationId: moveCoworkNode
+      tags: [cowork]
+      summary: Move or rename a node within the organization's Cowork. Requires `iam:document.write`.
+      description: >-
+        The node and what it holds go to `name` in the drawer at `parent`; the
+        node keeps its name where `name` is absent. A drawer does not move into
+        itself, drawers stay at most three deep, and the node keeps the
+        properties its new drawer's fields hold. A move is a version
+        (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkNodeMove'
+      responses:
+        '200':
+          description: The node where it now is.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/restore:
+    post:
+      operationId: restoreCoworkNode
+      tags: [cowork]
+      summary: Bring a node back from the trash. Requires `iam:document.write`.
+      description: >-
+        A node that was moved to `.trash` goes back with what it holds to the
+        drawer it was in, or to the top where that drawer is gone or would be
+        too deep, under its name or the lowest free ` (n)` (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The node where it now is.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/purge:
+    post:
+      operationId: purgeCoworkNode
+      tags: [cowork]
+      summary: Delete for good a node in the trash. Requires `iam:document.write`.
+      description: >-
+        The node, what it holds, their versions and their files are deleted. Its
+        author deletes it, and a holder of `iam:document.manage` deletes any
+        (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/versions:
+    get:
+      operationId: listCoworkNodeVersions
+      tags: [cowork]
+      summary: List a node's versions. Requires `iam:document.read`.
+      description: >-
+        Every version of the node, the latest first, without their bodies: what
+        kind of change made it, where the node stood, who made it and when
+        (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeVersionList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/versions/{version}:
+    get:
+      operationId: getCoworkNodeVersion
+      tags: [cowork]
+      summary: Read one version of a node. Requires `iam:document.read`.
+      description: The version with its body, properties and drawer (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeVersion'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/file:
+    get:
+      operationId: getCoworkFile
+      tags: [cowork]
+      summary: Download a file node's file. Requires `iam:document.read`.
+      description: The file is sent as an attachment and never rendered (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCoworkFile
+      tags: [cowork]
+      summary: Keep a file in a file node. Requires `iam:document.write`.
+      description: >-
+        The body is the file's bytes, at most 8 MiB (413 above it); it replaces
+        the file the node held and is a version. Its media type is read from
+        the node's name (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/search:
+    get:
+      operationId: searchCowork
+      tags: [cowork]
+      summary: Search the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The nodes whose name or body holds `q`, the latest change first, at most
+        50, without their bodies. `under` scopes it to a drawer or a subtree;
+        the whole space where absent. `.memory` is never searched, and
+        `.trash` only when `under` is in it (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: under
+          in: query
+          required: false
+          description: The path of the drawer or subtree to search.
+          schema:
+            type: string
+            maxLength: 1000
+      responses:
+        '200':
+          description: The nodes found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/usage:
+    get:
+      operationId: getCoworkUsage
+      tags: [cowork]
+      summary: How much the organization's Cowork holds. Requires `iam:document.read`.
+      description: >-
+        The bytes of every node, version and file, and the limit they count
+        against (ADR-0287).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkUsage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/presence:
     get:
       operationId: listPresence
@@ -7393,6 +7854,15 @@ components:
       required: true
       description: A document's identifier.
       x-go-name: DocumentID
+      schema:
+        type: string
+        maxLength: 64
+    coworkNode:
+      name: node
+      in: path
+      required: true
+      description: A Cowork node's identifier.
+      x-go-name: CoworkNodeID
       schema:
         type: string
         maxLength: 64
@@ -11017,6 +11487,224 @@ components:
           description: The identifier of the folder to move it to, empty for the top.
         access:
           $ref: '#/components/schemas/DocumentAccess'
+    CoworkNodeType:
+      type: string
+      enum: [drawer, page, chat_room, schedule, todo, file, canvas]
+      x-enum-varnames: [CoworkDrawerNode, CoworkPageNode, CoworkChatRoomNode, CoworkScheduleNode, CoworkTodoNode, CoworkFileNode, CoworkCanvasNode]
+    CoworkFieldKind:
+      type: string
+      enum: [text, number, date, person, select, checkbox]
+      x-enum-varnames: [CoworkFieldText, CoworkFieldNumber, CoworkFieldDate, CoworkFieldPerson, CoworkFieldSelect, CoworkFieldCheckbox]
+    CoworkView:
+      type: string
+      enum: [list, table, board, calendar]
+      x-enum-varnames: [CoworkViewList, CoworkViewTable, CoworkViewBoard, CoworkViewCalendar]
+    CoworkField:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        kind:
+          $ref: '#/components/schemas/CoworkFieldKind'
+        options:
+          type: array
+          maxItems: 50
+          description: The values a `select` field takes, and only a `select` field.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+    CoworkDrawer:
+      type: object
+      description: What a drawer says of its children.
+      properties:
+        fields:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/CoworkField'
+        defaultType:
+          $ref: '#/components/schemas/CoworkNodeType'
+        template:
+          type: string
+          maxLength: 131072
+          description: The body a new child of the default type starts with.
+        view:
+          $ref: '#/components/schemas/CoworkView'
+    CoworkProperties:
+      type: object
+      additionalProperties: true
+      description: >-
+        Values of the drawer's fields by field name: a string for text, a
+        `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a
+        select, a number, or a boolean for a checkbox.
+    CoworkFile:
+      type: object
+      required: [mediaType, bytes]
+      properties:
+        mediaType:
+          type: string
+        bytes:
+          type: integer
+          minimum: 0
+    CoworkNode:
+      type: object
+      required: [id, path, parent, name, type, properties, author, editor, version, size, createdAt, changedAt]
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+          description: The node's names from the top joined by `/`, its key in the space.
+        parent:
+          type: string
+          description: The path of the drawer it is in, empty at the top.
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/CoworkNodeType'
+        reserved:
+          type: string
+          enum: [trash, memory]
+          x-enum-varnames: [CoworkReservedTrash, CoworkReservedMemory]
+          description: Set on the two drawers garam keeps.
+        body:
+          type: string
+          description: Its markdown body, or a canvas; absent in a list.
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
+        drawer:
+          $ref: '#/components/schemas/CoworkDrawer'
+        trashedFrom:
+          type: string
+          description: Set on a node moved to the trash, the path of the drawer it was in, empty for the top.
+        file:
+          $ref: '#/components/schemas/CoworkFile'
+        author:
+          type: string
+          description: The GRN of whoever made it.
+        editor:
+          type: string
+          description: The GRN of whoever last changed it.
+        version:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The bytes it keeps, its file included, its versions not.
+        createdAt:
+          type: string
+          format: date-time
+        changedAt:
+          type: string
+          format: date-time
+    CoworkNodeList:
+      type: object
+      required: [nodes]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkNode'
+        next:
+          type: string
+          description: The `after` of the next page, absent on the last.
+    CoworkNodeDraft:
+      type: object
+      required: [name]
+      properties:
+        parent:
+          type: string
+          maxLength: 1000
+          description: The path of the drawer it goes in, the top where absent.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: '#/components/schemas/CoworkNodeType'
+        body:
+          type: string
+          maxLength: 131072
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
+        drawer:
+          $ref: '#/components/schemas/CoworkDrawer'
+    CoworkNodeChange:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 131072
+        version:
+          type: integer
+          minimum: 1
+          description: The version the body was written over.
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
+        drawer:
+          $ref: '#/components/schemas/CoworkDrawer'
+    CoworkNodeMove:
+      type: object
+      properties:
+        parent:
+          type: string
+          maxLength: 1000
+          description: The path of the drawer it goes to, the top where absent.
+        name:
+          type: string
+          maxLength: 100
+          description: The name it takes there, its own where absent.
+    CoworkNodeVersion:
+      type: object
+      required: [version, kind, path, properties, editor, at]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          enum: [create, edit, move, trash, restore, file]
+          x-enum-varnames: [CoworkVersionCreate, CoworkVersionEdit, CoworkVersionMove, CoworkVersionTrash, CoworkVersionRestore, CoworkVersionFile]
+        path:
+          type: string
+        body:
+          type: string
+          description: Absent in a list.
+        properties:
+          $ref: '#/components/schemas/CoworkProperties'
+        drawer:
+          $ref: '#/components/schemas/CoworkDrawer'
+        editor:
+          type: string
+        at:
+          type: string
+          format: date-time
+    CoworkNodeVersionList:
+      type: object
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkNodeVersion'
+    CoworkUsage:
+      type: object
+      required: [bytes, limit]
+      properties:
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
     ProductDraft:
       type: object
       required: [name, manager]
