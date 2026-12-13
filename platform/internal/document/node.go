@@ -112,6 +112,10 @@ const (
 	// SpaceLimitBytes is what an organization's Cowork may hold: the
 	// bytes of its nodes, their versions and their files.
 	SpaceLimitBytes = 1 << 30
+	// TreeNodes is the most nodes a tree answers (ADR-0288).
+	TreeNodes = 2000
+	// MaxPins is the most nodes an organization pins (ADR-0288).
+	MaxPins = 20
 )
 
 // Sentinel errors.
@@ -149,6 +153,8 @@ var (
 	// managing documents.
 	ErrNotYours = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.not_yours",
 		"only who made it or an administrator deletes it for good", nil)
+	ErrPins = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.pins",
+		fmt.Sprintf("an organization pins at most %d nodes", MaxPins), nil)
 )
 
 // Field is one column of a drawer's children.
@@ -281,6 +287,14 @@ type NodeStore interface {
 	File(ctx context.Context, org grn.GRN, id string) (Node, []byte, error)
 	// Usage answers the bytes the organization's Cowork holds.
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
+	// Tree answers every node outside the trash and the memory, by path,
+	// without bodies; the two reserved drawers are in it, what they hold
+	// is not.
+	Tree(ctx context.Context, org grn.GRN) ([]Node, error)
+	// Pins answers the pinned nodes outside the trash, first pinned first.
+	Pins(ctx context.Context, org grn.GRN) ([]Node, error)
+	// Pin pins a node, or unpins it with on false; neither is a version.
+	Pin(ctx context.Context, org grn.GRN, id string, on bool) error
 }
 
 // NodeName checks a name a member gives a node.

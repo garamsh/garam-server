@@ -184,6 +184,17 @@ export {
   type OrgDocument,
 } from "./api/documents";
 export {
+  COWORK_TYPES,
+  lookupCoworkChildren,
+  lookupCoworkNode,
+  lookupCoworkPins,
+  lookupCoworkTree,
+  type CoworkDrawer,
+  type CoworkNode,
+  type CoworkNodeList,
+  type CoworkNodeType,
+} from "./api/cowork";
+export {
   lookupProductBoard,
   lookupProductOrder,
   lookupProductOrders,

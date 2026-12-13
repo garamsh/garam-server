@@ -2294,3 +2294,8 @@ ADRs:
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
   size limit; extends 0277; accepted (#2881)
+- [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
+  — an organization pins Cowork nodes, reads its whole tree at once, and
+  the web console draws its Cowork as mockup 14 does: the tree, pins,
+  trash and memory in the list column, the root drawer as home;
+  extends 0287; accepted (#2884)

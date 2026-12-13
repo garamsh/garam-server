@@ -116,6 +116,27 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 	assert.ErrorIs(t, err, document.ErrUnknownNode)
 	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, one.ID, true), document.ErrNotTrashed)
 
+	tree, err := store.Tree(ctx, w.org)
+	require.NoError(t, err)
+	paths := make([]string, 0, len(tree))
+	for _, n := range tree {
+		paths = append(paths, n.Path)
+		assert.Empty(t, n.Body, "a tree carries no bodies")
+	}
+	assert.Equal(t, []string{".memory", ".trash", "Work", "Work/B", "Work/B/C", "Work/One"}, paths)
+
+	require.NoError(t, store.Pin(ctx, w.org, one.ID, true))
+	require.NoError(t, store.Pin(ctx, w.org, one.ID, true), "pinning twice is one pin")
+	assert.ErrorIs(t, store.Pin(ctx, w.org, top[1].ID, true), document.ErrReserved)
+	pins, err := store.Pins(ctx, w.org)
+	require.NoError(t, err)
+	require.Len(t, pins, 1)
+	assert.Equal(t, one.ID, pins[0].ID)
+	require.NoError(t, store.Pin(ctx, w.org, one.ID, false))
+	pins, err = store.Pins(ctx, w.org)
+	require.NoError(t, err)
+	assert.Empty(t, pins)
+
 	used, err := store.Usage(ctx, w.org)
 	require.NoError(t, err)
 	assert.Positive(t, used)

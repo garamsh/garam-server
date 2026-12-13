@@ -6667,6 +6667,98 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/tree:
+    get:
+      operationId: getCoworkTree
+      tags: [cowork]
+      summary: Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
+      description: >-
+        The nodes by path, the trash and the memory drawers included and what
+        they hold left out, at most 2000 (ADR-0288).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/pins:
+    get:
+      operationId: listCoworkPins
+      tags: [cowork]
+      summary: The organization's pinned nodes. Requires `iam:document.read`.
+      description: >-
+        The pinned nodes outside the trash, without bodies, first pinned first
+        (ADR-0288).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The pins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/pin:
+    put:
+      operationId: pinCoworkNode
+      tags: [cowork]
+      summary: Pin a node for the organization. Requires `iam:document.write`.
+      description: >-
+        Pins a node to the top of the organization's tree; a pin is no
+        version. A reserved node or one in the trash is refused, and so is a
+        pin past 20 (ADR-0288).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '204':
+          description: Pinned.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unpinCoworkNode
+      tags: [cowork]
+      summary: Unpin a node. Requires `iam:document.write`.
+      description: Takes the node's pin off, if it has one (ADR-0288).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '204':
+          description: Unpinned.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/presence:
     get:
       operationId: listPresence

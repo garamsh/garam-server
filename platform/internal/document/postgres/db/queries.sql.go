@@ -45,6 +45,17 @@ func (q *Queries) ChildProperties(ctx context.Context, arg ChildPropertiesParams
 	return items, nil
 }
 
+const countNodePins = `-- name: CountNodePins :one
+SELECT count(*)::integer FROM cowork_pins WHERE org_grn = $1
+`
+
+func (q *Queries) CountNodePins(ctx context.Context, orgGrn string) (int32, error) {
+	row := q.db.QueryRow(ctx, countNodePins, orgGrn)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countTopDocuments = `-- name: CountTopDocuments :one
 SELECT count(*)::bigint FROM org_documents WHERE org_grn = $1 AND folder_id IS NULL
 `
@@ -652,6 +663,150 @@ func (q *Queries) ListNodeChildren(ctx context.Context, arg ListNodeChildrenPara
 	return items, nil
 }
 
+const listNodePins = `-- name: ListNodePins :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE p.org_grn = $1 AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY p.pinned_at
+`
+
+type ListNodePinsRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePinsRow, error) {
+	rows, err := q.db.Query(ctx, listNodePins, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodePinsRow
+	for rows.Next() {
+		var i ListNodePinsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Parent,
+			&i.Name,
+			&i.Type,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.TrashedFrom,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeTree = `-- name: ListNodeTree :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = $1 AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY n.path COLLATE "C"
+LIMIT $2
+`
+
+type ListNodeTreeParams struct {
+	OrgGrn string
+	Max    int32
+}
+
+type ListNodeTreeRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+func (q *Queries) ListNodeTree(ctx context.Context, arg ListNodeTreeParams) ([]ListNodeTreeRow, error) {
+	rows, err := q.db.Query(ctx, listNodeTree, arg.OrgGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeTreeRow
+	for rows.Next() {
+		var i ListNodeTreeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Parent,
+			&i.Name,
+			&i.Type,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.TrashedFrom,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNodeVersions = `-- name: ListNodeVersions :many
 SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.editor_grn, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
@@ -949,6 +1104,21 @@ func (q *Queries) PathTaken(ctx context.Context, arg PathTakenParams) (bool, err
 	return taken, err
 }
 
+const pinNode = `-- name: PinNode :exec
+INSERT INTO cowork_pins (node_id, org_grn) VALUES ($1, $2)
+ON CONFLICT (node_id) DO NOTHING
+`
+
+type PinNodeParams struct {
+	NodeID pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) PinNode(ctx context.Context, arg PinNodeParams) error {
+	_, err := q.db.Exec(ctx, pinNode, arg.NodeID, arg.OrgGrn)
+	return err
+}
+
 const putNodeFile = `-- name: PutNodeFile :exec
 INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, $2, $3)
 ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data
@@ -1098,6 +1268,20 @@ type TouchNodeFileParams struct {
 
 func (q *Queries) TouchNodeFile(ctx context.Context, arg TouchNodeFileParams) error {
 	_, err := q.db.Exec(ctx, touchNodeFile, arg.EditorGrn, arg.ID)
+	return err
+}
+
+const unpinNode = `-- name: UnpinNode :exec
+DELETE FROM cowork_pins WHERE node_id = $1 AND org_grn = $2
+`
+
+type UnpinNodeParams struct {
+	NodeID pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) UnpinNode(ctx context.Context, arg UnpinNodeParams) error {
+	_, err := q.db.Exec(ctx, unpinNode, arg.NodeID, arg.OrgGrn)
 	return err
 }
 

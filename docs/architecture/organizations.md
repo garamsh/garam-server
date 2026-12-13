@@ -299,6 +299,14 @@ beside its documents until #2890.
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most
   1 GiB per organization.
+- Members with `iam:document.write` pin up to 20 nodes for the whole
+  organization; a pin is no version, and a reserved node or one in the
+  trash is not pinned
+  ([ADR-0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)).
+- The tree is one read of up to 2000 nodes without bodies, the trash and
+  the memory drawers included and what they hold left out; the web
+  console draws it, with the pins, in the list column of its Cowork
+  entry, and opens on the root drawer.
 
 ### Presence and work
 

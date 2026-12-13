@@ -75,6 +75,8 @@ var feedClassification = map[string]string{
 	"restoreCoworkNode":            "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"purgeCoworkNode":              "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"putCoworkFile":                "writes the cowork tables, which no trigger watches (ADR-0287)",
+	"pinCoworkNode":                "writes the cowork tables, which no trigger watches (ADR-0288)",
+	"unpinCoworkNode":              "writes the cowork tables, which no trigger watches (ADR-0288)",
 	"readChat":                     "writes the chat tables, which no trigger watches (ADR-0274)",
 	"reportPresence":               "writes the presence table, which no trigger watches (ADR-0278)",
 	"giveWork":                     "writes the work item table, which no trigger watches (ADR-0278)",

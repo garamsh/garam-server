@@ -1,0 +1,299 @@
+import { Download, Trash2 } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { LocalTime } from "@/components/local-time";
+import {
+  getOrg,
+  lookupCoworkChildren,
+  lookupCoworkNode,
+  lookupCoworkTree,
+  type CoworkNode,
+} from "@/features/orgs";
+import { sizeText } from "@/lib/file-size";
+import { readLocale } from "@/lib/locale-server";
+import { translator, type Translate } from "@/lib/messages";
+import { checkPermissions } from "@/lib/permission-check";
+
+import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import {
+  MAX_DEPTH,
+  TYPE_ICON,
+  coworkHref,
+  depthOf,
+} from "../../../../_components/cowork/types";
+import { EmptyState } from "../../../../_components/empty-state";
+import { PageHeader } from "../../../../_components/page-header";
+import { RefusedRead } from "../../../../_components/refused-read";
+import { Children, Pages, ViewToggle, viewOf } from "../_components/children";
+import { EditBody } from "../_components/edit-body";
+import { NewNode } from "../_components/new-node";
+import { TrashList } from "../_components/trash-list";
+
+/** Head metadata for the Cowork route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("cowork.pageTitle") };
+}
+
+type Params = {
+  params: Promise<{ org: string; node: string }>;
+  searchParams: Promise<{ view?: string; after?: string }>;
+};
+
+/** A node's name as people read it: the reserved drawers in words. */
+function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
+  if (node.reserved === "trash") return t("cowork.trash");
+  if (node.reserved === "memory") return t("cowork.memory");
+  return node.name;
+}
+
+/**
+ * One node of the organization's Cowork (mockup 14 screens 05 and 08):
+ * a drawer with what it holds as cards or a table, the trash with what
+ * can be restored, a file to download, or any other node's body with
+ * where to change it. The path above it leads back up the tree.
+ */
+export default async function CoworkNodePage({ params, searchParams }: Params) {
+  const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
+  const locale = await readLocale();
+  const t = translator(locale);
+
+  const [found, organization, tree, permissions] = await Promise.all([
+    lookupCoworkNode(org, id),
+    getOrg(org),
+    lookupCoworkTree(org),
+    checkPermissions(org, { write: { action: "iam:document.write" } }),
+  ]);
+  const said = (body: React.ReactNode) => (
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t("cowork.title")} />
+      {body}
+    </div>
+  );
+  if (found.status === "unreachable" || organization.status === "unreachable") {
+    return said(<ApiUnreachable subject={t("cowork.subject")} />);
+  }
+  if (found.status === "forbidden") {
+    return said(<RefusedRead subject={t("cowork.subject")} />);
+  }
+  if (found.status !== "ok") notFound();
+  const node = found.data;
+  const mayWrite = permissions.get("write") !== "denied";
+  const name = nameOf(node, t);
+  const href = coworkHref(org, node.id);
+
+  // The drawers above it, each a link where the tree knows its id.
+  const names = node.path.split("/");
+  const above = names.slice(0, -1).map((segment, index) => {
+    const path = names.slice(0, index + 1).join("/");
+    const known =
+      tree.status === "ok"
+        ? tree.data.nodes.find((candidate) => candidate.path === path)
+        : undefined;
+    return { path, name: known ? nameOf(known, t) : segment, id: known?.id };
+  });
+  const crumb =
+    "text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
+  const breadcrumb = (
+    <nav aria-label={t("cowork.breadcrumb")} className="text-sm">
+      <ol className="flex flex-wrap items-center gap-2">
+        <li>
+          <Link href={coworkHref(org)} className={crumb}>
+            {organization.data.name}
+          </Link>
+        </li>
+        {above.map((drawer) => (
+          <li key={drawer.path} className="flex items-center gap-2">
+            <span aria-hidden className="text-muted-foreground">
+              /
+            </span>
+            {drawer.id ? (
+              <Link href={coworkHref(org, drawer.id)} className={crumb}>
+                {drawer.name}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground">{drawer.name}</span>
+            )}
+          </li>
+        ))}
+        <li className="flex items-center gap-2">
+          <span aria-hidden className="text-muted-foreground">
+            /
+          </span>
+          <span aria-current="page">{name}</span>
+        </li>
+      </ol>
+    </nav>
+  );
+
+  if (node.type === "drawer") {
+    const children = await lookupCoworkChildren(org, node.path, query.after);
+    if (children.status === "unreachable") {
+      return said(<ApiUnreachable subject={t("cowork.subject")} />);
+    }
+    if (children.status === "forbidden") {
+      return said(<RefusedRead subject={t("cowork.subject")} />);
+    }
+    const nodes = children.data.nodes;
+    const whole = !children.data.next && !query.after;
+    const count = whole ? t("cowork.items", { count: nodes.length }) : null;
+
+    if (node.reserved === "trash") {
+      return (
+        <div className="flex flex-col gap-6">
+          {breadcrumb}
+          <PageHeader title={name} description={count ?? undefined} />
+          {nodes.length === 0 ? (
+            <EmptyState icon={Trash2} title={t("cowork.trashEmpty")} />
+          ) : (
+            <TrashList
+              org={org}
+              nodes={nodes}
+              mayWrite={mayWrite}
+              locale={locale}
+            />
+          )}
+          <Pages
+            href={href}
+            view="table"
+            next={children.data.next}
+            after={query.after}
+            t={t}
+          />
+        </div>
+      );
+    }
+
+    const view = viewOf(query.view, node.drawer);
+    const defaultType = node.drawer?.defaultType ?? "page";
+    const description = [
+      count,
+      t("cowork.newItems", { type: t(`cowork.type.${defaultType}`) }),
+      t("cowork.depth", {
+        depth: Math.min(depthOf(node.path), MAX_DEPTH),
+      }),
+    ]
+      .filter((part) => part !== null)
+      .join(" · ");
+    const writable = mayWrite && !node.reserved;
+    return (
+      <div className="flex flex-col gap-6">
+        {breadcrumb}
+        <PageHeader title={name} description={description}>
+          <ViewToggle href={href} view={view} t={t} />
+          {writable && nodes.length > 0 && (
+            <NewNode
+              org={org}
+              parent={node.path}
+              parentName={node.name}
+              defaultType={node.drawer?.defaultType}
+            />
+          )}
+        </PageHeader>
+        {nodes.length === 0 ? (
+          <EmptyState
+            icon={TYPE_ICON.drawer}
+            title={t("cowork.empty")}
+            action={
+              writable && (
+                <NewNode
+                  org={org}
+                  parent={node.path}
+                  parentName={node.name}
+                  defaultType={node.drawer?.defaultType}
+                  first
+                />
+              )
+            }
+          />
+        ) : (
+          <Children
+            org={org}
+            nodes={nodes}
+            drawer={node.drawer}
+            view={view}
+            t={t}
+            locale={locale}
+          />
+        )}
+        <Pages
+          href={href}
+          view={view}
+          next={children.data.next}
+          after={query.after}
+          t={t}
+        />
+      </div>
+    );
+  }
+
+  const changed = (
+    <p className="text-sm text-muted-foreground">
+      {t(`cowork.type.${node.type}`)} ·{" "}
+      {t("cowork.version", { version: node.version })} ·{" "}
+      <LocalTime value={node.changedAt} locale={locale} />
+    </p>
+  );
+
+  if (node.type === "file") {
+    return (
+      <div className="flex flex-col gap-6">
+        {breadcrumb}
+        <PageHeader title={name} />
+        {changed}
+        <section
+          aria-label={t("cowork.file")}
+          className="flex flex-col gap-3 text-sm"
+        >
+          {node.file ? (
+            <>
+              <p className="text-muted-foreground">
+                {node.file.mediaType} · {sizeText(t, node.file.bytes)}
+              </p>
+              <p>
+                <a
+                  href={`${href}/file`}
+                  download
+                  className="inline-flex items-center gap-2 font-medium underline-offset-4 hover:underline"
+                >
+                  <Download aria-hidden className="size-4" />
+                  {t("cowork.download")}
+                </a>
+              </p>
+            </>
+          ) : (
+            <p className="text-muted-foreground">{t("cowork.noFile")}</p>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {breadcrumb}
+      <PageHeader title={name}>
+        {mayWrite && (
+          <EditBody
+            org={org}
+            id={node.id}
+            name={node.name}
+            version={node.version}
+            body={node.body ?? ""}
+          />
+        )}
+      </PageHeader>
+      {changed}
+      <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
+        {node.body ? (
+          <pre className="overflow-x-auto rounded-lg border p-4 text-sm whitespace-pre-wrap">
+            {node.body}
+          </pre>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
+        )}
+      </section>
+    </div>
+  );
+}

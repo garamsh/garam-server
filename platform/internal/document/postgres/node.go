@@ -742,3 +742,66 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 	used, err := s.q.CoworkUsage(ctx, org.String())
 	return used, pgxerr.Classify(err, "read Cowork usage", nil, nil)
 }
+
+// Tree implements document.NodeStore.
+func (s *Store) Tree(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+	var out []document.Node
+	err := s.tx(ctx, org, "read node tree", func(q *db.Queries) error {
+		rows, err := q.ListNodeTree(ctx, db.ListNodeTreeParams{OrgGrn: org.String(), Max: document.TreeNodes})
+		if err != nil {
+			return pgxerr.Classify(err, "read node tree", nil, nil)
+		}
+		out = make([]document.Node, 0, len(rows))
+		for _, r := range rows {
+			n, err := nodeFromRow(db.GetNodeRow(r))
+			if err != nil {
+				return err
+			}
+			out = append(out, n)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Pins implements document.NodeStore.
+func (s *Store) Pins(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+	rows, err := s.q.ListNodePins(ctx, org.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read pins", nil, nil)
+	}
+	out := make([]document.Node, 0, len(rows))
+	for _, r := range rows {
+		n, err := nodeFromRow(db.GetNodeRow(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// Pin implements document.NodeStore.
+func (s *Store) Pin(ctx context.Context, org grn.GRN, id string, on bool) error {
+	return s.tx(ctx, org, "pin node", func(q *db.Queries) error {
+		cur, err := lock(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		pid, _ := nodeID(cur.ID)
+		if !on {
+			return pgxerr.Classify(q.UnpinNode(ctx, db.UnpinNodeParams{NodeID: pid, OrgGrn: org.String()}), "unpin node", nil, nil)
+		}
+		if cur.Reserved != "" || document.InTrash(cur.Path) {
+			return document.ErrReserved
+		}
+		count, err := q.CountNodePins(ctx, org.String())
+		if err != nil {
+			return pgxerr.Classify(err, "count pins", nil, nil)
+		}
+		if count >= document.MaxPins {
+			return document.ErrPins
+		}
+		return pgxerr.Classify(q.PinNode(ctx, db.PinNodeParams{NodeID: pid, OrgGrn: org.String()}), "pin node", nil, nil)
+	})
+}

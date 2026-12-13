@@ -168,6 +168,16 @@ export {
   shareDocument,
 } from "./api/document-writes";
 export {
+  changeCoworkBody,
+  createCoworkNode,
+  pinCoworkNode,
+  purgeCoworkNode,
+  renameCoworkNode,
+  restoreCoworkNode,
+  trashCoworkNode,
+  unpinCoworkNode,
+} from "./api/cowork-writes";
+export {
   addProductItem,
   addProductProcess,
   createProduct,

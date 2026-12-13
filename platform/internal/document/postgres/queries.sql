@@ -218,3 +218,30 @@ WITH o AS (SELECT @org_grn::text AS grn)
 SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
       + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
+
+-- name: ListNodeTree :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY n.path COLLATE "C"
+LIMIT @max;
+
+-- name: ListNodePins :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE p.org_grn = @org_grn AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY p.pinned_at;
+
+-- name: PinNode :exec
+INSERT INTO cowork_pins (node_id, org_grn) VALUES (@node_id, @org_grn)
+ON CONFLICT (node_id) DO NOTHING;
+
+-- name: UnpinNode :exec
+DELETE FROM cowork_pins WHERE node_id = @node_id AND org_grn = @org_grn;
+
+-- name: CountNodePins :one
+SELECT count(*)::integer FROM cowork_pins WHERE org_grn = @org_grn;

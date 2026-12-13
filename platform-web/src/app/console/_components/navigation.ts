@@ -7,6 +7,7 @@ import {
   House,
   Inbox,
   LayoutDashboard,
+  LayoutGrid,
   MessagesSquare,
   Package,
   Server,
@@ -116,6 +117,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.chat",
     icon: MessagesSquare,
     reads: ["iam:chat.read"],
+    items: {},
+  },
+  {
+    // The organization's tree of drawers and pages (ADR-0287, ADR-0288).
+    segment: "cowork",
+    label: "nav.cowork",
+    icon: LayoutGrid,
+    reads: ["iam:document.read"],
     items: {},
   },
   {

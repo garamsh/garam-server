@@ -415,3 +415,56 @@ func (s *Server) GetCoworkUsage(w http.ResponseWriter, r *http.Request, orgSlug 
 	}
 	writeJSON(w, http.StatusOK, apigen.CoworkUsage{Bytes: used, Limit: document.SpaceLimitBytes})
 }
+
+// GetCoworkTree answers every node outside the trash and the memory.
+func (s *Server) GetCoworkTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.Tree(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+}
+
+// ListCoworkPins answers the organization's pinned nodes.
+func (s *Server) ListCoworkPins(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.Pins(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+}
+
+// PinCoworkNode pins a node.
+func (s *Server) PinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+	s.pinCoworkNode(w, r, orgSlug, id, true)
+}
+
+// UnpinCoworkNode unpins a node.
+func (s *Server) UnpinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+	s.pinCoworkNode(w, r, orgSlug, id, false)
+}
+
+func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, on bool) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.cowork.Pin(r.Context(), c.org, id, on); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

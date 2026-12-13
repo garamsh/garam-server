@@ -23,6 +23,7 @@ import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
+import { CoworkTree } from "./cowork/tree";
 import { IntentLink } from "./intent-link";
 import {
   isUnknownOrg,
@@ -291,6 +292,8 @@ function OrgColumn({ orgs, onNavigate }: Props) {
             onNavigate={onNavigate}
           />
         </div>
+      ) : entry.id === "cowork" ? (
+        <CoworkTree orgName={name} onNavigate={onNavigate} />
       ) : (
         <ul aria-label={t(entry.label)} className="flex flex-col gap-1 p-3">
           {entry.items.map((item) => (

@@ -1,6 +1,7 @@
 import {
   Bot,
   FileText,
+  LayoutGrid,
   MessagesSquare,
   Package,
   ShieldCheck,
@@ -24,7 +25,8 @@ export type ShellItem = {
 
 /** One entry of an organization's menu (mockup 8, decision 3). */
 export type ShellEntry = {
-  id: "chat" | "documents" | "bots" | "people" | "products" | "admin";
+  id:
+    "chat" | "cowork" | "documents" | "bots" | "people" | "products" | "admin";
   label: MessageKey;
   icon: LucideIcon;
   /** The page the entry opens. */
@@ -46,6 +48,13 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     home: "chat",
     items: [{ label: "shell.chat.chat", segment: "chat" }],
     action: { label: "chat.new", segment: "chat?new=1" },
+  },
+  {
+    id: "cowork",
+    label: "shell.menu.cowork",
+    icon: LayoutGrid,
+    home: "cowork",
+    items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
   },
   {
     id: "documents",
