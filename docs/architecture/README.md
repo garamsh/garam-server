@@ -2305,3 +2305,8 @@ ADRs:
   the owner on top; Chat lists only the bots the owner runs and sends
   chat alone; the screens never say "mail"; amends 0264; accepted
   (#2880)
+- [0290](./adr/0290-a-personal-space-keeps-its-cowork-on-this-pc-as-markdown-node-files-in-the-organization-node-format.md)
+  — a personal space keeps its Cowork on this PC as markdown node
+  files with properties on top, in the organization's node format whose
+  rules the desktop copies, with a history, a trash and the bots'
+  memory; counterpart of 0287; accepted (#2882)
