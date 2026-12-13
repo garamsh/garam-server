@@ -112,15 +112,7 @@ describe("the list column", () => {
       within(menu)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      "Chat",
-      "Cowork",
-      "Documents",
-      "Bots",
-      "People",
-      "Products",
-      "Admin",
-    ]);
+    ).toEqual(["Cowork", "Products", "Bots", "People", "Admin"]);
     expect(within(menu).getByRole("link", { name: "Bots" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents",
@@ -250,17 +242,13 @@ describe("the list column", () => {
     renderList("admin");
 
     await user.tab();
-    expect(screen.getByRole("link", { name: "Chat" })).toHaveFocus();
-    await user.tab();
     expect(screen.getByRole("link", { name: "Cowork" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("link", { name: "Documents" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Products" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "Bots" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "People" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Products" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "Admin" })).toHaveFocus();
   });
@@ -277,8 +265,12 @@ describe("the list column", () => {
   it("is worded in Korean", () => {
     renderList("admin", [], "ko");
 
-    expect(screen.getByRole("link", { name: "봇" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "관리" })).toBeInTheDocument();
+    const menu = screen.getByRole("list", { name: "메뉴" });
+    expect(
+      within(menu)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Cowork", "제품", "봇", "사람", "관리"]);
   });
 
   it("is absent outside an organization", () => {

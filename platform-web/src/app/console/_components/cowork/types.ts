@@ -5,7 +5,7 @@ import {
   MessagesSquare,
   Paperclip,
   PenTool,
-  SquareCheck,
+  SquareCheckBig,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,7 +17,7 @@ export const TYPE_ICON: Record<CoworkNodeType, LucideIcon> = {
   page: FileText,
   chat_room: MessagesSquare,
   schedule: Calendar,
-  todo: SquareCheck,
+  todo: SquareCheckBig,
   file: Paperclip,
   canvas: PenTool,
 };

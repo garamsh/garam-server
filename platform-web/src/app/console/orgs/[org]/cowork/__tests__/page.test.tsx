@@ -251,7 +251,10 @@ describe("the Cowork layout", () => {
         children: (
           <>
             <Probe />
-            <CoworkTree orgName="Acme" />
+            <CoworkTree
+              orgName="Acme"
+              documentsHref="/console/orgs/acme/documents"
+            />
           </>
         ),
         params: Promise.resolve({ org: "acme" }),
@@ -284,6 +287,11 @@ describe("the Cowork layout", () => {
     expect(screen.getByText("Bot memory")).toBeVisible();
     expect(screen.queryByRole("link", { name: /Bot memory/ })).toBeNull();
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+    // Documents, which the menu no longer lists, opens from the foot.
+    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/documents",
+    );
   });
 
   it("reports nothing where the tree was refused", async () => {

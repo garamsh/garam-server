@@ -233,8 +233,9 @@ function OrgColumn({ orgs, onNavigate }: Props) {
           aria-label={t("shell.menu")}
           className="flex flex-1 flex-col gap-1 p-3"
         >
-          {SHELL_MENU.filter((candidate) =>
-            visible(candidate, role, hidden),
+          {SHELL_MENU.filter(
+            (candidate) =>
+              !candidate.unlisted && visible(candidate, role, hidden),
           ).map((candidate) => (
             <li
               key={candidate.id}
@@ -293,7 +294,15 @@ function OrgColumn({ orgs, onNavigate }: Props) {
           />
         </div>
       ) : entry.id === "cowork" ? (
-        <CoworkTree orgName={name} onNavigate={onNavigate} />
+        <CoworkTree
+          orgName={name}
+          onNavigate={onNavigate}
+          documentsHref={
+            hidden.has("documents")
+              ? undefined
+              : orgHref(location.org, "documents")
+          }
+        />
       ) : (
         <ul aria-label={t(entry.label)} className="flex flex-col gap-1 p-3">
           {entry.items.map((item) => (

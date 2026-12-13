@@ -3,6 +3,7 @@
 import {
   Brain,
   ChevronRight,
+  Files,
   Globe,
   MoreHorizontal,
   Pin,
@@ -44,15 +45,22 @@ type Opened =
  * The organization's Cowork in the list column (mockup 14 screens 06
  * and 08): where it is stored, the pins, the tree of drawers opened
  * down to the node on screen, and at the bottom the bots' memory and
- * the trash. A row's `+` and `⋯` show on hover or focus, and always on
- * the row on screen; nothing that writes shows to a caller who may not.
+ * the trash, above them the documents not yet moved into Cowork. A
+ * row's `+` and `⋯` show on hover or focus, and always on the row on
+ * screen; nothing that writes shows to a caller who may not.
  */
 export function CoworkTree({
   orgName,
   onNavigate,
+  documentsHref,
 }: {
   orgName: string;
   onNavigate?: () => void;
+  /**
+   * The Documents section, which the menu no longer lists, until its
+   * documents move into Cowork (#2890); absent where it is not shown.
+   */
+  documentsHref?: string;
 }) {
   const t = useTranslator();
   const shell = useShellCowork();
@@ -275,6 +283,21 @@ export function CoworkTree({
       </section>
 
       <ul className="mt-auto flex flex-col border-t pt-2">
+        {documentsHref && (
+          <li>
+            <IntentLink
+              href={documentsHref}
+              onClick={onNavigate}
+              className={cn(
+                ROW,
+                "gap-2 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              )}
+            >
+              <Files aria-hidden className="size-4 text-muted-foreground" />
+              {t("shell.menu.documents")}
+            </IntentLink>
+          </li>
+        )}
         {memory && (
           <li
             className="flex h-9 items-center gap-2 px-3 text-sm"

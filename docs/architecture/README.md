@@ -2316,3 +2316,9 @@ ADRs:
   drawer's default first, and a drawer shown as cards, a table, a board
   or a calendar; pins are kept on the PC; extends 0261 and 0290;
   accepted (#2883)
+- [0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)
+  — a space's menu is Chat, Inbox, Cowork and Bots for the person and
+  Cowork, Products, Bots and People for an organization, Admin apart;
+  Documents opens from Cowork's column and an organization's Chat from
+  the dock until #2890 and #2885; every icon from one Lucide set; amends
+  0260, 0261, 0270, 0274 and 0277; accepted (#2879)
