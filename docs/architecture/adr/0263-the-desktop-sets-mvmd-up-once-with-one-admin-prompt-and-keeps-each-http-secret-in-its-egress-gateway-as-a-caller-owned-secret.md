@@ -1,6 +1,6 @@
 # ADR 0263: The desktop sets mvmd up once with one admin prompt and keeps each HTTP secret in its egress gateway as a caller-owned secret
 
-> Status: accepted; amended in part by ADR-0296 (decision 2: the gateway keeps a copy of a secret for each bot given it)
+> Status: accepted; amended in part by ADR-0296 (decision 2: the gateway keeps a copy of a secret for each bot given it) and ADR-0297 (decision 3: a value is sealed to the gateway key from spec release 7)
 > Date: 2026-12-12
 
 Drafted for #2485. 0254 to 0262 are on `dev` when this is written,

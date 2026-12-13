@@ -2339,3 +2339,9 @@ ADRs:
   allowed it, taken back by deleting that copy; a bot on mvmd sends a
   stand-in; the hub hands the daemon mvmd's caller, mvm-proxy and each
   bot's bindings over interface 12; amends 0263; accepted (#2485)
+- [0297](./adr/0297-the-desktop-seals-each-http-secret-to-the-gateway-key-mvmds-setup-gave-it-and-puts-nothing-where-the-machine-api-does-not-list-that-key-as-the-setup-gave-it.md)
+  — the desktop keeps the path of the gateway key's public half that
+  `mvmctl setup single-host` names, and from spec release 7 seals each
+  HTTP secret to it with HPKE, only where the Machine API lists that
+  key with the same bytes; it reads the file at each put, so a setup
+  run again rotates it; amends 0263; accepted (#2795)
