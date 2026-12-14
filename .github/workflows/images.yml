@@ -52,8 +52,7 @@ jobs:
   # service's, a failure during a release being the irreversible case
   # (ADR-0039 §Consequences). It also builds the test image of the
   # checked-out commit and checks it as its consumer reads it
-  # (ADR-0092), which no other job reaches and which
-  # `make test-image-push` refuses to push without.
+  # (ADR-0092), which no other job reaches.
   #
   # Neither toolchain is reached except through a Dockerfile, so the
   # runner's own Docker and make are all this needs, with the python3

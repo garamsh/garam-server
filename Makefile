@@ -22,7 +22,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 VERBS := ci install format lint test build gen check-gen stack-up suites integration
 
 .PHONY: $(VERBS) affected e2e web-e2e db-up db-down db-prune backend-up
-.PHONY: template-diff search image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e test-image-push test-image-pin
+.PHONY: template-diff search image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
 .PHONY: bundle-deps package-files package-arch package test-package-arch separate-packages test-packages
 
 $(VERBS):
@@ -126,19 +126,6 @@ test-image:
 
 test-image-e2e: test-image
 	platform/tests/image/test-image.sh '$(TEST_IMAGE_REPOSITORY):$(shell git rev-parse HEAD)'
-
-# An operator pushes the test image to the configured OCI registry
-# (OCI_REGISTRY) and moves a consumer's pin, logged in with docker
-# login (ADR-0093), so neither target is in
-# `ci`. test-image-push checks HEAD as test-image-e2e does and pushes it
-# under its first twelve hex digits (ADR-0071); test-image-pin moves
-# `pinned-$(CONSUMER)` to the image of $(COMMIT). Both scripts hold the
-# repository, so no make variable can redirect them.
-test-image-push:
-	tooling/image-test-push.sh
-
-test-image-pin:
-	tooling/image-test-pin.sh '$(COMMIT)' '$(CONSUMER)'
 
 # The one install (ADR-0217): `make package` builds the `garam` package
 # carrying the desktop app, garam's host connector and garam-bot's

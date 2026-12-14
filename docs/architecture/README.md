@@ -270,8 +270,9 @@ on hosted runners.
   same event and bases except where a pull request changes only
   `docs/`;
   `.github/workflows/release.yml` triggers on a `v*` tag (ADR-0039).
-  No workflow publishes the test image; an operator pushes it with
-  `make test-image-push` and `make test-image-pin` (ADR-0093).
+  No workflow publishes the test image; since 2026-12-09 no registry
+  holds it, and the Make targets that pushed and pinned it are
+  retired (ADR-0093 §Errata).
   `dev` is the default branch, and every pull request but the
   promotion pull request targets it
   (`docs/convention/git.md` §Promotion). The base filter names both
@@ -912,9 +913,8 @@ ADRs:
   — an operator pushes the test image to a repository of its own in
   the development namespace of the account's ECR, which 0095 and then
   0097 name, under ADR-0071's commit-prefix tag, and moves its
-  pins, under their own AWS identity with `make test-image-push` and
-  `make test-image-pin`; no workflow holds a
-  credential for it, so no image appears per `dev` commit; the
+  pins, under their own AWS identity; no workflow holds a credential
+  for it, so no image appears per `dev` commit; the
   repository's lifecycle policy, which `garamsh/aurora`'s
   `infrastructure/modules/aws/ecr-repositories.tf` declares at
   `4df93d567fddb9afe9e5120449053222dee2b7c7`, expires an unpinned
@@ -945,9 +945,8 @@ ADRs:
 - [0097](./adr/0097-development-images-live-under-garam-dev-and-garam-holds-releases-only.md)
   — development images live under `garam-dev/`, as the owner set it
   after 0095; `garam/` still holds releases only, and
-  `make image-build`, `make test-image-push` and `make test-image-pin`
-  name `garam-dev/<image>`. Supersedes 0095, and ADR-0093's
-  repository URI and namespace; superseded by 0134
+  `make image-build` names `garam-dev/<image>`. Supersedes 0095, and
+  ADR-0093's repository URI and namespace; superseded by 0134
 - [0098](./adr/0098-garam-syncs-the-convention-template-to-b29f0f1.md)
   — garam syncs the conventions template to
   `b29f0f104c68b42bfb363351a8e0e3cdc9b52829`: the

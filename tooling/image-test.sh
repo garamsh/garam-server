@@ -2,8 +2,7 @@
 # Builds the test image (ADR-0092) from
 # platform/tests/testprincipal/Dockerfile as `<repository>:<commit>`,
 # the commit being HEAD's full hash, which the revision label records as
-# well. The repository defaults to `garam-test`;
-# tooling/image-test-push.sh names the registry repository's (ADR-0093).
+# well. The repository defaults to `garam-test`.
 # Nothing is pushed.
 #
 # The tag and the label both name HEAD, so a working tree that differs

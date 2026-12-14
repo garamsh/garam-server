@@ -46,7 +46,6 @@ lint:
 # tooling/release-index.test.mjs and tooling/release-publish-test.sh (ADR-0231),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/registry-config-test.sh (ADR-0232),
-# tooling/image-test-registry-test.sh (ADR-0093) and
 # tooling/ci/affected-test.sh (#1661),
 # tooling/ci/bot-boundary-test.sh (ADR-0218) and
 # tooling/check-compose-ports-test.sh.
@@ -57,7 +56,6 @@ test:
 	@cd $(REPO_ROOT) && tooling/release-publish-test.sh
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/registry-config-test.sh
-	@cd $(REPO_ROOT) && tooling/image-test-registry-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/affected-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/bot-boundary-test.sh
 	@cd $(REPO_ROOT) && tooling/check-compose-ports-test.sh

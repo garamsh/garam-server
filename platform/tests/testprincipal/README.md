@@ -86,9 +86,8 @@ Garam commit, for a CI that cannot read this repository (ADR-0092).
 assumed to pull from them, were deleted on 2026-12-09
 (`garamsh/aurora` commit
 `5fe18a2418dece5d672746a60efac29d3103444e`), with every image and pin
-in them. `make test-image-push` and `make test-image-pin`
-(ADR-0093) therefore have nowhere to push; publishing the image again
-takes a new decision.
+in them. The operator's push and pin targets (ADR-0093) are retired;
+publishing the image again takes a new decision.
 
 It still builds from a checkout, and CI checks it
 (`.github/workflows/images.yml`): `make test-image` builds it from
