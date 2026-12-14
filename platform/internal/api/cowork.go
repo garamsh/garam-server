@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // WithCowork gives the server the store of the organizations' Cowork
@@ -25,10 +26,20 @@ func (s *Server) WithCowork(store document.NodeStore) *Server {
 // member of the organization, who holds action in it. Cowork is the
 // organization's documents, so the document permissions decide it.
 func (s *Server) coworkCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	return s.coworkAs(r, orgSlug, action, s.currentUser)
+}
+
+// coworkBotCall is coworkCall for a route a registered bot also calls
+// with its own credential, as itself (ADR-0295).
+func (s *Server) coworkBotCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	return s.coworkAs(r, orgSlug, action, s.actor)
+}
+
+func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	u, err := s.currentUser(r)
+	u, err := who(r)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +192,7 @@ func versionToAPI(v document.NodeVersion, withBody bool) apigen.CoworkNodeVersio
 
 // ListCoworkNodes lists the nodes in a drawer.
 func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkNodesParams) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -205,7 +216,7 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 
 // CreateCoworkNode makes a node.
 func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -215,27 +226,25 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	d := document.NodeDraft{
-		Parent: chatQuery(body.Parent), Name: body.Name, Body: body.Body, Drawer: drawerFromAPI(body.Drawer),
-		Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
-	}
-	if body.Type != nil {
-		d.Type = document.NodeType(*body.Type)
-	}
-	if body.Properties != nil {
-		d.Properties = document.Properties(*body.Properties)
+	d := draftFromAPI(body)
+	if d.Type == document.NodeTodo {
+		if err := s.botAccountable(r.Context(), c, &d.Todo); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	n, err := s.cowork.CreateNode(r.Context(), c.org, c.user.GRN.String(), d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	s.wakeCowork(r.Context(), c, n, document.Wakes(nil, n))
 	writeJSON(w, http.StatusCreated, nodeToAPI(n, true))
 }
 
 // GetCoworkNode reads a node.
 func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -250,7 +259,7 @@ func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // ChangeCoworkNode changes a node's body, properties or drawer.
 func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -260,22 +269,24 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	ch := document.NodeChange{
-		Body: body.Body, Drawer: drawerFromAPI(body.Drawer), Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
-	}
-	if body.Version != nil {
-		ch.Version = *body.Version
-	}
-	if body.Properties != nil {
-		ch.Properties = document.Properties(*body.Properties)
-		if ch.Properties == nil {
-			ch.Properties = document.Properties{}
+	// What the node said before is read to wake only whom the change
+	// newly calls on; one that cannot be read leaves the change to
+	// answer for itself.
+	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
+	ch := changeFromAPI(body)
+	if ch.Todo != nil {
+		if err := s.botAccountable(r.Context(), c, &ch.Todo); err != nil {
+			writeError(w, err)
+			return
 		}
 	}
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, ch)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if beforeErr == nil {
+		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
 	}
 	writeJSON(w, http.StatusOK, nodeToAPI(n, true))
 }
@@ -433,7 +444,7 @@ func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // SearchCowork searches the organization's Cowork.
 func (s *Server) SearchCowork(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.SearchCoworkParams) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -468,7 +479,7 @@ func (s *Server) GetCoworkUsage(w http.ResponseWriter, r *http.Request, orgSlug 
 
 // GetCoworkTree answers every node outside the trash and the memory.
 func (s *Server) GetCoworkTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return

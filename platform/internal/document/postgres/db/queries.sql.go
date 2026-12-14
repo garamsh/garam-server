@@ -108,6 +108,15 @@ func (q *Queries) CoworkUsage(ctx context.Context, orgGrn string) (int64, error)
 	return bytes, err
 }
 
+const deleteNodeWakes = `-- name: DeleteNodeWakes :exec
+DELETE FROM cowork_wakes WHERE node_id = $1
+`
+
+func (q *Queries) DeleteNodeWakes(ctx context.Context, nodeID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteNodeWakes, nodeID)
+	return err
+}
+
 const deleteSubtree = `-- name: DeleteSubtree :execrows
 DELETE FROM cowork_nodes
 WHERE org_grn = $1 AND (path = $2::text OR starts_with(path, $2::text || '/'))
@@ -154,6 +163,34 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 	var ended_at pgtype.Timestamptz
 	err := row.Scan(&ended_at)
 	return ended_at, err
+}
+
+const ensureMemoryDrawer = `-- name: EnsureMemoryDrawer :exec
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, drawer, author_grn, editor_grn, size)
+SELECT $1, $2, '.memory', $3, 'drawer', d.drawer, $4, $4, octet_length(d.drawer::text)
+FROM (SELECT $5::jsonb AS drawer) AS d
+ON CONFLICT (org_grn, path) DO NOTHING
+`
+
+type EnsureMemoryDrawerParams struct {
+	OrgGrn string
+	Path   string
+	Name   string
+	BotGrn string
+	Drawer []byte
+}
+
+// A bot's own drawer in the bots' memory (ADR-0295), made the first
+// time it is reached and kept from then on.
+func (q *Queries) EnsureMemoryDrawer(ctx context.Context, arg EnsureMemoryDrawerParams) error {
+	_, err := q.db.Exec(ctx, ensureMemoryDrawer,
+		arg.OrgGrn,
+		arg.Path,
+		arg.Name,
+		arg.BotGrn,
+		arg.Drawer,
+	)
+	return err
 }
 
 const ensureReservedNodes = `-- name: EnsureReservedNodes :exec
@@ -543,6 +580,22 @@ type InsertNodeVersionParams struct {
 
 func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionParams) error {
 	_, err := q.db.Exec(ctx, insertNodeVersion, arg.Kind, arg.EditorGrn, arg.NodeID)
+	return err
+}
+
+const insertNodeWake = `-- name: InsertNodeWake :exec
+INSERT INTO cowork_wakes (node_id, who, at) VALUES ($1, $2, $3)
+ON CONFLICT (node_id, who) DO UPDATE SET at = EXCLUDED.at
+`
+
+type InsertNodeWakeParams struct {
+	NodeID pgtype.UUID
+	Who    string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertNodeWake(ctx context.Context, arg InsertNodeWakeParams) error {
+	_, err := q.db.Exec(ctx, insertNodeWake, arg.NodeID, arg.Who, arg.At)
 	return err
 }
 
@@ -970,6 +1023,89 @@ func (q *Queries) ListMyTodos(ctx context.Context, arg ListMyTodosParams) ([]Lis
 	var items []ListMyTodosRow
 	for rows.Next() {
 		var i ListMyTodosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Parent,
+			&i.Name,
+			&i.Type,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Drawer,
+			&i.Schedule,
+			&i.Todo,
+			&i.TrashedFrom,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeBacklinks = `-- name: ListNodeBacklinks :many
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = $1 AND n.reserved IS NULL AND strpos(n.body, $2::text) > 0
+  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY n.path COLLATE "C"
+LIMIT $3
+`
+
+type ListNodeBacklinksParams struct {
+	OrgGrn string
+	Target string
+	Max    int32
+}
+
+type ListNodeBacklinksRow struct {
+	ID          pgtype.UUID
+	Path        string
+	Parent      string
+	Name        string
+	Type        string
+	Reserved    pgtype.Text
+	Body        string
+	Properties  []byte
+	Drawer      []byte
+	Schedule    []byte
+	Todo        []byte
+	TrashedFrom pgtype.Text
+	AuthorGrn   string
+	EditorGrn   string
+	Version     int32
+	Size        int64
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+	MediaType   string
+	FileBytes   int32
+}
+
+// The nodes outside the trash and the bots' memory whose body links
+// target, by path (ADR-0295).
+func (q *Queries) ListNodeBacklinks(ctx context.Context, arg ListNodeBacklinksParams) ([]ListNodeBacklinksRow, error) {
+	rows, err := q.db.Query(ctx, listNodeBacklinks, arg.OrgGrn, arg.Target, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeBacklinksRow
+	for rows.Next() {
+		var i ListNodeBacklinksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Path,
@@ -1772,16 +1908,17 @@ FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.reserved IS NULL
   AND (n.search @@ websearch_to_tsquery('simple'::regconfig, $2::text) OR strpos(lower(n.name), lower($2::text)) > 0)
   AND ($3::text = '' OR n.path = $3::text OR starts_with(n.path, $3::text || '/'))
-  AND NOT starts_with(n.path, '.memory/')
+  AND (NOT starts_with(n.path, '.memory/') OR ($4::text <> '' AND starts_with(n.path, $4::text || '/')))
   AND (starts_with($3::text, '.trash') OR NOT starts_with(n.path, '.trash/'))
 ORDER BY n.changed_at DESC, n.id
-LIMIT $4
+LIMIT $5
 `
 
 type SearchNodesParams struct {
 	OrgGrn string
 	Query  string
 	Under  string
+	Reach  string
 	Max    int32
 }
 
@@ -1809,13 +1946,15 @@ type SearchNodesRow struct {
 }
 
 // Nodes under the path under (” for the whole space) whose name or body
-// holds the query, the latest change first. The bots' memory is never
-// searched here, and the trash only when under is in it.
+// holds the query, the latest change first. The bots' memory is
+// searched only in the bot's own drawer, reach, which a member has none
+// of, and the trash only when under is in it.
 func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]SearchNodesRow, error) {
 	rows, err := q.db.Query(ctx, searchNodes,
 		arg.OrgGrn,
 		arg.Query,
 		arg.Under,
+		arg.Reach,
 		arg.Max,
 	)
 	if err != nil {
@@ -1870,6 +2009,51 @@ type SetNodePropertiesParams struct {
 func (q *Queries) SetNodeProperties(ctx context.Context, arg SetNodePropertiesParams) error {
 	_, err := q.db.Exec(ctx, setNodeProperties, arg.Properties, arg.ID)
 	return err
+}
+
+const takeDueWakes = `-- name: TakeDueWakes :many
+WITH taken AS (
+    DELETE FROM cowork_wakes w
+    WHERE (w.node_id, w.who) IN (
+        SELECT d.node_id, d.who FROM cowork_wakes d WHERE d.at <= now() ORDER BY d.at LIMIT $1 FOR UPDATE SKIP LOCKED
+    )
+    RETURNING w.node_id, w.who, w.at
+)
+SELECT n.org_grn, t.node_id, t.who, t.at FROM taken t JOIN cowork_nodes n ON n.id = t.node_id
+`
+
+type TakeDueWakesRow struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+	Who    string
+	At     pgtype.Timestamptz
+}
+
+// The wakes whose time came, each deleted as it is taken, so that two
+// processes never take one (ADR-0295).
+func (q *Queries) TakeDueWakes(ctx context.Context, max int32) ([]TakeDueWakesRow, error) {
+	rows, err := q.db.Query(ctx, takeDueWakes, max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeDueWakesRow
+	for rows.Next() {
+		var i TakeDueWakesRow
+		if err := rows.Scan(
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.Who,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchNodeFile = `-- name: TouchNodeFile :exec

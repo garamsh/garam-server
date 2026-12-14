@@ -301,6 +301,13 @@ true of the platform.
   `Iam::Bot` principal `iam:product.read` and `iam:product.work` and not
   `iam:product.manage`; an organization narrows it with a forbid
   ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+- **A registered bot works in its organization's Cowork as itself.** It
+  calls the Cowork routes with the bearer of its own credential, and a
+  system policy (`bot-cowork-work`) permits the `Iam::Bot` principal
+  `document.read` and `document.write` and not `document.manage`; its
+  own memory drawer is held to it and its owner by the route, not by a
+  policy, and an organization narrows the rest with a forbid
+  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an

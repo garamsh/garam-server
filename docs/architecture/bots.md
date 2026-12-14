@@ -235,6 +235,45 @@ connector is `garamsh/garam-bot-operator`'s interface
   `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
   ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
 
+- **A bot works in Cowork through fifteen hub tools**, a bot of the
+  owner's in the personal Cowork on its PC as a participant, a bot
+  registered with an organization in that organization's Cowork as
+  itself, with its own credential
+  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)):
+
+  | Kind | Tool | What it does |
+  |------|------|--------------|
+  | Find | `find_in_cowork` | searches under a drawer, or lists what it holds, as markdown links |
+  | Find | `read_node` | reads a node as markdown with its properties, links, backlinks and a drawer's nodes; `follow` adds the first linked and linking bodies |
+  | Act | `create_page` | makes a page |
+  | Act | `edit_node` | changes any node's body, merged over the version read, and properties |
+  | Act | `schedule_meeting` | makes a schedule node with its start, end and attendees; without a start, a date field with a time of day is its start |
+  | Act | `add_todo` | makes a to-do with its assignee and due day, the bot's owner accountable |
+  | Act | `assign_todo` | sets a to-do's assignee and person field, `me` for the bot |
+  | Act | `finish_todo` | sets its status done and ticks its checkbox field, picks its select field's done option, or ticks its checklist |
+  | Act | `write_meeting_notes` | adds to a meeting's `## Notes` |
+  | Act | `post_in_room` | adds a line mentioning the bot to a chat room |
+  | Memory | `recall` | searches or lists the bot's own memory drawer |
+  | Memory | `read_memory` | reads one of its nodes |
+  | Memory | `remember` | keeps a page or a drawer there |
+  | Memory | `revise_memory` | rewrites one |
+  | Memory | `forget` | deletes one for good |
+
+  On the platform the Cowork's list, read, create, change, search and
+  tree routes take the registered bot's credential under the
+  `bot-cowork-work` system policy, which permits `document.read` and
+  `document.write`. `listCoworkBacklinks` answers the nodes that link a
+  node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
+  `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
+  `.memory/<bot slug>`, written by the bot alone and read by it and its
+  owner. A body links `[name](node:<id>)` and mentions
+  `[@name](person:<GRN>)`; a write that newly mentions a registered bot,
+  or a to-do or meeting that newly names it, mails it from the writer,
+  and a meeting mails whom it names when it starts, from `cowork_wakes`
+  swept every 30 seconds. The PC's side is
+  [desktop-hub.md](./desktop-hub.md) §Connectors, automations and
+  documents.
+
 ## Rationale
 
 - Why placing a bot is the bot domain's act, decided on the instance,
@@ -250,6 +289,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   and why only a person and an agent read it so far: ADR-0197.
 - Why a bot is a principal of its own and its token is exchanged by
   the connector: ADR-0189.
+- Why a bot reaches Cowork through typed tools over the one node API,
+  why a body refers by markdown links, and why a meeting's wake is
+  planned at its write: ADR-0295.
 
 ## Open questions
 

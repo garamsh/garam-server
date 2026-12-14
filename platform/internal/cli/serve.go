@@ -188,6 +188,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithCowork(documents).
 		WithMarket(productpg.New(pool))
 
+	// A meeting's start wakes the registered bots it names (ADR-0295).
+	go srv.WakeMeetings(ctx, meetingWakeEvery)
+
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {
 		return err
@@ -200,6 +203,11 @@ func serveAPI(cmd *cobra.Command) error {
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }
+
+// meetingWakeEvery is how often `serve api` takes the meetings' wakes
+// whose time came, so a bot is woken at most this long after its
+// meeting starts (ADR-0295).
+const meetingWakeEvery = 30 * time.Second
 
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The

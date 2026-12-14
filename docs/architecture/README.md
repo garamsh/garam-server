@@ -2334,6 +2334,20 @@ ADRs:
   node store apart from Chat and the Inbox; a meeting started in it is a
   page whose body is the notes, a bot may take them, and an action item
   is a to-do linked from them; extends 0287 and 0290; accepted (#2885)
+- [0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md)
+  — a schedule (start, end, attendees, room) and a to-do (assignee, a
+  person accountable, status, due day) are nodes with fixed fields; the
+  bot assigned a to-do records its runs on it; each Cowork home lists
+  the person's own schedule and to-dos, and the views read the fixed
+  fields first; extends 0287 and 0290, amends 0291; accepted (#2886)
+- [0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)
+  — a bot finds, acts, wakes and remembers in Cowork through fifteen
+  hub tools, in the personal Cowork as a participant and in its
+  organization's as itself; a body links and mentions by markdown
+  links, each bot keeps its own memory drawer that its owner reads, and
+  a mention, an assignment or a meeting's start wakes it, and its owner
+  answers for a to-do it writes; extends 0287 and 0290, amends 0294;
+  accepted (#2889)
 - [0296](./adr/0296-the-desktop-keeps-a-gateway-copy-of-each-http-secret-for-each-bot-given-it-and-hands-the-daemon-mvmds-caller-and-each-bots-bindings.md)
   — the gateway keeps a copy of an HTTP secret for each bot given and
   allowed it, taken back by deleting that copy; a bot on mvmd sends a
@@ -2345,9 +2359,3 @@ ADRs:
   HTTP secret to it with HPKE, only where the Machine API lists that
   key with the same bytes; it reads the file at each put, so a setup
   run again rotates it; amends 0263; accepted (#2795)
-- [0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md)
-  — a schedule (start, end, attendees, room) and a to-do (assignee, a
-  person accountable, status, due day) are nodes with fixed fields; the
-  bot assigned a to-do records its runs on it; each Cowork home lists
-  the person's own schedule and to-dos, and the views read the fixed
-  fields first; extends 0287 and 0290, amends 0291; accepted (#2886)

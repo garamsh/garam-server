@@ -227,9 +227,10 @@ namespace Iam {
 
   // An organization's documents (ADR-0277): reading them, writing one or
   // changing one its members may edit, and changing a document's access
-  // or any document whatever its access.
+  // or any document whatever its access. A registered bot is a principal
+  // of reading and writing, which its Cowork tools are (ADR-0295).
   action "document.read", "document.write" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User], resource: [Org] };
+    appliesTo { principal: [User, Bot], resource: [Org] };
   action "document.manage" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org] };
   // Hosting bots: an installation holds it where its owner granted it,

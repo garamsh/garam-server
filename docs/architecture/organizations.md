@@ -293,7 +293,7 @@ beside its documents until #2890.
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory.
+  the memory, but for the owner of a bot reading its drawer.
 - Every change is a version, merged over the version it was written on.
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
@@ -326,6 +326,15 @@ beside its documents until #2890.
   drawer, and a drawer shows as cards, a table, a board or a calendar
   ([ADR-0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md),
   `platform/migrations/000126_cowork_schedule_todo.up.sql`).
+- A registered bot reads and writes the Cowork as itself, with its own
+  credential, under the `bot-cowork-work` system policy (`document.read`
+  and `document.write`), and keeps its own drawer `.memory/<slug>`,
+  which it alone writes and its owner reads. A body links
+  `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
+  `listCoworkBacklinks` answers the nodes linking one, and a write or a
+  meeting's start mails each registered bot it newly calls on; a to-do
+  a bot writes naming no one accountable is its owner's to answer for
+  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
 
 ### Presence and work
 

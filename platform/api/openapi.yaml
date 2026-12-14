@@ -6215,6 +6215,10 @@ paths:
     get:
       operationId: listCoworkNodes
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
       description: >-
         The nodes in the drawer at `parent`, the top where absent, by name and
@@ -6258,6 +6262,10 @@ paths:
     post:
       operationId: createCoworkNode
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Make a node in a drawer of the organization's Cowork. Requires `iam:document.write`.
       description: >-
         The caller is its author. A node without a type takes its drawer's
@@ -6299,6 +6307,10 @@ paths:
     get:
       operationId: getCoworkNode
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Read a node of the organization's Cowork. Requires `iam:document.read`.
       description: >-
         The node with its body. A node of another organization, or under
@@ -6324,6 +6336,10 @@ paths:
     patch:
       operationId: changeCoworkNode
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Change a node's body, properties or drawer. Requires `iam:document.write`.
       description: >-
         Each field that is present is changed, and every change is a version. A
@@ -6607,6 +6623,10 @@ paths:
     get:
       operationId: searchCowork
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Search the organization's Cowork. Requires `iam:document.read`.
       description: >-
         The nodes whose name or body holds `q`, the latest change first, at most
@@ -6667,10 +6687,237 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/backlinks:
+    get:
+      operationId: listCoworkBacklinks
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: The nodes that link a node of the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The nodes outside `.trash` and `.memory` whose body links the node as
+        `[name](node:<id>)`, by path and without their bodies, at most 200
+        (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The nodes that link it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/memory/{bot}:
+    get:
+      operationId: listCoworkMemory
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: List or search a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
+      description: >-
+        The nodes in the drawer at `parent` of the bot's own drawer in
+        `.memory`, by name and without their bodies; with `q`, the nodes under
+        it whose name or body holds `q`, the latest change first, at most 50.
+        The drawer is made the first time it is reached. Anyone but the bot
+        and its owner finds nothing: 404 (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - name: parent
+          in: query
+          required: false
+          description: The path of a drawer in the bot's memory, names joined by `/`.
+          schema:
+            type: string
+            maxLength: 1000
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        '200':
+          description: The nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: rememberCowork
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: Make a node in a registered bot's own memory. Requires being the bot, and `iam:document.write`.
+      description: >-
+        The bot is its author, and `parent` is a path in the bot's own drawer
+        in `.memory`, the drawer itself where absent. The node follows the rules
+        of every node, counts against the organization's Cowork limit and wakes
+        nobody (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkNodeDraft'
+      responses:
+        '201':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/memory/{bot}/{node}:
+    get:
+      operationId: getCoworkMemory
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: Read a node of a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
+      description: >-
+        The node with its body. A node outside the bot's own drawer is
+        answered as one that does not exist (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: changeCoworkMemory
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: Change a node of a registered bot's own memory. Requires being the bot, and `iam:document.write`.
+      description: >-
+        As `changeCoworkNode`, inside the bot's own drawer; the drawer itself
+        is not changed (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkNodeChange'
+      responses:
+        '200':
+          description: The node as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: forgetCoworkMemory
+      tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
+      summary: Delete a node of a registered bot's own memory for good. Requires being the bot, and `iam:document.write`.
+      description: >-
+        The node and what it holds are deleted with their versions; the memory
+        has no trash, which members read. The bot's drawer itself is not
+        deleted (ADR-0295).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '204':
+          description: Forgotten.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/cowork/tree:
     get:
       operationId: getCoworkTree
       tags: [cowork]
+      security:
+        - sessionCookie: []
+        - sessionBearer: []
+        - registeredBotCredential: []
       summary: Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
       description: >-
         The nodes by path, the trash and the memory drawers included and what
@@ -12836,7 +13083,8 @@ components:
         `issueRegisteredBotCredential`. It reaches that bot's mail, chat, access
         and presence routes, and the routes that name it in their `security`: the
         organization's products, the board's items and the orders the bot
-        places as itself (ADR-0275). The bot is the principal the policy
+        places as itself (ADR-0275), and the organization's Cowork and the
+        bot's own memory there (ADR-0295). The bot is the principal the policy
         service decides there, and a route that does not name it refuses it.
     sessionCookie:
       type: apiKey

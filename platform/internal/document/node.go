@@ -320,6 +320,51 @@ type NodeStore interface {
 	MyTodos(ctx context.Context, org grn.GRN, me string) ([]Node, error)
 	// RecordRun records a run of bot on the to-do id assigned to it.
 	RecordRun(ctx context.Context, org grn.GRN, bot, id string, r TodoRun) (Node, error)
+	// Backlinks answers the nodes outside the trash and the memory whose
+	// body links the node id, by path (ADR-0295).
+	Backlinks(ctx context.Context, org grn.GRN, id string) ([]Node, error)
+	// TakeWakes takes up to max of the meetings' wakes whose time came,
+	// each once whichever process takes it (ADR-0295).
+	TakeWakes(ctx context.Context, max int) ([]PlannedWake, error)
+	MemoryStore
+}
+
+// MemoryStore keeps each bot's own drawer in the bots' memory, at
+// MemoryOf its identifier, made the first time it is reached. A path it
+// is given is in that drawer, empty for the drawer itself, and a node
+// outside it answers as unknown (ADR-0295).
+type MemoryStore interface {
+	// Memory answers the nodes in the drawer at parent of the bot's
+	// memory, by name and without their bodies, or those under it whose
+	// name or body holds query where query is not empty.
+	Memory(ctx context.Context, org, bot grn.GRN, parent, query string) ([]Node, error)
+	MemoryNode(ctx context.Context, org, bot grn.GRN, id string) (Node, error)
+	// Remember makes a node in the bot's memory, of which the bot is the
+	// author.
+	Remember(ctx context.Context, org, bot grn.GRN, d NodeDraft) (Node, error)
+	ChangeMemory(ctx context.Context, org, bot grn.GRN, id string, c NodeChange) (Node, error)
+	// Forget deletes a node of the bot's memory and what it holds for
+	// good: the memory has no trash, which members read.
+	Forget(ctx context.Context, org, bot grn.GRN, id string) error
+}
+
+// PlannedWake is a meeting's call on someone it names, due at its
+// start.
+type PlannedWake struct {
+	Org  grn.GRN
+	Node string
+	Who  string
+	At   time.Time
+}
+
+// MemoryOf is the path of a bot's own drawer in the bots' memory.
+func MemoryOf(bot string) string { return Join(MemoryPath, bot) }
+
+// Reaches says whether a call that reaches the memory drawer reach,
+// empty for none, reaches the path p: anything outside the bots'
+// memory, and in it reach and what reach holds.
+func Reaches(p, reach string) bool {
+	return !InMemory(p) || reach != "" && Within(p, reach)
 }
 
 // NodeName checks a name a member gives a node.

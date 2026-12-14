@@ -189,8 +189,9 @@ WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 
 -- name: SearchNodes :many
 -- Nodes under the path under ('' for the whole space) whose name or body
--- holds the query, the latest change first. The bots' memory is never
--- searched here, and the trash only when under is in it.
+-- holds the query, the latest change first. The bots' memory is
+-- searched only in the bot's own drawer, reach, which a member has none
+-- of, and the trash only when under is in it.
 SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
@@ -198,7 +199,7 @@ FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.reserved IS NULL
   AND (n.search @@ websearch_to_tsquery('simple'::regconfig, @query::text) OR strpos(lower(n.name), lower(@query::text)) > 0)
   AND (@under::text = '' OR n.path = @under::text OR starts_with(n.path, @under::text || '/'))
-  AND NOT starts_with(n.path, '.memory/')
+  AND (NOT starts_with(n.path, '.memory/') OR (@reach::text <> '' AND starts_with(n.path, @reach::text || '/')))
   AND (starts_with(@under::text, '.trash') OR NOT starts_with(n.path, '.trash/'))
 ORDER BY n.changed_at DESC, n.id
 LIMIT @max;
@@ -250,6 +251,45 @@ DELETE FROM cowork_pins WHERE node_id = @node_id AND org_grn = @org_grn;
 
 -- name: CountNodePins :one
 SELECT count(*)::integer FROM cowork_pins WHERE org_grn = @org_grn;
+
+-- name: EnsureMemoryDrawer :exec
+-- A bot's own drawer in the bots' memory (ADR-0295), made the first
+-- time it is reached and kept from then on.
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, drawer, author_grn, editor_grn, size)
+SELECT @org_grn, @path, '.memory', @name, 'drawer', d.drawer, @bot_grn, @bot_grn, octet_length(d.drawer::text)
+FROM (SELECT @drawer::jsonb AS drawer) AS d
+ON CONFLICT (org_grn, path) DO NOTHING;
+
+-- name: ListNodeBacklinks :many
+-- The nodes outside the trash and the bots' memory whose body links
+-- target, by path (ADR-0295).
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.reserved IS NULL AND strpos(n.body, @target::text) > 0
+  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+ORDER BY n.path COLLATE "C"
+LIMIT @max;
+
+-- name: DeleteNodeWakes :exec
+DELETE FROM cowork_wakes WHERE node_id = @node_id;
+
+-- name: InsertNodeWake :exec
+INSERT INTO cowork_wakes (node_id, who, at) VALUES (@node_id, @who, @at)
+ON CONFLICT (node_id, who) DO UPDATE SET at = EXCLUDED.at;
+
+-- name: TakeDueWakes :many
+-- The wakes whose time came, each deleted as it is taken, so that two
+-- processes never take one (ADR-0295).
+WITH taken AS (
+    DELETE FROM cowork_wakes w
+    WHERE (w.node_id, w.who) IN (
+        SELECT d.node_id, d.who FROM cowork_wakes d WHERE d.at <= now() ORDER BY d.at LIMIT @max FOR UPDATE SKIP LOCKED
+    )
+    RETURNING w.node_id, w.who, w.at
+)
+SELECT n.org_grn, t.node_id, t.who, t.at FROM taken t JOIN cowork_nodes n ON n.id = t.node_id;
 
 -- My schedule and my to-dos (ADR-0294): the caller's own of the whole
 -- space, outside the trash and the bots' memory.

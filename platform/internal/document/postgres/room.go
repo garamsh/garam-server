@@ -19,7 +19,7 @@ const joinableMax = 500
 
 // room locks the chat room id of the organization, in q's transaction.
 func room(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
-	n, err := lock(ctx, q, org, id)
+	n, err := lock(ctx, q, org, id, "")
 	if err != nil {
 		return document.Node{}, pgtype.UUID{}, err
 	}
@@ -260,7 +260,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 		if err := join(ctx, q, org, pid, editor); err != nil {
 			return err
 		}
-		made, err := create(ctx, q, org, editor, page)
+		made, err := create(ctx, q, org, editor, page, "")
 		if err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 		if err != nil {
 			return err
 		}
-		page, err := lock(ctx, q, org, m.Page)
+		page, err := lock(ctx, q, org, m.Page, "")
 		if err != nil {
 			return err
 		}
@@ -341,11 +341,11 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 			todo.Parent = *a.Parent
 		}
 		todo.Type = document.NodeTodo
-		if out, err = create(ctx, q, org, editor, todo); err != nil {
+		if out, err = create(ctx, q, org, editor, todo, ""); err != nil {
 			return err
 		}
 		body := document.AppendLine(page.Body, document.ActionItemLine(out.Path))
-		_, err = change(ctx, q, org, editor, page, document.NodeChange{Body: &body})
+		_, err = change(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
 		return err
 	})
 	return out, err
