@@ -14,6 +14,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
     "@garam/design": "workspace:*",
     "@garam/platform-sdk-ts": "workspace:*",
     "@tanstack/react-table": "8.21.3",

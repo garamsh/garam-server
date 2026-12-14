@@ -224,6 +224,9 @@ importers:
 
   platform-web:
     dependencies:
+      '@excalidraw/excalidraw':
+        specifier: 0.18.1
+        version: 0.18.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@garam/design':
         specifier: workspace:*
         version: link:../lib/design

@@ -43,6 +43,50 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs/acme/cowork/n-meetings",
 }));
 
+// Excalidraw draws on a real canvas element, which jsdom has none of, so
+// the board is a stand-in: it reports its elements as it opens, as
+// Excalidraw does, and draws a rectangle on a press.
+vi.mock("@/app/console/_components/cowork/excalidraw-board", () => ({
+  Excalidraw: ({
+    initialData,
+    onChange,
+  }: {
+    initialData: { elements: { id: string; version: number }[] };
+    onChange: (elements: unknown[], state: object) => void;
+  }) => {
+    queueMicrotask(() => onChange(initialData.elements, {}));
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onChange(
+            [
+              ...initialData.elements,
+              {
+                id: "e2",
+                type: "ellipse",
+                x: 10,
+                y: 10,
+                width: 30,
+                height: 30,
+                strokeColor: "#1e1e1e",
+                backgroundColor: "transparent",
+                strokeWidth: 2,
+                opacity: 100,
+                version: 1,
+                isDeleted: false,
+              },
+            ],
+            {},
+          )
+        }
+      >
+        Draw an ellipse
+      </button>
+    );
+  },
+}));
+
 const ALICE = "grn:root/iam/user/alice";
 
 const node = (
@@ -200,16 +244,16 @@ describe("the organization's Cowork", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/n-release");
   });
 
-  it("draws a canvas, as a document drawn on the desktop became, and edits no body", async () => {
-    const board = node("n-board", "Board", "canvas", {
-      body: [
-        "garam-canvas 1",
-        '# {"id":"p1","name":"Plan"}',
-        '{"id":"e1","type":"rectangle","x":0,"y":0,"width":40,"height":20,"angle":0,"strokeColor":"#000000","backgroundColor":"transparent","strokeWidth":1,"opacity":100,"version":1,"isDeleted":false}',
-        "",
-      ].join("\n"),
-    });
+  const BOARD_BODY = [
+    "garam-canvas 1",
+    '# {"id":"p1","name":"Plan"}',
+    '{"id":"e1","type":"rectangle","x":0,"y":0,"width":40,"height":20,"angle":0,"strokeColor":"#000000","backgroundColor":"transparent","strokeWidth":1,"opacity":100,"version":1,"isDeleted":false}',
+  ].join("\n");
+
+  it("draws a canvas page by page and edits no markdown body", async () => {
+    const board = node("n-board", "Board", "canvas", { body: BOARD_BODY });
     answer({}, { "n-board": board });
+    server.use(answerPermissionChecks(() => "deny"));
     await renderServerComponent(
       CoworkNodePage({
         params: Promise.resolve({ org: "acme", node: "n-board" }),
@@ -221,6 +265,148 @@ describe("the organization's Cowork", () => {
       screen.getByRole("img", { name: "Page 1: Plan" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit canvas" })).toBeNull();
+  });
+
+  it("edits a canvas in the console and saves it over the version it opened", async () => {
+    const board = node("n-board", "Board", "canvas", {
+      body: BOARD_BODY,
+      version: 4,
+    });
+    const sent: { version: number; body: string }[] = [];
+    answer({}, { "n-board": board });
+    server.use(
+      http.patch(
+        `${API_URL}/orgs/acme/cowork/nodes/:node`,
+        async ({ request }) => {
+          sent.push(
+            (await request.json()) as { version: number; body: string },
+          );
+          return HttpResponse.json({ ...board, version: 5 });
+        },
+      ),
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-board" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Edit canvas" }));
+    const editor = screen.getByRole("region", { name: "Canvas editor" });
+    expect(within(editor).getByRole("tab", { name: "Plan" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const save = within(editor).getByRole("button", { name: "Save" });
+    await user.click(
+      await within(editor).findByRole("button", { name: "Draw an ellipse" }),
+    );
+    expect(save).toBeEnabled();
+    expect(within(editor).getByText("Not saved yet.")).toBeInTheDocument();
+    await user.click(save);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Canvas editor" }),
+      ).toBeNull(),
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0].version).toBe(4);
+    const lines = sent[0].body.split("\n");
+    expect(lines.slice(0, 3)).toEqual(BOARD_BODY.split("\n"));
+    expect(JSON.parse(lines[3])).toMatchObject({ id: "e2", type: "ellipse" });
+  });
+
+  it("saves nothing the board only opened, and keeps the editor where the save is refused", async () => {
+    const board = node("n-board", "Board", "canvas", { body: BOARD_BODY });
+    answer({}, { "n-board": board });
+    server.use(
+      http.patch(`${API_URL}/orgs/acme/cowork/nodes/:node`, () =>
+        HttpResponse.json(
+          { kind: "conflict", message: "the same lines changed" },
+          { status: 409 },
+        ),
+      ),
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-board" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Edit canvas" }));
+    const editor = screen.getByRole("region", { name: "Canvas editor" });
+    const draw = await within(editor).findByRole("button", {
+      name: "Draw an ellipse",
+    });
+    expect(within(editor).getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(draw);
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+
+    expect(await within(editor).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Canvas editor" })).toBeVisible();
+  });
+
+  it("starts an empty canvas on one page, and adds a page", async () => {
+    const board = node("n-board", "Board", "canvas");
+    answer({}, { "n-board": board });
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-board" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    expect(screen.getByText("Nothing written yet.")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Edit canvas" }));
+    const editor = screen.getByRole("region", { name: "Canvas editor" });
+    expect(
+      within(editor)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Page 1"]);
+    await user.click(within(editor).getByRole("button", { name: "Add page" }));
+    expect(within(editor).getByRole("tab", { name: "Page 2" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(editor).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("offers no editor for a canvas it cannot read, or one in the trash", async () => {
+    const garbled = node("n-garbled", "Garbled", "canvas", {
+      body: "garam-canvas 1\nnot a page",
+    });
+    const trashed = node("n-old", ".trash/Old", "canvas", { body: BOARD_BODY });
+    answer({}, { "n-garbled": garbled, "n-old": trashed });
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-garbled" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This canvas could not be read.",
+    );
+    expect(screen.queryByRole("button", { name: "Edit canvas" })).toBeNull();
+    cleanup();
+
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-old" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(
+      screen.getByRole("img", { name: "Page 1: Plan" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit canvas" })).toBeNull();
   });
 
   it("offers every node type in the picker, the drawer's default chosen", async () => {

@@ -2440,3 +2440,10 @@ ADRs:
   — a member reads the mail an administrator sent to every member in the
   desktop Inbox, as a notification that only informs, and in a console
   screen below People; completes 0282; accepted (#2926)
+- [0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)
+  — the console edits a canvas node with the Excalidraw editor the
+  desktop uses, opened in place by Edit canvas and loaded only then,
+  and Save writes the whole canvas over the version it opened, which
+  the platform merges; no images are added on the web, and the fonts
+  are served by the console itself; supersedes point 5 of 0300 and
+  completes 0277; accepted (#2855)

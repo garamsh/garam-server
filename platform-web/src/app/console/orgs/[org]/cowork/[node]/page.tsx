@@ -21,6 +21,7 @@ import { translator, type Translate } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { CanvasSection } from "../../../../_components/cowork/canvas-editor";
 import { CanvasView } from "../../../../_components/cowork/canvas-view";
 import {
   MAX_DEPTH,
@@ -69,10 +70,10 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  * where to change it, a schedule's and a to-do's own fields above it
  * (ADR-0294), and what links it (ADR-0298). A page, a schedule and a
  * to-do are shared, published and exported from its header, and say
- * what is said about them below (screen 09, ADR-0299). A canvas, as a
- * document drawn on the desktop became (ADR-0300), is drawn page by
- * page and changed on the desktop. The path above it leads back up the
- * tree.
+ * what is said about them below (screen 09, ADR-0299). A canvas is
+ * drawn page by page (ADR-0300), and a member who writes in Cowork opens
+ * it in the canvas editor to change it (ADR-0285). The path above it
+ * leads back up the tree.
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
@@ -300,11 +301,12 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
 
   // A page, a schedule or a to-do outside the trash is shared,
   // published and exported (mockup 14 screen 09, ADR-0299).
+  const inTrash = node.path.startsWith(".trash/");
   const shareable =
     (node.type === "page" ||
       node.type === "schedule" ||
       node.type === "todo") &&
-    !node.path.startsWith(".trash/") &&
+    !inTrash &&
     !node.path.startsWith(".memory/");
   const [sharing, comments] = shareable
     ? await Promise.all([
@@ -371,7 +373,22 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
       />
       <Backlinks org={org} nodes={backlinks} t={t} />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
-        {node.type === "canvas" && node.body ? (
+        {node.type === "canvas" && mayWrite && !inTrash ? (
+          <CanvasSection
+            org={org}
+            id={node.id}
+            version={node.version}
+            content={node.body ?? ""}
+          >
+            {node.body ? (
+              <CanvasView content={node.body} t={t} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t("cowork.noBody")}
+              </p>
+            )}
+          </CanvasSection>
+        ) : node.type === "canvas" && node.body ? (
           <CanvasView content={node.body} t={t} />
         ) : node.body ? (
           <BodyText

@@ -1,6 +1,8 @@
 # ADR 0300: Documents become Cowork pages, canvases and drawers keeping their IDs and history, and the Documents screens go
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0285](./0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)
+> (point 5: the console edits a canvas node too)
 > Date: 2026-12-14
 
 Drafted for #2890, the last step of #2460 under the owner's mockup 14

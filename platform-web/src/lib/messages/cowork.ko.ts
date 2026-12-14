@@ -53,9 +53,31 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.canvas.page": "{number}쪽: {name}",
   "cowork.canvas.elements": "요소 {count}개",
   "cowork.canvas.empty": "이 페이지는 비어 있습니다.",
-  "cowork.canvas.note":
-    "캔버스는 데스크톱의 캔버스 편집기에서 그리며, 콘솔에서는 보기만 합니다.",
+  "cowork.canvas.note": "마지막으로 저장된 캔버스의 페이지입니다.",
   "cowork.canvas.unreadable": "이 캔버스를 읽지 못했습니다.",
+  "cowork.canvas.edit": "캔버스 편집",
+  "cowork.canvas.editor": "캔버스 편집기",
+  "cowork.canvas.addPage": "페이지 추가",
+  "cowork.canvas.newPage": "{number}쪽",
+  "cowork.canvas.unsaved": "아직 저장하지 않았습니다.",
+  "cowork.canvas.problem.position": "위치와 크기는 ±1e7 이내여야 합니다.",
+  "cowork.canvas.problem.stroke": "선 굵기는 최대 {max}입니다.",
+  "cowork.canvas.problem.opacity": "불투명도는 0에서 100 사이입니다.",
+  "cowork.canvas.problem.fontSize": "글꼴 크기는 최대 {max}입니다.",
+  "cowork.canvas.problem.points":
+    "그림 하나의 점은 최대 {max}개입니다. 더 짧게 나눠서 그리세요.",
+  "cowork.canvas.problem.point": "점은 ±1e7 이내여야 합니다.",
+  "cowork.canvas.problem.text": "텍스트는 최대 {kib} KiB입니다.",
+  "cowork.canvas.problem.color": "“{color}”은(는) 색이 아닙니다.",
+  "cowork.canvas.problem.pages":
+    "캔버스에는 페이지가 최대 {max}개까지 있을 수 있습니다.",
+  "cowork.canvas.problem.pageName": "페이지 이름은 {max}자 이하여야 합니다.",
+  "cowork.canvas.problem.elements":
+    "페이지에는 요소가 최대 {max}개까지 있을 수 있습니다.",
+  "cowork.canvas.problem.drawing":
+    "그림 하나가 {kib} KiB를 넘습니다. 더 짧게 나눠서 그리세요.",
+  "cowork.canvas.problem.size":
+    "캔버스가 {kib} KiB를 넘습니다. 더 그리려면 무언가를 지우세요.",
   "cowork.ref.linkPage": "페이지 연결 · #",
   "cowork.ref.mention": "부르기 · @",
   "cowork.ref.bot": "봇",

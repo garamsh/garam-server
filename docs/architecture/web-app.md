@@ -157,7 +157,10 @@ with its icon from mockup 14's Lucide board
 Chat is an entry the menu does not list (`unlisted`), whose list column
 stands, opened by the chat dock until #2885 replaces it. Documents is no
 entry and no route: its documents are Cowork pages, canvases and drawers
-([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)). An entry
+([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)),
+and a canvas is edited in Cowork with the desktop's Excalidraw editor
+(`_components/cowork/canvas-editor.tsx`,
+[ADR-0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)). An entry
 drills into its own lists
 under a "‹ name" row that returns to the menu
 (`platform-web/src/app/console/_components/shell-list.tsx`; below 768
@@ -831,6 +834,10 @@ These decide the application itself:
   — Documents' routes, section and `documents.*` words go, its documents
   being Cowork pages, canvases and drawers; a canvas node is drawn page
   by page and changed on the desktop; it amends ADR-0277 and ADR-0292
+- [ADR-0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)
+  — a canvas node is edited in Cowork with the desktop's Excalidraw
+  editor, opened by Edit canvas and saved over the version it opened;
+  `/excalidraw/fonts` serves its fonts; it supersedes ADR-0300's point 5
 - [ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)
   — People shows presence dots and a person's Working on; it amends
   ADR-0271's People
