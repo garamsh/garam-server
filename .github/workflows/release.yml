@@ -227,9 +227,12 @@ jobs:
   # ADR-0231: the release's packages are published on garam.sh's
   # release storage, not as GitHub release assets. The storage is
   # RustFS on aurora, spoken to through its S3 API by the runner's S3
-  # client, configured by endpoint alone, so another S3-compatible store
-  # replaces it by changing the values below. Its write-only key is the
-  # `releases` environment's secrets, which only a `v*` tag may use; the
+  # client, configured by the repository variables RELEASES_ENDPOINT,
+  # RELEASES_BUCKET and RELEASES_PUBLIC, so another S3-compatible store
+  # replaces it by changing those three values and nothing here
+  # (ADR-0305); the script stops, naming one, while any is unset. Its
+  # write-only key is the `releases` environment's secrets, which only a
+  # `v*` tag may use; the
   # job fails at its first step while they are unset. Files go to
   # garam/<version>/ and are never overwritten; `garam/index.json` goes
   # last, so the index never names a file the storage lacks. `mvmd`
@@ -265,9 +268,9 @@ jobs:
       # tooling/release-publish.sh refuses before sending anything, and
       # names which secret is unset when one is.
       - env:
-          RELEASES_ENDPOINT: https://s3.garam.sh
-          RELEASES_BUCKET: releases
-          RELEASES_PUBLIC: https://dl.garam.sh
+          RELEASES_ENDPOINT: ${{ vars.RELEASES_ENDPOINT }}
+          RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET }}
+          RELEASES_PUBLIC: ${{ vars.RELEASES_PUBLIC }}
           AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: us-east-1

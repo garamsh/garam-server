@@ -2026,6 +2026,10 @@ ADRs:
   one-minute lifetime, and uses a key that puts under `garam/` and
   cannot list or delete; supersedes 0231 decision 2 in part; accepted,
   built (#2554)
+- [0305](./adr/0305-the-release-storage-s3-endpoint-bucket-and-public-address-are-repository-variables-and-the-workflow-writes-none.md)
+  — the release storage's endpoint, bucket and public address are the
+  repository variables `RELEASES_ENDPOINT`, `RELEASES_BUCKET` and
+  `RELEASES_PUBLIC`, and `release.yml` writes none; accepted, built
 - [0232](./adr/0232-images-and-charts-are-published-to-the-oci-registry-the-deployment-configures-and-no-address-or-cloud-account-is-written-in-the-repository.md)
   — images and charts are published to the OCI registry the variable
   `OCI_REGISTRY` and the secrets `OCI_REGISTRY_USERNAME` and
