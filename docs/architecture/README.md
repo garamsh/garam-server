@@ -2218,7 +2218,8 @@ ADRs:
 - [0265](./adr/0265-a-bot-has-one-chat-and-its-screen-shows-the-chat-beside-its-work-and-settings.md)
   — a bot has one chat, and its screen shows the chat beside its work
   and settings; topic conversations are removed and migration 0039 folds
-  them into the one chat; supersedes 0230; accepted, built (#2807)
+  them into the one chat; supersedes 0230; amended by 0302; accepted,
+  built (#2807)
 - [0266](./adr/0266-an-organization-keeps-products-with-processes-and-a-board-of-items-and-shows-a-promotion-in-the-store.md)
   — an organization keeps products with processes, items that move
   along them and a promotion; `iam:product.read`, `.work` and `.manage`
@@ -2392,3 +2393,9 @@ ADRs:
   ones the caller may chat with and where each runs, and a post to one
   asks the action; the desktop lists them through `MessageService` and
   chats with one by its GRN; extends 0274 and 0289; accepted (#2534)
+- [0302](./adr/0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
+  — a bot's Work tab lists the items of its workers and subagents as the
+  daemon reports them (interface 12 release 0.19.0, garam-bot ADR 0088):
+  running ones in In progress beside the task, unfolding the tools each
+  called, ended ones in Done with the finished tasks; amends 0265;
+  accepted (#2832)

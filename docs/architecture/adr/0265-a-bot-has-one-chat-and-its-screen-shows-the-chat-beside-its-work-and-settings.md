@@ -1,6 +1,6 @@
 # ADR 0265: A bot has one chat, and its screen shows the chat beside its work and its settings
 
-> Status: accepted
+> Status: accepted; decision 4 superseded in part by [ADR-0302](./0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
 > Date: 2026-12-13
 
 Drafted for #2807. It supersedes ADR-0230. 0262 is taken on `dev` by
