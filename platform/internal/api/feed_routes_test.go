@@ -64,6 +64,7 @@ var feedClassification = map[string]string{
 	"addProductItem":               "writes the product tables, which no trigger watches (ADR-0266)",
 	"addProductProcess":            "writes the product tables, which no trigger watches (ADR-0266)",
 	"postChatMessage":              "writes the chat tables, which no trigger watches (ADR-0274)",
+	"sendOrgMail":                  "writes the org mail tables, which no trigger watches (ADR-0282)",
 	"createCoworkNode":             "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"changeCoworkNode":             "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"trashCoworkNode":              "writes the cowork tables, which no trigger watches (ADR-0287)",

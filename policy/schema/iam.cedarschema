@@ -218,6 +218,13 @@ namespace Iam {
   action "bot.chat" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org, Bot] };
 
+  // What happened in an organization beyond its audit records, and mail
+  // to every member (ADR-0282): an administrator's.
+  action "event.read" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
+  action "mail.send" in ["role-owner", "role-admin"]
+    appliesTo { principal: [User], resource: [Org] };
+
   // Presence and work items of an organization's members and bots
   // (ADR-0278): who is online, and what each has been given to do.
   action "presence.read" in ["role-owner", "role-admin", "role-member"]

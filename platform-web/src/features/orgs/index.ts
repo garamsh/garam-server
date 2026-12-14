@@ -159,6 +159,11 @@ export {
   type BotCreationRequest,
 } from "./api/bot-requests";
 export {
+  lookupOrgEvents,
+  type OrgEvent,
+  type OrgEventKind,
+} from "./api/org-events";
+export {
   lookupChatMessages,
   lookupChats,
   type ChatList,

@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/user"
 )
@@ -229,4 +230,38 @@ func (s *Server) actor(r *http.Request) (*user.User, error) {
 // person's place, which only actor builds.
 func isRegisteredBot(u *user.User) bool {
 	return u.GRN.ServiceType == registration.ServiceType
+}
+
+// ListOrgRegisteredBotAccess answers who opened any of the
+// organization's registered bots' mailboxes or chats, to a holder of
+// iam:bot.register: what ListRegisteredBotAccess answers for one bot,
+// for all of them in one read (ADR-0282).
+func (s *Server) ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgRegisteredBotAccessParams) {
+	c, err := s.registrationCall(r, orgSlug)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorize(r, c.org, c.user, org.ActionBotRegister); err != nil {
+		writeError(w, err)
+		return
+	}
+	before, beforeID, max, err := pageOf(params.Before, params.BeforeId, params.Limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	entries, err := s.registrations.OrgAccesses(r.Context(), c.org, before, beforeID, max)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.OrgBotAccessList{Entries: make([]apigen.OrgBotAccess, 0, len(entries))}
+	for _, a := range entries {
+		out.Entries = append(out.Entries, apigen.OrgBotAccess{
+			Id: a.ID, Bot: a.Bot.String(), BotName: a.BotName, Actor: apigen.OrgBotAccessActor(a.Actor),
+			Target: apigen.OrgBotAccessTarget(a.Target), OpenedAt: a.OpenedAt, RecordedAt: a.RecordedAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

@@ -408,6 +408,25 @@ func (s *Store) Accesses(ctx context.Context, botGRN grn.GRN, before time.Time, 
 	return out, nil
 }
 
+// OrgAccesses implements registration.Store.
+func (s *Store) OrgAccesses(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]registration.OrgAccess, error) {
+	rows, err := s.q.ListOrgRegisteredBotAccesses(ctx, db.ListOrgRegisteredBotAccessesParams{
+		OrgGrn: org.String(), Before: pgtype.Timestamptz{Time: before, Valid: true}, BeforeID: beforeID, Max: int32(max),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list organization accesses", nil, nil)
+	}
+	out := make([]registration.OrgAccess, 0, len(rows))
+	for _, r := range rows {
+		a, err := access(r.ID, r.BotGrn, r.Actor, r.Target, r.OpenedAt, r.RecordedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, registration.OrgAccess{Access: a, BotName: r.BotName})
+	}
+	return out, nil
+}
+
 func access(id, botGRN, actor, target string, openedAt, recordedAt pgtype.Timestamptz) (registration.Access, error) {
 	bg, err := grn.Parse(botGRN)
 	if err != nil {

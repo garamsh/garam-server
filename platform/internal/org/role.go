@@ -187,6 +187,12 @@ const (
 	// organization narrows it with a forbid.
 	ActionBotChat = "iam:bot.chat"
 
+	// What an administrator reads of what happened in the organization
+	// beyond the audit, and the mail they send to every member
+	// (ADR-0282). Neither is a member's.
+	ActionOrgEventRead = "iam:event.read"
+	ActionOrgMailSend  = "iam:mail.send"
+
 	// Presence and work items (ADR-0278). A member reads who is online
 	// and what each has been given, reports their own presence and that
 	// of the bots they own, gives work to a member or a bot, and moves
@@ -305,7 +311,7 @@ var actions = []string{
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
-	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage,
+	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
 	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
 	ActionAgentTemplateRead, ActionAgentTemplatePublish,
@@ -384,6 +390,8 @@ var machineActions = []struct {
 	{ActionDocumentRead, true},
 	{ActionDocumentWrite, true},
 	{ActionDocumentManage, false},
+	{ActionOrgEventRead, false},
+	{ActionOrgMailSend, false},
 	{ActionAgentRename, true},
 	{ActionAgentCreate, true},
 	{ActionAgentConfigure, false},

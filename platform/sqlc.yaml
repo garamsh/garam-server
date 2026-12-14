@@ -171,3 +171,12 @@ sql:
         out: internal/document/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/orgevent/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orgevent/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true

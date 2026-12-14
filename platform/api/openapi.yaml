@@ -3919,6 +3919,142 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bot-access:
+    get:
+      operationId: listOrgRegisteredBotAccess
+      tags: [registration]
+      summary: Read who opened any of the organization's registered bots' mailboxes or chats. Requires the `admin` role.
+      description: >-
+        The entries of every registered bot of the organization, active
+        or ended, newest first, with the name of the bot each opened
+        (ADR-0282). It answers what `listRegisteredBotAccess` answers for
+        one bot, so an administrator reads the organization's record in
+        one call. At most `limit` entries, 100 at most and by default;
+        a caller reaches older ones by asking again with `before` set to
+        the oldest `openedAt` it holds. Authorized as `iam:bot.register`
+        on the organization, like the per-bot read: a member who is not
+        an administrator is refused with 403.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/pageBefore'
+        - $ref: '#/components/parameters/pageBeforeId'
+        - $ref: '#/components/parameters/pageLimit'
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgBotAccessList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/events:
+    get:
+      operationId: listOrgEvents
+      tags: [org]
+      summary: Read what happened in an organization beyond its audit records. Requires the `admin` role.
+      description: >-
+        A member who joined, an invitation accepted, a registered bot
+        registered or ended, and mail sent to every member, newest first
+        (ADR-0282). Each names who it concerns, what and when. It is read
+        off the records that hold the facts, and it holds no policy write
+        or denial: those are the audit records. At most `limit` events,
+        100 at most and by default; older ones are reached with `before`.
+        Authorized as `iam:event.read` on the organization, which
+        administrators hold: a member is refused with 403.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/pageBefore'
+        - $ref: '#/components/parameters/pageBeforeId'
+        - $ref: '#/components/parameters/pageLimit'
+      responses:
+        '200':
+          description: The events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEventList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/mail:
+    post:
+      operationId: sendOrgMail
+      tags: [org]
+      summary: Send one mail to every member of an organization. Requires the `admin` role.
+      description: >-
+        Keeps one mail and one delivery for each member the organization
+        has at that moment, in one transaction (ADR-0282); a member who
+        joins later does not read it. Bots are not members and receive
+        none. A member reads what they were sent with `listMyOrgMail`.
+        Authorized as `iam:mail.send` on the organization, which
+        administrators hold: a member is refused with 403.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMailBody'
+      responses:
+        '201':
+          description: The mail, kept, and how many members it reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMailSent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/org-mail:
+    get:
+      operationId: listMyOrgMail
+      tags: [org]
+      summary: Read the mail organizations sent to every member that reached the caller.
+      description: >-
+        Newest first, from every organization the caller was a member of
+        when it was sent, including one they have since left. At most
+        100; older ones are reached with `before`.
+      parameters:
+        - $ref: '#/components/parameters/pageBefore'
+        - $ref: '#/components/parameters/pageBeforeId'
+        - $ref: '#/components/parameters/pageLimit'
+      responses:
+        '200':
+          description: The mail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMailList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/bot-usage:
     get:
       operationId: getBotUsage
@@ -9393,6 +9529,35 @@ components:
         `resourceType`.
       schema:
         type: string
+    pageBefore:
+      name: before
+      in: query
+      required: false
+      description: Only what happened before this time.
+      schema:
+        type: string
+        format: date-time
+    pageBeforeId:
+      name: beforeId
+      in: query
+      required: false
+      description: >-
+        With `before`, the id of the oldest entry held: only what is older
+        than that entry, so entries of one instant are neither skipped nor
+        repeated between pages.
+      schema:
+        type: string
+        maxLength: 200
+    pageLimit:
+      name: limit
+      in: query
+      required: false
+      description: At most this many, 1 to 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 100
     limit:
       name: limit
       in: query
@@ -11951,6 +12116,122 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BotAccess'
+    OrgBotAccess:
+      type: object
+      required: [id, bot, botName, actor, target, openedAt, recordedAt]
+      properties:
+        id:
+          type: string
+        bot:
+          type: string
+        botName:
+          type: string
+          description: The registered bot's name.
+        actor:
+          type: string
+          enum: [owner, personal_bot]
+        target:
+          type: string
+          enum: [mailbox, chat, credential]
+        openedAt:
+          type: string
+          format: date-time
+        recordedAt:
+          type: string
+          format: date-time
+    OrgBotAccessList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgBotAccess'
+    OrgEvent:
+      type: object
+      required: [id, kind, who, whoName, detail, at]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [member_joined, invitation_accepted, bot_registered, bot_ended, mail_sent]
+        who:
+          type: string
+          description: The GRN of the principal it concerns.
+        whoName:
+          type: string
+        detail:
+          type: string
+          description: >-
+            The role a member came in with, the bot's name, or the mail's
+            subject.
+        at:
+          type: string
+          format: date-time
+    OrgEventList:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgEvent'
+    OrgMailBody:
+      type: object
+      required: [subject, body]
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 32768
+    OrgMailSent:
+      type: object
+      required: [id, subject, sentAt, recipients]
+      properties:
+        id:
+          type: string
+        subject:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        recipients:
+          type: integer
+          description: How many members it reached.
+    OrgMail:
+      type: object
+      required: [id, org, orgName, sender, senderName, subject, body, sentAt]
+      properties:
+        id:
+          type: string
+        org:
+          type: string
+        orgName:
+          type: string
+        sender:
+          type: string
+        senderName:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+    OrgMailList:
+      type: object
+      required: [mail]
+      properties:
+        mail:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgMail'
     BotMailList:
       type: object
       required: [mail]

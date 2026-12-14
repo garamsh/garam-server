@@ -8,6 +8,7 @@ import {
   getOrg,
   listAuditRecords,
   lookupAgents,
+  lookupOrgEvents,
   lookupBotCreationRequests,
   lookupBotRegistrations,
   lookupOrgMembers,
@@ -15,6 +16,7 @@ import {
   lookupProducts,
   slugFromGrn,
   type AuditRecord,
+  type OrgEvent,
   type RefusableRead,
 } from "@/features/orgs";
 import { formatTime } from "@/lib/format-time";
@@ -27,6 +29,7 @@ import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
 import { Section } from "../../../_components/section";
+import { MailEveryone } from "./_components/mail-everyone";
 
 /** Head metadata for the overview route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -115,6 +118,32 @@ function recordSentence(record: AuditRecord, t: Translate): string {
       });
 }
 
+/** What one organization event says, in a sentence. */
+function eventSentence(event: OrgEvent, t: Translate): string {
+  const who = event.whoName;
+  switch (event.kind) {
+    case "member_joined":
+      return t("admin.overview.eventMemberJoined", {
+        who,
+        role: t(`shared.role.${event.detail as "owner" | "admin" | "member"}`),
+      });
+    case "invitation_accepted":
+      return t("admin.overview.eventInvitationAccepted", {
+        who,
+        role: t(`shared.role.${event.detail as "owner" | "admin" | "member"}`),
+      });
+    case "bot_registered":
+      return t("admin.overview.eventBotRegistered", { who, bot: event.detail });
+    case "bot_ended":
+      return t("admin.overview.eventBotEnded", { who, bot: event.detail });
+    case "mail_sent":
+      return t("admin.overview.eventMailSent", {
+        who,
+        subject: event.detail,
+      });
+  }
+}
+
 /** One thing waiting on the administrator, with the page that settles it. */
 type Need = {
   key: string;
@@ -130,7 +159,10 @@ type Need = {
  * one has accepted. Every figure and row is read from the API; a read
  * garam refused or never answered leaves its part out and says so,
  * rather than counting it as zero. Recent is the newest of the policy
- * service's audit records, the one activity garam records. The page is
+ * service's audit records and of the organization's events (a member
+ * joined, an invitation accepted, a bot registered or ended, mail
+ * sent), and "Mail everyone" sends one mail to every member
+ * (ADR-0282). The page is
  * Admin's, so a member who opens its address is refused on the server
  * (`readAdminGate`). The organization is read for itself, so one the
  * caller cannot read answers 404 (ADR-0011).
@@ -161,6 +193,7 @@ export default async function OverviewPage({ params }: Params) {
     asked,
     products,
     audit,
+    events,
   ] = await Promise.all([
     getOrg(org),
     lookupOrgMembers(org),
@@ -170,6 +203,7 @@ export default async function OverviewPage({ params }: Params) {
     lookupBotCreationRequests(org),
     lookupProducts(org),
     listAuditRecords(org),
+    lookupOrgEvents(org),
   ]);
 
   if (organization.status === "unreachable") {
@@ -182,9 +216,16 @@ export default async function OverviewPage({ params }: Params) {
   }
 
   if (
-    [members, invitations, agents, registrations, asked, products, audit].every(
-      (read) => read.status === "forbidden",
-    )
+    [
+      members,
+      invitations,
+      agents,
+      registrations,
+      asked,
+      products,
+      audit,
+      events,
+    ].every((read) => read.status === "forbidden")
   ) {
     return (
       <div className="flex flex-col gap-6">
@@ -207,7 +248,20 @@ export default async function OverviewPage({ params }: Params) {
       ? asked.data.filter((request) => request.state === "asked").length
       : null;
 
-  const recent = audit.status === "ok" ? audit.data.records.slice(0, 5) : [];
+  const recent = [
+    ...(audit.status === "ok" ? audit.data.records : []).map((record) => ({
+      key: `audit-${record.id}`,
+      at: record.lastAt,
+      sentence: recordSentence(record, t),
+    })),
+    ...(events.status === "ok" ? events.data : []).map((event) => ({
+      key: `event-${event.id}`,
+      at: event.at,
+      sentence: eventSentence(event, t),
+    })),
+  ]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 5);
 
   const needs: Need[] = [
     ...(applications ?? []).map((bot) => ({
@@ -249,6 +303,7 @@ export default async function OverviewPage({ params }: Params) {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t("admin.overview.title")}>
+        <MailEveryone org={org} />
         <Button asChild variant="outline">
           <Link href={orgHref(org, "registered-bots")}>
             {t("admin.overview.inviteBot")}
@@ -328,6 +383,7 @@ export default async function OverviewPage({ params }: Params) {
       <Unread read={asked} subject="admin.overview.subject.requests" t={t} />
       <Unread read={products} subject="admin.overview.subject.products" t={t} />
       <Unread read={audit} subject="admin.overview.subject.audit" t={t} />
+      <Unread read={events} subject="admin.overview.subject.events" t={t} />
       <Unread
         read={invitations}
         subject="admin.overview.subject.invitations"
@@ -361,23 +417,22 @@ export default async function OverviewPage({ params }: Params) {
         )}
       </Section>
       <Section title={t("admin.overview.recent")} region>
-        {audit.status !== "ok" ? null : recent.length === 0 ? (
+        {audit.status !== "ok" &&
+        events.status !== "ok" ? null : recent.length === 0 ? (
           <p className="text-muted-foreground">
             {t("admin.overview.recentNone")}
           </p>
         ) : (
           <>
             <ul className="flex flex-col divide-y rounded-xl border">
-              {recent.map((record) => (
+              {recent.map((item) => (
                 <li
-                  key={record.id}
+                  key={item.key}
                   className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
                 >
-                  <span className="min-w-0 flex-1">
-                    {recordSentence(record, t)}
-                  </span>
+                  <span className="min-w-0 flex-1">{item.sentence}</span>
                   <span className="text-sm text-muted-foreground">
-                    {formatTime(record.lastAt, { locale })?.relative ?? ""}
+                    {formatTime(item.at, { locale })?.relative ?? ""}
                   </span>
                 </li>
               ))}

@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+import { orgPath, refusableRead, type RefusableRead } from "./orgs";
+
+/**
+ * One thing that happened in an organization beyond its audit records:
+ * a member joined, an invitation was accepted, a registered bot was
+ * registered or ended, or mail went to every member (ADR-0282).
+ */
+export type OrgEvent = components["schemas"]["OrgEvent"];
+/** What an organization event is. */
+export type OrgEventKind = OrgEvent["kind"];
+export type OrgEventList = components["schemas"]["OrgEventList"];
+
+const OrgEventListParser = parserFor<OrgEventList>()(
+  z.object({
+    events: z.array(
+      z.object({
+        id: z.string(),
+        kind: z.enum([
+          "member_joined",
+          "invitation_accepted",
+          "bot_registered",
+          "bot_ended",
+          "mail_sent",
+        ]),
+        who: z.string(),
+        whoName: z.string(),
+        detail: z.string(),
+        at: z.string(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * The newest events of an organization (`iam:event.read`, an
+ * administrator's). A refusal is said as one, and an unanswered read is
+ * not an empty list.
+ */
+export function lookupOrgEvents(
+  org: string,
+  limit = 5,
+): Promise<RefusableRead<OrgEvent[]>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/events?limit=${limit}`,
+      OrgEventListParser,
+    ).then((list) => list.events),
+  );
+}

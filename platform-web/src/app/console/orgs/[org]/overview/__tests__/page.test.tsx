@@ -264,6 +264,65 @@ describe("Admin's overview", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/audit");
   });
 
+  it("shows the organization's events beside the audit and offers to mail everyone", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/events`, () =>
+        HttpResponse.json({
+          events: [
+            {
+              id: "mail:1",
+              kind: "mail_sent",
+              who: "grn:root/iam/user/root",
+              whoName: "Root",
+              detail: "Freeze",
+              at: "2026-12-13T00:00:00Z",
+            },
+            {
+              id: "member:grn:root/iam/user/mina",
+              kind: "member_joined",
+              who: "grn:root/iam/user/mina",
+              whoName: "Mina",
+              detail: "member",
+              at: "2026-12-12T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await render();
+
+    const recent = screen.getByRole("region", { name: "Recent" });
+    expect(
+      within(recent).getByText("Root mailed everyone: Freeze"),
+    ).toBeInTheDocument();
+    expect(
+      within(recent).getByText("Mina joined as Member"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mail everyone" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says a refused events read instead of an empty Recent", async () => {
+    language.value = "en";
+    answer();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/events`, () =>
+        HttpResponse.json(
+          { kind: "permission_denied", message: "no" },
+          { status: 403 },
+        ),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("You can't view its recent events."),
+    ).toBeInTheDocument();
+  });
+
   it("says a refused audit read instead of an empty Recent", async () => {
     language.value = "en";
     answer();

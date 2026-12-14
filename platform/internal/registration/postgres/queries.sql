@@ -166,3 +166,12 @@ FROM registered_bot_access_traces
 WHERE bot_grn = @bot_grn AND opened_at < @before
 ORDER BY opened_at DESC, id
 LIMIT @max;
+
+-- name: ListOrgRegisteredBotAccesses :many
+SELECT t.id, t.bot_grn, b.name AS bot_name, t.actor, t.target, t.opened_at, t.recorded_at
+FROM registered_bot_access_traces t
+JOIN registered_bots b ON b.grn = t.bot_grn
+WHERE b.org_grn = @org_grn
+  AND (t.opened_at < @before OR (t.opened_at = @before AND t.id < @before_id::text))
+ORDER BY t.opened_at DESC, t.id DESC
+LIMIT @max;

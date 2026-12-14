@@ -37,7 +37,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.subject.overview": "이 조직의 개요",
   "admin.overview.subject.organization": "이 조직",
   "admin.overview.recent": "최근 기록",
-  "admin.overview.recentNone": "아직 기록된 정책 변경이나 거부가 없어요.",
+  "admin.overview.recentNone": "아직 기록된 활동이 없어요.",
   "admin.overview.recentMore": "감사 기록 전체",
   "admin.overview.recentWrite": "정책이 바뀌었어요",
   "admin.overview.recentDenial": "{subject}의 {action} 요청이 거부되었어요",
@@ -45,6 +45,26 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
     "{subject}의 {action} 요청이 {count}번 거부되었어요",
   "admin.overview.recentOverflow":
     "감사 기록이 자세히 남기는 수보다 많은 거부가 있었어요",
+  "admin.overview.mailEveryone": "모두에게 메일",
+  "admin.overview.mailTitle": "모두에게 메일",
+  "admin.overview.mailBody":
+    "이 조직의 모든 구성원이 이 메일을 받아요. 봇은 받지 않아요.",
+  "admin.overview.mailSubject": "제목",
+  "admin.overview.mailMessage": "내용",
+  "admin.overview.mailSend": "메일 보내기",
+  "admin.overview.mailSending": "보내는 중…",
+  "admin.overview.mailDismiss": "취소",
+  "admin.overview.mailRefused":
+    "메일을 보내지 못했어요. 제목과 내용을 확인해 주세요.",
+  "admin.overview.mailSent": "구성원 {count}명에게 보냈어요",
+  "admin.overview.eventMemberJoined": "{who}님이 {role}(으)로 들어왔어요",
+  "admin.overview.eventInvitationAccepted":
+    "{who}님이 {role} 초대를 수락했어요",
+  "admin.overview.eventBotRegistered": "{who}님이 {bot}을(를) 등록했어요",
+  "admin.overview.eventBotEnded": "{who}님의 {bot} 등록이 끝났어요",
+  "admin.overview.eventMailSent":
+    "{who}님이 모두에게 메일을 보냈어요: {subject}",
+  "admin.overview.subject.events": "최근 활동",
   "admin.overview.unknownFigure": "알 수 없음",
   "admin.members.title": "구성원",
   "admin.members.pageTitle": "구성원 — garam",

@@ -1,0 +1,125 @@
+// Package orgevent owns what an organization's administrators read of
+// what happened in it beyond the audit's policy writes and denials, and
+// the mail an administrator sends to every member (ADR-0282).
+//
+// An event is read off the tables that hold the fact, and nothing is
+// copied into a table of events: a member who joined, an invitation
+// accepted, a bot registered or ended, and mail sent. What it names is
+// the principal it concerns, so the list cannot drift from the records
+// it summarises.
+package orgevent
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Limits.
+const (
+	// PageSize is how many events or mails one read answers; an older
+	// page is reached by asking again with before set to the oldest time
+	// held.
+	PageSize = 100
+	// MaxSubjectChars and MaxBodyBytes bound one mail.
+	MaxSubjectChars = 200
+	MaxBodyBytes    = 32 << 10
+)
+
+// Sentinel errors.
+var (
+	ErrSubject  = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.subject_invalid", "a mail's subject is one line of 1 to 200 characters", nil)
+	ErrBody     = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.body_invalid", "a mail is empty or longer than 32 KiB", nil)
+	ErrPage     = errorx.NewWithCode(errorx.KindInvalidArgument, "event.limit_invalid", "a page of events is 1 to 100 long", nil)
+	ErrEncoding = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.encoding", "text is UTF-8 without control characters", nil)
+)
+
+// Kind says what an event is.
+type Kind string
+
+// The kinds of event.
+const (
+	MemberJoined       Kind = "member_joined"
+	InvitationAccepted Kind = "invitation_accepted"
+	BotRegistered      Kind = "bot_registered"
+	BotEnded           Kind = "bot_ended"
+	MailSent           Kind = "mail_sent"
+)
+
+// Event is one thing that happened in the organization. Who is the
+// principal it concerns: the member who joined or accepted, the owner of
+// the bot registered or ended, the sender of the mail. Detail is the
+// role a member came in with, the bot's name, or the mail's subject.
+type Event struct {
+	ID      string
+	Kind    Kind
+	Who     grn.GRN
+	WhoName string
+	Detail  string
+	At      time.Time
+}
+
+// Mail is one mail an administrator sent to every member.
+type Mail struct {
+	ID         string
+	Org        grn.GRN
+	OrgName    string
+	Sender     grn.GRN
+	SenderName string
+	Subject    string
+	Body       string
+	SentAt     time.Time
+	// Recipients is how many members the send reached; it is set on the
+	// answer to a send and zero on a read.
+	Recipients int
+}
+
+// Store keeps the mail and reads the events of the organizations.
+type Store interface {
+	// Events answers at most max events of org older than before, newest
+	// first.
+	Events(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]Event, error)
+	// SendMail keeps one mail from sender and one delivery for each
+	// member of org at that moment, in one transaction.
+	SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (Mail, error)
+	// MailOf answers at most max mails sent to user, older than before,
+	// newest first, whichever organization sent them.
+	MailOf(ctx context.Context, user grn.GRN, before time.Time, beforeID string, max int) ([]Mail, error)
+}
+
+// Text answers s when it is UTF-8 without control characters other than,
+// where multiline, line breaks and tabs.
+func Text(s string, multiline bool) error {
+	if !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool {
+		if multiline && (r == '\n' || r == '\t' || r == '\r') {
+			return false
+		}
+		return r < 0x20 || r == 0x7f
+	}) {
+		return ErrEncoding
+	}
+	return nil
+}
+
+// Draft answers the subject and body of a mail trimmed and checked, or
+// why it cannot be sent.
+func Draft(subject, body string) (string, string, error) {
+	if err := Text(subject, false); err != nil {
+		return "", "", err
+	}
+	if err := Text(body, true); err != nil {
+		return "", "", err
+	}
+	subject = strings.TrimSpace(subject)
+	if n := utf8.RuneCountInString(subject); n < 1 || n > MaxSubjectChars {
+		return "", "", ErrSubject
+	}
+	if strings.TrimSpace(body) == "" || len(body) > MaxBodyBytes {
+		return "", "", ErrBody
+	}
+	return subject, body, nil
+}

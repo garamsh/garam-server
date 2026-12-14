@@ -2301,6 +2301,12 @@ ADRs:
   — an agent reports its own presence under its execution fence and
   People shows its dot, and a member sets their notifications, email
   included, from the web gear; completes 0279; accepted (#2860, #2823)
+- [0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)
+  — an organization's events beyond the audit are read off the records
+  that hold them, an administrator mails every member and reads every
+  registered bot's access log in one call, each with `iam:event.read`,
+  `iam:mail.send` or `iam:bot.register`; amends 0271 and 0273;
+  accepted (#2839, #2850)
 - [0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)
   — an organization sets the limits on the orders its products receive,
   a month's, one person's day's and its bots' hours on them, refused

@@ -366,6 +366,20 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - A work item has an assignee, a title, an optional place, a state
   (`working`, `waiting`, `done`) and who gave it. Any member gives work
   to a participant; the assignee, the giver and a bot's owner move it.
+- An organization lists what happened in it beyond the audit: a member
+  who joined, an invitation accepted, a registered bot registered or
+  ended, and mail sent, newest first, read off the tables that hold them
+  and not copied (`iam:event.read`). An administrator mails every member
+  the organization has at that moment (`iam:mail.send`): a subject of up
+  to 200 characters and a message of up to 32 KiB of text, kept in the
+  platform with one delivery for each member and no outbound email. A
+  member who joins later does not read it, one who leaves keeps what they
+  were sent, and a member reads their own mail from every organization
+  without a permission. The access log of every registered bot of the
+  organization is one read under `iam:bot.register`, newest first with a
+  limit of 100 at most
+  ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is
+  refused with 403.
 - `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
