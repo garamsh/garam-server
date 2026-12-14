@@ -2410,3 +2410,10 @@ ADRs:
   the Secrets screen shows each bot's usage of a model key as
   information, never in a plan limit; extends 0247 and 0296; accepted
   (#2740)
+- [0306](./adr/0306-the-desktop-reads-the-persons-own-codex-or-opencode-login-and-hands-it-to-garam-bots-engine-login-import-through-pkexec.md)
+  — the first-run card gives the daemon the person's own Codex or
+  opencode login: the core reads it as the person and hands it on
+  standard input to `pkexec garam-bot engine-login import <engine>`
+  under the package's action `sh.garam.bot.engine-login` (garam-bot ADR
+  0089), answering done, no login, refused, no pkexec or failed, and
+  never logging it; accepted (#2702)
