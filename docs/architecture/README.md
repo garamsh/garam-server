@@ -2307,6 +2307,11 @@ ADRs:
   registered bot's access log in one call, each with `iam:event.read`,
   `iam:mail.send` or `iam:bot.register`; amends 0271 and 0273;
   accepted (#2839, #2850)
+- [0283](./adr/0283-the-default-cluster-manager-hosts-each-bot-in-one-mvmd-machine-of-its-own-under-a-cap-of-six-with-a-queue-and-a-refusal-that-creates-nothing.md)
+  — the default cluster's manager hosts each Bot in one mvmd machine of
+  its own under a cap of six, with a queue shown on the Bot's status and
+  a refusal that creates nothing; builds 0246 decision 4 and 0247
+  decisions 1 and 3; accepted (#2759)
 - [0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)
   — an organization sets the limits on the orders its products receive,
   a month's, one person's day's and its bots' hours on them, refused

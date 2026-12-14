@@ -199,8 +199,14 @@ instance, first met here.
   its release 0.6.0. The connector counts the namespace's bots before it writes
   and the quota refuses the object past the cap whatever the count says. The
   machine of each Bot is made by the manager's Workspace controller, not by the
-  connector; the cap of 6 machines and its queue have no producer yet (listed below), and the egress
-  rules #2714's. A bot, its engine and its tools run in one mvmd machine, and a
+  connector, with the garam Machine API credential and none shared
+  ([ADR-0283](./adr/0283-the-default-cluster-manager-hosts-each-bot-in-one-mvmd-machine-of-its-own-under-a-cap-of-six-with-a-queue-and-a-refusal-that-creates-nothing.md),
+  #2759): the connector stamps the plan's size on the Bot as the annotations
+  `bot.garam.sh/machine-cpu`, `-memory` and `-disk`, the manager admits a Bot
+  under its cap (6) and memory and queues the rest in creation order, the
+  queue position or Waiting reason is the Bot's `Available` message, and a Bot
+  the machine cannot host is `Refused` with its reason and no machine; the
+  egress rules are #2714's. A bot, its engine and its tools run in one mvmd machine, and a
   machine's egress reaches the internet and garam alone.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
@@ -231,8 +237,8 @@ instance, first met here.
     operator once, and interface 7's acquire no longer starts it again
     (garam-bot ADR 0090, #2742); its notice to the organization's
     administrators and a start on their word are #2902. The cluster cap's
-    queue and the stops for concurrent bots and disk have no producer yet
-    and are #2743, #2744 and #2747.
+    queue is built (ADR-0283). The stops for concurrent bots and disk have
+    no producer yet and are #2743, #2744 and #2747.
   - The mvmd hosts are Proxmox VMs that run none of our services.
   - An organization's secrets are sealed by garam with the cluster
     gateway's public key (HPKE, from the gateway-keys route of the
