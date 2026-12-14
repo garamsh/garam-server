@@ -76,15 +76,12 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 	bot := registration.NewBotGRN(w.org, "keeper").String()
 
 	_, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
-		Name: "Meetings", Type: document.NodeDrawer, Drawer: &document.Drawer{
-			DefaultType: document.NodeSchedule,
-			Fields:      []document.Field{{Name: "Start", Kind: document.FieldText}, {Name: "Who", Kind: document.FieldPerson}},
-		},
+		Name: "Meetings", Type: document.NodeDrawer, Drawer: &document.Drawer{DefaultType: document.NodeSchedule},
 	})
 	require.NoError(t, err)
-	later := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	later := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	meeting, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
-		Parent: "Meetings", Name: "Standup", Properties: document.Properties{"Start": later, "Who": bot},
+		Parent: "Meetings", Name: "Standup", Schedule: &document.Schedule{Start: later, Attendees: []string{bot}},
 	})
 	require.NoError(t, err)
 	due, err := store.TakeWakes(ctx, 10)
@@ -93,7 +90,7 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 
 	soon := time.Now().Add(time.Second).UTC().Truncate(time.Second).Add(time.Second)
 	_, err = store.ChangeNode(ctx, w.org, w.owner.String(), meeting.ID, document.NodeChange{
-		Properties: document.Properties{"Start": soon.Format(time.RFC3339), "Who": bot},
+		Schedule: &document.Schedule{Start: soon, Attendees: []string{bot}},
 	})
 	require.NoError(t, err)
 	time.Sleep(time.Until(soon) + 100*time.Millisecond)
