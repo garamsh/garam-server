@@ -2322,6 +2322,11 @@ ADRs:
   its own under a cap of six, with a queue shown on the Bot's status and
   a refusal that creates nothing; builds 0246 decision 4 and 0247
   decisions 1 and 3; accepted (#2759)
+- [0311](./adr/0311-a-default-cluster-bot-whose-plan-size-changed-is-moved-to-a-machine-of-the-new-size-once-the-clusters-memory-holds-it.md)
+  — a default-cluster Bot whose plan size changed is moved to a machine
+  of the new size once the cluster's memory holds it: the workload is
+  replaced where the provider can, and the machine is deleted and made
+  again where it cannot; builds what 0283 left; accepted (#2870)
 - [0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)
   — an organization sets the limits on the orders its products receive,
   a month's, one person's day's and its bots' hours on them, refused

@@ -206,7 +206,11 @@ instance, first met here.
   under its cap (6) and memory and queues the rest in creation order, the
   queue position or Waiting reason is the Bot's `Available` message, and a Bot
   the machine cannot host is `Refused` with its reason and no machine; the
-  egress rules are #2714's. A bot, its engine and its tools run in one mvmd machine, and a
+  egress rules are #2714's. A Bot whose plan size changed is moved to a
+  machine of the new size once the cluster's memory holds it, and runs on
+  in its machine until then; a naru machine is deleted and made again for it
+  ([ADR-0311](./adr/0311-a-default-cluster-bot-whose-plan-size-changed-is-moved-to-a-machine-of-the-new-size-once-the-clusters-memory-holds-it.md),
+  #2870). A bot, its engine and its tools run in one mvmd machine, and a
   machine's egress reaches the internet and garam alone.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
