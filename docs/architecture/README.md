@@ -2417,3 +2417,6 @@ ADRs:
   under the package's action `sh.garam.bot.engine-login` (garam-bot ADR
   0089), answering done, no login, refused, no pkexec or failed, and
   never logging it; accepted (#2702)
+- [0281](./adr/0281-a-bot-asks-the-owner-a-choice-and-the-inbox-shows-it-with-the-answers-retry-leave-it-and-reply-in-chat.md)
+  — a bot asks the owner a choice (retry, leave it, reply in chat) that
+  the Inbox shows and the core answers; completes 0264; accepted (#2826)
