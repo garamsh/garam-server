@@ -133,6 +133,23 @@ func (q *Queries) CountOrderFiles(ctx context.Context, arg CountOrderFilesParams
 	return column_1, err
 }
 
+const countPlacedSince = `-- name: CountPlacedSince :one
+SELECT count(*)::int FROM store_orders WHERE placed_by_grn = $1 AND maker_org_grn = $2 AND placed_at >= $3
+`
+
+type CountPlacedSinceParams struct {
+	PlacedBy string
+	MakerOrg string
+	Since    pgtype.Timestamptz
+}
+
+func (q *Queries) CountPlacedSince(ctx context.Context, arg CountPlacedSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countPlacedSince, arg.PlacedBy, arg.MakerOrg, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countProcessesOf = `-- name: CountProcessesOf :one
 SELECT count(*)::int FROM product_processes WHERE product_id = $1 AND id = ANY($2::uuid[])
 `
@@ -144,6 +161,22 @@ type CountProcessesOfParams struct {
 
 func (q *Queries) CountProcessesOf(ctx context.Context, arg CountProcessesOfParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countProcessesOf, arg.ProductID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countReceivedSince = `-- name: CountReceivedSince :one
+SELECT count(*)::int FROM store_orders WHERE maker_org_grn = $1 AND placed_at >= $2
+`
+
+type CountReceivedSinceParams struct {
+	OrgGrn string
+	Since  pgtype.Timestamptz
+}
+
+func (q *Queries) CountReceivedSince(ctx context.Context, arg CountReceivedSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countReceivedSince, arg.OrgGrn, arg.Since)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -821,6 +854,19 @@ func (q *Queries) LockOrder(ctx context.Context, id pgtype.UUID) (StoreOrder, er
 	return i, err
 }
 
+const lockOrderPlacing = `-- name: LockOrderPlacing :exec
+SELECT pg_advisory_xact_lock(hashtextextended('store_orders/' || $1::text, 0))
+`
+
+// Placements by one person against one maker wait on each other under the
+// key "maker/person", and placements against one maker under the key
+// "maker", so the counts below are the counts the insert follows and two
+// placements cannot both pass a limit.
+func (q *Queries) LockOrderPlacing(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockOrderPlacing, key)
+	return err
+}
+
 const lockProduct = `-- name: LockProduct :one
 SELECT published FROM products WHERE org_grn = $1 AND id = $2 FOR UPDATE
 `
@@ -1071,6 +1117,22 @@ func (q *Queries) OrderFiles(ctx context.Context, orderID pgtype.UUID) ([]OrderF
 		return nil, err
 	}
 	return items, nil
+}
+
+const orderLimits = `-- name: OrderLimits :one
+SELECT orders_per_month, orders_per_person_day FROM orgs WHERE grn = $1
+`
+
+type OrderLimitsRow struct {
+	OrdersPerMonth     pgtype.Int4
+	OrdersPerPersonDay pgtype.Int4
+}
+
+func (q *Queries) OrderLimits(ctx context.Context, orgGrn string) (OrderLimitsRow, error) {
+	row := q.db.QueryRow(ctx, orderLimits, orgGrn)
+	var i OrderLimitsRow
+	err := row.Scan(&i.OrdersPerMonth, &i.OrdersPerPersonDay)
+	return i, err
 }
 
 const orderMessages = `-- name: OrderMessages :many
@@ -1469,6 +1531,24 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const setOrderLimits = `-- name: SetOrderLimits :execrows
+UPDATE orgs SET orders_per_month = $1, orders_per_person_day = $2 WHERE grn = $3
+`
+
+type SetOrderLimitsParams struct {
+	OrdersPerMonth     pgtype.Int4
+	OrdersPerPersonDay pgtype.Int4
+	OrgGrn             string
+}
+
+func (q *Queries) SetOrderLimits(ctx context.Context, arg SetOrderLimitsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOrderLimits, arg.OrdersPerMonth, arg.OrdersPerPersonDay, arg.OrgGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setPublished = `-- name: SetPublished :exec

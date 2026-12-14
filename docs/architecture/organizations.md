@@ -403,10 +403,20 @@ an order against it is an item at its first process plus a record
   narrows that with a forbid, a bot places an order for itself and reads
   only its own, and the platform mails a process's owners when an item
   reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+- An organization sets the limits on the orders its products receive: how
+  many a calendar month in UTC, withdrawn orders included, and how many one
+  person places against it in 24 hours. Neither is set at first and the
+  platform sets none, so an organization that sets none takes every order.
+  Placing past a limit it set is a 429 `resource_exhausted`, counted
+  under locks so concurrent placements cannot pass. `GET` and `PUT
+  /orgs/{org}/product-limits` read the usage with `iam:product.read` and
+  replace the limits with `iam:product.manage`. A bot's time on an order is
+  not counted
+  ([ADR-0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)).
 - A read of one published product answers its chain of processes and the
   maker's counts of published products, members and active registered
   bots; the listing answers neither, and filters by `kind`.
 - `platform/api/openapi.yaml` (tag `product`) is authoritative for the
   routes under `/store` and `/orgs/{org}/product-orders`, and
   `platform/migrations/000115_store_orders.up.sql` and
-  `000120_store_files.up.sql` for the tables.
+  `000120_store_files.up.sql` and `000132_org_order_limits.up.sql` for the tables.

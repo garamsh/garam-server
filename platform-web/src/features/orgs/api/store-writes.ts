@@ -70,7 +70,7 @@ export async function placeOrder(
     );
     id = order.id;
   } catch (error) {
-    return refusal(error);
+    return refusal(error, "placeOrder");
   }
   revalidatePath("/console/store", "layout");
   redirect(`/console/store/orders/${encodeURIComponent(id)}`);

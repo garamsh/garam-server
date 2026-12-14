@@ -60,7 +60,7 @@ async function send(write: Write): Promise<RegistrationState> {
 }
 
 async function refused(
-  key: "products.refused" | "products.coverRefused",
+  key: "products.refused" | "products.coverRefused" | "products.limits.refused",
 ): Promise<RegistrationState> {
   return { status: "error", message: (await words())(key) };
 }
@@ -84,6 +84,41 @@ export async function createProduct(
     path: "/products",
     method: "POST",
     body: { name, manager } satisfies Schemas["ProductDraft"],
+    revalidate: "products",
+  });
+}
+
+const LimitField = z
+  .string()
+  .trim()
+  .transform((v) => (v === "" ? undefined : Number(v)))
+  .pipe(z.number().int().min(1).max(1000000).optional());
+
+/**
+ * Sets the limits the organization puts on the orders its products
+ * receive. A field left empty is no limit: the platform sets none.
+ */
+export async function setProductLimits(
+  _state: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  const parsed = z
+    .object({
+      org: z.string().min(1),
+      ordersPerMonth: LimitField,
+      ordersPerPersonPerDay: LimitField,
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return refused("products.limits.refused");
+  const { org, ordersPerMonth, ordersPerPersonPerDay } = parsed.data;
+  return send({
+    org,
+    path: "/product-limits",
+    method: "PUT",
+    body: {
+      ordersPerMonth,
+      ordersPerPersonPerDay,
+    } satisfies Schemas["ProductLimitsInput"],
     revalidate: "products",
   });
 }

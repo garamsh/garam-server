@@ -223,3 +223,88 @@ func TestStore_AMemberWithoutIamProductReadDownloadsNoFileOfAReceivedOrder(t *te
 	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionProductRead})
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", file, "", f.reader).Code, "a member the policy does not allow iam:product.read downloads none")
 }
+
+func intp(n int) *int { return &n }
+
+func TestStore_AnOrderPastTheLimitTheMakerSetIsRefusedWith429AndTheUsageIsRead(t *testing.T) {
+	f := newProductFixture(t)
+	p := f.publish(t)
+	limits := f.path("/product-limits")
+	assert.Equal(t, http.StatusOK, f.do(t, "PUT", limits, `{"ordersPerMonth":2}`, f.admin).Code)
+	order := "/store/products/" + p.Id + "/orders"
+	for i := 0; i < 2; i++ {
+		require.Equal(t, http.StatusCreated, f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody).Code)
+	}
+
+	rec := f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody)
+
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Equal(t, "resource_exhausted", decodeBody[apigen.Error](t, rec).Kind)
+	use := decodeBody[apigen.ProductLimits](t, f.do(t, "GET", limits, "", f.member))
+	assert.Equal(t, apigen.ProductLimits{OrdersPerMonth: intp(2), Received: 2, Since: use.Since, Until: use.Until}, use)
+	assert.True(t, use.Until.After(use.Since))
+}
+
+func TestStore_AMakerThatSetNoLimitTakesEveryOrder(t *testing.T) {
+	f := newProductFixture(t)
+	p := f.publish(t)
+	order := "/store/products/" + p.Id + "/orders"
+
+	for i := 0; i < 150; i++ {
+		require.Equal(t, http.StatusCreated, f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody).Code, i)
+	}
+
+	use := decodeBody[apigen.ProductLimits](t, f.do(t, "GET", f.path("/product-limits"), "", f.member))
+	assert.Nil(t, use.OrdersPerMonth)
+	assert.Nil(t, use.OrdersPerPersonPerDay)
+	assert.Equal(t, 150, use.Received)
+}
+
+func TestStore_AMakerLimitsOnePersonsOrdersADayAndTheLimitIsThePersons(t *testing.T) {
+	f := newProductFixture(t)
+	p := f.publish(t)
+	require.Equal(t, http.StatusOK, f.do(t, "PUT", f.path("/product-limits"), `{"ordersPerPersonPerDay":3}`, f.admin).Code)
+	order := "/store/products/" + p.Id + "/orders"
+	for i := 0; i < 3; i++ {
+		require.Equal(t, http.StatusCreated, f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody).Code, i)
+	}
+
+	assert.Equal(t, http.StatusTooManyRequests, f.do(t, "POST", order, `{"title":"One more","for":"me"}`, f.nobody).Code)
+	assert.Equal(t, http.StatusCreated, f.do(t, "POST", order, `{"title":"Another person","for":"me"}`, f.admin).Code)
+}
+
+func TestStore_ALimitIsSetOnlyWithIamProductManageAndOmittingOneRemovesIt(t *testing.T) {
+	f := newProductFixture(t)
+	limits := f.path("/product-limits")
+
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", limits, `{"ordersPerMonth":5}`, f.member).Code, "work is not manage")
+	require.Equal(t, http.StatusOK, f.do(t, "PUT", limits, `{"ordersPerMonth":5,"ordersPerPersonPerDay":2}`, f.admin).Code)
+	use := decodeBody[apigen.ProductLimits](t, f.do(t, "PUT", limits, `{"ordersPerMonth":7}`, f.admin))
+	assert.Equal(t, intp(7), use.OrdersPerMonth)
+	assert.Nil(t, use.OrdersPerPersonPerDay, "a limit left out is removed")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", limits, `{"ordersPerMonth":0}`, f.admin).Code)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", limits, `{"ordersPerMonth":1000001}`, f.admin).Code)
+}
+
+func TestStore_TheLimitsAreReadOnlyWithIamProductRead(t *testing.T) {
+	f := newProductFixture(t)
+
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", f.path("/product-limits"), "", f.reader).Code)
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/product-limits"), "", f.nobody).Code)
+}
+
+func TestStore_TheLimitsAreRefusedToAMemberWithoutManageAndToAStranger(t *testing.T) {
+	f := newProductFixture(t)
+	limits := f.path("/product-limits")
+	// The stranger holds every product permission and is no member.
+	for _, action := range []string{org.ActionProductRead, org.ActionProductManage} {
+		f.allowed[permission{userGRNOf("nobody-sub"), action}] = true
+	}
+
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", limits, `{"ordersPerMonth":5}`, f.member).Code, "a member who works products but may not manage them")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", limits, `{"ordersPerMonth":5}`, f.reader).Code, "a member who only reads")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", limits, "", f.nobody).Code, "a stranger reads no limit")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", limits, `{"ordersPerMonth":5}`, f.nobody).Code, "a stranger sets no limit")
+	use := decodeBody[apigen.ProductLimits](t, f.do(t, "GET", limits, "", f.admin))
+	assert.Nil(t, use.OrdersPerMonth, "none of the refused writes took")
+}

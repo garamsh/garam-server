@@ -189,6 +189,7 @@ export {
   publishProduct,
   removeOrderResult,
   sayToOrderer,
+  setProductLimits,
 } from "./api/product-writes";
 export {
   askChanges,

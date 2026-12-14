@@ -182,3 +182,30 @@ export function lookupProductOrders(
     ).then((list) => list.orders),
   );
 }
+
+export type ProductLimits = components["schemas"]["ProductLimits"];
+
+const ProductLimitsParser = parserFor<ProductLimits>()(
+  z.object({
+    ordersPerMonth: z.number().optional(),
+    ordersPerPersonPerDay: z.number().optional(),
+    received: z.number(),
+    since: z.string(),
+    until: z.string(),
+  }),
+);
+
+/**
+ * The limits the organization set on the orders its products receive,
+ * and what they received this calendar month (`iam:product.read`).
+ */
+export function lookupProductLimits(
+  org: string,
+): Promise<RefusableRead<ProductLimits>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/product-limits`,
+      ProductLimitsParser,
+    ),
+  );
+}

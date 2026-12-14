@@ -8357,7 +8357,7 @@ paths:
         - registeredBotCredential: []
       summary: Order a published product. Requires a signed-in person.
       description: >-
-        The order is placed for the person, for an organization they belong to and hold `iam:product.order` in, or for an active registered bot of theirs. There is no payment. The work enters the product's first process as an item, and the order records the maker organization.
+        The order is placed for the person, for an organization they belong to and hold `iam:product.order` in, or for an active registered bot of theirs. There is no payment. The work enters the product's first process as an item, and the order records the maker organization. It is refused with 429 when the maker organization set a limit and it is reached: the orders it takes from one person in 24 hours, or the orders it takes in the calendar month (UTC). An organization that set none takes every order.
       parameters:
         - $ref: '#/components/parameters/product'
       requestBody:
@@ -8380,6 +8380,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '429':
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
@@ -8685,6 +8687,64 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/product-limits:
+    get:
+      operationId: getProductLimits
+      tags: [product]
+      summary: Read the limits the organization sets on the orders its products receive. Requires `iam:product.read`.
+      description: >-
+        The limits the organization set, and the orders its products received in the
+        current calendar month (UTC), withdrawn orders included. A limit that is not set
+        is no limit: the platform sets none.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The limits and the month's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductLimits'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setProductLimits
+      tags: [product]
+      summary: Set the limits on the orders the organization's products receive. Requires `iam:product.manage`.
+      description: >-
+        Replaces both limits. A limit that is omitted is removed, and an
+        organization with none takes every order. A limit is a whole number from 1 to 1000000.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductLimitsInput'
+      responses:
+        '200':
+          description: The limits as set, with the month's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductLimits'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
@@ -13628,6 +13688,20 @@ components:
         result: {type: string}
         placedAt: {type: string, format: date-time}
         deliveredAt: {type: string, format: date-time}
+    ProductLimits:
+      type: object
+      required: [received, since, until]
+      properties:
+        ordersPerMonth: {type: integer, description: The most orders the products receive in the period; absent when the organization set none.}
+        ordersPerPersonPerDay: {type: integer, description: The most orders one person places against the products in 24 hours; absent when the organization set none.}
+        received: {type: integer, description: The orders the products received in the period.}
+        since: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+    ProductLimitsInput:
+      type: object
+      properties:
+        ordersPerMonth: {type: integer, minimum: 1, maximum: 1000000}
+        ordersPerPersonPerDay: {type: integer, minimum: 1, maximum: 1000000}
     OrderList:
       type: object
       required: [orders]

@@ -380,3 +380,54 @@ func TestProductStore_FilesTurnsKindAndMakerCountsHoldAgainstTheSchema(t *testin
 	require.NoError(t, err)
 	assert.Len(t, kept, 1, "the order outlives the product and keeps its documents")
 }
+
+// TestProductStore_AnOrderIsRefusedPastTheLimitsTheMakerSet holds
+// ADR-0284 against the schema: a maker that set no limit takes every
+// order, the orders its products received this month are counted on the
+// limit it sets, and one person's orders of the last day against it are
+// counted on the other.
+func TestProductStore_AnOrderIsRefusedPastTheLimitsTheMakerSet(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "prodlimit")
+	store := productpg.New(w.pool)
+	maker := w.owner.String()
+	one, three := 1, 3
+
+	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(t, err)
+	_, err = store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
+	require.NoError(t, err)
+	_, err = store.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(t, err)
+	_, err = store.Publish(ctx, w.org, p.ID, true)
+	require.NoError(t, err)
+	place := func(by string) error {
+		_, err := store.Place(ctx, p.ID, by, product.OrderDraft{Title: "A mug", For: product.ForMe}, by)
+		return err
+	}
+
+	use, err := store.Usage(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, product.Limits{}, use.Limits, "an organization starts with no limit")
+	late := "grn:root/iam/user/late"
+	for i := 0; i < 40; i++ {
+		require.NoError(t, place(late), "no limit takes every order, one person's included")
+	}
+
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{PerMonth: &three}))
+	assert.ErrorIs(t, place("grn:root/iam/user/next"), product.ErrReceiveLimit, "the month already holds 40")
+	use, err = store.Usage(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, 3, *use.Limits.PerMonth)
+	assert.Equal(t, 40, use.Received)
+
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{PerPersonPerDay: &one}))
+	assert.ErrorIs(t, place(late), product.ErrPlaceLimit, "the person placed more than one today")
+	require.NoError(t, place("grn:root/iam/user/fresh"), "the person's limit is the person's")
+	assert.ErrorIs(t, place("grn:root/iam/user/fresh"), product.ErrPlaceLimit)
+
+	bad := 0
+	assert.ErrorIs(t, store.SetLimits(ctx, w.org, product.Limits{PerMonth: &bad}), product.ErrLimitValue)
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{}))
+	require.NoError(t, place(late), "removing the limits takes orders again")
+}

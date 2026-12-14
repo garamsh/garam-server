@@ -388,7 +388,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -399,6 +399,8 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrdersPerMonth,
+		&i.OrdersPerPersonDay,
 	)
 	return i, err
 }
@@ -606,7 +608,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day FROM orgs
 ORDER BY grn
 LIMIT $2 OFFSET $1
 `
@@ -630,6 +632,8 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.Name,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrdersPerMonth,
+			&i.OrdersPerPersonDay,
 		); err != nil {
 			return nil, err
 		}
@@ -642,7 +646,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1
 ORDER BY o.grn
@@ -669,6 +673,8 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.Name,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrdersPerMonth,
+			&i.OrdersPerPersonDay,
 		); err != nil {
 			return nil, err
 		}
@@ -1066,7 +1072,7 @@ UPDATE orgs SET
     name       = coalesce($1, name),
     updated_at = $2
 WHERE grn = $3
-RETURNING grn, name, created_at, updated_at
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day
 `
 
 type UpdateOrgParams struct {
@@ -1083,6 +1089,8 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrdersPerMonth,
+		&i.OrdersPerPersonDay,
 	)
 	return i, err
 }

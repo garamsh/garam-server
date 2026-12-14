@@ -214,6 +214,7 @@ export {
   lookupProductBoard,
   lookupProductOrder,
   lookupProductOrders,
+  lookupProductLimits,
   lookupProducts,
   type Product,
   type ProductBoard,

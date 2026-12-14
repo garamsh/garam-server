@@ -19,6 +19,22 @@ export const productsKo: Record<keyof typeof productsEn, string> = {
   "products.coverRefused":
     "표지는 512KiB 이하의 PNG, JPEG, WebP, GIF여야 해요.",
   "products.open": "진행 {count}",
+  "products.limits.usage": "이번 달 받은 주문 {received}건",
+  "products.limits.usageOf": "이번 달 받은 주문 {received}건 / {limit}건",
+  "products.limits.perPerson":
+    "한 사람이 하루에 {limit}건까지 주문할 수 있어요.",
+  "products.limits.full":
+    "이번 달 주문을 모두 받아서 다음 달까지 새 주문을 받을 수 없어요.",
+  "products.limits.edit": "주문 한도",
+  "products.limits.title": "받을 주문 제한하기",
+  "products.limits.hint":
+    "비워 두면 제한하지 않아요. garam이 정해 둔 한도는 없어요.",
+  "products.limits.perMonth": "한 달에 받을 주문",
+  "products.limits.perPersonPerDay": "한 사람이 하루에 낼 주문",
+  "products.limits.save": "저장",
+  "products.limits.pending": "저장하는 중…",
+  "products.limits.refused":
+    "저장하지 못했어요. 한도는 1에서 1,000,000 사이의 정수이거나 비워 두세요.",
   "products.inStore": "Store에 있음",
   "products.notInStore": "Store에 없음",
   "products.back": "제품",

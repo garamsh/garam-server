@@ -170,6 +170,25 @@ INSERT INTO store_orders (product_id, item_id, maker_org_grn, product_name, plac
 VALUES (@product_id, @item_id, @maker_org_grn, @product_name, @placed_by_grn, @for_kind, @for_grn, @title, @request)
 RETURNING id, placed_at;
 
+-- name: LockOrderPlacing :exec
+-- Placements by one person against one maker wait on each other under the
+-- key "maker/person", and placements against one maker under the key
+-- "maker", so the counts below are the counts the insert follows and two
+-- placements cannot both pass a limit.
+SELECT pg_advisory_xact_lock(hashtextextended('store_orders/' || @key::text, 0));
+
+-- name: OrderLimits :one
+SELECT orders_per_month, orders_per_person_day FROM orgs WHERE grn = @org_grn;
+
+-- name: SetOrderLimits :execrows
+UPDATE orgs SET orders_per_month = @orders_per_month, orders_per_person_day = @orders_per_person_day WHERE grn = @org_grn;
+
+-- name: CountReceivedSince :one
+SELECT count(*)::int FROM store_orders WHERE maker_org_grn = @org_grn AND placed_at >= @since;
+
+-- name: CountPlacedSince :one
+SELECT count(*)::int FROM store_orders WHERE placed_by_grn = @placed_by AND maker_org_grn = @maker_org AND placed_at >= @since;
+
 -- name: PlacedOrders :many
 SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
 FROM store_orders WHERE placed_by_grn = @placed_by ORDER BY placed_at DESC, id LIMIT @max;

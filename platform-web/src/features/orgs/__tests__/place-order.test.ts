@@ -61,4 +61,25 @@ describe("placeOrder", () => {
     expect(state.status).toBe("error");
     expect(posted).toEqual([]);
   });
+
+  it("says a limit as the order's own and not as too many requests", async () => {
+    server.use(
+      http.post(`${API_URL}/store/products/translate/orders`, () =>
+        HttpResponse.json(
+          {
+            kind: "resource_exhausted",
+            message: "the maker takes no more orders",
+          },
+          { status: 429 },
+        ),
+      ),
+    );
+
+    const state = await placeOrder({ status: "idle" }, form([]));
+
+    expect(state).toEqual({
+      status: "error",
+      message: expect.stringContaining("the maker takes no more orders"),
+    });
+  });
 });

@@ -111,6 +111,7 @@ var feedClassification = map[string]string{
 	"addOrderResult":               "writes the order file table, which no trigger watches (ADR-0275)",
 	"removeOrderResult":            "writes the order file table, which no trigger watches (ADR-0275)",
 	"placeOrder":                   "writes the order tables, which no trigger watches (ADR-0267)",
+	"setProductLimits":             "writes two columns of the organization row that the policy does not read (ADR-0284)",
 	"withdrawOrder":                "writes the order tables, which no trigger watches (ADR-0267)",
 	"askOrderChanges":              "writes the order tables, which no trigger watches (ADR-0267)",
 	"sayToMaker":                   "writes the order tables, which no trigger watches (ADR-0267)",

@@ -83,6 +83,18 @@ func (m *memoryProducts) Place(ctx context.Context, pid, by string, d product.Or
 	if err != nil {
 		return product.Order{}, err
 	}
+	placed, received := 0, 0
+	for _, o := range m.orders {
+		if o.PlacedBy == by && o.Maker == p.Organization {
+			placed++
+		}
+		if o.Maker == p.Organization {
+			received++
+		}
+	}
+	if err := product.Admit(m.limits, placed, received); err != nil {
+		return product.Order{}, err
+	}
 	var mine []product.Process
 	for _, x := range m.processes {
 		if x.Product == pid {
@@ -122,6 +134,25 @@ func (m *memoryProducts) order(id string) (*product.Order, error) {
 		}
 	}
 	return nil, product.ErrOrderNotFound
+}
+
+func (m *memoryProducts) Usage(_ context.Context, org grn.GRN) (product.Usage, error) {
+	received := 0
+	for _, o := range m.orders {
+		if o.Maker == org {
+			received++
+		}
+	}
+	since, until := product.Period(time.Now())
+	return product.Usage{Limits: m.limits, Since: since, Until: until, Received: received}, nil
+}
+
+func (m *memoryProducts) SetLimits(_ context.Context, _ grn.GRN, l product.Limits) error {
+	if err := l.Valid(); err != nil {
+		return err
+	}
+	m.limits = l
+	return nil
 }
 
 func (m *memoryProducts) Placed(_ context.Context, by string) ([]product.Order, error) {

@@ -457,6 +457,56 @@ func (s *Server) ListReceivedOrders(w http.ResponseWriter, r *http.Request, orgS
 	writeJSON(w, http.StatusOK, orderListToAPI(list))
 }
 
+// GetProductLimits reads the limits the organization set on the orders
+// its products receive and what they have received this month.
+func (s *Server) GetProductLimits(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.productCall(r, orgSlug, org.ActionProductRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeLimits(w, r, c)
+}
+
+// SetProductLimits replaces the limits the organization sets on the
+// orders its products receive.
+func (s *Server) SetProductLimits(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.productCall(r, orgSlug, org.ActionProductManage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.market == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "the Store is not configured"))
+		return
+	}
+	var in apigen.ProductLimitsInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.market.SetLimits(r.Context(), c.org, product.Limits{PerMonth: in.OrdersPerMonth, PerPersonPerDay: in.OrdersPerPersonPerDay}); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeLimits(w, r, c)
+}
+
+func (s *Server) writeLimits(w http.ResponseWriter, r *http.Request, c *caller) {
+	if s.market == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "the Store is not configured"))
+		return
+	}
+	u, err := s.market.Usage(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.ProductLimits{
+		OrdersPerMonth: u.Limits.PerMonth, OrdersPerPersonPerDay: u.Limits.PerPersonPerDay, Received: u.Received, Since: u.Since, Until: u.Until,
+	})
+}
+
 // GetReceivedOrder reads an order the organization received.
 func (s *Server) GetReceivedOrder(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.OrderID) {
 	_, o, err := s.receivedOrder(r, orgSlug, id, org.ActionProductRead)

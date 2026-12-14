@@ -172,6 +172,9 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		if err != nil {
 			return notFound(err, product.ErrNotFound)
 		}
+		if err := s.withinLimits(ctx, q, by, p.OrgGrn); err != nil {
+			return err
+		}
 		list, err := s.processes(ctx, q, pu)
 		if err != nil {
 			return err
@@ -214,6 +217,98 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		return err
 	})
 	return out, err
+}
+
+// withinLimits refuses an order the maker's limits do not take: the
+// orders it takes from one person in a day, and the orders it takes in a
+// month. It holds each count's lock until the order is in, so two
+// placements cannot both pass. A maker that set no limit takes the order
+// without counting.
+func (s *Store) withinLimits(ctx context.Context, q *db.Queries, by, maker string) error {
+	now := time.Now().UTC()
+	l, err := s.limits(ctx, q, maker)
+	if err != nil {
+		return err
+	}
+	// A maker that set no limit counts nothing and holds no lock.
+	if l.PerMonth == nil && l.PerPersonPerDay == nil {
+		return nil
+	}
+	if err := q.LockOrderPlacing(ctx, maker+"/"+by); err != nil {
+		return pgxerr.Classify(err, "lock placing", nil, nil)
+	}
+	placed, err := q.CountPlacedSince(ctx, db.CountPlacedSinceParams{PlacedBy: by, MakerOrg: maker, Since: pgtype.Timestamptz{Time: now.Add(-24 * time.Hour), Valid: true}})
+	if err != nil {
+		return pgxerr.Classify(err, "count placed orders", nil, nil)
+	}
+	// The person's limit is checked before the maker's lock is taken, so a
+	// person at their limit holds nothing of the maker's.
+	if err := product.Admit(product.Limits{PerPersonPerDay: l.PerPersonPerDay}, int(placed), 0); err != nil {
+		return err
+	}
+	if err := q.LockOrderPlacing(ctx, maker); err != nil {
+		return pgxerr.Classify(err, "lock placing", nil, nil)
+	}
+	since, _ := product.Period(now)
+	received, err := q.CountReceivedSince(ctx, db.CountReceivedSinceParams{OrgGrn: maker, Since: pgtype.Timestamptz{Time: since, Valid: true}})
+	if err != nil {
+		return pgxerr.Classify(err, "count received orders", nil, nil)
+	}
+	return product.Admit(l, int(placed), int(received))
+}
+
+// limits reads the limits the organization set.
+func (s *Store) limits(ctx context.Context, q *db.Queries, org string) (product.Limits, error) {
+	row, err := q.OrderLimits(ctx, org)
+	if err != nil {
+		return product.Limits{}, notFound(err, product.ErrNotFound)
+	}
+	return product.Limits{PerMonth: intPtr(row.OrdersPerMonth), PerPersonPerDay: intPtr(row.OrdersPerPersonDay)}, nil
+}
+
+func intPtr(v pgtype.Int4) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int32)
+	return &n
+}
+
+func int4(v *int) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+// Usage answers what the organization's products received this month
+// against the limits it set.
+func (s *Store) Usage(ctx context.Context, org grn.GRN) (product.Usage, error) {
+	l, err := s.limits(ctx, s.q, org.String())
+	if err != nil {
+		return product.Usage{}, err
+	}
+	since, until := product.Period(time.Now())
+	received, err := s.q.CountReceivedSince(ctx, db.CountReceivedSinceParams{OrgGrn: org.String(), Since: pgtype.Timestamptz{Time: since, Valid: true}})
+	if err != nil {
+		return product.Usage{}, pgxerr.Classify(err, "count received orders", nil, nil)
+	}
+	return product.Usage{Limits: l, Since: since, Until: until, Received: int(received)}, nil
+}
+
+// SetLimits replaces the limits the organization set.
+func (s *Store) SetLimits(ctx context.Context, org grn.GRN, l product.Limits) error {
+	if err := l.Valid(); err != nil {
+		return err
+	}
+	n, err := s.q.SetOrderLimits(ctx, db.SetOrderLimitsParams{OrdersPerMonth: int4(l.PerMonth), OrdersPerPersonDay: int4(l.PerPersonPerDay), OrgGrn: org.String()})
+	if err != nil {
+		return pgxerr.Classify(err, "set order limits", nil, nil)
+	}
+	if n == 0 {
+		return product.ErrNotFound
+	}
+	return nil
 }
 
 // Placed lists the orders by one person, newest first.

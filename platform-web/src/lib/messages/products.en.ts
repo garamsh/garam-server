@@ -16,6 +16,21 @@ export const productsEn = {
   "products.coverRefused":
     "The cover is a PNG, JPEG, WebP or GIF of at most 512 KiB.",
   "products.open": "{count} open",
+  "products.limits.usage": "{received} orders received this month",
+  "products.limits.usageOf": "{received} of {limit} orders received this month",
+  "products.limits.perPerson": "One person may place {limit} orders a day.",
+  "products.limits.full":
+    "This month\u2019s orders are all taken, so no new order is accepted until next month.",
+  "products.limits.edit": "Order limits",
+  "products.limits.title": "Limit the orders you receive",
+  "products.limits.hint":
+    "Leave a field empty for no limit. garam sets none for you.",
+  "products.limits.perMonth": "Orders received a month",
+  "products.limits.perPersonPerDay": "Orders one person places a day",
+  "products.limits.save": "Save",
+  "products.limits.pending": "Saving…",
+  "products.limits.refused":
+    "That could not be saved. A limit is a whole number from 1 to 1,000,000, or empty.",
   "products.inStore": "In Store",
   "products.notInStore": "Not in Store",
   "products.back": "Products",
