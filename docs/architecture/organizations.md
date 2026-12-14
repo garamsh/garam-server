@@ -375,7 +375,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   platform with one delivery for each member and no outbound email. A
   member who joins later does not read it, one who leaves keeps what they
   were sent, and a member reads their own mail from every organization
-  without a permission. The access log of every registered bot of the
+  without a permission, in the desktop Inbox and in the console's Mail screen
+([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most
   ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is

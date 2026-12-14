@@ -3,6 +3,7 @@ import { botRequestsEn } from "./bot-requests.en";
 import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
+import { orgMailEn } from "./org-mail.en";
 import { peopleEn } from "./people.en";
 import { chatEn } from "./chat.en";
 import { coworkEn } from "./cowork.en";
@@ -27,6 +28,7 @@ export const en = {
   ...storeEn,
   ...shellEn,
   ...navigationEn,
+  ...orgMailEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

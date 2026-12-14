@@ -27,6 +27,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "봇",
   "shell.menu.people": "사람",
+  "shell.mail.mail": "모든 구성원에게 온 메일",
   "shell.menu.products": "제품",
   "shell.menu.admin": "관리",
   "shell.admin.overview": "개요",

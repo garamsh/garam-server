@@ -79,7 +79,10 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     label: "shell.menu.people",
     icon: Users,
     home: "people",
-    items: [{ label: "shell.menu.people", segment: "people" }],
+    items: [
+      { label: "shell.menu.people", segment: "people" },
+      { label: "shell.mail.mail", segment: "mail" },
+    ],
   },
   {
     id: "admin",

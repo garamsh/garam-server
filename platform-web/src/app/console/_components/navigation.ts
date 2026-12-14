@@ -5,6 +5,7 @@ import {
   Handshake,
   House,
   Inbox,
+  Mail,
   LayoutDashboard,
   LayoutGrid,
   MessagesSquare,
@@ -109,6 +110,15 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.requests",
     icon: Inbox,
     reads: ["iam:bot.request"],
+  },
+  {
+    // The mail an administrator sent to every member (ADR-0282). Reading
+    // one's own mail asks for no permission of its own; the section is
+    // listed to whoever may read the organization, which every member may.
+    segment: "mail",
+    label: "nav.mail",
+    icon: Mail,
+    reads: ["iam:org.read"],
   },
   {
     // What the organization's members and bots say to each other (ADR-0274).

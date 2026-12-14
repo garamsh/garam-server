@@ -87,9 +87,9 @@ in another, how the desktop reads the access log.
   email address: notification email is #2862's and comes after the first
   release, so nothing here sends outbound mail or holds a transport
   address or credential.
-- A member's mail has no screen yet. `listMyOrgMail` is the read the
-  desktop's Inbox and the console will use; they are asked for in their
-  own issues, and the send is not withheld for them.
+- A member's mail is read in the desktop Inbox and in a console screen
+  ([ADR-0308](./0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)),
+  both over `listMyOrgMail`.
 - A page of events, mail or access log is reached by `before` and
   `beforeId`, the time and id of the oldest entry held, and the order is
   time then id, newest first: entries of one instant are neither skipped

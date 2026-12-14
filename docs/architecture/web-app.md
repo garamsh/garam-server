@@ -173,7 +173,7 @@ actions each section's lists are read under; adding a section is an entry
 there, a place in `shell-menu.ts` and a route folder. Chat,
 Products and the Store are not entries: the platform has no API for them
 (§Not established). Overview's Recent lists the audit's records with the organization's
-events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
 
 A list is left out of the column and the palette where the server
 denies the caller every one of its reads. The organization's layout

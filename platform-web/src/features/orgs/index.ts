@@ -159,6 +159,12 @@ export {
   type BotCreationRequest,
 } from "./api/bot-requests";
 export {
+  lookupMyOrgMail,
+  OrgMailLimit,
+  type OrgMail,
+  type OrgMailCursor,
+} from "./api/org-mail";
+export {
   lookupOrgEvents,
   type OrgEvent,
   type OrgEventKind,

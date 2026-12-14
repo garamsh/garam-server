@@ -2431,3 +2431,7 @@ ADRs:
 - [0281](./adr/0281-a-bot-asks-the-owner-a-choice-and-the-inbox-shows-it-with-the-answers-retry-leave-it-and-reply-in-chat.md)
   — a bot asks the owner a choice (retry, leave it, reply in chat) that
   the Inbox shows and the core answers; completes 0264; accepted (#2826)
+- [0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)
+  — a member reads the mail an administrator sent to every member in the
+  desktop Inbox, as a notification that only informs, and in a console
+  screen below People; completes 0282; accepted (#2926)

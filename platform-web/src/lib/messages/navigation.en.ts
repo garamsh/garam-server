@@ -5,6 +5,7 @@ export const navigationEn = {
   "nav.home": "Home",
   "nav.overview": "Overview",
   "nav.requests": "Requests",
+  "nav.mail": "Mail",
   "nav.projects": "Projects",
   "nav.bots": "Bots",
   "nav.registeredBots": "Registered bots",
