@@ -196,15 +196,19 @@ instance, first met here.
   from code. A declaration naming another namespace is `conflict`; one the
   place will not carry (a pool, a workspace class of another provider, a bot
   past the cap) is `refused` with the reason, an outcome interface 4 admits from
-  its release 0.6.0. The connector counts the namespace's bots before it writes
+  its release 0.6.0, and a bot past the cap also carries the `reason`
+  `concurrentBotCap` of its release 0.7.0. The connector counts the namespace's bots before it writes
   and the quota refuses the object past the cap whatever the count says. The
   machine of each Bot is made by the manager's Workspace controller, not by the
   connector, with the garam Machine API credential and none shared
   ([ADR-0283](./adr/0283-the-default-cluster-manager-hosts-each-bot-in-one-mvmd-machine-of-its-own-under-a-cap-of-six-with-a-queue-and-a-refusal-that-creates-nothing.md),
   #2759): the connector stamps the plan's size on the Bot as the annotations
   `bot.garam.sh/machine-cpu`, `-memory` and `-disk`, the manager admits a Bot
-  under its cap (6) and memory and queues the rest in creation order, the
-  queue position or Waiting reason is the Bot's `Available` message, and a Bot
+  under its cap (6) and memory and queues the rest in creation order, a
+  queued Bot reports interface 1's `Available` reason `Queued` with its
+  position in the message, which the desktop and the console word
+  (release 0.12.0, [ADR-0310](./adr/0310-a-default-cluster-bot-that-waits-for-a-machine-is-past-its-plans-cap-or-fills-its-disk-says-so-with-a-reason-of-its-own-that-the-platform-keeps-and-the-pages-word.md),
+  #2743), a freed machine wakes the queue at once, and a Bot
   the machine cannot host is `Refused` with its reason and no machine; the
   egress rules are #2714's. A Bot whose plan size changed is moved to a
   machine of the new size once the cluster's memory holds it, and runs on
@@ -246,8 +250,19 @@ instance, first met here.
     owners and administrators and words it on the usage and bot pages in
     English and Korean (#2902). A start on an administrator's word is
     #2936. The cluster cap's
-    queue is built (ADR-0283). The stops for concurrent bots and disk have
-    no producer yet and are #2743, #2744 and #2747.
+    queue is built (ADR-0283) and reported as `Queued` (ADR-0310). A Bot
+    past the plan's cap of concurrent bots is refused by the connector
+    with interface 4's `reason` `concurrentBotCap` (release 0.7.0); the
+    platform judges it `False`, `ConcurrentBotCap`, keeps a
+    `concurrent-bot-cap` notice naming it, the desktop tells the
+    organization's owners and administrators and words it on the usage
+    page, and the console words it on the bot (ADR-0310, #2744). A bot
+    that fills the disk its plan gives it is stopped by the manager,
+    which measures each running Machine's data volume with the runtime's
+    `garam-bot disk`, and reports `DiskFull`; the platform keeps a
+    `disk-full` notice naming it, and the desktop and console word it
+    (ADR-0310, #2747). Its start on an administrator's word waits on
+    #2936's carrier.
   - The mvmd hosts are Proxmox VMs that run none of our services.
   - An organization's secrets are sealed by garam with the cluster
     gateway's public key (HPKE, from the gateway-keys route of the

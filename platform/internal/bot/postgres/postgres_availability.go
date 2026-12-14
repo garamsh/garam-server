@@ -86,15 +86,15 @@ func judgeOne(ctx context.Context, q *db.Queries, place grn.GRN, id string, v bo
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return pgxerr.Classify(err, "get kept availability", nil, nil)
 	}
-	if v.StoppedForEgress() && !garamUnknown(kept) {
-		// Each change into the stop is one stop, told once to the
-		// organization of a metered instance (garam#2902). A return to it
-		// from garam's own Unknown, the place silent or its report stale,
-		// is the stop already told.
-		if _, err := q.RecordEgressLimitNotice(ctx, db.RecordEgressLimitNoticeParams{
-			InstanceGrn: place.String(), BotID: id,
+	if kind := v.Notice(); kind != "" && !garamUnknown(kept) {
+		// Each change into a stop or a refusal is one, told once to the
+		// organization of a metered instance (garam#2902, #2744). A return
+		// to it from garam's own Unknown, the place silent or its report
+		// stale, is the one already told.
+		if _, err := q.RecordBotNotice(ctx, db.RecordBotNoticeParams{
+			InstanceGrn: place.String(), BotID: id, Kind: kind,
 		}); err != nil {
-			return pgxerr.Classify(err, "record egress-limit notice", nil, nil)
+			return pgxerr.Classify(err, "record "+kind+" notice", nil, nil)
 		}
 	}
 	if err := q.WriteAvailability(ctx, db.WriteAvailabilityParams{

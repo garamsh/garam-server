@@ -94,6 +94,8 @@ func TestJudge_TakesOnlyTheValuesSTA2Names(t *testing.T) {
 		{"a status that is none of the three", available("Available", "Maybe"), bot.AvailabilityUnknown, bot.ReasonUnrecognized},
 		{"a status Unknown keeps the reason the place gave", available("Starting", "Unknown"), bot.AvailabilityUnknown, "Starting"},
 		{"the stop of a workspace for its egress, which release 0.11.0 names", available("EgressLimit", "False"), bot.AvailabilityFalse, bot.ReasonEgressLimit},
+		{"a bot its place queues for room on its cluster, which release 0.12.0 names", available("Queued", "False"), bot.AvailabilityFalse, bot.ReasonQueued},
+		{"the stop of a workspace that filled its disk, which release 0.12.0 names", available("DiskFull", "False"), bot.AvailabilityFalse, bot.ReasonDiskFull},
 		{"a condition that is not an object", `{"conditions":[{"type":"Available","status":true}]}`, bot.AvailabilityUnknown, bot.ReasonUnrecognized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,4 +129,45 @@ func TestParseReport_TakesAContactIntervalFrom30To300WholeSecondsAndNoOther(t *t
 			assert.Equal(t, want, r.Connector.ContactInterval.Duration(), "the report is kept all the same")
 		})
 	}
+}
+
+// refusedReport is a report whose declaration decl-a the place refused
+// for reason, and which holds no object of it.
+func refusedReport(t *testing.T, reason string) *bot.Report {
+	t.Helper()
+	raw := fmt.Sprintf(`{"observedAt":"2026-11-24T12:00:00Z",
+		"connector":{"version":"0.2.0","mode":"apply","namespaces":["team-a"]},
+		"declarations":[{"id":"decl-a","generation":1,"outcome":"refused","message":"the plan admits 1","reason":%q}],
+		"objects":[]}`, reason)
+	r, err := bot.ParseReport([]byte(raw))
+	require.NoError(t, err)
+	return &r
+}
+
+func TestJudge_ABotRefusedPastItsPlansCapIsFalseAndToldAsANotice(t *testing.T) {
+	judgedAt := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	contact := judgedAt.Add(-time.Second)
+	at := func(r *bot.Report) bot.AvailabilityEvidence {
+		return bot.AvailabilityEvidence{Report: r, ReceivedAt: judgedAt, LastContactAt: &contact}
+	}
+
+	v := bot.Judge("decl-a", at(refusedReport(t, "concurrentBotCap")), judgedAt)
+	assert.Equal(t, bot.AvailabilityFalse, v.Status, "the place said why it does not run the bot (REP-11, release 0.7.0)")
+	assert.Equal(t, bot.ReasonConcurrentBotCap, v.Reason)
+	assert.Equal(t, bot.NoticeConcurrentBotCap, v.Notice())
+
+	other := bot.Judge("decl-a", at(refusedReport(t, "somethingLater")), judgedAt)
+	assert.Equal(t, bot.ReasonNotReported, other.Reason, "a reason garam does not know is a refusal with none")
+	assert.Empty(t, other.Notice())
+	assert.Equal(t, bot.ReasonNotReported, bot.Judge("decl-b", at(refusedReport(t, "concurrentBotCap")), judgedAt).Reason,
+		"another bot's refusal is not this one's")
+	stale := bot.AvailabilityEvidence{Report: refusedReport(t, "concurrentBotCap"), ReceivedAt: judgedAt.Add(-time.Hour), LastContactAt: &contact}
+	assert.Equal(t, bot.ReasonReportStale, bot.Judge("decl-a", stale, judgedAt).Reason, "a stale report outranks it")
+}
+
+func TestVerdict_NoticeNamesTheStopsAndRefusalsToldOnceEach(t *testing.T) {
+	assert.Equal(t, bot.NoticeEgressLimit, bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonEgressLimit}.Notice())
+	assert.Equal(t, bot.NoticeDiskFull, bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonDiskFull}.Notice())
+	assert.Empty(t, bot.Verdict{Status: bot.AvailabilityFalse, Reason: "Stopped"}.Notice())
+	assert.Empty(t, bot.Verdict{Status: bot.AvailabilityUnknown, Reason: bot.ReasonEgressLimit}.Notice())
 }

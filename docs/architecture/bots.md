@@ -231,7 +231,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   condition turns `EgressLimit` (interface 1 STA-2, release 0.11.0) is
   kept there as an `egress-limit` notice naming the bot, once for each
   change into it that is not a return from garam's own `Unknown`
-  (migration 000135, #2902). `garam bot-usage` sets the flag and an
+  (migration 000135, #2902). A bot whose declaration its place refused
+  past the plan's cap of concurrent bots (interface 4's `reason`
+  `concurrentBotCap`, release 0.7.0) is judged `False`,
+  `ConcurrentBotCap`, and kept as a `concurrent-bot-cap` notice naming
+  it the same way (migration 000137, #2744). A bot whose condition
+  turns `DiskFull` (interface 1 STA-2, release 0.12.0), stopped because
+  it filled the disk its plan gives it, is kept as a `disk-full` notice
+  naming it the same way (migration 000138, #2747). `garam bot-usage` sets the flag and an
   organization's own limit. The default cluster is each organization's
   one instance of its `garam-default-cluster` installation, written
   metered with the organization and by migration 000106 for those that

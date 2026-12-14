@@ -43,6 +43,8 @@ func TestBotUsage_IsReadByAMemberWithItsStateAndNotices(t *testing.T) {
 		Notices: []bot.UsageNoticeRecord{
 			{Kind: bot.NoticeWarning, At: noticed},
 			{Kind: bot.NoticeEgressLimit, At: noticed.Add(time.Hour), Bot: bot.BotGRN("acme", "rev")},
+			{Kind: bot.NoticeConcurrentBotCap, At: noticed.Add(2 * time.Hour), Bot: bot.BotGRN("acme", "third")},
+			{Kind: bot.NoticeDiskFull, At: noticed.Add(3 * time.Hour), Bot: bot.BotGRN("acme", "rev")},
 		},
 	}}
 
@@ -61,13 +63,19 @@ func TestBotUsage_IsReadByAMemberWithItsStateAndNotices(t *testing.T) {
 	assert.Equal(t, 80, body.Hours)
 	assert.Equal(t, 100, body.Limit)
 	assert.Equal(t, apigen.BotUsageState("warning"), body.State)
-	require.Len(t, body.Notices, 2)
+	require.Len(t, body.Notices, 4)
 	assert.Equal(t, apigen.BotUsageNoticesKind("warning"), body.Notices[0].Kind)
 	assert.True(t, noticed.Equal(body.Notices[0].At))
 	assert.Nil(t, body.Notices[0].Bot, "a notice of the month names no bot")
 	assert.Equal(t, apigen.BotUsageNoticesKindEgressLimit, body.Notices[1].Kind)
 	require.NotNil(t, body.Notices[1].Bot)
 	assert.Equal(t, bot.BotGRN("acme", "rev").String(), *body.Notices[1].Bot, "an egress-limit notice names its bot")
+	assert.Equal(t, apigen.BotUsageNoticesKindConcurrentBotCap, body.Notices[2].Kind)
+	require.NotNil(t, body.Notices[2].Bot)
+	assert.Equal(t, bot.BotGRN("acme", "third").String(), *body.Notices[2].Bot, "a refusal past the cap names its bot")
+	assert.Equal(t, apigen.BotUsageNoticesKindDiskFull, body.Notices[3].Kind)
+	require.NotNil(t, body.Notices[3].Bot)
+	assert.Equal(t, bot.BotGRN("acme", "rev").String(), *body.Notices[3].Bot, "a stop for a full disk names its bot")
 	assert.Equal(t, "2026-12-01", body.Period.Format("2006-01-02"))
 	require.Len(t, store.asked, 1)
 	assert.Equal(t, grn.Org(slug), store.asked[0], "the month asked for is the route's organization")

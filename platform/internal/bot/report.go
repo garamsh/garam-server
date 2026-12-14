@@ -52,6 +52,27 @@ type DeclarationOutcome struct {
 	Generation int64  `json:"generation"`
 	Outcome    string `json:"outcome"`
 	Message    string `json:"message,omitempty"`
+	// Reason is why a refused outcome was refused, read on that outcome
+	// alone and only for the values DECL-12 names (release 0.7.0).
+	Reason string `json:"reason,omitempty"`
+}
+
+// outcomeRefusedPastCap is DECL-12's reason of a refused Bot past the
+// cap of concurrent bots its organization's plan admits.
+const outcomeRefusedPastCap = "concurrentBotCap"
+
+// refusedPastCap reports whether r's outcome for the declaration
+// botID is refused past its plan's cap of concurrent bots. r may be nil.
+func (r *Report) refusedPastCap(botID string) bool {
+	if r == nil {
+		return false
+	}
+	for _, o := range r.Declarations {
+		if o.ID == botID {
+			return o.Outcome == "refused" && o.Reason == outcomeRefusedPastCap
+		}
+	}
+	return false
 }
 
 // ReportedObject is one object the connector reports (REP-2).

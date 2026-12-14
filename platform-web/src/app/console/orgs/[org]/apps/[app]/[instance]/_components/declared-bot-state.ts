@@ -43,6 +43,18 @@ export function declaredBotState(
       o.generation === bot.generation &&
       o.outcome !== "applied",
   );
+  // The place refused it past its plan's cap of concurrent bots, which
+  // garam judges from that refusal (interface 4 REP-11, release 0.7.0).
+  if (
+    typeof availability === "object" &&
+    availability.status === "False" &&
+    availability.reason === "ConcurrentBotCap"
+  ) {
+    return {
+      ...BOT_STATUS.notPlaced,
+      sentence: `The organization's plan admits no more concurrent bots on ${place}.`,
+    };
+  }
   if (refused) return setupFailed;
   if (availability === "refused" || availability === "unread") {
     return {
@@ -62,6 +74,18 @@ export function declaredBotState(
     if (reason === "BotInvalid") return setupFailed;
     if (reason === "Stopped") {
       return { ...BOT_STATUS.stopped, sentence: `Stopped on ${place}.` };
+    }
+    if (reason === "DiskFull") {
+      return {
+        ...BOT_STATUS.stopped,
+        sentence: `Stopped on ${place}: it filled the disk its plan gives it.`,
+      };
+    }
+    if (reason === "Queued") {
+      return {
+        ...BOT_STATUS.starting,
+        sentence: `Waiting in ${place}'s queue for a machine.`,
+      };
     }
     if (STARTING.has(reason)) {
       return { ...BOT_STATUS.starting, sentence: `${place} is starting it.` };

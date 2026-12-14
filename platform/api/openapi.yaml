@@ -4162,7 +4162,8 @@ paths:
         cluster this calendar month (UTC), the limit it has, where that
         stands (`ok`, `warning` or `limit`) and the notices it was told
         (ADR-0237), with each stop of a bot's workspace for its egress
-        (garam#2902). A bot-hour is counted when a bot's token is
+        (garam#2902) and each bot refused past the plan's cap of
+        concurrent bots (garam#2744). A bot-hour is counted when a bot's token is
         exchanged. Authorized as `iam:bot.read` on the organization.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -12474,22 +12475,28 @@ components:
             `warning`, `limit` and `stopped` once each, and
             `egress-limit` once for each stop of a bot's workspace that
             its place made for the workspace's egress, until an
-            administrator starts it again (garam#2902).
+            administrator starts it again (garam#2902),
+            `concurrent-bot-cap` once for each bot its place refused past
+            the cap of concurrent bots the plan admits (garam#2744), and
+            `disk-full` once for each stop of a bot's workspace that its
+            place made because the workspace filled the disk the plan
+            gives it (garam#2747).
           items:
             type: object
             required: [kind, at]
             properties:
               kind:
                 type: string
-                enum: [warning, limit, stopped, egress-limit]
+                enum: [warning, limit, stopped, egress-limit, concurrent-bot-cap, disk-full]
               at:
                 type: string
                 format: date-time
               bot:
                 type: string
                 description: >-
-                  The GRN of the bot whose workspace was stopped, on an
-                  `egress-limit` notice alone.
+                  The GRN of the bot the notice names, on an
+                  `egress-limit`, `concurrent-bot-cap` or `disk-full`
+                  notice alone.
     BotAvailability:
       type: object
       description: >-

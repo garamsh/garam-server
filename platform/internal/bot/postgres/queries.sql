@@ -236,10 +236,11 @@ INSERT INTO bot_usage_notices (org_grn, period, kind, noticed_at)
 VALUES (sqlc.arg('org_grn'), date_trunc('month', now() AT TIME ZONE 'UTC')::date, sqlc.arg('kind'), now())
 ON CONFLICT (org_grn, period, kind) WHERE kind IN ('warning', 'limit', 'stopped') DO NOTHING;
 
--- A stop of a bot's workspace for its egress, kept for the organization
--- of a metered instance alone, once each time it is called (garam#2902).
+-- A notice naming a bot, a stop of its workspace for its egress or a
+-- refusal past its plan's cap (garam#2902, #2744), kept for the
+-- organization of a metered instance alone, once each time it is called.
 -- The month's usage row is made where the month counted no hour yet.
--- name: RecordEgressLimitNotice :execrows
+-- name: RecordBotNotice :execrows
 WITH metered AS (
     SELECT org_grn FROM instances WHERE grn = sqlc.arg('instance_grn') AND metered
 ), month AS (
@@ -248,7 +249,7 @@ WITH metered AS (
     ON CONFLICT (org_grn, period) DO NOTHING
 )
 INSERT INTO bot_usage_notices (org_grn, period, kind, bot_id, noticed_at)
-SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 'egress-limit', sqlc.arg('bot_id'), now()
+SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, sqlc.arg('kind'), sqlc.arg('bot_id'), now()
 FROM metered;
 
 -- name: BotUsageNoticesThisMonth :many
