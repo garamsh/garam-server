@@ -235,8 +235,13 @@ instance, first met here.
     naru Machine provider reports a Machine its host stopped as a
     workspace `stopped` with reason `egress-limit`, warns the cluster's
     operator once, and interface 7's acquire no longer starts it again
-    (garam-bot ADR 0090, #2742); its notice to the organization's
-    administrators and a start on their word are #2902. The cluster cap's
+    (garam-bot ADR 0090, #2742). The bot then reports interface 1's
+    `Available` reason `EgressLimit`, the platform keeps an
+    `egress-limit` notice naming the bot once for each such stop of a bot
+    on a metered instance, and the desktop tells the organization's
+    owners and administrators and words it on the usage and bot pages in
+    English and Korean (#2902). A start on an administrator's word is
+    #2936. The cluster cap's
     queue is built (ADR-0283). The stops for concurrent bots and disk have
     no producer yet and are #2743, #2744 and #2747.
   - The mvmd hosts are Proxmox VMs that run none of our services.

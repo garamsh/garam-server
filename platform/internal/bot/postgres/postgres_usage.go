@@ -95,7 +95,11 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN, defaultHours int) (bot.U
 	u := bot.Usage{Organization: org, Period: used.Period.Time.UTC(), Hours: int(used.Hours), Limit: limit,
 		Notices: []bot.UsageNoticeRecord{}}
 	for _, n := range notices {
-		u.Notices = append(u.Notices, bot.UsageNoticeRecord{Kind: n.Kind, At: n.NoticedAt.Time.UTC()})
+		notice := bot.UsageNoticeRecord{Kind: n.Kind, At: n.NoticedAt.Time.UTC()}
+		if n.BotID != "" {
+			notice.Bot = bot.BotGRN(org.Identifier, n.BotID)
+		}
+		u.Notices = append(u.Notices, notice)
 	}
 	return u, nil
 }

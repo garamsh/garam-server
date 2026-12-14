@@ -4064,7 +4064,8 @@ paths:
         The bot-hours the organization's bots used on the default bot
         cluster this calendar month (UTC), the limit it has, where that
         stands (`ok`, `warning` or `limit`) and the notices it was told
-        (ADR-0237). A bot-hour is counted when a bot's token is
+        (ADR-0237), with each stop of a bot's workspace for its egress
+        (garam#2902). A bot-hour is counted when a bot's token is
         exchanged. Authorized as `iam:bot.read` on the organization.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -12267,17 +12268,27 @@ components:
             refused.
         notices:
           type: array
-          description: What the organization was told this month, once each.
+          description: >-
+            What the organization was told this month, oldest first:
+            `warning`, `limit` and `stopped` once each, and
+            `egress-limit` once for each stop of a bot's workspace that
+            its place made for the workspace's egress, until an
+            administrator starts it again (garam#2902).
           items:
             type: object
             required: [kind, at]
             properties:
               kind:
                 type: string
-                enum: [warning, limit, stopped]
+                enum: [warning, limit, stopped, egress-limit]
               at:
                 type: string
                 format: date-time
+              bot:
+                type: string
+                description: >-
+                  The GRN of the bot whose workspace was stopped, on an
+                  `egress-limit` notice alone.
     BotAvailability:
       type: object
       description: >-

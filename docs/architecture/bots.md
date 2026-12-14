@@ -227,7 +227,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   `invalid_request` and deletes that organization's metered bot
   tokens; the warning, the limit and the stop are each kept once a
   month in `bot_usage_notices`, and `getBotUsage` answers them with the
-  count and the limit. `garam bot-usage` sets the flag and an
+  count and the limit. A bot of a metered instance whose `Available`
+  condition turns `EgressLimit` (interface 1 STA-2, release 0.11.0) is
+  kept there as an `egress-limit` notice naming the bot, once for each
+  change into it that is not a return from garam's own `Unknown`
+  (migration 000135, #2902). `garam bot-usage` sets the flag and an
   organization's own limit. The default cluster is each organization's
   one instance of its `garam-default-cluster` installation, written
   metered with the organization and by migration 000106 for those that

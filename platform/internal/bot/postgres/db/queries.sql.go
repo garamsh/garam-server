@@ -78,13 +78,14 @@ func (q *Queries) BotUsageLimitOverride(ctx context.Context, orgGrn string) (int
 }
 
 const botUsageNoticesThisMonth = `-- name: BotUsageNoticesThisMonth :many
-SELECT kind, noticed_at FROM bot_usage_notices
+SELECT kind, bot_id, noticed_at FROM bot_usage_notices
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
-ORDER BY noticed_at, kind
+ORDER BY noticed_at, kind, bot_id
 `
 
 type BotUsageNoticesThisMonthRow struct {
 	Kind      string
+	BotID     string
 	NoticedAt pgtype.Timestamptz
 }
 
@@ -97,7 +98,7 @@ func (q *Queries) BotUsageNoticesThisMonth(ctx context.Context, orgGrn string) (
 	var items []BotUsageNoticesThisMonthRow
 	for rows.Next() {
 		var i BotUsageNoticesThisMonthRow
-		if err := rows.Scan(&i.Kind, &i.NoticedAt); err != nil {
+		if err := rows.Scan(&i.Kind, &i.BotID, &i.NoticedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -740,7 +741,7 @@ func (q *Queries) PurgeDeclarationChanges(ctx context.Context, arg PurgeDeclarat
 const recordBotUsageNotice = `-- name: RecordBotUsageNotice :execrows
 INSERT INTO bot_usage_notices (org_grn, period, kind, noticed_at)
 VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2, now())
-ON CONFLICT (org_grn, period, kind) DO NOTHING
+ON CONFLICT (org_grn, period, kind) WHERE kind IN ('warning', 'limit', 'stopped') DO NOTHING
 `
 
 type RecordBotUsageNoticeParams struct {
@@ -752,6 +753,35 @@ type RecordBotUsageNoticeParams struct {
 // answers none.
 func (q *Queries) RecordBotUsageNotice(ctx context.Context, arg RecordBotUsageNoticeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, recordBotUsageNotice, arg.OrgGrn, arg.Kind)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const recordEgressLimitNotice = `-- name: RecordEgressLimitNotice :execrows
+WITH metered AS (
+    SELECT org_grn FROM instances WHERE grn = $2 AND metered
+), month AS (
+    INSERT INTO bot_usage (org_grn, period, hours)
+    SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 0 FROM metered
+    ON CONFLICT (org_grn, period) DO NOTHING
+)
+INSERT INTO bot_usage_notices (org_grn, period, kind, bot_id, noticed_at)
+SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 'egress-limit', $1, now()
+FROM metered
+`
+
+type RecordEgressLimitNoticeParams struct {
+	BotID       string
+	InstanceGrn string
+}
+
+// A stop of a bot's workspace for its egress, kept for the organization
+// of a metered instance alone, once each time it is called (garam#2902).
+// The month's usage row is made where the month counted no hour yet.
+func (q *Queries) RecordEgressLimitNotice(ctx context.Context, arg RecordEgressLimitNoticeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordEgressLimitNotice, arg.BotID, arg.InstanceGrn)
 	if err != nil {
 		return 0, err
 	}

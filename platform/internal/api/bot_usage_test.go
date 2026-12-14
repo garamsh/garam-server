@@ -40,7 +40,10 @@ func TestBotUsage_IsReadByAMemberWithItsStateAndNotices(t *testing.T) {
 	noticed := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
 	store := &fakeUsage{month: bot.Usage{
 		Period: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Hours: 80, Limit: 100,
-		Notices: []bot.UsageNoticeRecord{{Kind: bot.NoticeWarning, At: noticed}},
+		Notices: []bot.UsageNoticeRecord{
+			{Kind: bot.NoticeWarning, At: noticed},
+			{Kind: bot.NoticeEgressLimit, At: noticed.Add(time.Hour), Bot: bot.BotGRN("acme", "rev")},
+		},
 	}}
 
 	f.permit(permission{userGRNOf("owner-sub"), org.ActionBotRead})
@@ -58,9 +61,13 @@ func TestBotUsage_IsReadByAMemberWithItsStateAndNotices(t *testing.T) {
 	assert.Equal(t, 80, body.Hours)
 	assert.Equal(t, 100, body.Limit)
 	assert.Equal(t, apigen.BotUsageState("warning"), body.State)
-	require.Len(t, body.Notices, 1)
+	require.Len(t, body.Notices, 2)
 	assert.Equal(t, apigen.BotUsageNoticesKind("warning"), body.Notices[0].Kind)
 	assert.True(t, noticed.Equal(body.Notices[0].At))
+	assert.Nil(t, body.Notices[0].Bot, "a notice of the month names no bot")
+	assert.Equal(t, apigen.BotUsageNoticesKindEgressLimit, body.Notices[1].Kind)
+	require.NotNil(t, body.Notices[1].Bot)
+	assert.Equal(t, bot.BotGRN("acme", "rev").String(), *body.Notices[1].Bot, "an egress-limit notice names its bot")
 	assert.Equal(t, "2026-12-01", body.Period.Format("2006-01-02"))
 	require.Len(t, store.asked, 1)
 	assert.Equal(t, grn.Org(slug), store.asked[0], "the month asked for is the route's organization")

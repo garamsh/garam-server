@@ -62,7 +62,19 @@ var reportedReasons = []string{
 	"Available", "Starting", "WaitingForWorkspace", "WaitingForGateway",
 	"HarnessMismatch", "AdapterUnavailable", "MessageSourceUnavailable",
 	"NoWorkspace", "NoMessageSource", "Stopped", "BotInvalid", "Failed",
-	"Unresponsive", "NotReady",
+	"Unresponsive", "NotReady", ReasonEgressLimit,
+}
+
+// ReasonEgressLimit is the reason STA-2 names, from interface 1's
+// release 0.11.0, for a bot whose workspace its place stopped for its
+// egress. A change into it on a metered instance is kept as a
+// NoticeEgressLimit (garam#2902).
+const ReasonEgressLimit = "EgressLimit"
+
+// StoppedForEgress reports whether v is a bot's workspace stopped by
+// its place for its egress, as the place reported it.
+func (v Verdict) StoppedForEgress() bool {
+	return v.Status == AvailabilityFalse && v.Reason == ReasonEgressLimit
 }
 
 // ContactInterval is a report's connector.contactInterval: how often

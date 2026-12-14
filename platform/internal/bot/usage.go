@@ -25,6 +25,11 @@ const (
 	// NoticeStopped is told when the first exchange of the month is
 	// refused and the organization's tokens on the cluster are revoked.
 	NoticeStopped = "stopped"
+	// NoticeEgressLimit is told once for each stop of a bot's workspace
+	// that its place made on its own for the workspace's egress: the bot
+	// reports interface 1's STA-2 reason EgressLimit, and its workspace
+	// stays stopped until an administrator starts it (garam#2902).
+	NoticeEgressLimit = "egress-limit"
 )
 
 // UsageState is where an organization stands against its limit.
@@ -81,6 +86,9 @@ type Admission struct {
 type UsageNoticeRecord struct {
 	Kind string
 	At   time.Time
+	// Bot is the bot whose workspace was stopped, on a NoticeEgressLimit
+	// alone, and zero otherwise.
+	Bot grn.GRN
 }
 
 // Usage is an organization's month of the default bot cluster.

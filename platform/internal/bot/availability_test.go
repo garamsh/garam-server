@@ -93,6 +93,7 @@ func TestJudge_TakesOnlyTheValuesSTA2Names(t *testing.T) {
 		{"a reason a later release adds, of a bot that can take a message", available("Warming", "True"), bot.AvailabilityTrue, bot.ReasonUnrecognized},
 		{"a status that is none of the three", available("Available", "Maybe"), bot.AvailabilityUnknown, bot.ReasonUnrecognized},
 		{"a status Unknown keeps the reason the place gave", available("Starting", "Unknown"), bot.AvailabilityUnknown, "Starting"},
+		{"the stop of a workspace for its egress, which release 0.11.0 names", available("EgressLimit", "False"), bot.AvailabilityFalse, bot.ReasonEgressLimit},
 		{"a condition that is not an object", `{"conditions":[{"type":"Available","status":true}]}`, bot.AvailabilityUnknown, bot.ReasonUnrecognized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

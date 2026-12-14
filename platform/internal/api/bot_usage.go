@@ -47,15 +47,18 @@ func usageToAPI(u bot.Usage, policy bot.UsagePolicy) apigen.BotUsage {
 		Period: openapi_types.Date{Time: u.Period}, Hours: u.Hours, Limit: u.Limit,
 		State: apigen.BotUsageState(policy.State(u.Hours, u.Limit)),
 	}
-	out.Notices = make([]struct {
+	notices := make([]struct {
 		At   time.Time                  `json:"at"`
+		Bot  *string                    `json:"bot,omitempty"`
 		Kind apigen.BotUsageNoticesKind `json:"kind"`
-	}, 0, len(u.Notices))
-	for _, n := range u.Notices {
-		out.Notices = append(out.Notices, struct {
-			At   time.Time                  `json:"at"`
-			Kind apigen.BotUsageNoticesKind `json:"kind"`
-		}{At: n.At, Kind: apigen.BotUsageNoticesKind(n.Kind)})
+	}, len(u.Notices))
+	for i, n := range u.Notices {
+		notices[i].At, notices[i].Kind = n.At, apigen.BotUsageNoticesKind(n.Kind)
+		if !n.Bot.IsZero() {
+			bot := n.Bot.String()
+			notices[i].Bot = &bot
+		}
 	}
+	out.Notices = notices
 	return out
 }

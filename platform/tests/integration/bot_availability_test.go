@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,6 +34,7 @@ func availableReport(at time.Time, id, status, reason string) bot.Report {
 // availabilityFixture declares one bot at a new instance of acme's
 // connector and answers the stores and the service over them.
 type availabilityFixture struct {
+	pool  *pgxpool.Pool
 	store *botpg.Store
 	svc   *bot.AvailabilityService
 	place grn.GRN
@@ -49,7 +51,7 @@ func newAvailabilityFixture(t *testing.T) availabilityFixture {
 	wakes := bot.NewWakes()
 	go botpg.ListenAvailability(t.Context(), s, wakes, func(error, time.Duration) {})
 	return availabilityFixture{
-		store: s, place: place, bot: bot.BotGRN(place.Organization, "rev"),
+		pool: p, store: s, place: place, bot: bot.BotGRN(place.Organization, "rev"),
 		svc: bot.NewAvailabilityService(s, apppg.New(p), bot.AvailabilityConfig{Wakes: wakes, Recheck: time.Hour}),
 	}
 }
@@ -155,4 +157,47 @@ func TestBotAvailability_OnlyTheBotsOfTheOrganizationAreAnswered(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.Read(ctx, f.bot)
 	assert.ErrorIs(t, err, bot.ErrBotNotFound, "a tombstoned declaration")
+}
+
+// TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot
+// holds garam#2902 at the store: a bot of a metered instance whose
+// condition turns EgressLimit is told to its organization once, its
+// report repeating tells nothing more, a return from garam's own Unknown
+// is the stop already told, a stop after a start is told again, and a
+// bot of an instance that is not metered is told nothing.
+func TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+	org := grn.Org(f.place.Organization)
+	notices := func() []bot.UsageNoticeRecord {
+		u, err := f.store.Usage(ctx, org, 10)
+		require.NoError(t, err)
+		return u.Notices
+	}
+	keep := func(status, reason string) {
+		require.NoError(t, f.store.KeepReport(ctx, f.place, availableReport(time.Now(), "rev", status, reason)))
+		require.NoError(t, f.svc.Evaluate(ctx, f.place))
+	}
+
+	keep("False", bot.ReasonEgressLimit)
+	assert.Empty(t, notices(), "control: a bot of an instance that is not metered is told nothing")
+
+	_, err := f.pool.Exec(ctx, `UPDATE instances SET metered = true WHERE grn = $1`, f.place.String())
+	require.NoError(t, err)
+	keep("True", "Available")
+	keep("False", bot.ReasonEgressLimit)
+	keep("False", bot.ReasonEgressLimit)
+	got := notices()
+	require.Len(t, got, 1, "one stop is one notice")
+	assert.Equal(t, bot.NoticeEgressLimit, got[0].Kind)
+	assert.Equal(t, f.bot, got[0].Bot)
+
+	silent := time.Now().Add(-10 * time.Minute)
+	require.NoError(t, f.store.EvaluateAvailability(ctx, f.place, &silent))
+	keep("False", bot.ReasonEgressLimit)
+	assert.Len(t, notices(), 1, "a return from the place's silence is the stop already told")
+
+	keep("True", "Available")
+	keep("False", bot.ReasonEgressLimit)
+	assert.Len(t, notices(), 2, "a stop after a start is told again")
 }

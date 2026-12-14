@@ -86,6 +86,17 @@ func judgeOne(ctx context.Context, q *db.Queries, place grn.GRN, id string, v bo
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return pgxerr.Classify(err, "get kept availability", nil, nil)
 	}
+	if v.StoppedForEgress() && !garamUnknown(kept) {
+		// Each change into the stop is one stop, told once to the
+		// organization of a metered instance (garam#2902). A return to it
+		// from garam's own Unknown, the place silent or its report stale,
+		// is the stop already told.
+		if _, err := q.RecordEgressLimitNotice(ctx, db.RecordEgressLimitNoticeParams{
+			InstanceGrn: place.String(), BotID: id,
+		}); err != nil {
+			return pgxerr.Classify(err, "record egress-limit notice", nil, nil)
+		}
+	}
 	if err := q.WriteAvailability(ctx, db.WriteAvailabilityParams{
 		BotID: id, Status: string(v.Status), Reason: v.Reason, ObservedGeneration: generation,
 		Since: pgxtype.Timestamptz(now), Reported: v.Reported,
@@ -94,6 +105,13 @@ func judgeOne(ctx context.Context, q *db.Queries, place grn.GRN, id string, v bo
 	}
 	return pgxerr.Classify(q.NotifyAvailability(ctx, bot.BotGRN(place.Organization, id).String()),
 		"notify availability", nil, nil)
+}
+
+// garamUnknown reports whether kept is an Unknown garam gave by its own
+// clock, the place silent or its report stale.
+func garamUnknown(kept db.GetAvailabilityKeptRow) bool {
+	return kept.Status == string(bot.AvailabilityUnknown) &&
+		(kept.Reason == bot.ReasonPlaceUnreachable || kept.Reason == bot.ReasonReportStale)
 }
 
 // Availability reads what was last judged of g.
