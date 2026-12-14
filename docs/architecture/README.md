@@ -2334,6 +2334,13 @@ ADRs:
   of the new size once the cluster's memory holds it: the workload is
   replaced where the provider can, and the machine is deleted and made
   again where it cannot; builds what 0283 left; accepted (#2870)
+- [0313](./adr/0313-the-default-clusters-connector-claims-each-organizations-namespace-for-the-managers-release-and-the-manager-watches-the-bots-and-claims-of-every-namespace.md)
+  — the default cluster's connector claims each organization's namespace
+  for the manager's release, and the manager watches the Bots and claims
+  of every namespace through one narrow ClusterRole, so a namespace made
+  after install is hosted with no restart; builds what 0283 left; sets
+  aside operator ADR 0091 decision 1 for the default cluster; accepted
+  (#2871)
 - [0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)
   — an organization sets the limits on the orders its products receive,
   a month's, one person's day's and its bots' hours on them, refused
