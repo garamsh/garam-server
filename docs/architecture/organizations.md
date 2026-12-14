@@ -335,6 +335,13 @@ beside its documents until #2890.
   meeting's start mails each registered bot it newly calls on; a to-do
   a bot writes naming no one accountable is its owner's to answer for
   ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+- A body links a node as `[name](node:<id>)` and mentions a member or a
+  bot as `[@name](person:<GRN>)`, which the web console's body editor
+  writes from `#` and `@` and its node screen draws as chips; each node
+  lists the nodes whose body links it, read through an index of the
+  IDs a body links
+  ([ADR-0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md),
+  `platform/migrations/000128_cowork_backlinks.up.sql`).
 
 ### Presence and work
 

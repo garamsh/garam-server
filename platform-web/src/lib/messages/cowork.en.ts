@@ -46,6 +46,13 @@ export const coworkEn = {
   "cowork.edit": "Edit",
   "cowork.save": "Save",
   "cowork.noBody": "Nothing written yet.",
+  "cowork.ref.linkPage": "Link a page · #",
+  "cowork.ref.mention": "Mention · @",
+  "cowork.ref.bot": "bot",
+  "cowork.ref.hint":
+    "Type # to link a page, @ to mention a person or bot. “# ” at the start of a line is still a heading.",
+  "cowork.backlinks": "Referenced in",
+  "cowork.noBacklinks": "No page links here yet.",
   "cowork.file": "File",
   "cowork.download": "Download",
   "cowork.noFile": "No file uploaded yet.",

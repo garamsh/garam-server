@@ -1012,3 +1012,28 @@ func (s *Store) MyTodos(ctx context.Context, org grn.GRN, me string) ([]document
 	}
 	return out, nil
 }
+
+// Backlinks implements document.NodeStore by the index of the nodes a
+// body links.
+func (s *Store) Backlinks(ctx context.Context, org grn.GRN, id string) ([]document.Node, error) {
+	if _, err := s.Node(ctx, org, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListNodeBacklinks(ctx, db.ListNodeBacklinksParams{
+		OrgGrn: org.String(), Target: id, Max: document.ChildrenPerPage,
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list backlinks", nil, nil)
+	}
+	out := make([]document.Node, 0, len(rows))
+	for _, r := range rows {
+		n, err := nodeFromRow(db.GetNodeRow(r))
+		if err != nil {
+			return nil, err
+		}
+		if n.ID != id {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}

@@ -94,7 +94,7 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.Equal(t, "Meetings/Check the copy", todo.Path)
 	notesPage, err := store.Node(ctx, w.org, m.Page)
 	require.NoError(t, err)
-	assert.Equal(t, "## Notes\n- [ ] [[Meetings/Check the copy]]\n", notesPage.Body)
+	assert.Equal(t, "## Notes\n- [ ] [Check the copy](node:"+todo.ID+")\n", notesPage.Body)
 	assert.Equal(t, 2, notesPage.Version, "the link is a version of the meeting page")
 
 	ended, err := store.EndMeeting(ctx, w.org, room.ID, m.ID)

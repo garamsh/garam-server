@@ -344,7 +344,7 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 		if out, err = create(ctx, q, org, editor, todo, ""); err != nil {
 			return err
 		}
-		body := document.AppendLine(page.Body, document.ActionItemLine(out.Path))
+		body := document.AppendLine(page.Body, document.ActionItemLine(out))
 		_, err = change(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
 		return err
 	})

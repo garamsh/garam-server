@@ -186,6 +186,7 @@ export {
 export {
   COWORK_TYPES,
   COWORK_STATUSES,
+  lookupCoworkBacklinks,
   lookupCoworkChildren,
   lookupCoworkNode,
   lookupCoworkPeople,

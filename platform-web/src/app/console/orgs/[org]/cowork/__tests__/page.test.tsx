@@ -1,4 +1,10 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +18,8 @@ import {
   changeCoworkTodo,
 } from "@/features/orgs/actions";
 import { CoworkTree } from "@/app/console/_components/cowork/tree";
+import { EditBody } from "@/app/console/orgs/[org]/cowork/_components/edit-body";
+import type { CoworkNode } from "@/features/orgs";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { renderServerComponent } from "@/testing/render";
@@ -83,8 +91,14 @@ const denied = () =>
 function answer(
   children: Record<string, JsonBodyType | "denied">,
   nodes: Record<string, JsonBodyType> = {},
+  backlinks: Record<string, JsonBodyType[]> = {},
 ) {
   server.use(
+    http.get(
+      `${API_URL}/orgs/acme/cowork/nodes/:node/backlinks`,
+      ({ params }) =>
+        HttpResponse.json({ nodes: backlinks[String(params.node)] ?? [] }),
+    ),
     http.get(`${API_URL}/orgs/acme`, () =>
       HttpResponse.json({
         grn: "grn:root/iam/org/acme",
@@ -497,6 +511,73 @@ describe("schedules and to-dos (ADR-0294)", () => {
     expect(runs.getByText("Failed")).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark done" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Change to-do" })).toBeVisible();
+  });
+});
+
+describe("references (ADR-0298)", () => {
+  const PLAN = node("n-plan", "garam release/Launch plan", "page", {
+    body: `# Plan\nSee [Weekly sync](node:n-sync) with [@Alice](${"person:" + ALICE}).`,
+  });
+
+  it("draws a body's links and mentions as chips, and lists what links a page", async () => {
+    answer({}, { "n-plan": PLAN }, { "n-plan": [SYNC] });
+    server.use(
+      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-plan" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const body = within(screen.getByRole("region", { name: "Body" }));
+    expect(body.getByRole("link", { name: "# Weekly sync" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/cowork/n-sync",
+    );
+    expect(body.getByText(/^@/)).toBeVisible();
+    const referenced = within(
+      screen.getByRole("region", { name: "Referenced in" }),
+    );
+    expect(
+      referenced.getByRole("link", { name: "# Weekly sync" }),
+    ).toBeVisible();
+  });
+
+  it("links a page with # and mentions with @, and leaves # at a line's start a heading", async () => {
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider locale="en">
+        <EditBody
+          org="acme"
+          id="n-plan"
+          name="Launch plan"
+          version={1}
+          body=""
+          nodes={[RELEASE, SYNC, PLAN] as CoworkNode[]}
+          people={[{ id: ALICE, name: "Alice", bot: false, you: true }]}
+        />
+      </LocaleProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    const box = await screen.findByRole("combobox", { name: "Body" });
+    await user.type(box, "# ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.type(box, "Hi{Enter}See #Wee");
+    const pages = within(
+      screen.getByRole("listbox", { name: "Link a page · #" }),
+    );
+    expect(pages.queryByRole("option", { name: /Launch plan/ })).toBeNull();
+    await user.click(pages.getByRole("option", { name: /Weekly sync/ }));
+    await user.type(box, "@Al");
+    const named = within(screen.getByRole("listbox", { name: "Mention · @" }));
+    await user.click(named.getByRole("option", { name: /Alice/ }));
+    expect(box).toHaveValue(
+      `# Hi\nSee [Weekly sync](node:n-sync) [@Alice](person:${ALICE}) `,
+    );
   });
 });
 

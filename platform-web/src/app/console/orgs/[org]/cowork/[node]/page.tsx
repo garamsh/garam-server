@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
 import {
   getOrg,
+  lookupCoworkBacklinks,
   lookupCoworkChildren,
   lookupCoworkNode,
   lookupCoworkPeople,
@@ -32,6 +33,7 @@ import { EditBody } from "../_components/edit-body";
 import { CompleteTodo, EditSchedule, EditTodo } from "../_components/edit-item";
 import { ItemSummary } from "../_components/items";
 import { NewNode } from "../_components/new-node";
+import { Backlinks, BodyText } from "../_components/references";
 import { TrashList } from "../_components/trash-list";
 
 /** Head metadata for the Cowork route, in the request's language. */
@@ -56,20 +58,24 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  * a drawer with what it holds in the view chosen, the trash with what
  * can be restored, a file to download, or any other node's body with
  * where to change it, a schedule's and a to-do's own fields above it
- * (ADR-0294). The path above it leads back up the tree.
+ * (ADR-0294), and what links it (ADR-0298). The path above it leads
+ * back up the tree.
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
   const locale = await readLocale();
   const t = translator(locale);
 
-  const [found, organization, tree, permissions, people] = await Promise.all([
-    lookupCoworkNode(org, id),
-    getOrg(org),
-    lookupCoworkTree(org),
-    checkPermissions(org, { write: { action: "iam:document.write" } }),
-    lookupCoworkPeople(org),
-  ]);
+  const [found, organization, tree, permissions, people, links] =
+    await Promise.all([
+      lookupCoworkNode(org, id),
+      getOrg(org),
+      lookupCoworkTree(org),
+      checkPermissions(org, { write: { action: "iam:document.write" } }),
+      lookupCoworkPeople(org),
+      lookupCoworkBacklinks(org, id),
+    ]);
+  const backlinks = links.status === "ok" ? links.data.nodes : undefined;
   const everything = tree.status === "ok" ? tree.data.nodes : [];
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
@@ -250,6 +256,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         {breadcrumb}
         <PageHeader title={name} />
         {changed}
+        <Backlinks org={org} nodes={backlinks} t={t} />
         <section
           aria-label={t("cowork.file")}
           className="flex flex-col gap-3 text-sm"
@@ -304,6 +311,8 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             name={node.name}
             version={node.version}
             body={node.body ?? ""}
+            nodes={everything}
+            people={people}
           />
         )}
       </PageHeader>
@@ -315,11 +324,15 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         t={t}
         locale={locale}
       />
+      <Backlinks org={org} nodes={backlinks} t={t} />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
         {node.body ? (
-          <pre className="overflow-x-auto rounded-lg border p-4 text-sm whitespace-pre-wrap">
-            {node.body}
-          </pre>
+          <BodyText
+            org={org}
+            body={node.body}
+            nodes={everything}
+            people={people}
+          />
         ) : (
           <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
         )}

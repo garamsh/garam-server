@@ -157,6 +157,22 @@ export function lookupCoworkNode(
 }
 
 /**
+ * The nodes outside the trash and the bots' memory whose body links the
+ * node, by path, without their bodies (ADR-0298).
+ */
+export function lookupCoworkBacklinks(
+  org: string,
+  id: string,
+): Promise<RefusableRead<CoworkNodeList>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      `${base(org)}/nodes/${encodeURIComponent(id)}/backlinks`,
+      ListParser,
+    ),
+  );
+}
+
+/**
  * The caller's schedules from the whole Cowork that are not over, the
  * earliest first: the ones they attend, and the ones they wrote for
  * nobody (ADR-0294).

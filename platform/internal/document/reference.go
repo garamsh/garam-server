@@ -3,13 +3,14 @@ package document
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
 // A body refers to a node and mentions a person or a bot as markdown
-// links, so a bot reads them as text (ADR-0295): `[name](node:<id>)`
+// links, so a bot reads them as text (ADR-0295, ADR-0298): `[name](node:<id>)`
 // links the node <id>, and `[@name](person:<id>)` mentions <id>, a GRN.
-// The editor's chips (#2887) are written the same way.
+// The editors' `#` and `@` chips are written so.
 
 // The schemes of a reference's target.
 const (
@@ -41,6 +42,13 @@ func Mentions(body string) []string { return references(body, personScheme) }
 // LinkTarget is what a link to the node id is written to, which a
 // search for the node's backlinks looks for.
 func LinkTarget(id string) string { return "(" + nodeScheme + ":" + id + ")" }
+
+// linkText is a name as a link's text: what would end the text or the
+// line is left out.
+var linkText = strings.NewReplacer("[", "", "]", "", "\n", " ", "\r", "")
+
+// LinkTo is the markdown that links the node id named name.
+func LinkTo(name, id string) string { return "[" + linkText.Replace(name) + "]" + LinkTarget(id) }
 
 // Named answers the text a node's properties hold, one value or a
 // list's each: a person field's people among them.

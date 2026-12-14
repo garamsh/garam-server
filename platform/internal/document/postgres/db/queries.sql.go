@@ -1060,7 +1060,8 @@ SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.p
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = $1 AND n.reserved IS NULL AND strpos(n.body, $2::text) > 0
+WHERE n.org_grn = $1 AND n.reserved IS NULL
+  AND cowork_node_links(n.body) @> ARRAY[$2::text]
   AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
 ORDER BY n.path COLLATE "C"
 LIMIT $3
@@ -1095,8 +1096,9 @@ type ListNodeBacklinksRow struct {
 	FileBytes   int32
 }
 
-// The nodes outside the trash and the bots' memory whose body links
-// target, by path (ADR-0295).
+// The nodes outside the trash and the bots' memory whose body links the
+// node target, by path, read by the index of the nodes a body links
+// (ADR-0298).
 func (q *Queries) ListNodeBacklinks(ctx context.Context, arg ListNodeBacklinksParams) ([]ListNodeBacklinksRow, error) {
 	rows, err := q.db.Query(ctx, listNodeBacklinks, arg.OrgGrn, arg.Target, arg.Max)
 	if err != nil {
