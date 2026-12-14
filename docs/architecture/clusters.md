@@ -215,17 +215,24 @@ instance, first met here.
   - Each machine's egress is limited by mvmd's host firewall
     (`garamsh/mvmd#1027`): mail ports 25, 465 and 587 dropped, 20 Mbit/s
     and 256 connections by default, one journal line for each finished
-    connection, and a stop with `machine.stopped` reason `egress-limit`
-    that garam reads and tells the administrators (#2727).
+    connection, and a stop that garam reads from the Machine API's
+    `status` event, phase `stopped` with `status.stopReason`
+    `egress-limit` (mvmd MA-64; `machine.stopped` is orch's operator log
+    alone), and tells the administrators (#2727).
     `garamsh/aurora#1104` is the backstop on the hosts' NICs.
   - The month's run time is the one stop with a producer built: the
     platform keeps the `stopped` notice, the desktop tells the
     organization's owners and administrators of each stop after the last
     it told, also one that came while the app was closed, and the
     organization's usage page words the reason in English and Korean
-    (#2727). The `egress-limit` event, the cluster cap's queue and the
-    stops for concurrent bots and disk have no producer yet and are
-    #2742, #2743, #2744 and #2747.
+    (#2727). The `egress-limit` stop is read and kept at the cluster: the
+    naru Machine provider reports a Machine its host stopped as a
+    workspace `stopped` with reason `egress-limit`, warns the cluster's
+    operator once, and interface 7's acquire no longer starts it again
+    (garam-bot ADR 0090, #2742); its notice to the organization's
+    administrators and a start on their word are #2902. The cluster cap's
+    queue and the stops for concurrent bots and disk have no producer yet
+    and are #2743, #2744 and #2747.
   - The mvmd hosts are Proxmox VMs that run none of our services.
   - An organization's secrets are sealed by garam with the cluster
     gateway's public key (HPKE, from the gateway-keys route of the
