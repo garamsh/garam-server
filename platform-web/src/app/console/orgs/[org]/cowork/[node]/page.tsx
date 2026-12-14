@@ -21,6 +21,7 @@ import { translator, type Translate } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { CanvasView } from "../../../../_components/cowork/canvas-view";
 import {
   MAX_DEPTH,
   TYPE_ICON,
@@ -68,8 +69,10 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  * where to change it, a schedule's and a to-do's own fields above it
  * (ADR-0294), and what links it (ADR-0298). A page, a schedule and a
  * to-do are shared, published and exported from its header, and say
- * what is said about them below (screen 09, ADR-0299). The path above
- * it leads back up the tree.
+ * what is said about them below (screen 09, ADR-0299). A canvas, as a
+ * document drawn on the desktop became (ADR-0300), is drawn page by
+ * page and changed on the desktop. The path above it leads back up the
+ * tree.
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
@@ -346,7 +349,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         {mayWrite && node.todo && node.todo.status !== "done" && (
           <CompleteTodo org={org} node={node} todo={node.todo} />
         )}
-        {mayWrite && (
+        {mayWrite && node.type !== "canvas" && (
           <EditBody
             org={org}
             id={node.id}
@@ -368,7 +371,9 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
       />
       <Backlinks org={org} nodes={backlinks} t={t} />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
-        {node.body ? (
+        {node.type === "canvas" && node.body ? (
+          <CanvasView content={node.body} t={t} />
+        ) : node.body ? (
           <BodyText
             org={org}
             body={node.body}

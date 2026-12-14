@@ -24,7 +24,6 @@ export const shellEn = {
   "shell.menu.chat": "Chat",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
-  "shell.menu.documents": "Documents",
   "shell.menu.bots": "Bots",
   "shell.menu.people": "People",
   "shell.menu.products": "Products",
@@ -44,6 +43,5 @@ export const shellEn = {
   "shell.bots.bots": "Bots",
   "shell.bots.new": "New bot",
   "shell.chat.chat": "Chat",
-  "shell.documents.documents": "Documents",
   "shell.products.products": "Products",
 } as const;

@@ -184,7 +184,6 @@ func serveAPI(cmd *cobra.Command) error {
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithPresence(presencepg.New(pool)).
-		WithDocuments(documents).
 		WithCowork(documents).
 		WithMarket(productpg.New(pool))
 

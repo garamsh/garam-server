@@ -25,7 +25,6 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.menu.chat": "채팅",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
-  "shell.menu.documents": "문서",
   "shell.menu.bots": "봇",
   "shell.menu.people": "사람",
   "shell.menu.products": "제품",
@@ -45,6 +44,5 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.bots.bots": "봇",
   "shell.bots.new": "새 봇",
   "shell.chat.chat": "채팅",
-  "shell.documents.documents": "문서",
   "shell.products.products": "제품",
 };

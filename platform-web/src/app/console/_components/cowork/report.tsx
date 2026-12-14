@@ -14,7 +14,7 @@ export type ShellCowork = {
   mayWrite: boolean;
 };
 
-// The store the other routes' reports use (shell-folders.tsx): the list
+// The store the organization's shell uses (org-shell.tsx): the list
 // column renders above the routes and receives none of their data.
 let reported: ShellCowork | null = null;
 const listeners = new Set<() => void>();

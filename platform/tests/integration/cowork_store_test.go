@@ -12,6 +12,8 @@ import (
 	documentpg "github.com/garamsh/garam/platform/internal/document/postgres"
 )
 
+func text(s string) *string { return &s }
+
 // TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema holds
 // ADR-0287 against the schema: drawers nest three deep and enforce their
 // fields, a move carries a subtree, the trash restores and deletes for

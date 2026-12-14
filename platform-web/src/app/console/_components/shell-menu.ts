@@ -1,6 +1,5 @@
 import {
   Bot,
-  Files,
   LayoutGrid,
   MessagesSquare,
   Package,
@@ -28,8 +27,7 @@ export type ShellItem = {
  * section the menu no longer lists whose list column still stands.
  */
 export type ShellEntry = {
-  id:
-    "chat" | "cowork" | "documents" | "bots" | "people" | "products" | "admin";
+  id: "chat" | "cowork" | "bots" | "people" | "products" | "admin";
   label: MessageKey;
   icon: LucideIcon;
   /** The page the entry opens. */
@@ -41,9 +39,8 @@ export type ShellEntry = {
   /** Shown to administrators only (decision 3). */
   adminOnly?: boolean;
   /**
-   * Left out of the menu (mockup 14): the chat dock opens Chat, and
-   * Cowork's column opens Documents, until Cowork chat rooms and pages
-   * take their place (ADR-0292).
+   * Left out of the menu (mockup 14): the chat dock opens Chat
+   * (ADR-0292).
    */
   unlisted?: boolean;
 };
@@ -117,14 +114,6 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     home: "chat",
     items: [{ label: "shell.chat.chat", segment: "chat" }],
     action: { label: "chat.new", segment: "chat?new=1" },
-    unlisted: true,
-  },
-  {
-    id: "documents",
-    label: "shell.menu.documents",
-    icon: Files,
-    home: "documents",
-    items: [{ label: "shell.documents.documents", segment: "documents" }],
     unlisted: true,
   },
 ];

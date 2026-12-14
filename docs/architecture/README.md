@@ -2378,3 +2378,10 @@ ADRs:
   shared personal page keeps a copy on the platform that the PC keeps
   in step, merging a recipient's edits; any page exports to Markdown,
   HTML or PDF (printed); extends 0287 and 0290; accepted (#2888)
+- [0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)
+  — an organization's documents and folders become Cowork pages,
+  canvases and drawers in migration 000130 and the PC's at the app's
+  first start, each keeping its ID, authors, times and versions; the
+  Documents screens, routes, words and the operations only they called
+  go; the bots' document tools stay; amends 0228, 0270, 0277 and 0292;
+  accepted (#2890)

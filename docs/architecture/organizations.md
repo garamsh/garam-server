@@ -255,35 +255,15 @@ Members and bots of an organization talk in its chat
   is asked of a bot. Ending the registration revokes the credential and
   closes the chat.
 
-### Documents
-
-An organization keeps documents in folders that its members edit
-together ([ADR-0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)).
-
-- A document has a format (`md`, `html`, `txt` or `canvas`), content up
-  to 128 KiB, an access for the organization's members (`edit` or
-  `view`) and a version; every version's content is kept.
-- A change names the version it was written over and is merged into the
-  latest with the desktop's rebase; where the same place changed it is
-  refused as a conflict, and a change that alters nothing is refused.
-- A canvas is accepted only if the desktop's `garam-canvas 1` parser
-  reads it.
-- `iam:document.read` and `iam:document.write` are held by owners,
-  administrators and members, `iam:document.manage` by owners and
-  administrators. A `view` document is changed by its author and by those
-  who manage; sharing is theirs too.
-- A document under another organization's path does not exist, and a
-  non-member is refused before anything is read. Lists carry no content
-  and are read in pages by a cursor.
-- A member files every document they made in a folder, or at the top,
-  with `iam:document.write`; it moves no one else's and writes no
-  version.
-
 ### Cowork
 
 An organization keeps its Cowork as a tree of typed nodes in drawers
-([ADR-0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)),
-beside its documents until #2890.
+([ADR-0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)).
+Its documents and folders of
+[ADR-0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
+became its pages, canvases and drawers in migration `000130`, each with
+its ID, authors, times and versions, and their tables and operations
+went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
 
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.

@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/user"
 )
 
@@ -340,6 +341,12 @@ func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 		return
 	}
 	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
+}
+
+// manages says whether the caller holds iam:document.manage. It is a
+// question whose denial is no attempt, so it is asked as a probe.
+func (s *Server) manages(r *http.Request, c *caller) (bool, error) {
+	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionDocumentManage)
 }
 
 // PurgeCoworkNode deletes for good a node in the trash.

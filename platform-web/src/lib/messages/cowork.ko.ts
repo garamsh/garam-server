@@ -49,6 +49,13 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.edit": "편집",
   "cowork.save": "저장",
   "cowork.noBody": "아직 쓴 내용이 없습니다.",
+  "cowork.canvas.pages": "페이지",
+  "cowork.canvas.page": "{number}쪽: {name}",
+  "cowork.canvas.elements": "요소 {count}개",
+  "cowork.canvas.empty": "이 페이지는 비어 있습니다.",
+  "cowork.canvas.note":
+    "캔버스는 데스크톱의 캔버스 편집기에서 그리며, 콘솔에서는 보기만 합니다.",
+  "cowork.canvas.unreadable": "이 캔버스를 읽지 못했습니다.",
   "cowork.ref.linkPage": "페이지 연결 · #",
   "cowork.ref.mention": "부르기 · @",
   "cowork.ref.bot": "봇",

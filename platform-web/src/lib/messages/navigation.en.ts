@@ -12,7 +12,6 @@ export const navigationEn = {
   "nav.members": "Members",
   "nav.chat": "Chat",
   "nav.cowork": "Cowork",
-  "nav.documents": "Documents",
   "nav.products": "Products",
   "nav.groups": "Groups and leads",
   "nav.settings": "Settings",

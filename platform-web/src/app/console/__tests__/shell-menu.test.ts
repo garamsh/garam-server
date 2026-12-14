@@ -15,12 +15,12 @@ describe("the organization's menu", () => {
     ).toEqual(["cowork", "products", "bots", "people", "admin"]);
   });
 
-  it("lists neither Chat nor Documents, whose columns still stand", () => {
+  it("lists no Chat, whose column still stands, and no Documents", () => {
     expect(
       SHELL_MENU.filter((entry) => entry.unlisted).map((entry) => entry.id),
-    ).toEqual(["chat", "documents"]);
+    ).toEqual(["chat"]);
     expect(entryOf("chat")?.id).toBe("chat");
-    expect(entryOf("documents")?.id).toBe("documents");
+    expect(entryOf("documents")).toBeUndefined();
   });
 
   it("reaches every section but Home exactly once", () => {

@@ -77,7 +77,7 @@ function shape(e: CanvasElement) {
 
 /**
  * A canvas as the pages it holds, each drawn as an image of its
- * elements (ADR-0277). It is made of the numbers, colours and text the
+ * elements (ADR-0300). It is made of the numbers, colours and text the
  * platform read the canvas with: nothing in it runs.
  */
 export function CanvasView({
@@ -91,38 +91,36 @@ export function CanvasView({
   if (!pages) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        {t("documents.canvasUnreadable")}
+        {t("cowork.canvas.unreadable")}
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        {t("documents.canvasNote")}
-      </p>
-      <h2 className="text-sm font-medium">{t("documents.canvasPages")}</h2>
+      <p className="text-sm text-muted-foreground">{t("cowork.canvas.note")}</p>
+      <h2 className="text-sm font-medium">{t("cowork.canvas.pages")}</h2>
       {pages.map((page, i) => {
         const live = page.elements.filter((e) => !e.isDeleted);
         const box = pageBounds(page);
         return (
           <figure key={page.id} className="flex flex-col gap-2">
             <figcaption className="text-sm font-medium">
-              {t("documents.canvasPage", {
+              {t("cowork.canvas.page", {
                 number: i + 1,
                 name: page.name,
               })}
               <span className="ml-2 font-normal text-muted-foreground">
-                {t("documents.canvasElements", { count: live.length })}
+                {t("cowork.canvas.elements", { count: live.length })}
               </span>
             </figcaption>
             {live.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {t("documents.canvasEmpty")}
+                {t("cowork.canvas.empty")}
               </p>
             ) : (
               <svg
                 role="img"
-                aria-label={t("documents.canvasPage", {
+                aria-label={t("cowork.canvas.page", {
                   number: i + 1,
                   name: page.name,
                 })}

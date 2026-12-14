@@ -200,6 +200,29 @@ describe("the organization's Cowork", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/n-release");
   });
 
+  it("draws a canvas, as a document drawn on the desktop became, and edits no body", async () => {
+    const board = node("n-board", "Board", "canvas", {
+      body: [
+        "garam-canvas 1",
+        '# {"id":"p1","name":"Plan"}',
+        '{"id":"e1","type":"rectangle","x":0,"y":0,"width":40,"height":20,"angle":0,"strokeColor":"#000000","backgroundColor":"transparent","strokeWidth":1,"opacity":100,"version":1,"isDeleted":false}',
+        "",
+      ].join("\n"),
+    });
+    answer({}, { "n-board": board });
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-board" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    expect(
+      screen.getByRole("img", { name: "Page 1: Plan" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
+  });
+
   it("offers every node type in the picker, the drawer's default chosen", async () => {
     answer(
       { "garam release/Meetings": { nodes: [SYNC] } },
@@ -310,10 +333,7 @@ describe("the Cowork layout", () => {
         children: (
           <>
             <Probe />
-            <CoworkTree
-              orgName="Acme"
-              documentsHref="/console/orgs/acme/documents"
-            />
+            <CoworkTree orgName="Acme" />
           </>
         ),
         params: Promise.resolve({ org: "acme" }),
@@ -346,11 +366,8 @@ describe("the Cowork layout", () => {
     expect(screen.getByText("Bot memory")).toBeVisible();
     expect(screen.queryByRole("link", { name: /Bot memory/ })).toBeNull();
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
-    // Documents, which the menu no longer lists, opens from the foot.
-    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/documents",
-    );
+    // Documents is no section: its documents are pages here (ADR-0300).
+    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
   });
 
   it("reports nothing where the tree was refused", async () => {

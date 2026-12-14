@@ -46,6 +46,13 @@ export const coworkEn = {
   "cowork.edit": "Edit",
   "cowork.save": "Save",
   "cowork.noBody": "Nothing written yet.",
+  "cowork.canvas.pages": "Pages",
+  "cowork.canvas.page": "Page {number}: {name}",
+  "cowork.canvas.elements": "{count} elements",
+  "cowork.canvas.empty": "This page is empty.",
+  "cowork.canvas.note":
+    "A canvas is drawn in the desktop's canvas editor; the console shows it.",
+  "cowork.canvas.unreadable": "This canvas could not be read.",
   "cowork.ref.linkPage": "Link a page · #",
   "cowork.ref.mention": "Mention · @",
   "cowork.ref.bot": "bot",

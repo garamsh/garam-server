@@ -68,7 +68,6 @@ type Server struct {
 	products      product.Store
 	chats         chat.Store
 	presences     presence.Store
-	documents     document.Store
 	cowork        document.NodeStore
 	market        product.Market
 	cfg           Config
