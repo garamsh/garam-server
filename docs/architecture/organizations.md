@@ -91,8 +91,27 @@ accepts or refuses with `listMyBotCreationRequests`,
 `acceptBotCreationRequest`, `refuseBotCreationRequest`). A member who leaves or
 is removed takes their registrations with them.
 `platform/api/openapi.yaml` §registration is authoritative for the
-routes. The desktop's side is #2776 and the organization's screens,
-roles and groups for a registered bot are #2769.
+routes. The desktop's side is #2776.
+
+**A registered bot is a principal of its organization of its own, and
+the organization gives it roles, groups and the lead as it gives a
+person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)).
+
+- While active it is fed to the policy service as an `Iam::Bot` of the
+  organization, never as its owner; `addGroupMember` and
+  `addProjectMember` give it the roles a group or project carries.
+- Ending the registration, and the owner's leaving, remove its group
+  and project memberships in the same transaction
+  (`platform/migrations/000139_registered_bot_principal.up.sql`);
+  approval, end and a member's removal answer once the policy service
+  holds the change.
+- It leads as a product's manager or a process's owner, as a member
+  does, and an end leaves either for an administrator to reassign.
+- Work for it goes to its own mailbox; the organization wakes, creates
+  and changes only its own bots.
+- Built in part: the console screens that show its owner in the people
+  directory and the team and project members, and the owner's end on
+  garam.sh, are #2769's second pull request.
 
 **Members are changed by four operations and an organization always
 keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).

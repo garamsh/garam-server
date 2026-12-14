@@ -101,16 +101,23 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 }
 
 // AddGroupMember adds a member to the Group, or returns
-// ErrMemberOfAnotherOrg and stores nothing.
+// ErrMemberOfAnotherOrg, or ErrRegistrationNotActive for a registered
+// bot not active in the Group's organization, and stores nothing.
 func (s *Store) AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN) error {
 	if err := org.CheckMemberOrg(groupGRN, memberGRN); err != nil {
 		return err
 	}
-	err := s.q.AddGroupMember(ctx, db.AddGroupMemberParams{
+	n, err := s.q.AddGroupMember(ctx, db.AddGroupMemberParams{
 		GroupGrn:  groupGRN.String(),
 		MemberGrn: memberGRN.String(),
 	})
-	return pgxerr.Classify(err, "add group member", nil, nil)
+	if err != nil {
+		return pgxerr.Classify(err, "add group member", nil, nil)
+	}
+	if n == 0 {
+		return org.ErrRegistrationNotActive
+	}
+	return nil
 }
 
 // RemoveGroupMember removes a member from the Group, or returns

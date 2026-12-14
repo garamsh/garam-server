@@ -628,14 +628,20 @@ func (s *Server) LeaveOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen
 }
 
 // removeMember ends the membership and waits for the policy service to
-// drop the member's role link and group memberships.
+// drop the member's role link and group memberships, and the bots they
+// registered, which the membership takes with it (ADR-0309).
 func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, g, target grn.GRN, authorizedAs org.Role) {
-	if err := s.orgs.RemoveMember(r.Context(), g, target, authorizedAs); err != nil {
+	ctx, raised := s.recording(r.Context())
+	if err := s.orgs.RemoveMember(ctx, g, target, authorizedAs); err != nil {
 		writeError(w, err)
 		return
 	}
 	marks := append([]policyfeed.Entity{roleLinkMark(g.String(), target.String())}, memberMark(target)...)
 	if err := s.awaitMarks(r.Context(), g.String(), marks...); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, g.String()); err != nil {
 		writeError(w, err)
 		return
 	}

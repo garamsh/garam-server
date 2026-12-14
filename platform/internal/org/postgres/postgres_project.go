@@ -102,16 +102,23 @@ func (s *Store) DeleteProject(ctx context.Context, g grn.GRN) error {
 }
 
 // AddProjectMember adds a member to the Project, or returns
-// ErrMemberOfAnotherOrg and stores nothing.
+// ErrMemberOfAnotherOrg, or ErrRegistrationNotActive for a registered
+// bot not active in the Project's organization, and stores nothing.
 func (s *Store) AddProjectMember(ctx context.Context, projectGRN, memberGRN grn.GRN) error {
 	if err := org.CheckMemberOrg(projectGRN, memberGRN); err != nil {
 		return err
 	}
-	err := s.q.AddProjectMember(ctx, db.AddProjectMemberParams{
+	n, err := s.q.AddProjectMember(ctx, db.AddProjectMemberParams{
 		ProjectGrn: projectGRN.String(),
 		MemberGrn:  memberGRN.String(),
 	})
-	return pgxerr.Classify(err, "add project member", nil, nil)
+	if err != nil {
+		return pgxerr.Classify(err, "add project member", nil, nil)
+	}
+	if n == 0 {
+		return org.ErrRegistrationNotActive
+	}
+	return nil
 }
 
 // RemoveProjectMember removes a member from the Project, or returns

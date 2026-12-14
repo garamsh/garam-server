@@ -40,8 +40,15 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 	return i, err
 }
 
-const addGroupMember = `-- name: AddGroupMember :exec
-INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)
+const addGroupMember = `-- name: AddGroupMember :execrows
+INSERT INTO group_members (group_grn, member_grn)
+SELECT $1, $2
+WHERE NOT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.grn = $2
+      AND (b.state <> 'active'
+           OR b.org_grn IS DISTINCT FROM (SELECT g.org_grn FROM groups g WHERE g.grn = $1))
+)
 `
 
 type AddGroupMemberParams struct {
@@ -49,9 +56,14 @@ type AddGroupMemberParams struct {
 	MemberGrn string
 }
 
-func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) error {
-	_, err := q.db.Exec(ctx, addGroupMember, arg.GroupGrn, arg.MemberGrn)
-	return err
+// A registered bot joins only while its registration with the group's
+// organization is active (ADR-0309): no row is written otherwise.
+func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addGroupMember, arg.GroupGrn, arg.MemberGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const addOrgMember = `-- name: AddOrgMember :exec
@@ -76,8 +88,15 @@ func (q *Queries) AddOrgMember(ctx context.Context, arg AddOrgMemberParams) erro
 	return err
 }
 
-const addProjectMember = `-- name: AddProjectMember :exec
-INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)
+const addProjectMember = `-- name: AddProjectMember :execrows
+INSERT INTO project_members (project_grn, member_grn)
+SELECT $1, $2
+WHERE NOT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.grn = $2
+      AND (b.state <> 'active'
+           OR b.org_grn IS DISTINCT FROM (SELECT p.org_grn FROM projects p WHERE p.grn = $1))
+)
 `
 
 type AddProjectMemberParams struct {
@@ -85,9 +104,14 @@ type AddProjectMemberParams struct {
 	MemberGrn  string
 }
 
-func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberParams) error {
-	_, err := q.db.Exec(ctx, addProjectMember, arg.ProjectGrn, arg.MemberGrn)
-	return err
+// As AddGroupMember: a registered bot joins only while its
+// registration with the project's organization is active.
+func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addProjectMember, arg.ProjectGrn, arg.MemberGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const claimInvitation = `-- name: ClaimInvitation :one

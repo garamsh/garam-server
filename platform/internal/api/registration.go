@@ -281,6 +281,10 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	if err := s.awaitMarks(r.Context(), c.org.String(), memberMark(b.GRN)...); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, registeredBotToAPI(approved, true))
 }
 
@@ -334,6 +338,10 @@ func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgS
 		return
 	}
 	if err := s.registrations.End(r.Context(), b.GRN); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), c.org.String(), memberMark(b.GRN)...); err != nil {
 		writeError(w, err)
 		return
 	}

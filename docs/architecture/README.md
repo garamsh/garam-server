@@ -2491,3 +2491,10 @@ ADRs:
   told; one that fills its plan's disk is stopped and reports
   `DiskFull`, kept as a `disk-full` notice; supersedes 0283 decision 7;
   accepted (#2743, #2744, #2747)
+- [0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)
+  — a registered bot is fed to the policy service as a principal of its
+  organization of its own, takes roles through the groups and projects
+  it joins and loses them when its registration ends, leads as a
+  product's manager or a process's owner as a person does, gets its
+  work in its mailbox, and is shown with its owner; completes 0251
+  decision 2 of #2481; accepted, built in part (#2769)

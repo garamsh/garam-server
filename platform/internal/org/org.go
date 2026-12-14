@@ -40,6 +40,10 @@ var (
 	ErrNotOwner              = errorx.New(errorx.KindPermissionDenied, "only an owner hands over ownership")
 	ErrMemberAlreadyExists   = errorx.New(errorx.KindAlreadyExists, "org member already exists")
 	ErrMemberOfAnotherOrg    = errorx.New(errorx.KindFailedPrecondition, "member is owned by another org")
+	// ErrRegistrationNotActive refuses a registered bot as a group or
+	// project member unless its registration with that organization is
+	// active (ADR-0309).
+	ErrRegistrationNotActive = errorx.New(errorx.KindFailedPrecondition, "a registered bot joins only while its registration with this organization is active")
 )
 
 // CheckMemberOrg refuses a Group or Project member that another org

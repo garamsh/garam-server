@@ -16,6 +16,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
+	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/registration"
 )
 
@@ -519,6 +520,34 @@ func TestRegistration_EndingKeepsTheRecordAndItsMail(t *testing.T) {
 	assert.Empty(t, decodeBody[apigen.RegisteredBotList](t, f.do(t, "GET", f.path("/registered-bots"), "", f.reader)).Bots)
 	assert.Equal(t, http.StatusConflict, f.do(t, "POST", f.botPath(bot, "/mail"), `{"body":"again"}`, f.reader).Code)
 	assert.Len(t, f.store.mail, 1)
+}
+
+// TestRegistration_ApprovalAndEndWaitForTheBotAsAPrincipal holds
+// ADR-0309 decision 2 at the API: accepting a registration and ending
+// it each answer once the policy service holds the bot as it now
+// stands, the entity its approval adds and its end deletes with its
+// group and project memberships. A wait the service does not finish is
+// 503 naming the organization, and the change is stored. The clear
+// gate is the control: the same requests answer 200 and 204.
+func TestRegistration_ApprovalAndEndWaitForTheBotAsAPrincipal(t *testing.T) {
+	f := newRegistrationFixture(t)
+	gate := &recordingGate{}
+	f.server.WithFeed(gate)
+	botMark := func(b apigen.RegisteredBot) []policyfeed.Entity {
+		return []policyfeed.Entity{{Type: policyfeed.BotType, ID: b.Grn}}
+	}
+
+	bot := f.request(t, offerBody)
+	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
+	assert.Equal(t, [][]policyfeed.Entity{botMark(bot), botMark(bot)}, gate.marked)
+
+	gate.err = policyfeed.ErrNotApplied
+	stuck := f.request(t, offerBody)
+	notApplied(t, f.do(t, "POST", f.botPath(stuck, "/approval"), `{"soulVersion":1}`, f.admin), orgGRNOf(f.slug))
+	assert.Equal(t, registration.StateActive, f.store.find(mustGRN(t, stuck.Grn)).State, "the approval is stored")
+	notApplied(t, f.do(t, "DELETE", f.botPath(stuck, ""), "", f.member), orgGRNOf(f.slug))
+	assert.Equal(t, registration.StateEnded, f.store.find(mustGRN(t, stuck.Grn)).State, "the end is stored")
 }
 
 // TestRegistration_IsolationIsShownAndNeverRefuses holds that the

@@ -34,7 +34,7 @@ const lockSources = `LOCK TABLE agents, group_members, groups, operators,
 	message_consents, operator_delegations, org_members, orgs,
 	project_members, projects, users, agent_supervisors,
 	agent_assignments, installations, instances,
-	bot_declarations IN SHARE MODE`
+	bot_declarations, registered_bots IN SHARE MODE`
 
 // backfill marks what policy_outbox_track marks for each insert into
 // the six tables that own an entity. A member's row marks its user or
@@ -61,6 +61,7 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
 		FROM bot_declarations
 		WHERE kind = 'Bot' AND NOT tombstoned AND instance_grn NOT LIKE 'grn:user-%'
+	UNION ALL SELECT 'Iam::Bot', grn FROM registered_bots WHERE state = 'active'
 	UNION ALL SELECT 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM groups
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM projects

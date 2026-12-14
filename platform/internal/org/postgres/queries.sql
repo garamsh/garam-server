@@ -90,8 +90,17 @@ RETURNING *;
 -- name: DeleteGroup :execrows
 DELETE FROM groups WHERE grn = $1;
 
--- name: AddGroupMember :exec
-INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2);
+-- name: AddGroupMember :execrows
+-- A registered bot joins only while its registration with the group's
+-- organization is active (ADR-0309): no row is written otherwise.
+INSERT INTO group_members (group_grn, member_grn)
+SELECT sqlc.arg('group_grn'), sqlc.arg('member_grn')
+WHERE NOT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.grn = sqlc.arg('member_grn')
+      AND (b.state <> 'active'
+           OR b.org_grn IS DISTINCT FROM (SELECT g.org_grn FROM groups g WHERE g.grn = sqlc.arg('group_grn')))
+);
 
 -- name: RemoveGroupMember :execrows
 DELETE FROM group_members WHERE group_grn = $1 AND member_grn = $2;
@@ -141,8 +150,17 @@ RETURNING *;
 -- name: DeleteProject :execrows
 DELETE FROM projects WHERE grn = $1;
 
--- name: AddProjectMember :exec
-INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2);
+-- name: AddProjectMember :execrows
+-- As AddGroupMember: a registered bot joins only while its
+-- registration with the project's organization is active.
+INSERT INTO project_members (project_grn, member_grn)
+SELECT sqlc.arg('project_grn'), sqlc.arg('member_grn')
+WHERE NOT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.grn = sqlc.arg('member_grn')
+      AND (b.state <> 'active'
+           OR b.org_grn IS DISTINCT FROM (SELECT p.org_grn FROM projects p WHERE p.grn = sqlc.arg('project_grn')))
+);
 
 -- name: RemoveProjectMember :execrows
 DELETE FROM project_members WHERE project_grn = $1 AND member_grn = $2;

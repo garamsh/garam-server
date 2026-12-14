@@ -3307,8 +3307,11 @@ paths:
       summary: End a registration. Requires being its owner or holding `iam:bot.register`.
       description: >-
         Sets the state to `ended` and keeps the record and its mail with the
-        organization. Ending an ended registration changes nothing. The bot
-        itself stays where it runs.
+        organization. The bot's group and project memberships go in the
+        same transaction, so the roles they carried go with them, and the
+        answer waits until the policy service no longer holds the bot as a
+        principal of the organization (ADR-0309). Ending an ended
+        registration changes nothing. The bot itself stays where it runs.
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
@@ -3368,6 +3371,11 @@ paths:
         Makes a `requested` registration `active`. The body names the SOUL
         version the administrator read: if the owner revised it since, the
         approval is refused with 409, so what is accepted is what was read.
+        The bot is then a principal of the organization of its own, as the
+        organization's own bots are: it is given roles through the groups
+        and projects it is added to (`addGroupMember`,
+        `addProjectMember`), and the answer waits until the policy service
+        holds it (ADR-0309).
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
