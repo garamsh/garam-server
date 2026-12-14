@@ -99,22 +99,22 @@ func TestDrawerCheckAndFit_HoldOnlyWhatTheFieldsTake(t *testing.T) {
 
 func TestNodeDraftPrepare_TakesTheDrawersDefaults(t *testing.T) {
 	in := &document.Drawer{DefaultType: document.NodeTodo, Template: "- [ ] ", View: document.ViewBoard}
-	d, err := document.NodeDraft{Name: " Task "}.Prepare(in)
+	d, err := document.NodeDraft{Name: " Task "}.Prepare(in, alice, now)
 	require.NoError(t, err)
 	assert.Equal(t, "Task", d.Name)
 	assert.Equal(t, document.NodeTodo, d.Type)
 	assert.Equal(t, "- [ ] ", *d.Body)
 
-	d, err = document.NodeDraft{Name: "Box", Type: document.NodeDrawer}.Prepare(nil)
+	d, err = document.NodeDraft{Name: "Box", Type: document.NodeDrawer}.Prepare(nil, alice, now)
 	require.NoError(t, err)
 	require.NotNil(t, d.Drawer)
 	assert.Equal(t, document.DefaultDrawer(), *d.Drawer)
 
-	_, err = document.NodeDraft{Name: "p", Drawer: &document.Drawer{}}.Prepare(nil)
+	_, err = document.NodeDraft{Name: "p", Drawer: &document.Drawer{}}.Prepare(nil, alice, now)
 	assert.ErrorIs(t, err, document.ErrNotDrawer)
-	_, err = document.NodeDraft{Name: "f", Type: document.NodeFile, Body: ptr("x")}.Prepare(nil)
+	_, err = document.NodeDraft{Name: "f", Type: document.NodeFile, Body: ptr("x")}.Prepare(nil, alice, now)
 	assert.ErrorIs(t, err, document.ErrNodeBody)
-	_, err = document.NodeDraft{Name: "p", Properties: document.Properties{"a": "b"}}.Prepare(nil)
+	_, err = document.NodeDraft{Name: "p", Properties: document.Properties{"a": "b"}}.Prepare(nil, alice, now)
 	assert.ErrorIs(t, err, document.ErrProperty)
 }
 

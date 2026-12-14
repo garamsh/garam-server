@@ -7,6 +7,7 @@ import (
 	"mime"
 	"path"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -50,6 +51,12 @@ func nodeFromRow(r db.GetNodeRow) (document.Node, error) {
 	if n.Drawer, err = decodeDrawer(r.Drawer); err != nil {
 		return document.Node{}, err
 	}
+	if n.Schedule, err = decodeNullable[document.Schedule](r.Schedule); err != nil {
+		return document.Node{}, err
+	}
+	if n.Todo, err = decodeNullable[document.Todo](r.Todo); err != nil {
+		return document.Node{}, err
+	}
 	if r.MediaType != "" {
 		n.File = &document.FileInfo{MediaType: r.MediaType, Bytes: int(r.FileBytes)}
 	}
@@ -67,15 +74,19 @@ func decodeProperties(b []byte) (document.Properties, error) {
 	return p, nil
 }
 
-func decodeDrawer(b []byte) (*document.Drawer, error) {
+func decodeDrawer(b []byte) (*document.Drawer, error) { return decodeNullable[document.Drawer](b) }
+
+// decodeNullable reads a column that is null where the node has none of
+// what it keeps: a drawer, a schedule or a to-do.
+func decodeNullable[T any](b []byte) (*T, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
-	var d document.Drawer
-	if err := json.Unmarshal(b, &d); err != nil {
-		return nil, errorx.Wrap(err, "read drawer", errorx.KindInternal)
+	var v T
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil, errorx.Wrap(err, "read node", errorx.KindInternal)
 	}
-	return &d, nil
+	return &v, nil
 }
 
 func encode(v any) ([]byte, error) {
@@ -86,12 +97,55 @@ func encode(v any) ([]byte, error) {
 	return b, nil
 }
 
-// encodeDrawer is a drawer as its column keeps it: null where none.
-func encodeDrawer(d *document.Drawer) ([]byte, error) {
-	if d == nil {
+// encodeNullable is a drawer, a schedule or a to-do as its column keeps
+// it: null where none.
+func encodeNullable[T any](v *T) ([]byte, error) {
+	if v == nil {
 		return nil, nil
 	}
-	return encode(d)
+	return encode(v)
+}
+
+// columns are what a node's row keeps beside its body, as it keeps them.
+type columns struct{ props, drawer, schedule, todo []byte }
+
+func encodeColumns(props document.Properties, d *document.Drawer, sc *document.Schedule, td *document.Todo) (columns, error) {
+	var c columns
+	var err error
+	if c.props, err = encode(props); err != nil {
+		return columns{}, err
+	}
+	if c.drawer, err = encodeNullable(d); err != nil {
+		return columns{}, err
+	}
+	if c.schedule, err = encodeNullable(sc); err != nil {
+		return columns{}, err
+	}
+	c.todo, err = encodeNullable(td)
+	return c, err
+}
+
+// size is the bytes the columns keep.
+func (c columns) size() int { return len(c.props) + len(c.drawer) + len(c.schedule) + len(c.todo) }
+
+// roomAt refuses a schedule whose room is not a chat room of the
+// organization outside the trash.
+func roomAt(ctx context.Context, q *db.Queries, org grn.GRN, sc *document.Schedule) error {
+	if sc == nil || sc.Room == "" {
+		return nil
+	}
+	id, err := nodeID(sc.Room)
+	if err != nil {
+		return document.ErrRoom
+	}
+	row, err := q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: id})
+	if err != nil {
+		return pgxerr.Classify(err, "read the room", document.ErrRoom, nil)
+	}
+	if document.NodeType(row.Type) != document.NodeChatRoom || document.InTrash(row.Path) || document.InMemory(row.Path) {
+		return document.ErrRoom
+	}
+	return nil
 }
 
 // tx runs fn in one transaction, with the organization's reserved
@@ -292,8 +346,11 @@ func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d do
 	if err != nil {
 		return document.Node{}, err
 	}
-	d, err = d.Prepare(in)
+	d, err = d.Prepare(in, author, time.Now())
 	if err != nil {
+		return document.Node{}, err
+	}
+	if err := roomAt(ctx, q, org, d.Schedule); err != nil {
 		return document.Node{}, err
 	}
 	p := document.Join(parent, d.Name)
@@ -302,20 +359,16 @@ func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d do
 			return document.Node{}, err
 		}
 	}
-	props, err := encode(d.Properties)
+	cols, err := encodeColumns(d.Properties, d.Drawer, d.Schedule, d.Todo)
 	if err != nil {
 		return document.Node{}, err
 	}
-	dr, err := encodeDrawer(d.Drawer)
-	if err != nil {
-		return document.Node{}, err
-	}
-	if err := fits(ctx, q, org, int64(2*(len(*d.Body)+len(props)+len(dr)))); err != nil {
+	if err := fits(ctx, q, org, int64(2*(len(*d.Body)+cols.size()))); err != nil {
 		return document.Node{}, err
 	}
 	row, err := q.InsertNode(ctx, db.InsertNodeParams{
 		OrgGrn: org.String(), Path: p, Parent: parent, Name: d.Name, Type: string(d.Type), Body: *d.Body,
-		Properties: props, Drawer: dr, AuthorGrn: author,
+		Properties: cols.props, Drawer: cols.drawer, Schedule: cols.schedule, Todo: cols.todo, AuthorGrn: author,
 	})
 	if err != nil {
 		return document.Node{}, pgxerr.Classify(err, "create node", nil, document.ErrTaken)
@@ -329,7 +382,8 @@ func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d do
 	}
 	return document.Node{
 		ID: uuidString(row.ID), Path: p, Parent: parent, Name: d.Name, Type: d.Type, Body: *d.Body,
-		Properties: d.Properties, Drawer: d.Drawer, Author: author, Editor: author, Version: 1, Size: size,
+		Properties: d.Properties, Drawer: d.Drawer, Schedule: d.Schedule, Todo: d.Todo,
+		Author: author, Editor: author, Version: 1, Size: size,
 		CreatedAt: row.CreatedAt.Time, ChangedAt: row.ChangedAt.Time,
 	}, nil
 }
@@ -352,6 +406,33 @@ func (s *Store) ChangeNode(ctx context.Context, org grn.GRN, editor, id string, 
 	return next, err
 }
 
+// rewrite keeps next, a change to cur, in cur's row and as a version of
+// kind, with the time it changed and its new size.
+func rewrite(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, next *document.Node, kind string) error {
+	cols, err := encodeColumns(next.Properties, next.Drawer, next.Schedule, next.Todo)
+	if err != nil {
+		return err
+	}
+	// The node's row takes its new size and a version of that size is
+	// kept beside it.
+	if err := fits(ctx, q, org, int64(2*(len(next.Body)+cols.size()))-cur.Size); err != nil {
+		return err
+	}
+	pid, _ := nodeID(cur.ID)
+	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
+		OrgGrn: org.String(), ID: pid, Body: next.Body, Properties: cols.props, Drawer: cols.drawer,
+		Schedule: cols.schedule, Todo: cols.todo, EditorGrn: next.Editor, Version: int32(next.Version),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "change node", document.ErrUnknownNode, nil)
+	}
+	next.ChangedAt = at.Time
+	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
+		return err
+	}
+	return version(ctx, q, pid, kind, next.Editor)
+}
+
 // change changes cur, which q's transaction holds locked.
 func change(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange) (document.Node, error) {
 	if cur.Reserved != "" || document.InTrash(cur.Path) {
@@ -370,32 +451,12 @@ func change(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur 
 	if err != nil {
 		return document.Node{}, err
 	}
-	props, err := encode(next.Properties)
-	if err != nil {
-		return document.Node{}, err
+	if c.Schedule != nil {
+		if err := roomAt(ctx, q, org, next.Schedule); err != nil {
+			return document.Node{}, err
+		}
 	}
-	dr, err := encodeDrawer(next.Drawer)
-	if err != nil {
-		return document.Node{}, err
-	}
-	// The node's row takes its new size and a version of that size is
-	// kept beside it.
-	size := int64(len(next.Body) + len(props) + len(dr))
-	if err := fits(ctx, q, org, 2*size-cur.Size); err != nil {
-		return document.Node{}, err
-	}
-	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
-		OrgGrn: org.String(), ID: pid, Body: next.Body, Properties: props, Drawer: dr, EditorGrn: editor,
-		Version: int32(next.Version),
-	})
-	if err != nil {
-		return document.Node{}, pgxerr.Classify(err, "change node", document.ErrUnknownNode, nil)
-	}
-	next.ChangedAt = at.Time
-	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
-		return document.Node{}, err
-	}
-	if err := version(ctx, q, pid, "edit", editor); err != nil {
+	if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
 		return document.Node{}, err
 	}
 	if c.Drawer != nil && next.Type == document.NodeDrawer {
@@ -616,9 +677,17 @@ func versionFromRow(r db.GetNodeVersionRow) (document.NodeVersion, error) {
 	if err != nil {
 		return document.NodeVersion{}, err
 	}
+	sc, err := decodeNullable[document.Schedule](r.Schedule)
+	if err != nil {
+		return document.NodeVersion{}, err
+	}
+	td, err := decodeNullable[document.Todo](r.Todo)
+	if err != nil {
+		return document.NodeVersion{}, err
+	}
 	return document.NodeVersion{
 		Version: int(r.Version), Kind: r.Kind, Path: r.Path, Body: r.Body, Properties: props, Drawer: dr,
-		Editor: r.EditorGrn, At: r.At.Time,
+		Schedule: sc, Todo: td, Editor: r.EditorGrn, At: r.At.Time,
 	}, nil
 }
 
@@ -817,4 +886,56 @@ func (s *Store) Pin(ctx context.Context, org grn.GRN, id string, on bool) error 
 		}
 		return pgxerr.Classify(q.PinNode(ctx, db.PinNodeParams{NodeID: pid, OrgGrn: org.String()}), "pin node", nil, nil)
 	})
+}
+
+// RecordRun implements document.NodeStore.
+func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r document.TodoRun) (document.Node, error) {
+	var next document.Node
+	err := s.tx(ctx, org, "record run", func(q *db.Queries) error {
+		cur, err := lock(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		if next, err = document.ApplyRun(cur, bot, r); err != nil {
+			return err
+		}
+		return rewrite(ctx, q, org, cur, &next, "run")
+	})
+	return next, err
+}
+
+// MySchedule implements document.NodeStore.
+func (s *Store) MySchedule(ctx context.Context, org grn.GRN, me string, now time.Time) ([]document.Node, error) {
+	rows, err := s.q.ListMySchedule(ctx, db.ListMyScheduleParams{
+		OrgGrn: org.String(), Me: me, Now: pgtype.Timestamptz{Time: now, Valid: true}, Max: document.MyItems,
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read my schedule", nil, nil)
+	}
+	out := make([]document.Node, 0, len(rows))
+	for _, r := range rows {
+		n, err := nodeFromRow(db.GetNodeRow(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// MyTodos implements document.NodeStore.
+func (s *Store) MyTodos(ctx context.Context, org grn.GRN, me string) ([]document.Node, error) {
+	rows, err := s.q.ListMyTodos(ctx, db.ListMyTodosParams{OrgGrn: org.String(), Me: me, Max: document.MyItems})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read my to-dos", nil, nil)
+	}
+	out := make([]document.Node, 0, len(rows))
+	for _, r := range rows {
+		n, err := nodeFromRow(db.GetNodeRow(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }

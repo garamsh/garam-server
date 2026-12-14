@@ -314,6 +314,18 @@ beside its documents until #2890.
   is the notes, one on at a time, with who takes the notes; an action
   item is a to-do linked from them
   ([ADR-0293](./adr/0293-a-cowork-chat-room-holds-people-and-bots-and-its-meetings-keep-their-notes-in-a-meeting-page-whose-action-items-are-to-dos.md)).
+- A schedule keeps a start, an optional end, its attendees (members or
+  bots) and an optional chat room node; a to-do keeps an optional
+  assignee (a member or a bot), the member accountable, never a bot, a
+  status (`planned`, `doing`, `waiting`, `done`) and an optional due
+  day, beside its drawer's properties. The assignee bot records its
+  runs on the to-do with its own credential, the latest 50 kept, each a
+  version. A member's schedule is what they attend, or wrote for
+  nobody, not over yet; their to-dos are those not done that they are
+  assigned or accountable for; the web home lists both above the root
+  drawer, and a drawer shows as cards, a table, a board or a calendar
+  ([ADR-0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md),
+  `platform/migrations/000126_cowork_schedule_todo.up.sql`).
 
 ### Presence and work
 

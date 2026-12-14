@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
@@ -84,6 +85,49 @@ func drawerFromAPI(d *apigen.CoworkDrawer) *document.Drawer {
 	return &out
 }
 
+func scheduleToAPI(sc *document.Schedule) *apigen.CoworkSchedule {
+	if sc == nil {
+		return nil
+	}
+	out := apigen.CoworkSchedule{Start: sc.Start, End: sc.End, Attendees: sc.Attendees, Room: optional(sc.Room)}
+	if out.Attendees == nil {
+		out.Attendees = []string{}
+	}
+	return &out
+}
+
+func scheduleFromAPI(sc *apigen.CoworkSchedule) *document.Schedule {
+	if sc == nil {
+		return nil
+	}
+	return &document.Schedule{Start: sc.Start, End: sc.End, Attendees: sc.Attendees, Room: chatQuery(sc.Room)}
+}
+
+func todoToAPI(td *document.Todo) *apigen.CoworkTodo {
+	if td == nil {
+		return nil
+	}
+	runs := make([]apigen.CoworkTodoRun, 0, len(td.Runs))
+	for _, r := range td.Runs {
+		runs = append(runs, apigen.CoworkTodoRun{Bot: r.Bot, At: r.At, Outcome: apigen.CoworkRunOutcome(r.Outcome), Note: optional(r.Note)})
+	}
+	return &apigen.CoworkTodo{
+		Assignee: optional(td.Assignee), Accountable: td.Accountable, Status: apigen.CoworkTodoStatus(td.Status),
+		Due: optional(td.Due), Runs: runs,
+	}
+}
+
+func todoFromAPI(td *apigen.CoworkTodoDraft) *document.Todo {
+	if td == nil {
+		return nil
+	}
+	out := document.Todo{Assignee: chatQuery(td.Assignee), Accountable: chatQuery(td.Accountable), Due: chatQuery(td.Due)}
+	if td.Status != nil {
+		out.Status = document.TodoStatus(*td.Status)
+	}
+	return &out
+}
+
 // nodeToAPI shows a node; withBody leaves the body out of a list.
 func nodeToAPI(n document.Node, withBody bool) apigen.CoworkNode {
 	props := apigen.CoworkProperties(n.Properties)
@@ -93,7 +137,7 @@ func nodeToAPI(n document.Node, withBody bool) apigen.CoworkNode {
 	out := apigen.CoworkNode{
 		Id: n.ID, Path: n.Path, Parent: n.Parent, Name: n.Name, Type: apigen.CoworkNodeType(n.Type),
 		Properties: props, Drawer: drawerToAPI(n.Drawer), TrashedFrom: n.TrashedFrom,
-		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size,
+		Schedule: scheduleToAPI(n.Schedule), Todo: todoToAPI(n.Todo), Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size,
 		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
 	}
 	if n.Reserved != "" {
@@ -125,7 +169,8 @@ func versionToAPI(v document.NodeVersion, withBody bool) apigen.CoworkNodeVersio
 	}
 	out := apigen.CoworkNodeVersion{
 		Version: v.Version, Kind: apigen.CoworkNodeVersionKind(v.Kind), Path: v.Path, Properties: props,
-		Drawer: drawerToAPI(v.Drawer), Editor: v.Editor, At: v.At,
+		Drawer: drawerToAPI(v.Drawer), Schedule: scheduleToAPI(v.Schedule), Todo: todoToAPI(v.Todo),
+		Editor: v.Editor, At: v.At,
 	}
 	if withBody {
 		body := v.Body
@@ -170,7 +215,10 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	d := document.NodeDraft{Parent: chatQuery(body.Parent), Name: body.Name, Body: body.Body, Drawer: drawerFromAPI(body.Drawer)}
+	d := document.NodeDraft{
+		Parent: chatQuery(body.Parent), Name: body.Name, Body: body.Body, Drawer: drawerFromAPI(body.Drawer),
+		Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
+	}
 	if body.Type != nil {
 		d.Type = document.NodeType(*body.Type)
 	}
@@ -212,7 +260,9 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	ch := document.NodeChange{Body: body.Body, Drawer: drawerFromAPI(body.Drawer)}
+	ch := document.NodeChange{
+		Body: body.Body, Drawer: drawerFromAPI(body.Drawer), Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
+	}
 	if body.Version != nil {
 		ch.Version = *body.Version
 	}
@@ -467,4 +517,62 @@ func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListMyCoworkSchedule answers the caller's schedules not over yet.
+func (s *Server) ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.MySchedule(r.Context(), c.org, c.user.GRN.String(), time.Now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+}
+
+// ListMyCoworkTodos answers the caller's to-dos not done.
+func (s *Server) ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.MyTodos(r.Context(), c.org, c.user.GRN.String())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+}
+
+// RecordCoworkTodoRun records a run of the registered bot that presents
+// its credential on the to-do assigned to it. The credential is the
+// whole of its authority, as for its chat (ADR-0294).
+func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
+	if s.cowork == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
+		return
+	}
+	held, err := s.botCall(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkTodoRunReport
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.TodoRun{
+		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
 }

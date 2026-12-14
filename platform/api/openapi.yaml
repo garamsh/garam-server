@@ -7072,6 +7072,97 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/my-schedule:
+    get:
+      operationId: listMyCoworkSchedule
+      tags: [cowork]
+      summary: The caller's schedules of the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The schedule nodes of the whole Cowork, outside the trash and the bots'
+        memory, that the caller attends, or made naming no attendee, and that
+        are not over yet, the earliest start first, at most 50, without their
+        bodies (ADR-0294).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The schedules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/my-todos:
+    get:
+      operationId: listMyCoworkTodos
+      tags: [cowork]
+      summary: The caller's to-dos of the organization's Cowork. Requires `iam:document.read`.
+      description: >-
+        The to-do nodes of the whole Cowork, outside the trash and the bots'
+        memory, that are not done and are assigned to the caller or that the
+        caller is accountable for, the earliest due first and the undated
+        last, at most 50, without their bodies (ADR-0294).
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The to-dos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNodeList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs:
+    post:
+      operationId: recordCoworkTodoRun
+      tags: [cowork]
+      summary: Record a registered bot's run on the to-do assigned to it. Presents the bot's credential.
+      description: >-
+        Appends the run to the to-do's runs as a version of kind `run`, the
+        bot its editor; a to-do keeps its last 50 runs. Only the bot the
+        to-do is assigned to records one, and a to-do in the trash takes
+        none. The member accountable for the to-do stays so (ADR-0294).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkNode'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkTodoRunReport'
+      responses:
+        '200':
+          description: The to-do.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkNode'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/presence:
     get:
       operationId: listPresence
@@ -11972,6 +12063,102 @@ components:
         bytes:
           type: integer
           minimum: 0
+    CoworkSchedule:
+      type: object
+      required: [start, attendees]
+      description: >-
+        What a schedule node says of itself, beside its drawer's properties
+        (ADR-0294). A new schedule without one starts at the next whole hour.
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+          description: Not before `start`.
+        attendees:
+          type: array
+          maxItems: 50
+          description: The members and bots it is for, each by GRN and once.
+          items:
+            type: string
+        room:
+          type: string
+          description: The ID of the chat room node of the same Cowork it is held in.
+    CoworkTodoStatus:
+      type: string
+      enum: [planned, doing, waiting, done]
+      x-enum-varnames: [CoworkTodoPlanned, CoworkTodoDoing, CoworkTodoWaiting, CoworkTodoDone]
+    CoworkRunOutcome:
+      type: string
+      enum: [done, failed]
+      x-enum-varnames: [CoworkRunDone, CoworkRunFailed]
+    CoworkTodoRun:
+      type: object
+      required: [bot, at, outcome]
+      properties:
+        bot:
+          type: string
+          description: The GRN of the bot that ran.
+        at:
+          type: string
+          format: date-time
+        outcome:
+          $ref: '#/components/schemas/CoworkRunOutcome'
+        note:
+          type: string
+    CoworkTodoDraft:
+      type: object
+      description: >-
+        A to-do's own fields as a member writes them, replacing them whole;
+        its runs are kept. Accountable is a member: where absent, the
+        assignee where a member, else the writer (ADR-0294).
+      properties:
+        assignee:
+          type: string
+          description: The GRN of the member or bot doing it.
+        accountable:
+          type: string
+          description: The GRN of the member who answers for it, never a bot.
+        status:
+          $ref: '#/components/schemas/CoworkTodoStatus'
+        due:
+          type: string
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          description: The day it is due, `YYYY-MM-DD`.
+    CoworkTodo:
+      type: object
+      required: [accountable, status, runs]
+      description: What a to-do node says of itself, beside its drawer's properties (ADR-0294).
+      properties:
+        assignee:
+          type: string
+          description: The GRN of the member or bot doing it.
+        accountable:
+          type: string
+          description: The GRN of the member who answers for it, never a bot.
+        status:
+          $ref: '#/components/schemas/CoworkTodoStatus'
+        due:
+          type: string
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          description: The day it is due, `YYYY-MM-DD`.
+        runs:
+          type: array
+          maxItems: 50
+          description: The assignee bots' runs, the oldest first.
+          items:
+            $ref: '#/components/schemas/CoworkTodoRun'
+    CoworkTodoRunReport:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/CoworkRunOutcome'
+        note:
+          type: string
+          maxLength: 1000
     CoworkNode:
       type: object
       required: [id, path, parent, name, type, properties, author, editor, version, size, createdAt, changedAt]
@@ -12005,6 +12192,10 @@ components:
           description: Set on a node moved to the trash, the path of the drawer it was in, empty for the top.
         file:
           $ref: '#/components/schemas/CoworkFile'
+        schedule:
+          $ref: '#/components/schemas/CoworkSchedule'
+        todo:
+          $ref: '#/components/schemas/CoworkTodo'
         author:
           type: string
           description: The GRN of whoever made it.
@@ -12057,6 +12248,10 @@ components:
           $ref: '#/components/schemas/CoworkProperties'
         drawer:
           $ref: '#/components/schemas/CoworkDrawer'
+        schedule:
+          $ref: '#/components/schemas/CoworkSchedule'
+        todo:
+          $ref: '#/components/schemas/CoworkTodoDraft'
     CoworkNodeChange:
       type: object
       properties:
@@ -12071,6 +12266,10 @@ components:
           $ref: '#/components/schemas/CoworkProperties'
         drawer:
           $ref: '#/components/schemas/CoworkDrawer'
+        schedule:
+          $ref: '#/components/schemas/CoworkSchedule'
+        todo:
+          $ref: '#/components/schemas/CoworkTodoDraft'
     CoworkNodeMove:
       type: object
       properties:
@@ -12235,8 +12434,8 @@ components:
           minimum: 1
         kind:
           type: string
-          enum: [create, edit, move, trash, restore, file]
-          x-enum-varnames: [CoworkVersionCreate, CoworkVersionEdit, CoworkVersionMove, CoworkVersionTrash, CoworkVersionRestore, CoworkVersionFile]
+          enum: [create, edit, move, trash, restore, file, run]
+          x-enum-varnames: [CoworkVersionCreate, CoworkVersionEdit, CoworkVersionMove, CoworkVersionTrash, CoworkVersionRestore, CoworkVersionFile, CoworkVersionRun]
         path:
           type: string
         body:
@@ -12246,6 +12445,10 @@ components:
           $ref: '#/components/schemas/CoworkProperties'
         drawer:
           $ref: '#/components/schemas/CoworkDrawer'
+        schedule:
+          $ref: '#/components/schemas/CoworkSchedule'
+        todo:
+          $ref: '#/components/schemas/CoworkTodo'
         editor:
           type: string
         at:

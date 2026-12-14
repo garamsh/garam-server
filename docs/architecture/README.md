@@ -2345,3 +2345,9 @@ ADRs:
   HTTP secret to it with HPKE, only where the Machine API lists that
   key with the same bytes; it reads the file at each put, so a setup
   run again rotates it; amends 0263; accepted (#2795)
+- [0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md)
+  — a schedule (start, end, attendees, room) and a to-do (assignee, a
+  person accountable, status, due day) are nodes with fixed fields; the
+  bot assigned a to-do records its runs on it; each Cowork home lists
+  the person's own schedule and to-dos, and the views read the fixed
+  fields first; extends 0287 and 0290, amends 0291; accepted (#2886)

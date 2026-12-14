@@ -1,7 +1,14 @@
 import { LayoutGrid } from "lucide-react";
 import type { Metadata } from "next";
 
-import { getOrg, lookupCoworkChildren } from "@/features/orgs";
+import {
+  getOrg,
+  lookupCoworkChildren,
+  lookupCoworkPeople,
+  lookupCoworkTree,
+  lookupMyCoworkSchedule,
+  lookupMyCoworkTodos,
+} from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -12,6 +19,7 @@ import { EmptyState } from "../../../_components/empty-state";
 import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
 import { Children, Pages, ViewToggle, viewOf } from "./_components/children";
+import { AgendaCards } from "./_components/items";
 import { NewNode } from "./_components/new-node";
 
 /** Head metadata for the Cowork route, in the request's language. */
@@ -25,9 +33,10 @@ type Params = {
 };
 
 /**
- * The organization's Cowork home (mockup 14 screen 06): its root
- * drawer, named for the organization, with what it holds as cards or a
- * table. The trash and the bots' memory are the column's, not cards. A
+ * The organization's Cowork home (mockup 14 screens 03 and 06): the
+ * caller's schedule and to-dos from the whole Cowork, then its root
+ * drawer, named for the organization, with what it holds in the view
+ * chosen. The trash and the bots' memory are the column's, not cards. A
  * read the server refused or never answered is said, never shown as an
  * empty drawer.
  */
@@ -36,11 +45,16 @@ export default async function CoworkHome({ params, searchParams }: Params) {
   const locale = await readLocale();
   const t = translator(locale);
 
-  const [found, children, permissions] = await Promise.all([
-    getOrg(org),
-    lookupCoworkChildren(org, "", query.after),
-    checkPermissions(org, { write: { action: "iam:document.write" } }),
-  ]);
+  const [found, children, permissions, schedule, todos, people, tree] =
+    await Promise.all([
+      getOrg(org),
+      lookupCoworkChildren(org, "", query.after),
+      checkPermissions(org, { write: { action: "iam:document.write" } }),
+      lookupMyCoworkSchedule(org),
+      lookupMyCoworkTodos(org),
+      lookupCoworkPeople(org),
+      lookupCoworkTree(org),
+    ]);
   if (found.status === "unreachable" || children.status === "unreachable") {
     return (
       <div className="flex flex-col gap-6">
@@ -78,6 +92,15 @@ export default async function CoworkHome({ params, searchParams }: Params) {
         )}
       </PageHeader>
 
+      <AgendaCards
+        org={org}
+        schedule={schedule.status === "ok" ? schedule.data.nodes : null}
+        todos={todos.status === "ok" ? todos.data.nodes : null}
+        people={people}
+        t={t}
+        locale={locale}
+      />
+
       {nodes.length === 0 ? (
         <EmptyState
           icon={LayoutGrid}
@@ -87,7 +110,15 @@ export default async function CoworkHome({ params, searchParams }: Params) {
           }
         />
       ) : (
-        <Children org={org} nodes={nodes} view={view} t={t} locale={locale} />
+        <Children
+          org={org}
+          nodes={nodes}
+          view={view}
+          people={people}
+          rooms={tree.status === "ok" ? tree.data.nodes : []}
+          t={t}
+          locale={locale}
+        />
       )}
       <Pages
         href={coworkHref(org)}

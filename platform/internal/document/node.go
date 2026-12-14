@@ -201,7 +201,11 @@ type Node struct {
 	// under it.
 	TrashedFrom *string
 	// File is set on a file node that holds a file.
-	File      *FileInfo
+	File *FileInfo
+	// Schedule is set on a schedule and Todo on a to-do, and neither on
+	// anything else (ADR-0294).
+	Schedule  *Schedule
+	Todo      *Todo
 	Author    string
 	Editor    string
 	Version   int
@@ -224,6 +228,8 @@ type NodeVersion struct {
 	Body       string
 	Properties Properties
 	Drawer     *Drawer
+	Schedule   *Schedule
+	Todo       *Todo
 	Editor     string
 	At         time.Time
 }
@@ -240,6 +246,10 @@ type NodeDraft struct {
 	// Drawer is what a new drawer says of its children, the default
 	// drawer where nil.
 	Drawer *Drawer
+	// Schedule is a new schedule's, from the next whole hour where nil;
+	// Todo a new to-do's, planned and its author's where nil.
+	Schedule *Schedule
+	Todo     *Todo
 }
 
 // NodeChange is a change to a node: each field that is set is changed.
@@ -250,6 +260,10 @@ type NodeChange struct {
 	Version    int
 	Properties Properties
 	Drawer     *Drawer
+	// Schedule and Todo replace a schedule's or a to-do's own fields
+	// whole; a to-do's runs are kept.
+	Schedule *Schedule
+	Todo     *Todo
 }
 
 // NodeMove names where a node goes: a drawer and the name it takes
@@ -296,6 +310,16 @@ type NodeStore interface {
 	Pins(ctx context.Context, org grn.GRN) ([]Node, error)
 	// Pin pins a node, or unpins it with on false; neither is a version.
 	Pin(ctx context.Context, org grn.GRN, id string, on bool) error
+	// MySchedule answers the schedules outside the trash and the memory
+	// that me attends, or made naming no attendee, not over by now, the
+	// earliest first (ADR-0294).
+	MySchedule(ctx context.Context, org grn.GRN, me string, now time.Time) ([]Node, error)
+	// MyTodos answers the to-dos outside the trash and the memory that
+	// are not done and are assigned to me or that me answers for, the
+	// earliest due first and the undated last.
+	MyTodos(ctx context.Context, org grn.GRN, me string) ([]Node, error)
+	// RecordRun records a run of bot on the to-do id assigned to it.
+	RecordRun(ctx context.Context, org grn.GRN, bot, id string, r TodoRun) (Node, error)
 }
 
 // NodeName checks a name a member gives a node.
@@ -533,10 +557,11 @@ func BodyOf(t NodeType, body string) error {
 	return Content(FormatMarkdown, body)
 }
 
-// Prepare checks a draft against the drawer it goes into, whose drawer
-// is in, and answers it with the drawer's defaults filled: the type,
-// the template as body, and a new drawer's own default drawer.
-func (d NodeDraft) Prepare(in *Drawer) (NodeDraft, error) {
+// Prepare checks a draft author wrote at now against the drawer it goes
+// into, whose drawer is in, and answers it with the defaults filled: the
+// drawer's type and its template as body, a new drawer's own default
+// drawer, and a new schedule's or to-do's own fields.
+func (d NodeDraft) Prepare(in *Drawer, author string, now time.Time) (NodeDraft, error) {
 	name, err := NodeName(d.Name)
 	if err != nil {
 		return NodeDraft{}, err
@@ -579,6 +604,9 @@ func (d NodeDraft) Prepare(in *Drawer) (NodeDraft, error) {
 		d.Drawer = &dr
 	case d.Drawer != nil:
 		return NodeDraft{}, ErrNotDrawer
+	}
+	if err := d.prepareItem(author, now); err != nil {
+		return NodeDraft{}, err
 	}
 	return d, nil
 }
@@ -633,7 +661,11 @@ func ApplyNode(cur Node, in *Drawer, editor string, c NodeChange, old func(versi
 			next.Drawer, changed = &dr, true
 		}
 	}
-	if !changed {
+	itemChanged, err := applyItem(&next, editor, c)
+	if err != nil {
+		return Node{}, err
+	}
+	if !changed && !itemChanged {
 		return Node{}, ErrNoChange
 	}
 	next.Editor = editor

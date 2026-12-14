@@ -124,6 +124,74 @@ export async function changeCoworkBody(
   );
 }
 
+const ScheduleForm = z.object({
+  org: z.string().min(1),
+  id: z.string().min(1),
+  version: z.coerce.number().int().min(1),
+  start: z.iso.datetime({ offset: true }),
+  end: z.union([z.iso.datetime({ offset: true }), z.literal("")]).default(""),
+  room: z.string().default(""),
+});
+
+/**
+ * Changes a schedule's time, attendees and room whole (ADR-0294). The
+ * form sends each attendee as an `attendee` of its own, and the times
+ * as instants the page read in the person's own zone.
+ */
+export async function changeCoworkSchedule(
+  _state: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  const parsed = ScheduleForm.safeParse(Object.fromEntries(formData));
+  const attendees = formData.getAll("attendee").map(String).filter(Boolean);
+  if (!parsed.success) return refused();
+  const { org, id, version, start, end, room } = parsed.data;
+  return send(org, "PATCH", node(id), {
+    version,
+    schedule: {
+      start,
+      ...(end ? { end } : {}),
+      attendees: [...new Set(attendees)],
+      ...(room ? { room } : {}),
+    },
+  } satisfies Schemas["CoworkNodeChange"]);
+}
+
+const TodoForm = z.object({
+  org: z.string().min(1),
+  id: z.string().min(1),
+  version: z.coerce.number().int().min(1),
+  assignee: z.string().default(""),
+  accountable: z.string().default(""),
+  status: z.enum(["planned", "doing", "waiting", "done"]),
+  due: z
+    .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")])
+    .default(""),
+});
+
+/**
+ * Changes a to-do's assignee, status and due date whole, keeping the
+ * bots' runs (ADR-0294). Accountable stays the person who answered for
+ * it unless the form names another.
+ */
+export async function changeCoworkTodo(
+  _state: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  const parsed = TodoForm.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return refused();
+  const { org, id, version, assignee, accountable, status, due } = parsed.data;
+  return send(org, "PATCH", node(id), {
+    version,
+    todo: {
+      status,
+      ...(assignee ? { assignee } : {}),
+      ...(accountable ? { accountable } : {}),
+      ...(due ? { due } : {}),
+    },
+  } satisfies Schemas["CoworkNodeChange"]);
+}
+
 const One = z.object({ org: z.string().min(1), id: z.string().min(1) });
 
 async function one(

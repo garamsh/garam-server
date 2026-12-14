@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -140,4 +141,101 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 	used, err := store.Usage(ctx, w.org)
 	require.NoError(t, err)
 	assert.Positive(t, used)
+}
+
+// TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema holds ADR-0294
+// against the schema: a schedule and a to-do keep their own fields and a
+// version of them, a schedule's room is a chat room, the home reads the
+// caller's own from the whole space, and only the assignee bot records
+// a run.
+func TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "coworkagenda")
+	store := documentpg.New(w.pool)
+	ada, bob := w.owner.String(), w.sender.String()
+	loa := grnOf("bot", "coworkagenda-loa").String()
+
+	_, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Work", Type: document.NodeDrawer})
+	require.NoError(t, err)
+	room, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Work", Name: "Launch chat", Type: document.NodeChatRoom})
+	require.NoError(t, err)
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Work", Name: "Notes"})
+	require.NoError(t, err)
+
+	start := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Minute)
+	sync, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Parent: "Work", Name: "Weekly sync", Type: document.NodeSchedule,
+		Schedule: &document.Schedule{Start: start, Attendees: []string{bob, loa}, Room: room.ID},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, start, sync.Schedule.Start)
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Name: "Wrong room", Type: document.NodeSchedule, Schedule: &document.Schedule{Start: start, Room: page.ID},
+	})
+	assert.ErrorIs(t, err, document.ErrRoom)
+	alone, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Dentist", Type: document.NodeSchedule})
+	require.NoError(t, err)
+	assert.True(t, alone.Schedule.Start.After(time.Now()), "a schedule with no time starts at the next hour")
+	over := time.Now().Add(-48 * time.Hour).UTC()
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Name: "Last week", Type: document.NodeSchedule, Schedule: &document.Schedule{Start: over, Attendees: []string{bob}},
+	})
+	require.NoError(t, err)
+
+	mine, err := store.MySchedule(ctx, w.org, bob, time.Now())
+	require.NoError(t, err)
+	require.Len(t, mine, 1, "an attendee's, not over, and nobody else's")
+	assert.Equal(t, sync.ID, mine[0].ID)
+	assert.Equal(t, []string{bob, loa}, mine[0].Schedule.Attendees)
+	mine, err = store.MySchedule(ctx, w.org, ada, time.Now())
+	require.NoError(t, err)
+	require.Len(t, mine, 1, "what ada made naming no attendee")
+	assert.Equal(t, alone.ID, mine[0].ID)
+
+	copyTodo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Parent: "Work", Name: "Receive page copy", Type: document.NodeTodo,
+		Todo: &document.Todo{Assignee: loa, Due: "2026-12-17"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, ada, copyTodo.Todo.Accountable, "who assigned a bot answers for it")
+	plain, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Name: "Restore steps", Type: document.NodeTodo})
+	require.NoError(t, err)
+	assert.Equal(t, document.Todo{Accountable: bob, Status: document.TodoPlanned, Runs: []document.TodoRun{}}, *plain.Todo)
+
+	todos, err := store.MyTodos(ctx, w.org, ada)
+	require.NoError(t, err)
+	require.Len(t, todos, 1)
+	assert.Equal(t, copyTodo.ID, todos[0].ID)
+
+	_, err = store.RecordRun(ctx, w.org, grnOf("bot", "coworkagenda-other").String(), copyTodo.ID, document.TodoRun{Outcome: document.RunDone})
+	assert.ErrorIs(t, err, document.ErrNotAssignee)
+	ran, err := store.RecordRun(ctx, w.org, loa, copyTodo.ID, document.TodoRun{At: time.Now(), Outcome: document.RunFailed, Note: "no copy yet"})
+	require.NoError(t, err)
+	require.Len(t, ran.Todo.Runs, 1)
+	assert.Equal(t, loa, ran.Editor)
+
+	done, err := store.ChangeNode(ctx, w.org, ada, copyTodo.ID, document.NodeChange{
+		Todo: &document.Todo{Assignee: loa, Accountable: ada, Status: document.TodoDone, Due: "2026-12-17"},
+	})
+	require.NoError(t, err)
+	assert.Len(t, done.Todo.Runs, 1, "a member's write keeps the runs")
+	todos, err = store.MyTodos(ctx, w.org, ada)
+	require.NoError(t, err)
+	assert.Empty(t, todos, "what is done is off the list")
+
+	versions, err := store.Versions(ctx, w.org, copyTodo.ID)
+	require.NoError(t, err)
+	require.Len(t, versions, 3)
+	assert.Equal(t, "run", versions[1].Kind)
+	first, err := store.Version(ctx, w.org, copyTodo.ID, 1)
+	require.NoError(t, err)
+	assert.Equal(t, document.TodoPlanned, first.Todo.Status)
+
+	_, err = store.ChangeNode(ctx, w.org, ada, page.ID, document.NodeChange{Todo: &document.Todo{}})
+	assert.ErrorIs(t, err, document.ErrTodo)
+	_, err = store.TrashNode(ctx, w.org, ada, sync.ID)
+	require.NoError(t, err)
+	mine, err = store.MySchedule(ctx, w.org, bob, time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, mine, "what is in the trash is no one's")
 }

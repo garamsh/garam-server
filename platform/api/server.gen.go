@@ -728,6 +728,7 @@ const (
 	CoworkVersionFile    CoworkNodeVersionKind = "file"
 	CoworkVersionMove    CoworkNodeVersionKind = "move"
 	CoworkVersionRestore CoworkNodeVersionKind = "restore"
+	CoworkVersionRun     CoworkNodeVersionKind = "run"
 	CoworkVersionTrash   CoworkNodeVersionKind = "trash"
 )
 
@@ -744,7 +745,51 @@ func (e CoworkNodeVersionKind) Valid() bool {
 		return true
 	case CoworkVersionRestore:
 		return true
+	case CoworkVersionRun:
+		return true
 	case CoworkVersionTrash:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkRunOutcome.
+const (
+	CoworkRunDone   CoworkRunOutcome = "done"
+	CoworkRunFailed CoworkRunOutcome = "failed"
+)
+
+// Valid indicates whether the value is a known member of the CoworkRunOutcome enum.
+func (e CoworkRunOutcome) Valid() bool {
+	switch e {
+	case CoworkRunDone:
+		return true
+	case CoworkRunFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkTodoStatus.
+const (
+	CoworkTodoDoing   CoworkTodoStatus = "doing"
+	CoworkTodoDone    CoworkTodoStatus = "done"
+	CoworkTodoPlanned CoworkTodoStatus = "planned"
+	CoworkTodoWaiting CoworkTodoStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the CoworkTodoStatus enum.
+func (e CoworkTodoStatus) Valid() bool {
+	switch e {
+	case CoworkTodoDoing:
+		return true
+	case CoworkTodoDone:
+		return true
+	case CoworkTodoPlanned:
+		return true
+	case CoworkTodoWaiting:
 		return true
 	default:
 		return false
@@ -2796,8 +2841,14 @@ type CoworkNode struct {
 	// Reserved Set on the two drawers garam keeps.
 	Reserved *CoworkNodeReserved `json:"reserved,omitempty"`
 
+	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
+	Schedule *CoworkSchedule `json:"schedule,omitempty"`
+
 	// Size The bytes it keeps, its file included, its versions not.
 	Size int64 `json:"size"`
+
+	// Todo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
+	Todo *CoworkTodo `json:"todo,omitempty"`
 
 	// TrashedFrom Set on a node moved to the trash, the path of the drawer it was in, empty for the top.
 	TrashedFrom *string        `json:"trashedFrom,omitempty"`
@@ -2818,6 +2869,12 @@ type CoworkNodeChange struct {
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
 	Properties *CoworkProperties `json:"properties,omitempty"`
 
+	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
+	Schedule *CoworkSchedule `json:"schedule,omitempty"`
+
+	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+	Todo *CoworkTodoDraft `json:"todo,omitempty"`
+
 	// Version The version the body was written over.
 	Version *int `json:"version,omitempty"`
 }
@@ -2835,7 +2892,13 @@ type CoworkNodeDraft struct {
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
 	Properties *CoworkProperties `json:"properties,omitempty"`
-	Type       *CoworkNodeType   `json:"type,omitempty"`
+
+	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
+	Schedule *CoworkSchedule `json:"schedule,omitempty"`
+
+	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+	Todo *CoworkTodoDraft `json:"todo,omitempty"`
+	Type *CoworkNodeType  `json:"type,omitempty"`
 }
 
 // CoworkNodeList defines model for CoworkNodeList.
@@ -2872,7 +2935,13 @@ type CoworkNodeVersion struct {
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
 	Properties CoworkProperties `json:"properties"`
-	Version    int              `json:"version"`
+
+	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
+	Schedule *CoworkSchedule `json:"schedule,omitempty"`
+
+	// Todo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
+	Todo    *CoworkTodo `json:"todo,omitempty"`
+	Version int         `json:"version"`
 }
 
 // CoworkNodeVersionKind defines model for CoworkNodeVersion.Kind.
@@ -2933,6 +3002,70 @@ type CoworkRoomMessageList struct {
 	// Next The `before` of the page of older messages, absent on the first.
 	Next *string `json:"next,omitempty"`
 }
+
+// CoworkRunOutcome defines model for CoworkRunOutcome.
+type CoworkRunOutcome string
+
+// CoworkSchedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
+type CoworkSchedule struct {
+	// Attendees The members and bots it is for, each by GRN and once.
+	Attendees []string `json:"attendees"`
+
+	// End Not before `start`.
+	End *time.Time `json:"end,omitempty"`
+
+	// Room The ID of the chat room node of the same Cowork it is held in.
+	Room  *string   `json:"room,omitempty"`
+	Start time.Time `json:"start"`
+}
+
+// CoworkTodo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
+type CoworkTodo struct {
+	// Accountable The GRN of the member who answers for it, never a bot.
+	Accountable string `json:"accountable"`
+
+	// Assignee The GRN of the member or bot doing it.
+	Assignee *string `json:"assignee,omitempty"`
+
+	// Due The day it is due, `YYYY-MM-DD`.
+	Due *string `json:"due,omitempty"`
+
+	// Runs The assignee bots' runs, the oldest first.
+	Runs   []CoworkTodoRun  `json:"runs"`
+	Status CoworkTodoStatus `json:"status"`
+}
+
+// CoworkTodoDraft A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+type CoworkTodoDraft struct {
+	// Accountable The GRN of the member who answers for it, never a bot.
+	Accountable *string `json:"accountable,omitempty"`
+
+	// Assignee The GRN of the member or bot doing it.
+	Assignee *string `json:"assignee,omitempty"`
+
+	// Due The day it is due, `YYYY-MM-DD`.
+	Due    *string           `json:"due,omitempty"`
+	Status *CoworkTodoStatus `json:"status,omitempty"`
+}
+
+// CoworkTodoRun defines model for CoworkTodoRun.
+type CoworkTodoRun struct {
+	At time.Time `json:"at"`
+
+	// Bot The GRN of the bot that ran.
+	Bot     string           `json:"bot"`
+	Note    *string          `json:"note,omitempty"`
+	Outcome CoworkRunOutcome `json:"outcome"`
+}
+
+// CoworkTodoRunReport defines model for CoworkTodoRunReport.
+type CoworkTodoRunReport struct {
+	Note    *string          `json:"note,omitempty"`
+	Outcome CoworkRunOutcome `json:"outcome"`
+}
+
+// CoworkTodoStatus defines model for CoworkTodoStatus.
+type CoworkTodoStatus string
 
 // CoworkUsage defines model for CoworkUsage.
 type CoworkUsage struct {
@@ -5571,6 +5704,9 @@ type PostBotChatMessageJSONRequestBody = ChatDraft
 // PostBotCoworkRoomMessageJSONRequestBody defines body for PostBotCoworkRoomMessage for application/json ContentType.
 type PostBotCoworkRoomMessageJSONRequestBody = CoworkRoomMessageDraft
 
+// RecordCoworkTodoRunJSONRequestBody defines body for RecordCoworkTodoRun for application/json ContentType.
+type RecordCoworkTodoRunJSONRequestBody = CoworkTodoRunReport
+
 // SetBotIsolationJSONRequestBody defines body for SetBotIsolation for application/json ContentType.
 type SetBotIsolationJSONRequestBody = BotIsolationBody
 
@@ -5870,6 +6006,12 @@ type ServerInterface interface {
 	// GrantOrgConsent Grant the org's half of a cross-organization consent. Requires the `admin` role.
 	// (PUT /orgs/{org}/consents/{other})
 	GrantOrgConsent(w http.ResponseWriter, r *http.Request, org Org, otherSlug OtherSlug)
+	// ListMyCoworkSchedule The caller's schedules of the organization's Cowork. Requires `iam:document.read`.
+	// (GET /orgs/{org}/cowork/my-schedule)
+	ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request, org Org)
+	// ListMyCoworkTodos The caller's to-dos of the organization's Cowork. Requires `iam:document.read`.
+	// (GET /orgs/{org}/cowork/my-todos)
+	ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCoworkNodes List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /orgs/{org}/cowork/nodes)
 	ListCoworkNodes(w http.ResponseWriter, r *http.Request, org Org, params ListCoworkNodesParams)
@@ -6293,6 +6435,9 @@ type ServerInterface interface {
 	// PostBotCoworkRoomMessage Say something in a chat room as the registered bot. Presents the bot's credential.
 	// (POST /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
+	// RecordCoworkTodoRun Record a registered bot's run on the to-do assigned to it. Presents the bot's credential.
+	// (POST /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs)
+	RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// IssueRegisteredBotCredential Issue the credential a registered bot acts with. Requires the registration's owner.
 	// (POST /orgs/{org}/registered-bots/{bot}/credential)
 	IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -8946,6 +9091,58 @@ func (siw *ServerInterfaceWrapper) GrantOrgConsent(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GrantOrgConsent(w, r, org, otherSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyCoworkSchedule operation middleware
+func (siw *ServerInterfaceWrapper) ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyCoworkSchedule(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyCoworkTodos operation middleware
+func (siw *ServerInterfaceWrapper) ListMyCoworkTodos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyCoworkTodos(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14427,6 +14624,50 @@ func (siw *ServerInterfaceWrapper) PostBotCoworkRoomMessage(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// RecordCoworkTodoRun operation middleware
+func (siw *ServerInterfaceWrapper) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecordCoworkTodoRun(w, r, org, registeredBotSlug, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // IssueRegisteredBotCredential operation middleware
 func (siw *ServerInterfaceWrapper) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request) {
 
@@ -15694,6 +15935,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos", wrapper.AddCoworkMeetingTodo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.ListBotCoworkRoomMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.PostBotCoworkRoomMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/my-schedule", wrapper.ListMyCoworkSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/my-todos", wrapper.ListMyCoworkTodos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs", wrapper.RecordCoworkTodoRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ListPresence)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ReportPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/work-items", wrapper.ListWorkItems)

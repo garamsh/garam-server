@@ -169,6 +169,8 @@ export {
 } from "./api/document-writes";
 export {
   changeCoworkBody,
+  changeCoworkSchedule,
+  changeCoworkTodo,
   createCoworkNode,
   pinCoworkNode,
   purgeCoworkNode,

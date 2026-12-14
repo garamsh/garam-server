@@ -185,14 +185,22 @@ export {
 } from "./api/documents";
 export {
   COWORK_TYPES,
+  COWORK_STATUSES,
   lookupCoworkChildren,
   lookupCoworkNode,
+  lookupCoworkPeople,
   lookupCoworkPins,
   lookupCoworkTree,
+  lookupMyCoworkSchedule,
+  lookupMyCoworkTodos,
   type CoworkDrawer,
   type CoworkNode,
   type CoworkNodeList,
   type CoworkNodeType,
+  type CoworkPerson,
+  type CoworkSchedule,
+  type CoworkTodo,
+  type CoworkTodoStatus,
 } from "./api/cowork";
 export {
   lookupProductBoard,

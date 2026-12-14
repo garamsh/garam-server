@@ -79,7 +79,7 @@ FROM (VALUES ('.trash', 'trash'), ('.memory', 'memory')) AS r (path, reserved), 
 ON CONFLICT (org_grn, path) DO NOTHING;
 
 -- name: ListNodeChildren :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
@@ -88,14 +88,14 @@ ORDER BY n.name
 LIMIT @max;
 
 -- name: GetNode :one
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.id = @id;
 
 -- name: LockNode :one
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
        coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
@@ -118,22 +118,25 @@ FROM cowork_nodes
 WHERE org_grn = @org_grn AND type = 'drawer' AND starts_with(path, @path::text || '/');
 
 -- name: InsertNode :one
-INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, author_grn, editor_grn, size)
-VALUES (@org_grn, @path, @parent, @name, @type, @body, @properties, sqlc.narg('drawer'), @author_grn, @author_grn, 0)
+INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, schedule, todo, author_grn, editor_grn, size)
+VALUES (@org_grn, @path, @parent, @name, @type, @body, @properties, sqlc.narg('drawer'), sqlc.narg('schedule'), sqlc.narg('todo'),
+        @author_grn, @author_grn, 0)
 RETURNING id, created_at, changed_at;
 
 -- name: RefreshNodeSize :one
 -- A node's size, read off what its row and its file keep.
 UPDATE cowork_nodes
 SET size = octet_length(body) + octet_length(properties::text) + coalesce(octet_length(drawer::text), 0)
+         + coalesce(octet_length(schedule::text), 0) + coalesce(octet_length(todo::text), 0)
          + coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
 WHERE id = @id
 RETURNING size;
 
 -- name: InsertNodeVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, editor_grn, size)
-SELECT n.id, n.version, @kind, n.path, n.body, n.properties, n.drawer, @editor_grn,
+INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, schedule, todo, editor_grn, size)
+SELECT n.id, n.version, @kind, n.path, n.body, n.properties, n.drawer, n.schedule, n.todo, @editor_grn,
        octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.drawer::text), 0)
+       + coalesce(octet_length(n.schedule::text), 0) + coalesce(octet_length(n.todo::text), 0)
 FROM cowork_nodes n WHERE n.id = @node_id;
 
 -- name: NodeVersionBody :one
@@ -141,8 +144,8 @@ SELECT body FROM cowork_node_versions WHERE node_id = @node_id AND version = @ve
 
 -- name: UpdateNode :one
 UPDATE cowork_nodes
-SET body = @body, properties = @properties, drawer = sqlc.narg('drawer'), editor_grn = @editor_grn, version = @version,
-    changed_at = now()
+SET body = @body, properties = @properties, drawer = sqlc.narg('drawer'), schedule = sqlc.narg('schedule'),
+    todo = sqlc.narg('todo'), editor_grn = @editor_grn, version = @version, changed_at = now()
 WHERE org_grn = @org_grn AND id = @id
 RETURNING changed_at;
 
@@ -174,13 +177,13 @@ DELETE FROM cowork_nodes
 WHERE org_grn = @org_grn AND (path = @path::text OR starts_with(path, @path::text || '/'));
 
 -- name: ListNodeVersions :many
-SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.editor_grn, v.at
+SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.schedule, v.todo, v.editor_grn, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id
 ORDER BY v.version DESC;
 
 -- name: GetNodeVersion :one
-SELECT v.version, v.kind, v.path, v.body, v.properties, v.drawer, v.editor_grn, v.at
+SELECT v.version, v.kind, v.path, v.body, v.properties, v.drawer, v.schedule, v.todo, v.editor_grn, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 
@@ -188,7 +191,7 @@ WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 -- Nodes under the path under ('' for the whole space) whose name or body
 -- holds the query, the latest change first. The bots' memory is never
 -- searched here, and the trash only when under is in it.
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
@@ -222,7 +225,7 @@ SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
 
 -- name: ListNodeTree :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
@@ -231,7 +234,7 @@ ORDER BY n.path COLLATE "C"
 LIMIT @max;
 
 -- name: ListNodePins :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.trashed_from,
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
@@ -247,6 +250,38 @@ DELETE FROM cowork_pins WHERE node_id = @node_id AND org_grn = @org_grn;
 
 -- name: CountNodePins :one
 SELECT count(*)::integer FROM cowork_pins WHERE org_grn = @org_grn;
+
+-- My schedule and my to-dos (ADR-0294): the caller's own of the whole
+-- space, outside the trash and the bots' memory.
+
+-- name: ListMySchedule :many
+-- The schedules me attends, or made naming no attendee, that are not
+-- over by now, the earliest first.
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       ''::text AS media_type, 0::integer AS file_bytes
+FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.type = 'schedule'
+  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+  AND (n.schedule -> 'attendees' @> jsonb_build_array(@me::text)
+       OR (n.author_grn = @me::text AND n.schedule -> 'attendees' = '[]'::jsonb))
+  AND coalesce(n.schedule ->> 'end', n.schedule ->> 'start')::timestamptz >= @now::timestamptz
+ORDER BY (n.schedule ->> 'start')::timestamptz, n.id
+LIMIT @max;
+
+-- name: ListMyTodos :many
+-- The to-dos not done that are assigned to me or that me answers for,
+-- the earliest due first and the undated last.
+SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       ''::text AS media_type, 0::integer AS file_bytes
+FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.type = 'todo'
+  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+  AND n.todo ->> 'status' <> 'done'
+  AND (n.todo ->> 'assignee' = @me::text OR n.todo ->> 'accountable' = @me::text)
+ORDER BY n.todo ->> 'due' NULLS LAST, n.changed_at DESC, n.id
+LIMIT @max;
 
 -- name: RoomParticipants :many
 -- Who of ids is a member or an active registered bot of the

@@ -8,6 +8,7 @@ import {
   getOrg,
   lookupCoworkChildren,
   lookupCoworkNode,
+  lookupCoworkPeople,
   lookupCoworkTree,
   type CoworkNode,
 } from "@/features/orgs";
@@ -28,6 +29,8 @@ import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Children, Pages, ViewToggle, viewOf } from "../_components/children";
 import { EditBody } from "../_components/edit-body";
+import { CompleteTodo, EditSchedule, EditTodo } from "../_components/edit-item";
+import { ItemSummary } from "../_components/items";
 import { NewNode } from "../_components/new-node";
 import { TrashList } from "../_components/trash-list";
 
@@ -50,21 +53,24 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
 
 /**
  * One node of the organization's Cowork (mockup 14 screens 05 and 08):
- * a drawer with what it holds as cards or a table, the trash with what
+ * a drawer with what it holds in the view chosen, the trash with what
  * can be restored, a file to download, or any other node's body with
- * where to change it. The path above it leads back up the tree.
+ * where to change it, a schedule's and a to-do's own fields above it
+ * (ADR-0294). The path above it leads back up the tree.
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
   const locale = await readLocale();
   const t = translator(locale);
 
-  const [found, organization, tree, permissions] = await Promise.all([
+  const [found, organization, tree, permissions, people] = await Promise.all([
     lookupCoworkNode(org, id),
     getOrg(org),
     lookupCoworkTree(org),
     checkPermissions(org, { write: { action: "iam:document.write" } }),
+    lookupCoworkPeople(org),
   ]);
+  const everything = tree.status === "ok" ? tree.data.nodes : [];
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("cowork.title")} />
@@ -213,6 +219,8 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             nodes={nodes}
             drawer={node.drawer}
             view={view}
+            people={people}
+            rooms={everything}
             t={t}
             locale={locale}
           />
@@ -274,6 +282,21 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
     <div className="flex flex-col gap-6">
       {breadcrumb}
       <PageHeader title={name}>
+        {mayWrite && node.schedule && (
+          <EditSchedule
+            org={org}
+            node={node}
+            schedule={node.schedule}
+            people={people}
+            rooms={everything.filter((room) => room.type === "chat_room")}
+          />
+        )}
+        {mayWrite && node.todo && (
+          <EditTodo org={org} node={node} todo={node.todo} people={people} />
+        )}
+        {mayWrite && node.todo && node.todo.status !== "done" && (
+          <CompleteTodo org={org} node={node} todo={node.todo} />
+        )}
         {mayWrite && (
           <EditBody
             org={org}
@@ -285,6 +308,13 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         )}
       </PageHeader>
       {changed}
+      <ItemSummary
+        node={node}
+        people={people}
+        rooms={everything}
+        t={t}
+        locale={locale}
+      />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
         {node.body ? (
           <pre className="overflow-x-auto rounded-lg border p-4 text-sm whitespace-pre-wrap">

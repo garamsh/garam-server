@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,10 @@ import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
 import { useShellCowork } from "@/app/console/_components/cowork/report";
+import {
+  changeCoworkSchedule,
+  changeCoworkTodo,
+} from "@/features/orgs/actions";
 import { CoworkTree } from "@/app/console/_components/cowork/tree";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -338,5 +342,219 @@ describe("the Cowork layout", () => {
     await waitFor(() =>
       expect(screen.getByTestId("probe")).toHaveTextContent("none"),
     );
+  });
+});
+
+describe("schedules and to-dos (ADR-0294)", () => {
+  const LOA = "grn:acme/iam/bot/loa";
+  const SYNC_AT = node("n-weekly", "garam release/Weekly sync", "schedule", {
+    schedule: { start: "2026-12-14T10:00:00Z", attendees: [ALICE, LOA] },
+  });
+  const SHIP = node("n-ship", "garam release/Ship", "todo", {
+    todo: {
+      assignee: ALICE,
+      accountable: ALICE,
+      status: "planned",
+      due: "2026-12-17",
+      runs: [],
+    },
+  });
+  const REVIEW = node("n-review", "garam release/Review", "todo", {
+    todo: {
+      assignee: LOA,
+      accountable: ALICE,
+      status: "waiting",
+      due: "2026-12-15",
+      runs: [
+        {
+          bot: LOA,
+          at: "2026-12-13T09:00:00Z",
+          outcome: "failed",
+          note: "The build broke",
+        },
+      ],
+    },
+  });
+
+  function people() {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/cowork/my-schedule`, () =>
+        HttpResponse.json({ nodes: [SYNC_AT] }),
+      ),
+      http.get(`${API_URL}/orgs/acme/cowork/my-todos`, () =>
+        HttpResponse.json({ nodes: [REVIEW, SHIP] }),
+      ),
+      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: LOA,
+              name: "Loa",
+              state: "active",
+              startedBy: "owner",
+              owner: { grn: ALICE, name: "Alice" },
+              createdAt: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+  }
+
+  it("lists the caller's schedule and to-dos on the home", async () => {
+    answer({ "": { nodes: [RELEASE] } });
+    people();
+    await renderServerComponent(
+      CoworkHome({
+        params: Promise.resolve({ org: "acme" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const schedule = screen.getByRole("region", { name: "My schedule" });
+    expect(
+      within(schedule).getByRole("link", { name: /Weekly sync/ }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/n-weekly");
+    const todos = within(screen.getByRole("region", { name: "My to-dos" }));
+    const rows = todos.getAllByRole("link");
+    expect(rows[0]).toHaveTextContent("Review");
+    expect(rows[0]).toHaveTextContent("Waiting");
+    expect(rows[1]).toHaveTextContent("Ship");
+    expect(rows[1]).toHaveTextContent("You");
+  });
+
+  it("says a list it could not read rather than an empty one", async () => {
+    answer({ "": { nodes: [RELEASE] } });
+    people();
+    server.use(
+      http.get(`${API_URL}/orgs/acme/cowork/my-todos`, () => denied()),
+    );
+    await renderServerComponent(
+      CoworkHome({
+        params: Promise.resolve({ org: "acme" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const todos = within(screen.getByRole("region", { name: "My to-dos" }));
+    expect(todos.getByText("This could not be read just now.")).toBeVisible();
+  });
+
+  it("adds the fixed fields as columns, and lays to-dos out by status", async () => {
+    answer(
+      { "garam release": { nodes: [SYNC_AT, SHIP, REVIEW] } },
+      { "n-release": RELEASE },
+    );
+    people();
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-release" }),
+        searchParams: Promise.resolve({ view: "table" }),
+      }),
+    );
+
+    const table = within(screen.getByRole("table"));
+    for (const column of ["Time", "Attendees", "Assignee", "Status", "Due"])
+      expect(
+        table.getByRole("columnheader", { name: column }),
+      ).toBeInTheDocument();
+    expect(table.getByRole("cell", { name: "You, Loa" })).toBeVisible();
+
+    cleanup();
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-release" }),
+        searchParams: Promise.resolve({ view: "board" }),
+      }),
+    );
+    expect(
+      within(screen.getByRole("region", { name: "Waiting" })).getByRole(
+        "link",
+        { name: /Review/ },
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Board" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("shows a to-do's fields and its bot's runs, with Mark done", async () => {
+    answer({}, { "n-review": REVIEW });
+    people();
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-review" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const fields = within(screen.getByRole("region", { name: "To-do" }));
+    expect(fields.getByText("Loa", { selector: "dd" })).toBeVisible();
+    expect(fields.getByText("You", { selector: "dd" })).toBeVisible();
+    const runs = within(fields.getByRole("list", { name: "Bot runs" }));
+    expect(runs.getByText("The build broke")).toBeVisible();
+    expect(runs.getByText("Failed")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Mark done" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change to-do" })).toBeVisible();
+  });
+});
+
+describe("the schedule and to-do writes", () => {
+  it("send the fields whole over the version read", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch(
+        `${API_URL}/orgs/acme/cowork/nodes/:node`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json(node("n-x", "x", "todo"));
+        },
+      ),
+    );
+    const schedule = new FormData();
+    for (const [key, value] of Object.entries({
+      org: "acme",
+      id: "n-weekly",
+      version: "3",
+      start: "2026-12-14T10:00:00.000Z",
+      end: "",
+      room: "",
+    }))
+      schedule.set(key, value);
+    schedule.append("attendee", ALICE);
+    schedule.append("attendee", ALICE);
+    const todo = new FormData();
+    for (const [key, value] of Object.entries({
+      org: "acme",
+      id: "n-ship",
+      version: "2",
+      assignee: "grn:acme/iam/bot/loa",
+      accountable: ALICE,
+      status: "done",
+      due: "",
+    }))
+      todo.set(key, value);
+
+    expect(
+      await changeCoworkSchedule({ status: "idle" }, schedule),
+    ).toMatchObject({ status: "done" });
+    expect(await changeCoworkTodo({ status: "idle" }, todo)).toMatchObject({
+      status: "done",
+    });
+    expect(sent).toEqual([
+      {
+        version: 3,
+        schedule: { start: "2026-12-14T10:00:00.000Z", attendees: [ALICE] },
+      },
+      {
+        version: 2,
+        todo: {
+          status: "done",
+          assignee: "grn:acme/iam/bot/loa",
+          accountable: ALICE,
+        },
+      },
+    ]);
   });
 });
