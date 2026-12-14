@@ -342,6 +342,19 @@ beside its documents until #2890.
   IDs a body links
   ([ADR-0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md),
   `platform/migrations/000128_cowork_backlinks.up.sql`).
+- A page, a schedule or a to-do is shared with up to 50 members or
+  active bots of the sharer's organizations, each to comment (the
+  default) or to edit; an organization's page is also published at a
+  public link (`/v1/published/{token}`, drawn in the console at
+  `/p/{token}`) until unpublished, and comments sit beside it. A
+  personal page is shared through a copy the person's PC keeps here
+  while it is shared, counted against their limit (100 MiB for now)
+  and deleted with the last share; recipients read, comment on and
+  edit what is shared with them in the console's Shared with me or,
+  for a bot, with its credential. Any page exports to Markdown or
+  sanitized HTML; a PDF is the HTML printed
+  ([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md),
+  `platform/migrations/000129_cowork_sharing.up.sql`).
 
 ### Presence and work
 

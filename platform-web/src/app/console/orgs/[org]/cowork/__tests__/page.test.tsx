@@ -16,6 +16,8 @@ import { useShellCowork } from "@/app/console/_components/cowork/report";
 import {
   changeCoworkSchedule,
   changeCoworkTodo,
+  publishCoworkNode,
+  setCoworkShares,
 } from "@/features/orgs/actions";
 import { CoworkTree } from "@/app/console/_components/cowork/tree";
 import { EditBody } from "@/app/console/orgs/[org]/cowork/_components/edit-body";
@@ -91,6 +93,8 @@ const denied = () =>
 function answer(
   children: Record<string, JsonBodyType | "denied">,
   nodes: Record<string, JsonBodyType> = {},
+  sharing: JsonBodyType = { shares: [], recipients: [] },
+  comments: JsonBodyType[] = [],
   backlinks: Record<string, JsonBodyType[]> = {},
 ) {
   server.use(
@@ -127,6 +131,12 @@ function answer(
     ),
     http.get(`${API_URL}/orgs/acme/cowork/pins`, () =>
       HttpResponse.json({ nodes: [SYNC] }),
+    ),
+    http.get(`${API_URL}/orgs/acme/cowork/nodes/:node/sharing`, () =>
+      HttpResponse.json(sharing),
+    ),
+    http.get(`${API_URL}/orgs/acme/cowork/nodes/:node/comments`, () =>
+      HttpResponse.json({ comments }),
     ),
     answerPermissionChecks(() => "allow"),
   );
@@ -520,7 +530,7 @@ describe("references (ADR-0298)", () => {
   });
 
   it("draws a body's links and mentions as chips, and lists what links a page", async () => {
-    answer({}, { "n-plan": PLAN }, { "n-plan": [SYNC] });
+    answer({}, { "n-plan": PLAN }, undefined, undefined, { "n-plan": [SYNC] });
     server.use(
       http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [] }),
@@ -636,6 +646,132 @@ describe("the schedule and to-do writes", () => {
           accountable: ALICE,
         },
       },
+    ]);
+  });
+});
+
+describe("a page's Share, Publish and Export (screen 09)", () => {
+  const BOB = "grn:root/iam/user/bob";
+  const LOA = "grn:acme/iam/bot/loa";
+
+  it("shows who it is shared with, its public link, Export and the comments", async () => {
+    answer(
+      {},
+      { "n-sync": { ...SYNC, body: "## Steps" } },
+      {
+        shares: [
+          {
+            id: "s-1",
+            recipient: BOB,
+            name: "Bob",
+            bot: false,
+            role: "comment",
+            by: ALICE,
+            at: "2026-12-13T09:00:00Z",
+          },
+        ],
+        publication: {
+          token: "tok-123",
+          by: ALICE,
+          at: "2026-12-13T09:00:00Z",
+        },
+        recipients: [
+          { id: BOB, name: "Bob", bot: false, org: "acme" },
+          { id: LOA, name: "Loa", bot: true, org: "acme" },
+        ],
+      },
+      [
+        {
+          id: "c-1",
+          author: BOB,
+          name: "Bob",
+          bot: false,
+          body: "Step 2 is missing",
+          at: "2026-12-13T09:00:00Z",
+        },
+      ],
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-sync" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    expect(screen.getByRole("button", { name: "Share · 1" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Published" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
+    const said = within(screen.getByRole("region", { name: "Comments" }));
+    expect(said.getByText("Step 2 is missing")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Share · 1" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText("Bob")).toBeVisible();
+    expect(
+      dialog.getByRole("combobox", { name: "What Bob may do" }),
+    ).toHaveValue("comment");
+    expect(
+      dialog.getByRole("option", { name: "Loa (bot)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers nothing to share on a drawer", async () => {
+    answer(
+      { "garam release/Meetings": { nodes: [SYNC] } },
+      { "n-meetings": MEETINGS },
+    );
+    await renderServerComponent(
+      CoworkNodePage({
+        params: Promise.resolve({ org: "acme", node: "n-meetings" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+  });
+
+  it("sends who it is shared with as one list, and publishes", async () => {
+    const sent: { method: string; body: unknown }[] = [];
+    server.use(
+      http.put(
+        `${API_URL}/orgs/acme/cowork/nodes/n-sync/sharing`,
+        async ({ request }) => {
+          sent.push({ method: "share", body: await request.json() });
+          return HttpResponse.json({ shares: [], recipients: [] });
+        },
+      ),
+      http.put(`${API_URL}/orgs/acme/cowork/nodes/n-sync/publication`, () => {
+        sent.push({ method: "publish", body: null });
+        return HttpResponse.json({
+          token: "t",
+          by: ALICE,
+          at: "2026-12-13T09:00:00Z",
+        });
+      }),
+    );
+    const share = new FormData();
+    share.set("org", "acme");
+    share.set("id", "n-sync");
+    share.set("shares", JSON.stringify([{ recipient: LOA, role: "edit" }]));
+    expect(await setCoworkShares({ status: "idle" }, share)).toMatchObject({
+      status: "done",
+    });
+    const bad = new FormData();
+    bad.set("org", "acme");
+    bad.set("id", "n-sync");
+    bad.set("shares", '[{"recipient":""}]');
+    expect(await setCoworkShares({ status: "idle" }, bad)).toMatchObject({
+      status: "error",
+    });
+    const publish = new FormData();
+    publish.set("org", "acme");
+    publish.set("id", "n-sync");
+    expect(await publishCoworkNode({ status: "idle" }, publish)).toMatchObject({
+      status: "done",
+    });
+    expect(sent).toEqual([
+      { method: "share", body: { shares: [{ recipient: LOA, role: "edit" }] } },
+      { method: "publish", body: null },
     ]);
   });
 });

@@ -204,6 +204,23 @@ export {
   type CoworkTodoStatus,
 } from "./api/cowork";
 export {
+  getPublishedPage,
+  lookupCoworkComments,
+  lookupCoworkSharing,
+  lookupSharedPage,
+  lookupSharedWithMe,
+  type CoworkComment,
+  type CoworkCommentList,
+  type CoworkPublishedPage,
+  type CoworkRecipient,
+  type CoworkShare,
+  type CoworkShareRole,
+  type CoworkSharedPage,
+  type CoworkSharedPageList,
+  type CoworkSharing,
+  type PublishedRead,
+} from "./api/cowork-sharing";
+export {
   lookupProductBoard,
   lookupProductOrder,
   lookupProductOrders,

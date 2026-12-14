@@ -20,6 +20,10 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
+  // File formats are named as their files are.
+  "cowork.export.markdown",
+  "cowork.export.pdf",
+  "cowork.export.html",
 ]);
 
 describe("the message catalogue", () => {

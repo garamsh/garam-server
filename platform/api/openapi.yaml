@@ -7410,6 +7410,678 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/sharing:
+    get:
+      operationId: getCoworkSharing
+      tags: [cowork]
+      summary: Who a page is shared with and whether it is published. Requires `iam:document.read`.
+      description: >-
+        A page, a schedule or a to-do outside the trash and the bots' memory
+        answers who it is shared with, its public link where it is published,
+        and who it may be shared with: the organization's members and active
+        registered bots (ADR-0299). Any other node answers 400
+        `cowork.not_shareable`.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: Its sharing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setCoworkShares
+      tags: [cowork]
+      summary: Set who a page is shared with. Requires `iam:document.write`.
+      description: >-
+        The list replaces who the page is shared with: each recipient a member
+        or an active registered bot of the organization, other than the
+        caller, at most 50. A recipient comments by default; `edit` also
+        changes the page's body (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkShareList'
+      responses:
+        '200':
+          description: Its sharing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/publication:
+    put:
+      operationId: publishCoworkNode
+      tags: [cowork]
+      summary: Publish a page at a public link. Requires `iam:document.write`.
+      description: >-
+        Anyone holding the link's token reads the page, signed in or not,
+        through `getPublishedCoworkPage`. A page published already answers
+        its link as it is (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: Its public link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkPublication'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unpublishCoworkNode
+      tags: [cowork]
+      summary: Take a page off its public link. Requires `iam:document.write`.
+      description: The link stops answering; publishing again draws a new one (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '204':
+          description: Unpublished, or it was not published.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/comments:
+    get:
+      operationId: listCoworkComments
+      tags: [cowork]
+      summary: The comments on a page. Requires `iam:document.read`.
+      description: Its latest 200 comments, the oldest first (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      responses:
+        '200':
+          description: The comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkCommentList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: commentCoworkNode
+      tags: [cowork]
+      summary: Comment on a page. Requires `iam:document.write`.
+      description: The comment counts against the organization's Cowork limit (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkCommentDraft'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkComment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/export:
+    get:
+      operationId: exportCoworkNode
+      tags: [cowork]
+      summary: Export a page as a file. Requires `iam:document.read`.
+      description: >-
+        Markdown is the page's name as a heading over its body; HTML is a
+        whole document of its rendered body, with no script, readable on
+        screen and on paper, which the app prints when a PDF is asked for
+        (ADR-0299). The file is sent as an attachment.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+        - $ref: '#/components/parameters/coworkExportFormat'
+      responses:
+        '200':
+          description: The file.
+          content:
+            text/markdown:
+              schema: {type: string}
+            text/html:
+              schema: {type: string}
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /published/{token}:
+    get:
+      operationId: getPublishedCoworkPage
+      tags: [cowork]
+      summary: Read a published page.
+      description: >-
+        It needs no session: holding the link's token is the whole claim.
+        The page answers its name, its organization's name and its body
+        rendered as HTML with no script, style, frame or form. A page
+        unpublished, trashed or gone answers 404 `cowork.unpublished`
+        (ADR-0299).
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkPublishedPage'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/copies:
+    get:
+      operationId: listCoworkCopies
+      tags: [cowork]
+      summary: The caller's shared personal pages.
+      description: >-
+        A personal page lives on its owner's PC; sharing it keeps a copy of
+        that page alone here (ADR-0299). The list answers each copy without
+        its body, shares or comments, and the bytes the copies and their
+        comments hold against the personal limit.
+      responses:
+        '200':
+          description: The copies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkCopyList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/copies/{source}:
+    get:
+      operationId: getCoworkCopy
+      tags: [cowork]
+      summary: One shared personal page, with who it is shared with and its comments.
+      parameters:
+        - $ref: '#/components/parameters/coworkCopySource'
+      responses:
+        '200':
+          description: The copy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkCopy'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCoworkCopy
+      tags: [cowork]
+      summary: Keep or bring in step the copy of a shared personal page.
+      description: >-
+        The owner's PC sends the page's name and markdown body over the
+        copy's version it last read, 0 to make the copy. A write over any
+        other version answers 409 `cowork.copy_version`: the PC reads the
+        copy, merges what a recipient wrote into its page and writes again.
+        The copies hold at most the personal limit (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkCopySource'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkCopyWrite'
+      responses:
+        '200':
+          description: The copy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkCopy'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCoworkCopy
+      tags: [cowork]
+      summary: Stop sharing a personal page, deleting its copy.
+      description: The copy, who it was shared with and its comments are deleted (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkCopySource'
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/copies/{source}/shares:
+    put:
+      operationId: setCoworkCopyShares
+      tags: [cowork]
+      summary: Set who a shared personal page is shared with.
+      description: >-
+        The list replaces who the copy is shared with: each recipient a member
+        or an active registered bot of an organization the caller is in, at
+        most 50 (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkCopySource'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkShareList'
+      responses:
+        '200':
+          description: The copy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkCopy'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/copies/{source}/comments:
+    post:
+      operationId: commentCoworkCopy
+      tags: [cowork]
+      summary: Comment on a shared personal page as its owner.
+      parameters:
+        - $ref: '#/components/parameters/coworkCopySource'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkCommentDraft'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkComment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/recipients:
+    get:
+      operationId: listCoworkRecipients
+      tags: [cowork]
+      summary: Who the caller may share a personal page with.
+      description: >-
+        The other members and the active registered bots of the organizations
+        the caller is in, each once, people before bots, at most 500
+        (ADR-0299).
+      responses:
+        '200':
+          description: The recipients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkRecipientList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/shared:
+    get:
+      operationId: listCoworkSharedWithMe
+      tags: [cowork]
+      summary: The pages shared with the caller.
+      description: >-
+        Organizations' pages shared with the caller while it is a member and
+        the page is outside the trash, and personal pages' copies, the latest
+        shared first, at most 500, without bodies or comments (ADR-0299).
+      responses:
+        '200':
+          description: The pages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPageList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/shared/{share}:
+    get:
+      operationId: getCoworkSharedPage
+      tags: [cowork]
+      summary: Read a page shared with the caller.
+      description: >-
+        A personal page's copy answers the content its owner's PC last sent,
+        whether the PC is on or not (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkShare'
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: changeCoworkSharedPage
+      tags: [cowork]
+      summary: Change the body of a page shared with the caller to edit.
+      description: >-
+        Only a recipient allowed to edit writes (403 `cowork.read_only`). An
+        organization's page merges the write over the version read as any
+        node does; a personal page's copy takes a write over its latest
+        version alone (409 `cowork.copy_version`), and its owner's PC takes
+        it in when it is on (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkShare'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkSharedChange'
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/shared/{share}/comments:
+    post:
+      operationId: commentCoworkSharedPage
+      tags: [cowork]
+      summary: Comment on a page shared with the caller.
+      parameters:
+        - $ref: '#/components/parameters/coworkShare'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkCommentDraft'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkComment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/cowork/shared/{share}/export:
+    get:
+      operationId: exportCoworkSharedPage
+      tags: [cowork]
+      summary: Export a page shared with the caller as a file.
+      description: The same files as `exportCoworkNode` (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/coworkShare'
+        - $ref: '#/components/parameters/coworkExportFormat'
+      responses:
+        '200':
+          description: The file.
+          content:
+            text/markdown:
+              schema: {type: string}
+            text/html:
+              schema: {type: string}
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/cowork/shared:
+    get:
+      operationId: listBotCoworkShared
+      tags: [cowork]
+      summary: The pages shared with the registered bot. Presents the bot's credential.
+      description: The same answer `listCoworkSharedWithMe` gives a person (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The pages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPageList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/cowork/shared/{share}:
+    get:
+      operationId: getBotCoworkSharedPage
+      tags: [cowork]
+      summary: Read a page shared with the registered bot. Presents the bot's credential.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkShare'
+      security:
+        - registeredBotCredential: []
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: changeBotCoworkSharedPage
+      tags: [cowork]
+      summary: Change a page shared with the registered bot to edit. Presents the bot's credential.
+      description: The same as `changeCoworkSharedPage` with the bot as the editor (ADR-0299).
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkShare'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkSharedChange'
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkSharedPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments:
+    post:
+      operationId: commentBotCoworkSharedPage
+      tags: [cowork]
+      summary: Comment on a page shared with the registered bot. Presents the bot's credential.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/registeredBotSlug'
+        - $ref: '#/components/parameters/coworkShare'
+      security:
+        - registeredBotCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkCommentDraft'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkComment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/presence:
     get:
       operationId: listPresence
@@ -8626,6 +9298,31 @@ components:
       schema:
         type: string
         maxLength: 32
+    coworkCopySource:
+      name: source
+      in: path
+      required: true
+      description: The node ID on the owner's PC of a shared personal page.
+      x-go-name: CoworkCopySource
+      schema:
+        type: string
+        maxLength: 100
+    coworkShare:
+      name: share
+      in: path
+      required: true
+      description: A share's identifier.
+      x-go-name: CoworkShareID
+      schema:
+        type: string
+        maxLength: 64
+    coworkExportFormat:
+      name: format
+      in: query
+      required: true
+      description: The file the page is exported to.
+      schema:
+        $ref: '#/components/schemas/CoworkExportFormat'
     product:
       name: product
       in: path
@@ -12721,6 +13418,284 @@ components:
           type: integer
           format: int64
           minimum: 0
+    CoworkExportFormat:
+      type: string
+      enum: [markdown, html]
+      x-enum-varnames: [CoworkExportMarkdown, CoworkExportHTML]
+    CoworkShareRole:
+      type: string
+      enum: [comment, edit]
+      x-enum-varnames: [CoworkShareComment, CoworkShareEdit]
+      description: What a recipient may do with a shared page; comment reads and comments.
+    CoworkShareDraft:
+      type: object
+      required: [recipient]
+      properties:
+        recipient:
+          type: string
+          maxLength: 512
+          description: The person's or the registered bot's GRN.
+        role:
+          $ref: '#/components/schemas/CoworkShareRole'
+    CoworkShareList:
+      type: object
+      required: [shares]
+      properties:
+        shares:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CoworkShareDraft'
+    CoworkShare:
+      type: object
+      required: [id, recipient, name, bot, role, by, at]
+      properties:
+        id:
+          type: string
+        recipient:
+          type: string
+          description: The person's or the registered bot's GRN.
+        name:
+          type: string
+          description: Their nickname or the bot's name, empty where neither is kept.
+        bot:
+          type: boolean
+        role:
+          $ref: '#/components/schemas/CoworkShareRole'
+        by:
+          type: string
+          description: Who shared it.
+        at:
+          type: string
+          format: date-time
+    CoworkRecipient:
+      type: object
+      required: [id, name, bot, org]
+      properties:
+        id:
+          type: string
+          description: The person's or the registered bot's GRN.
+        name:
+          type: string
+        bot:
+          type: boolean
+        org:
+          type: string
+          description: The slug of the organization through which they are reached.
+    CoworkRecipientList:
+      type: object
+      required: [recipients]
+      properties:
+        recipients:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkRecipient'
+    CoworkPublication:
+      type: object
+      required: [token, by, at]
+      properties:
+        token:
+          type: string
+          description: The public link's token, read with `getPublishedCoworkPage`.
+        by:
+          type: string
+        at:
+          type: string
+          format: date-time
+    CoworkSharing:
+      type: object
+      required: [shares, recipients]
+      properties:
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkShare'
+        publication:
+          $ref: '#/components/schemas/CoworkPublication'
+        recipients:
+          type: array
+          description: Who it may be shared with.
+          items:
+            $ref: '#/components/schemas/CoworkRecipient'
+    CoworkComment:
+      type: object
+      required: [id, author, name, bot, body, at]
+      properties:
+        id:
+          type: string
+        author:
+          type: string
+        name:
+          type: string
+          description: The author's nickname or the bot's name, empty where neither is kept.
+        bot:
+          type: boolean
+        body:
+          type: string
+        at:
+          type: string
+          format: date-time
+    CoworkCommentList:
+      type: object
+      required: [comments]
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkComment'
+    CoworkCommentDraft:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 8192
+    CoworkCopy:
+      type: object
+      required: [id, source, name, version, editor, size, changedAt, syncedAt, shares, comments]
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          description: The page's node ID on its owner's PC.
+        name:
+          type: string
+        body:
+          type: string
+          description: Absent in a list.
+        version:
+          type: integer
+          minimum: 1
+          description: Counts the copy's changes, the owner's and its recipients' alike.
+        editor:
+          type: string
+          description: Who wrote its latest version, the owner or a recipient.
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        changedAt:
+          type: string
+          format: date-time
+        syncedAt:
+          type: string
+          format: date-time
+          description: When the owner's PC last sent it.
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkShare'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkComment'
+    CoworkCopyList:
+      type: object
+      required: [copies, bytes, limit]
+      properties:
+        copies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkCopy'
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+    CoworkCopyWrite:
+      type: object
+      required: [name, body, version]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        body:
+          type: string
+          maxLength: 131072
+        version:
+          type: integer
+          minimum: 0
+          description: The copy's version the PC last read, 0 to make it.
+    CoworkSharedPage:
+      type: object
+      required: [share, kind, owner, ownerName, name, version, role, changedAt, sharedAt, comments]
+      properties:
+        share:
+          type: string
+        kind:
+          type: string
+          enum: [node, copy]
+          x-enum-varnames: [CoworkSharedNode, CoworkSharedCopy]
+          description: An organization's page, or a personal page's copy.
+        org:
+          type: string
+          description: The organization's slug, for a node.
+        orgName:
+          type: string
+        owner:
+          type: string
+          description: The copy's owner, or who shared the node.
+        ownerName:
+          type: string
+        name:
+          type: string
+        body:
+          type: string
+          description: Absent in a list.
+        version:
+          type: integer
+          minimum: 1
+        role:
+          $ref: '#/components/schemas/CoworkShareRole'
+        changedAt:
+          type: string
+          format: date-time
+        sharedAt:
+          type: string
+          format: date-time
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkComment'
+    CoworkSharedPageList:
+      type: object
+      required: [pages]
+      properties:
+        pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoworkSharedPage'
+    CoworkSharedChange:
+      type: object
+      required: [body, version]
+      properties:
+        body:
+          type: string
+          maxLength: 131072
+        version:
+          type: integer
+          minimum: 1
+          description: The page's version the write is over.
+    CoworkPublishedPage:
+      type: object
+      required: [name, orgName, html, changedAt]
+      properties:
+        name:
+          type: string
+        orgName:
+          type: string
+        html:
+          type: string
+          description: The body rendered, with no script, style, frame or form.
+        changedAt:
+          type: string
+          format: date-time
     ProductDraft:
       type: object
       required: [name, manager]

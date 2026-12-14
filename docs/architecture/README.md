@@ -2372,3 +2372,9 @@ ADRs:
   heading; every node lists the nodes whose body links it, by an index
   on the platform (migration 000128); extends 0287 and 0290, amends
   0293; accepted (#2887)
+- [0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md)
+  — a page, schedule or to-do is shared with people and bots to comment
+  or edit; an organization's page is published at a public link; a
+  shared personal page keeps a copy on the platform that the PC keeps
+  in step, merging a recipient's edits; any page exports to Markdown,
+  HTML or PDF (printed); extends 0287 and 0290; accepted (#2888)

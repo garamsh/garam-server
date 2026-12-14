@@ -180,6 +180,14 @@ export {
   unpinCoworkNode,
 } from "./api/cowork-writes";
 export {
+  changeSharedPage,
+  commentCoworkNode,
+  commentSharedPage,
+  publishCoworkNode,
+  setCoworkShares,
+  unpublishCoworkNode,
+} from "./api/cowork-sharing-writes";
+export {
   addProductItem,
   addProductProcess,
   createProduct,

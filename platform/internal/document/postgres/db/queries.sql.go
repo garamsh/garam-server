@@ -59,6 +59,81 @@ func (q *Queries) ChildProperties(ctx context.Context, arg ChildPropertiesParams
 	return items, nil
 }
 
+const copiesUsage = `-- name: CopiesUsage :one
+SELECT coalesce(sum(size), 0)::bigint AS bytes FROM cowork_copies WHERE owner_grn = $1
+`
+
+func (q *Queries) CopiesUsage(ctx context.Context, ownerGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, copiesUsage, ownerGrn)
+	var bytes int64
+	err := row.Scan(&bytes)
+	return bytes, err
+}
+
+const copyRecipients = `-- name: CopyRecipients :many
+SELECT DISTINCT ON (p.id) p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot, p.org_grn::text AS org_grn
+FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, m.org_grn
+    FROM org_members mine JOIN org_members m ON m.org_grn = mine.org_grn JOIN users u ON u.grn = m.user_grn
+    WHERE mine.user_grn = $1 AND m.user_grn <> $1
+    UNION ALL
+    SELECT b.grn, b.name, true, b.org_grn
+    FROM org_members mine JOIN registered_bots b ON b.org_grn = mine.org_grn
+    WHERE mine.user_grn = $1 AND b.state = 'active'
+) p
+WHERE NOT $2::boolean OR p.id = ANY($3::text[])
+ORDER BY p.id, p.org_grn
+LIMIT $4
+`
+
+type CopyRecipientsParams struct {
+	OwnerGrn string
+	Narrow   bool
+	Ids      []string
+	Max      int32
+}
+
+type CopyRecipientsRow struct {
+	ID     string
+	Name   string
+	Bot    bool
+	OrgGrn string
+}
+
+// Who the owner may share a personal page with: the other members and
+// the active registered bots of the organizations the owner is in, each
+// once, with the first organization (by slug) that reaches them; ids
+// narrows it to those named, none where ids is empty and narrow is set.
+func (q *Queries) CopyRecipients(ctx context.Context, arg CopyRecipientsParams) ([]CopyRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, copyRecipients,
+		arg.OwnerGrn,
+		arg.Narrow,
+		arg.Ids,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CopyRecipientsRow
+	for rows.Next() {
+		var i CopyRecipientsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Bot,
+			&i.OrgGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countNodePins = `-- name: CountNodePins :one
 SELECT count(*)::integer FROM cowork_pins WHERE org_grn = $1
 `
@@ -98,6 +173,8 @@ SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.
       + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
                   WHERE n.org_grn = o.grn), 0)
       + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes
 `
 
@@ -108,12 +185,43 @@ func (q *Queries) CoworkUsage(ctx context.Context, orgGrn string) (int64, error)
 	return bytes, err
 }
 
+const deleteCopy = `-- name: DeleteCopy :execrows
+DELETE FROM cowork_copies WHERE owner_grn = $1 AND source = $2
+`
+
+type DeleteCopyParams struct {
+	OwnerGrn string
+	Source   string
+}
+
+func (q *Queries) DeleteCopy(ctx context.Context, arg DeleteCopyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCopy, arg.OwnerGrn, arg.Source)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteNodeWakes = `-- name: DeleteNodeWakes :exec
 DELETE FROM cowork_wakes WHERE node_id = $1
 `
 
 func (q *Queries) DeleteNodeWakes(ctx context.Context, nodeID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteNodeWakes, nodeID)
+	return err
+}
+
+const deletePublication = `-- name: DeletePublication :exec
+DELETE FROM cowork_publications WHERE node_id = $1 AND org_grn = $2
+`
+
+type DeletePublicationParams struct {
+	NodeID pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationParams) error {
+	_, err := q.db.Exec(ctx, deletePublication, arg.NodeID, arg.OrgGrn)
 	return err
 }
 
@@ -229,6 +337,34 @@ func (q *Queries) FolderInOrg(ctx context.Context, arg FolderInOrgParams) (bool,
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const getCopy = `-- name: GetCopy :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = $1 AND source = $2
+`
+
+type GetCopyParams struct {
+	OwnerGrn string
+	Source   string
+}
+
+func (q *Queries) GetCopy(ctx context.Context, arg GetCopyParams) (CoworkCopy, error) {
+	row := q.db.QueryRow(ctx, getCopy, arg.OwnerGrn, arg.Source)
+	var i CoworkCopy
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerGrn,
+		&i.Source,
+		&i.Name,
+		&i.Body,
+		&i.Version,
+		&i.EditorGrn,
+		&i.Size,
+		&i.ChangedAt,
+		&i.SyncedAt,
+	)
+	return i, err
 }
 
 const getDocument = `-- name: GetDocument :one
@@ -405,6 +541,108 @@ func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) 
 	return i, err
 }
 
+const getPublication = `-- name: GetPublication :one
+SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = $1
+`
+
+type GetPublicationRow struct {
+	Token       string
+	PublishedBy string
+	PublishedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetPublication(ctx context.Context, nodeID pgtype.UUID) (GetPublicationRow, error) {
+	row := q.db.QueryRow(ctx, getPublication, nodeID)
+	var i GetPublicationRow
+	err := row.Scan(&i.Token, &i.PublishedBy, &i.PublishedAt)
+	return i, err
+}
+
+const getPublished = `-- name: GetPublished :one
+SELECT n.name, n.body, n.type, n.path, o.name AS org_name, n.changed_at
+FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
+WHERE p.token = $1
+`
+
+type GetPublishedRow struct {
+	Name      string
+	Body      string
+	Type      string
+	Path      string
+	OrgName   string
+	ChangedAt pgtype.Timestamptz
+}
+
+// A published page, while it is a page outside the trash.
+func (q *Queries) GetPublished(ctx context.Context, token string) (GetPublishedRow, error) {
+	row := q.db.QueryRow(ctx, getPublished, token)
+	var i GetPublishedRow
+	err := row.Scan(
+		&i.Name,
+		&i.Body,
+		&i.Type,
+		&i.Path,
+		&i.OrgName,
+		&i.ChangedAt,
+	)
+	return i, err
+}
+
+const getShareOf = `-- name: GetShareOf :one
+SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, '')::text AS org_grn,
+       coalesce(o.name, '')::text AS org_name, coalesce(n.path, '')::text AS path, coalesce(n.type, '')::text AS type,
+       coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
+       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
+FROM cowork_shares s
+LEFT JOIN cowork_nodes n ON n.id = s.node_id
+LEFT JOIN cowork_copies c ON c.id = s.copy_id
+LEFT JOIN orgs o ON o.grn = n.org_grn
+LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
+WHERE s.id = $1 AND s.recipient_grn = $2
+`
+
+type GetShareOfParams struct {
+	ID           pgtype.UUID
+	RecipientGrn string
+}
+
+type GetShareOfRow struct {
+	ID        pgtype.UUID
+	Role      string
+	SharedAt  pgtype.Timestamptz
+	NodeID    pgtype.UUID
+	CopyID    pgtype.UUID
+	OrgGrn    string
+	OrgName   string
+	Path      string
+	Type      string
+	OwnerGrn  string
+	OwnerName string
+	Reaches   bool
+}
+
+// One share of a recipient, with what it shares.
+func (q *Queries) GetShareOf(ctx context.Context, arg GetShareOfParams) (GetShareOfRow, error) {
+	row := q.db.QueryRow(ctx, getShareOf, arg.ID, arg.RecipientGrn)
+	var i GetShareOfRow
+	err := row.Scan(
+		&i.ID,
+		&i.Role,
+		&i.SharedAt,
+		&i.NodeID,
+		&i.CopyID,
+		&i.OrgGrn,
+		&i.OrgName,
+		&i.Path,
+		&i.Type,
+		&i.OwnerGrn,
+		&i.OwnerName,
+		&i.Reaches,
+	)
+	return i, err
+}
+
 const inRoom = `-- name: InRoom :one
 SELECT EXISTS (
     SELECT 1 FROM cowork_room_members r JOIN cowork_nodes n ON n.id = r.room_id
@@ -423,6 +661,53 @@ func (q *Queries) InRoom(ctx context.Context, arg InRoomParams) (bool, error) {
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const insertCopy = `-- name: InsertCopy :one
+INSERT INTO cowork_copies (owner_grn, source, name, body, editor_grn) VALUES ($1, $2, $3, $4, $1)
+RETURNING id
+`
+
+type InsertCopyParams struct {
+	OwnerGrn string
+	Source   string
+	Name     string
+	Body     string
+}
+
+func (q *Queries) InsertCopy(ctx context.Context, arg InsertCopyParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertCopy,
+		arg.OwnerGrn,
+		arg.Source,
+		arg.Name,
+		arg.Body,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertCopyComment = `-- name: InsertCopyComment :one
+INSERT INTO cowork_comments (copy_id, author_grn, body) VALUES ($1, $2, $3)
+RETURNING id, created_at
+`
+
+type InsertCopyCommentParams struct {
+	CopyID    pgtype.UUID
+	AuthorGrn string
+	Body      string
+}
+
+type InsertCopyCommentRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertCopyComment(ctx context.Context, arg InsertCopyCommentParams) (InsertCopyCommentRow, error) {
+	row := q.db.QueryRow(ctx, insertCopyComment, arg.CopyID, arg.AuthorGrn, arg.Body)
+	var i InsertCopyCommentRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
 }
 
 const insertDocument = `-- name: InsertDocument :one
@@ -564,6 +849,29 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 	return i, err
 }
 
+const insertNodeComment = `-- name: InsertNodeComment :one
+INSERT INTO cowork_comments (node_id, author_grn, body) VALUES ($1, $2, $3)
+RETURNING id, created_at
+`
+
+type InsertNodeCommentParams struct {
+	NodeID    pgtype.UUID
+	AuthorGrn string
+	Body      string
+}
+
+type InsertNodeCommentRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertNodeComment(ctx context.Context, arg InsertNodeCommentParams) (InsertNodeCommentRow, error) {
+	row := q.db.QueryRow(ctx, insertNodeComment, arg.NodeID, arg.AuthorGrn, arg.Body)
+	var i InsertNodeCommentRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
 const insertNodeVersion = `-- name: InsertNodeVersion :exec
 INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, schedule, todo, editor_grn, size)
 SELECT n.id, n.version, $1, n.path, n.body, n.properties, n.drawer, n.schedule, n.todo, $2,
@@ -596,6 +904,28 @@ type InsertNodeWakeParams struct {
 
 func (q *Queries) InsertNodeWake(ctx context.Context, arg InsertNodeWakeParams) error {
 	_, err := q.db.Exec(ctx, insertNodeWake, arg.NodeID, arg.Who, arg.At)
+	return err
+}
+
+const insertPublication = `-- name: InsertPublication :exec
+INSERT INTO cowork_publications (node_id, org_grn, token, published_by) VALUES ($1, $2, $3, $4)
+ON CONFLICT (node_id) DO NOTHING
+`
+
+type InsertPublicationParams struct {
+	NodeID      pgtype.UUID
+	OrgGrn      string
+	Token       string
+	PublishedBy string
+}
+
+func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationParams) error {
+	_, err := q.db.Exec(ctx, insertPublication,
+		arg.NodeID,
+		arg.OrgGrn,
+		arg.Token,
+		arg.PublishedBy,
+	)
 	return err
 }
 
@@ -691,6 +1021,34 @@ func (q *Queries) JoinableParticipants(ctx context.Context, arg JoinableParticip
 	return items, nil
 }
 
+const keepCopyShares = `-- name: KeepCopyShares :exec
+DELETE FROM cowork_shares WHERE copy_id = $1 AND NOT (recipient_grn = ANY($2::text[]))
+`
+
+type KeepCopySharesParams struct {
+	CopyID pgtype.UUID
+	Keep   []string
+}
+
+func (q *Queries) KeepCopyShares(ctx context.Context, arg KeepCopySharesParams) error {
+	_, err := q.db.Exec(ctx, keepCopyShares, arg.CopyID, arg.Keep)
+	return err
+}
+
+const keepNodeShares = `-- name: KeepNodeShares :exec
+DELETE FROM cowork_shares WHERE node_id = $1 AND NOT (recipient_grn = ANY($2::text[]))
+`
+
+type KeepNodeSharesParams struct {
+	NodeID pgtype.UUID
+	Keep   []string
+}
+
+func (q *Queries) KeepNodeShares(ctx context.Context, arg KeepNodeSharesParams) error {
+	_, err := q.db.Exec(ctx, keepNodeShares, arg.NodeID, arg.Keep)
+	return err
+}
+
 const keepRoomMembers = `-- name: KeepRoomMembers :exec
 DELETE FROM cowork_room_members WHERE room_id = $1 AND NOT (member_grn = ANY($2::text[]))
 `
@@ -703,6 +1061,155 @@ type KeepRoomMembersParams struct {
 func (q *Queries) KeepRoomMembers(ctx context.Context, arg KeepRoomMembersParams) error {
 	_, err := q.db.Exec(ctx, keepRoomMembers, arg.RoomID, arg.Keep)
 	return err
+}
+
+const listCopies = `-- name: ListCopies :many
+SELECT id, owner_grn, source, name, ''::text AS body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = $1
+ORDER BY name, source
+`
+
+type ListCopiesRow struct {
+	ID        pgtype.UUID
+	OwnerGrn  string
+	Source    string
+	Name      string
+	Body      string
+	Version   int32
+	EditorGrn string
+	Size      int64
+	ChangedAt pgtype.Timestamptz
+	SyncedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListCopies(ctx context.Context, ownerGrn string) ([]ListCopiesRow, error) {
+	rows, err := q.db.Query(ctx, listCopies, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCopiesRow
+	for rows.Next() {
+		var i ListCopiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerGrn,
+			&i.Source,
+			&i.Name,
+			&i.Body,
+			&i.Version,
+			&i.EditorGrn,
+			&i.Size,
+			&i.ChangedAt,
+			&i.SyncedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCopyComments = `-- name: ListCopyComments :many
+SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       k.body, k.created_at
+FROM cowork_comments k
+LEFT JOIN users u ON u.grn = k.author_grn
+LEFT JOIN registered_bots b ON b.grn = k.author_grn
+WHERE k.copy_id = $1
+ORDER BY k.seq DESC LIMIT $2
+`
+
+type ListCopyCommentsParams struct {
+	CopyID pgtype.UUID
+	Max    int32
+}
+
+type ListCopyCommentsRow struct {
+	ID        pgtype.UUID
+	AuthorGrn string
+	Name      string
+	Bot       bool
+	Body      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListCopyComments(ctx context.Context, arg ListCopyCommentsParams) ([]ListCopyCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listCopyComments, arg.CopyID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCopyCommentsRow
+	for rows.Next() {
+		var i ListCopyCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorGrn,
+			&i.Name,
+			&i.Bot,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCopyShares = `-- name: ListCopyShares :many
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       s.role, s.shared_by, s.shared_at
+FROM cowork_shares s
+LEFT JOIN users u ON u.grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+WHERE s.copy_id = $1
+ORDER BY s.shared_at, s.recipient_grn
+`
+
+type ListCopySharesRow struct {
+	ID           pgtype.UUID
+	RecipientGrn string
+	Name         string
+	Bot          bool
+	Role         string
+	SharedBy     string
+	SharedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListCopyShares(ctx context.Context, copyID pgtype.UUID) ([]ListCopySharesRow, error) {
+	rows, err := q.db.Query(ctx, listCopyShares, copyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCopySharesRow
+	for rows.Next() {
+		var i ListCopySharesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientGrn,
+			&i.Name,
+			&i.Bot,
+			&i.Role,
+			&i.SharedBy,
+			&i.SharedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDocuments = `-- name: ListDocuments :many
@@ -1226,6 +1733,58 @@ func (q *Queries) ListNodeChildren(ctx context.Context, arg ListNodeChildrenPara
 	return items, nil
 }
 
+const listNodeComments = `-- name: ListNodeComments :many
+SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       k.body, k.created_at
+FROM cowork_comments k
+LEFT JOIN users u ON u.grn = k.author_grn
+LEFT JOIN registered_bots b ON b.grn = k.author_grn
+WHERE k.node_id = $1
+ORDER BY k.seq DESC LIMIT $2
+`
+
+type ListNodeCommentsParams struct {
+	NodeID pgtype.UUID
+	Max    int32
+}
+
+type ListNodeCommentsRow struct {
+	ID        pgtype.UUID
+	AuthorGrn string
+	Name      string
+	Bot       bool
+	Body      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// The latest comments on a node, newest first; the store turns them.
+func (q *Queries) ListNodeComments(ctx context.Context, arg ListNodeCommentsParams) ([]ListNodeCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listNodeComments, arg.NodeID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeCommentsRow
+	for rows.Next() {
+		var i ListNodeCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorGrn,
+			&i.Name,
+			&i.Bot,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNodePins = `-- name: ListNodePins :many
 SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -1288,6 +1847,59 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 			&i.ChangedAt,
 			&i.MediaType,
 			&i.FileBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNodeShares = `-- name: ListNodeShares :many
+
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       s.role, s.shared_by, s.shared_at
+FROM cowork_shares s
+LEFT JOIN users u ON u.grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+WHERE s.node_id = $1
+ORDER BY s.shared_at, s.recipient_grn
+`
+
+type ListNodeSharesRow struct {
+	ID           pgtype.UUID
+	RecipientGrn string
+	Name         string
+	Bot          bool
+	Role         string
+	SharedBy     string
+	SharedAt     pgtype.Timestamptz
+}
+
+// Sharing, publishing and shared copies (ADR-0299). A share names an
+// organization's node or a personal page's copy, never both; who it is
+// shared with is a person or a registered bot by GRN, named here from
+// what users and registered_bots keep.
+func (q *Queries) ListNodeShares(ctx context.Context, nodeID pgtype.UUID) ([]ListNodeSharesRow, error) {
+	rows, err := q.db.Query(ctx, listNodeShares, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeSharesRow
+	for rows.Next() {
+		var i ListNodeSharesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientGrn,
+			&i.Name,
+			&i.Bot,
+			&i.Role,
+			&i.SharedBy,
+			&i.SharedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1469,6 +2081,131 @@ func (q *Queries) ListRoomMembers(ctx context.Context, roomID pgtype.UUID) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const listSharedWith = `-- name: ListSharedWith :many
+SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node,
+       coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
+       coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
+       coalesce(n.name, c.name)::text AS name, coalesce(n.version, c.version)::integer AS version,
+       coalesce(n.changed_at, c.changed_at)::timestamptz AS changed_at
+FROM cowork_shares s
+LEFT JOIN cowork_nodes n ON n.id = s.node_id
+LEFT JOIN cowork_copies c ON c.id = s.copy_id
+LEFT JOIN orgs o ON o.grn = n.org_grn
+LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
+WHERE s.recipient_grn = $1
+  AND (s.copy_id IS NOT NULL OR (
+        NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
+ORDER BY s.shared_at DESC, s.id
+LIMIT $2
+`
+
+type ListSharedWithParams struct {
+	RecipientGrn string
+	Max          int32
+}
+
+type ListSharedWithRow struct {
+	ID        pgtype.UUID
+	Role      string
+	SharedAt  pgtype.Timestamptz
+	IsNode    bool
+	OrgGrn    string
+	OrgName   string
+	OwnerGrn  string
+	OwnerName string
+	Name      string
+	Version   int32
+	ChangedAt pgtype.Timestamptz
+}
+
+// The pages shared with a recipient, the latest shared first: a node
+// while it is outside the trash and the recipient is still a member or
+// an active bot of its organization, and a copy while it is kept.
+func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) ([]ListSharedWithRow, error) {
+	rows, err := q.db.Query(ctx, listSharedWith, arg.RecipientGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSharedWithRow
+	for rows.Next() {
+		var i ListSharedWithRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Role,
+			&i.SharedAt,
+			&i.IsNode,
+			&i.OrgGrn,
+			&i.OrgName,
+			&i.OwnerGrn,
+			&i.OwnerName,
+			&i.Name,
+			&i.Version,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCopy = `-- name: LockCopy :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = $1 AND source = $2 FOR UPDATE
+`
+
+type LockCopyParams struct {
+	OwnerGrn string
+	Source   string
+}
+
+func (q *Queries) LockCopy(ctx context.Context, arg LockCopyParams) (CoworkCopy, error) {
+	row := q.db.QueryRow(ctx, lockCopy, arg.OwnerGrn, arg.Source)
+	var i CoworkCopy
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerGrn,
+		&i.Source,
+		&i.Name,
+		&i.Body,
+		&i.Version,
+		&i.EditorGrn,
+		&i.Size,
+		&i.ChangedAt,
+		&i.SyncedAt,
+	)
+	return i, err
+}
+
+const lockCopyByID = `-- name: LockCopyByID :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockCopyByID(ctx context.Context, id pgtype.UUID) (CoworkCopy, error) {
+	row := q.db.QueryRow(ctx, lockCopyByID, id)
+	var i CoworkCopy
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerGrn,
+		&i.Source,
+		&i.Name,
+		&i.Body,
+		&i.Version,
+		&i.EditorGrn,
+		&i.Size,
+		&i.ChangedAt,
+		&i.SyncedAt,
+	)
+	return i, err
 }
 
 const lockDocument = `-- name: LockDocument :one
@@ -1746,6 +2483,24 @@ func (q *Queries) NodeVersionBody(ctx context.Context, arg NodeVersionBodyParams
 	return body, err
 }
 
+const participantName = `-- name: ParticipantName :one
+SELECT coalesce((SELECT u.nickname FROM users u WHERE u.grn = $1), (SELECT b.name FROM registered_bots b WHERE b.grn = $1), '')::text AS name,
+       EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1)::boolean AS bot
+`
+
+type ParticipantNameRow struct {
+	Name string
+	Bot  bool
+}
+
+// A person's nickname or a bot's name, for what they just wrote.
+func (q *Queries) ParticipantName(ctx context.Context, grn string) (ParticipantNameRow, error) {
+	row := q.db.QueryRow(ctx, participantName, grn)
+	var i ParticipantNameRow
+	err := row.Scan(&i.Name, &i.Bot)
+	return i, err
+}
+
 const pathTaken = `-- name: PathTaken :one
 SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE org_grn = $1 AND path = $2)::boolean AS taken
 `
@@ -1777,6 +2532,28 @@ func (q *Queries) PinNode(ctx context.Context, arg PinNodeParams) error {
 	return err
 }
 
+const putCopyShare = `-- name: PutCopyShare :exec
+INSERT INTO cowork_shares (copy_id, recipient_grn, role, shared_by) VALUES ($1, $2, $3, $4)
+ON CONFLICT (copy_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role
+`
+
+type PutCopyShareParams struct {
+	CopyID       pgtype.UUID
+	RecipientGrn string
+	Role         string
+	SharedBy     string
+}
+
+func (q *Queries) PutCopyShare(ctx context.Context, arg PutCopyShareParams) error {
+	_, err := q.db.Exec(ctx, putCopyShare,
+		arg.CopyID,
+		arg.RecipientGrn,
+		arg.Role,
+		arg.SharedBy,
+	)
+	return err
+}
+
 const putNodeFile = `-- name: PutNodeFile :exec
 INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, $2, $3)
 ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data
@@ -1791,6 +2568,44 @@ type PutNodeFileParams struct {
 func (q *Queries) PutNodeFile(ctx context.Context, arg PutNodeFileParams) error {
 	_, err := q.db.Exec(ctx, putNodeFile, arg.NodeID, arg.MediaType, arg.Data)
 	return err
+}
+
+const putNodeShare = `-- name: PutNodeShare :exec
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, $3, $4)
+ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role
+`
+
+type PutNodeShareParams struct {
+	NodeID       pgtype.UUID
+	RecipientGrn string
+	Role         string
+	SharedBy     string
+}
+
+func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) error {
+	_, err := q.db.Exec(ctx, putNodeShare,
+		arg.NodeID,
+		arg.RecipientGrn,
+		arg.Role,
+		arg.SharedBy,
+	)
+	return err
+}
+
+const refreshCopySize = `-- name: RefreshCopySize :one
+UPDATE cowork_copies
+SET size = octet_length(name) + octet_length(body)
+         + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+WHERE cowork_copies.id = $1
+RETURNING size
+`
+
+// A copy's size: its name, body and comments.
+func (q *Queries) RefreshCopySize(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, refreshCopySize, id)
+	var size int64
+	err := row.Scan(&size)
+	return size, err
 }
 
 const refreshNodeSize = `-- name: RefreshNodeSize :one
@@ -2085,6 +2900,33 @@ type UnpinNodeParams struct {
 
 func (q *Queries) UnpinNode(ctx context.Context, arg UnpinNodeParams) error {
 	_, err := q.db.Exec(ctx, unpinNode, arg.NodeID, arg.OrgGrn)
+	return err
+}
+
+const updateCopy = `-- name: UpdateCopy :exec
+UPDATE cowork_copies
+SET name = $1, body = $2, editor_grn = $3, version = version + 1, changed_at = now(),
+    synced_at = CASE WHEN $4::boolean THEN now() ELSE synced_at END
+WHERE id = $5
+`
+
+type UpdateCopyParams struct {
+	Name      string
+	Body      string
+	EditorGrn string
+	Synced    bool
+	ID        pgtype.UUID
+}
+
+// A new version of a copy; synced is set when its owner's PC sent it.
+func (q *Queries) UpdateCopy(ctx context.Context, arg UpdateCopyParams) error {
+	_, err := q.db.Exec(ctx, updateCopy,
+		arg.Name,
+		arg.Body,
+		arg.EditorGrn,
+		arg.Synced,
+		arg.ID,
+	)
 	return err
 }
 

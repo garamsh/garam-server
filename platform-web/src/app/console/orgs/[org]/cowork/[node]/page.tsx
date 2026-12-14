@@ -8,7 +8,9 @@ import {
   getOrg,
   lookupCoworkBacklinks,
   lookupCoworkChildren,
+  lookupCoworkComments,
   lookupCoworkNode,
+  lookupCoworkSharing,
   lookupCoworkPeople,
   lookupCoworkTree,
   type CoworkNode,
@@ -25,6 +27,12 @@ import {
   coworkHref,
   depthOf,
 } from "../../../../_components/cowork/types";
+import {
+  Comments,
+  ExportMenu,
+  PublishDialog,
+  ShareDialog,
+} from "../../../../_components/cowork/share";
 import { EmptyState } from "../../../../_components/empty-state";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
@@ -58,8 +66,10 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  * a drawer with what it holds in the view chosen, the trash with what
  * can be restored, a file to download, or any other node's body with
  * where to change it, a schedule's and a to-do's own fields above it
- * (ADR-0294), and what links it (ADR-0298). The path above it leads
- * back up the tree.
+ * (ADR-0294), and what links it (ADR-0298). A page, a schedule and a
+ * to-do are shared, published and exported from its header, and say
+ * what is said about them below (screen 09, ADR-0299). The path above
+ * it leads back up the tree.
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
@@ -285,10 +295,42 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
     );
   }
 
+  // A page, a schedule or a to-do outside the trash is shared,
+  // published and exported (mockup 14 screen 09, ADR-0299).
+  const shareable =
+    (node.type === "page" ||
+      node.type === "schedule" ||
+      node.type === "todo") &&
+    !node.path.startsWith(".trash/") &&
+    !node.path.startsWith(".memory/");
+  const [sharing, comments] = shareable
+    ? await Promise.all([
+        lookupCoworkSharing(org, node.id),
+        lookupCoworkComments(org, node.id),
+      ])
+    : [null, null];
+
   return (
     <div className="flex flex-col gap-6">
       {breadcrumb}
       <PageHeader title={name}>
+        {mayWrite && sharing?.status === "ok" && (
+          <ShareDialog
+            org={org}
+            id={node.id}
+            name={node.name}
+            sharing={sharing.data}
+          />
+        )}
+        {mayWrite && sharing?.status === "ok" && (
+          <PublishDialog
+            org={org}
+            id={node.id}
+            name={node.name}
+            token={sharing.data.publication?.token}
+          />
+        )}
+        {shareable && <ExportMenu href={`${href}/export`} />}
         {mayWrite && node.schedule && (
           <EditSchedule
             org={org}
@@ -337,6 +379,13 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
           <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
         )}
       </section>
+      {comments?.status === "ok" && (
+        <Comments
+          comments={comments.data.comments}
+          target={{ org, id: node.id }}
+          mayComment={mayWrite}
+        />
+      )}
     </div>
   );
 }

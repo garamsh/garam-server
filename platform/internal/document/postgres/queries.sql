@@ -223,6 +223,8 @@ SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.
       + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
                   WHERE n.org_grn = o.grn), 0)
       + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
 
 -- name: ListNodeTree :many
@@ -408,3 +410,185 @@ FOR UPDATE OF m;
 
 -- name: EndMeeting :one
 UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;
+
+-- Sharing, publishing and shared copies (ADR-0299). A share names an
+-- organization's node or a personal page's copy, never both; who it is
+-- shared with is a person or a registered bot by GRN, named here from
+-- what users and registered_bots keep.
+
+-- name: ListNodeShares :many
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       s.role, s.shared_by, s.shared_at
+FROM cowork_shares s
+LEFT JOIN users u ON u.grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+WHERE s.node_id = @node_id
+ORDER BY s.shared_at, s.recipient_grn;
+
+-- name: KeepNodeShares :exec
+DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT (recipient_grn = ANY(@keep::text[]));
+
+-- name: PutNodeShare :exec
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES (@node_id, @recipient_grn, @role, @shared_by)
+ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
+
+-- name: GetPublication :one
+SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
+
+-- name: InsertPublication :exec
+INSERT INTO cowork_publications (node_id, org_grn, token, published_by) VALUES (@node_id, @org_grn, @token, @published_by)
+ON CONFLICT (node_id) DO NOTHING;
+
+-- name: DeletePublication :exec
+DELETE FROM cowork_publications WHERE node_id = @node_id AND org_grn = @org_grn;
+
+-- name: GetPublished :one
+-- A published page, while it is a page outside the trash.
+SELECT n.name, n.body, n.type, n.path, o.name AS org_name, n.changed_at
+FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
+WHERE p.token = @token;
+
+-- name: ListNodeComments :many
+-- The latest comments on a node, newest first; the store turns them.
+SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       k.body, k.created_at
+FROM cowork_comments k
+LEFT JOIN users u ON u.grn = k.author_grn
+LEFT JOIN registered_bots b ON b.grn = k.author_grn
+WHERE k.node_id = @node_id
+ORDER BY k.seq DESC LIMIT @max;
+
+-- name: InsertNodeComment :one
+INSERT INTO cowork_comments (node_id, author_grn, body) VALUES (@node_id, @author_grn, @body)
+RETURNING id, created_at;
+
+-- name: ParticipantName :one
+-- A person's nickname or a bot's name, for what they just wrote.
+SELECT coalesce((SELECT u.nickname FROM users u WHERE u.grn = @grn), (SELECT b.name FROM registered_bots b WHERE b.grn = @grn), '')::text AS name,
+       EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @grn)::boolean AS bot;
+
+-- name: ListCopies :many
+SELECT id, owner_grn, source, name, ''::text AS body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = @owner_grn
+ORDER BY name, source;
+
+-- name: CopiesUsage :one
+SELECT coalesce(sum(size), 0)::bigint AS bytes FROM cowork_copies WHERE owner_grn = @owner_grn;
+
+-- name: GetCopy :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source;
+
+-- name: LockCopy :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source FOR UPDATE;
+
+-- name: LockCopyByID :one
+SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+FROM cowork_copies WHERE id = @id FOR UPDATE;
+
+-- name: InsertCopy :one
+INSERT INTO cowork_copies (owner_grn, source, name, body, editor_grn) VALUES (@owner_grn, @source, @name, @body, @owner_grn)
+RETURNING id;
+
+-- name: UpdateCopy :exec
+-- A new version of a copy; synced is set when its owner's PC sent it.
+UPDATE cowork_copies
+SET name = @name, body = @body, editor_grn = @editor_grn, version = version + 1, changed_at = now(),
+    synced_at = CASE WHEN @synced::boolean THEN now() ELSE synced_at END
+WHERE id = @id;
+
+-- name: RefreshCopySize :one
+-- A copy's size: its name, body and comments.
+UPDATE cowork_copies
+SET size = octet_length(name) + octet_length(body)
+         + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+WHERE cowork_copies.id = @id
+RETURNING size;
+
+-- name: DeleteCopy :execrows
+DELETE FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source;
+
+-- name: ListCopyShares :many
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       s.role, s.shared_by, s.shared_at
+FROM cowork_shares s
+LEFT JOIN users u ON u.grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+WHERE s.copy_id = @copy_id
+ORDER BY s.shared_at, s.recipient_grn;
+
+-- name: KeepCopyShares :exec
+DELETE FROM cowork_shares WHERE copy_id = @copy_id AND NOT (recipient_grn = ANY(@keep::text[]));
+
+-- name: PutCopyShare :exec
+INSERT INTO cowork_shares (copy_id, recipient_grn, role, shared_by) VALUES (@copy_id, @recipient_grn, @role, @shared_by)
+ON CONFLICT (copy_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
+
+-- name: ListCopyComments :many
+SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+       k.body, k.created_at
+FROM cowork_comments k
+LEFT JOIN users u ON u.grn = k.author_grn
+LEFT JOIN registered_bots b ON b.grn = k.author_grn
+WHERE k.copy_id = @copy_id
+ORDER BY k.seq DESC LIMIT @max;
+
+-- name: InsertCopyComment :one
+INSERT INTO cowork_comments (copy_id, author_grn, body) VALUES (@copy_id, @author_grn, @body)
+RETURNING id, created_at;
+
+-- name: CopyRecipients :many
+-- Who the owner may share a personal page with: the other members and
+-- the active registered bots of the organizations the owner is in, each
+-- once, with the first organization (by slug) that reaches them; ids
+-- narrows it to those named, none where ids is empty and narrow is set.
+SELECT DISTINCT ON (p.id) p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot, p.org_grn::text AS org_grn
+FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, m.org_grn
+    FROM org_members mine JOIN org_members m ON m.org_grn = mine.org_grn JOIN users u ON u.grn = m.user_grn
+    WHERE mine.user_grn = @owner_grn AND m.user_grn <> @owner_grn
+    UNION ALL
+    SELECT b.grn, b.name, true, b.org_grn
+    FROM org_members mine JOIN registered_bots b ON b.org_grn = mine.org_grn
+    WHERE mine.user_grn = @owner_grn AND b.state = 'active'
+) p
+WHERE NOT @narrow::boolean OR p.id = ANY(@ids::text[])
+ORDER BY p.id, p.org_grn
+LIMIT @max;
+
+-- name: ListSharedWith :many
+-- The pages shared with a recipient, the latest shared first: a node
+-- while it is outside the trash and the recipient is still a member or
+-- an active bot of its organization, and a copy while it is kept.
+SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node,
+       coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
+       coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
+       coalesce(n.name, c.name)::text AS name, coalesce(n.version, c.version)::integer AS version,
+       coalesce(n.changed_at, c.changed_at)::timestamptz AS changed_at
+FROM cowork_shares s
+LEFT JOIN cowork_nodes n ON n.id = s.node_id
+LEFT JOIN cowork_copies c ON c.id = s.copy_id
+LEFT JOIN orgs o ON o.grn = n.org_grn
+LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
+WHERE s.recipient_grn = @recipient_grn
+  AND (s.copy_id IS NOT NULL OR (
+        NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
+ORDER BY s.shared_at DESC, s.id
+LIMIT @max;
+
+-- name: GetShareOf :one
+-- One share of a recipient, with what it shares.
+SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, '')::text AS org_grn,
+       coalesce(o.name, '')::text AS org_name, coalesce(n.path, '')::text AS path, coalesce(n.type, '')::text AS type,
+       coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
+       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
+FROM cowork_shares s
+LEFT JOIN cowork_nodes n ON n.id = s.node_id
+LEFT JOIN cowork_copies c ON c.id = s.copy_id
+LEFT JOIN orgs o ON o.grn = n.org_grn
+LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
+WHERE s.id = @id AND s.recipient_grn = @recipient_grn;

@@ -277,6 +277,7 @@ type NodeMove struct {
 // scoped to one organization, and a node of another answers as unknown.
 type NodeStore interface {
 	RoomStore
+	ShareStore
 	// Children answers a page of the nodes in the drawer at parent, ''
 	// for the top, by name; after is the name the page before ended at.
 	Children(ctx context.Context, org grn.GRN, parent, after string) ([]Node, error)
