@@ -2114,6 +2114,13 @@ ADRs:
   default-cluster connector annotates the Bot with its own
   organization's binding and the engine's gateway variables; extends
   0247; accepted, built in part (#2715)
+- [0312](./adr/0312-the-default-cluster-manager-binds-a-bots-machine-to-its-organizations-model-key-under-a-token-it-draws-for-that-machine-and-leaves-the-gateway-address-to-the-runtime-inside.md)
+  — the default-cluster connector also names the model API's host, and
+  the manager binds a Bot's machine to its organization's model key
+  under a token it draws once for that machine, with the host on its
+  gateway hosts and the engine's variables in its environment, leaving
+  the gateway address to the runtime inside; amends 0307 decision 5;
+  accepted, built in part (#2701)
 - [0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)
   — the policy service decides `bot.tool-call`, `bot.site-reach` and
   `bot.secret-use` with the bot as principal and resource and the tool,

@@ -294,12 +294,20 @@ instance, first met here.
     Bot uses a key with `agent.auth: apiKey` and the key's name first in
     `agent.accounts`; placing one that names another organization's
     key, or a model the key does not allow, is refused, and the
-    default-cluster connector writes `llm.garam.sh/binding` and
+    default-cluster connector writes `llm.garam.sh/binding`,
+    `llm.garam.sh/host` (the model API's `host:port`) and
     `llm.garam.sh/env` (the engine's base URL through
     `$(MACHINE_GATEWAY)` and its key `$(MACHINE_LLM_TOKEN)`) from the
-    instance's organization alone. Not built: the manager reading those
-    annotations (#2701), and the platform recording `machine.llm-usage`
-    and `machine.llm-limit` (#2715). On a PC, the desktop reads the two
+    instance's organization alone. The manager binds the Bot's machine
+    to the binding's secret under a token it draws once for that
+    machine, puts the host on its gateway hosts and the variables, with
+    the token put in, in its environment, and refuses a Bot carrying
+    part of the three
+    ([ADR-0312](./adr/0312-the-default-cluster-manager-binds-a-bots-machine-to-its-organizations-model-key-under-a-token-it-draws-for-that-machine-and-leaves-the-gateway-address-to-the-runtime-inside.md),
+    #2701). Not built: the runtime inside the machine putting in its
+    gateway's address and handing the variables to the engine (#2701),
+    and the platform recording `machine.llm-usage` and
+    `machine.llm-limit` (#2715). On a PC, the desktop reads the two
     events from the Machine API's event log and shows each bot's usage
     of a model key on the Secrets screen
     ([ADR-0304](./adr/0304-the-desktop-reads-the-llm-gateways-usage-and-limit-events-from-mvmds-event-log-and-shows-each-bots-model-usage-of-a-model-key-as-information.md)).
