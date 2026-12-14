@@ -485,7 +485,7 @@ func (s *Server) SetProductLimits(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	if err := s.market.SetLimits(r.Context(), c.org, product.Limits{PerMonth: in.OrdersPerMonth, PerPersonPerDay: in.OrdersPerPersonPerDay}); err != nil {
+	if err := s.market.SetLimits(r.Context(), c.org, product.Limits{PerMonth: in.OrdersPerMonth, PerPersonPerDay: in.OrdersPerPersonPerDay, BotHoursPerMonth: in.BotHoursPerMonth}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -503,7 +503,7 @@ func (s *Server) writeLimits(w http.ResponseWriter, r *http.Request, c *caller) 
 		return
 	}
 	writeJSON(w, http.StatusOK, apigen.ProductLimits{
-		OrdersPerMonth: u.Limits.PerMonth, OrdersPerPersonPerDay: u.Limits.PerPersonPerDay, Received: u.Received, Since: u.Since, Until: u.Until,
+		OrdersPerMonth: u.Limits.PerMonth, OrdersPerPersonPerDay: u.Limits.PerPersonPerDay, BotHoursPerMonth: u.Limits.BotHoursPerMonth, Received: u.Received, BotMinutes: u.BotMinutes, Since: u.Since, Until: u.Until,
 	})
 }
 

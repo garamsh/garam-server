@@ -178,13 +178,39 @@ RETURNING id, placed_at;
 SELECT pg_advisory_xact_lock(hashtextextended('store_orders/' || @key::text, 0));
 
 -- name: OrderLimits :one
-SELECT orders_per_month, orders_per_person_day FROM orgs WHERE grn = @org_grn;
+SELECT orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs WHERE grn = @org_grn;
 
 -- name: SetOrderLimits :execrows
-UPDATE orgs SET orders_per_month = @orders_per_month, orders_per_person_day = @orders_per_person_day WHERE grn = @org_grn;
+UPDATE orgs SET orders_per_month = @orders_per_month, orders_per_person_day = @orders_per_person_day, bot_hours_per_month = @bot_hours_per_month WHERE grn = @org_grn;
 
 -- name: CountReceivedSince :one
 SELECT count(*)::int FROM store_orders WHERE maker_org_grn = @org_grn AND placed_at >= @since;
+
+-- name: BotSecondsBetween :one
+-- The seconds the maker's items spent at a process a bot of the maker
+-- owns, inside [since, until). An item is at a process from the move that
+-- reached it to the move that left it; one not yet left is there until
+-- now, or until it was last changed once it is done. A move at the same
+-- instant as the one that reached the process leaves it, a stay of no
+-- time, and the move that reached it never leaves it; a move that leaves
+-- another process does not leave this one. product_moves_item_idx
+-- (item_id, moved_at) serves the subquery.
+SELECT COALESCE(sum(GREATEST(0, EXTRACT(EPOCH FROM
+         LEAST(COALESCE(l.left_at, CASE WHEN l.state = 'done' THEN l.changed_at ELSE now() END), @until::timestamptz)
+         - GREATEST(l.entered, @since::timestamptz)))), 0)::bigint AS seconds
+FROM (
+  SELECT mv.moved_at AS entered, i.state, i.changed_at,
+         (SELECT min(x.moved_at) FROM product_moves x
+           WHERE x.item_id = mv.item_id AND x.from_process = t.pid AND x.moved_at >= mv.moved_at AND x.id <> mv.id) AS left_at
+  FROM store_orders o
+  JOIN product_items i ON i.id = o.item_id
+  JOIN product_moves mv ON mv.item_id = o.item_id
+  CROSS JOIN LATERAL unnest(mv.to_processes) AS t(pid)
+  JOIN product_processes p ON p.id = t.pid
+  WHERE o.maker_org_grn = @org_grn
+    AND (p.owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.org_grn = @org_grn)
+      OR p.owner_grn IN (SELECT a.grn FROM agents a WHERE a.org_grn = @org_grn))
+) l;
 
 -- name: CountPlacedSince :one
 SELECT count(*)::int FROM store_orders WHERE placed_by_grn = @placed_by AND maker_org_grn = @maker_org AND placed_at >= @since;

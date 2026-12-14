@@ -107,10 +107,12 @@ export async function setProductLimits(
       org: z.string().min(1),
       ordersPerMonth: LimitField,
       ordersPerPersonPerDay: LimitField,
+      botHoursPerMonth: LimitField,
     })
     .safeParse(Object.fromEntries(formData));
   if (!parsed.success) return refused("products.limits.refused");
-  const { org, ordersPerMonth, ordersPerPersonPerDay } = parsed.data;
+  const { org, ordersPerMonth, ordersPerPersonPerDay, botHoursPerMonth } =
+    parsed.data;
   return send({
     org,
     path: "/product-limits",
@@ -118,6 +120,7 @@ export async function setProductLimits(
     body: {
       ordersPerMonth,
       ordersPerPersonPerDay,
+      botHoursPerMonth,
     } satisfies Schemas["ProductLimitsInput"],
     revalidate: "products",
   });

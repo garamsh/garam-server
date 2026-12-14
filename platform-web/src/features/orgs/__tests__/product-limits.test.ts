@@ -21,6 +21,7 @@ describe("setProductLimits", () => {
         body = await request.json();
         return HttpResponse.json({
           received: 0,
+          botMinutes: 0,
           since: "2026-12-01T00:00:00Z",
           until: "2027-01-01T00:00:00Z",
         });
@@ -29,11 +30,16 @@ describe("setProductLimits", () => {
 
     const state = await setProductLimits(
       { status: "idle" },
-      form({ org: "acme", ordersPerMonth: "50", ordersPerPersonPerDay: " " }),
+      form({
+        org: "acme",
+        ordersPerMonth: "50",
+        ordersPerPersonPerDay: " ",
+        botHoursPerMonth: "8",
+      }),
     );
 
     expect(state).toEqual({ status: "done" });
-    expect(body).toEqual({ ordersPerMonth: 50 });
+    expect(body).toEqual({ ordersPerMonth: 50, botHoursPerMonth: 8 });
   });
 
   it.each(["0", "1000001", "2.5", "many"])(
@@ -41,7 +47,12 @@ describe("setProductLimits", () => {
     async (value) => {
       const state = await setProductLimits(
         { status: "idle" },
-        form({ org: "acme", ordersPerMonth: value, ordersPerPersonPerDay: "" }),
+        form({
+          org: "acme",
+          ordersPerMonth: "",
+          ordersPerPersonPerDay: "",
+          botHoursPerMonth: value,
+        }),
       );
 
       expect(state.status).toBe("error");

@@ -431,3 +431,107 @@ func TestProductStore_AnOrderIsRefusedPastTheLimitsTheMakerSet(t *testing.T) {
 	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{}))
 	require.NoError(t, place(late), "removing the limits takes orders again")
 }
+
+// TestProductStore_ABotsTimeOnAnOrderIsCountedAndLimited holds ADR-0284
+// against the schema: the time an order's item spends at a process a bot
+// of the maker owns is counted inside the calendar month, once for each
+// stay, and a maker that set a limit of hours refuses orders at it.
+func TestProductStore_ABotsTimeOnAnOrderIsCountedAndLimited(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "prodbottime")
+	store := productpg.New(w.pool)
+	maker := w.owner.String()
+	bot := grnOf("bot", "maker-bot").String()
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'owner', 'member_pc', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
+	require.NoError(t, err)
+
+	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(t, err)
+	botProc, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: bot})
+	require.NoError(t, err)
+	humanProc, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Check", Owner: maker})
+	require.NoError(t, err)
+	_, err = store.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(t, err)
+	_, err = store.Publish(ctx, w.org, p.ID, true)
+	require.NoError(t, err)
+	by := "grn:root/iam/user/orderer"
+	place := func() error {
+		_, err := store.Place(ctx, p.ID, by, product.OrderDraft{Title: "A mug", For: product.ForMe}, by)
+		return err
+	}
+	require.NoError(t, place())
+
+	// The item reached the bot's process two hours before the month began,
+	// left it an hour into the month, came back two hours in and left at
+	// four: 60 + 120 minutes inside the month, the rest not counted.
+	_, err = w.pool.Exec(ctx, `
+WITH ms AS (SELECT date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS t),
+     it AS (SELECT item_id AS id FROM store_orders WHERE maker_org_grn = $1 LIMIT 1),
+     first AS (UPDATE product_moves SET moved_at = (SELECT t FROM ms) - interval '2 hours' WHERE item_id = (SELECT id FROM it))
+INSERT INTO product_moves (item_id, from_process, to_processes, actor_grn, moved_at)
+SELECT (SELECT id FROM it), $2::uuid, ARRAY[$3::uuid], $4, (SELECT t FROM ms) + interval '1 hour'
+UNION ALL SELECT (SELECT id FROM it), $3::uuid, ARRAY[$2::uuid], $4, (SELECT t FROM ms) + interval '2 hours'
+UNION ALL SELECT (SELECT id FROM it), $2::uuid, ARRAY[$3::uuid], $4, (SELECT t FROM ms) + interval '4 hours'`,
+		w.org.String(), botProc.ID, humanProc.ID, maker)
+	require.NoError(t, err)
+
+	use, err := store.Usage(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, 180, use.BotMinutes)
+
+	three, four := 3, 4
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{BotHoursPerMonth: &three}))
+	assert.ErrorIs(t, place(), product.ErrBotTimeLimit, "three hours are spent")
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{BotHoursPerMonth: &four}))
+	require.NoError(t, place(), "a fourth hour is left")
+	require.NoError(t, store.SetLimits(ctx, w.org, product.Limits{}))
+}
+
+// TestProductStore_ABotsStayEndsAtAMoveAtTheSameInstantAndAtADoneItem holds
+// the reading of a stay against two records the moves can hold: a move at
+// the very instant that reached the bot's process leaves it, and a move
+// that leaves another process does not, so only a done item's last change
+// ends that stay. Neither runs to now().
+func TestProductStore_ABotsStayEndsAtAMoveAtTheSameInstantAndAtADoneItem(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "prodbotties")
+	store := productpg.New(w.pool)
+	maker := w.owner.String()
+	bot := grnOf("bot", "maker-bot").String()
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'owner', 'member_pc', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
+	require.NoError(t, err)
+	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(t, err)
+	botProc, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: bot})
+	require.NoError(t, err)
+	humanProc, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Check", Owner: maker})
+	require.NoError(t, err)
+	_, err = store.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(t, err)
+	_, err = store.Publish(ctx, w.org, p.ID, true)
+	require.NoError(t, err)
+	by := "grn:root/iam/user/orderer"
+	_, err = store.Place(ctx, p.ID, by, product.OrderDraft{Title: "A mug", For: product.ForMe}, by)
+	require.NoError(t, err)
+
+	// Reached the bot's process at one hour and left it at the same
+	// instant: no time. Reached it again at two hours, then a move out of
+	// the human's process, which the item was never at, at three; the item
+	// is done and last changed at five hours: 180 minutes.
+	_, err = w.pool.Exec(ctx, `
+WITH ms AS (SELECT date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS t),
+     it AS (SELECT item_id AS id FROM store_orders WHERE maker_org_grn = $1 LIMIT 1),
+     first AS (UPDATE product_moves SET moved_at = (SELECT t FROM ms) + interval '1 hour' WHERE item_id = (SELECT id FROM it)),
+     done AS (UPDATE product_items SET state = 'done', changed_at = (SELECT t FROM ms) + interval '5 hours' WHERE id = (SELECT id FROM it))
+INSERT INTO product_moves (item_id, from_process, to_processes, actor_grn, moved_at)
+SELECT (SELECT id FROM it), $2::uuid, ARRAY[$3::uuid], $4, (SELECT t FROM ms) + interval '1 hour'
+UNION ALL SELECT (SELECT id FROM it), $3::uuid, ARRAY[$2::uuid], $4, (SELECT t FROM ms) + interval '2 hours'
+UNION ALL SELECT (SELECT id FROM it), $3::uuid, ARRAY[$3::uuid], $4, (SELECT t FROM ms) + interval '3 hours'`,
+		w.org.String(), botProc.ID, humanProc.ID, maker)
+	require.NoError(t, err)
+
+	use, err := store.Usage(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, 180, use.BotMinutes)
+}

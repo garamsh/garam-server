@@ -92,7 +92,7 @@ func (m *memoryProducts) Place(ctx context.Context, pid, by string, d product.Or
 			received++
 		}
 	}
-	if err := product.Admit(m.limits, placed, received); err != nil {
+	if err := product.Admit(m.limits, placed, received, m.botMinutes); err != nil {
 		return product.Order{}, err
 	}
 	var mine []product.Process
@@ -144,7 +144,7 @@ func (m *memoryProducts) Usage(_ context.Context, org grn.GRN) (product.Usage, e
 		}
 	}
 	since, until := product.Period(time.Now())
-	return product.Usage{Limits: m.limits, Since: since, Until: until, Received: received}, nil
+	return product.Usage{Limits: m.limits, Since: since, Until: until, Received: received, BotMinutes: m.botMinutes}, nil
 }
 
 func (m *memoryProducts) SetLimits(_ context.Context, _ grn.GRN, l product.Limits) error {

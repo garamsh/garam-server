@@ -231,7 +231,7 @@ func (s *Store) withinLimits(ctx context.Context, q *db.Queries, by, maker strin
 		return err
 	}
 	// A maker that set no limit counts nothing and holds no lock.
-	if l.PerMonth == nil && l.PerPersonPerDay == nil {
+	if l.PerMonth == nil && l.PerPersonPerDay == nil && l.BotHoursPerMonth == nil {
 		return nil
 	}
 	if err := q.LockOrderPlacing(ctx, maker+"/"+by); err != nil {
@@ -243,18 +243,25 @@ func (s *Store) withinLimits(ctx context.Context, q *db.Queries, by, maker strin
 	}
 	// The person's limit is checked before the maker's lock is taken, so a
 	// person at their limit holds nothing of the maker's.
-	if err := product.Admit(product.Limits{PerPersonPerDay: l.PerPersonPerDay}, int(placed), 0); err != nil {
+	if err := product.Admit(product.Limits{PerPersonPerDay: l.PerPersonPerDay}, int(placed), 0, 0); err != nil {
 		return err
 	}
 	if err := q.LockOrderPlacing(ctx, maker); err != nil {
 		return pgxerr.Classify(err, "lock placing", nil, nil)
 	}
-	since, _ := product.Period(now)
+	since, until := product.Period(now)
 	received, err := q.CountReceivedSince(ctx, db.CountReceivedSinceParams{OrgGrn: maker, Since: pgtype.Timestamptz{Time: since, Valid: true}})
 	if err != nil {
 		return pgxerr.Classify(err, "count received orders", nil, nil)
 	}
-	return product.Admit(l, int(placed), int(received))
+	var botMinutes int
+	if l.BotHoursPerMonth != nil {
+		botMinutes, err = s.botMinutes(ctx, q, maker, since, until)
+		if err != nil {
+			return err
+		}
+	}
+	return product.Admit(l, int(placed), int(received), botMinutes)
 }
 
 // limits reads the limits the organization set.
@@ -263,7 +270,19 @@ func (s *Store) limits(ctx context.Context, q *db.Queries, org string) (product.
 	if err != nil {
 		return product.Limits{}, notFound(err, product.ErrNotFound)
 	}
-	return product.Limits{PerMonth: intPtr(row.OrdersPerMonth), PerPersonPerDay: intPtr(row.OrdersPerPersonDay)}, nil
+	return product.Limits{PerMonth: intPtr(row.OrdersPerMonth), PerPersonPerDay: intPtr(row.OrdersPerPersonDay), BotHoursPerMonth: intPtr(row.BotHoursPerMonth)}, nil
+}
+
+// botMinutes counts the whole minutes the maker's bots spent on orders in
+// [since, until).
+func (s *Store) botMinutes(ctx context.Context, q *db.Queries, maker string, since, until time.Time) (int, error) {
+	seconds, err := q.BotSecondsBetween(ctx, db.BotSecondsBetweenParams{
+		OrgGrn: maker, Since: pgtype.Timestamptz{Time: since, Valid: true}, Until: pgtype.Timestamptz{Time: until, Valid: true},
+	})
+	if err != nil {
+		return 0, pgxerr.Classify(err, "count bot time", nil, nil)
+	}
+	return int(seconds / 60), nil
 }
 
 func intPtr(v pgtype.Int4) *int {
@@ -293,7 +312,11 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (product.Usage, error) {
 	if err != nil {
 		return product.Usage{}, pgxerr.Classify(err, "count received orders", nil, nil)
 	}
-	return product.Usage{Limits: l, Since: since, Until: until, Received: int(received)}, nil
+	botMinutes, err := s.botMinutes(ctx, s.q, org.String(), since, until)
+	if err != nil {
+		return product.Usage{}, err
+	}
+	return product.Usage{Limits: l, Since: since, Until: until, Received: int(received), BotMinutes: botMinutes}, nil
 }
 
 // SetLimits replaces the limits the organization set.
@@ -301,7 +324,7 @@ func (s *Store) SetLimits(ctx context.Context, org grn.GRN, l product.Limits) er
 	if err := l.Valid(); err != nil {
 		return err
 	}
-	n, err := s.q.SetOrderLimits(ctx, db.SetOrderLimitsParams{OrdersPerMonth: int4(l.PerMonth), OrdersPerPersonDay: int4(l.PerPersonPerDay), OrgGrn: org.String()})
+	n, err := s.q.SetOrderLimits(ctx, db.SetOrderLimitsParams{OrdersPerMonth: int4(l.PerMonth), OrdersPerPersonDay: int4(l.PerPersonPerDay), BotHoursPerMonth: int4(l.BotHoursPerMonth), OrgGrn: org.String()})
 	if err != nil {
 		return pgxerr.Classify(err, "set order limits", nil, nil)
 	}

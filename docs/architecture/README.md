@@ -2303,8 +2303,9 @@ ADRs:
   included, from the web gear; completes 0279; accepted (#2860, #2823)
 - [0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)
   — an organization sets the limits on the orders its products receive,
-  a month's and one person's day's, refused with 429, and the platform
-  sets none; extends 0267; accepted (#2833)
+  a month's, one person's day's and its bots' hours on them, refused
+  with 429, and the platform sets none; extends 0267; accepted (#2833,
+  #2873)
 - [0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)
   — an organization keeps its Cowork as a tree of typed nodes in
   drawers three deep, each drawer a schema for what it holds, with a

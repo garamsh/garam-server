@@ -51,10 +51,14 @@ export default async function ProductsPage({ params }: Params) {
     );
   }
 
-  const full =
+  const ordersFull =
     limits.status === "ok" &&
     limits.data.ordersPerMonth !== undefined &&
     limits.data.received >= limits.data.ordersPerMonth;
+  const botFull =
+    limits.status === "ok" &&
+    limits.data.botHoursPerMonth !== undefined &&
+    limits.data.botMinutes >= limits.data.botHoursPerMonth * 60;
 
   const make =
     permissions.get("make") === "denied" ||
@@ -80,7 +84,7 @@ export default async function ProductsPage({ params }: Params) {
           <div className="flex flex-col gap-1">
             <p
               className={
-                full
+                ordersFull
                   ? "text-sm font-medium text-destructive"
                   : "text-sm text-muted-foreground"
               }
@@ -93,8 +97,30 @@ export default async function ProductsPage({ params }: Params) {
                     received: limits.data.received,
                     limit: limits.data.ordersPerMonth,
                   })}
-              {full && ` ${t("products.limits.full")}`}
+              {ordersFull && ` ${t("products.limits.full")}`}
             </p>
+            {(limits.data.botHoursPerMonth !== undefined ||
+              limits.data.botMinutes > 0) && (
+              <p
+                className={
+                  botFull
+                    ? "text-sm font-medium text-destructive"
+                    : "text-sm text-muted-foreground"
+                }
+              >
+                {limits.data.botHoursPerMonth === undefined
+                  ? t("products.limits.bot", {
+                      hours: Math.floor(limits.data.botMinutes / 60),
+                      minutes: limits.data.botMinutes % 60,
+                    })
+                  : t("products.limits.botOf", {
+                      hours: Math.floor(limits.data.botMinutes / 60),
+                      minutes: limits.data.botMinutes % 60,
+                      limit: limits.data.botHoursPerMonth,
+                    })}
+                {botFull && ` ${t("products.limits.botFull")}`}
+              </p>
+            )}
             {limits.data.ordersPerPersonPerDay !== undefined && (
               <p className="text-sm text-muted-foreground">
                 {t("products.limits.perPerson", {
@@ -109,6 +135,7 @@ export default async function ProductsPage({ params }: Params) {
               locale={locale}
               perMonth={limits.data.ordersPerMonth}
               perPersonPerDay={limits.data.ordersPerPersonPerDay}
+              botHoursPerMonth={limits.data.botHoursPerMonth}
             />
           )}
         </div>

@@ -23,11 +23,13 @@ export function OrderLimits({
   locale,
   perMonth,
   perPersonPerDay,
+  botHoursPerMonth,
 }: {
   org: string;
   locale: Locale;
   perMonth?: number;
   perPersonPerDay?: number;
+  botHoursPerMonth?: number;
 }) {
   const hydrated = useHydrated();
   const t = translator(locale);
@@ -72,6 +74,17 @@ export function OrderLimits({
               max={1000000}
               step={1}
               defaultValue={perPersonPerDay}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>{t("products.limits.perBotHours")}</span>
+            <Input
+              name="botHoursPerMonth"
+              type="number"
+              min={1}
+              max={1000000}
+              step={1}
+              defaultValue={botHoursPerMonth}
             />
           </label>
         </div>

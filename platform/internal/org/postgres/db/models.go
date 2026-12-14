@@ -37,6 +37,7 @@ type Org struct {
 	UpdatedAt          pgtype.Timestamptz
 	OrdersPerMonth     pgtype.Int4
 	OrdersPerPersonDay pgtype.Int4
+	BotHoursPerMonth   pgtype.Int4
 }
 
 type OrgMember struct {

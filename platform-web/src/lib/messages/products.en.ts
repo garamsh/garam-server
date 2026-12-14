@@ -21,6 +21,13 @@ export const productsEn = {
   "products.limits.perPerson": "One person may place {limit} orders a day.",
   "products.limits.full":
     "This month\u2019s orders are all taken, so no new order is accepted until next month.",
+  "products.limits.bot":
+    "Your bots spent {hours} h {minutes} min on orders this month.",
+  "products.limits.botOf":
+    "Your bots spent {hours} h {minutes} min of {limit} h on orders this month.",
+  "products.limits.perBotHours": "Hours your bots spend on orders a month",
+  "products.limits.botFull":
+    "The hours set for this month are spent, so no new order is accepted until next month.",
   "products.limits.edit": "Order limits",
   "products.limits.title": "Limit the orders you receive",
   "products.limits.hint":

@@ -308,3 +308,21 @@ func TestStore_TheLimitsAreRefusedToAMemberWithoutManageAndToAStranger(t *testin
 	use := decodeBody[apigen.ProductLimits](t, f.do(t, "GET", limits, "", f.admin))
 	assert.Nil(t, use.OrdersPerMonth, "none of the refused writes took")
 }
+
+func TestStore_AMakerWhoseBotsSpentTheirHoursRefusesOrdersWith429AndTheUsageSaysSo(t *testing.T) {
+	f := newProductFixture(t)
+	p := f.publish(t)
+	limits := f.path("/product-limits")
+	require.Equal(t, http.StatusOK, f.do(t, "PUT", limits, `{"botHoursPerMonth":2}`, f.admin).Code)
+	order := "/store/products/" + p.Id + "/orders"
+	f.store.botMinutes = 119
+	require.Equal(t, http.StatusCreated, f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody).Code)
+
+	f.store.botMinutes = 120
+	rec := f.do(t, "POST", order, `{"title":"A mug","for":"me"}`, f.nobody)
+
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	use := decodeBody[apigen.ProductLimits](t, f.do(t, "GET", limits, "", f.member))
+	assert.Equal(t, intp(2), use.BotHoursPerMonth)
+	assert.Equal(t, 120, use.BotMinutes)
+}

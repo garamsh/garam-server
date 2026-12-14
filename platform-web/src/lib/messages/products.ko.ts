@@ -25,6 +25,12 @@ export const productsKo: Record<keyof typeof productsEn, string> = {
     "한 사람이 하루에 {limit}건까지 주문할 수 있어요.",
   "products.limits.full":
     "이번 달 주문을 모두 받아서 다음 달까지 새 주문을 받을 수 없어요.",
+  "products.limits.bot": "이번 달 봇이 주문에 쓴 시간 {hours}시간 {minutes}분",
+  "products.limits.botOf":
+    "이번 달 봇이 주문에 쓴 시간 {hours}시간 {minutes}분 / {limit}시간",
+  "products.limits.perBotHours": "한 달에 봇이 주문에 쓸 시간",
+  "products.limits.botFull":
+    "이번 달로 정한 시간을 모두 써서 다음 달까지 새 주문을 받을 수 없어요.",
   "products.limits.edit": "주문 한도",
   "products.limits.title": "받을 주문 제한하기",
   "products.limits.hint":

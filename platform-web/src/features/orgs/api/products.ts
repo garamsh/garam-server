@@ -189,7 +189,9 @@ const ProductLimitsParser = parserFor<ProductLimits>()(
   z.object({
     ordersPerMonth: z.number().optional(),
     ordersPerPersonPerDay: z.number().optional(),
+    botHoursPerMonth: z.number().optional(),
     received: z.number(),
+    botMinutes: z.number(),
     since: z.string(),
     until: z.string(),
   }),

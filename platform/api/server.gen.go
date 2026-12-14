@@ -4663,6 +4663,12 @@ type ProductKind string
 
 // ProductLimits defines model for ProductLimits.
 type ProductLimits struct {
+	// BotHoursPerMonth The most hours the organization's bots spend on orders in the period; absent when the organization set none.
+	BotHoursPerMonth *int `json:"botHoursPerMonth,omitempty"`
+
+	// BotMinutes The whole minutes the organization's bots spent on orders in the period
+	BotMinutes int `json:"botMinutes"`
+
 	// OrdersPerMonth The most orders the products receive in the period; absent when the organization set none.
 	OrdersPerMonth *int `json:"ordersPerMonth,omitempty"`
 
@@ -4677,6 +4683,7 @@ type ProductLimits struct {
 
 // ProductLimitsInput defines model for ProductLimitsInput.
 type ProductLimitsInput struct {
+	BotHoursPerMonth      *int `json:"botHoursPerMonth,omitempty"`
 	OrdersPerMonth        *int `json:"ordersPerMonth,omitempty"`
 	OrdersPerPersonPerDay *int `json:"ordersPerPersonPerDay,omitempty"`
 }

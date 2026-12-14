@@ -31,6 +31,7 @@ var (
 	ErrFileKept      = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.file_kept", "an attached document is the orderer's record and is not removed; a result file is", nil)
 	ErrReceiveLimit  = errorx.NewWithCode(errorx.KindResourceExhausted, "order.receive_limit", "the maker takes no more orders this month; try again next month or ask the maker", nil)
 	ErrPlaceLimit    = errorx.NewWithCode(errorx.KindResourceExhausted, "order.place_limit", "the maker takes no more orders from one person today; try again later", nil)
+	ErrBotTimeLimit  = errorx.NewWithCode(errorx.KindResourceExhausted, "order.bot_time_limit", "the maker's bots have spent the hours it allows on orders this month; try again next month or ask the maker", nil)
 	ErrLimitValue    = errorx.NewWithCode(errorx.KindInvalidArgument, "order.limit_value", "a limit is a whole number from 1 to 1000000, or none", nil)
 	ErrNoProcess     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.no_process", "the product has no process to take an order", nil)
 )
@@ -49,12 +50,16 @@ type Limits struct {
 	// PerPersonPerDay is how many orders one person places against its
 	// products in 24 hours.
 	PerPersonPerDay *int
+	// BotHoursPerMonth is how many hours its bots spend on the orders
+	// in a calendar month (UTC): the time an order's item spends at a
+	// process one of its bots owns.
+	BotHoursPerMonth *int
 }
 
 // Valid answers ErrLimitValue for a limit that is set and not from 1 to
 // MaxLimit.
 func (l Limits) Valid() error {
-	for _, v := range []*int{l.PerMonth, l.PerPersonPerDay} {
+	for _, v := range []*int{l.PerMonth, l.PerPersonPerDay, l.BotHoursPerMonth} {
 		if v != nil && (*v < 1 || *v > MaxLimit) {
 			return ErrLimitValue
 		}
@@ -68,6 +73,9 @@ type Usage struct {
 	Limits Limits
 	// Since and Until bound the period: the calendar month, UTC.
 	Since, Until time.Time
+	// BotMinutes is the time the maker's bots spent on orders in the
+	// period, in whole minutes.
+	BotMinutes int
 	// Received counts the orders placed in the period.
 	Received int
 }
@@ -75,13 +83,17 @@ type Usage struct {
 // Admit answers whether an order may be placed: nil, or the limit it is
 // refused at. placed is how many orders its orderer placed against the
 // maker in the last 24 hours and received how many the maker's products
-// received this month. An unset limit refuses nothing.
-func Admit(l Limits, placed, received int) error {
+// received this month, and botMinutes how long its bots have spent on
+// orders this month. An unset limit refuses nothing.
+func Admit(l Limits, placed, received, botMinutes int) error {
 	if l.PerPersonPerDay != nil && placed >= *l.PerPersonPerDay {
 		return ErrPlaceLimit
 	}
 	if l.PerMonth != nil && received >= *l.PerMonth {
 		return ErrReceiveLimit
+	}
+	if l.BotHoursPerMonth != nil && botMinutes >= *l.BotHoursPerMonth*60 {
+		return ErrBotTimeLimit
 	}
 	return nil
 }
