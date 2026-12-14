@@ -4055,6 +4055,103 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/model-keys:
+    get:
+      operationId: listModelKeys
+      tags: [bot]
+      summary: List the organization's model keys. Requires the `member` role.
+      description: >-
+        The model API keys the organization entered for a cluster garam
+        runs, by name (ADR-0247 decision 4, ADR-0307). No answer holds a
+        key, sealed or not. Authorized as `iam:org.read` on the
+        organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelKeyList'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/model-keys/{modelKey}:
+    put:
+      operationId: putModelKey
+      tags: [bot]
+      summary: Enter or replace a model key. Requires the `owner` or `admin` role.
+      description: >-
+        garam seals the value at once with the public key of the
+        cluster's gateway, the one key garam is configured to trust for
+        that cluster as the cluster's Machine API lists it, puts it in
+        the cluster's Machine API with its provider, allowed models and
+        limits, and keeps only the sealed value: nothing garam holds
+        opens it, and no answer carries it (ADR-0247 decision 4,
+        ADR-0307). A bot on the default cluster uses it by naming it in
+        `agent.accounts` with `agent.auth: apiKey`. A new value reaches
+        running bots on the gateway's next cycle. Authorized as
+        `iam:org.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/modelKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelKeyWrite'
+      responses:
+        '200':
+          description: The key replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelKey'
+        '201':
+          description: The key entered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelKey'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteModelKey
+      tags: [bot]
+      summary: Delete a model key. Requires the `owner` or `admin` role.
+      description: >-
+        Takes the key out of its cluster's Machine API and then out of
+        garam; the gateway refuses a bot's request that needs it from
+        then on. Authorized as `iam:org.update` on the organization.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/modelKey'
+      responses:
+        '204':
+          description: The key is deleted.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/bot-usage:
     get:
       operationId: getBotUsage
@@ -9437,6 +9534,16 @@ components:
       x-go-name: KeyID
       schema:
         type: string
+    modelKey:
+      name: modelKey
+      in: path
+      required: true
+      description: A model key's name, a DNS label of at most 63 characters.
+      x-go-name: ModelKeyName
+      schema:
+        type: string
+        maxLength: 63
+        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
     app:
       name: app
       in: path
@@ -12241,6 +12348,100 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BotMail'
+    ModelKeyLimits:
+      type: object
+      description: >-
+        What the organization lets its bots use of a model key, which the
+        gateway keeps. Zero is no limit. Never a plan limit.
+      required: [requestsPerMinute, tokensPerDay]
+      properties:
+        requestsPerMinute:
+          type: integer
+          format: int64
+          minimum: 0
+        tokensPerDay:
+          type: integer
+          format: int64
+          minimum: 0
+    ModelKeyWrite:
+      type: object
+      description: >-
+        A model key as the organization enters it. `value` is read once,
+        sealed and never answered.
+      required: [cluster, value, provider, allowedModels]
+      properties:
+        cluster:
+          type: string
+          description: >-
+            The garam-run cluster the key is for; `default` is the
+            default cluster.
+          example: default
+        value:
+          type: string
+          writeOnly: true
+          maxLength: 8192
+          description: The provider's API key.
+        provider:
+          type: string
+          enum: [anthropic, openai]
+        allowedModels:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: >-
+            The models the key may be used for, each named once. The
+            gateway refuses a request for any other model, and one that
+            names none (mvmd ADR 0111).
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: '^[!#-\[\]-~]+$'
+        limits:
+          $ref: '#/components/schemas/ModelKeyLimits'
+    ModelKey:
+      type: object
+      description: >-
+        A model key of the organization, without its value, sealed or
+        not (ADR-0307).
+      required: [name, cluster, provider, allowedModels, limits, binding, keyId, createdAt, updatedAt]
+      properties:
+        name:
+          type: string
+          description: The key's name, which a Bot's `agent.accounts` names.
+        cluster:
+          type: string
+        provider:
+          type: string
+          enum: [anthropic, openai]
+        allowedModels:
+          type: array
+          items:
+            type: string
+        limits:
+          $ref: '#/components/schemas/ModelKeyLimits'
+        binding:
+          type: string
+          description: >-
+            The name of the sealed secret in the cluster, and of the LLM
+            gateway's path `/llm/<binding>/`.
+        keyId:
+          type: string
+          description: The ID of the gateway key the value is sealed to.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ModelKeyList:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelKey'
     BotUsage:
       type: object
       description: >-

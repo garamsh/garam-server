@@ -118,6 +118,15 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 		writeError(w, err)
 		return
 	}
+	// A Bot on the default cluster that reaches its model by a key uses
+	// a key of its own organization, for a model the key allows
+	// (ADR-0307).
+	if namespace != "" && s.modelKeys != nil {
+		if err := s.modelKeys.CheckBot(r.Context(), orgGRN(orgSlug), body.Object); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	d, created, err := bot.Declare(r.Context(), declarations, g, id, namespace, body.Object)
 	if err != nil {
 		writeError(w, err)

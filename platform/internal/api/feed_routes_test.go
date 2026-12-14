@@ -170,6 +170,7 @@ var feedClassification = map[string]string{
 	"acceptInstallationActions": relayed, "updateApp": relayed,
 	"createApp": "writes apps, which feeds nothing", "deleteApp": waitsForDelivery,
 	"addAppKey": "writes app_keys", "deleteAppKey": "writes app_keys",
+	"putModelKey": "writes model_keys and the cluster's Machine API", "deleteModelKey": "writes model_keys and the cluster's Machine API",
 	"grantInstallationBotHosting": relayed, "withdrawInstallationBotHosting": relayed,
 	// api/machine.yaml, what waits.
 	"createManagedAgent": waitsForDelivery, "admitAgentEnrollment": waitsForDelivery + " when it admits a new agent or replaces a supervisor's",

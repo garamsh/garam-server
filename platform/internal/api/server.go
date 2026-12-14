@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/identity"
 	"github.com/garamsh/garam/platform/internal/message"
+	"github.com/garamsh/garam/platform/internal/modelkey"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/orgevent"
@@ -63,6 +64,7 @@ type Server struct {
 	// the route unavailable.
 	availability  *bot.AvailabilityService
 	usage         bot.UsageStore
+	modelKeys     *modelkey.Service
 	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
 	botRequests   botrequest.Store

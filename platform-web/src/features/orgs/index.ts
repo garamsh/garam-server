@@ -32,6 +32,7 @@ export {
   type Instance,
   type InstanceKey,
 } from "./api/apps";
+export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
   listInstanceBots,
   lookupBotAvailability,

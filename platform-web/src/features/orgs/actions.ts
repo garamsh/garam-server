@@ -17,6 +17,12 @@ export {
 } from "./api/delete-instance";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
+  deleteModelKey,
+  putModelKey,
+  type DeleteModelKeyState,
+  type PutModelKeyState,
+} from "./api/model-key-writes";
+export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,
   type InstallationBotHostingState,

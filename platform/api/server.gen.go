@@ -1342,6 +1342,42 @@ func (e LoginReturnPathApp) Valid() bool {
 	}
 }
 
+// Defines values for ModelKeyProvider.
+const (
+	ModelKeyProviderAnthropic ModelKeyProvider = "anthropic"
+	ModelKeyProviderOpenai    ModelKeyProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the ModelKeyProvider enum.
+func (e ModelKeyProvider) Valid() bool {
+	switch e {
+	case ModelKeyProviderAnthropic:
+		return true
+	case ModelKeyProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelKeyWriteProvider.
+const (
+	ModelKeyWriteProviderAnthropic ModelKeyWriteProvider = "anthropic"
+	ModelKeyWriteProviderOpenai    ModelKeyWriteProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the ModelKeyWriteProvider enum.
+func (e ModelKeyWriteProvider) Valid() bool {
+	switch e {
+	case ModelKeyWriteProviderAnthropic:
+		return true
+	case ModelKeyWriteProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OAuthErrorError.
 const (
 	AccessDenied         OAuthErrorError = "access_denied"
@@ -4079,6 +4115,62 @@ type MemberUpdate struct {
 	Role Role `json:"role"`
 }
 
+// ModelKey A model key of the organization, without its value, sealed or not (ADR-0307).
+type ModelKey struct {
+	AllowedModels []string `json:"allowedModels"`
+
+	// Binding The name of the sealed secret in the cluster, and of the LLM gateway's path `/llm/<binding>/`.
+	Binding   string    `json:"binding"`
+	Cluster   string    `json:"cluster"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// KeyId The ID of the gateway key the value is sealed to.
+	KeyId string `json:"keyId"`
+
+	// Limits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
+	Limits ModelKeyLimits `json:"limits"`
+
+	// Name The key's name, which a Bot's `agent.accounts` names.
+	Name      string           `json:"name"`
+	Provider  ModelKeyProvider `json:"provider"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+}
+
+// ModelKeyProvider defines model for ModelKey.Provider.
+type ModelKeyProvider string
+
+// ModelKeyLimits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
+type ModelKeyLimits struct {
+	RequestsPerMinute int64 `json:"requestsPerMinute"`
+	TokensPerDay      int64 `json:"tokensPerDay"`
+}
+
+// ModelKeyList defines model for ModelKeyList.
+type ModelKeyList struct {
+	Keys []ModelKey `json:"keys"`
+}
+
+// ModelKeyWrite A model key as the organization enters it. `value` is read once, sealed and never answered.
+type ModelKeyWrite struct {
+	// AllowedModels The models the key may be used for, each named once. The gateway refuses a request for any other model, and one that names none (mvmd ADR 0111).
+	AllowedModels []string `json:"allowedModels"`
+
+	// Cluster The garam-run cluster the key is for; `default` is the default cluster.
+	//
+	// Example: default
+	Cluster string `json:"cluster"`
+
+	// Limits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
+	Limits   *ModelKeyLimits       `json:"limits,omitempty"`
+	Provider ModelKeyWriteProvider `json:"provider"`
+
+	// Value The provider's API key.
+	Value *string `json:"value,omitempty"`
+}
+
+// ModelKeyWriteProvider defines model for ModelKeyWrite.Provider.
+type ModelKeyWriteProvider string
+
 // MyInstallationCreation What a person says to install an app for themselves (ADR-0254): the app's slug, and nothing of projects, which a person has none of.
 type MyInstallationCreation struct {
 	// App The slug of the app to install.
@@ -5369,6 +5461,9 @@ type Limit = int
 // MemberGrn defines model for member.
 type MemberGrn = string
 
+// ModelKeyName defines model for modelKey.
+type ModelKeyName = string
+
 // Offset defines model for offset.
 type Offset = int
 
@@ -5970,6 +6065,9 @@ type SendOrgMailJSONRequestBody = OrgMailBody
 
 // UpdateOrgMemberJSONRequestBody defines body for UpdateOrgMember for application/json ContentType.
 type UpdateOrgMemberJSONRequestBody = MemberUpdate
+
+// PutModelKeyJSONRequestBody defines body for PutModelKey for application/json ContentType.
+type PutModelKeyJSONRequestBody = ModelKeyWrite
 
 // MintOperationAuthorityJSONRequestBody defines body for MintOperationAuthority for application/json ContentType.
 type MintOperationAuthorityJSONRequestBody = OperationAuthorityRequest
@@ -6672,6 +6770,15 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// ListModelKeys List the organization's model keys. Requires the `member` role.
+	// (GET /orgs/{org}/model-keys)
+	ListModelKeys(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteModelKey Delete a model key. Requires the `owner` or `admin` role.
+	// (DELETE /orgs/{org}/model-keys/{modelKey})
+	DeleteModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
+	// PutModelKey Enter or replace a model key. Requires the `owner` or `admin` role.
+	// (PUT /orgs/{org}/model-keys/{modelKey})
+	PutModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
 	// MintOperationAuthority Hand a delegated operator one operation. Requires the operation's action, decided now.
 	// (POST /orgs/{org}/operation-authorities)
 	MintOperationAuthority(w http.ResponseWriter, r *http.Request, org Org, params MintOperationAuthorityParams)
@@ -13258,6 +13365,102 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListModelKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListModelKeys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelKeys(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteModelKey operation middleware
+func (siw *ServerInterfaceWrapper) DeleteModelKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "modelKey" -------------
+	var modelKeyName ModelKeyName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "modelKey", r.PathValue("modelKey"), &modelKeyName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "modelKey", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteModelKey(w, r, org, modelKeyName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutModelKey operation middleware
+func (siw *ServerInterfaceWrapper) PutModelKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "modelKey" -------------
+	var modelKeyName ModelKeyName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "modelKey", r.PathValue("modelKey"), &modelKeyName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "modelKey", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutModelKey(w, r, org, modelKeyName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MintOperationAuthority operation middleware
 func (siw *ServerInterfaceWrapper) MintOperationAuthority(w http.ResponseWriter, r *http.Request) {
 
@@ -17377,6 +17580,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/events", wrapper.ListOrgEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/mail", wrapper.SendOrgMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/org-mail", wrapper.ListMyOrgMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/model-keys", wrapper.ListModelKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/model-keys/{modelKey}", wrapper.DeleteModelKey)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)

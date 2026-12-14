@@ -126,6 +126,10 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+rMQ=
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
+github.com/garamsh/mvmd/lib/machineapi v0.0.0-20261214142538-a83ba902577c h1:54MszhYrwunXyJbla+CabiWIx2YC8MxrW8XmbJEtzUg=
+github.com/garamsh/mvmd/lib/machineapi v0.0.0-20261214142538-a83ba902577c/go.mod h1:UTx+HrCiROk48KAuAC5W2vZCT+cvIHS/4lQvfUsoAfU=
+github.com/garamsh/mvmd/lib/sealed v0.0.0-20261214142538-a83ba902577c h1:a6/S8WZGvJx25PCM+Q22iQ7qItB59QEHZIj/VlcA+Ms=
+github.com/garamsh/mvmd/lib/sealed v0.0.0-20261214142538-a83ba902577c/go.mod h1:sPdn0WjTm3C69OjVyLIwL3IUMRlczt1sawu5+Opz3pY=
 github.com/getkin/kin-openapi v0.152.0 h1:XRVo77lMRyOGMHf1paMu9lxX3wzuQDZeprssZJnz/x8=
 github.com/getkin/kin-openapi v0.152.0/go.mod h1:1+BHDzstro+P5CKtPy1X4PfofnFgmRe6uvMy9+r9fKY=
 github.com/go-gremlins/gremlins v0.7.0 h1:jME6atLYts0pLZ7Jb7Xs/NLi1Qg01AGibnQw96lFpK4=

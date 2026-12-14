@@ -250,6 +250,7 @@ const (
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envBotUsageDefaultHours      envName = "GARAM_BOT_USAGE_DEFAULT_HOURS"
 	envBotUsageWarnPercent       envName = "GARAM_BOT_USAGE_WARN_PERCENT"
+	envModelKeyClustersFile      envName = "GARAM_MODEL_KEY_CLUSTERS_FILE"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"
 	envMachineHealthAddr         envName = "GARAM_MACHINE_HEALTH_ADDR"
 	envMachineTLSCertFile        envName = "GARAM_MACHINE_TLS_CERT_FILE"

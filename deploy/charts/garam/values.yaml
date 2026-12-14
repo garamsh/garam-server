@@ -136,6 +136,13 @@ api:
     privateKey:
       secretName: ""
       key: AuthKey.p8
+  # The garam-run clusters an organization's model key is sealed for
+  # (ADR-0307). secretName names a Secret holding clusters.json, the
+  # clusters file, and ca.crt, tls.crt and tls.key, the Machine API's
+  # root and garam's caller certificate and key, which the file names
+  # under /run/garam/model-keys. Empty leaves model keys unavailable.
+  modelKeys:
+    secretName: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

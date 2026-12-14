@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -27,6 +28,8 @@ import (
 	"github.com/garamsh/garam/platform/internal/health"
 	"github.com/garamsh/garam/platform/internal/keyfile"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
+	"github.com/garamsh/garam/platform/internal/modelkey"
+	modelkeypg "github.com/garamsh/garam/platform/internal/modelkey/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -152,6 +155,10 @@ func serveAPI(cmd *cobra.Command) error {
 		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
 	})
 	documents := documentpg.New(pool)
+	modelKeys, err := modelKeyService(pool)
+	if err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -187,7 +194,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presencepg.New(pool)).
 		WithCowork(documents).
-		WithMarket(productpg.New(pool))
+		WithMarket(productpg.New(pool)).
+		WithModelKeys(modelKeys)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
@@ -203,6 +211,21 @@ func serveAPI(cmd *cobra.Command) error {
 	httpSrv := apiServer(addr, obs.apiHandler(srv, health.Database(pool)))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
+}
+
+// modelKeyService is the service that seals an organization's model
+// keys for the clusters GARAM_MODEL_KEY_CLUSTERS_FILE names (ADR-0307),
+// or nil where it names none, which answers the routes unavailable.
+func modelKeyService(pool *pgxpool.Pool) (*modelkey.Service, error) {
+	path := envOr(envModelKeyClustersFile, "")
+	if path == "" {
+		return nil, nil
+	}
+	clusters, err := modelkey.LoadClusters(path)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envModelKeyClustersFile))
+	}
+	return modelkey.NewService(modelkeypg.New(pool), clusters), nil
 }
 
 // meetingWakeEvery is how often `serve api` takes the meetings' wakes

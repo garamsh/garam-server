@@ -259,7 +259,28 @@ instance, first met here.
     a secret that is not HTTP inside the bot, shown as not protected,
     whose way to the machine is an interface mvmd has not specified.
     Model use is only shown to the organization and is never counted
-    in plan limits. Built by #2715. On a PC, the desktop reads the two
+    in plan limits. The model-key path is built on garam's side
+    ([ADR-0307](./adr/0307-the-platform-seals-an-organizations-model-key-for-a-garam-run-clusters-gateway-and-the-default-cluster-connector-binds-each-bot-to-its-own-organizations-key.md),
+    #2715): `serve api` reads the clusters it seals for from
+    `GARAM_MODEL_KEY_CLUSTERS_FILE` (the chart's `api.modelKeys`), each
+    with its Machine API, garam's caller certificate and the one
+    gateway key id it trusts; `PUT /orgs/{org}/model-keys/{name}`
+    (`iam:org.update`) seals the key to that key alone, puts `sealed`,
+    `keyId`, `hosts` and `llm` under the binding `grn.ModelKeyBinding`
+    gives, as an llm secret of 1 to 64 allowed models (mvmd ADR 0111),
+    and keeps only the sealed value in `model_keys`; the list
+    and the answers never carry it, and `DELETE` takes it out of the
+    Machine API first. The Settings screen of the console enters,
+    lists and deletes keys, and `garam api model-keys` is its CLI. A
+    Bot uses a key with `agent.auth: apiKey` and the key's name first in
+    `agent.accounts`; placing one that names another organization's
+    key, or a model the key does not allow, is refused, and the
+    default-cluster connector writes `llm.garam.sh/binding` and
+    `llm.garam.sh/env` (the engine's base URL through
+    `$(MACHINE_GATEWAY)` and its key `$(MACHINE_LLM_TOKEN)`) from the
+    instance's organization alone. Not built: the manager reading those
+    annotations (#2701), and the platform recording `machine.llm-usage`
+    and `machine.llm-limit` (#2715). On a PC, the desktop reads the two
     events from the Machine API's event log and shows each bot's usage
     of a model key on the Secrets screen
     ([ADR-0304](./adr/0304-the-desktop-reads-the-llm-gateways-usage-and-limit-events-from-mvmds-event-log-and-shows-each-bots-model-usage-of-a-model-key-as-information.md)).
