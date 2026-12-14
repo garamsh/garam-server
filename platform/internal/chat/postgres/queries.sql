@@ -3,7 +3,31 @@ SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = @org_grn AND m.user_grn = @who)
  OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = @org_grn AND a.grn = @who)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
+ OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+            WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+              AND grn_type(@who) = 'bot' AND grn_org(@who) = grn_id(@org_grn) AND d.id = grn_id(@who))
 )::boolean AS found;
+
+-- name: IsClusterBot :one
+-- A bot placed on a cluster of the organization: a live declaration of
+-- kind Bot on one of its instances, named `grn:<org>/iam/bot/<id>`.
+SELECT EXISTS (
+    SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+    WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+      AND grn_type(@who) = 'bot' AND grn_org(@who) = grn_id(@org_grn) AND d.id = grn_id(@who)
+)::boolean AS found;
+
+-- name: ListClusterBots :many
+-- The bots placed on the organization's instances, with where each
+-- runs. A person's own instance has no org_grn, so its bots are not
+-- among them.
+SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name,
+       (n.app_grn = 'grn:root/iam/app/garam-default-cluster')::boolean AS default_cluster
+FROM bot_declarations d
+JOIN instances i ON i.grn = d.instance_grn
+JOIN installations n ON n.grn = i.installation_grn
+WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+ORDER BY i.name, d.namespace, d.name, d.id;
 
 -- name: InGroup :one
 SELECT EXISTS (

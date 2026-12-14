@@ -188,6 +188,77 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 	return i, err
 }
 
+const isClusterBot = `-- name: IsClusterBot :one
+SELECT EXISTS (
+    SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+    WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND NOT d.tombstoned
+      AND grn_type($2) = 'bot' AND grn_org($2) = grn_id($1) AND d.id = grn_id($2)
+)::boolean AS found
+`
+
+type IsClusterBotParams struct {
+	OrgGrn string
+	Who    string
+}
+
+// A bot placed on a cluster of the organization: a live declaration of
+// kind Bot on one of its instances, named `grn:<org>/iam/bot/<id>`.
+func (q *Queries) IsClusterBot(ctx context.Context, arg IsClusterBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isClusterBot, arg.OrgGrn, arg.Who)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const listClusterBots = `-- name: ListClusterBots :many
+SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name,
+       (n.app_grn = 'grn:root/iam/app/garam-default-cluster')::boolean AS default_cluster
+FROM bot_declarations d
+JOIN instances i ON i.grn = d.instance_grn
+JOIN installations n ON n.grn = i.installation_grn
+WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND NOT d.tombstoned
+ORDER BY i.name, d.namespace, d.name, d.id
+`
+
+type ListClusterBotsRow struct {
+	ID             string
+	Namespace      string
+	Name           string
+	InstanceGrn    string
+	InstanceName   string
+	DefaultCluster bool
+}
+
+// The bots placed on the organization's instances, with where each
+// runs. A person's own instance has no org_grn, so its bots are not
+// among them.
+func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClusterBotsRow, error) {
+	rows, err := q.db.Query(ctx, listClusterBots, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterBotsRow
+	for rows.Next() {
+		var i ListClusterBotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Namespace,
+			&i.Name,
+			&i.InstanceGrn,
+			&i.InstanceName,
+			&i.DefaultCluster,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversations = `-- name: ListConversations :many
 WITH mine AS (
     SELECT g.grn AS with_grn, true AS is_group, m.joined_at AS joined_at
@@ -343,6 +414,9 @@ SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
  OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = $1 AND a.grn = $2)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active')
+ OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+            WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND NOT d.tombstoned
+              AND grn_type($2) = 'bot' AND grn_org($2) = grn_id($1) AND d.id = grn_id($2))
 )::boolean AS found
 `
 

@@ -2673,6 +2673,34 @@ type ChangeEvent struct {
 // ChangeEventChange defines model for ChangeEvent.Change.
 type ChangeEventChange string
 
+// ChatBot defines model for ChatBot.
+type ChatBot struct {
+	// DefaultCluster True where the instance is the organization's default cluster, which garam runs.
+	DefaultCluster bool `json:"defaultCluster"`
+
+	// Grn The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
+	//
+	// Example: grn:acme/iam/bot/decl-0123456789abcdef
+	Grn string `json:"grn"`
+
+	// Instance The GRN of the instance it runs on.
+	Instance string `json:"instance"`
+
+	// InstanceName What the organization calls the instance.
+	InstanceName string `json:"instanceName"`
+
+	// Name The name its declaration gives it.
+	Name string `json:"name"`
+
+	// Namespace The namespace its declaration places it in.
+	Namespace string `json:"namespace"`
+}
+
+// ChatBotList defines model for ChatBotList.
+type ChatBotList struct {
+	Bots []ChatBot `json:"bots"`
+}
+
 // ChatDraft defines model for ChatDraft.
 type ChatDraft struct {
 	Body string `json:"body"`
@@ -6130,6 +6158,9 @@ type ServerInterface interface {
 	// ListChats List the caller's conversations. Requires `iam:chat.read`.
 	// (GET /orgs/{org}/chat)
 	ListChats(w http.ResponseWriter, r *http.Request, org Org, params ListChatsParams)
+	// ListChatBots List the organization's cluster bots the caller may chat with. Requires `iam:chat.read`.
+	// (GET /orgs/{org}/chat/bots)
+	ListChatBots(w http.ResponseWriter, r *http.Request, org Org)
 	// ListChatMessages Read one conversation. Requires `iam:chat.read`.
 	// (GET /orgs/{org}/chat/messages)
 	ListChatMessages(w http.ResponseWriter, r *http.Request, org Org, params ListChatMessagesParams)
@@ -9326,6 +9357,32 @@ func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListChats(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChatBots operation middleware
+func (siw *ServerInterfaceWrapper) ListChatBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChatBots(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16859,6 +16916,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.ListChatMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.PostChatMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/read", wrapper.ReadChat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat/bots", wrapper.ListChatBots)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes", wrapper.ListCoworkNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes", wrapper.CreateCoworkNode)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)

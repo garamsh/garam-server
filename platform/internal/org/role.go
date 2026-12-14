@@ -182,6 +182,10 @@ const (
 	// participants and a group's members.
 	ActionChatRead = "iam:chat.read"
 	ActionChatPost = "iam:chat.post"
+	// ActionBotChat is chatting with one bot the organization placed on
+	// a cluster, decided on that bot (ADR-0303): a member's, so an
+	// organization narrows it with a forbid.
+	ActionBotChat = "iam:bot.chat"
 
 	// Presence and work items (ADR-0278). A member reads who is online
 	// and what each has been given, reports their own presence and that
@@ -299,7 +303,7 @@ var actions = []string{
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
 	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister, ActionBotRequest,
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
-	ActionChatRead, ActionChatPost,
+	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
 	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage,
 	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
@@ -371,6 +375,7 @@ var machineActions = []struct {
 	{ActionProductOrder, false},
 	{ActionChatRead, true},
 	{ActionChatPost, true},
+	{ActionBotChat, true},
 	{ActionPresenceRead, true},
 	{ActionPresenceReport, true},
 	{ActionWorkRead, true},

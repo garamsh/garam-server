@@ -211,6 +211,12 @@ namespace Iam {
     appliesTo { principal: [User], resource: [Org] };
   action "chat.post" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
+  // Chatting with one bot the organization placed on a cluster, asked
+  // of each such bot (ADR-0303): a member chats with every one, and an
+  // organization narrows that with a forbid naming a bot, a team or a
+  // project.
+  action "bot.chat" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org, Bot] };
 
   // Presence and work items of an organization's members and bots
   // (ADR-0278): who is online, and what each has been given to do.

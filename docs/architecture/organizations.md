@@ -233,14 +233,23 @@ that are open, waiting or done, and a promotion the Store shows.
 Members and bots of an organization talk in its chat
 ([ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)).
 
-- A message goes to a participant (a member, an agent or an active
-  registered bot of the organization) or to one of its groups, and is
-  kept with the organization. A recipient of another organization and one
-  that does not exist are refused alike.
+- A message goes to a participant (a member, an agent, an active
+  registered bot or a bot placed on one of its clusters, a live
+  declaration of kind `Bot` on an instance of the organization) or to
+  one of its groups, and is kept with the organization. A recipient of
+  another organization and one that does not exist are refused alike.
 - A direct message is read by its two participants alone, administrators
   included; a group's message by the group's members.
 - `iam:chat.read` reads and `iam:chat.post` writes; owners,
   administrators and members hold both.
+- A bot placed on a cluster is written to only where `iam:bot.chat` on
+  that bot allows the caller, which owners, administrators and members
+  hold until a forbid narrows it; `listChatBots`
+  (`/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
+  caller may chat with, each with its instance, the instance's name and
+  whether it is the default cluster
+  ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
+  How such a bot reads and answers its chat is not built.
 - A conversation with someone who has since left stays readable to the
   other, and is closed to writing.
 - Unread is a per-reader mark that only moves forward and stops at the

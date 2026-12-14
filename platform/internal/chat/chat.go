@@ -95,13 +95,37 @@ type Draft struct {
 	RepliedTo string
 }
 
+// Bot is a bot the organization placed on a cluster (ADR-0303): a live
+// declaration of kind Bot on an instance of the organization, and where
+// it runs.
+type Bot struct {
+	// GRN is `grn:<org>/iam/bot/<declaration id>`.
+	GRN       string
+	Name      string
+	Namespace string
+	// Instance is the GRN of the instance it is placed on, and
+	// InstanceName what the organization calls it.
+	Instance     string
+	InstanceName string
+	// DefaultCluster says the instance is the organization's default
+	// cluster, which garam runs.
+	DefaultCluster bool
+}
+
 // Store keeps the organizations' chats. Every read and write is of one
 // organization, and one organization's participant never reaches
 // another's.
 type Store interface {
-	// Participant answers whether who is a member, an agent or an
-	// active registered bot of the organization.
+	// Participant answers whether who is a member, an agent, an active
+	// registered bot or a bot placed on a cluster of the organization.
 	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)
+	// ClusterBot answers whether who is a bot placed on a cluster of the
+	// organization, which a member writes to only where `iam:bot.chat`
+	// on it allows them.
+	ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, error)
+	// Bots answers the bots placed on the organization's clusters,
+	// sorted by the instance's name, then namespace and name.
+	Bots(ctx context.Context, org grn.GRN) ([]Bot, error)
 	// InGroup answers whether group is a group of the organization with
 	// member in it.
 	InGroup(ctx context.Context, org grn.GRN, group, member string) (bool, error)

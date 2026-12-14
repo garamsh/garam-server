@@ -5917,7 +5917,9 @@ paths:
         caller is in. The body is up to 32 KiB of text. A reply names a message of
         the same conversation. A message to a bot is kept with the
         conversation; the bot's own side of reading and answering is not part of
-        this route (ADR-0274).
+        this route (ADR-0274). A bot the organization placed on a cluster is
+        written to only where `iam:bot.chat` on that bot allows the caller,
+        and is refused 403 otherwise (ADR-0303).
       parameters:
         - $ref: '#/components/parameters/org'
       requestBody:
@@ -5963,6 +5965,40 @@ paths:
           description: Marked read.
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /orgs/{org}/chat/bots:
+    get:
+      operationId: listChatBots
+      tags: [chat]
+      summary: List the organization's cluster bots the caller may chat with. Requires `iam:chat.read`.
+      description: >-
+        Every bot the organization placed on a cluster, its default
+        cluster or one it connected, that the caller may chat with: a live
+        declaration of kind `Bot` on an instance of the organization, each
+        asked `iam:bot.chat` with the bot as the resource and kept where
+        the decision allows it, so a forbid naming a bot, or a team or
+        project the caller is in, leaves it out (ADR-0303). Each names
+        where it runs: the instance, its name and whether it is the
+        organization's default cluster. A chat to one is `postChatMessage`
+        with the bot's GRN as `to`, which asks the same. Sorted by the
+        instance's name, then the bot's namespace and name. A bot placed
+        on a person's own cluster is that person's and is not listed.
+      parameters:
+        - $ref: '#/components/parameters/org'
+      responses:
+        '200':
+          description: The bots.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatBotList'
         '401':
           $ref: '#/components/responses/Error'
         '403':
@@ -12540,6 +12576,37 @@ components:
           type: integer
           minimum: 0
           description: How many messages across all the caller's conversations the caller has not read.
+    ChatBot:
+      type: object
+      required: [grn, name, namespace, instance, instanceName, defaultCluster]
+      properties:
+        grn:
+          type: string
+          description: The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
+          example: grn:acme/iam/bot/decl-0123456789abcdef
+        name:
+          type: string
+          description: The name its declaration gives it.
+        namespace:
+          type: string
+          description: The namespace its declaration places it in.
+        instance:
+          type: string
+          description: The GRN of the instance it runs on.
+        instanceName:
+          type: string
+          description: What the organization calls the instance.
+        defaultCluster:
+          type: boolean
+          description: True where the instance is the organization's default cluster, which garam runs.
+    ChatBotList:
+      type: object
+      required: [bots]
+      properties:
+        bots:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatBot'
     CoworkNodeType:
       type: string
       enum: [drawer, page, chat_room, schedule, todo, file, canvas]

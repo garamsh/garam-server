@@ -24,9 +24,12 @@ import (
 // own contract against Postgres is held by the integration suite.
 type memoryChat struct {
 	participants map[grn.GRN]map[string]bool
-	groups       map[grn.GRN]map[string]map[string]bool
-	messages     []chatRow
-	reads        map[string]int
+	// bots are the bots placed on each organization's clusters, each
+	// also a participant.
+	bots     map[grn.GRN][]chat.Bot
+	groups   map[grn.GRN]map[string]map[string]bool
+	messages []chatRow
+	reads    map[string]int
 }
 
 type chatRow struct {
@@ -37,6 +40,19 @@ type chatRow struct {
 
 func (m *memoryChat) Participant(_ context.Context, o grn.GRN, who string) (bool, error) {
 	return m.participants[o][who], nil
+}
+
+func (m *memoryChat) ClusterBot(_ context.Context, o grn.GRN, who string) (bool, error) {
+	for _, b := range m.bots[o] {
+		if b.GRN == who {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memoryChat) Bots(_ context.Context, o grn.GRN) ([]chat.Bot, error) {
+	return m.bots[o], nil
 }
 
 func (m *memoryChat) InGroup(_ context.Context, o grn.GRN, group, member string) (bool, error) {
@@ -659,4 +675,77 @@ func TestChat_ARegistrationNotYetAcceptedHasNoChat(t *testing.T) {
 	f.say(t, f.member, bot.Grn, "hello")
 	assert.Equal(t, http.StatusCreated,
 		f.bearerDo(t, "POST", f.botPath(bot, "/chat/messages"), `{"to":"`+member+`","body":"hi"}`, token).Code)
+}
+
+// clusterBots places two bots on the fixture's clusters, one on the
+// default cluster and one on a cluster the organization connected, and
+// answers the chat questions so that the member may chat with the first
+// alone: a forbid naming the second.
+func (f *chatFixture) clusterBots(t *testing.T) (allowed, forbidden chat.Bot) {
+	t.Helper()
+	o := orgGRNOf(f.slug)
+	allowed = chat.Bot{
+		GRN: "grn:" + f.slug + "/iam/bot/decl-helper", Name: "helper", Namespace: "org-" + f.slug,
+		Instance: "grn:" + f.slug + "/iam/installation/garam-default-cluster/instance/default", InstanceName: "default",
+		DefaultCluster: true,
+	}
+	forbidden = chat.Bot{
+		GRN: "grn:" + f.slug + "/iam/bot/decl-payroll", Name: "payroll", Namespace: "finance",
+		Instance: "grn:" + f.slug + "/iam/installation/garam-bot-connector/instance/rack", InstanceName: "rack",
+	}
+	f.store.bots = map[grn.GRN][]chat.Bot{o: {allowed, forbidden}}
+	f.store.participants[o][allowed.GRN] = true
+	f.store.participants[o][forbidden.GRN] = true
+	// The decisions so far answer by caller and action alone; these
+	// answer by the bot as well.
+	f.decisions.ExpectedCalls = nil
+	f.answers(func(q policydecision.Question) (bool, error) {
+		if q.Action == org.ActionBotChat {
+			return q.Subject == userGRNOf("member-sub") && q.Resource.String() == allowed.GRN, nil
+		}
+		return f.allowed[permission{q.Subject, q.Action}], nil
+	})
+	return allowed, forbidden
+}
+
+func TestChat_AMemberListsOnlyTheClusterBotsTheyMayChatWith(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, _ := f.clusterBots(t)
+
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.ChatBotList](t, rec).Bots
+	require.Len(t, got, 1, "the bot a forbid names is left out")
+	assert.Equal(t, apigen.ChatBot{
+		Grn: allowed.GRN, Name: "helper", Namespace: allowed.Namespace,
+		Instance: allowed.Instance, InstanceName: "default", DefaultCluster: true,
+	}, got[0], "each bot names where it runs")
+
+	rec = f.do(t, "GET", f.path("/chat/bots"), "", f.reader)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, decodeBody[apigen.ChatBotList](t, rec).Bots, "a member no decision allows chats with none")
+
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionChatRead}] = false
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/chat/bots"), "", f.member).Code, "listing is reading the chat")
+}
+
+func TestChat_AMemberWritesToAClusterBotOnlyWhereTheyMayChatWithIt(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, forbidden := f.clusterBots(t)
+
+	m := f.say(t, f.member, allowed.GRN, "summarize the release")
+	assert.Equal(t, allowed.GRN, m.Recipient)
+	rec := f.do(t, "GET", f.path("/chat/messages?with="+allowed.GRN), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, decodeBody[apigen.ChatMessageList](t, rec).Messages, 1)
+
+	before := len(f.store.messages)
+	assert.Equal(t, http.StatusForbidden,
+		f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+forbidden.GRN+`","body":"pay them"}`, f.member).Code)
+	assert.Equal(t, http.StatusForbidden,
+		f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+allowed.GRN+`","body":"hi"}`, f.reader).Code,
+		"the decision is the caller's")
+	assert.Len(t, f.store.messages, before, "a refused message is kept nowhere")
+
+	f.say(t, f.reader, "grn:"+f.slug+"/iam/bot/ops", "a bot that is not on a cluster asks nothing more")
 }

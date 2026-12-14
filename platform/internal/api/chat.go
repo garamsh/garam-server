@@ -8,6 +8,7 @@ import (
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/chat"
 	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam/platform/internal/policydecision"
 )
 
 // WithChat gives the server the store of the organizations' chats
@@ -213,14 +214,78 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	writeJSON(w, http.StatusOK, out)
 }
 
-// PostChatMessage says something to a member, a bot or a group.
+// PostChatMessage says something to a member, a bot or a group. A bot
+// placed on a cluster of the organization is written to only where the
+// member may chat with it (ADR-0303).
 func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	who, err := s.memberChat(r, orgSlug, org.ActionChatPost)
+	c, err := s.chatCall(r, orgSlug, org.ActionChatPost)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.postChatMessage(w, r, who)
+	s.postChatMessage(w, r, chatSelf{org: c.org, me: c.user.GRN.String()}, func(to string) error {
+		return s.mayChatWith(r, c, to)
+	})
+}
+
+// mayChatWith refuses a member's message to a bot placed on a cluster
+// of the organization that `iam:bot.chat` on that bot does not allow.
+// Any other recipient asks nothing more.
+func (s *Server) mayChatWith(r *http.Request, c *caller, to string) error {
+	isBot, err := s.chats.ClusterBot(r.Context(), c.org, to)
+	if err != nil || !isBot {
+		return err
+	}
+	bot, err := grn.Parse(to)
+	if err != nil {
+		return chat.ErrNoPartner
+	}
+	allowed, err := s.allows(r, c, bot, org.ActionBotChat)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errorx.New(errorx.KindPermissionDenied, "insufficient role")
+	}
+	return nil
+}
+
+// ListChatBots lists the bots placed on the organization's clusters
+// that the caller may chat with, each asked `iam:bot.chat` on the bot
+// as a probe, so a bot left out records no refused attempt (ADR-0303).
+func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.chatCall(r, orgSlug, org.ActionChatRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	bots, err := s.chats.Bots(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	out := apigen.ChatBotList{Bots: make([]apigen.ChatBot, 0, len(bots))}
+	for _, b := range bots {
+		target, err := grn.Parse(b.GRN)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		allowed, err := s.allows(probe, c, target, org.ActionBotChat)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if !allowed {
+			continue
+		}
+		out.Bots = append(out.Bots, apigen.ChatBot{
+			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
+			Instance: b.Instance, InstanceName: b.InstanceName, DefaultCluster: b.DefaultCluster,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // PostBotChatMessage says something as the bot that presents its
@@ -231,10 +296,12 @@ func (s *Server) PostBotChatMessage(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	s.postChatMessage(w, r, who)
+	s.postChatMessage(w, r, who, nil)
 }
 
-func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who chatSelf) {
+// postChatMessage keeps the message of who. may, where given, is asked
+// of the recipient once it is known to be one who may be written to.
+func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who chatSelf, may func(to string) error) {
 	var body apigen.ChatDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -249,6 +316,12 @@ func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who cha
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if may != nil && !isGroup {
+		if err := may(body.To); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	d := chat.Draft{To: body.To, Body: text}
 	if body.RepliedTo != nil {

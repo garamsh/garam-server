@@ -38,6 +38,31 @@ func (s *Store) Participant(ctx context.Context, org grn.GRN, who string) (bool,
 	return found, nil
 }
 
+// ClusterBot implements chat.Store.
+func (s *Store) ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, error) {
+	found, err := s.q.IsClusterBot(ctx, db.IsClusterBotParams{OrgGrn: org.String(), Who: who})
+	if err != nil {
+		return false, pgxerr.Classify(err, "resolve cluster bot", nil, nil)
+	}
+	return found, nil
+}
+
+// Bots implements chat.Store.
+func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
+	rows, err := s.q.ListClusterBots(ctx, org.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list cluster bots", nil, nil)
+	}
+	bots := make([]chat.Bot, 0, len(rows))
+	for _, r := range rows {
+		bots = append(bots, chat.Bot{
+			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, DefaultCluster: r.DefaultCluster,
+		})
+	}
+	return bots, nil
+}
+
 // InGroup implements chat.Store.
 func (s *Store) InGroup(ctx context.Context, org grn.GRN, group, member string) (bool, error) {
 	found, err := s.q.InGroup(ctx, db.InGroupParams{OrgGrn: org.String(), GroupGrn: group, Who: member})

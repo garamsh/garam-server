@@ -351,3 +351,60 @@ func TestChatStore_APostWaitsForTheOrganizationsChatLock(t *testing.T) {
 		t.Fatal("the post did not go through once the lock was released")
 	}
 }
+
+// TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances
+// holds ADR-0303 against the schema: a live declaration of kind Bot on
+// an instance of the organization is a cluster bot and a participant,
+// listed with where it runs, while a tombstoned one, another kind and
+// another organization's are none of them.
+func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatbots")
+	store := chatpg.New(w.pool)
+	slug := w.org.Identifier
+
+	var instance, name string
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT i.grn, i.name FROM instances i JOIN installations n ON n.grn = i.installation_grn
+		WHERE i.org_grn = $1 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'`, w.org.String()).Scan(&instance, &name),
+		"every organization holds its default-cluster instance")
+	place := func(id, kind, ns string, tombstoned bool) {
+		t.Helper()
+		_, err := w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
+		require.NoError(t, err)
+		object := `{}`
+		if tombstoned {
+			object = ""
+		}
+		_, err = w.pool.Exec(ctx, `INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at)
+			VALUES ($1, $2, 1, $3, $4, $1, NULLIF($5, '')::jsonb, 1, $6, now(), now())`, id, instance, kind, ns, object, tombstoned)
+		require.NoError(t, err)
+	}
+	place("decl-chatbots-helper", "Bot", "org-"+slug, false)
+	place("decl-chatbots-gone", "Bot", "org-"+slug, true)
+	place("decl-chatbots-secret", "Secret", "org-"+slug, false)
+
+	helper := "grn:" + slug + "/iam/bot/decl-chatbots-helper"
+	bots, err := store.Bots(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, []chat.Bot{{
+		GRN: helper, Name: "decl-chatbots-helper", Namespace: "org-" + slug,
+		Instance: instance, InstanceName: name, DefaultCluster: true,
+	}}, bots)
+
+	for who, want := range map[string]bool{
+		helper: true,
+		"grn:" + slug + "/iam/bot/decl-chatbots-gone":   false,
+		"grn:" + slug + "/iam/bot/decl-chatbots-secret": false,
+		"grn:someone-else/iam/bot/decl-chatbots-helper": false,
+	} {
+		ok, err := store.ClusterBot(ctx, w.org, who)
+		require.NoError(t, err)
+		assert.Equal(t, want, ok, who)
+		ok, err = store.Participant(ctx, w.org, who)
+		require.NoError(t, err)
+		assert.Equal(t, want, ok, "a cluster bot is a participant: %s", who)
+	}
+	other, err := store.Bots(ctx, grnOf("org", "someone-else"))
+	require.NoError(t, err)
+	assert.Empty(t, other, "another organization holds none of this one's bots")
+}
