@@ -1,6 +1,6 @@
 # ADR 0247: The default cluster runs on plan settings, keeps the home IP and the hosts clean, and holds an organization's AI key sealed for its gateway
 
-> Status: accepted; amended in part by bot ADR 0077 (the screen does not say "not protected": a secret is marked by where it lives, "kept outside the bot", "inside the isolated bot" or "on this PC as it is")
+> Status: accepted; amended in part by bot ADR 0077 (the screen does not say "not protected": a secret is marked by where it lives, "kept outside the bot", "inside the isolated bot" or "on this PC as it is") and ADR-0314 (path 1: a model key names 1 to 64 allowed models, as mvmd's LLM gateway requires)
 > amended by [ADR-0250](./0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)
 > (the plan table also gives a person's own instance its plan)
 > Date: 2026-12-12

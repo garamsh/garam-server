@@ -2462,6 +2462,14 @@ ADRs:
   under the package's action `sh.garam.bot.engine-login` (garam-bot ADR
   0089), answering done, no login, refused, no pkexec or failed, and
   never logging it; accepted (#2702)
+- [0314](./adr/0314-the-desktop-keeps-a-model-key-for-each-bot-given-it-as-an-llm-secret-of-mvmds-machine-api-and-the-daemon-hands-the-bots-engine-the-llm-gateway-and-a-placeholder-drawn-for-its-machine.md)
+  — a model key names 1 to 64 models; the hub keeps a copy of it for
+  each bot given it as an llm secret of the Machine API, from spec
+  release 12, gives a bot on mvmd no key, and hands its binding with no
+  placeholder (interface 12 LINK-6); the daemon draws one for each
+  Machine and hands the bot's engine the LLM gateway's URL and that
+  placeholder (garam-bot ADR 0092); builds 0263's model-key route,
+  amends 0247 path 1; accepted (#2796)
 - [0281](./adr/0281-a-bot-asks-the-owner-a-choice-and-the-inbox-shows-it-with-the-answers-retry-leave-it-and-reply-in-chat.md)
   — a bot asks the owner a choice (retry, leave it, reply in chat) that
   the Inbox shows and the core answers; completes 0264; accepted (#2826)
