@@ -246,6 +246,7 @@ func rowToAgent(row db.Agent) (*agent.Agent, error) {
 		ProvisioningSince: row.ProvisioningSince.Time,
 		RuntimeSince:      row.RuntimeSince.Time,
 		Name:              agent.Name(row.Name.String),
+		ContactPublic:     row.ContactPublic,
 	}, nil
 }
 
@@ -258,6 +259,15 @@ func (s *Store) Rename(ctx context.Context, g grn.GRN, name *agent.Name) (*agent
 	row, err := s.q.RenameAgent(ctx, params)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "rename agent", agent.ErrAgentNotFound, nil)
+	}
+	return rowToAgent(row)
+}
+
+// SetContactPublic sets whether the agent's contact is public.
+func (s *Store) SetContactPublic(ctx context.Context, g grn.GRN, public bool) (*agent.Agent, error) {
+	row, err := s.q.SetAgentContactPublic(ctx, db.SetAgentContactPublicParams{Grn: g.String(), ContactPublic: public})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "set agent contact", agent.ErrAgentNotFound, nil)
 	}
 	return rowToAgent(row)
 }

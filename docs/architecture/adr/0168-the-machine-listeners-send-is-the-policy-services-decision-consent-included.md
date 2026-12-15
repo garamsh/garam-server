@@ -1,8 +1,6 @@
 # ADR 0168: The machine listener's send is the policy service's decision, consent included
 
-> Status: accepted; built in `platform/internal/machineapi`,
-> `platform/internal/cli`, `platform/tests/integration`,
-> `deploy/local` and `deploy/charts/garam` (#1941)
+> Status: superseded by ADR-0321
 > Date: 2026-11-16
 
 Drafted for #1941, which reserves this number, under #1796. It takes

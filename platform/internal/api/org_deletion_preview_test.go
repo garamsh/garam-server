@@ -58,13 +58,6 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 		registerOperator(t, f, slug, id)
 	}
 
-	// 7 consent relations, each with a different counterpart.
-	for _, other := range []string{"b1", "b2", "b3", "b4", "b5", "b6", "b7"} {
-		_, err := f.consents.Grant(ctx, orgGRN,
-			orgGRNOf(other))
-		require.NoError(t, err)
-	}
-
 	// 8 policies. The policy service owns them and the relay returns the
 	// whole list.
 	relay := &storedPolicies{listed: make([]policyrelay.Policy, 8)}
@@ -82,7 +75,6 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	assert.Equal(t, 8, body.Counts.Policies)
 	assert.Equal(t, 4, body.Counts.Agents)
 	assert.Equal(t, 6, body.Counts.Operators)
-	assert.Equal(t, 7, body.Counts.Consents)
 }
 
 // The preview names what deleting destroys by counts alone. An
@@ -184,8 +176,7 @@ func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
 	slug := createOrg(t, f, owner, "acme")
 	orgGRN := orgGRNOf(slug)
 	ownerGRN := userGRNOf("owner-sub")
-	// Only the delete. No iam:bot.read, no iam:operator.read, no consent
-	// read.
+	// Only the delete. No iam:bot.read, no iam:operator.read.
 	f.permit(permission{ownerGRN, org.ActionOrgDelete})
 
 	ctx := testCtx(t)
@@ -195,8 +186,6 @@ func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
 	a, err := agent.New(agentGRN, orgGRN)
 	require.NoError(t, err)
 	require.NoError(t, f.agents.Create(ctx, a))
-	_, err = f.consents.Grant(ctx, orgGRN, orgGRNOf("elsewhere"))
-	require.NoError(t, err)
 
 	// The control: this caller may not list agents.
 	rec := f.do(t, "GET", "/orgs/"+slug+"/agents", "", owner)
@@ -212,7 +201,6 @@ func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
 	// them regardless, so the preview names them regardless.
 	assert.Equal(t, 1, body.Counts.Agents, "agents are counted without iam:bot.read")
 	assert.Equal(t, 1, body.Counts.Operators)
-	assert.Equal(t, 1, body.Counts.Consents)
 
 	// A real zero, from an organization that holds none of these.
 	assert.Zero(t, body.Counts.Groups, "zero here is nothing-there")

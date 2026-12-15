@@ -22,7 +22,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
@@ -83,7 +82,7 @@ func newListStack(t *testing.T) *listStack {
 	s.ada, s.adaGRN = session("ada")
 	s.dan, s.danGRN = session("dan")
 
-	srv := api.NewServer(users, orgs, s.agents, nil, messagepg.New(p), nil,
+	srv := api.NewServer(users, orgs, s.agents, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), nil,
 		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))

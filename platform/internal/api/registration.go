@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/registration"
 )
@@ -523,10 +524,14 @@ func registeredBotsToAPI(bots []registration.Bot) apigen.RegisteredBotList {
 	return out
 }
 
+// mailToAPI renders a registered bot's mail. Its writer is a member of
+// the organization the bot is registered with, or the bot, each
+// authorized as such when it was written (ADR-0255), so it stands in
+// that organization (ADR-0321).
 func mailToAPI(m registration.Mail) apigen.BotMail {
 	out := apigen.BotMail{
 		Id: m.ID, Bot: m.Bot.String(), Person: m.Person.String(), Direction: apigen.BotMailDirection(m.Direction),
-		Body: m.Body, CreatedAt: m.CreatedAt,
+		Body: m.Body, CreatedAt: m.CreatedAt, Standing: apigen.BotMailStanding(message.StandingInOrg),
 	}
 	if m.InReplyTo != "" {
 		out.InReplyTo = &m.InReplyTo

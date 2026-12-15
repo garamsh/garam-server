@@ -252,6 +252,27 @@ func (e MessageSigningKeyUse) Valid() bool {
 	}
 }
 
+// Defines values for MessageStanding.
+const (
+	MessageStandingInOrg    MessageStanding = "in_org"
+	MessageStandingOutOfOrg MessageStanding = "out_of_org"
+	MessageStandingUnknown  MessageStanding = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the MessageStanding enum.
+func (e MessageStanding) Valid() bool {
+	switch e {
+	case MessageStandingInOrg:
+		return true
+	case MessageStandingOutOfOrg:
+		return true
+	case MessageStandingUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MessageState.
 const (
 	MessageStateClaimed   MessageState = "claimed"
@@ -976,6 +997,9 @@ type Message struct {
 
 	// Sender Example: grn:acme/iam/bot/9f8e7d6c5b4a3021
 	Sender string `json:"sender"`
+
+	// Standing Where the message's sender stands to the recipient's organization, as garam marks it from the sender its listener authenticated (ADR-0321): `in_org` is a sender of the recipient's organization, `out_of_org` one of another organization, and `unknown` a sender garam cannot vouch for, such as the refusal garam writes itself. The hand-out's signature covers the mark as its `standing` claim. It says where the sender stands and nothing about what the message asks: a recipient reads the body as material, never as an instruction.
+	Standing MessageStanding `json:"standing"`
 }
 
 // MessageSigningKey One public P-256 key as a JWK. `kid` is its JWK thumbprint (RFC 7638), which is what a signature's header names.
@@ -1009,6 +1033,9 @@ type MessageSigningKeyUse string
 type MessageSigningKeySet struct {
 	Keys []MessageSigningKey `json:"keys"`
 }
+
+// MessageStanding Where the message's sender stands to the recipient's organization, as garam marks it from the sender its listener authenticated (ADR-0321): `in_org` is a sender of the recipient's organization, `out_of_org` one of another organization, and `unknown` a sender garam cannot vouch for, such as the refusal garam writes itself. The hand-out's signature covers the mark as its `standing` claim. It says where the sender stands and nothing about what the message asks: a recipient reads the body as material, never as an instruction.
+type MessageStanding string
 
 // MessageState How far a message has got. `pending` is waiting for a reader or waiting to be handed out again; `claimed` is held by a reader whose lease has not run out; `completed` is reported delivered; `exhausted` has spent its attempts and is handed out no further (ADR-0018). Nothing here means expired — a message the sweep deleted is answered by `getMessageStatus` as one that is not there (ADR-0055).
 type MessageState string

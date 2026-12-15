@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-// Consents has no content links, so every prefetch belongs to the
+// Settings has no content links, so every prefetch belongs to the
 // shell.
 test.describe("console navigation prefetch", () => {
   test("prefetches a section only once the visitor points at it", async ({
@@ -15,7 +15,7 @@ test.describe("console navigation prefetch", () => {
       }
     });
 
-    await page.goto(`${base}/consents`);
+    await page.goto(`${base}/settings`);
     const sections = page.getByRole("list", { name: "Admin", exact: true });
     await expect(
       sections.getByRole("link", { name: "Projects", exact: true }),

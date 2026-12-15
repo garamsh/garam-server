@@ -172,8 +172,11 @@ type signedClaims struct {
 	Org           string `json:"org"`
 	MessageID     string `json:"message_id"`
 	ContentSHA256 string `json:"content_sha256"`
-	Iat           int64  `json:"iat"`
-	Exp           int64  `json:"exp"`
+	// Standing is the mark garam put on the message (ADR-0321), so a
+	// relay that changed it breaks the signature.
+	Standing string `json:"standing"`
+	Iat      int64  `json:"iat"`
+	Exp      int64  `json:"exp"`
 }
 
 // signatureHeader is the protected header, and nothing else is in it: a
@@ -221,6 +224,7 @@ func (s *openKey) Sign(ctx context.Context, c *Claim) (Signed, error) {
 		Org:           m.Recipient.Organization,
 		MessageID:     string(m.ID),
 		ContentSHA256: encode(digest[:]),
+		Standing:      string(m.Standing()),
 		Iat:           c.ClaimedAt.Unix(),
 		Exp:           c.ClaimedAt.Add(s.validity).Unix(),
 	})

@@ -34,6 +34,14 @@ UPDATE agents SET name = sqlc.narg('name')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
+-- Whether an agent of another organization may send the agent a
+-- message (ADR-0321), and nothing else: updated_at, which a state
+-- report moves, stays.
+-- name: SetAgentContactPublic :one
+UPDATE agents SET contact_public = sqlc.arg('contact_public')
+WHERE grn = sqlc.arg('grn')
+RETURNING *;
+
 -- name: ListAgentsByOrg :many
 SELECT * FROM agents
 WHERE org_grn = sqlc.arg('org_grn')

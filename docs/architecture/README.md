@@ -483,9 +483,9 @@ Responsibility documents:
   presents to the browser-facing one, and how a first-party service
   acts in an organization
 - [messaging.md](./messaging.md) — the durable queue a message reaches
-  an agent or a bot through, the consent that lets one cross an
-  organization boundary, and the signature on every message garam
-  hands out
+  an agent or a bot through, the mark of where its sender stands and
+  the public contact that lets one cross an organization boundary, and
+  the signature on every message garam hands out
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
   which holds message sends alone
 - [grn-model.md](./grn-model.md) — the GRN resource naming model
@@ -1341,7 +1341,7 @@ ADRs:
   since #1887 and its send still refusing before the engine;
   supersedes
   0035 in part, on the send-path precondition, and 0024 in part, on
-  the refusal before the engine
+  the refusal before the engine; superseded by 0321
 - [0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md)
   — the policy service records every write of a policy, kept as long as
   its organization exists, and every denial, removed 90 days after it
@@ -1549,7 +1549,8 @@ ADRs:
   one text naming neither consent nor absence and a same-organization
   denial a 403; a service that cannot be reached fails the send
   closed, and `serve machine` with no `GARAM_POLICY_ADDR` fails at
-  start; accepted, built (#1941); takes ADR-0147's owed round
+  start; built (#1941); takes ADR-0147's owed round; superseded by
+  0321
 - [0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md)
   — the browser API creates, versions, activates, rolls back, deletes,
   reads and lists an organization's role links, guardrails and permits
@@ -2530,3 +2531,18 @@ ADRs:
   once, allowing every tool as before; supersedes 0219 decision 17;
   accepted, built in part: messages wake none until #2949 marks them
   (#2950)
+- [0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)
+  — chat is between a person and a bot and is all that wakes one; bots
+  send each other Inbox messages and members send each other member
+  mail; the message server marks each message it hands out `in_org`,
+  `out_of_org` or `unknown` from the sender its listener authenticated,
+  under the signature; the consent relation, its routes, console screen
+  and feed go, a send across the boundary is admitted where the
+  recipient's contact is public (`contact_public`, off by default) and
+  being in one organization admits nothing by itself; the PC grants
+  nothing, so a bot's chat or wake to a bot is denied and the
+  bot-to-bot switch goes; a message reaches a bot or an automation as
+  quoted material; an organization's chat holds a person and a bot,
+  its member-to-member messages moving once into member mail;
+  supersedes 0147, 0168, 0219 decision 12 rule 4 and decision 13's
+  switch, and 0274 on who chats with whom; accepted (#2949)

@@ -99,3 +99,27 @@ func TestNew_RejectsAMessageNothingCouldBeDoneWith(t *testing.T) {
 		})
 	}
 }
+
+// TestStandingOf marks a sender by the organization the listener
+// authenticated it in (ADR-0321): another organization is out_of_org,
+// one the listener did not authenticate is unknown whatever it names,
+// and the recipient's own organization is in_org.
+func TestStandingOf(t *testing.T) {
+	recipient := grn.New("acme", "bot", "0a1b2c3d4e5f6071")
+	tests := []struct {
+		name     string
+		sender   grn.GRN
+		verified bool
+		want     message.Standing
+	}{
+		{"another organization", grn.New("globex", "bot", "9f8e7d6c5b4a3021"), true, message.StandingOutOfOrg},
+		{"no authenticated sender", grn.New("acme", "bot", "9f8e7d6c5b4a3021"), false, message.StandingUnknown},
+		{"no sender at all", grn.GRN{}, true, message.StandingUnknown},
+		{"the same organization", grn.New("acme", "bot", "9f8e7d6c5b4a3021"), true, message.StandingInOrg},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, message.StandingOf(tt.sender, recipient, tt.verified))
+		})
+	}
+}

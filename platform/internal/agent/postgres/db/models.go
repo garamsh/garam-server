@@ -18,6 +18,7 @@ type Agent struct {
 	Name              pgtype.Text
 	ProvisioningSince pgtype.Timestamptz
 	RuntimeSince      pgtype.Timestamptz
+	ContactPublic     bool
 }
 
 type AgentActivation struct {

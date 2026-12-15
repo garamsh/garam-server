@@ -74,7 +74,7 @@ func (s *messageService) Post(_ context.Context, sender, recipient grn.GRN, key,
 	if s.err != nil {
 		return nil, s.err
 	}
-	return message.New(recipient, sender, key, body)
+	return authored(recipient, sender, key, body, author)
 }
 
 func (s *messageService) PostWithinBudget(_ context.Context, sender, recipient grn.GRN, key, body string, author message.Author, created time.Time, _ *message.Fence) (*message.Message, error) {
@@ -82,7 +82,17 @@ func (s *messageService) PostWithinBudget(_ context.Context, sender, recipient g
 	if s.err != nil {
 		return nil, s.err
 	}
-	return message.New(recipient, sender, key, body)
+	return authored(recipient, sender, key, body, author)
+}
+
+// authored is the message the queue would store, written by author.
+func authored(recipient, sender grn.GRN, key, body string, author message.Author) (*message.Message, error) {
+	m, err := message.New(recipient, sender, key, body)
+	if err != nil {
+		return nil, err
+	}
+	m.Author = author
+	return m, nil
 }
 
 func (s *messageService) Refuse(_ context.Context, sender, recipient grn.GRN, _ *message.Fence) error {
@@ -280,8 +290,9 @@ func TestServer_ActsOnTheQueueThePathNames(t *testing.T) {
 }
 
 // refusalBody is what garam stores in answer to a send it will not
-// route: the same words whichever question refused it, naming neither
-// consent nor the recipient's absence (ADR-0168).
+// route: the same words whichever question refused it, saying neither
+// that the recipient's contact is private nor that it is absent
+// (ADR-0321).
 func refusalBody(recipient grn.GRN) string {
 	return "garam could not deliver your message to " + recipient.String() +
 		": a message to this recipient is not permitted"
@@ -302,7 +313,7 @@ func refused(sender, recipient grn.GRN, key string) messageCall {
 
 // TestServer_AdmitsARecipientNoAgentAnswersToWithoutAskingTheService
 // covers the recipients inside the sender's organization the policy
-// service is never asked about (ADR-0168): an agent id garam holds no
+// service is never asked about (ADR-0321): an agent id garam holds no
 // row for and a GRN of another type, each stored as ADR-0013's routing
 // failure. The agent garam holds is the control: it is asked, so the
 // silence is the recipient's and not the surface's.
@@ -334,80 +345,78 @@ func TestServer_AdmitsARecipientNoAgentAnswersToWithoutAskingTheService(t *testi
 		"a recipient of another type needs no read of the agents")
 }
 
-// TestServer_RefusesAcrossTheBoundaryARecipientThatIsNoAgentUnasked
-// covers the recipients the service cannot be asked about across the
-// boundary (ADR-0168): an organization and a group of another
-// organization. Each is answered 201 with garam's refusal stored. The
-// allowed agent is the control, so the refusal is the recipient's type
-// and not a surface that refuses every crossing.
-func TestServer_RefusesAcrossTheBoundaryARecipientThatIsNoAgentUnasked(t *testing.T) {
+// TestServer_ReachesAcrossTheBoundaryAPublicContactAlone covers every
+// recipient of another organization (ADR-0321): an agent whose contact
+// is public is stored, and a private agent, an agent garam holds no row
+// for, an organization and a group are each answered 201 with garam's
+// refusal, in the same words, so the sender learns nothing of the
+// other organization. The policy service is never asked across the
+// boundary, so its allow of every pair admits none of them.
+func TestServer_ReachesAcrossTheBoundaryAPublicContactAlone(t *testing.T) {
 	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	foreign := agentGRN("globex", "0a1b2c3d4e5f6071")
-	messages := &messageService{}
-	decisions := allowing([2]grn.GRN{sender, foreign})
-	held := holding()
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions, held, sender)
-
-	status, body := send(t, client, http.MethodPost, url+"/messages", submission(foreign, "key-1"))
-	require.Equal(t, http.StatusCreated, status, body)
-	for i, recipient := range []grn.GRN{organization("globex"), groupGRN("globex", "engineering")} {
-		status, body = send(t, client, http.MethodPost, url+"/messages", submission(recipient, "key-"+strconv.Itoa(i+2)))
-		require.Equal(t, http.StatusCreated, status, body)
-		assert.Contains(t, body, `"recipient":"`+sender.String()+`"`, "the refusal came back to the sender")
-	}
-
-	assert.Equal(t, []messageCall{
-		posted(sender, foreign, "key-1"),
-		refused(sender, organization("globex"), "key-2"),
-		refused(sender, groupGRN("globex", "engineering"), "key-3"),
-	}, messages.calls)
-	assert.Equal(t, []policydecision.Question{
-		{Subject: sender, Action: message.ActionSend, Resource: foreign},
-	}, decisions.asked, "the service was asked about a recipient it can only refuse")
-	assert.Empty(t, held.asked, "the agents of another organization were read")
-}
-
-// TestServer_TheServiceDecidesASendAcrossTheBoundary covers every agent
-// recipient of another organization: the service's allow is stored,
-// its deny is answered 201 with garam's refusal, and an agent garam
-// holds no row for is that deny too, in the same words, so the sender
-// learns nothing of the other organization (ADR-0168). The agents of
-// the other organization are not read.
-func TestServer_TheServiceDecidesASendAcrossTheBoundary(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	consenting := agentGRN("globex", "0a1b2c3d4e5f6071")
-	refusing := agentGRN("globex", "1122334455667788")
+	public := agentGRN("globex", "0a1b2c3d4e5f6071")
+	private := agentGRN("globex", "1122334455667788")
 	ghost := agentGRN("initech", "deadbeefdeadbeef")
+	org, group := organization("globex"), groupGRN("globex", "engineering")
 	messages := &messageService{}
-	decisions := allowing([2]grn.GRN{sender, consenting})
-	held := holding()
+	decisions := allowing([2]grn.GRN{sender, public}, [2]grn.GRN{sender, private}, [2]grn.GRN{sender, ghost})
+	held := holding(private).publicly(public)
 	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions, held, sender)
 
-	for i, recipient := range []grn.GRN{consenting, refusing, ghost} {
+	for i, recipient := range []grn.GRN{public, private, ghost, org, group} {
 		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "key-"+strconv.Itoa(i)))
 		require.Equal(t, http.StatusCreated, status, body)
 	}
 
 	assert.Equal(t, []messageCall{
-		posted(sender, consenting, "key-0"),
-		refused(sender, refusing, "key-1"),
+		posted(sender, public, "key-0"),
+		refused(sender, private, "key-1"),
 		refused(sender, ghost, "key-2"),
-	}, messages.calls, "exactly the allowed pair's message crossed")
-	assert.NotContains(t, refusalBody(ghost), "consent")
-	assert.Equal(t, []policydecision.Question{
-		{Subject: sender, Action: message.ActionSend, Resource: consenting},
-		{Subject: sender, Action: message.ActionSend, Resource: refusing},
-		{Subject: sender, Action: message.ActionSend, Resource: ghost},
-	}, decisions.asked)
-	assert.Empty(t, held.asked, "the agents of another organization were read")
+		refused(sender, org, "key-3"),
+		refused(sender, group, "key-4"),
+	}, messages.calls, "exactly the public contact's message crossed")
+	assert.Equal(t, refusalBody(private), strings.ReplaceAll(refusalBody(ghost), ghost.String(), private.String()),
+		"a private contact and an absent one read alike")
+	assert.Empty(t, decisions.asked, "the service was asked across the boundary")
+	assert.Equal(t, []grn.GRN{public, private, ghost}, held.asked,
+		"a recipient of another type needs no read of the agents")
+}
+
+// TestServer_MarksWhereTheSenderStands holds the mark garam puts on a
+// message (ADR-0321): the sender the listener authenticated, of the
+// recipient's organization, is in_org; of another, out_of_org; and
+// the refusal garam writes itself, under an identity nobody
+// authenticated, is unknown.
+func TestServer_MarksWhereTheSenderStands(t *testing.T) {
+	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+	public := agentGRN("globex", "0a1b2c3d4e5f6071")
+	private := agentGRN("globex", "1122334455667788")
+	messages := &messageService{}
+	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
+		allowing([2]grn.GRN{sender, sibling}), holding(sibling, private).publicly(public), sender)
+
+	for _, tt := range []struct {
+		recipient grn.GRN
+		standing  string
+	}{
+		{sibling, "in_org"},
+		{public, "out_of_org"},
+		{private, "unknown"},
+	} {
+		status, body := send(t, client, http.MethodPost, url+"/messages", submission(tt.recipient, "mark-"+tt.recipient.Identifier))
+		require.Equal(t, http.StatusCreated, status, body)
+		assert.Contains(t, body, `"standing":"`+tt.standing+`"`, tt.recipient.String())
+	}
 }
 
 // TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt holds the
 // service's denial of a send inside the organization to the record of
 // it: the send reaches the queue as a refused send and nothing else
-// (ADR-0106), and is answered 403 (ADR-0168). The admitted send beside
+// (ADR-0106), and is answered 403. The admitted send beside
 // it records no refusal, so the record is the denial's. A record that
 // cannot be written is the answer, so no refusal goes unrecorded.
+// Being of one organization admits nothing by itself (ADR-0321).
 func TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt(t *testing.T) {
 	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
 	denied := agentGRN("acme", "deadbeefdeadbeef")
@@ -433,39 +442,37 @@ func TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt(t *testing.T) {
 }
 
 // TestServer_StoresNothingWhenThePolicyServiceCannotDecide keeps the
-// surface closed on a service that is not there, for the question
-// inside the organization and the one across it, and on a surface
-// holding no service at all (ADR-0168). The accepted message sits
-// beside each, because a surface that stored nothing at all would pass
-// the refusal alone.
+// surface closed on a service that is not there for the question
+// inside the organization, and on a surface holding no service at all.
+// Across the boundary the service is not asked (ADR-0321), so a public
+// contact is reached whatever the service says. The accepted message
+// sits beside each refusal, because a surface that stored nothing at
+// all would pass the refusal alone.
 func TestServer_StoresNothingWhenThePolicyServiceCannotDecide(t *testing.T) {
 	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
 	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
 	foreign := agentGRN("globex", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	decisions := allowing([2]grn.GRN{sender, sibling}, [2]grn.GRN{sender, foreign})
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions, holding(sibling), sender)
+	decisions := allowing([2]grn.GRN{sender, sibling})
+	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions,
+		holding(sibling).publicly(foreign), sender)
 
-	for _, recipient := range []grn.GRN{sibling, foreign} {
-		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "ok-"+recipient.Organization))
-		require.Equal(t, http.StatusCreated, status, body)
-	}
+	status, body := send(t, client, http.MethodPost, url+"/messages", submission(sibling, "ok-acme"))
+	require.Equal(t, http.StatusCreated, status, body)
 
 	decisions.err = errorx.New(errorx.KindUnavailable, "policy channel is TRANSIENT_FAILURE")
-	for _, recipient := range []grn.GRN{sibling, foreign} {
-		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "down-"+recipient.Organization))
-		assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	}
+	status, body = send(t, client, http.MethodPost, url+"/messages", submission(sibling, "down-acme"))
+	assert.Equal(t, http.StatusServiceUnavailable, status, body)
+	status, body = send(t, client, http.MethodPost, url+"/messages", submission(foreign, "down-globex"))
+	require.Equal(t, http.StatusCreated, status, body)
 
 	bare, bareClient := listener(t, &agentService{}, nil, messages, unwatched(t), nil, holding(sibling), sender)
-	for _, recipient := range []grn.GRN{sibling, foreign} {
-		status, body := send(t, bareClient, http.MethodPost, bare+"/messages", submission(recipient, "bare-"+recipient.Organization))
-		assert.Equal(t, http.StatusServiceUnavailable, status, body)
-	}
+	status, body = send(t, bareClient, http.MethodPost, bare+"/messages", submission(sibling, "bare-acme"))
+	assert.Equal(t, http.StatusServiceUnavailable, status, body)
 
 	assert.Equal(t, []messageCall{
 		posted(sender, sibling, "ok-acme"),
-		posted(sender, foreign, "ok-globex"),
+		posted(sender, foreign, "down-globex"),
 	}, messages.calls, "a message nothing decided reached the queue")
 }
 
@@ -680,14 +687,14 @@ func TestServer_AnswersEachBudgetRefusalWithItsOwnStatus(t *testing.T) {
 // holds that the cross-organization refusal of an outbox entry is
 // written through the same budgeted write, carrying the entry's
 // creation instant, so an expired entry stores no refusal either. The
-// allowed pair is the control: its entry is stored as submitted.
+// public contact is the control: its entry is stored as submitted.
 func TestServer_RefusesAnOutboxMessageAcrossTheBoundaryUnderItsBudget(t *testing.T) {
 	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
 	foreign := agentGRN("globex", "0a1b2c3d4e5f6071")
 	stranger := agentGRN("initech", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
 	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
-		allowing([2]grn.GRN{sender, foreign}), holding(), sender)
+		allowing(), holding().publicly(foreign), sender)
 	created := time.Date(2026, time.October, 4, 18, 7, 52, 0, time.UTC)
 
 	status, _, body := outboxSend(t, client, url, message.TokenDeliveryContractVersion, outboxEntry(foreign, "entry-1", created.Format(time.RFC3339)))

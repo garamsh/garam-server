@@ -40,7 +40,6 @@ type fixture struct {
 	orgs         *fakeOrgStore
 	agents       *fakeAgentStore
 	operators    *fakeOperatorStore
-	consents     *fakeConsentStore
 	leases       *fakeWatchLeases
 	relay        *fakeTurnEvents
 	sessions     *fakeSessionStore
@@ -82,7 +81,6 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		orgs:        newFakeOrgStore(),
 		agents:      newFakeAgentStore(),
 		operators:   newFakeOperatorStore(),
-		consents:    newFakeConsentStore(),
 		leases:      newFakeWatchLeases(),
 		relay:       newFakeTurnEvents(),
 		sessions:    newFakeSessionStore(),
@@ -114,7 +112,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = watches.Receive(ctx) }()
-	srv := api.NewServer(f.users, f.orgs, f.agents, f.operators, f.consents, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
+	srv := api.NewServer(f.users, f.orgs, f.agents, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
 		WithDeviceGrant(f.devices).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).

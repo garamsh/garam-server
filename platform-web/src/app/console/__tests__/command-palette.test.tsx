@@ -153,11 +153,10 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "app access");
+    await user.type(screen.getByRole("combobox"), "audit log");
     await user.keyboard("{Enter}");
 
-    // App access has no sidebar entry; the palette reaches it.
-    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/consents");
+    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/audit");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -166,13 +165,13 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "acce");
-    expect(screen.getByRole("option", { name: "App access" })).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "udit");
+    expect(screen.getByRole("option", { name: "Audit log" })).toBeVisible();
 
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "ap acs");
+    await user.type(screen.getByRole("combobox"), "au lg");
     expect(
-      screen.queryByRole("option", { name: "App access" }),
+      screen.queryByRole("option", { name: "Audit log" }),
     ).not.toBeInTheDocument();
     // The organization's objects are searched too, so the answer waits
     // on that search.

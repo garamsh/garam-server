@@ -29,7 +29,6 @@ describe("parseConsolePath", () => {
     "projects",
     "apps",
     "places",
-    "consents",
     "permissions",
     "audit",
   ])("reads the %s section", (segment) => {
@@ -118,7 +117,7 @@ describe("parseConsolePath", () => {
     // The section's former address redirects before the shell reads it.
     "/console/orgs/acme/policies",
     // A section without item pages has nothing below it.
-    "/console/orgs/acme/consents/deeper",
+    "/console/orgs/acme/audit/deeper",
     "/console/orgs/acme/teams/eng/deeper",
   ])("does not place %s", (pathname) => {
     expect(parseConsolePath(pathname)).toEqual({ kind: "unknown" });

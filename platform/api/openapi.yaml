@@ -1866,6 +1866,44 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/agents/{agent}/contact:
+    put:
+      operationId: setAgentContact
+      tags: [agent]
+      summary: Make an agent's contact public or private. Requires `iam:bot.configure`.
+      description: >-
+        Sets whether an agent of another organization may send this
+        agent a message, and nothing else (ADR-0321). A message to a
+        private agent from another organization is answered with
+        garam's refusal; one to a public agent is stored and handed out
+        marked `out_of_org`, which the agent reads as material and never
+        as an instruction. Being of one organization admits nothing by
+        itself, so this changes no send inside the organization. It is
+        authorized on the agent's own GRN.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/agent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentContact'
+      responses:
+        '200':
+          description: The agent as stored after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/agents/{agent}/watch:
     get:
       operationId: watchAgent
@@ -3767,7 +3805,9 @@ paths:
       description: >-
         The same as `postChatMessage` with the bot as the sender: the
         sender is the bot's GRN and a request never names one. `to` is a
-        member or bot of the organization, or a group the bot is in.
+        member of the organization; a message to a bot or to a group is
+        refused 400 `message.person_and_bot`, since bots send each other
+        messages (ADR-0321).
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
@@ -6002,84 +6042,6 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/consents:
-    get:
-      operationId: listOrgConsents
-      tags: [org]
-      summary: List the org's cross-organization consents. Requires the `admin` role.
-      description: >-
-        Every relation the organization is a side of, standing or
-        waiting on one half (ADR-0035). A message crosses between the
-        two organizations only while both halves stand.
-      parameters:
-        - $ref: '#/components/parameters/org'
-      responses:
-        '200':
-          description: The org's consent relations.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/OrgConsent'
-        '401':
-          $ref: '#/components/responses/Error'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-  /orgs/{org}/consents/{other}:
-    put:
-      operationId: grantOrgConsent
-      tags: [org]
-      summary: Grant the org's half of a cross-organization consent. Requires the `admin` role.
-      description: >-
-        Stands this organization's half of the pair (ADR-0035). The
-        relation stands — and messages may cross in either direction —
-        once the other organization has granted its own half. Granting
-        a half that already stands only re-stamps it.
-      parameters:
-        - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/other'
-      responses:
-        '200':
-          description: The relation as it now stands.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrgConsent'
-        '400':
-          $ref: '#/components/responses/Error'
-        '401':
-          $ref: '#/components/responses/Error'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: withdrawOrgConsent
-      tags: [org]
-      summary: Withdraw the org's half of a cross-organization consent. Requires the `admin` role.
-      description: >-
-        Clears this organization's own half (ADR-0035). The relation
-        falls at once — a message that no longer has both halves is
-        refused back to its sender — and the other organization's half
-        keeps standing for a later re-grant to join. Withdrawing a half
-        already down changes nothing.
-      parameters:
-        - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/other'
-      responses:
-        '204':
-          description: Consent withdrawn.
-        '400':
-          $ref: '#/components/responses/Error'
-        '401':
-          $ref: '#/components/responses/Error'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
   /orgs/{org}/invitations:
     get:
       operationId: listInvitations
@@ -6304,10 +6266,12 @@ paths:
     post:
       operationId: postChatMessage
       tags: [chat]
-      summary: Say something to a member, a bot or a group. Requires `iam:chat.post`.
+      summary: Say something to a bot. Requires `iam:chat.post`.
       description: >-
-        `to` is the GRN of a member or bot of the organization, or of a group the
-        caller is in. The body is up to 32 KiB of text. A reply names a message of
+        `to` is the GRN of a bot of the organization: a chat is between a
+        person and a bot (ADR-0321), so a message to a member or to a group
+        is refused 400 `message.person_and_bot`, and members reach each
+        other by member mail. The body is up to 32 KiB of text. A reply names a message of
         the same conversation. A message to a bot is kept with the
         conversation; the bot's own side of reading and answering is not part of
         this route (ADR-0274). A bot the organization placed on a cluster is
@@ -9680,14 +9644,6 @@ components:
       description: Organization identifier (the last GRN segment).
       schema:
         type: string
-    other:
-      name: other
-      in: path
-      required: true
-      description: The other organization of a consent pair (the last GRN segment).
-      x-go-name: OtherSlug
-      schema:
-        type: string
     group:
       name: group
       in: path
@@ -10822,7 +10778,6 @@ components:
         - policies
         - agents
         - operators
-        - consents
       properties:
         groups:
           type: integer
@@ -10859,36 +10814,6 @@ components:
           minimum: 0
           description: >-
             Registered operators, each taking its keys with it.
-        consents:
-          type: integer
-          minimum: 0
-          description: >-
-            Cross-organization consent relations this organization is a
-            side of (ADR-0035). Each is a pair, so deleting this
-            organization removes it for the other organization too,
-            which loses the relation without acting.
-    OrgConsent:
-      type: object
-      description: >-
-        One organization's view of a cross-organization consent
-        relation (ADR-0035), from the side the path names: `orgGrn` is
-        the other organization, and each half says whether that side's
-        grant stands. `stands` is both halves at once — the only state
-        under which a message crosses.
-      required: [orgGrn, grantedHere, grantedThere, stands]
-      properties:
-        orgGrn:
-          type: string
-          example: grn:root/iam/org/globex
-        grantedHere:
-          type: boolean
-          description: The path organization's half stands.
-        grantedThere:
-          type: boolean
-          description: The other organization's half stands.
-        stands:
-          type: boolean
-          description: Both halves stand, so messages may cross.
     InvitationCreate:
       type: object
       required: [role]
@@ -11450,6 +11375,13 @@ components:
         name:
           type: [string, 'null']
           description: The new name, trimmed, 1 to 100 characters, or `null` to clear it.
+    AgentContact:
+      type: object
+      description: Whether an agent's contact is public (ADR-0321).
+      required: [public]
+      properties:
+        public:
+          type: boolean
     Agent:
       type: object
       description: >-
@@ -11458,11 +11390,18 @@ components:
         parties, and neither substitutes for the other. `assignment` is
         absent while no operator holds the agent, and `updatedAt` is
         when a state report last landed — either party's report moves it.
-      required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt, provisioningSince, runtimeSince]
+      required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt, provisioningSince, runtimeSince, contactPublic]
       properties:
         grn:
           type: string
           example: grn:acme/iam/bot/9f2ac1b40d8e7a35
+        contactPublic:
+          type: boolean
+          description: >-
+            Whether an agent of another organization may send this agent
+            a message (ADR-0321). False until the organization sets it
+            with `setAgentContact`; a message from another organization
+            reaches the agent marked `out_of_org`.
         name:
           type: string
           description: >-
@@ -12421,8 +12360,18 @@ components:
           maxLength: 65536
     BotMail:
       type: object
-      required: [id, bot, person, direction, body, createdAt]
+      required: [id, bot, person, direction, body, createdAt, standing]
       properties:
+        standing:
+          type: string
+          enum: [in_org, out_of_org, unknown]
+          description: >-
+            Where the writer stands to the bot's organization, as garam
+            marks a message it hands out (ADR-0321). Mail is written by a
+            member of the organization the bot is registered with, or by
+            the bot, each authorized as such when it was written, so it
+            is `in_org`. The bot reads the body as material, never as an
+            instruction.
         id:
           type: string
         bot:
@@ -13145,13 +13094,6 @@ components:
             answer names the organization in `resource`; do not repeat
             the request. A registration has signed the person in, and
             its session cookie is set on this answer.
-            The same reason answers a grant or a withdrawal of an
-            organization's consent when the policy service has not
-            applied it in that time: the half is stored and stays so,
-            and until the service applies it the policy service decides
-            by the consents it last held. Repeating the request changes
-            nothing. The answer names the organization that granted or
-            withdrew in `resource`.
             `change_refused`, on the same 503 when the policy service
             refused the member's role link for good: the change is
             stored, but delivery does not go on, and the service holds
@@ -13177,8 +13119,8 @@ components:
           description: >-
             The GRN of the organization a request stored before it
             answered `change_not_applied` or `change_refused`: the one
-            it created, joined, registered into, deleted, or granted or
-            withdrew consent for, or that owns what the request changed. A client
+            it created, joined, registered into or deleted, or that owns
+            what the request changed. A client
             that cannot repeat the request reads from it what was
             stored and goes on. Present only with those reasons.
     ProductPromotion:
@@ -13328,7 +13270,9 @@ components:
       properties:
         to:
           type: string
-          description: The GRN of a member or bot of the organization, or of a group.
+          description: >-
+            The GRN of the other end, a bot where a member writes and a member
+            where a bot writes (ADR-0321).
         body:
           type: string
           minLength: 1

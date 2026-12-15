@@ -17,7 +17,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
@@ -963,96 +962,6 @@ func (s *fakeAgentStore) ListAssignmentsByOrg(_ context.Context, orgGRN grn.GRN)
 	return out, nil
 }
 
-// fakeConsentStore is an in-memory message.ConsentStore double. It
-// decides the way the real store does: one row per ordered pair, each
-// half standing from its side's grant until that side withdraws, and a
-// row neither half stands in is gone.
-type fakeConsentStore struct {
-	message.ConsentStore
-	mu     sync.Mutex
-	grants map[string]map[string]bool // pair key → org GRN → half stands
-	err    error
-}
-
-func newFakeConsentStore() *fakeConsentStore {
-	return &fakeConsentStore{grants: map[string]map[string]bool{}}
-}
-
-func consentPairKey(a, b grn.GRN) string {
-	if b.String() < a.String() {
-		a, b = b, a
-	}
-	return a.String() + "|" + b.String()
-}
-
-func (s *fakeConsentStore) Grant(_ context.Context, orgGRN, other grn.GRN) (*message.Consent, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	k := consentPairKey(orgGRN, other)
-	halves, ok := s.grants[k]
-	if !ok {
-		halves = map[string]bool{}
-		s.grants[k] = halves
-	}
-	halves[orgGRN.String()] = true
-	a, b := orgGRN, other
-	if b.String() < a.String() {
-		a, b = b, a
-	}
-	var aAt, bAt *time.Time
-	if halves[a.String()] {
-		aAt = ptrTo(time.Now())
-	}
-	if halves[b.String()] {
-		bAt = ptrTo(time.Now())
-	}
-	return &message.Consent{OrgA: a, OrgB: b, AConsentedAt: aAt, BConsentedAt: bAt}, nil
-}
-
-func (s *fakeConsentStore) Withdraw(_ context.Context, orgGRN, other grn.GRN) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	k := consentPairKey(orgGRN, other)
-	halves, ok := s.grants[k]
-	if !ok {
-		return nil
-	}
-	delete(halves, orgGRN.String())
-	if len(halves) == 0 {
-		delete(s.grants, k)
-	}
-	return nil
-}
-
-func (s *fakeConsentStore) List(_ context.Context, orgGRN grn.GRN) ([]*message.Consent, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := []*message.Consent{}
-	for k, halves := range s.grants {
-		parts := strings.SplitN(k, "|", 2)
-		a, errA := grn.Parse(parts[0])
-		b, errB := grn.Parse(parts[1])
-		if errA != nil || errB != nil {
-			continue
-		}
-		if a != orgGRN && b != orgGRN {
-			continue
-		}
-		var aAt, bAt *time.Time
-		if halves[a.String()] {
-			aAt = ptrTo(time.Now())
-		}
-		if halves[b.String()] {
-			bAt = ptrTo(time.Now())
-		}
-		out = append(out, &message.Consent{OrgA: a, OrgB: b, AConsentedAt: aAt, BConsentedAt: bAt})
-	}
-	slices.SortFunc(out, func(x, y *message.Consent) int {
-		return strings.Compare(x.OrgA.String()+x.OrgB.String(), y.OrgA.String()+y.OrgB.String())
-	})
-	return out, nil
-}
-
 // ptrTo returns a pointer to v.
 func ptrTo[T any](v T) *T { return &v }
 
@@ -1879,17 +1788,6 @@ func (s *fakeOperatorStore) CountByOrg(_ context.Context, orgGRN grn.GRN) (int, 
 		}
 	}
 	return n, nil
-}
-
-// CountByOrg counts the relations the organization is a side of,
-// reading the same map List does so both sides of a pair are counted
-// once from either organization.
-func (s *fakeConsentStore) CountByOrg(ctx context.Context, orgGRN grn.GRN) (int, error) {
-	relations, err := s.List(ctx, orgGRN)
-	if err != nil {
-		return 0, err
-	}
-	return len(relations), nil
 }
 
 // fakeDeclarations holds the declarations placed on each record in

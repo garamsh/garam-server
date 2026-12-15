@@ -354,7 +354,7 @@ func TestMachineSurface_AForeignSenderIsNotStoredToTheRecipient(t *testing.T) {
 	require.Equal(t, http.StatusCreated, status, string(body))
 
 	// The foreign post is refused again, and what comes back names
-	// neither a policy nor a consent: this refusal is not one beta
+	// neither a policy nor a private contact: this refusal is not one beta
 	// wrote and not one it can lift.
 	status, body = machineSend(t, foreign, http.MethodPost, url+"/messages", submissionTo(recipientGRN, "key-3"))
 	require.Equal(t, http.StatusCreated, status, string(body))

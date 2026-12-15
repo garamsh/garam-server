@@ -41,7 +41,7 @@ SELECT entity_type, entity_id, generation FROM policy_outbox
 WHERE set_aside_at IS NULL
 ORDER BY entity_type, entity_id LIMIT $1`
 
-const readState = `SELECT org, members, parent_types, parent_ids, consent_ids,
+const readState = `SELECT org, members, parent_types, parent_ids,
 	operations, agent FROM policy_entity_state($1, $2)`
 
 const nextSequence = `SELECT nextval('policy_feed_sequence')`
@@ -299,11 +299,10 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 	var (
 		org, members *string
 		types, ids   []string
-		consents     []string
 		operations   []string
 		agent        *string
 	)
-	switch err := row.Scan(&org, &members, &types, &ids, &consents, &operations, &agent); {
+	switch err := row.Scan(&org, &members, &types, &ids, &operations, &agent); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil
 	case err != nil:
@@ -324,9 +323,6 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 	}
 	for i := range types {
 		state.Parents[i] = policyfeed.Entity{Type: types[i], ID: ids[i]}
-	}
-	for _, id := range consents {
-		state.Consents = append(state.Consents, policyfeed.Entity{Type: "Iam::Org", ID: id})
 	}
 	return state, nil
 }

@@ -48,17 +48,13 @@ export function chatNames(reads: ChatNameReads) {
   const nameOf = (grn: string) => names.get(grn) ?? slugFromGrn(grn);
 
   /**
-   * Who a new chat can start with: the other members, the agents and the
-   * registered bots that are active, which are the ones a message is
-   * accepted for, but for `me` and the chats already `started`.
+   * Who a new chat can start with: the agents and the registered bots
+   * that are active, which are the ones a message is accepted for, but
+   * for `me` and the chats already `started`. A chat is between a person
+   * and a bot, so no member is offered (ADR-0321).
    */
   const candidates = (me: string | null, started: ReadonlySet<string>) => {
     const startable = new Map<string, string>();
-    if (reads.members.status === "ok") {
-      for (const member of reads.members.data) {
-        startable.set(member.userGrn, nameOf(member.userGrn));
-      }
-    }
     if (reads.agents.status === "ok") {
       for (const agent of reads.agents.data) {
         startable.set(agent.grn, nameOf(agent.grn));

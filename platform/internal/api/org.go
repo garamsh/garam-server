@@ -231,11 +231,6 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	consents, err := s.consents.CountByOrg(ctx, g)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	// The policy service owns policies and the relay returns the
 	// organization's whole list rather than a page, so its length is
 	// the count.
@@ -257,7 +252,6 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Policies:    len(policies),
 			Agents:      agents.Agents,
 			Operators:   operators,
-			Consents:    consents,
 		},
 	})
 }

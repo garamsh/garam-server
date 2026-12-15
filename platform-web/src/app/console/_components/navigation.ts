@@ -2,7 +2,6 @@ import {
   Blocks,
   Bot,
   FolderGit2,
-  Handshake,
   House,
   Inbox,
   Mail,
@@ -194,12 +193,6 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {
       pages: [{ segment: "new-version" }],
     },
-  },
-  {
-    segment: "consents",
-    label: "nav.appAccess",
-    icon: Handshake,
-    reads: ["iam:consent.read"],
   },
   {
     segment: "audit",

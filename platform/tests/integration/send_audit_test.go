@@ -48,8 +48,8 @@ func sendEvents(t *testing.T, p *pgxpool.Pool, sender grn.GRN) []sendEvent {
 }
 
 // sendStack is a machine listener over real Postgres and the real
-// policy engine, with acme and globex created and no consent between
-// them.
+// policy engine, with acme and globex created and no agent's contact
+// made public.
 type sendStack struct {
 	p         *pgxpool.Pool
 	url       string
@@ -98,12 +98,12 @@ func distinctBody(t *testing.T) string {
 
 // TestSendAudit_ARefusedCrossingLeavesARefusedEventAndNoMessage covers
 // #1157 scenario 3's refusal as the record holds it (ADR-0106): the
-// post across a boundary no consent carries leaves one refused event
+// post across the boundary to an agent whose contact is private leaves one refused event
 // naming the intended recipient and no message, and the refusal garam
 // writes back to the sender stays. The send inside the organization is
 // the control: the same sender's admitted post leaves an authorized
 // event naming the message it stored, so what refuses the crossing is
-// the missing consent and not a record that writes only refusals.
+// the private contact and not a record that writes only refusals.
 func TestSendAudit_ARefusedCrossingLeavesARefusedEventAndNoMessage(t *testing.T) {
 	s := newSendStack(t)
 	senderGRN, sender := provisioned(t, s.url, s.operator)

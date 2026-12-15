@@ -110,7 +110,7 @@ test.describe("command palette", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/consents`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     await expectHydrated(page);
 
     await page.keyboard.press("ControlOrMeta+k");

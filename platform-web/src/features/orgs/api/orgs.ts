@@ -47,14 +47,6 @@ export type Agent = components["schemas"]["Agent"];
  */
 export type Operator = components["schemas"]["Operator"];
 /**
- * One cross-organization consent relation, from the side the path
- * named: `orgGrn` is the other organization, and each half says
- * whether that side's grant stands. A relation is a pair and not one
- * organization's switch — messages cross only while both halves stand
- * (ADR-0035).
- */
-export type OrgConsent = components["schemas"]["OrgConsent"];
-/**
  * What deleting an organization would destroy, counted by garam at the
  * moment of the read and unfiltered by what the caller may list
  * (ADR-0065).
@@ -174,6 +166,7 @@ export const AgentParser = parserFor<Agent>()(
     updatedAt: z.string(),
     provisioningSince: z.string(),
     runtimeSince: z.string(),
+    contactPublic: z.boolean(),
   }),
 );
 
@@ -190,15 +183,6 @@ export const OperatorParser = parserFor<Operator>()(
   }),
 );
 
-export const OrgConsentParser = parserFor<OrgConsent>()(
-  z.object({
-    orgGrn: GrnParser,
-    grantedHere: z.boolean(),
-    grantedThere: z.boolean(),
-    stands: z.boolean(),
-  }),
-);
-
 const CountParser = z.number().int().nonnegative();
 
 const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
@@ -211,7 +195,6 @@ const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
       policies: CountParser,
       agents: CountParser,
       operators: CountParser,
-      consents: CountParser,
     }),
   }),
 );
@@ -480,23 +463,6 @@ export function listAgents(org: string): Promise<OrgRead<Agent[]>> {
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/agents`,
       z.array(AgentParser),
-    ),
-  );
-}
-
-/**
- * The cross-organization consent relations an organization is a side
- * of, for a page that also reads the organization: reading them needs
- * `iam:consent.read`, which not every member holds, so a refusal is
- * returned rather than answered with not-found.
- */
-export function lookupOrgConsents(
-  org: string,
-): Promise<RefusableRead<OrgConsent[]>> {
-  return refusableRead(
-    garamFetchAuthenticated(
-      `/orgs/${orgPath(org)}/consents`,
-      z.array(OrgConsentParser),
     ),
   );
 }

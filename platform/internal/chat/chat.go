@@ -1,6 +1,10 @@
 // Package chat owns what the members and bots of an organization say to
-// each other and to a group: a message, the conversations a participant
-// takes part in, and how far each has read them (ADR-0274).
+// each other: a message, the conversations a participant takes part in,
+// and how far each has read them (ADR-0274). A chat is between a person
+// and a bot (ADR-0321): members reach each other by member mail and bots
+// reach each other by messages, so no post goes from a member to a
+// member, from a bot to a bot or to a group, and what was said to a
+// group before stays to read.
 //
 // The model and its words are the desktop hub's chat (ADR-0219 decision
 // 8, ADR-0264): a message has a sender, a recipient, a body, the
@@ -43,6 +47,7 @@ var (
 	ErrNoPartner  = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
 	ErrCursor     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.cursor", "the cursor is not one a page gave", nil)
 	ErrReadUpTo   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
+	ErrEnds       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
 )
 
 // Message is one thing a participant said to another or to a group.
@@ -133,7 +138,8 @@ type Store interface {
 	// other: a conversation with a peer who has since left stays theirs
 	// to read.
 	HasDirectChat(ctx context.Context, org grn.GRN, me, peer string) (bool, error)
-	// Post keeps d from sender, which the caller has checked. Within one
+	// Post keeps d from sender, which the caller has checked, and answers
+	// ErrEnds for one that is not between a person and a bot. Within one
 	// organization the messages are kept in the order they commit.
 	Post(ctx context.Context, org grn.GRN, sender string, toGroup bool, d Draft) (Message, error)
 	// Conversations answers a page of the chats me takes part in, the
@@ -147,6 +153,22 @@ type Store interface {
 	// Read marks the conversation read up to the message upTo, never
 	// back; a message that is not of the conversation is ErrReadUpTo.
 	Read(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, upTo string) error
+}
+
+// Ends checks that a message from sender to to has a person on exactly
+// one of its two ends and goes to no group (ADR-0321), and answers
+// ErrEnds otherwise.
+func Ends(sender, to string, toGroup bool) error {
+	if toGroup || person(sender) == person(to) {
+		return ErrEnds
+	}
+	return nil
+}
+
+// person says who names a member, a user of garam.
+func person(who string) bool {
+	g, err := grn.Parse(who)
+	return err == nil && g.Service == "iam" && g.ServiceType == "user"
 }
 
 // Body answers s as a message's body, or why it cannot be kept.

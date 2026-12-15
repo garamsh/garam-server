@@ -42,7 +42,7 @@ var feedClassification = map[string]string{
 	"oauthCallback":    waitsForDelivery + " when it created the user",
 	"registerOperator": waitsForDelivery, "deleteOperator": waitsForDelivery,
 	"writeOperatorDelegation": waitsForDelivery, "endOperatorDelegation": waitsForDelivery,
-	"grantOrgConsent": waitsForDelivery, "withdrawOrgConsent": waitsForDelivery,
+
 	// api/openapi.yaml, what raises no mark.
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
 	"oauthFormCallback":   "sets a cookie and redirects to oauthCallback",
@@ -135,6 +135,7 @@ var feedClassification = map[string]string{
 	"reportRegisteredBotPresence":        "writes org_presence, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":          "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
 	"checkPermissions":                   "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameAgent": "writes agents.name, which no trigger watches",
+	"setAgentContact":        "writes agents.contact_public, which no trigger watches",
 	"approveAgentEnrollment": "stores an approval", "withdrawAgentEnrollment": "ends an approval",
 	"updateOperator":   "writes the name and description, which no trigger watches",
 	"issueOperatorKey": "writes operator_keys", "revokeOperatorKey": "writes operator_keys",

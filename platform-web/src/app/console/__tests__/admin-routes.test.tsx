@@ -8,7 +8,6 @@ import RegisteredBotsPage from "@/app/console/orgs/[org]/registered-bots/page";
 import RequestsPage from "@/app/console/orgs/[org]/requests/page";
 import AppsPage from "@/app/console/orgs/[org]/apps/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
-import ConsentsPage from "@/app/console/orgs/[org]/consents/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
 import PlacesPage from "@/app/console/orgs/[org]/places/page";
 import ProjectsPage from "@/app/console/orgs/[org]/projects/page";
@@ -68,11 +67,6 @@ const ROUTES = [
     "permissions",
     () => PermissionsPage(params),
     "this organization's policies",
-  ],
-  [
-    "consents",
-    () => ConsentsPage(params),
-    "this organization's consent relations",
   ],
   ["audit", () => AuditPage(withSearch), "this organization's audit records"],
 ] as const;

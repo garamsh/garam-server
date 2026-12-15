@@ -92,10 +92,6 @@ export {
 } from "./api/create-policy-version";
 export { deleteProject, type DeleteProjectState } from "./api/delete-project";
 export {
-  grantOrgConsent,
-  type GrantOrgConsentState,
-} from "./api/grant-org-consent";
-export {
   issueOperatorKey,
   type IssueOperatorKeyState,
 } from "./api/issue-operator-key";
@@ -146,10 +142,6 @@ export {
   withdrawAgentEnrollment,
   type WithdrawAgentEnrollmentState,
 } from "./api/withdraw-agent-enrollment";
-export {
-  withdrawOrgConsent,
-  type WithdrawOrgConsentState,
-} from "./api/withdraw-org-consent";
 export {
   approveBotRegistration,
   endBotRegistration,

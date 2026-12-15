@@ -21,7 +21,6 @@ import type {
   Member,
   Operator,
   OperatorKey,
-  OrgConsent,
   OrgDeletionPreview,
   Organization,
   IamPolicy,
@@ -165,19 +164,7 @@ export const reportedAgent: Agent = {
   updatedAt: "2026-01-03T04:05:06Z",
   provisioningSince: "2026-01-02T03:10:00Z",
   runtimeSince: "2026-01-03T04:05:06Z",
-};
-
-/**
- * The single consent relation Acme is a side of: both halves stand, so
- * messages cross between Acme and Globex. Globex is not an
- * organization Alice belongs to — a consent names one this side cannot
- * otherwise read.
- */
-export const globexConsent: OrgConsent = {
-  orgGrn: "grn:root/iam/org/globex",
-  grantedHere: true,
-  grantedThere: true,
-  stands: true,
+  contactPublic: false,
 };
 
 /**
@@ -409,7 +396,6 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
     policies: 2,
     agents: 1,
     operators: 1,
-    consents: 1,
   },
 };
 
@@ -575,7 +561,6 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
       },
     ],
   },
-  { path: "/orgs/acme/consents", guarded: true, body: [globexConsent] },
   {
     path: "/orgs/acme/agent-enrollments",
     guarded: true,

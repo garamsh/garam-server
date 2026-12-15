@@ -203,7 +203,7 @@ export default function LandingPage() {
           </h2>
           <p className="max-w-xl text-lead text-pretty text-muted-foreground">
             The organizations you belong to, and for each one its teams, people,
-            bots, projects, places, app access, permissions, and settings.
+            bots, projects, places, permissions, and settings.
           </p>
           <Button asChild size="lg" className="mt-1">
             <a href="/console">Open the console</a>

@@ -13,7 +13,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/agent"
 	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/listfilter"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -72,7 +71,6 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	orgs := orgpg.New(p)
 	agents := agentpg.New(p)
 	operators := operatorpg.New(p)
-	consents := messagepg.New(p)
 	users := userpg.New(p)
 
 	orgGRN := orgRootGRN("preview-cascade")
@@ -105,8 +103,6 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	a, err := agent.New(agentGRN, orgGRN)
 	require.NoError(t, err)
 	require.NoError(t, agents.Create(ctx, a))
-	_, err = consents.Grant(ctx, orgGRN, otherGRN)
-	require.NoError(t, err)
 
 	// Before. Taken while the rows exist, because the delete below
 	// leaves nothing to compare against.
@@ -124,10 +120,6 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	operatorCount, err := operators.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)
 	assert.Equal(t, 1, operatorCount)
-
-	consentCount, err := consents.CountByOrg(ctx, orgGRN)
-	require.NoError(t, err)
-	assert.Equal(t, 1, consentCount)
 
 	// After. Everything counted is gone, which is what makes the
 	// numbers above a statement about the delete and not a census.
@@ -148,48 +140,6 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	// rows rather than every row.
 	_, err = orgs.GetOrg(ctx, otherGRN)
 	assert.NoError(t, err)
-}
-
-// A consent relation is a pair, so deleting one organization removes
-// the relation the other organization is still a side of. The other
-// organization is not the one being deleted and takes no action, and
-// its count falls all the same — which is why the preview names
-// consents rather than leaving them to be inferred.
-func TestOrgDeletionPreview_ConsentGoesForBothSides(t *testing.T) {
-	ctx := context.Background()
-	p := pool(t)
-	orgs := orgpg.New(p)
-	consents := messagepg.New(p)
-
-	deleted := orgRootGRN("preview-consent-deleted")
-	survivor := orgRootGRN("preview-consent-survivor")
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(deleted, "deleted")))
-	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(survivor, "survivor")))
-	t.Cleanup(func() {
-		_ = orgs.DeleteOrg(ctx, deleted)
-		_ = orgs.DeleteOrg(ctx, survivor)
-	})
-
-	_, err := consents.Grant(ctx, deleted, survivor)
-	require.NoError(t, err)
-	_, err = consents.Grant(ctx, survivor, deleted)
-	require.NoError(t, err)
-
-	// Before: both sides count the relation, from either direction.
-	deletedCount, err := consents.CountByOrg(ctx, deleted)
-	require.NoError(t, err)
-	require.Equal(t, 1, deletedCount)
-	survivorCount, err := consents.CountByOrg(ctx, survivor)
-	require.NoError(t, err)
-	require.Equal(t, 1, survivorCount)
-
-	require.NoError(t, orgs.DeleteOrg(ctx, deleted))
-
-	// After: the organization that was not deleted has lost it too.
-	survivorCount, err = consents.CountByOrg(ctx, survivor)
-	require.NoError(t, err)
-	assert.Zero(t, survivorCount,
-		"deleting one side of a consent pair takes the other side's relation")
 }
 
 // An organization an earlier release gave a certificate authority is

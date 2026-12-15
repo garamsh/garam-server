@@ -297,7 +297,8 @@ func statusBody(s *message.Status) machinegen.MessageStatus {
 	}
 }
 
-// messageBody renders a stored message as the spec's Message.
+// messageBody renders a stored message as the spec's Message, with the
+// mark garam puts on where its sender stands (ADR-0321).
 func messageBody(m *message.Message) machinegen.Message {
 	return machinegen.Message{
 		Id:             string(m.ID),
@@ -306,5 +307,6 @@ func messageBody(m *message.Message) machinegen.Message {
 		IdempotencyKey: m.IdempotencyKey,
 		Body:           m.Body,
 		CreatedAt:      m.CreatedAt,
+		Standing:       machinegen.MessageStanding(m.Standing()),
 	}
 }

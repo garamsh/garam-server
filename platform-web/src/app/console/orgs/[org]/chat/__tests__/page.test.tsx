@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
 import { renderServerComponent } from "@/testing/render";
-import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import {
+  API_URL,
+  aliceMembership,
+  answerPermissionChecks,
+} from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
@@ -417,5 +421,45 @@ describe("the organization's Chat", () => {
     await screen.findByText("one");
 
     expect(seen.some((url) => url.pathname.endsWith("/chat/read"))).toBe(false);
+  });
+
+  it("offers a bot and never a member to start a chat with", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      undefined,
+      [],
+      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            ...aliceMembership,
+            userGrn: "grn:root/iam/user/bob",
+            nickname: "Bob",
+          },
+        ]),
+      ),
+    );
+    await render();
+
+    const people = screen.getByRole("list", { name: "Chat with" });
+    expect(
+      within(people).getByRole("link", { name: /Live bot/ }),
+    ).toBeInTheDocument();
+    expect(within(people).queryByText("Bob")).toBeNull();
+  });
+
+  it("reads a group's chat and says that a chat is with a bot", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ENG, "release at five")], canPost: true },
+    );
+    await render(ENG);
+
+    expect(screen.getByText("release at five")).toBeInTheDocument();
+    expect(screen.getByText(/A chat is with a bot/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

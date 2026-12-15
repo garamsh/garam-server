@@ -123,6 +123,9 @@ type Agent struct {
 	// Name is what the organization calls the agent, "" where it calls
 	// it nothing and the agent is known by its identifier (ADR-0119).
 	Name Name
+	// ContactPublic says an agent of another organization may send it a
+	// message (ADR-0321). It is false until the organization sets it.
+	ContactPublic bool
 }
 
 // New constructs an Agent owned by orgGRN, before an operator has

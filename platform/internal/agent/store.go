@@ -63,6 +63,10 @@ type Store interface {
 	// where name is nil, and nothing else (ADR-0119). It answers
 	// ErrAgentNotFound for an agent garam does not hold.
 	Rename(ctx context.Context, g grn.GRN, name *Name) (*Agent, error)
+	// SetContactPublic says whether an agent of another organization may
+	// send the agent a message, and changes nothing else (ADR-0321). It
+	// answers ErrAgentNotFound for an agent garam does not hold.
+	SetContactPublic(ctx context.Context, g grn.GRN, public bool) (*Agent, error)
 	// SearchByOrg answers the organization's agents whose identifier
 	// or name holds n, case aside, ordered by GRN.
 	SearchByOrg(ctx context.Context, orgGRN grn.GRN, n listfilter.Needle) ([]*Agent, error)

@@ -204,7 +204,6 @@ describe("the list column", () => {
       "Places",
       "Apps",
       "Permissions",
-      "App access",
       "Access log",
     ]);
     expect(

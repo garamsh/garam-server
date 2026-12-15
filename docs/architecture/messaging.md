@@ -1,8 +1,10 @@
 # Messaging
 
 The durable queue a message reaches an agent through (ADR-0013), the
-consent that lets one cross an organization boundary (ADR-0035), and
-the signature garam puts on every message it hands out (ADR-0101).
+mark that says where its sender stands to the recipient's organization
+and the public contact that lets one cross the boundary
+([ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)), and the signature garam puts on every message
+it hands out (ADR-0101).
 Implemented by `platform/internal/message`, which persists through
 `platform/internal/message/postgres` (ADR-0069).
 
@@ -22,11 +24,10 @@ reads the state of a message it sent, described below (ADR-0055).
 | `Message` | one message addressed to a recipient, under an identifier of the queue's own |
 | `Claim` | one reader's hold on a message, and the token that fences it |
 | `Status` | how far one message has got, as the sender that posted it may observe it (ADR-0055) |
-| `Consent` | one pair of organizations and the two halves of their cross-organization consent (ADR-0035); it stands while both halves do |
+| `Standing` | where a message's sender stands to its recipient's organization: `in_org`, `out_of_org`, or `unknown` where garam cannot vouch for the sender; worked out by `StandingOf` from the stored sender, recipient and author at each hand-out (ADR-0321) |
 | `Config` | the delivery parameters: lease, ceiling, attempts, and how long a claim waits |
 | `Fence` | what an agent's call presents to the agent execution fence: the agent, the serial and dates of the token its request presented, and its execution token's hash (ADR-0080, ADR-0100) |
 | `Service` | what a machine identity does to its own queue: post, post a durable reply within its budget, record a post a policy denied, claim, renew, complete, poll its mailbox under its process's key, and read the state of what it sent |
-| `ConsentStore` | the consent relation: an organization granting or withdrawing its own half, which the platform feeds to the policy service, the one that asks whether both halves stand (ADR-0147, ADR-0168) |
 | `ActionSend` | the action a policy names to decide what one identity may send to another |
 | `SubmissionBudget` | how long after its creation a durable reply may still store a message, fixed by `durable-delivery.v2` (ADR-0083) |
 | `Author` | who wrote a message: its sender, or garam for the refusal it writes itself — what a signature names as the sender garam vouches for (ADR-0101) |
@@ -49,47 +50,41 @@ answer into its own refusal, and imports no package of that domain
 (ADR-0080,
 [machine-identity.md](./machine-identity.md) §Generation and lineage).
 A message
-may cross an organization boundary only where a relation permits it —
-one row per consenting pair, held by both organizations and withdrawable
-by either (ADR-0035); the refusal reaches the sender as an ordinary
-inbound message, never a rejection. Each half is the stamp its side's
-last grant wrote: a row is created by the first grant, stands when the
-second lands, and is deleted when neither half stands, so the table
-holds live consent only. Both organizations of a pair must exist, which
-the schema holds by reference rather than by a check a caller could
-forget, and an organization that is deleted takes its halves with it.
-Granting and withdrawing is the browser-facing listener's surface, under
-the org's path; this domain owns the relation itself.
+crosses an organization boundary only to an agent whose contact is
+public (`agents.contact_public`, false by default, set by
+`setAgentContact` under `iam:bot.configure`); the refusal reaches the
+sender as an ordinary inbound message, never a rejection. The consent
+relation of ADR-0035 is gone: migration 000142 drops it, its routes and
+its console screen, and the policy service is not asked across the
+boundary, so tenant isolation holds as written
+([ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md), which supersedes ADR-0147 and ADR-0168).
 
-**The policy service decides a send, consent included.**
-[ADR-0147](./adr/0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
-made each organization's half an attribute of its `Org` the platform
-feeds, and tenant isolation gains one exception for `message.send`
-between agents where both halves stand, as
-[authz.md](./authz.md#consents) states.
-[ADR-0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)
-makes the machine listener ask the service about a send and nothing
-else, so the platform no longer reads the relation on the send path:
-the relation stays this domain's fact and its feed to the service is
-what the decision reads. The listener keeps three things the service
-does not decide, below.
+**Every hand-out says where the sender stands.** A message the listener
+hands out carries `standing`, covered by the hand-out's signature:
+`in_org` where the authenticated sender is of the recipient's
+organization, `out_of_org` where it is of another, and `unknown` for a
+message garam wrote itself, such as a refusal. The recipient reads the
+mark and decides what the message is worth; nothing in a message is an
+instruction to it. Mail a member sends a registered bot carries
+`in_org`.
 
 **What the listener decides before it asks.** A recipient inside the
 sender's organization that names no agent garam holds is admitted
 without a question and stored as the routing failure ADR-0013 keeps
 storable. A recipient across the boundary that is not an agent, such as
 a user, an operator or an organization, is refused without a question.
-Every other recipient is the service's decision: an agent of the
-sender's organization that garam holds, and every agent GRN across the
-boundary whether or not it exists. What garam reads to choose between
-asking and not asking is the sender's own organization's agents and no
-other's, so a send learns nothing about another organization from the
-answer.
+An agent of the sender's organization that garam holds is the policy
+service's decision. An agent GRN across the boundary is admitted where
+garam holds it with a public contact, and refused otherwise, whether
+or not it exists. Of another organization garam reads only whether
+the agent named is held with a public contact, and a send answers both
+of its other cases alike, so it learns nothing more about that
+organization.
 
 **What a denial becomes.** Across the boundary a denial is the refusal
 message below, written back to the sender as a 201 and carrying one
-text that names neither consent nor absence, so a missing consent, a
-withdrawn one and an agent the service does not know read alike.
+text that names neither a private contact nor absence, so an agent
+that is not public and one garam does not hold read alike.
 Inside the organization a denial records the refused send and answers
 403 `permission_denied` (ADR-0106). A service that cannot be reached
 stores nothing and answers 503, so an adapter retries it, and a
@@ -340,7 +335,8 @@ signed hand-outs or ADR-0101's issuer contract.
   [proposal #1067](https://github.com/garamsh/sherlock/issues/1067);
   runtime-local sender/channel authorization needs a demonstrated gap
   and a new owner decision, not completion of Operator exchange. Garam
-  continues deciding organization authorization and cross-org consent.
+  continues deciding organization authorization and, since ADR-0321,
+  which agents a message may reach across an organization.
 - Keep stable message identifiers, fresh hand-out signatures, content
   digests and durable replay/outbox rules. An assertion's one-use
   `jti` cache is not the message redelivery record.

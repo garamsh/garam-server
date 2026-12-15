@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/chat"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/identity"
-	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/modelkey"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -50,7 +49,6 @@ type Server struct {
 	orgs        org.Store
 	agents      agent.Store
 	operators   operator.Store
-	consents    message.ConsentStore
 	watches     watch.Service
 	sessions    authn.SessionStore
 	states      authn.OAuthStateStore
@@ -108,12 +106,12 @@ var _ apigen.ServerInterface = (*Server)(nil)
 
 // NewServer constructs the API server. providers are keyed by their
 // Name; unknown provider paths 404 without the providers knowing.
-func NewServer(users user.Store, orgs org.Store, agents agent.Store, operators operator.Store, consents message.ConsentStore, watches watch.Service, sessions authn.SessionStore, states authn.OAuthStateStore, credentials authn.PasswordCredentialStore, attempts authn.PasswordAttemptStore, providers []authn.Provider, decisions policydecision.Service, authority operator.AuthorityService, standalone agent.StandaloneService, cfg Config) *Server {
+func NewServer(users user.Store, orgs org.Store, agents agent.Store, operators operator.Store, watches watch.Service, sessions authn.SessionStore, states authn.OAuthStateStore, credentials authn.PasswordCredentialStore, attempts authn.PasswordAttemptStore, providers []authn.Provider, decisions policydecision.Service, authority operator.AuthorityService, standalone agent.StandaloneService, cfg Config) *Server {
 	byName := make(map[string]authn.Provider, len(providers))
 	for _, p := range providers {
 		byName[p.Name()] = p
 	}
-	return &Server{users: users, orgs: orgs, agents: agents, operators: operators, consents: consents, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, standalone: standalone, cfg: cfg,
+	return &Server{users: users, orgs: orgs, agents: agents, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, standalone: standalone, cfg: cfg,
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
 			Window: operator.KeyIssuanceWindow, MaxKeys: operator.TrackedClients}),
 		keysPerProcess: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerProcess,

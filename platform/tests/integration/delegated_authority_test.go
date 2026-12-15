@@ -84,7 +84,7 @@ func newAuthorityStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policyde
 	owner, ownerGRN := session("ada", org.RoleOwner)
 	member, memberGRN := session("bob", org.RoleMember)
 
-	srv := api.NewServer(users, orgs, nil, operatorpg.New(p), nil, nil,
+	srv := api.NewServer(users, orgs, nil, operatorpg.New(p), nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), nil, api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

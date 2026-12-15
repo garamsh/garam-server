@@ -11,6 +11,7 @@ const agent = {
   updatedAt: "2026-01-02T03:04:05Z",
   provisioningSince: "2026-01-02T03:04:05Z",
   runtimeSince: "2026-01-02T03:04:05Z",
+  contactPublic: false,
 };
 
 describe("AgentParser", () => {

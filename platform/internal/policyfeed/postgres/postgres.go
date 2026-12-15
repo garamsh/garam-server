@@ -31,7 +31,7 @@ func New(pool *pgxpool.Pool) *Switch {
 // commits, so this waits out any writer that read the feed as it was
 // before the switch, and holds off the next until the switch commits.
 const lockSources = `LOCK TABLE agents, group_members, groups, operators,
-	message_consents, operator_delegations, org_members, orgs,
+	operator_delegations, org_members, orgs,
 	project_members, projects, users, agent_supervisors,
 	agent_assignments, installations, instances,
 	bot_declarations, registered_bots IN SHARE MODE`

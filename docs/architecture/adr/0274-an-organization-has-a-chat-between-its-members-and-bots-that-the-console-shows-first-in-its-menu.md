@@ -1,6 +1,7 @@
 # ADR 0274: An organization has a chat between its members and bots that the console shows first in its menu
 
-> Status: accepted
+> Status: accepted; who chats with whom superseded by
+> [ADR-0321](./0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)
 > Date: 2026-12-13
 
 Drafted for #2816, under #2809 and the owner's mockup 8 (`OChat`). It

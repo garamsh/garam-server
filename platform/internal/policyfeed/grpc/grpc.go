@@ -145,9 +145,6 @@ func change(e policyfeed.Entry, sequence int64) *policyv1.EntityChange {
 	for i, p := range e.State.Parents {
 		upsert.Parents[i] = ref(p)
 	}
-	for _, o := range e.State.Consents {
-		upsert.Consents = append(upsert.Consents, ref(o))
-	}
 	upsert.Operations = e.State.Operations
 	if e.State.Agent != nil {
 		upsert.Agent = ref(*e.State.Agent)

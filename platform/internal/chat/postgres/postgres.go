@@ -87,6 +87,9 @@ func (s *Store) HasDirectChat(ctx context.Context, org grn.GRN, me, peer string)
 // against are assigned in the order the messages commit: a mark can
 // never pass a message that has yet to become visible.
 func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bool, d chat.Draft) (chat.Message, error) {
+	if err := chat.Ends(sender, d.To, toGroup); err != nil {
+		return chat.Message{}, err
+	}
 	var replied pgtype.UUID
 	if d.RepliedTo != "" {
 		u, err := uuid.Parse(d.RepliedTo)

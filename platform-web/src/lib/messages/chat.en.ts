@@ -10,13 +10,12 @@ export const chatEn = {
   "chat.direct": "Direct",
   "chat.new": "New chat",
   "chat.newTo": "Chat with",
-  "chat.nobody": "No one else is in this organization yet.",
+  "chat.nobody": "This organization has no bot to chat with yet.",
   "chat.empty": "No chat yet. Start one with New chat.",
   "chat.choose": "Choose a chat from the list.",
   "chat.noMessages": "No message yet.",
   "chat.group": "Group",
   "chat.messageTo": "Message {name}",
-  "chat.messageToGroup": "Message #{name}",
   "chat.send": "Send",
   "chat.sending": "Sending…",
   "chat.refused": "That could not be sent. Check what you wrote.",
@@ -35,4 +34,6 @@ export const chatEn = {
   "chat.moreFailed": "More chats could not be read.",
   "chat.closed":
     "{name} is no longer here. You can read this chat, but not write to it.",
+  "chat.botsOnly":
+    "A chat is with a bot. You can read this one, but not write to it: write to members by mail.",
 } as const;

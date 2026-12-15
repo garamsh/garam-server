@@ -27,7 +27,6 @@ import (
 	documentpg "github.com/garamsh/garam/platform/internal/document/postgres"
 	"github.com/garamsh/garam/platform/internal/health"
 	"github.com/garamsh/garam/platform/internal/keyfile"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/modelkey"
 	modelkeypg "github.com/garamsh/garam/platform/internal/modelkey/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -164,7 +163,6 @@ func serveAPI(cmd *cobra.Command) error {
 		orgpg.New(pool),
 		agentpg.New(pool),
 		operatorpg.New(pool),
-		messagepg.New(pool),
 		watches,
 		sessions,
 		authnpg.NewOAuthStateStore(pool),

@@ -24,13 +24,6 @@ type Message struct {
 	ClaimHolder    pgtype.Text
 }
 
-type MessageConsent struct {
-	OrgA         string
-	OrgB         string
-	AConsentedAt pgtype.Timestamptz
-	BConsentedAt pgtype.Timestamptz
-}
-
 type MessageSigningKey struct {
 	ID               string
 	PublicKey        []byte

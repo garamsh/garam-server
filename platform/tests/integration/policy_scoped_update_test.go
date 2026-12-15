@@ -18,7 +18,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
 )
@@ -58,7 +57,7 @@ func TestPolicyScopedLinks_ARenameIsNotAnsweredByASetAsideMark(t *testing.T) {
 	cookie := &http.Cookie{Name: "garam_session", Value: token}
 
 	gate := runLoop(t, p, d, 2*time.Second)
-	srv := api.NewServer(userpg.New(p), orgpg.New(p), agentpg.New(p), nil, messagepg.New(p), nil,
+	srv := api.NewServer(userpg.New(p), orgpg.New(p), agentpg.New(p), nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, newCurrentDecisions(p), nil, nil,
 		api.Config{SessionTTL: time.Hour}).WithFeed(gate)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))

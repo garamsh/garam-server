@@ -214,7 +214,7 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	writeJSON(w, http.StatusOK, out)
 }
 
-// PostChatMessage says something to a member, a bot or a group. A bot
+// PostChatMessage says something to a bot (ADR-0321). A bot
 // placed on a cluster of the organization is written to only where the
 // member may chat with it (ADR-0303).
 func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
@@ -317,7 +317,11 @@ func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who cha
 		writeError(w, err)
 		return
 	}
-	if may != nil && !isGroup {
+	if err := chat.Ends(who.me, body.To, isGroup); err != nil {
+		writeError(w, err)
+		return
+	}
+	if may != nil {
 		if err := may(body.To); err != nil {
 			writeError(w, err)
 			return

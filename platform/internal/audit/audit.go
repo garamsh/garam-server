@@ -20,8 +20,8 @@ const (
 	// DecisionAuthorized is a send garam admitted and stored.
 	DecisionAuthorized Decision = "authorized"
 	// DecisionRefused is a send garam did not deliver to its
-	// recipient: a policy denied it, or no consent relation carried it
-	// across the organization boundary.
+	// recipient: a policy denied it, or the recipient's contact was not
+	// public across the organization boundary (ADR-0321).
 	DecisionRefused Decision = "refused"
 )
 

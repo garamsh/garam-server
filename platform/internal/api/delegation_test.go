@@ -72,7 +72,7 @@ func TestDelegation_RefusesAMissingOrUnsupportedVersion(t *testing.T) {
 func TestWriteOperatorDelegation_PassesTheParsedWrite(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "owner-sub", "Owner")
-	orgG := orgGRNForTest("acme")
+	orgG := orgGRNOf("acme")
 	hosted := operatorGRNOf("acme", "hosted")
 	controller := operatorGRNOf("acme", "controller")
 	expiresAt := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
@@ -129,7 +129,7 @@ func TestWriteOperatorDelegation_RefusesOverbroadTermsBeforeTheService(t *testin
 func TestOperatorDelegationRoutes_AnswerUnavailableWhileTheOperatorIsNotApplied(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "owner-sub", "Owner")
-	acme := orgGRNForTest("acme")
+	acme := orgGRNOf("acme")
 	hosted := operatorGRNOf("acme", "hosted")
 	controller := operatorGRNOf("acme", "controller")
 	grant := &operator.Grant{ID: "grant-1", Org: acme, Operator: hosted,
@@ -174,7 +174,7 @@ func TestMintOperationAuthority_AnswersTheMintedAuthority(t *testing.T) {
 
 	expiresAt := time.Now().Add(5 * time.Minute).UTC().Truncate(time.Second)
 	f.authority.EXPECT().Mint(mock.Anything, mock.MatchedBy(func(r operator.MintRequest) bool {
-		return r.Org == orgGRNForTest("acme") && r.Operation == operator.OperationAgentCreate &&
+		return r.Org == orgGRNOf("acme") && r.Operation == operator.OperationAgentCreate &&
 			r.Digest == operator.BodyDigest(digest) && r.RequestID == "req-1" &&
 			r.Actor == grn.New("root", user.ServiceType, "member-sub")
 	})).Return(&operator.Minted{Authority: "secret", ExpiresAt: expiresAt, Ref: "ref-1", Grant: "grant-1"}, nil).Once()
@@ -228,7 +228,7 @@ func TestGetOperatorDelegation_IsAMemberRead(t *testing.T) {
 	slug = createOrg(t, f, cookie, "acme")
 	path = "/orgs/" + slug + "/operators/hosted/delegation"
 	f.permit(permission{grn.New("root", user.ServiceType, "member-sub"), org.ActionOperatorRead})
-	f.authority.EXPECT().CurrentGrant(mock.Anything, orgGRNForTest(slug), operatorGRNOf(slug, "hosted")).
+	f.authority.EXPECT().CurrentGrant(mock.Anything, orgGRNOf(slug), operatorGRNOf(slug, "hosted")).
 		Return(&operator.Grant{ID: "grant-1", Operator: operatorGRNOf(slug, "hosted")}, nil).Once()
 	rec = f.doVersioned(t, "GET", path, operator.ContractVersion, "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

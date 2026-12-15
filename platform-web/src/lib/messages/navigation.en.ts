@@ -19,7 +19,6 @@ export const navigationEn = {
   "nav.places": "Places",
   "nav.apps": "Apps",
   "nav.permissions": "Permissions",
-  "nav.appAccess": "App access",
   "nav.audit": "Audit log",
   "palette.title.actions": "Actions on this page",
   "palette.title.search": "Search or jump to",

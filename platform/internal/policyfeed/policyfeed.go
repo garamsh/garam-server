@@ -37,9 +37,6 @@ type State struct {
 	// Members is the OrgMembers an Org names as its own.
 	Members *Entity
 	Parents []Entity
-	// Consents are the organizations toward which an Org holds a
-	// consent half that stands (ADR-0147 item 2).
-	Consents []Entity
 	// Operations are the action names, in their wire form, that an
 	// Operator's current delegation holds (ADR-0146 §A).
 	Operations []string

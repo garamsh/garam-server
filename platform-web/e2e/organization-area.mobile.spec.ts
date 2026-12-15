@@ -1,14 +1,13 @@
 import { axeViolations, expectHydrated, useTheme } from "./axe";
 import { expect, test } from "./fixtures";
 
-// Home, Projects and a project's page, Consents, Teams, People and
+// Home, Projects and a project's page, Teams, People and
 // agents and a person's page, and Places at 390px, in both themes.
 // `engineering` and `frontend` are the seeded team and project, and
 // `SELF` stands for the signed-in person's identifier.
 const ROUTES = [
   { name: "Home", segment: "" },
   { name: "Projects", segment: "/projects" },
-  { name: "App access", segment: "/consents" },
   { name: "Groups and leads", segment: "/teams" },
   { name: "a new team", segment: "/teams/new" },
   { name: "a team's page", segment: "/teams/engineering" },

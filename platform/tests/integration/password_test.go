@@ -190,7 +190,7 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 		tokens[i] = token
 	}
 
-	srv := api.NewServer(users, orgs, nil, nil, nil, nil,
+	srv := api.NewServer(users, orgs, nil, nil, nil,
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
@@ -243,7 +243,7 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	require.NoError(t, orgs.CreateInvitation(ctx,
 		org.NewInvitation(token, acme, org.RoleMember, owner, time.Now().UTC().Add(time.Hour))))
 
-	srv := api.NewServer(users, orgs, nil, nil, nil, nil,
+	srv := api.NewServer(users, orgs, nil, nil, nil,
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),

@@ -10,10 +10,12 @@
 // to decide; this package reads the caller off the request, parses what
 // the path names, and renders the answer.
 //
-// What a caller may send is the policy service's decision, consent
-// included. This package asks it over a seam of policydecision's, and
-// only for a recipient the service could hold the question about:
-// which those are is send.go's (ADR-0168).
+// What a caller may send inside its organization is the policy
+// service's decision, and across the boundary whether the recipient's
+// contact is public. This package asks the service over a seam of
+// policydecision's, only for a recipient inside the sender's
+// organization that it could hold the question about: which those are
+// is send.go's (ADR-0321).
 package machineapi
 
 import (

@@ -5,7 +5,7 @@ documents call by other names, and the words a bot's state is shown in.
 
 **The glossary is built in part.** The bot state words below are on the
 console's bot list and detail, as are "Setup on its place" and
-"Connection" there, and the Places, Bots, App access and Audit
+"Connection" there, and the Places, Bots and Audit
 log words on its menu, its settings navigation and the pages they name
 (ADR-0204). A screen takes the other words when it
 is rebuilt; until then it shows the word it showed before.
@@ -26,7 +26,6 @@ is rebuilt; until then it shows the word it showed before.
 | GRN | ID, in the detail side panel, with a copy control |
 | Controller binding | Not shown; "Connected to garam" |
 | Namespace | Not shown |
-| Consents | App access |
 | Policy | Permission rule |
 | Audit | Audit log |
 | Delegation | Not shown; "Run by <org>" where another organization runs the place |

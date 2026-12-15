@@ -201,7 +201,7 @@ describe("the sections the shell leaves out", () => {
         requests += 1;
       }),
       answerPermissionChecks((action) =>
-        action === "iam:policy.read" || action === "iam:consent.read"
+        action === "iam:policy.read" || action === "iam:audit.read"
           ? "deny"
           : "allow",
       ),
@@ -209,9 +209,7 @@ describe("the sections the shell leaves out", () => {
 
     await renderRead();
 
-    expect(
-      screen.getByText("Hidden: permissions, consents"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Hidden: permissions, audit")).toBeInTheDocument();
     expect(requests).toBe(1);
   });
 

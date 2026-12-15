@@ -152,14 +152,13 @@ garam's retired templates and the browser's `operatorGrn`
   (see Out of scope).
 - Whom a caller may post to, decided by policy on that listener
   (ADR-0024). A recipient of another organization is refused before a
-  policy is read, unless the consent relation between the two
-  organizations stands (ADR-0035): the boundary is a precondition
-  rather than a policy question, because an unattached policy of the
-  recipient's organization would otherwise admit every sender there
-  is, and a relation both organizations hold and either withdraws is
-  what may open it. A post no relation carries is not rejected — the
-  refusal reaches the sender as an ordinary inbound message
-  (ADR-0013). Inside the organization, a machine identity's own GRN
+  policy is read, unless it is an agent whose contact its organization
+  made public: the boundary is a precondition rather than a policy
+  question, and every message handed out says whether its sender is in
+  the recipient's organization, outside it, or unknown
+  ([ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md), which replaces ADR-0035's consent). A post
+  to a private contact is not rejected — the refusal reaches the sender
+  as an ordinary inbound message (ADR-0013). Inside the organization, a machine identity's own GRN
   grants it every recipient and a policy attached to it narrows that
   with a Deny; what is refused is answered 403 and never stored, which
   is the one refusal on this path that ADR-0013 does not shape.
@@ -183,10 +182,9 @@ garam's retired templates and the browser's `operatorGrn`
   under their organization's paths.
   The web console creates, renames and deletes them and edits their
   members.
-- An organization granting and withdrawing its own half of a
-  cross-organization consent, and reading the relations it is a side
-  of, over the browser API under `/orgs/{org}/consents`. All three are
-  org-admin actions (ADR-0035).
+- An agent's contact made public or private over the browser API
+  (`setAgentContact`, `iam:bot.configure`), which lets messages from
+  other organizations reach it (ADR-0321).
 - Sign-in through a provider abstraction — Google OIDC; server-side
   sessions.
 - Sign-in with a username and a password, which is not a provider: it
@@ -210,9 +208,7 @@ garam's retired templates and the browser's `operatorGrn`
   the invitation accepted, groups and projects are read, an operator is
   registered and the organization's operators read (ADR-0045), the
   organization's agents are read — each with the two states its
-  operator and it report (ADR-0053) — and the organization's
-  cross-organization consent relations are read, its own half of one
-  granted and withdrawn (ADR-0009, ADR-0035).
+  operator and it report (ADR-0053) (ADR-0009).
   Its shell is a collapsible sidebar over
   `Organizations → organization → section`, and it addresses resources
   by the GRN's last segment rather than printing GRNs (ADR-0011).

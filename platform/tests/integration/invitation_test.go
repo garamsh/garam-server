@@ -53,7 +53,7 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 	require.NoError(t, orgs.CreateInvitation(ctx,
 		org.NewInvitation(stale, acme, org.RoleAdmin, owner, time.Now().UTC().Add(-time.Minute))))
 
-	srv := api.NewServer(users, orgs, nil, nil, nil, nil,
+	srv := api.NewServer(users, orgs, nil, nil, nil,
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
@@ -138,7 +138,7 @@ func newInvitationStack(t *testing.T) *invitationStack {
 	orgs := orgpg.New(p)
 	owner := grn.New(grn.RootOwner, user.ServiceType, "owner")
 	require.NoError(t, users.Create(context.Background(), user.New(owner, "Owner")))
-	srv := api.NewServer(users, orgs, nil, nil, nil, nil,
+	srv := api.NewServer(users, orgs, nil, nil, nil,
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),

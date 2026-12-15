@@ -300,8 +300,8 @@ func entryTo(recipient grn.GRN, key, createdAt string) string {
 // mutation at all. The entry under the contract with its creation
 // instant is the control, and its write sweeps that message (ADR-0083).
 // Its answer is the message shape a sender verifies; a retry is
-// answered with the same message, and a post across the boundary no
-// consent carries is answered 201 with the refusal, whose sender and
+// answered with the same message, and a post across the boundary to a
+// private contact is answered 201 with the refusal, whose sender and
 // recipient are the swap of the submission's.
 func TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite(t *testing.T) {
 	ctx := context.Background()

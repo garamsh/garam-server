@@ -124,6 +124,40 @@ func (s *Server) RenameAgent(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	s.writeAgent(w, r, a)
+}
+
+// SetAgentContact makes an agent's contact public or private
+// (ADR-0321). Configuring the agent is what may change who outside its
+// organization reaches it, so it is authorized as that on the agent's
+// own GRN.
+func (s *Server) SetAgentContact(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, agentSlug apigen.AgentSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := agentGRN(orgSlug, agentSlug)
+	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, org.ActionAgentConfigure); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.AgentContact
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := s.agents.SetContactPublic(r.Context(), g, body.Public)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeAgent(w, r, a)
+}
+
+// writeAgent answers a with its assignment and latest generation.
+func (s *Server) writeAgent(w http.ResponseWriter, r *http.Request, a *agent.Agent) {
+	g := a.GRN
 	assignment, err := s.assignmentOf(r.Context(), g)
 	if err != nil {
 		writeError(w, err)
@@ -187,6 +221,7 @@ func agentToAPI(a *agent.Agent, assignment *agent.Assignment, generation *agent.
 		UpdatedAt:         a.UpdatedAt,
 		ProvisioningSince: a.ProvisioningSince,
 		RuntimeSince:      a.RuntimeSince,
+		ContactPublic:     a.ContactPublic,
 	}
 	if name := a.Name; name != "" {
 		n := string(name)

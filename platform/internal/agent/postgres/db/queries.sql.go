@@ -489,7 +489,7 @@ func (q *Queries) GetAdmittedReplacementByReference(ctx context.Context, operati
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents WHERE grn = $1
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public FROM agents WHERE grn = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, grn string) (Agent, error) {
@@ -505,6 +505,7 @@ func (q *Queries) GetAgent(ctx context.Context, grn string) (Agent, error) {
 		&i.Name,
 		&i.ProvisioningSince,
 		&i.RuntimeSince,
+		&i.ContactPublic,
 	)
 	return i, err
 }
@@ -1433,7 +1434,7 @@ func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams
 }
 
 const listAgentsByOrg = `-- name: ListAgentsByOrg :many
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public FROM agents
 WHERE org_grn = $1
 ORDER BY grn
 LIMIT $3 OFFSET $2
@@ -1464,6 +1465,7 @@ func (q *Queries) ListAgentsByOrg(ctx context.Context, arg ListAgentsByOrgParams
 			&i.Name,
 			&i.ProvisioningSince,
 			&i.RuntimeSince,
+			&i.ContactPublic,
 		); err != nil {
 			return nil, err
 		}
@@ -1939,7 +1941,7 @@ func (q *Queries) RemintActivation(ctx context.Context, id pgtype.UUID) (AgentAc
 const renameAgent = `-- name: RenameAgent :one
 UPDATE agents SET name = $1
 WHERE grn = $2
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public
 `
 
 type RenameAgentParams struct {
@@ -1963,6 +1965,7 @@ func (q *Queries) RenameAgent(ctx context.Context, arg RenameAgentParams) (Agent
 		&i.Name,
 		&i.ProvisioningSince,
 		&i.RuntimeSince,
+		&i.ContactPublic,
 	)
 	return i, err
 }
@@ -2027,7 +2030,7 @@ WHERE grn = $3
       SELECT 1 FROM agent_assignments a
       WHERE a.agent_grn = agents.grn AND a.epoch = $4
   )
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public
 `
 
 type ReportAgentProvisioningStateParams struct {
@@ -2058,6 +2061,7 @@ func (q *Queries) ReportAgentProvisioningState(ctx context.Context, arg ReportAg
 		&i.Name,
 		&i.ProvisioningSince,
 		&i.RuntimeSince,
+		&i.ContactPublic,
 	)
 	return i, err
 }
@@ -2071,7 +2075,7 @@ WHERE grn = $3
       SELECT 1 FROM agent_assignments a
       WHERE a.agent_grn = agents.grn AND a.epoch = $4
   )
-RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public
 `
 
 type ReportAgentRuntimeStateParams struct {
@@ -2099,6 +2103,7 @@ func (q *Queries) ReportAgentRuntimeState(ctx context.Context, arg ReportAgentRu
 		&i.Name,
 		&i.ProvisioningSince,
 		&i.RuntimeSince,
+		&i.ContactPublic,
 	)
 	return i, err
 }
@@ -2160,7 +2165,7 @@ func (q *Queries) ResolveSupervisorToken(ctx context.Context, tokenHash string) 
 }
 
 const searchAgentsByOrg = `-- name: SearchAgentsByOrg :many
-SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since FROM agents
+SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public FROM agents
 WHERE org_grn = $1
   AND (grn ILIKE $2 OR name ILIKE $3::text)
 ORDER BY grn
@@ -2195,6 +2200,7 @@ func (q *Queries) SearchAgentsByOrg(ctx context.Context, arg SearchAgentsByOrgPa
 			&i.Name,
 			&i.ProvisioningSince,
 			&i.RuntimeSince,
+			&i.ContactPublic,
 		); err != nil {
 			return nil, err
 		}
@@ -2204,6 +2210,38 @@ func (q *Queries) SearchAgentsByOrg(ctx context.Context, arg SearchAgentsByOrgPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAgentContactPublic = `-- name: SetAgentContactPublic :one
+UPDATE agents SET contact_public = $1
+WHERE grn = $2
+RETURNING grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public
+`
+
+type SetAgentContactPublicParams struct {
+	ContactPublic bool
+	Grn           string
+}
+
+// Whether an agent of another organization may send the agent a
+// message (ADR-0321), and nothing else: updated_at, which a state
+// report moves, stays.
+func (q *Queries) SetAgentContactPublic(ctx context.Context, arg SetAgentContactPublicParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, setAgentContactPublic, arg.ContactPublic, arg.Grn)
+	var i Agent
+	err := row.Scan(
+		&i.Grn,
+		&i.OrgGrn,
+		&i.ProvisioningState,
+		&i.RuntimeState,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Name,
+		&i.ProvisioningSince,
+		&i.RuntimeSince,
+		&i.ContactPublic,
+	)
+	return i, err
 }
 
 const setSupervisorIsolation = `-- name: SetSupervisorIsolation :execrows

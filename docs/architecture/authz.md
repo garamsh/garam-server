@@ -259,7 +259,7 @@ true of the platform.
   (§Operator operations under Delivery), and for creating, updating
   and deleting a group or a project, which wait on its scoped link's
   mark (§Role links). A request that changes any other entity does not
-  wait, except those §Consents names, and the policy write the platform
+  wait, and the policy write the platform
   relays (§Managing policies over HTTP) waits for nothing: the service
   stores it in the call that decides it.
 - **Every present capability has a place.** The ADR's inventory gives
@@ -331,19 +331,16 @@ true of the platform.
   same of its filters and controls before the record is deployed
   with them.
 
-[ADR-0147](./adr/0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md) makes a
-message between two agents of two consenting organizations tenant
-isolation's one exception: `Org` gains `consents`, the platform feeds
-it, the isolation `forbid` gains one `unless` branch for `message.send`
-between agents where each organization's `consents` holds the other,
-and both organizations' guardrails are read for such a send. The
-policy service holds all of this (#1805) and the platform feeds
-`consents` (§Consents under Delivery); the send path asks the service
-and no longer refuses before it, as [messaging.md](./messaging.md)
-states (ADR-0168). The sender's
-guardrails are read as `forbid`s alone and under ids prefixed by its
-organization, and the exception is read by no other action, since
-an `unless` branch names `message.send` and two agents.
+[ADR-0147](./adr/0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
+made a message between two agents of two consenting organizations
+tenant isolation's one exception, and
+[ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)
+supersedes it: the consent relation is gone, the platform feeds no
+`consents`, and the machine listener admits a send across the
+boundary to an agent whose contact is public without asking the
+service, so tenant isolation holds as written. The schema's
+`consents` attribute and its `unless` branch stay, unfed, until
+#2975 removes them.
 
 [ADR-0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)
 adds what a bot does on its PC: `bot.tool-call`, `bot.site-reach` and
@@ -735,51 +732,11 @@ links already written in the same way.
 
 #### Consents
 
-An organization's consents are an attribute of its `Iam::Org`, fed as
-ADR-0147 item 2 states (migration 000077). `policy_entity_state`
-returns `consent_ids`, the organizations toward which the
-organization holds a half of `message_consents` that stands, and the
-pass sends them as `EntityUpsert.consents`. The relation stays the
-fact: the attribute is read back from it at each delivery and holds no
-state of its own.
-
-No mark kind is added, because the attribute belongs to the entity
-the outbox already holds. A trigger on `message_consents` marks the
-`Iam::Org` of each organization whose half starts or stops standing:
-
-- A grant that creates the row, or sets a half that was down, marks
-  the granting organization. A grant that only re-stamps a half
-  already standing marks nothing, so repeating one costs the policy
-  service nothing.
-- A withdrawal marks the withdrawing organization, whether its update
-  clears the half beside the other's or its delete drops the row it
-  held alone (the two statements `Withdraw` runs).
-- Deleting an organization deletes the rows it is a side of through
-  the foreign key, and the deletion marks the other organization that
-  held a half toward it, beside the organization's own marks.
-
-A grant is thereby the upsert of the organization with the attribute
-and a withdrawal the upsert without the organization, both from the
-transaction that wrote them. `garam policy-feed start` takes
-`message_consents` among the tables it locks and marks every `Iam::Org`,
-and migration 000077 marks each organization holding a half for a feed
-that is already on, so a consent that existed before is delivered.
-
-The grant and the withdraw routes of the browser-facing listener read
-their own write as §Role links says, on the `Iam::Org` mark of the
-organization that wrote (ADR-0159 item 3): they wake the loop, wait
-until the outbox holds no mark of that entity, and answer 503
-`unavailable` with `change_not_applied` and the organization in
-`resource` at 5 seconds. The half is stored then, and a repeat changes
-nothing. A refused `Iam::Org` is deleted and logged as any entity is,
-so no wait ends in `change_refused`: that reason is a role link's
-alone. The wait is on the entity's mark and does not read which write
-raised it, so a later write that marks the same organization, such as
-another consent, keeps it waiting until the pass that delivers it.
-
-The send path no longer reads the platform's relation: the machine
-listener asks the policy service, which reads the attribute
-(ADR-0168).
+Removed by ADR-0321. Migration 000142 deletes `message_consents`,
+marking each organization that held a half so the next pass delivers
+its `Iam::Org` without them, and drops the table and its trigger;
+`policy_entity_state` no longer returns `consent_ids`. The grant,
+withdraw and read routes are gone.
 
 #### Operator operations
 
@@ -1025,10 +982,10 @@ Removed. A machine identity's grant on its own organization, once a
 statement the machine listener collected
 ([ADR-0024](./adr/0024-policy-decides-what-an-agent-sends.md)), is a
 system policy of the policy service, and a send is asked of the service
-about the sender and the recipient (ADR-0168). The listener refuses
-unasked a recipient of another organization that is not an agent; a
-recipient that is an agent is asked of the service, whose tenant
-isolation holds the boundary.
+about the sender and the recipient (ADR-0168) inside the sender's
+organization. Across it the listener asks nothing (ADR-0321): it
+admits an agent whose contact is public and refuses every other
+recipient.
 
 ## Policy persistence
 

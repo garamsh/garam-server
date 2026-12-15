@@ -136,9 +136,9 @@ func serveMachine(cmd *cobra.Command) error {
 		return err
 	}
 
-	// Whom an agent may send to is decided by the policy service,
-	// consent included, and a process with none to ask serves no send
-	// (ADR-0168).
+	// Whom an agent may send to inside its organization is decided by
+	// the policy service, and a process with none to ask serves no send
+	// (ADR-0321).
 	decisions, closeDecisions, err := dialPolicyDecisions()
 	if err != nil {
 		return err
@@ -245,7 +245,7 @@ type MachineConfig struct {
 	// Delivery governs the message queue (ADR-0018).
 	Delivery message.Config
 	// Decisions is the policy service, which decides every message
-	// the listener accepts, consent included (ADR-0168), and, read
+	// the listener accepts inside an organization (ADR-0321), and, read
 	// current, the operations a hosted operator reads back and the
 	// authority a user delegates (ADR-0146). Nil answers each as
 	// unavailable.

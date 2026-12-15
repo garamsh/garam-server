@@ -19,7 +19,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -64,7 +63,7 @@ func newCheckStack(t *testing.T) *checkStack {
 	outsider, _ := session("eve", "")
 
 	decisions := newCurrentDecisions(p)
-	srv := api.NewServer(users, orgs, nil, nil, messagepg.New(p), nil,
+	srv := api.NewServer(users, orgs, nil, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), nil, api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
@@ -133,21 +132,22 @@ func checkedDecisions(t *testing.T, url string, cookie *http.Cookie, checks ...a
 
 // TestCheckPermissions_AnswersAsEnforcementDecides asks the engine for
 // an owner and a member and holds each answer against what the same
-// caller is answered when it makes the request. Listing consents is
-// the request: owners hold `iam:consent.*` and members nothing of it.
+// caller is answered when it makes the request. Listing the pending
+// invitations is the request: owners hold `iam:org.invite` and members
+// do not.
 // The owner's allow is the control for the member's deny, so what
 // denies the member is the role rather than an operation that refuses
 // all.
 func TestCheckPermissions_AnswersAsEnforcementDecides(t *testing.T) {
 	s := newCheckStack(t)
 
-	owner := s.check(t, s.owner, org.ActionOperatorRegister, org.ActionConsentRead)
-	member := s.check(t, s.member, org.ActionOperatorRegister, org.ActionConsentRead)
-	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionAllow, apigen.DecisionAllow}, owner, "an owner registers operators and reads consents")
+	owner := s.check(t, s.owner, org.ActionOperatorRegister, org.ActionOrgInvite)
+	member := s.check(t, s.member, org.ActionOperatorRegister, org.ActionOrgInvite)
+	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionAllow, apigen.DecisionAllow}, owner, "an owner registers operators and invites")
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionDeny, apigen.DecisionDeny}, member, "a member does neither")
 
-	ownerStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/consents", s.owner, "")
-	memberStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/consents", s.member, "")
+	ownerStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/invitations", s.owner, "")
+	memberStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/invitations", s.member, "")
 	assert.Equal(t, http.StatusOK, ownerStatus, "enforcement allows what the check allowed")
 	assert.Equal(t, http.StatusForbidden, memberStatus, "enforcement refuses what the check denied")
 }

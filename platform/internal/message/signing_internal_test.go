@@ -152,3 +152,39 @@ func TestSigner_RetiringTheNextKeyLeavesTheCurrentOneSigning(t *testing.T) {
 	keys.now = replacement.SignsFrom
 	assert.Equal(t, string(replacement.ID), signedBy(t, ring, keys)["kid"])
 }
+
+// TestSigner_TheSignatureCoversTheMark holds the mark under the
+// signature (ADR-0321): the payload's standing is the one the message
+// is handed out with, so a relay that changed one breaks the other.
+// garam's own refusal is the control, signed unknown.
+func TestSigner_TheSignatureCoversTheMark(t *testing.T) {
+	keys := &clockedKeys{now: start}
+	signer, err := newRing(t, keys).Signer(context.Background())
+	require.NoError(t, err)
+	recipient, err := grn.Parse("grn:acme/iam/bot/0a1b2c3d4e5f6071")
+	require.NoError(t, err)
+	for _, tt := range []struct {
+		sender string
+		author Author
+		want   Standing
+	}{
+		{"grn:acme/iam/bot/9f8e7d6c5b4a3021", AuthorSender, StandingInOrg},
+		{"grn:globex/iam/bot/9f8e7d6c5b4a3021", AuthorSender, StandingOutOfOrg},
+		{"grn:globex/iam/bot/9f8e7d6c5b4a3021", AuthorGaram, StandingUnknown},
+	} {
+		sender, err := grn.Parse(tt.sender)
+		require.NoError(t, err)
+		m, err := newAuthored(recipient, sender, "key-1", "hello", tt.author)
+		require.NoError(t, err)
+		signed, err := signer.Sign(context.Background(), &Claim{Message: m, ID: "claim-1", ClaimedAt: keys.now, ExpiresAt: keys.now.Add(time.Minute)})
+		require.NoError(t, err)
+		parts := strings.Split(signed.Signature, ".")
+		require.Len(t, parts, 3)
+		raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+		require.NoError(t, err)
+		var claims map[string]any
+		require.NoError(t, json.Unmarshal(raw, &claims))
+		assert.Equal(t, string(tt.want), claims["standing"], tt.sender)
+		assert.Equal(t, tt.want, m.Standing())
+	}
+}

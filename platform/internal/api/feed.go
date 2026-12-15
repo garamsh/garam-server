@@ -20,18 +20,6 @@ func (s *Server) WithFeed(gate policyfeed.Gate) *Server {
 	return s
 }
 
-// awaitOrg holds the answer of a request that has committed a change
-// to what the organization's entity carries, its consents, until the
-// policy service has applied it (ADR-0159 item 3), and answers as
-// awaitMarks does.
-func (s *Server) awaitOrg(ctx context.Context, orgGRN string) error {
-	if s.feed == nil {
-		return nil
-	}
-	err := s.feed.AwaitEntity(ctx, policyfeed.Entity{Type: "Iam::Org", ID: orgGRN})
-	return namesStored(err, orgGRN)
-}
-
 // awaitOperator holds the answer of a request that has committed a
 // change to what an operator's entity carries, the operations its
 // delegation holds, until the policy service has applied it (ADR-0146

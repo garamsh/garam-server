@@ -212,6 +212,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 		participants: map[grn.GRN]map[string]bool{o: {
 			userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true,
 			userGRNOf("reader-sub").String(): true, "grn:" + f.slug + "/iam/bot/ops": true,
+			"grn:" + f.slug + "/iam/bot/qa": true,
 		}},
 		groups: map[grn.GRN]map[string]map[string]bool{o: {group: {
 			userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true,
@@ -233,6 +234,16 @@ func (f *chatFixture) say(t *testing.T, who *http.Cookie, to, body string) apige
 	return decodeBody[apigen.ChatMessage](t, rec)
 }
 
+// botSays keeps a message a bot sent, the way the bot's own post keeps
+// it, for a bot the fixture holds no credential of.
+func (f *chatFixture) botSays(bot, to string, toGroup bool, body, repliedTo string) chat.Message {
+	m, err := f.store.Post(context.Background(), orgGRNOf(f.slug), bot, toGroup, chat.Draft{To: to, Body: body, RepliedTo: repliedTo})
+	if err != nil {
+		panic(err)
+	}
+	return m
+}
+
 func (f *chatFixture) list(t *testing.T, who *http.Cookie) apigen.ChatList {
 	t.Helper()
 	rec := f.do(t, "GET", f.path("/chat"), "", who)
@@ -240,43 +251,54 @@ func (f *chatFixture) list(t *testing.T, who *http.Cookie) apigen.ChatList {
 	return decodeBody[apigen.ChatList](t, rec)
 }
 
-func TestChat_AMemberTalksToAMemberAndABotAndReadsItBack(t *testing.T) {
+func TestChat_AMemberTalksToABotAndReadsItBack(t *testing.T) {
 	f := newChatFixture(t)
-	admin, bot := userGRNOf("admin-sub").String(), "grn:"+f.slug+"/iam/bot/ops"
+	member, bot, qa := userGRNOf("member-sub").String(), "grn:"+f.slug+"/iam/bot/ops", "grn:"+f.slug+"/iam/bot/qa"
 
-	first := f.say(t, f.member, admin, "ship it")
+	first := f.say(t, f.member, bot, "ship it")
 	assert.Equal(t, apigen.ChatMessageKindChat, first.Kind)
-	assert.Equal(t, userGRNOf("member-sub").String(), first.Sender, "the sender is the caller, whoever the body says")
+	assert.Equal(t, member, first.Sender, "the sender is the caller, whoever the body says")
 	assert.False(t, first.ToGroup)
-	f.say(t, f.member, bot, "run the deploy")
+	f.say(t, f.member, qa, "run the tests")
+	f.botSays(bot, member, false, "yes", first.Id)
 
-	rec := f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+userGRNOf("member-sub").String()+`","body":"yes","repliedTo":"`+first.Id+`"}`, f.admin)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	assert.Equal(t, first.Id, *decodeBody[apigen.ChatMessage](t, rec).RepliedTo)
-
-	rec = f.do(t, "GET", f.path("/chat/messages?with="+admin), "", f.member)
+	rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	got := decodeBody[apigen.ChatMessageList](t, rec).Messages
 	require.Len(t, got, 2)
 	assert.Equal(t, []string{"ship it", "yes"}, []string{got[0].Body, got[1].Body}, "in the order they were said")
+	assert.Equal(t, first.Id, *got[1].RepliedTo)
 
 	mine := f.list(t, f.member)
-	assert.Len(t, mine.Conversations, 3, "the admin, the bot and the group")
-	assert.Equal(t, http.StatusOK, f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member).Code)
+	assert.Len(t, mine.Conversations, 3, "the two bots and the group")
+}
+
+// TestChat_AChatIsBetweenAPersonAndABot holds ADR-0321: a member's post
+// to a member or to a group is refused and kept nowhere, since members
+// reach each other by member mail.
+func TestChat_AChatIsBetweenAPersonAndABot(t *testing.T) {
+	f := newChatFixture(t)
+	admin := userGRNOf("admin-sub").String()
+	for name, to := range map[string]string{"a member": admin, "a group": f.group} {
+		rec := f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+to+`","body":"hi"}`, f.member)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+		assert.Contains(t, rec.Body.String(), "between a person and a bot", name)
+	}
+	assert.Empty(t, f.store.messages)
 }
 
 func TestChat_UnreadCountsWhatOthersSaidUntilTheConversationIsRead(t *testing.T) {
 	f := newChatFixture(t)
-	member := userGRNOf("member-sub").String()
-	f.say(t, f.admin, member, "one")
-	f.say(t, f.admin, member, "two")
-	f.say(t, f.member, userGRNOf("admin-sub").String(), "mine does not count")
+	member, bot := userGRNOf("member-sub").String(), "grn:"+f.slug+"/iam/bot/ops"
+	f.botSays(bot, member, false, "one", "")
+	f.botSays(bot, member, false, "two", "")
+	f.say(t, f.member, bot, "mine does not count")
 
 	l := f.list(t, f.member)
 	assert.Equal(t, 2, l.Unread)
 	var with apigen.Conversation
 	for _, c := range l.Conversations {
-		if c.With == userGRNOf("admin-sub").String() {
+		if c.With == bot {
 			with = c
 		}
 	}
@@ -287,14 +309,15 @@ func TestChat_UnreadCountsWhatOthersSaidUntilTheConversationIsRead(t *testing.T)
 	assert.Equal(t, 0, f.list(t, f.member).Unread)
 	assert.Equal(t, 0, f.list(t, f.member).Conversations[0].Unread)
 
-	f.say(t, f.admin, member, "three")
+	f.botSays(bot, member, false, "three", "")
 	assert.Equal(t, 1, f.list(t, f.member).Unread, "only what came after the mark")
-	assert.Equal(t, 1, f.list(t, f.admin).Unread, "only the member's word counts for the sender of three")
 }
 
-func TestChat_AGroupIsReadAndWrittenByItsMembersOnly(t *testing.T) {
+// TestChat_AGroupIsReadByItsMembersOnly holds that what a group was
+// told before ADR-0321 stays its members' to read.
+func TestChat_AGroupIsReadByItsMembersOnly(t *testing.T) {
 	f := newChatFixture(t)
-	f.say(t, f.admin, f.group, "release at five")
+	f.botSays("grn:"+f.slug+"/iam/bot/ops", f.group, true, "release at five", "")
 
 	l := f.list(t, f.member)
 	var group apigen.Conversation
@@ -318,15 +341,15 @@ func TestChat_AGroupIsReadAndWrittenByItsMembersOnly(t *testing.T) {
 
 func TestChat_ARefusedMessageIsKeptNowhereAndSaysWhy(t *testing.T) {
 	f := newChatFixture(t)
-	admin := userGRNOf("admin-sub").String()
+	bot := "grn:" + f.slug + "/iam/bot/ops"
 	post := func(body string, who *http.Cookie) int {
 		return f.do(t, "POST", f.path("/chat/messages"), body, who).Code
 	}
-	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+admin+`","body":""}`, f.member), "an empty body")
-	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+admin+`","body":"  "}`, f.member), "a blank body")
-	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+admin+`","body":"a\u0000b"}`, f.member), "a control character")
+	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+bot+`","body":""}`, f.member), "an empty body")
+	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+bot+`","body":"  "}`, f.member), "a blank body")
+	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+bot+`","body":"a\u0000b"}`, f.member), "a control character")
 	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+userGRNOf("member-sub").String()+`","body":"me"}`, f.member), "to oneself")
-	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+admin+`","body":"x","repliedTo":"m-99"}`, f.member), "an answer to no message")
+	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+bot+`","body":"x","repliedTo":"m-99"}`, f.member), "an answer to no message")
 	assert.Equal(t, http.StatusNotFound, post(`{"to":"grn:`+f.slug+`/iam/bot/ghost","body":"x"}`, f.member), "someone who is not here")
 	assert.Equal(t, http.StatusNotFound, post(`{"to":"not a grn","body":"x"}`, f.member))
 	assert.Empty(t, f.store.messages)
@@ -335,33 +358,37 @@ func TestChat_ARefusedMessageIsKeptNowhereAndSaysWhy(t *testing.T) {
 	for i := range long {
 		long[i] = 'a'
 	}
-	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+admin+`","body":"`+string(long)+`"}`, f.member), "over 32 KiB")
+	assert.Equal(t, http.StatusBadRequest, post(`{"to":"`+bot+`","body":"`+string(long)+`"}`, f.member), "over 32 KiB")
 }
 
 func TestChat_AnAnswerNamesAMessageOfTheSameConversationOnly(t *testing.T) {
 	f := newChatFixture(t)
-	other := f.say(t, f.admin, f.group, "to the group")
-	rec := f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+userGRNOf("admin-sub").String()+`","body":"x","repliedTo":"`+other.Id+`"}`, f.member)
+	other := f.botSays("grn:"+f.slug+"/iam/bot/qa", f.group, true, "to the group", "")
+	rec := f.do(t, "POST", f.path("/chat/messages"), `{"to":"grn:`+f.slug+`/iam/bot/ops","body":"x","repliedTo":"`+other.ID+`"}`, f.member)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "a direct message does not answer a group's")
 }
 
 func TestChat_OnlyAMemberWithTheActionReadsAndWrites(t *testing.T) {
 	f := newChatFixture(t)
 	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionChatPost})
-	admin := userGRNOf("admin-sub").String()
+	bot := "grn:" + f.slug + "/iam/bot/ops"
 	assert.Equal(t, http.StatusOK, f.do(t, "GET", f.path("/chat"), "", f.reader).Code)
-	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+admin+`","body":"x"}`, f.reader).Code, "reading is not writing")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+bot+`","body":"x"}`, f.reader).Code, "reading is not writing")
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/chat"), "", f.nobody).Code, "a stranger reads none")
-	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+admin+`","body":"x"}`, f.nobody).Code)
+	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+bot+`","body":"x"}`, f.nobody).Code)
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", f.path("/chat"), "").Code)
 }
 
 func TestChat_AnAdministratorReadsNoConversationOfAnotherMember(t *testing.T) {
 	f := newChatFixture(t)
-	f.say(t, f.member, userGRNOf("reader-sub").String(), "private")
-	rec := f.do(t, "GET", f.path("/chat/messages?with="+userGRNOf("member-sub").String()), "", f.admin)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	f.say(t, f.member, bot, "private")
+	f.say(t, f.admin, bot, "the administrator's own")
+	rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.admin)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Empty(t, decodeBody[apigen.ChatMessageList](t, rec).Messages, "the administrator's chat with the member is theirs, not the member's with the reader")
+	got := decodeBody[apigen.ChatMessageList](t, rec).Messages
+	require.Len(t, got, 1, "the administrator's chat with the bot is theirs, not the member's")
+	assert.Equal(t, "the administrator's own", got[0].Body)
 }
 
 // TestChat_AnotherOrganizationReadsAndWritesNothingOfThisOne holds the
@@ -372,7 +399,7 @@ func TestChat_AnAdministratorReadsNoConversationOfAnotherMember(t *testing.T) {
 func TestChat_AnotherOrganizationReadsAndWritesNothingOfThisOne(t *testing.T) {
 	f := newChatFixture(t)
 	admin := userGRNOf("admin-sub").String()
-	f.say(t, f.admin, userGRNOf("member-sub").String(), "ours")
+	f.say(t, f.admin, "grn:"+f.slug+"/iam/bot/ops", "ours")
 
 	other := f.sessionCookieFor(t, "other-sub", "Other")
 	theirs := createOrg(t, f.fixture, other, "globex")
@@ -420,34 +447,34 @@ func TestChat_AConversationWithSomeoneWhoLeftStaysReadableButClosed(t *testing.T
 
 func TestChat_APresentParticipantIsOpenToPost(t *testing.T) {
 	f := newChatFixture(t)
-	admin := userGRNOf("admin-sub").String()
-	f.say(t, f.member, admin, "hi")
-	rec := f.do(t, "GET", f.path("/chat/messages?with="+admin), "", f.member)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	f.say(t, f.member, bot, "hi")
+	rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
 	assert.True(t, decodeBody[apigen.ChatMessageList](t, rec).CanPost)
 }
 
 func TestChat_AConversationIsReadAPageAtATimeByItsCursor(t *testing.T) {
 	f := newChatFixture(t)
-	admin := userGRNOf("admin-sub").String()
+	bot := "grn:" + f.slug + "/iam/bot/ops"
 	for i := 0; i < chat.PageSize+5; i++ {
-		f.say(t, f.member, admin, "m"+strconv.Itoa(i))
+		f.say(t, f.member, bot, "m"+strconv.Itoa(i))
 	}
 
-	rec := f.do(t, "GET", f.path("/chat/messages?with="+admin), "", f.member)
+	rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	latest := decodeBody[apigen.ChatMessageList](t, rec)
 	require.Len(t, latest.Messages, chat.PageSize)
 	require.NotNil(t, latest.Next, "older messages are reachable")
 	assert.Equal(t, "m"+strconv.Itoa(chat.PageSize+4), latest.Messages[chat.PageSize-1].Body, "the latest page ends at the latest message")
 
-	rec = f.do(t, "GET", f.path("/chat/messages?with="+admin+"&before="+*latest.Next), "", f.member)
+	rec = f.do(t, "GET", f.path("/chat/messages?with="+bot+"&before="+*latest.Next), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	older := decodeBody[apigen.ChatMessageList](t, rec)
 	require.Len(t, older.Messages, 5)
 	assert.Nil(t, older.Next, "the oldest page has none older")
 	assert.Equal(t, "m0", older.Messages[0].Body)
 
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat/messages?with="+admin+"&before=zero"), "", f.member).Code, "a cursor nobody gave is refused")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat/messages?with="+bot+"&before=zero"), "", f.member).Code, "a cursor nobody gave is refused")
 }
 
 func TestChat_TheConversationsAreListedAPageAtATimeWithTheWholeUnreadCount(t *testing.T) {
@@ -477,22 +504,22 @@ func TestChat_TheConversationsAreListedAPageAtATimeWithTheWholeUnreadCount(t *te
 
 func TestChat_AReadMarkStopsAtTheMessageTheReaderWasShown(t *testing.T) {
 	f := newChatFixture(t)
-	member, admin := userGRNOf("member-sub").String(), userGRNOf("admin-sub").String()
-	first := f.say(t, f.admin, member, "one")
-	f.say(t, f.admin, member, "two, which arrived after the page was drawn")
+	member, bot := userGRNOf("member-sub").String(), "grn:"+f.slug+"/iam/bot/ops"
+	first := f.botSays(bot, member, false, "one", "")
+	f.botSays(bot, member, false, "two, which arrived after the page was drawn", "")
 
 	read := func(with, upTo string) int {
 		return f.do(t, "POST", f.path("/chat/read?with="+with+"&upTo="+upTo), "", f.member).Code
 	}
-	assert.Equal(t, http.StatusNoContent, read(admin, first.Id))
+	assert.Equal(t, http.StatusNoContent, read(bot, first.ID))
 	assert.Equal(t, 1, f.list(t, f.member).Unread, "the second message stays unread")
 
-	other := f.say(t, f.member, "grn:"+f.slug+"/iam/bot/ops", "elsewhere")
-	assert.Equal(t, http.StatusBadRequest, read(admin, other.Id), "a message of another conversation marks nothing")
-	assert.Equal(t, http.StatusBadRequest, read(admin, "no-such-message"))
+	other := f.say(t, f.member, "grn:"+f.slug+"/iam/bot/qa", "elsewhere")
+	assert.Equal(t, http.StatusBadRequest, read(bot, other.Id), "a message of another conversation marks nothing")
+	assert.Equal(t, http.StatusBadRequest, read(bot, "no-such-message"))
 	assert.Equal(t, 1, f.list(t, f.member).Unread, "and the refusals moved nothing")
 
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", f.path("/chat/read?with="+admin), "", f.member).Code, "upTo is required")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", f.path("/chat/read?with="+bot), "", f.member).Code, "upTo is required")
 }
 
 // chatBot registers a bot, collects its credential and makes it a
@@ -550,9 +577,9 @@ func TestChat_OnlyTheBotsCredentialOpensTheBotsChat(t *testing.T) {
 	f := newChatFixture(t)
 	bot, token := f.chatBot(t)
 	other, otherToken := f.activeBot(t)
-	member, admin := userGRNOf("member-sub").String(), userGRNOf("admin-sub").String()
+	member, ops := userGRNOf("member-sub").String(), "grn:"+f.slug+"/iam/bot/ops"
 	f.say(t, f.member, bot.Grn, "for the bot")
-	f.say(t, f.member, admin, "between the two of us")
+	f.say(t, f.member, ops, "between the two of us")
 	chatPath := f.botPath(bot, "/chat")
 	routes := []struct{ method, path, body string }{
 		{"GET", chatPath, ""},
@@ -572,9 +599,11 @@ func TestChat_OnlyTheBotsCredentialOpensTheBotsChat(t *testing.T) {
 	}
 	assert.Len(t, f.store.messages, 2, "nothing was written by a refused call")
 
-	rec := f.bearerDo(t, "GET", chatPath+"/messages?with="+admin, "", token)
+	rec := f.bearerDo(t, "GET", chatPath+"/messages?with="+ops, "", token)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Empty(t, decodeBody[apigen.ChatMessageList](t, rec).Messages, "the member's talk with an administrator is not the bot's to read")
+	assert.Empty(t, decodeBody[apigen.ChatMessageList](t, rec).Messages, "the member's talk with another bot is not the bot's to read")
+	assert.Equal(t, http.StatusBadRequest,
+		f.bearerDo(t, "POST", chatPath+"/messages", `{"to":"`+ops+`","body":"x"}`, token).Code, "nor its to chat with: bots send each other messages")
 	assert.Equal(t, http.StatusNotFound,
 		f.bearerDo(t, "POST", chatPath+"/messages", `{"to":"`+f.group+`","body":"x"}`, token).Code, "nor a group it is not in")
 	assert.Equal(t, http.StatusBadRequest,

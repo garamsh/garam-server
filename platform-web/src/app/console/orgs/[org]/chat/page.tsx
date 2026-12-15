@@ -43,9 +43,11 @@ type Params = {
  * The organization's chat (ADR-0274, mockup 8 OChat): the conversation
  * the list column opened, with its messages and where to write; the
  * list itself, with an unread count on each chat, is the column's
- * (ADR-0276), and the page offers a new chat where none is open. A person and a
- * bot are one kind of participant here: both are named and drawn alike,
- * since only the administration screens say which is which (ADR-0265).
+ * (ADR-0276), and the page offers a new chat with a bot where none is
+ * open: a chat is between a person and a bot (ADR-0321), so a group's or
+ * a member's conversation is read and not written to. A person and a
+ * bot are named and drawn alike, since only the administration screens
+ * say which is which (ADR-0265).
  * Opening a conversation marks it read. A read the server refused or
  * never answered is said, never shown as an empty chat.
  */
@@ -158,7 +160,8 @@ export default async function ChatPage({ params, searchParams }: Params) {
             <Thread
               org={org}
               withGrn={open}
-              group={isGroupGrn(open)}
+              group={isGrnOf(open, "group")}
+              withBot={!isGrnOf(open, "group") && !isGrnOf(open, "user")}
               unread={current?.unread ?? 1}
               page={thread.data}
               before={query.before}
@@ -175,16 +178,20 @@ export default async function ChatPage({ params, searchParams }: Params) {
   );
 }
 
-/** Whether a GRN names a group of an organization: `grn:acme/iam/group/eng`. */
-function isGroupGrn(value: string): boolean {
-  const [, service, type] = value.split("/");
-  return service === "iam" && type === "group";
+/**
+ * Whether a GRN names an IAM resource of the type: a group is
+ * `grn:acme/iam/group/eng`, a member `grn:acme/iam/user/ada`.
+ */
+function isGrnOf(value: string, type: "group" | "user"): boolean {
+  const [, service, kind] = value.split("/");
+  return service === "iam" && kind === type;
 }
 
 function Thread({
   org,
   withGrn,
   group,
+  withBot,
   unread,
   page,
   before,
@@ -197,6 +204,8 @@ function Thread({
   org: string;
   withGrn: string;
   group: boolean;
+  /** Whether the other end is a bot, the one end a member writes to. */
+  withBot: boolean;
   unread: number;
   page: ChatMessages;
   /** The cursor this page was read with, for a way back to the latest. */
@@ -272,7 +281,9 @@ function Thread({
         unread={unread}
         latest={messages.at(-1)?.id ?? ""}
       />
-      {!page.canPost ? (
+      {!withBot ? (
+        <p className="text-sm text-muted-foreground">{t("chat.botsOnly")}</p>
+      ) : !page.canPost ? (
         <p className="text-sm text-muted-foreground">
           {t("chat.closed", { name })}
         </p>
@@ -281,11 +292,7 @@ function Thread({
           <Composer
             org={org}
             to={withGrn}
-            placeholder={
-              group
-                ? t("chat.messageToGroup", { name })
-                : t("chat.messageTo", { name })
-            }
+            placeholder={t("chat.messageTo", { name })}
           />
         )
       )}

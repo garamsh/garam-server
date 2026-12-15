@@ -23,10 +23,6 @@ const KIND: Record<keyof Counts, [one: string, many: string]> = {
   operators: ["operator", "operators"],
   policies: ["policy", "policies"],
   invitations: ["invitation", "invitations"],
-  consents: [
-    "consent relation, which the other organization loses too",
-    "consent relations, which the other organizations lose too",
-  ],
 };
 
 /**

@@ -143,7 +143,7 @@ func truncate(t *testing.T, p *pgxpool.Pool) {
 		oauth_states, password_credentials, password_attempts,
 		agents, agent_assignments, operators,
 		operator_assertions,
-		messages, message_consents, message_signing_keys, agent_watches,
+		messages, message_signing_keys, agent_watches,
 		audit_send_events, policy_outbox,
 		bot_declaration_ids, app_slugs CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
@@ -355,10 +355,10 @@ func certificatePEM(c listenerCertificate) []byte {
 
 // sameOrganizationSends is the policydecision.Service the default
 // suite's machine listener asks about a send, in the place of the
-// policy service this suite does not run (ADR-0168). It answers what
+// policy service this suite does not run (ADR-0321). It answers what
 // the service answers for the pairs the suite sends between: allow
 // where sender and recipient share an organization, deny across the
-// boundary, where no consent relation is held. The suite tagged
+// boundary, which the listener does not ask about. The suite tagged
 // policyservice asks the real service instead.
 type sameOrganizationSends struct{ policydecision.Service }
 
@@ -619,9 +619,9 @@ func matchPattern(pattern, value string) bool {
 }
 
 // refusalText is the body of the refusal garam stores to a sender whose
-// message to recipient the policy service did not allow across the
-// boundary, or whose recipient is no agent (ADR-0168). It names neither
-// consent nor absence, so the two read alike.
+// message to recipient garam did not carry across the boundary, since
+// the recipient's contact is private or it is no agent (ADR-0321). It
+// says neither, so the two read alike.
 func refusalText(recipient grn.GRN) string {
 	return "garam could not deliver your message to " + recipient.String() +
 		": a message to this recipient is not permitted"

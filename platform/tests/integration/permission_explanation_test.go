@@ -20,7 +20,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -71,7 +70,7 @@ func newExplainStack(t *testing.T) *explainStack {
 	require.NoError(t, orgs.AddGroupMember(ctx, s.eng, s.bobGRN))
 	s.agent = seedAgent(t, agents, acme)
 
-	srv := api.NewServer(users, orgs, agents, nil, messagepg.New(p), nil,
+	srv := api.NewServer(users, orgs, agents, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), cli.NewStandaloneService(p, decisions),
 		api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))

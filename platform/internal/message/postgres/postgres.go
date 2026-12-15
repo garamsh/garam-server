@@ -1,6 +1,5 @@
 // Package postgres implements the messaging domain's stores against
-// PostgreSQL via jackc/pgx (ADR-0069): the queue, consents and signing
-// keys.
+// PostgreSQL via jackc/pgx (ADR-0069): the queue and its signing keys.
 package postgres
 
 import (

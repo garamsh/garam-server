@@ -77,7 +77,7 @@ func TestEventAudit_ReadsOnAuditRead(t *testing.T) {
 	assert.Equal(t, apigen.SendEventRefused, sends[1].Decision)
 	assert.Nil(t, sends[1].MessageId, "a refused send names no message")
 	assert.Equal(t, listfilter.Filter{Limit: 5, Offset: 2}, events.filter, "the page the caller asked for reaches the store")
-	assert.Equal(t, orgGRNForTest(slug), events.org)
+	assert.Equal(t, orgGRNOf(slug), events.org)
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/change-events", "", reader)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

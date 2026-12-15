@@ -1,7 +1,9 @@
 # ADR 0035: A cross-organization message needs both organizations' consent
 
 > Status: accepted; the send-path precondition is superseded by
-> [ADR-0147](./0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
+> [ADR-0147](./0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md);
+> the consent itself superseded by
+> [ADR-0321](./0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)
 > Date: 2026-08-19
 
 ## Contents

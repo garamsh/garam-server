@@ -104,7 +104,6 @@ export const SHELL_MENU: readonly ShellEntry[] = [
           { label: "shell.admin.places", segment: "places" },
           { label: "shell.admin.apps", segment: "apps" },
           { label: "shell.admin.permissions", segment: "permissions" },
-          { label: "shell.admin.consents", segment: "consents" },
           { label: "shell.admin.audit", segment: "audit" },
         ],
       },

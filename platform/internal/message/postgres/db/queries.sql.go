@@ -136,22 +136,6 @@ func (q *Queries) CompleteMessage(ctx context.Context, arg CompleteMessageParams
 	return result.RowsAffected(), nil
 }
 
-const countConsentsByOrg = `-- name: CountConsentsByOrg :one
-SELECT count(*) FROM message_consents
-WHERE org_a = $1 OR org_b = $1
-`
-
-// The consent relations the organization is a side of, which deleting
-// the organization removes. A relation is a pair, so each one counted
-// here is also the other organization's, and deleting this one takes
-// that side's half with it.
-func (q *Queries) CountConsentsByOrg(ctx context.Context, org string) (int64, error) {
-	row := q.db.QueryRow(ctx, countConsentsByOrg, org)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const databaseNow = `-- name: DatabaseNow :one
 SELECT clock_timestamp()::timestamptz
 `
@@ -183,28 +167,6 @@ WHERE completed_at IS NULL
 // with an expiry.
 func (q *Queries) DeleteExpiredMessages(ctx context.Context, retention pgtype.Interval) error {
 	_, err := q.db.Exec(ctx, deleteExpiredMessages, retention)
-	return err
-}
-
-const dropEmptyConsent = `-- name: DropEmptyConsent :exec
-DELETE FROM message_consents
-WHERE org_a = least($1, $2)
-  AND org_b = greatest($1, $2)
-  AND (CASE WHEN org_a = $1 THEN b_consented_at ELSE a_consented_at END) IS NULL
-`
-
-type DropEmptyConsentParams struct {
-	Org   string
-	Other string
-}
-
-// DropEmptyConsent removes the pair's row when the withdrawing side's
-// was the last half standing: the table holds live consent only, and a
-// row with both halves down is a tombstone nothing reads. It rides the
-// withdraw, as the retention sweep rides the enqueue (ADR-0034), and it
-// is what does nothing where no row ever stood.
-func (q *Queries) DropEmptyConsent(ctx context.Context, arg DropEmptyConsentParams) error {
-	_, err := q.db.Exec(ctx, dropEmptyConsent, arg.Org, arg.Other)
 	return err
 }
 
@@ -317,40 +279,6 @@ func (q *Queries) EnqueueWithinBudget(ctx context.Context, arg EnqueueWithinBudg
 	return verdict, err
 }
 
-const grantConsent = `-- name: GrantConsent :one
-INSERT INTO message_consents (org_a, org_b, a_consented_at, b_consented_at)
-VALUES (least($1, $2), greatest($1, $2),
-        CASE WHEN $1 < $2 THEN now() END,
-        CASE WHEN $1 > $2 THEN now() END)
-ON CONFLICT (org_a, org_b) DO UPDATE SET
-    a_consented_at = coalesce(excluded.a_consented_at, message_consents.a_consented_at),
-    b_consented_at = coalesce(excluded.b_consented_at, message_consents.b_consented_at)
-RETURNING org_a, org_b, a_consented_at, b_consented_at
-`
-
-type GrantConsentParams struct {
-	Org   interface{}
-	Other interface{}
-}
-
-// GrantConsent stands the granting organization's half of the pair's
-// row, creating the row when this is the first half either side
-// grants. The pair is stored ordered, which the least/greatest pair
-// enforces on every write path; which half moves is decided by where
-// the granter sorts, not by the caller. Re-granting a half that already
-// stands only re-stamps it, so a grant is safe to repeat (ADR-0035).
-func (q *Queries) GrantConsent(ctx context.Context, arg GrantConsentParams) (MessageConsent, error) {
-	row := q.db.QueryRow(ctx, grantConsent, arg.Org, arg.Other)
-	var i MessageConsent
-	err := row.Scan(
-		&i.OrgA,
-		&i.OrgB,
-		&i.AConsentedAt,
-		&i.BConsentedAt,
-	)
-	return i, err
-}
-
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO message_signing_keys (id, public_key, sealed_private_key,
                                   transit_mount, transit_key, transit_version, signs_from)
@@ -384,40 +312,6 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 		arg.SignsFrom,
 	)
 	return err
-}
-
-const listConsents = `-- name: ListConsents :many
-SELECT org_a, org_b, a_consented_at, b_consented_at FROM message_consents
-WHERE org_a = $1 OR org_b = $1
-ORDER BY org_a, org_b
-`
-
-// ListConsents reads every relation the organization is a side of,
-// standing or half-withdrawn, so an administrator sees what its half
-// joins and what still waits on the other side.
-func (q *Queries) ListConsents(ctx context.Context, org string) ([]MessageConsent, error) {
-	rows, err := q.db.Query(ctx, listConsents, org)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MessageConsent
-	for rows.Next() {
-		var i MessageConsent
-		if err := rows.Scan(
-			&i.OrgA,
-			&i.OrgB,
-			&i.AConsentedAt,
-			&i.BConsentedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lockSigningKeys = `-- name: LockSigningKeys :exec
@@ -633,32 +527,6 @@ func (q *Queries) SigningKeys(ctx context.Context) ([]MessageSigningKey, error) 
 		return nil, err
 	}
 	return items, nil
-}
-
-const withdrawConsent = `-- name: WithdrawConsent :exec
-UPDATE message_consents SET
-    a_consented_at = CASE WHEN org_a = $1 THEN NULL::timestamptz ELSE a_consented_at END,
-    b_consented_at = CASE WHEN org_b = $1 THEN NULL::timestamptz ELSE b_consented_at END
-WHERE org_a = least($1, $2)
-  AND org_b = greatest($1, $2)
-  AND (CASE WHEN org_a = $1 THEN b_consented_at ELSE a_consented_at END) IS NOT NULL
-`
-
-type WithdrawConsentParams struct {
-	Org   string
-	Other string
-}
-
-// WithdrawConsent clears the withdrawing organization's own half while
-// the other still stands: the relation falls, and the half left up is
-// what a later re-grant joins. Clearing is idempotent — a half already
-// down stays down, and the end state is the one the caller asked for
-// either way. The other half standing is the statement's condition,
-// because a row neither half stands in is not a state the table holds:
-// that case is DropEmptyConsent's.
-func (q *Queries) WithdrawConsent(ctx context.Context, arg WithdrawConsentParams) error {
-	_, err := q.db.Exec(ctx, withdrawConsent, arg.Org, arg.Other)
-	return err
 }
 
 const withdrawSigningKey = `-- name: WithdrawSigningKey :one

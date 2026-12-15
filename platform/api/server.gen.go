@@ -523,6 +523,27 @@ func (e BotMailDirection) Valid() bool {
 	}
 }
 
+// Defines values for BotMailStanding.
+const (
+	BotMailStandingInOrg    BotMailStanding = "in_org"
+	BotMailStandingOutOfOrg BotMailStanding = "out_of_org"
+	BotMailStandingUnknown  BotMailStanding = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the BotMailStanding enum.
+func (e BotMailStanding) Valid() bool {
+	switch e {
+	case BotMailStandingInOrg:
+		return true
+	case BotMailStandingOutOfOrg:
+		return true
+	case BotMailStandingUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotPermissionAction.
 const (
 	SecretUse BotPermissionAction = "secret-use"
@@ -2228,7 +2249,10 @@ func (e ListGroupsParamsMember) Valid() bool {
 type Agent struct {
 	// Assignment What holds an agent, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
 	Assignment *AgentAssignment `json:"assignment,omitempty"`
-	CreatedAt  time.Time        `json:"createdAt"`
+
+	// ContactPublic Whether an agent of another organization may send this agent a message (ADR-0321). False until the organization sets it with `setAgentContact`; a message from another organization reaches the agent marked `out_of_org`.
+	ContactPublic bool      `json:"contactPublic"`
+	CreatedAt     time.Time `json:"createdAt"`
 
 	// Generation The runtime generation garam last activated for the agent: the most recent activation's, whether it still admits the agent's writes or has since ended — deactivated, superseded, recovered or reassigned. Absent for an agent never activated (ADR-0078).
 	Generation *string `json:"generation,omitempty"`
@@ -2262,6 +2286,11 @@ type AgentAssignment struct {
 
 	// Since When the current binding was written.
 	Since time.Time `json:"since"`
+}
+
+// AgentContact Whether an agent's contact is public (ADR-0321).
+type AgentContact struct {
+	Public bool `json:"public"`
 }
 
 // AgentEnrollment defines model for AgentEnrollment.
@@ -2746,10 +2775,16 @@ type BotMail struct {
 
 	// Person The member who wrote it, or who it answers.
 	Person string `json:"person"`
+
+	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member of the organization the bot is registered with, or by the bot, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+	Standing BotMailStanding `json:"standing"`
 }
 
 // BotMailDirection defines model for BotMail.Direction.
 type BotMailDirection string
+
+// BotMailStanding Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member of the organization the bot is registered with, or by the bot, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+type BotMailStanding string
 
 // BotMailBody defines model for BotMailBody.
 type BotMailBody struct {
@@ -2903,7 +2938,7 @@ type ChatDraft struct {
 	// RepliedTo The identifier of the message this one answers, in the same conversation.
 	RepliedTo *string `json:"repliedTo,omitempty"`
 
-	// To The GRN of a member or bot of the organization, or of a group.
+	// To The GRN of the other end, a bot where a member writes and a member where a bot writes (ADR-0321).
 	To string `json:"to"`
 }
 
@@ -3706,10 +3741,10 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `message`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. The same reason answers a grant or a withdrawal of an organization's consent when the policy service has not applied it in that time: the half is stored and stays so, and until the service applies it the policy service decides by the consents it last held. Repeating the request changes nothing. The answer names the organization that granted or withdrew in `resource`. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `message`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
-	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into, deleted, or granted or withdrew consent for, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
+	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
 	Resource *string `json:"resource,omitempty"`
 }
 
@@ -4629,30 +4664,12 @@ type OrgBotAccessList struct {
 	Entries []OrgBotAccess `json:"entries"`
 }
 
-// OrgConsent One organization's view of a cross-organization consent relation (ADR-0035), from the side the path names: `orgGrn` is the other organization, and each half says whether that side's grant stands. `stands` is both halves at once — the only state under which a message crosses.
-type OrgConsent struct {
-	// GrantedHere The path organization's half stands.
-	GrantedHere bool `json:"grantedHere"`
-
-	// GrantedThere The other organization's half stands.
-	GrantedThere bool `json:"grantedThere"`
-
-	// OrgGrn Example: grn:root/iam/org/globex
-	OrgGrn string `json:"orgGrn"`
-
-	// Stands Both halves stand, so messages may cross.
-	Stands bool `json:"stands"`
-}
-
 // OrgDeletionCounts How many of each kind the deletion removes. Every one of these can be created again; what cannot is on `OrgDeletionPreview` itself.
 //
 // A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 type OrgDeletionCounts struct {
 	// Agents Agents, each taking its operator assignment with it.
 	Agents int `json:"agents"`
-
-	// Consents Cross-organization consent relations this organization is a side of (ADR-0035). Each is a pair, so deleting this organization removes it for the other organization too, which loses the relation without acting.
-	Consents int `json:"consents"`
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
@@ -5580,9 +5597,6 @@ type OrderFileID = string
 // Org defines model for org.
 type Org = string
 
-// OtherSlug defines model for other.
-type OtherSlug = string
-
 // PageBefore defines model for pageBefore.
 type PageBefore = time.Time
 
@@ -6074,6 +6088,9 @@ type ApproveAgentEnrollmentJSONRequestBody = AgentEnrollmentApproval
 // RenameAgentJSONRequestBody defines body for RenameAgent for application/json ContentType.
 type RenameAgentJSONRequestBody = AgentPatch
 
+// SetAgentContactJSONRequestBody defines body for SetAgentContact for application/json ContentType.
+type SetAgentContactJSONRequestBody = AgentContact
+
 // CreateAppJSONRequestBody defines body for CreateApp for application/json ContentType.
 type CreateAppJSONRequestBody = AppRegistration
 
@@ -6544,6 +6561,9 @@ type ServerInterface interface {
 	// RenameAgent Rename an agent. Requires `iam:bot.rename`.
 	// (PATCH /orgs/{org}/agents/{agent})
 	RenameAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
+	// SetAgentContact Make an agent's contact public or private. Requires `iam:bot.configure`.
+	// (PUT /orgs/{org}/agents/{agent}/contact)
+	SetAgentContact(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// ListAgentEvents List an agent's recent changes of state. Requires the `member` role.
 	// (GET /orgs/{org}/agents/{agent}/events)
 	ListAgentEvents(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug, params ListAgentEventsParams)
@@ -6616,21 +6636,12 @@ type ServerInterface interface {
 	// ListChatMessages Read one conversation. Requires `iam:chat.read`.
 	// (GET /orgs/{org}/chat/messages)
 	ListChatMessages(w http.ResponseWriter, r *http.Request, org Org, params ListChatMessagesParams)
-	// PostChatMessage Say something to a member, a bot or a group. Requires `iam:chat.post`.
+	// PostChatMessage Say something to a bot. Requires `iam:chat.post`.
 	// (POST /orgs/{org}/chat/messages)
 	PostChatMessage(w http.ResponseWriter, r *http.Request, org Org)
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
 	// (POST /orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
-	// ListOrgConsents List the org's cross-organization consents. Requires the `admin` role.
-	// (GET /orgs/{org}/consents)
-	ListOrgConsents(w http.ResponseWriter, r *http.Request, org Org)
-	// WithdrawOrgConsent Withdraw the org's half of a cross-organization consent. Requires the `admin` role.
-	// (DELETE /orgs/{org}/consents/{other})
-	WithdrawOrgConsent(w http.ResponseWriter, r *http.Request, org Org, otherSlug OtherSlug)
-	// GrantOrgConsent Grant the org's half of a cross-organization consent. Requires the `admin` role.
-	// (PUT /orgs/{org}/consents/{other})
-	GrantOrgConsent(w http.ResponseWriter, r *http.Request, org Org, otherSlug OtherSlug)
 	// ListCoworkMemory List or search a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /orgs/{org}/cowork/memory/{bot})
 	ListCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryParams)
@@ -9209,6 +9220,41 @@ func (siw *ServerInterfaceWrapper) RenameAgent(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// SetAgentContact operation middleware
+func (siw *ServerInterfaceWrapper) SetAgentContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agent" -------------
+	var agentSlug AgentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAgentContact(w, r, org, agentSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAgentEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListAgentEvents(w http.ResponseWriter, r *http.Request) {
 
@@ -10170,102 +10216,6 @@ func (siw *ServerInterfaceWrapper) ReadChat(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReadChat(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListOrgConsents operation middleware
-func (siw *ServerInterfaceWrapper) ListOrgConsents(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListOrgConsents(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// WithdrawOrgConsent operation middleware
-func (siw *ServerInterfaceWrapper) WithdrawOrgConsent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "other" -------------
-	var otherSlug OtherSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "other", r.PathValue("other"), &otherSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "other", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WithdrawOrgConsent(w, r, org, otherSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GrantOrgConsent operation middleware
-func (siw *ServerInterfaceWrapper) GrantOrgConsent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "other" -------------
-	var otherSlug OtherSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "other", r.PathValue("other"), &otherSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "other", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GrantOrgConsent(w, r, org, otherSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17787,6 +17737,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/events", wrapper.ListAgentEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.GetAgent)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.RenameAgent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/contact", wrapper.SetAgentContact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/watch", wrapper.WatchAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agent-enrollments", wrapper.ListAgentEnrollments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/agent-enrollments", wrapper.ApproveAgentEnrollment)
@@ -17911,9 +17862,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}/activate", wrapper.ActivateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}/rollback", wrapper.RollbackIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/audit-records", wrapper.ListAuditRecords)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/consents", wrapper.ListOrgConsents)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/consents/{other}", wrapper.WithdrawOrgConsent)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/consents/{other}", wrapper.GrantOrgConsent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/invitations", wrapper.ListInvitations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/invitations", wrapper.CreateInvitation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/invitations/{invitation}", wrapper.RevokeInvitation)

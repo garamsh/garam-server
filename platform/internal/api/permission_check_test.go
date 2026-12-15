@@ -468,7 +468,7 @@ func TestCheckPermissions_AMissingResourceAnswersAsADeniedOne(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	orgG := orgGRNForTest(slug)
+	orgG := orgGRNOf(slug)
 	require.NoError(t, f.orgs.CreateGroup(testCtx(t),
 		org.NewGroup(grn.New(slug, org.ServiceTypeGroup, "eng"), "Engineering", orgG)))
 	require.NoError(t, f.orgs.CreateProject(testCtx(t),

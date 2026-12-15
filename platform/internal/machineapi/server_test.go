@@ -136,16 +136,27 @@ func (d *decider) Evaluate(_ context.Context, q policydecision.Question) (policy
 // roster is the machineapi.AgentReader seam in memory: the agents
 // garam holds, and the answer a store that cannot read one gives.
 type roster struct {
-	held  map[grn.GRN]bool
-	err   error
-	asked []grn.GRN
+	held map[grn.GRN]bool
+	// public is the agents whose contact their organization made
+	// public (ADR-0321).
+	public map[grn.GRN]bool
+	err    error
+	asked  []grn.GRN
 }
 
 // holding builds a roster of the agents garam holds.
 func holding(agents ...grn.GRN) *roster {
-	r := &roster{held: map[grn.GRN]bool{}}
+	r := &roster{held: map[grn.GRN]bool{}, public: map[grn.GRN]bool{}}
 	for _, a := range agents {
 		r.held[a] = true
+	}
+	return r
+}
+
+// publicly adds agents to r, each with its contact public.
+func (r *roster) publicly(agents ...grn.GRN) *roster {
+	for _, a := range agents {
+		r.held[a], r.public[a] = true, true
 	}
 	return r
 }
@@ -158,7 +169,7 @@ func (r *roster) Get(_ context.Context, g grn.GRN) (*agent.Agent, error) {
 	if !r.held[g] {
 		return nil, agent.ErrAgentNotFound
 	}
-	return &agent.Agent{}, nil
+	return &agent.Agent{GRN: g, ContactPublic: r.public[g]}, nil
 }
 
 // organization returns the GRN of the org the identifier names. Orgs

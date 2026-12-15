@@ -113,6 +113,43 @@ const (
 	AuthorGaram Author = "garam"
 )
 
+// Standing is where a message's sender stands to the recipient's
+// organization, the mark garam puts on every message it hands out
+// (ADR-0321). It says nothing of what the message asks: a recipient
+// reads the body as material whatever the mark.
+type Standing string
+
+const (
+	// StandingInOrg is a sender of the recipient's organization.
+	StandingInOrg Standing = "in_org"
+	// StandingOutOfOrg is a sender of another organization.
+	StandingOutOfOrg Standing = "out_of_org"
+	// StandingUnknown is a sender garam cannot vouch for.
+	StandingUnknown Standing = "unknown"
+)
+
+// StandingOf marks a message from sender to recipient. verified says
+// sender is the identity garam's listener authenticated for the post;
+// a sender garam did not authenticate, or one that names nothing, is
+// unknown whatever organization it names, so no stored field alone can
+// earn a message the mark of the recipient's organization.
+func StandingOf(sender, recipient grn.GRN, verified bool) Standing {
+	if !verified || sender.Organization == "" || sender.Validate() != nil {
+		return StandingUnknown
+	}
+	if sender.Organization == recipient.Organization {
+		return StandingInOrg
+	}
+	return StandingOutOfOrg
+}
+
+// Standing is m's mark. Only a message its sender posted was
+// authenticated as that sender; the one garam writes itself is stored
+// under an identity nobody authenticated, so it is unknown.
+func (m *Message) Standing() Standing {
+	return StandingOf(m.Sender, m.Recipient, m.Author == AuthorSender)
+}
+
 // sent is the audit event the post of submitted writes beside what its
 // key stores (ADR-0106). The parties are the submission's and the
 // message is what the key stores, which a retry finds already there.

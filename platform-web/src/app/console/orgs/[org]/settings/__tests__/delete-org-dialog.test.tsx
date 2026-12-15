@@ -82,7 +82,6 @@ describe("delete organization dialog", () => {
       "1agent",
       "1operator",
       "2policies",
-      "1consent relation, which the other organization loses too",
     ]);
     expect(dialog.queryByText(/certificate authority/i)).toBeNull();
   });

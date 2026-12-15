@@ -164,7 +164,7 @@ const CLAIMS: Claim[] = [
   {
     prose: [
       "In the console today",
-      "The organizations you belong to, and for each one its teams, people, bots, projects, places, app access, permissions, and settings.",
+      "The organizations you belong to, and for each one its teams, people, bots, projects, places, permissions, and settings.",
     ],
     pinned: [],
     facts: [
@@ -173,7 +173,6 @@ const CLAIMS: Claim[] = [
       "agents",
       "projects",
       "places",
-      "consents",
       "permissions",
       "settings",
     ].map((section) => ({

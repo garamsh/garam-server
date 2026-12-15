@@ -22,7 +22,6 @@ import (
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -65,7 +64,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 	s.ada, s.adaGRN = session("ada")
 	s.eve, _ = session("eve")
 
-	srv := api.NewServer(users, orgs, agentpg.New(p), operatorpg.New(p), messagepg.New(p), nil,
+	srv := api.NewServer(users, orgs, agentpg.New(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)), nil,
 		api.Config{SessionTTL: time.Hour}).WithDeviceGrant(authnpg.NewDeviceStore(p))
 	for _, option := range options {
