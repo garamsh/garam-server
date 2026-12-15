@@ -546,16 +546,16 @@ func (e BotPermissionAction) Valid() bool {
 
 // Defines values for BotPermissionCheckResultDecision.
 const (
-	Allow BotPermissionCheckResultDecision = "allow"
-	Deny  BotPermissionCheckResultDecision = "deny"
+	BotPermissionCheckResultDecisionAllow BotPermissionCheckResultDecision = "allow"
+	BotPermissionCheckResultDecisionDeny  BotPermissionCheckResultDecision = "deny"
 )
 
 // Valid indicates whether the value is a known member of the BotPermissionCheckResultDecision enum.
 func (e BotPermissionCheckResultDecision) Valid() bool {
 	switch e {
-	case Allow:
+	case BotPermissionCheckResultDecisionAllow:
 		return true
-	case Deny:
+	case BotPermissionCheckResultDecisionDeny:
 		return true
 	default:
 		return false
@@ -664,6 +664,24 @@ const (
 func (e ChatMessageKind) Valid() bool {
 	switch e {
 	case ChatMessageKindChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkBotReadCheckAnswerDecision.
+const (
+	CoworkBotReadCheckAnswerDecisionAllow CoworkBotReadCheckAnswerDecision = "allow"
+	CoworkBotReadCheckAnswerDecisionDeny  CoworkBotReadCheckAnswerDecision = "deny"
+)
+
+// Valid indicates whether the value is a known member of the CoworkBotReadCheckAnswerDecision enum.
+func (e CoworkBotReadCheckAnswerDecision) Valid() bool {
+	switch e {
+	case CoworkBotReadCheckAnswerDecisionAllow:
+		return true
+	case CoworkBotReadCheckAnswerDecisionDeny:
 		return true
 	default:
 		return false
@@ -2957,6 +2975,20 @@ type CoworkActionItem struct {
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
 	Properties *CoworkProperties `json:"properties,omitempty"`
+}
+
+// CoworkBotReadCheckAnswer defines model for CoworkBotReadCheckAnswer.
+type CoworkBotReadCheckAnswer struct {
+	Decision CoworkBotReadCheckAnswerDecision `json:"decision"`
+}
+
+// CoworkBotReadCheckAnswerDecision defines model for CoworkBotReadCheckAnswer.Decision.
+type CoworkBotReadCheckAnswerDecision string
+
+// CoworkBotReadCheckRequest defines model for CoworkBotReadCheckRequest.
+type CoworkBotReadCheckRequest struct {
+	// Bot The bot's declaration identifier, or the slug of its registration with the organization. Left out for the caller's own personal bot.
+	Bot *string `json:"bot,omitempty"`
 }
 
 // CoworkComment defines model for CoworkComment.
@@ -6075,6 +6107,9 @@ type CreateCoworkNodeJSONRequestBody = CoworkNodeDraft
 // ChangeCoworkNodeJSONRequestBody defines body for ChangeCoworkNode for application/json ContentType.
 type ChangeCoworkNodeJSONRequestBody = CoworkNodeChange
 
+// CheckCoworkBotReadJSONRequestBody defines body for CheckCoworkBotRead for application/json ContentType.
+type CheckCoworkBotReadJSONRequestBody = CoworkBotReadCheckRequest
+
 // CommentCoworkNodeJSONRequestBody defines body for CommentCoworkNode for application/json ContentType.
 type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
 
@@ -6632,6 +6667,9 @@ type ServerInterface interface {
 	// ListCoworkBacklinks The nodes that link a node of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /orgs/{org}/cowork/nodes/{node}/backlinks)
 	ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// CheckCoworkBotRead Ask whether a bot may be handed a node to read. Requires `iam:document.read`.
+	// (POST /orgs/{org}/cowork/nodes/{node}/bot-read-checks)
+	CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkComments The comments on a page. Requires `iam:document.read`.
 	// (GET /orgs/{org}/cowork/nodes/{node}/comments)
 	ListCoworkComments(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -10694,6 +10732,41 @@ func (siw *ServerInterfaceWrapper) ListCoworkBacklinks(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCoworkBacklinks(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckCoworkBotRead operation middleware
+func (siw *ServerInterfaceWrapper) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckCoworkBotRead(w, r, org, coworkNodeID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17855,6 +17928,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/comments", wrapper.ListCoworkComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/comments", wrapper.CommentCoworkNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/published/{token}", wrapper.GetPublishedCoworkPage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/copies", wrapper.ListCoworkCopies)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/cowork/copies/{source}", wrapper.DeleteCoworkCopy)

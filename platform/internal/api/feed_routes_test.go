@@ -134,7 +134,7 @@ var feedClassification = map[string]string{
 	"issueRegisteredBotCredential":       "writes registered_bot_credentials, which no trigger watches (ADR-0255)",
 	"reportRegisteredBotPresence":        "writes org_presence, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":          "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
-	"checkPermissions":                   "reads", "checkBotPermissions": "reads", "renameAgent": "writes agents.name, which no trigger watches",
+	"checkPermissions":                   "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameAgent": "writes agents.name, which no trigger watches",
 	"approveAgentEnrollment": "stores an approval", "withdrawAgentEnrollment": "ends an approval",
 	"updateOperator":   "writes the name and description, which no trigger watches",
 	"issueOperatorKey": "writes operator_keys", "revokeOperatorKey": "writes operator_keys",

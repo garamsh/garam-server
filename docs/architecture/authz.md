@@ -354,6 +354,15 @@ host or the secret as the request's context, so a policy names
 organization narrows with a forbid. `policydecision.Question` carries
 the context to the service.
 
+[ADR-0319](./adr/0319-a-cowork-page-is-asked-of-a-bot-as-a-markdown-file-of-the-owners-chat-and-an-organizations-server-decides-first-whether-the-bot-may-read-its-page.md)
+asks `document.read` of a bot before the desktop hands it one of the
+organization's Cowork pages: `checkCoworkBotRead` puts the bot declared
+or registered there to the service as the subject with the
+organization as the resource, as a probe, and answers allow or deny
+without the reasons. A member's personal bot is not a principal of the
+organization, so it is answered by the member's own `document.read`,
+which the route requires of its caller.
+
 **What a decision's reasons name.** The platform explains a permission
 by recomputing the identifiers of the caller's membership links
 ([ADR-0161](./adr/0161-the-platform-alone-writes-under-the-identifiers-of-a-members-role-links-and-only-that-members-link.md)

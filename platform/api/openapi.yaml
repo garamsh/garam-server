@@ -7765,6 +7765,51 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/cowork/nodes/{node}/bot-read-checks:
+    post:
+      operationId: checkCoworkBotRead
+      tags: [cowork]
+      summary: Ask whether a bot may be handed a node to read. Requires `iam:document.read`.
+      description: >-
+        The desktop asks this before it hands one of the organization's
+        pages to a bot, and sends nothing on any answer but `allow`.
+        `bot` names a bot the organization holds a declaration of, or a
+        bot registered with it and active, by its registration's slug;
+        the organization's policy decides `iam:document.read` on the
+        organization with that bot as the principal. Without `bot` the
+        bot is the caller's personal bot acting for them, which reads
+        what the caller may, so the answer is `allow`. A node in the
+        trash or in a memory drawer is `deny` for any bot. The answer is
+        allow or deny and never why, and it is the decision at the
+        moment asked: nothing is recorded and nothing is promised for
+        later (ADR-0319). A node of another organization, and a bot
+        this organization holds nothing of, answer 404.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/coworkNode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoworkBotReadCheckRequest'
+      responses:
+        '200':
+          description: The decision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoworkBotReadCheckAnswer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /published/{token}:
     get:
       operationId: getPublishedCoworkPage
@@ -14089,6 +14134,24 @@ components:
           type: integer
           minimum: 1
           description: The page's version the write is over.
+    CoworkBotReadCheckRequest:
+      type: object
+      properties:
+        bot:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: >-
+            The bot's declaration identifier, or the slug of its
+            registration with the organization. Left out for the
+            caller's own personal bot.
+    CoworkBotReadCheckAnswer:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [allow, deny]
     CoworkPublishedPage:
       type: object
       required: [name, orgName, html, changedAt]

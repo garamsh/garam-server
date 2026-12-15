@@ -2442,6 +2442,14 @@ ADRs:
   Documents screens, routes, words and the operations only they called
   go; the bots' document tools stay; amends 0228, 0270, 0277 and 0292;
   accepted (#2890)
+- [0319](./adr/0319-a-cowork-page-is-asked-of-a-bot-as-a-markdown-file-of-the-owners-chat-and-an-organizations-server-decides-first-whether-the-bot-may-read-its-page.md)
+  — a Cowork page is asked of a bot of the PC as a Markdown file of the
+  owner's chat, recorded as that chat's send; a personal page goes to a
+  personal bot alone; `checkCoworkBotRead` answers allow or deny for an
+  organization's page, asking `iam:document.read` with the bot as the
+  subject, a personal bot reading what its member reads; the desktop
+  sends only on allow and nothing when the server is out of reach;
+  extends 0258, 0299 and 0300; accepted (#2827, #2865)
 - [0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)
   — `iam:bot.chat`, held by every role and decided on the bot, is
   chatting with a bot an organization placed on a cluster; such a bot is
