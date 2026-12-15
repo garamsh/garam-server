@@ -4356,7 +4356,10 @@ paths:
         it reads the word, and only where the word came after the stop,
         so a stop after it stays. Taken only while the bot's
         availability reason is `EgressLimit`, its workspace stopped by
-        its place for its egress; another reason is 409. A bot of
+        its place for its egress, or `DiskFull`, a default-cluster
+        Machine stopped because it filled its disk, which the manager
+        starts once and stops again, saying the start was refused,
+        while the disk is still full; another reason is 409. A bot of
         another organization and one that does not exist are both 404.
         Authorized as `iam:bot.read` on the organization, then
         `iam:bot.place` on the instance the bot is placed on, which the

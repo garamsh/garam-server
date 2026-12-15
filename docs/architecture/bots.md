@@ -190,8 +190,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   declaration's `spec.workspaceStart` as its next generation, for a
   person who reads the bot with `iam:bot.read` and may place it with
   `iam:bot.place` on its instance, and only while the bot is judged
-  for a stop its place made (`EgressLimit`); any other judgement is
-  answered 409. `Declare` keeps the `workspaceStart` a declaration
+  for a stop its place made (`EgressLimit`), or for a default-cluster
+  Machine its manager stopped because it filled its disk (`DiskFull`),
+  which the manager starts once and stops again, saying the start was
+  refused, while the disk is still full (#2941); any other judgement
+  is answered 409. `Declare` keeps the `workspaceStart` a declaration
   holds when a write of the same Bot names none, so a client that
   writes the Bot whole does not undo the word. The place starts the
   workspace once, where the word is later than the stop (bot ADR 0093,

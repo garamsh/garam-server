@@ -102,6 +102,7 @@ func TestDeclare_KeepsTheWorkspaceStartAWriteDoesNotName(t *testing.T) {
 
 func TestStartsWorkspace_OnlyForAStopByThePlace(t *testing.T) {
 	assert.True(t, bot.StartsWorkspace(bot.ReasonEgressLimit))
+	assert.True(t, bot.StartsWorkspace(bot.ReasonDiskFull))
 	assert.False(t, bot.StartsWorkspace("Available"))
-	assert.False(t, bot.StartsWorkspace(bot.ReasonDiskFull))
+	assert.False(t, bot.StartsWorkspace(bot.ReasonQueued))
 }

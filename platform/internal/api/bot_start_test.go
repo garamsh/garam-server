@@ -73,4 +73,13 @@ func TestStartBotWorkspace_WritesTheWordOfOneWhoMayPlaceTheBot(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(held.Object.JSON(), &object))
 	assert.False(t, object.Spec.WorkspaceStart.Before(asked), "the word is the time it was given")
+
+	full := stopped
+	full.Verdict = bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonDiskFull}
+	f.availability.set(full)
+	rec = f.do(t, "POST", path, "", owner)
+	require.Equal(t, http.StatusNoContent, rec.Code, "a Machine stopped for a full disk (garam#2941)")
+	held, err = f.declared.GetDeclaration(testCtx(t), place, "rev")
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), held.Generation)
 }

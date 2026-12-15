@@ -24,8 +24,11 @@ var ErrWorkspaceNotStoppedByPlace = errorx.New(errorx.KindFailedPrecondition,
 	"the bot's workspace is not one its place stopped on its own")
 
 // workspaceStartReasons are the availability reasons a start may be
-// asked for: a workspace its place stopped for its egress.
-var workspaceStartReasons = []string{ReasonEgressLimit}
+// asked for: a workspace its place stopped for its egress, and a
+// default-cluster Machine its manager stopped because it filled its
+// disk, which the manager stops again, saying so, while the disk is
+// still full (garam#2941).
+var workspaceStartReasons = []string{ReasonEgressLimit, ReasonDiskFull}
 
 // StartsWorkspace reports whether a start may be asked for a bot judged
 // with reason.
