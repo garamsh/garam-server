@@ -445,9 +445,11 @@ site:
   # reads `index.json` under it. Empty, the page says no release is
   # published yet.
   releasesUrl: ""
-  # The package signing key's fingerprint the download page shows. Empty,
-  # the page links the issue that publishes it.
-  signingKeyFingerprint: ""
+  # The package signing key's fingerprint the download page shows.
+  # Defaults to the public one of the key release packages are signed
+  # with (ADR-0322); a deployment overrides it only to sign with
+  # another key. Empty, the page links the issue that publishes it.
+  signingKeyFingerprint: "316A510DE4AEFE154CBD340202891D015243F346"
   resources: {}
 
 migrate:

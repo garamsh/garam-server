@@ -39,6 +39,5 @@ export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
   GARAM_RELEASES_URL: process.env.GARAM_RELEASES_URL || undefined,
-  GARAM_SIGNING_KEY_FINGERPRINT:
-    process.env.GARAM_SIGNING_KEY_FINGERPRINT || undefined,
+  GARAM_SIGNING_KEY_FINGERPRINT: process.env.GARAM_SIGNING_KEY_FINGERPRINT,
 });

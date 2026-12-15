@@ -2546,3 +2546,12 @@ ADRs:
   its member-to-member messages moving once into member mail;
   supersedes 0147, 0168, 0219 decision 12 rule 4 and decision 13's
   switch, and 0274 on who chats with whom; accepted (#2949)
+- [0322](./adr/0322-release-packages-are-signed-with-the-garam-packages-key-a-release-without-the-secret-ships-nothing-and-key-rotation-issues-a-new-subkey-under-the-same-primary.md)
+  — release packages are signed with the garam packages key, the mvmd
+  key (garamsh/mvmd#952): the `.deb` a `_gpgorigin` member, the `.rpm`
+  a header signature, the Arch package a detached `.sig` the index
+  records; a release without `PACKAGES_SIGNING_KEY` fails before it
+  builds or uploads, so nothing unsigned reaches the storage; the
+  chart defaults the download page's fingerprint to the key's
+  primary, so a subkey rotation changes nothing the site shows;
+  accepted (#2922)

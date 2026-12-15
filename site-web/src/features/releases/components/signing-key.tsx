@@ -8,6 +8,53 @@ function grouped(fingerprint: string) {
   );
 }
 
+/** One package format's check: the commands to run and the answer that
+ *  means the package is genuine, in English and in Korean. */
+type PackageCheck = {
+  format: string;
+  commands: string;
+  goodEn: string;
+  goodKo: string;
+};
+
+/** The three formats a release publishes, each checked the way its own
+ *  signature lands in the file (ADR-0322): the .deb carries an armored
+ *  `_gpgorigin` member, the .rpm a signature in its header, and the
+ *  Arch package a detached `.sig` beside it. The globs match the names
+ *  `make package` builds, e.g. `garam_0.1.0_amd64.deb`. */
+const PACKAGE_CHECKS: PackageCheck[] = [
+  {
+    format: "Debian and Ubuntu (.deb)",
+    commands: [
+      "ar x garam_*.deb _gpgorigin debian-binary control.tar.gz data.tar.gz",
+      "cat debian-binary control.tar.gz data.tar.gz | gpg --verify _gpgorigin -",
+    ].join("\n"),
+    goodEn:
+      "gpg prints Good signature, and the fingerprint it prints equals the one above.",
+    goodKo:
+      "gpg가 Good signature를 출력하고, 출력되는 지문이 위 지문과 같아야 합니다.",
+  },
+  {
+    format: "Fedora and RHEL (.rpm)",
+    commands: ["sudo rpm --import signing-key.asc", "rpm -K garam-*.rpm"].join(
+      "\n",
+    ),
+    goodEn: "rpm prints digests signatures OK.",
+    goodKo: "rpm이 digests signatures OK를 출력합니다.",
+  },
+  {
+    format: "Arch Linux (.pkg.tar.zst)",
+    commands: [
+      "gpg --import signing-key.asc",
+      "gpg --verify garam-*.pkg.tar.zst.sig garam-*.pkg.tar.zst",
+    ].join("\n"),
+    goodEn:
+      "gpg prints Good signature, and the fingerprint it prints equals the one above.",
+    goodKo:
+      "gpg가 Good signature를 출력하고, 출력되는 지문이 위 지문과 같아야 합니다.",
+  },
+];
+
 /** The package signing key's fingerprint and how to check a download. */
 export function SigningKey({
   fingerprint,
@@ -37,14 +84,32 @@ export function SigningKey({
       </p>
       <pre className="overflow-x-auto rounded-lg border border-border/60 p-4 font-mono text-xs">
         {`${keyUrl ? `curl -fsSLO ${keyUrl}\n` : ""}gpg --show-keys --fingerprint signing-key.asc
-gpg --import signing-key.asc
-sha256sum -c <(echo "<sha256>  <file>")
-gpg --verify <file>.sig <file>`}
+sha256sum -c <(echo "<sha256>  <file>")`}
       </pre>
       <p className="text-sm text-muted-foreground">
         The fingerprint <code className="font-mono">gpg --show-keys</code>{" "}
         prints must equal the one above; if it does not, do not install.
       </p>
+      <h3 className="text-base font-semibold">
+        Check a package{" "}
+        <span lang="ko" className="font-normal text-muted-foreground">
+          패키지 확인하기
+        </span>
+      </h3>
+      <div className="flex flex-col gap-6">
+        {PACKAGE_CHECKS.map((check) => (
+          <div key={check.format} className="flex flex-col gap-2">
+            <h4 className="text-sm font-medium">{check.format}</h4>
+            <pre className="overflow-x-auto rounded-lg border border-border/60 p-4 font-mono text-xs">
+              {check.commands}
+            </pre>
+            <p className="text-sm text-muted-foreground">{check.goodEn}</p>
+            <p lang="ko" className="text-sm text-muted-foreground">
+              {check.goodKo}
+            </p>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

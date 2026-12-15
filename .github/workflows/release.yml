@@ -284,7 +284,47 @@ jobs:
           node-version-file: platform-web/.nvmrc
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
+      # ADR-0322: the release fails here, before anything is built or
+      # uploaded, while the signing secret is unset. The key is written
+      # to a file in the runner's temp directory and its path exported
+      # for nfpm and the Arch step below; the key itself reaches no log
+      # and no place outside that directory.
+      - name: Prepare the signing key
+        env:
+          PACKAGES_SIGNING_KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PACKAGES_SIGNING_KEY:-}" ]; then
+            echo "::error::PACKAGES_SIGNING_KEY is unset in the releases environment: an unsigned release is not a release (ADR-0322)"
+            exit 1
+          fi
+          key_file=$(mktemp "$RUNNER_TEMP/packages-signing-key.XXXXXX")
+          printf '%s\n' "$PACKAGES_SIGNING_KEY" >"$key_file"
+          echo "PACKAGES_SIGNING_KEY_FILE=$key_file" >>"$GITHUB_ENV"
+      # Builds and reads back the three packages. nfpm signs the .deb and
+      # the .rpm with the key file exported above (packaging/nfpm.yaml);
+      # unset, as in a local run, both build unsigned.
       - run: make package VERSION="$VERSION"
+      # nfpm has no signing support for the Arch package, so the workflow
+      # signs it with gpg itself (ADR-0322): the key is imported into a
+      # fresh keyring in the runner's temp directory and gpg picks the
+      # signing subkey. Every .sig is then verified against a second
+      # keyring holding the public key alone, the way a downloader
+      # checks it, before anything is published.
+      - name: Sign the Arch package
+        run: |
+          set -euo pipefail
+          export GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/gnupg.XXXXXX")
+          gpg --batch --import "$PACKAGES_SIGNING_KEY_FILE"
+          for pkg in packaging/out/dist/*.pkg.tar.zst; do
+            gpg --batch --yes --detach-sign --output "$pkg.sig" "$pkg"
+          done
+          verify_home=$(mktemp -d "$RUNNER_TEMP/gnupg-verify.XXXXXX")
+          gpg --batch --export >"$verify_home/public.asc"
+          GNUPGHOME="$verify_home" gpg --batch --import "$verify_home/public.asc"
+          for sig in packaging/out/dist/*.pkg.tar.zst.sig; do
+            GNUPGHOME="$verify_home" gpg --batch --verify "$sig" "${sig%.sig}"
+          done
       # The write-only key is in this step's environment and no other's.
       # tooling/release-publish.sh refuses before sending anything, and
       # names which secret is unset when one is.

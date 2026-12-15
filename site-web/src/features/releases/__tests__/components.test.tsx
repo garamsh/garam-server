@@ -67,4 +67,35 @@ describe("SigningKey", () => {
       screen.getByRole("link", { name: "garamsh/mvmd#952" }),
     ).toHaveAttribute("href", "https://github.com/garamsh/mvmd/issues/952");
   });
+
+  it("shows a check step per package format, in English and Korean", () => {
+    render(
+      <SigningKey
+        fingerprint={"ab".repeat(20)}
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
+    // The key download is named after the storage's address.
+    expect(
+      screen.getByText(
+        /curl -fsSLO https:\/\/dl\.example\.test\/signing-key\.asc/u,
+      ),
+    ).toBeInTheDocument();
+    // One block per format, each with the commands that check it: the
+    // .deb's `_gpgorigin` member, the .rpm's header signature, the
+    // Arch package's detached `.sig`.
+    expect(screen.getByText(/gpg --verify _gpgorigin -/u)).toBeInTheDocument();
+    expect(screen.getByText(/rpm -K garam-\*\.rpm/u)).toBeInTheDocument();
+    expect(
+      screen.getByText(/gpg --verify garam-\*\.pkg\.tar\.zst\.sig/u),
+    ).toBeInTheDocument();
+    // And the answer that means genuine, in both languages.
+    expect(
+      screen.getByText("rpm prints digests signatures OK."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("rpm이 digests signatures OK를 출력합니다."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/패키지 확인하기/u)).toBeInTheDocument();
+  });
 });

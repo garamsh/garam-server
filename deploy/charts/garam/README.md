@@ -295,9 +295,11 @@ fails without them:
 - `site.releasesUrl` and `site.signingKeyFingerprint` — where the
   download page reads the release list from (the release storage's
   address, with `index.json` under it) and the package signing key's
-  fingerprint it shows (ADR-0231). Both are optional: unset, the page
-  says no release is published yet and links the issue that publishes
-  the fingerprint.
+  fingerprint it shows (ADR-0231). The fingerprint defaults to the
+  public one of the key release packages are signed with (ADR-0322),
+  overridden only to sign with another key. Both remain optional:
+  unset, the page says no release is published yet and links the
+  issue that publishes the fingerprint.
 
 **Each app holds a host-only session.** A person signs in on the site,
 and the console is handed a session of its own on its host by a
