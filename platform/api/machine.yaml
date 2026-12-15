@@ -2032,7 +2032,14 @@ paths:
         another organization's approval, are one 401. The approving
         administrator's `iam:bot.enroll` is read again from current state
         on every call: denied is 403, and authority garam cannot read as
-        current is 503.
+        current is 503. An approval a member made of their own PC with
+        `hostBotCreationRequest` asks no role: its request must still be
+        accepted and its member still a member of the organization, read
+        on every call under the membership's lock, or the call is 403
+        (ADR-0315). It binds the bot the request created, taken at
+        epoch 1 while no one held it or at the next epoch from a
+        supervisor whose registration ended, and is 409 while anything
+        else holds it.
 
 
         A new agent is created with an execution fenced from birth,

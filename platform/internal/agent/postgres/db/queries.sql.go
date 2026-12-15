@@ -292,6 +292,27 @@ func (q *Queries) CredentialCurrent(ctx context.Context, arg CredentialCurrentPa
 	return column_1, err
 }
 
+const currentHostOfRequest = `-- name: CurrentHostOfRequest :one
+SELECT s.grn, s.agent_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation FROM agent_supervisors s
+JOIN agent_enrollments e ON e.id = s.enrollment_id
+WHERE e.bot_request_id = $1 AND s.ended_at IS NULL
+`
+
+func (q *Queries) CurrentHostOfRequest(ctx context.Context, botRequestID pgtype.UUID) (AgentSupervisor, error) {
+	row := q.db.QueryRow(ctx, currentHostOfRequest, botRequestID)
+	var i AgentSupervisor
+	err := row.Scan(
+		&i.Grn,
+		&i.AgentGrn,
+		&i.EnrollmentID,
+		&i.HostName,
+		&i.RegisteredAt,
+		&i.EndedAt,
+		&i.Isolation,
+	)
+	return i, err
+}
+
 const deleteSupervisorCredential = `-- name: DeleteSupervisorCredential :exec
 
 DELETE FROM supervisor_credentials WHERE supervisor_grn = $1
@@ -549,7 +570,7 @@ func (q *Queries) GetAgentTokenShownTo(ctx context.Context, arg GetAgentTokenSho
 }
 
 const getEnrollment = `-- name: GetEnrollment :one
-SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM agent_enrollments WHERE org_grn = $1 AND id = $2
+SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM agent_enrollments WHERE org_grn = $1 AND id = $2
 `
 
 type GetEnrollmentParams struct {
@@ -580,6 +601,7 @@ func (q *Queries) GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (A
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
+		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -651,7 +673,7 @@ func (q *Queries) GetEnrollmentApprovalByRequest(ctx context.Context, arg GetEnr
 }
 
 const getEnrollmentByID = `-- name: GetEnrollmentByID :one
-SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM agent_enrollments WHERE id = $1
+SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM agent_enrollments WHERE id = $1
 `
 
 func (q *Queries) GetEnrollmentByID(ctx context.Context, id pgtype.UUID) (AgentEnrollment, error) {
@@ -677,12 +699,13 @@ func (q *Queries) GetEnrollmentByID(ctx context.Context, id pgtype.UUID) (AgentE
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
+		&i.BotRequestID,
 	)
 	return i, err
 }
 
 const getEnrollmentByRequest = `-- name: GetEnrollmentByRequest :one
-SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM agent_enrollments WHERE org_grn = $1 AND request_id = $2
+SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM agent_enrollments WHERE org_grn = $1 AND request_id = $2
 `
 
 type GetEnrollmentByRequestParams struct {
@@ -713,12 +736,13 @@ func (q *Queries) GetEnrollmentByRequest(ctx context.Context, arg GetEnrollmentB
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
+		&i.BotRequestID,
 	)
 	return i, err
 }
 
 const getEnrollmentBySecret = `-- name: GetEnrollmentBySecret :one
-SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM agent_enrollments WHERE secret_sha256 = $1
+SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM agent_enrollments WHERE secret_sha256 = $1
 `
 
 func (q *Queries) GetEnrollmentBySecret(ctx context.Context, secretSha256 []byte) (AgentEnrollment, error) {
@@ -744,6 +768,7 @@ func (q *Queries) GetEnrollmentBySecret(ctx context.Context, secretSha256 []byte
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
+		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -859,7 +884,7 @@ func (q *Queries) GetRecovery(ctx context.Context, arg GetRecoveryParams) (Agent
 }
 
 const getSupervisor = `-- name: GetSupervisor :one
-SELECT grn, agent_grn, enrollment_id, host_name, registered_at, ended_at FROM agent_supervisors WHERE grn = $1
+SELECT grn, agent_grn, enrollment_id, host_name, registered_at, ended_at, isolation FROM agent_supervisors WHERE grn = $1
 `
 
 func (q *Queries) GetSupervisor(ctx context.Context, grn string) (AgentSupervisor, error) {
@@ -872,6 +897,7 @@ func (q *Queries) GetSupervisor(ctx context.Context, grn string) (AgentSuperviso
 		&i.HostName,
 		&i.RegisteredAt,
 		&i.EndedAt,
+		&i.Isolation,
 	)
 	return i, err
 }
@@ -893,6 +919,94 @@ func (q *Queries) GetSupervisorCredentialHolder(ctx context.Context, credentialH
 	var i GetSupervisorCredentialHolderRow
 	err := row.Scan(&i.ID, &i.SupervisorGrn)
 	return i, err
+}
+
+const holdHostableRequest = `-- name: HoldHostableRequest :one
+SELECT r.bot_grn::text AS bot_grn
+FROM bot_creation_requests r
+JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
+WHERE r.id = $1 AND r.person_grn = $2
+  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
+FOR SHARE OF m
+`
+
+type HoldHostableRequestParams struct {
+	ID        pgtype.UUID
+	PersonGrn string
+}
+
+// HoldHostableRequest is HostableRequest holding the membership until
+// the spending commits, so a removal waits for it and its sweep of the
+// member's hosts (HostsOfMember) finds the supervisor it registered.
+func (q *Queries) HoldHostableRequest(ctx context.Context, arg HoldHostableRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, holdHostableRequest, arg.ID, arg.PersonGrn)
+	var bot_grn string
+	err := row.Scan(&bot_grn)
+	return bot_grn, err
+}
+
+const hostableRequest = `-- name: HostableRequest :one
+
+SELECT r.org_grn, r.bot_grn::text AS bot_grn
+FROM bot_creation_requests r
+JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
+WHERE r.id = $1 AND r.person_grn = $2
+  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
+`
+
+type HostableRequestParams struct {
+	ID        pgtype.UUID
+	PersonGrn string
+}
+
+type HostableRequestRow struct {
+	OrgGrn string
+	BotGrn string
+}
+
+// A member hosts the bot a request of theirs created (ADR-0315).
+// HostableRequest answers the organization and the bot of a request
+// made of person while it is accepted and the person is a member. It
+// reads the request table internal/botrequest keeps, because a
+// spending reads it in its own transaction: HoldHostableRequest.
+func (q *Queries) HostableRequest(ctx context.Context, arg HostableRequestParams) (HostableRequestRow, error) {
+	row := q.db.QueryRow(ctx, hostableRequest, arg.ID, arg.PersonGrn)
+	var i HostableRequestRow
+	err := row.Scan(&i.OrgGrn, &i.BotGrn)
+	return i, err
+}
+
+const hostsOfMember = `-- name: HostsOfMember :many
+SELECT s.grn FROM agent_supervisors s
+JOIN agent_enrollments e ON e.id = s.enrollment_id
+WHERE e.org_grn = $1 AND e.approved_by = $2
+  AND e.bot_request_id IS NOT NULL AND s.ended_at IS NULL
+ORDER BY s.registered_at, s.grn
+`
+
+type HostsOfMemberParams struct {
+	OrgGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) HostsOfMember(ctx context.Context, arg HostsOfMemberParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, hostsOfMember, arg.OrgGrn, arg.PersonGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertActivation = `-- name: InsertActivation :one
@@ -961,12 +1075,12 @@ const insertEnrollment = `-- name: InsertEnrollment :execrows
 INSERT INTO agent_enrollments (
     id, org_grn, agent_grn, supervisor_grn, host_name,
     expected_assignee_grn, expected_epoch, request_id,
-    approved_by, secret_sha256, expires_at, created_at, placement
+    approved_by, secret_sha256, expires_at, created_at, placement, bot_request_id
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7, $8,
     $9, $10, $11, $12,
-    $13
+    $13, $14
 )
 ON CONFLICT (org_grn, request_id) DO NOTHING
 `
@@ -985,6 +1099,7 @@ type InsertEnrollmentParams struct {
 	ExpiresAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	Placement           string
+	BotRequestID        pgtype.UUID
 }
 
 // Standalone approvals and supervisors (ADR-0082).
@@ -1003,6 +1118,7 @@ func (q *Queries) InsertEnrollment(ctx context.Context, arg InsertEnrollmentPara
 		arg.ExpiresAt,
 		arg.CreatedAt,
 		arg.Placement,
+		arg.BotRequestID,
 	)
 	if err != nil {
 		return 0, err
@@ -1463,12 +1579,15 @@ func (q *Queries) ListLatestGenerationsByOrg(ctx context.Context, orgGrn string)
 }
 
 const listSupervisors = `-- name: ListSupervisors :many
-SELECT s.grn, s.agent_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at,
+SELECT s.grn, s.agent_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation,
        e.placement, e.epoch,
        (SELECT max(a.created_at) FROM agent_activations a
-        WHERE a.agent_grn = s.agent_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at
+        WHERE a.agent_grn = s.agent_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at,
+       COALESCE(CASE WHEN e.bot_request_id IS NOT NULL THEN e.approved_by END, '')::text AS hosted_by,
+       COALESCE(u.nickname, '') AS hosted_by_name
 FROM agent_supervisors s
 JOIN agent_enrollments e ON e.id = s.enrollment_id
+LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = $1
 ORDER BY s.registered_at, s.grn
 LIMIT $3 OFFSET $2
@@ -1487,15 +1606,19 @@ type ListSupervisorsRow struct {
 	HostName        string
 	RegisteredAt    pgtype.Timestamptz
 	EndedAt         pgtype.Timestamptz
+	Isolation       string
 	Placement       string
 	Epoch           pgtype.Int4
 	LastActivatedAt pgtype.Timestamptz
+	HostedBy        string
+	HostedByName    string
 }
 
 // ListSupervisors pages an organization's supervisor registrations,
 // current and ended, oldest first, with the epoch their enrollment
-// assigned and the latest activation of their agent at that epoch.
-// It selects no serial or credential.
+// assigned, the latest activation of their agent at that epoch, the
+// isolation their host reported and, for a member's host, the member
+// (ADR-0315). It selects no serial or credential.
 func (q *Queries) ListSupervisors(ctx context.Context, arg ListSupervisorsParams) ([]ListSupervisorsRow, error) {
 	rows, err := q.db.Query(ctx, listSupervisors, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
 	if err != nil {
@@ -1512,9 +1635,12 @@ func (q *Queries) ListSupervisors(ctx context.Context, arg ListSupervisorsParams
 			&i.HostName,
 			&i.RegisteredAt,
 			&i.EndedAt,
+			&i.Isolation,
 			&i.Placement,
 			&i.Epoch,
 			&i.LastActivatedAt,
+			&i.HostedBy,
+			&i.HostedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -1540,7 +1666,7 @@ func (q *Queries) LockAgentExecution(ctx context.Context, agentGrn string) (stri
 }
 
 const lockEnrollment = `-- name: LockEnrollment :one
-SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM agent_enrollments WHERE id = $1 FOR UPDATE
+SELECT id, org_grn, agent_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM agent_enrollments WHERE id = $1 FOR UPDATE
 `
 
 // LockEnrollment is what withdrawing and spending an approval
@@ -1568,6 +1694,7 @@ func (q *Queries) LockEnrollment(ctx context.Context, id pgtype.UUID) (AgentEnro
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
+		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -1621,7 +1748,7 @@ func (q *Queries) LockExecution(ctx context.Context, agentGrn string) (AgentExec
 }
 
 const lockSupervisor = `-- name: LockSupervisor :one
-SELECT grn, agent_grn, enrollment_id, host_name, registered_at, ended_at FROM agent_supervisors WHERE grn = $1 FOR UPDATE
+SELECT grn, agent_grn, enrollment_id, host_name, registered_at, ended_at, isolation FROM agent_supervisors WHERE grn = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSupervisor(ctx context.Context, grn string) (AgentSupervisor, error) {
@@ -1634,6 +1761,7 @@ func (q *Queries) LockSupervisor(ctx context.Context, grn string) (AgentSupervis
 		&i.HostName,
 		&i.RegisteredAt,
 		&i.EndedAt,
+		&i.Isolation,
 	)
 	return i, err
 }
@@ -2076,6 +2204,23 @@ func (q *Queries) SearchAgentsByOrg(ctx context.Context, arg SearchAgentsByOrgPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSupervisorIsolation = `-- name: SetSupervisorIsolation :execrows
+UPDATE agent_supervisors SET isolation = $2 WHERE grn = $1 AND ended_at IS NULL
+`
+
+type SetSupervisorIsolationParams struct {
+	Grn       string
+	Isolation string
+}
+
+func (q *Queries) SetSupervisorIsolation(ctx context.Context, arg SetSupervisorIsolationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSupervisorIsolation, arg.Grn, arg.Isolation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const shareAgentLineage = `-- name: ShareAgentLineage :one

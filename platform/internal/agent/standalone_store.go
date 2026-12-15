@@ -38,7 +38,13 @@ type StandaloneStore interface {
 	// recorded with created false. Under the approval's row
 	// lock it refuses a withdrawn or expired approval with
 	// ErrBootstrapRefused and another request with
-	// ErrEnrollmentConflict. A new agent is written with its execution,
+	// ErrEnrollmentConflict. A member's approval (ADR-0315) holds its
+	// member's membership until the commit and refuses with
+	// ErrHostingEnded once its request is no longer accepted or its
+	// member has left; it binds the agent its request created, which it
+	// assigns at epoch 1 while no one holds it, or at the next epoch
+	// from a supervisor whose registration ended, and refuses with
+	// ErrEnrollmentConflict while anything else holds it. A new agent is written with its execution,
 	// first assignment, registration and first credential; a
 	// replacement locks the execution first and refuses with
 	// ErrEnrollmentSuperseded unless the agent is still assigned to the
@@ -52,6 +58,19 @@ type StandaloneStore interface {
 	// ListSupervisors pages the organization's supervisor
 	// registrations, current and ended, oldest first.
 	ListSupervisors(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]SupervisorSummary, error)
+	// HostableRequest answers the organization and the agent of the
+	// request id made of person while it is accepted and the person is
+	// a member of its organization, or ErrNotHostable (ADR-0315).
+	HostableRequest(ctx context.Context, person grn.GRN, id string) (org, bot grn.GRN, err error)
+	// CurrentHost answers the current registration a member's approval
+	// of the request id registered, or ErrSupervisorNotFound.
+	CurrentHost(ctx context.Context, id string) (*Supervisor, error)
+	// HostsOf answers the current supervisors of the organization a
+	// member's approval by person registered.
+	HostsOf(ctx context.Context, org, person grn.GRN) ([]grn.GRN, error)
+	// SetIsolation records what the current registration g's host
+	// reported; one ended or unknown is ErrSupervisorNotFound.
+	SetIsolation(ctx context.Context, g grn.GRN, isolation Isolation) error
 	// Revoke ends the current registration of the organization's
 	// supervisor g, the agent's current activation and every unspent
 	// approval for that agent, under the execution lock. A supervisor

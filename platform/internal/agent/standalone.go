@@ -55,6 +55,14 @@ var (
 	// ErrNotASupervisor refuses a caller that is not a supervisor on a
 	// route only a supervisor reaches.
 	ErrNotASupervisor = errorx.New(errorx.KindPermissionDenied, "caller is not a supervisor")
+	// ErrNotHostable answers a member's hosting of a request that is
+	// not theirs, not accepted, or of an organization they no longer
+	// belong to (ADR-0315): it is not told apart from none.
+	ErrNotHostable = errorx.New(errorx.KindNotFound, "no accepted request of the caller has a bot to host")
+	// ErrHostingEnded refuses spending a member's approval once its
+	// request is no longer accepted or its member has left (ADR-0315).
+	ErrHostingEnded = errorx.New(errorx.KindPermissionDenied,
+		"the request is no longer accepted or the member who accepted it has left the organization")
 	// ErrNotALifecycleAuthority refuses a caller that is neither an
 	// operator nor a supervisor on a lifecycle route.
 	ErrNotALifecycleAuthority = errorx.New(errorx.KindPermissionDenied, "caller holds no lifecycle authority")
@@ -98,6 +106,43 @@ type ApprovalInput struct {
 	Replaces     *Replacement
 }
 
+// HostInput is a member's hosting of the bot a request of theirs
+// created, as received (ADR-0315): their acceptance of the request is
+// the approval. Every value but the actor, the request and the expiry
+// is one the host generated before asking.
+type HostInput struct {
+	Actor        grn.GRN
+	BotRequest   string
+	RequestID    RequestID
+	HostName     Name
+	ExpiresAt    time.Time
+	SecretSHA256 [32]byte
+}
+
+// Isolation is how the PC hosting a supervisor's agent isolates it, as
+// the host last reported it (ADR-0315). It is shown, never enforced.
+type Isolation string
+
+const (
+	// IsolationIsolated is a bot working in a microVM the PC runs.
+	IsolationIsolated Isolation = "isolated"
+	// IsolationOnThisPC is a bot working on the PC as it is, which
+	// reaches the PC's files.
+	IsolationOnThisPC Isolation = "on_this_pc"
+	// IsolationUnknown is a host that has reported none.
+	IsolationUnknown Isolation = "unknown"
+)
+
+// ParseIsolation reads a host's report, which is isolated or
+// on_this_pc: unknown is what no report leaves, never reported.
+func ParseIsolation(s string) (Isolation, error) {
+	switch i := Isolation(s); i {
+	case IsolationIsolated, IsolationOnThisPC:
+		return i, nil
+	}
+	return "", errorx.New(errorx.KindInvalidArgument, "isolation is isolated or on_this_pc")
+}
+
 // Enrollment is an approval as stored: the binding it approved, and
 // what spending it answered once it was spent.
 type Enrollment struct {
@@ -111,9 +156,13 @@ type Enrollment struct {
 	SecretSHA256 [32]byte
 	Replaces     *Replacement
 	ApprovedBy   grn.GRN
-	ExpiresAt    time.Time
-	CreatedAt    time.Time
-	Withdrawn    bool
+	// BotRequest is the request a member's approval rests on, empty on
+	// an administrator's (ADR-0315). Such an approval binds the agent
+	// the request created, which exists unassigned or given back.
+	BotRequest string
+	ExpiresAt  time.Time
+	CreatedAt  time.Time
+	Withdrawn  bool
 	// Spent is nil until the host enrolls.
 	Spent *SpentEnrollment
 }
@@ -141,9 +190,9 @@ type EnrollmentResult struct {
 	// replacement moved it, which the new supervisor's first
 	// activation names; nil for a new agent and one never activated.
 	ReplacesActivation *ActivationID
-	// Replaced is true when the approval was a replacement's, whether
-	// or not the agent was ever activated: the enrollment moved an
-	// agent that exists and created none.
+	// Replaced is true when the approval was a replacement's or a
+	// member's (ADR-0315), whether or not the agent was ever activated:
+	// the enrollment moved an agent that exists and created none.
 	Replaced bool
 }
 
@@ -236,4 +285,11 @@ type SupervisorSummary struct {
 	RegisteredAt    time.Time
 	EndedAt         *time.Time
 	LastActivatedAt *time.Time
+	// Isolation is what the host last reported (ADR-0315).
+	Isolation Isolation
+	// HostedBy is the member whose PC hosts the agent, by their
+	// acceptance of a request, and HostedByName their nickname; the
+	// zero GRN for an administrator's host.
+	HostedBy     grn.GRN
+	HostedByName string
 }

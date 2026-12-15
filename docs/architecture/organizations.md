@@ -88,8 +88,16 @@ created by an acceptance
 `requestBotCreation`, `listBotCreationRequests`,
 `withdrawBotCreationRequest` ask `iam:bot.request`, and the member lists,
 accepts or refuses with `listMyBotCreationRequests`,
-`acceptBotCreationRequest`, `refuseBotCreationRequest`). A member who leaves or
-is removed takes their registrations with them.
+`acceptBotCreationRequest`, `refuseBotCreationRequest`). The member's
+acceptance is also the approval of their own PC as the bot's host: the
+PC approves itself with `hostBotCreationRequest`, enrolls as the bot's
+supervisor, reports its isolation with
+`setBotCreationRequestHostIsolation` and gives the bot back with
+`unhostBotCreationRequest`; removing the member revokes every supervisor
+their approvals registered, and the bot stays the organization's with
+no host
+([ADR-0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)).
+A member who leaves or is removed takes their registrations with them.
 `platform/api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776.
 

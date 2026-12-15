@@ -53,8 +53,12 @@ func (s *supervisorService) Enroll(ctx context.Context, in EnrollmentInput) (*En
 	if in.RequestID != e.RequestID {
 		return nil, false, ErrEnrollmentConflict
 	}
-	if err := authorizeEnroll(ctx, s.authorizer, e.ApprovedBy, e.Org, e.object()); err != nil {
-		return nil, false, err
+	// A member's approval asks no role: the store reads their request
+	// and membership again under its lock (ADR-0315).
+	if e.BotRequest == "" {
+		if err := authorizeEnroll(ctx, s.authorizer, e.ApprovedBy, e.Org, e.object()); err != nil {
+			return nil, false, err
+		}
 	}
 	// garam keeps only the credential's hash, so a retry cannot be
 	// answered with the one issued before: it issues another, and the

@@ -87,6 +87,8 @@ describe("the places list's PCs", () => {
     expect(
       within(pc!).getByRole("link", { name: "Runs 1 bot" }),
     ).toHaveAttribute("href", "/console/orgs/acme/agents/9f2ac1b40d8e7a35");
+    expect(pc).toHaveTextContent("Isolation not reported");
+    expect(pc).not.toHaveTextContent("by accepting the request");
     expect(places).not.toHaveTextContent("9f2ac1b40d8e7a35");
     expect(places).not.toHaveTextContent("epoch");
     const join = within(places)

@@ -437,6 +437,7 @@ export const buildHost: AgentSupervisor = {
   epoch: 2,
   registeredAt: "2026-10-17T08:00:00Z",
   lastActivatedAt: "2026-10-18T08:30:00Z",
+  isolation: "unknown",
 };
 
 /**

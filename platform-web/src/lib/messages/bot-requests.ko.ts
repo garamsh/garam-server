@@ -51,4 +51,8 @@ export const botRequestsKo: Record<keyof typeof botRequestsEn, string> = {
     "이 조직이 구성원에게 요청한 봇을 볼 권한이 없습니다.",
   "botRequests.unreachable":
     "garam이 응답하지 않아 요청을 보여 드리지 못합니다.",
+  "botRequests.hostedBy": "{name}의 PC (요청을 받아들임)",
+  "botRequests.hostIsolation.isolated": "격리됨",
+  "botRequests.hostIsolation.on_this_pc": "격리 없음: PC의 파일에 닿음",
+  "botRequests.hostIsolation.unknown": "격리 상태 알림 없음",
 };

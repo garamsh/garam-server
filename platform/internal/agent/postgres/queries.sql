@@ -387,12 +387,12 @@ SELECT * FROM agent_managed_creations WHERE operation_ref = $1;
 INSERT INTO agent_enrollments (
     id, org_grn, agent_grn, supervisor_grn, host_name,
     expected_assignee_grn, expected_epoch, request_id,
-    approved_by, secret_sha256, expires_at, created_at, placement
+    approved_by, secret_sha256, expires_at, created_at, placement, bot_request_id
 ) VALUES (
     sqlc.arg('id'), sqlc.arg('org_grn'), sqlc.arg('agent_grn'), sqlc.arg('supervisor_grn'),
     sqlc.arg('host_name'), sqlc.narg('expected_assignee_grn'), sqlc.narg('expected_epoch'), sqlc.arg('request_id'),
     sqlc.arg('approved_by'), sqlc.arg('secret_sha256'), sqlc.arg('expires_at'), sqlc.arg('created_at'),
-    sqlc.arg('placement')
+    sqlc.arg('placement'), sqlc.narg('bot_request_id')
 )
 ON CONFLICT (org_grn, request_id) DO NOTHING;
 
@@ -458,6 +458,45 @@ UPDATE agent_supervisors SET ended_at = $2 WHERE agent_grn = $1 AND ended_at IS 
 
 -- name: EndSupervisor :exec
 UPDATE agent_supervisors SET ended_at = $2 WHERE grn = $1 AND ended_at IS NULL;
+
+-- A member hosts the bot a request of theirs created (ADR-0315).
+
+-- HostableRequest answers the organization and the bot of a request
+-- made of person while it is accepted and the person is a member. It
+-- reads the request table internal/botrequest keeps, because a
+-- spending reads it in its own transaction: HoldHostableRequest.
+-- name: HostableRequest :one
+SELECT r.org_grn, r.bot_grn::text AS bot_grn
+FROM bot_creation_requests r
+JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
+WHERE r.id = sqlc.arg('id') AND r.person_grn = sqlc.arg('person_grn')
+  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL;
+
+-- HoldHostableRequest is HostableRequest holding the membership until
+-- the spending commits, so a removal waits for it and its sweep of the
+-- member's hosts (HostsOfMember) finds the supervisor it registered.
+-- name: HoldHostableRequest :one
+SELECT r.bot_grn::text AS bot_grn
+FROM bot_creation_requests r
+JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
+WHERE r.id = sqlc.arg('id') AND r.person_grn = sqlc.arg('person_grn')
+  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
+FOR SHARE OF m;
+
+-- name: CurrentHostOfRequest :one
+SELECT s.* FROM agent_supervisors s
+JOIN agent_enrollments e ON e.id = s.enrollment_id
+WHERE e.bot_request_id = $1 AND s.ended_at IS NULL;
+
+-- name: HostsOfMember :many
+SELECT s.grn FROM agent_supervisors s
+JOIN agent_enrollments e ON e.id = s.enrollment_id
+WHERE e.org_grn = sqlc.arg('org_grn') AND e.approved_by = sqlc.arg('person_grn')
+  AND e.bot_request_id IS NOT NULL AND s.ended_at IS NULL
+ORDER BY s.registered_at, s.grn;
+
+-- name: SetSupervisorIsolation :execrows
+UPDATE agent_supervisors SET isolation = $2 WHERE grn = $1 AND ended_at IS NULL;
 
 -- A supervisor's credential and tokens under standalone-enrollment.v2
 -- (ADR-0100 G1d). Every read joins the registration and requires it
@@ -554,15 +593,19 @@ LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
 
 -- ListSupervisors pages an organization's supervisor registrations,
 -- current and ended, oldest first, with the epoch their enrollment
--- assigned and the latest activation of their agent at that epoch.
--- It selects no serial or credential.
+-- assigned, the latest activation of their agent at that epoch, the
+-- isolation their host reported and, for a member's host, the member
+-- (ADR-0315). It selects no serial or credential.
 -- name: ListSupervisors :many
-SELECT s.grn, s.agent_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at,
+SELECT s.grn, s.agent_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation,
        e.placement, e.epoch,
        (SELECT max(a.created_at) FROM agent_activations a
-        WHERE a.agent_grn = s.agent_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at
+        WHERE a.agent_grn = s.agent_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at,
+       COALESCE(CASE WHEN e.bot_request_id IS NOT NULL THEN e.approved_by END, '')::text AS hosted_by,
+       COALESCE(u.nickname, '') AS hosted_by_name
 FROM agent_supervisors s
 JOIN agent_enrollments e ON e.id = s.enrollment_id
+LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = sqlc.arg('org_grn')
 ORDER BY s.registered_at, s.grn
 LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');

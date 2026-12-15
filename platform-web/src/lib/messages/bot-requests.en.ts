@@ -49,4 +49,9 @@ export const botRequestsEn = {
     "You cannot read the bots this organization asked members to create.",
   "botRequests.unreachable":
     "garam did not answer, so the requests are not shown.",
+  "botRequests.hostedBy": "{name}'s PC, by accepting the request",
+  "botRequests.hostIsolation.isolated": "Isolated",
+  "botRequests.hostIsolation.on_this_pc":
+    "Not isolated: reaches the PC's files",
+  "botRequests.hostIsolation.unknown": "Isolation not reported",
 } as const;

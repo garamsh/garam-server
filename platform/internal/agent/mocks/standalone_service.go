@@ -192,6 +192,154 @@ func (_c *MockStandaloneService_AuthorizeEnroll_Call) RunAndReturn(run func(ctx 
 	return _c
 }
 
+// EndHostsOf provides a mock function for the type MockStandaloneService
+func (_mock *MockStandaloneService) EndHostsOf(ctx context.Context, org grn.GRN, person grn.GRN) ([]grn.GRN, error) {
+	ret := _mock.Called(ctx, org, person)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EndHostsOf")
+	}
+
+	var r0 []grn.GRN
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, grn.GRN, grn.GRN) ([]grn.GRN, error)); ok {
+		return returnFunc(ctx, org, person)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, grn.GRN, grn.GRN) []grn.GRN); ok {
+		r0 = returnFunc(ctx, org, person)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]grn.GRN)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, grn.GRN, grn.GRN) error); ok {
+		r1 = returnFunc(ctx, org, person)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStandaloneService_EndHostsOf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EndHostsOf'
+type MockStandaloneService_EndHostsOf_Call struct {
+	*mock.Call
+}
+
+// EndHostsOf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - org grn.GRN
+//   - person grn.GRN
+func (_e *MockStandaloneService_Expecter) EndHostsOf(ctx any, org any, person any) *MockStandaloneService_EndHostsOf_Call {
+	return &MockStandaloneService_EndHostsOf_Call{Call: _e.mock.On("EndHostsOf", ctx, org, person)}
+}
+
+func (_c *MockStandaloneService_EndHostsOf_Call) Run(run func(ctx context.Context, org grn.GRN, person grn.GRN)) *MockStandaloneService_EndHostsOf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 grn.GRN
+		if args[1] != nil {
+			arg1 = args[1].(grn.GRN)
+		}
+		var arg2 grn.GRN
+		if args[2] != nil {
+			arg2 = args[2].(grn.GRN)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStandaloneService_EndHostsOf_Call) Return(gRNs []grn.GRN, err error) *MockStandaloneService_EndHostsOf_Call {
+	_c.Call.Return(gRNs, err)
+	return _c
+}
+
+func (_c *MockStandaloneService_EndHostsOf_Call) RunAndReturn(run func(ctx context.Context, org grn.GRN, person grn.GRN) ([]grn.GRN, error)) *MockStandaloneService_EndHostsOf_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Host provides a mock function for the type MockStandaloneService
+func (_mock *MockStandaloneService) Host(ctx context.Context, in agent.HostInput) (*agent.Enrollment, bool, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Host")
+	}
+
+	var r0 *agent.Enrollment
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, agent.HostInput) (*agent.Enrollment, bool, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, agent.HostInput) *agent.Enrollment); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*agent.Enrollment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, agent.HostInput) bool); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, agent.HostInput) error); ok {
+		r2 = returnFunc(ctx, in)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockStandaloneService_Host_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Host'
+type MockStandaloneService_Host_Call struct {
+	*mock.Call
+}
+
+// Host is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in agent.HostInput
+func (_e *MockStandaloneService_Expecter) Host(ctx any, in any) *MockStandaloneService_Host_Call {
+	return &MockStandaloneService_Host_Call{Call: _e.mock.On("Host", ctx, in)}
+}
+
+func (_c *MockStandaloneService_Host_Call) Run(run func(ctx context.Context, in agent.HostInput)) *MockStandaloneService_Host_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 agent.HostInput
+		if args[1] != nil {
+			arg1 = args[1].(agent.HostInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStandaloneService_Host_Call) Return(enrollment *agent.Enrollment, b bool, err error) *MockStandaloneService_Host_Call {
+	_c.Call.Return(enrollment, b, err)
+	return _c
+}
+
+func (_c *MockStandaloneService_Host_Call) RunAndReturn(run func(ctx context.Context, in agent.HostInput) (*agent.Enrollment, bool, error)) *MockStandaloneService_Host_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListEnrollments provides a mock function for the type MockStandaloneService
 func (_mock *MockStandaloneService) ListEnrollments(ctx context.Context, actor grn.GRN, org grn.GRN, f listfilter.Filter) ([]agent.EnrollmentSummary, error) {
 	ret := _mock.Called(ctx, actor, org, f)
@@ -417,6 +565,147 @@ func (_c *MockStandaloneService_Revoke_Call) Return(err error) *MockStandaloneSe
 }
 
 func (_c *MockStandaloneService_Revoke_Call) RunAndReturn(run func(ctx context.Context, actor grn.GRN, org grn.GRN, supervisor grn.GRN) error) *MockStandaloneService_Revoke_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetHostIsolation provides a mock function for the type MockStandaloneService
+func (_mock *MockStandaloneService) SetHostIsolation(ctx context.Context, actor grn.GRN, botRequest string, isolation agent.Isolation) error {
+	ret := _mock.Called(ctx, actor, botRequest, isolation)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetHostIsolation")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, grn.GRN, string, agent.Isolation) error); ok {
+		r0 = returnFunc(ctx, actor, botRequest, isolation)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStandaloneService_SetHostIsolation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetHostIsolation'
+type MockStandaloneService_SetHostIsolation_Call struct {
+	*mock.Call
+}
+
+// SetHostIsolation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - actor grn.GRN
+//   - botRequest string
+//   - isolation agent.Isolation
+func (_e *MockStandaloneService_Expecter) SetHostIsolation(ctx any, actor any, botRequest any, isolation any) *MockStandaloneService_SetHostIsolation_Call {
+	return &MockStandaloneService_SetHostIsolation_Call{Call: _e.mock.On("SetHostIsolation", ctx, actor, botRequest, isolation)}
+}
+
+func (_c *MockStandaloneService_SetHostIsolation_Call) Run(run func(ctx context.Context, actor grn.GRN, botRequest string, isolation agent.Isolation)) *MockStandaloneService_SetHostIsolation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 grn.GRN
+		if args[1] != nil {
+			arg1 = args[1].(grn.GRN)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 agent.Isolation
+		if args[3] != nil {
+			arg3 = args[3].(agent.Isolation)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStandaloneService_SetHostIsolation_Call) Return(err error) *MockStandaloneService_SetHostIsolation_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStandaloneService_SetHostIsolation_Call) RunAndReturn(run func(ctx context.Context, actor grn.GRN, botRequest string, isolation agent.Isolation) error) *MockStandaloneService_SetHostIsolation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Unhost provides a mock function for the type MockStandaloneService
+func (_mock *MockStandaloneService) Unhost(ctx context.Context, actor grn.GRN, botRequest string) (grn.GRN, error) {
+	ret := _mock.Called(ctx, actor, botRequest)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Unhost")
+	}
+
+	var r0 grn.GRN
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, grn.GRN, string) (grn.GRN, error)); ok {
+		return returnFunc(ctx, actor, botRequest)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, grn.GRN, string) grn.GRN); ok {
+		r0 = returnFunc(ctx, actor, botRequest)
+	} else {
+		r0 = ret.Get(0).(grn.GRN)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, grn.GRN, string) error); ok {
+		r1 = returnFunc(ctx, actor, botRequest)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStandaloneService_Unhost_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Unhost'
+type MockStandaloneService_Unhost_Call struct {
+	*mock.Call
+}
+
+// Unhost is a helper method to define mock.On call
+//   - ctx context.Context
+//   - actor grn.GRN
+//   - botRequest string
+func (_e *MockStandaloneService_Expecter) Unhost(ctx any, actor any, botRequest any) *MockStandaloneService_Unhost_Call {
+	return &MockStandaloneService_Unhost_Call{Call: _e.mock.On("Unhost", ctx, actor, botRequest)}
+}
+
+func (_c *MockStandaloneService_Unhost_Call) Run(run func(ctx context.Context, actor grn.GRN, botRequest string)) *MockStandaloneService_Unhost_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 grn.GRN
+		if args[1] != nil {
+			arg1 = args[1].(grn.GRN)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStandaloneService_Unhost_Call) Return(gRN grn.GRN, err error) *MockStandaloneService_Unhost_Call {
+	_c.Call.Return(gRN, err)
+	return _c
+}
+
+func (_c *MockStandaloneService_Unhost_Call) RunAndReturn(run func(ctx context.Context, actor grn.GRN, botRequest string) (grn.GRN, error)) *MockStandaloneService_Unhost_Call {
 	_c.Call.Return(run)
 	return _c
 }

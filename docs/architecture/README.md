@@ -2194,6 +2194,14 @@ ADRs:
   organization's; asking is `iam:bot.request`; accepted, built in part:
   the platform routes and the organization's screens (#2780; the
   member's side on the desktop is #2794)
+- [0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)
+  — a member's acceptance of a bot request is the approval of their own
+  PC as the bot's host, read again under the membership's lock on every
+  enrollment; removing the member revokes their hosts and the bot stays
+  the organization's with no host; the supervisor carries its isolation;
+  a stop keeps the supervisor and giving back revokes it; accepted,
+  built in part: the platform, the console and the desktop's hosting
+  (#2837; the acceptance screen is #2794)
 - [0258](./adr/0258-a-registered-bot-is-a-second-local-bot-seeded-with-the-soul-alone-and-a-local-rule-table-writes-every-cross-bot-open.md)
   — accepting a registration makes a second local bot seeded with the
   SOUL alone, its credential in the keyring and its mail carried every

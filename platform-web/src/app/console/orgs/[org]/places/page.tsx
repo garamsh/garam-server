@@ -15,6 +15,8 @@ import {
   lookupOperators,
   slugFromGrn,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -112,7 +114,10 @@ async function appPlaces(org: string): Promise<{
  * Where the organization's bots run, one list (ADR-0204): its clusters,
  * each a manager and the control service whose record names it
  * (ADR-0124), its PCs and the PCs waiting to join (ADR-0082,
- * ADR-0111), and its app instances (ADR-0192). A list garam refused or
+ * ADR-0111), and its app instances (ADR-0192). A PC says how it
+ * isolates its bot and, where a member hosts the bot by accepting the
+ * organization's request, whose it is (ADR-0315); stopping it is on its
+ * bot's page. A list garam refused or
  * did not answer is said, never shown as empty.
  *
  * Connecting a cluster starts by registering, which is
@@ -127,6 +132,7 @@ async function appPlaces(org: string): Promise<{
  */
 export default async function PlacesPage({ params, searchParams }: Params) {
   const [{ org }, { connect }] = await Promise.all([params, searchParams]);
+  const t = translator(await readLocale());
   const [
     organization,
     operators,
@@ -220,6 +226,10 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       active: supervisor.state === "active",
       agent: agentOf(supervisor.agentGrn),
       lastActivatedAt: supervisor.lastActivatedAt ?? null,
+      hostedBy: supervisor.hostedBy
+        ? t("botRequests.hostedBy", { name: supervisor.hostedBy.name })
+        : null,
+      isolation: t(`botRequests.hostIsolation.${supervisor.isolation}`),
     })),
     ...(enrollments.status === "ok" ? enrollments.data : [])
       .filter((listing) => listing.state === "pending")

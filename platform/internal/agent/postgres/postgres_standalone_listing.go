@@ -96,11 +96,18 @@ func supervisorSummaryOf(row db.ListSupervisorsRow) (agent.SupervisorSummary, er
 	if err != nil {
 		return agent.SupervisorSummary{}, err
 	}
-	return agent.SupervisorSummary{
+	sv := agent.SupervisorSummary{
 		GRN: g, Agent: agentGRN, Enrollment: agent.EnrollmentID(row.EnrollmentID.Bytes), Placement: placement,
 		HostName: agent.Name(row.HostName), Epoch: int(row.Epoch.Int32), RegisteredAt: row.RegisteredAt.Time,
 		EndedAt: optionalTime(row.EndedAt), LastActivatedAt: optionalTime(row.LastActivatedAt),
-	}, nil
+		Isolation: agent.Isolation(row.Isolation), HostedByName: row.HostedByName,
+	}
+	if row.HostedBy != "" {
+		if sv.HostedBy, err = grn.Parse(row.HostedBy); err != nil {
+			return agent.SupervisorSummary{}, err
+		}
+	}
+	return sv, nil
 }
 
 // rowLimit is a listing's LIMIT: none for a filter's 0.

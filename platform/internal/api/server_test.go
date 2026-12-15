@@ -98,6 +98,9 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		policies:    &fakePolicies{},
 		botTokens:   &fakeBotTokens{},
 	}
+	// A removal sweeps the member's hosts (ADR-0315); a test that holds
+	// one says so with an expectation of its own.
+	f.standalone.EXPECT().EndHostsOf(mock.Anything, mock.Anything, mock.Anything).Return(nil, nil).Maybe()
 	f.instanceKeys = newFakeInstanceCredentials(f.apps)
 	f.declared = newFakeDeclarations(f.apps)
 	f.reports = newFakeReports(f.apps)

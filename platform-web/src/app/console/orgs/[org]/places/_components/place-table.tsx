@@ -29,6 +29,14 @@ export type PcPlace = {
   active: boolean;
   agent: PlaceAgent;
   lastActivatedAt: string | null;
+  /**
+   * Whose PC it is, for one a member hosts by accepting the
+   * organization's request (ADR-0315), in the reader's language; null
+   * for one an administrator approved.
+   */
+  hostedBy: string | null;
+  /** How the PC isolates the bot, as it reported, in the reader's language. */
+  isolation: string;
 };
 
 /** A PC waiting to join: an approval nobody has spent yet. */
@@ -80,7 +88,7 @@ function nameOf(place: Place): string {
       return `${manager?.name ?? ""} ${identifier} ${controlService?.name ?? ""} ${controlService?.identifier ?? ""}`;
     }
     case "pc":
-      return `${place.hostName} ${place.identifier} ${place.agent.name}`;
+      return `${place.hostName} ${place.identifier} ${place.agent.name} ${place.hostedBy ?? ""}`;
     case "join":
       return `${place.hostName} ${place.agent.name}`;
     case "app":
@@ -163,13 +171,18 @@ function PlaceCell({
         <Named
           name={place.hostName}
           bots={
-            place.active ? (
-              <Link href={place.agent.href} className={LINK}>
-                {runs(1)}
-              </Link>
-            ) : (
-              runs(0)
-            )
+            <>
+              {place.active ? (
+                <Link href={place.agent.href} className={LINK}>
+                  {runs(1)}
+                </Link>
+              ) : (
+                runs(0)
+              )}
+              {place.hostedBy !== null && <> · {place.hostedBy}</>}
+              {" · "}
+              {place.isolation}
+            </>
           }
         />
       );

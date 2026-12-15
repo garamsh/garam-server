@@ -65,6 +65,7 @@ type AgentEnrollment struct {
 	Lineage              pgtype.UUID
 	Placement            string
 	ReplacedActivationID pgtype.UUID
+	BotRequestID         pgtype.UUID
 }
 
 type AgentEnrollmentApproval struct {
@@ -132,4 +133,5 @@ type AgentSupervisor struct {
 	HostName     string
 	RegisteredAt pgtype.Timestamptz
 	EndedAt      pgtype.Timestamptz
+	Isolation    string
 }

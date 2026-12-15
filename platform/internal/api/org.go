@@ -637,6 +637,19 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, g, target 
 		return
 	}
 	marks := append([]policyfeed.Entity{roleLinkMark(g.String(), target.String())}, memberMark(target)...)
+	// A member who leaves keeps no key to a bot of the organization:
+	// each PC they host one on is revoked, and the bot stays the
+	// organization's, held by no host (ADR-0315). A spending that read
+	// the membership holds it until it commits, so the sweep finds what
+	// it registered.
+	ended, err := s.standalone.EndHostsOf(ctx, g, target)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	for _, sv := range ended {
+		marks = append(marks, policyfeed.Entity{Type: policyfeed.SupervisorType, ID: sv.String()})
+	}
 	if err := s.awaitMarks(r.Context(), g.String(), marks...); err != nil {
 		writeError(w, err)
 		return

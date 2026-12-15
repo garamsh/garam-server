@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +43,24 @@ type StandaloneService interface {
 	// ListSupervisors pages the organization's supervisor
 	// registrations.
 	ListSupervisors(ctx context.Context, actor, org grn.GRN, f listfilter.Filter) ([]SupervisorSummary, error)
+	// Host records a member's approval of their own PC as the host of
+	// the bot a request of theirs created, and answers it as Approve
+	// does (ADR-0315). Their acceptance of the request is the approval:
+	// it asks no role, and a request that is not theirs, not accepted,
+	// or of an organization they have left is ErrNotHostable.
+	Host(ctx context.Context, in HostInput) (*Enrollment, bool, error)
+	// Unhost ends the current registration the member's approval of
+	// the request registered, as Revoke does, and answers the
+	// supervisor it ended. The bot stays, held by no one.
+	Unhost(ctx context.Context, actor grn.GRN, botRequest string) (grn.GRN, error)
+	// SetHostIsolation records the isolation the member's host of the
+	// request reports.
+	SetHostIsolation(ctx context.Context, actor grn.GRN, botRequest string, isolation Isolation) error
+	// EndHostsOf revokes every current supervisor of the organization a
+	// member's approval by person registered, and answers them. It
+	// decides no authority: it follows the person's removal from the
+	// organization, which was authorized (ADR-0315).
+	EndHostsOf(ctx context.Context, org, person grn.GRN) ([]grn.GRN, error)
 	// AuthorizeEnroll decides whether the actor currently holds
 	// iam:bot.enroll on object: the organization a new host's agent
 	// joins, or the agent a replacement, a withdrawal or a revoke acts
@@ -105,6 +124,36 @@ func (s *standaloneService) Approve(ctx context.Context, in ApprovalInput) (*Enr
 		ApprovedBy: in.Actor, ExpiresAt: in.ExpiresAt.UTC().Truncate(time.Microsecond),
 		CreatedAt: now.UTC().Truncate(time.Microsecond),
 	}
+	return s.record(ctx, e, now)
+}
+
+func (s *standaloneService) Host(ctx context.Context, in HostInput) (*Enrollment, bool, error) {
+	now := s.now()
+	if !in.ExpiresAt.After(now) || in.ExpiresAt.After(now.Add(MaxEnrollmentLifetime)) {
+		return nil, false, errorx.New(errorx.KindInvalidArgument, "expiresAt must be in the next 24 hours")
+	}
+	org, bot, err := s.store.HostableRequest(ctx, in.Actor, in.BotRequest)
+	if err != nil {
+		return nil, false, err
+	}
+	supervisorGRN, err := newSupervisorGRN(org)
+	if err != nil {
+		return nil, false, err
+	}
+	// The desktop runs the bot itself, so its supervisor attaches to a
+	// runtime and starts none (ADR-0111).
+	e := Enrollment{
+		ID: EnrollmentID(uuid.New()), Org: org, Placement: PlacementDirect, Agent: bot, Supervisor: supervisorGRN,
+		HostName: in.HostName, RequestID: in.RequestID, SecretSHA256: in.SecretSHA256,
+		ApprovedBy: in.Actor, BotRequest: in.BotRequest, ExpiresAt: in.ExpiresAt.UTC().Truncate(time.Microsecond),
+		CreatedAt: now.UTC().Truncate(time.Microsecond),
+	}
+	return s.record(ctx, e, now)
+}
+
+// record stores e and answers it, or the approval an identical retry
+// finds stored.
+func (s *standaloneService) record(ctx context.Context, e Enrollment, now time.Time) (*Enrollment, bool, error) {
 	stored, created, err := s.store.Approve(ctx, e)
 	if err != nil || created {
 		return stored, created, err
@@ -118,11 +167,50 @@ func (s *standaloneService) Approve(ctx context.Context, in ApprovalInput) (*Enr
 	return stored, false, nil
 }
 
+func (s *standaloneService) Unhost(ctx context.Context, actor grn.GRN, botRequest string) (grn.GRN, error) {
+	org, _, err := s.store.HostableRequest(ctx, actor, botRequest)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	host, err := s.store.CurrentHost(ctx, botRequest)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	return host.GRN, s.store.Revoke(ctx, org, host.GRN)
+}
+
+func (s *standaloneService) SetHostIsolation(ctx context.Context, actor grn.GRN, botRequest string, isolation Isolation) error {
+	if _, _, err := s.store.HostableRequest(ctx, actor, botRequest); err != nil {
+		return err
+	}
+	host, err := s.store.CurrentHost(ctx, botRequest)
+	if err != nil {
+		return err
+	}
+	return s.store.SetIsolation(ctx, host.GRN, isolation)
+}
+
+func (s *standaloneService) EndHostsOf(ctx context.Context, org, person grn.GRN) ([]grn.GRN, error) {
+	hosts, err := s.store.HostsOf(ctx, org, person)
+	if err != nil {
+		return nil, err
+	}
+	ended := make([]grn.GRN, 0, len(hosts))
+	for _, h := range hosts {
+		// A registration a concurrent revoke ended is ended either way.
+		if err := s.store.Revoke(ctx, org, h); err != nil && !errors.Is(err, ErrSupervisorNotFound) {
+			return ended, err
+		}
+		ended = append(ended, h)
+	}
+	return ended, nil
+}
+
 // approves reports whether e, as an identical retry would write it,
 // is the request this approval already approved. The identifiers garam
 // minted and the approver are not part of it.
 func (e *Enrollment) approves(retry Enrollment) bool {
-	same := e.SecretSHA256 == retry.SecretSHA256 &&
+	same := e.SecretSHA256 == retry.SecretSHA256 && e.BotRequest == retry.BotRequest &&
 		e.HostName == retry.HostName && e.ExpiresAt.Equal(retry.ExpiresAt) && e.Placement == retry.Placement
 	switch {
 	case e.Replaces == nil && retry.Replaces == nil:

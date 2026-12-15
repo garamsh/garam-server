@@ -37,6 +37,13 @@ func (s *Store) Approve(ctx context.Context, e agent.Enrollment) (*agent.Enrollm
 		params.ExpectedAssigneeGrn = pgtype.Text{String: r.Assignee.String(), Valid: true}
 		params.ExpectedEpoch = pgtype.Int4{Int32: int32(r.Epoch), Valid: true}
 	}
+	if e.BotRequest != "" {
+		id, err := uuid.Parse(e.BotRequest)
+		if err != nil {
+			return nil, false, agent.ErrNotHostable
+		}
+		params.BotRequestID = pgUUID(id)
+	}
 	inserted, err := s.q.InsertEnrollment(ctx, params)
 	if err != nil {
 		return nil, false, storageError(err, "insert enrollment", nil, agent.ErrEnrollmentConflict)
@@ -131,6 +138,9 @@ func (s *Store) enroll(ctx context.Context, req agent.EnrollmentRequest) (*agent
 		if row.WithdrawnAt.Valid || !now.Time.Before(row.ExpiresAt.Time) {
 			return agent.ErrBootstrapRefused
 		}
+		if err := stillHostable(ctx, q, row); err != nil {
+			return err
+		}
 		if row.ConsumedAt.Valid {
 			if !bytes.Equal(row.RequestSha256, req.RequestSHA256[:]) {
 				return agent.ErrEnrollmentConflict
@@ -163,10 +173,11 @@ func (s *Store) enroll(ctx context.Context, req agent.EnrollmentRequest) (*agent
 			ID: id, ConsumedAt: now, RequestSha256: req.RequestSHA256[:],
 			Epoch: pgtype.Int4{Int32: epoch, Valid: true}, Lineage: lineage,
 		}
-		if row.ExpectedAssigneeGrn.Valid {
+		if row.ExpectedAssigneeGrn.Valid || row.BotRequestID.Valid {
 			// The anchor the new supervisor's first activation names,
 			// read under the execution lock the move holds: ending the
-			// activation does not move it.
+			// activation does not move it. An agent a member's host
+			// takes for the first time was never activated and has none.
 			spending.ReplacedActivationID = exec.LatestActivationID
 		}
 		if err := q.InsertSupervisor(ctx, registration); err != nil {
@@ -228,6 +239,9 @@ func place(ctx context.Context, q *db.Queries, row db.AgentEnrollment, exec db.A
 		return 0, errorx.Wrap(err, "stored enrollment supervisor", errorx.KindInternal)
 	}
 	a := agent.IdentityAdmission{Agent: agentGRN, Org: orgGRN, Assignee: supervisorGRN, Lineage: agent.Lineage(lineage.Bytes)}
+	if row.BotRequestID.Valid {
+		return adopt(ctx, q, a, exec, held, now)
+	}
 	if !row.ExpectedAssigneeGrn.Valid {
 		if held {
 			return 0, agent.ErrEnrollmentConflict
@@ -254,6 +268,62 @@ func place(ctx context.Context, q *db.Queries, row db.AgentEnrollment, exec db.A
 		return 0, storageError(err, "end supervisor", nil, nil)
 	}
 	return epoch, nil
+}
+
+// adopt assigns the agent a member's request created to the member's
+// supervisor (ADR-0315): at epoch 1 while no one has held it, or at the
+// next epoch from a supervisor whose registration ended, a host that
+// gave it back. Anything else holding it is a conflict. Either way the
+// agent moves to a's lineage, so nothing issued before is current. The
+// caller holds the agent's execution row.
+func adopt(ctx context.Context, q *db.Queries, a agent.IdentityAdmission, exec db.AgentExecution, held bool, now pgtype.Timestamptz) (int32, error) {
+	if !held {
+		return 0, agent.ErrEnrollmentConflict
+	}
+	assignment, err := q.ShareAssignment(ctx, a.Agent.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		if exec.LatestActivationID.Valid {
+			return 0, agent.ErrEnrollmentConflict
+		}
+		if err := q.MoveLineage(ctx, db.MoveLineageParams{
+			AgentGrn: a.Agent.String(), Lineage: pgUUID(uuid.UUID(a.Lineage)), UpdatedAt: now,
+		}); err != nil {
+			return 0, storageError(err, "move lineage", nil, nil)
+		}
+		epoch, err := q.AssignFirst(ctx, db.AssignFirstParams{AgentGrn: a.Agent.String(), AssigneeGrn: a.Assignee.String(), CreatedAt: now})
+		return epoch, storageError(err, "assign", nil, nil)
+	}
+	if err != nil {
+		return 0, storageError(err, "read assignment", nil, nil)
+	}
+	holder, err := grn.Parse(assignment.AssigneeGrn)
+	if err != nil {
+		return 0, errorx.Wrap(err, "stored assignee", errorx.KindInternal)
+	}
+	if holder.ServiceType != agent.ServiceTypeSupervisor || assignment.SupervisorRegistered {
+		return 0, agent.ErrEnrollmentConflict
+	}
+	a.Replaces = &agent.Replacement{Agent: a.Agent, Assignee: holder, Epoch: int(assignment.Epoch)}
+	return admit(ctx, q, a, &exec, now)
+}
+
+// stillHostable refuses spending a member's approval, a replay's
+// included, once its request is no longer accepted, its member has
+// left, or the request names another agent (ADR-0315). It holds the
+// membership until the commit, so a removal waits and its sweep finds
+// the supervisor this spending registers.
+func stillHostable(ctx context.Context, q *db.Queries, row db.AgentEnrollment) error {
+	if !row.BotRequestID.Valid {
+		return nil
+	}
+	bot, err := q.HoldHostableRequest(ctx, db.HoldHostableRequestParams{ID: row.BotRequestID, PersonGrn: row.ApprovedBy})
+	if err != nil {
+		return storageError(err, "read request", agent.ErrHostingEnded, nil)
+	}
+	if bot != row.AgentGrn {
+		return agent.ErrHostingEnded
+	}
+	return nil
 }
 
 // stillCurrent refuses replaying a spent approval once its registration
@@ -287,6 +357,65 @@ func (s *Store) GetSupervisor(ctx context.Context, g grn.GRN) (*agent.Supervisor
 		return nil, agent.ErrSupervisorNotFound
 	}
 	return supervisorOf(row)
+}
+
+func (s *Store) HostableRequest(ctx context.Context, person grn.GRN, id string) (grn.GRN, grn.GRN, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, agent.ErrNotHostable
+	}
+	row, err := s.q.HostableRequest(ctx, db.HostableRequestParams{ID: pgUUID(parsed), PersonGrn: person.String()})
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, storageError(err, "read request", agent.ErrNotHostable, nil)
+	}
+	org, err := grn.Parse(row.OrgGrn)
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, errorx.Wrap(err, "stored request org", errorx.KindInternal)
+	}
+	bot, err := grn.Parse(row.BotGrn)
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, errorx.Wrap(err, "stored request bot", errorx.KindInternal)
+	}
+	return org, bot, nil
+}
+
+func (s *Store) CurrentHost(ctx context.Context, id string) (*agent.Supervisor, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil, agent.ErrSupervisorNotFound
+	}
+	row, err := s.q.CurrentHostOfRequest(ctx, pgUUID(parsed))
+	if err != nil {
+		return nil, storageError(err, "read supervisor", agent.ErrSupervisorNotFound, nil)
+	}
+	return supervisorOf(row)
+}
+
+func (s *Store) HostsOf(ctx context.Context, org, person grn.GRN) ([]grn.GRN, error) {
+	rows, err := s.q.HostsOfMember(ctx, db.HostsOfMemberParams{OrgGrn: org.String(), PersonGrn: person.String()})
+	if err != nil {
+		return nil, storageError(err, "list hosts", nil, nil)
+	}
+	out := make([]grn.GRN, 0, len(rows))
+	for _, r := range rows {
+		g, err := grn.Parse(r)
+		if err != nil {
+			return nil, errorx.Wrap(err, "stored supervisor", errorx.KindInternal)
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+func (s *Store) SetIsolation(ctx context.Context, g grn.GRN, isolation agent.Isolation) error {
+	n, err := s.q.SetSupervisorIsolation(ctx, db.SetSupervisorIsolationParams{Grn: g.String(), Isolation: string(isolation)})
+	if err != nil {
+		return storageError(err, "set isolation", nil, nil)
+	}
+	if n == 0 {
+		return agent.ErrSupervisorNotFound
+	}
+	return nil
 }
 
 func (s *Store) Revoke(ctx context.Context, org, g grn.GRN) error {
@@ -377,6 +506,9 @@ func enrollmentOf(row db.AgentEnrollment) (*agent.Enrollment, error) {
 		SecretSHA256: [32]byte(row.SecretSha256), ApprovedBy: approver,
 		ExpiresAt: row.ExpiresAt.Time, CreatedAt: row.CreatedAt.Time, Withdrawn: row.WithdrawnAt.Valid,
 	}
+	if row.BotRequestID.Valid {
+		e.BotRequest = uuid.UUID(row.BotRequestID.Bytes).String()
+	}
 	if row.ExpectedAssigneeGrn.Valid {
 		assignee, err := grn.Parse(row.ExpectedAssigneeGrn.String)
 		if err != nil {
@@ -410,7 +542,7 @@ func resultOf(row db.AgentEnrollment) (*agent.EnrollmentResult, error) {
 	}
 	out := &agent.EnrollmentResult{
 		Placement: placement, Agent: agentGRN, Supervisor: supervisor, Epoch: int(row.Epoch.Int32),
-		Lineage: agent.Lineage(row.Lineage.Bytes), Replaced: row.ExpectedAssigneeGrn.Valid,
+		Lineage: agent.Lineage(row.Lineage.Bytes), Replaced: row.ExpectedAssigneeGrn.Valid || row.BotRequestID.Valid,
 	}
 	if row.ReplacedActivationID.Valid {
 		replaced := agent.ActivationID(row.ReplacedActivationID.Bytes)

@@ -3145,6 +3145,115 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /me/bot-creation-requests/{request}/host:
+    post:
+      operationId: hostBotCreationRequest
+      tags: [registration]
+      summary: Approve the signed-in person's PC as the host of the bot an accepted request of theirs created.
+      description: >-
+        The person's acceptance of the request is the approval: no
+        administrator approves the host again (ADR-0315). The PC sends
+        what it prepared, as an administrator's approval carries it
+        (`approveAgentEnrollment`), and spends the answer on
+        `enrollStandaloneAgent` of the machine API, which reads the
+        request again under the membership's lock: one that is no longer
+        accepted, or whose person has left the organization, is refused
+        there. The approval binds the bot the request created, which it
+        takes while no one holds it or from a host that gave it back, at
+        `direct` placement: the PC runs the bot and the supervisor
+        starts nothing. A request that is not the person's, not
+        accepted, or of an organization they have left answers 404. An
+        identical retry answers 200 with the same approval. The answer
+        names where to spend it, `enrollmentUrl`, read from the
+        deployment's machine token endpoint; a deployment that sets none
+        answers 503.
+      parameters:
+        - $ref: '#/components/parameters/botCreationRequest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotCreationHostApproval'
+      responses:
+        '201':
+          description: The approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationHostEnrollment'
+        '200':
+          description: The approval an identical retry answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotCreationHostEnrollment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unhostBotCreationRequest
+      tags: [registration]
+      summary: Give back the bot the signed-in person's PC hosts for an accepted request.
+      description: >-
+        Revokes the supervisor the person's approval registered, as
+        `revokeAgentSupervisor` does (ADR-0082): its credential and
+        tokens are refused from the next request and the bot's
+        activation ends. The bot stays the organization's, held by no
+        host, and a later approval of this or another member's host takes
+        it at the next epoch (ADR-0315). A request that is not the
+        person's, not accepted, or of an organization they have left, and
+        one no host of theirs holds, answers 404.
+      parameters:
+        - $ref: '#/components/parameters/botCreationRequest'
+      responses:
+        '204':
+          description: The host was revoked.
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /me/bot-creation-requests/{request}/host/isolation:
+    put:
+      operationId: setBotCreationRequestHostIsolation
+      tags: [registration]
+      summary: Report how the signed-in person's PC isolates the bot it hosts for an accepted request.
+      description: >-
+        The desktop reports `isolated` or `on_this_pc` when its
+        enrollment completes and whenever it changes, as it does for a
+        registered bot (`setBotIsolation`). The organization reads it in
+        its supervisor list; it is shown, never enforced (ADR-0315). A
+        request that is not the person's, not accepted, or of an
+        organization they have left, and one no host of theirs holds,
+        answers 404.
+      parameters:
+        - $ref: '#/components/parameters/botCreationRequest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotIsolationBody'
+      responses:
+        '204':
+          description: The isolation was recorded.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/registered-bots:
     get:
       operationId: listRegisteredBots
@@ -11044,6 +11153,59 @@ components:
           description: SHA-256 of the bootstrap secret the host keeps.
         replaces:
           $ref: '#/components/schemas/AgentEnrollmentReplacement'
+    BotCreationHostEnrollment:
+      type: object
+      description: >-
+        A member's approval of their PC as a bot's host, and where the PC
+        spends it (ADR-0315).
+      required: [id, agentGrn, supervisorGrn, hostName, expiresAt, spent, enrollmentUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agentGrn:
+          type: string
+          description: The bot the request created.
+        supervisorGrn:
+          type: string
+        hostName:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        spent:
+          type: boolean
+          description: Whether the PC has enrolled with it.
+        enrollmentUrl:
+          type: string
+          format: uri
+          description: >-
+            The machine listener's `enrollStandaloneAgent` address, which
+            the PC presents its bootstrap secret to.
+          example: https://machine.garam.example/agent-enrollments
+    BotCreationHostApproval:
+      type: object
+      description: >-
+        What a member's PC prepared to host the bot of an accepted
+        request, which it spends under `standalone-enrollment.v2`
+        (ADR-0315).
+      required: [requestId, hostName, expiresAt, secretSha256]
+      properties:
+        requestId:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{1,128}$'
+          description: The host's own identifier for this approval.
+        hostName:
+          type: string
+          description: What the organization calls the PC; trimmed, 1 to 100 characters.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the approval stops being spendable; within the next 24 hours.
+        secretSha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 of the bootstrap secret the PC keeps.
     AgentEnrollmentReplacement:
       type: object
       description: The assignment a replacement replaces, exactly as it stands when approved.
@@ -11127,7 +11289,7 @@ components:
           description: The assignment epoch spending it gave the agent.
     AgentSupervisor:
       type: object
-      required: [grn, agentGrn, enrollmentId, placement, state, hostName, epoch, registeredAt]
+      required: [grn, agentGrn, enrollmentId, placement, state, hostName, epoch, registeredAt, isolation]
       properties:
         grn:
           type: string
@@ -11162,6 +11324,20 @@ components:
           description: >-
             The latest activation of the agent at this supervisor's
             epoch; absent where it never activated.
+        isolation:
+          type: string
+          enum: [isolated, on_this_pc, unknown]
+          x-enum-varnames: [SupervisorIsolated, SupervisorOnThisPC, SupervisorIsolationUnknown]
+          description: >-
+            How the host isolates the agent, as it last reported:
+            `on_this_pc` reaches the PC's files. `unknown` is a host that
+            reported none (ADR-0315).
+        hostedBy:
+          $ref: '#/components/schemas/BotCreationPerson'
+          description: >-
+            The member whose PC hosts the bot by their acceptance of the
+            organization's request; absent for a host an administrator
+            approved (ADR-0315).
     AgentAssignment:
       type: object
       description: >-

@@ -157,6 +157,27 @@ func (e AgentRuntimeState) Valid() bool {
 	}
 }
 
+// Defines values for AgentSupervisorIsolation.
+const (
+	SupervisorIsolated         AgentSupervisorIsolation = "isolated"
+	SupervisorIsolationUnknown AgentSupervisorIsolation = "unknown"
+	SupervisorOnThisPC         AgentSupervisorIsolation = "on_this_pc"
+)
+
+// Valid indicates whether the value is a known member of the AgentSupervisorIsolation enum.
+func (e AgentSupervisorIsolation) Valid() bool {
+	switch e {
+	case SupervisorIsolated:
+		return true
+	case SupervisorIsolationUnknown:
+		return true
+	case SupervisorOnThisPC:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentSupervisorPlacement.
 const (
 	SupervisorPlacementDirect     AgentSupervisorPlacement = "direct"
@@ -2343,12 +2364,21 @@ type AgentSupervisor struct {
 	Grn          string             `json:"grn"`
 	HostName     string             `json:"hostName"`
 
+	// HostedBy The member whose PC hosts the bot by their acceptance of the organization's request; absent for a host an administrator approved (ADR-0315).
+	HostedBy *BotCreationPerson `json:"hostedBy,omitempty"`
+
+	// Isolation How the host isolates the agent, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
+	Isolation AgentSupervisorIsolation `json:"isolation"`
+
 	// LastActivatedAt The latest activation of the agent at this supervisor's epoch; absent where it never activated.
 	LastActivatedAt *time.Time               `json:"lastActivatedAt,omitempty"`
 	Placement       AgentSupervisorPlacement `json:"placement"`
 	RegisteredAt    time.Time                `json:"registeredAt"`
 	State           AgentSupervisorState     `json:"state"`
 }
+
+// AgentSupervisorIsolation How the host isolates the agent, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
+type AgentSupervisorIsolation string
 
 // AgentSupervisorPlacement defines model for AgentSupervisor.Placement.
 type AgentSupervisorPlacement string
@@ -2590,6 +2620,39 @@ type BotCreationAsk struct {
 
 	// User The GRN of the member asked to create the bot.
 	User string `json:"user"`
+}
+
+// BotCreationHostApproval What a member's PC prepared to host the bot of an accepted request, which it spends under `standalone-enrollment.v2` (ADR-0315).
+type BotCreationHostApproval struct {
+	// ExpiresAt When the approval stops being spendable; within the next 24 hours.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// HostName What the organization calls the PC; trimmed, 1 to 100 characters.
+	HostName string `json:"hostName"`
+
+	// RequestId The host's own identifier for this approval.
+	RequestId string `json:"requestId"`
+
+	// SecretSha256 SHA-256 of the bootstrap secret the PC keeps.
+	SecretSha256 string `json:"secretSha256"`
+}
+
+// BotCreationHostEnrollment A member's approval of their PC as a bot's host, and where the PC spends it (ADR-0315).
+type BotCreationHostEnrollment struct {
+	// AgentGrn The bot the request created.
+	AgentGrn string `json:"agentGrn"`
+
+	// EnrollmentUrl The machine listener's `enrollStandaloneAgent` address, which the PC presents its bootstrap secret to.
+	//
+	// Example: https://machine.garam.example/agent-enrollments
+	EnrollmentUrl string             `json:"enrollmentUrl"`
+	ExpiresAt     time.Time          `json:"expiresAt"`
+	HostName      string             `json:"hostName"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// Spent Whether the PC has enrolled with it.
+	Spent         bool   `json:"spent"`
+	SupervisorGrn string `json:"supervisorGrn"`
 }
 
 // BotCreationPerson defines model for BotCreationPerson.
@@ -5922,6 +5985,12 @@ type RegisterPasswordJSONRequestBody = PasswordRegistration
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UserPatch
 
+// HostBotCreationRequestJSONRequestBody defines body for HostBotCreationRequest for application/json ContentType.
+type HostBotCreationRequestJSONRequestBody = BotCreationHostApproval
+
+// SetBotCreationRequestHostIsolationJSONRequestBody defines body for SetBotCreationRequestHostIsolation for application/json ContentType.
+type SetBotCreationRequestHostIsolationJSONRequestBody = BotIsolationBody
+
 // PutCoworkCopyJSONRequestBody defines body for PutCoworkCopy for application/json ContentType.
 type PutCoworkCopyJSONRequestBody = CoworkCopyWrite
 
@@ -6272,6 +6341,15 @@ type ServerInterface interface {
 	// AcceptBotCreationRequest Accept a request, which creates the bot as an agent of the organization.
 	// (POST /me/bot-creation-requests/{request}/accept)
 	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// UnhostBotCreationRequest Give back the bot the signed-in person's PC hosts for an accepted request.
+	// (DELETE /me/bot-creation-requests/{request}/host)
+	UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// HostBotCreationRequest Approve the signed-in person's PC as the host of the bot an accepted request of theirs created.
+	// (POST /me/bot-creation-requests/{request}/host)
+	HostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// SetBotCreationRequestHostIsolation Report how the signed-in person's PC isolates the bot it hosts for an accepted request.
+	// (PUT /me/bot-creation-requests/{request}/host/isolation)
+	SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
 	// RefuseBotCreationRequest Refuse a request. Nothing is created.
 	// (POST /me/bot-creation-requests/{request}/refuse)
 	RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
@@ -7483,6 +7561,84 @@ func (siw *ServerInterfaceWrapper) AcceptBotCreationRequest(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptBotCreationRequest(w, r, botCreationRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnhostBotCreationRequest operation middleware
+func (siw *ServerInterfaceWrapper) UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnhostBotCreationRequest(w, r, botCreationRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HostBotCreationRequest operation middleware
+func (siw *ServerInterfaceWrapper) HostBotCreationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HostBotCreationRequest(w, r, botCreationRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBotCreationRequestHostIsolation operation middleware
+func (siw *ServerInterfaceWrapper) SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var botCreationRequestID BotCreationRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotCreationRequestHostIsolation(w, r, botCreationRequestID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17559,6 +17715,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-creation-requests", wrapper.ListMyBotCreationRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/accept", wrapper.AcceptBotCreationRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/refuse", wrapper.RefuseBotCreationRequest)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host", wrapper.UnhostBotCreationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host", wrapper.HostBotCreationRequest)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host/isolation", wrapper.SetBotCreationRequestHostIsolation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)

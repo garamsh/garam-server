@@ -217,12 +217,16 @@ func (s *Server) ListAgentSupervisors(w http.ResponseWriter, r *http.Request, or
 		if sv.EndedAt != nil {
 			state = apigen.SupervisorRevoked
 		}
-		out = append(out, apigen.AgentSupervisor{
+		listed := apigen.AgentSupervisor{
 			Grn: sv.GRN.String(), AgentGrn: sv.Agent.String(), EnrollmentId: openapi_types.UUID(sv.Enrollment),
 			Placement: apigen.AgentSupervisorPlacement(sv.Placement), State: state, HostName: string(sv.HostName),
 			Epoch: sv.Epoch, RegisteredAt: sv.RegisteredAt.UTC(), EndedAt: utcOf(sv.EndedAt),
-			LastActivatedAt: utcOf(sv.LastActivatedAt),
-		})
+			LastActivatedAt: utcOf(sv.LastActivatedAt), Isolation: apigen.AgentSupervisorIsolation(sv.Isolation),
+		}
+		if sv.HostedBy != (grn.GRN{}) {
+			listed.HostedBy = &apigen.BotCreationPerson{Grn: sv.HostedBy.String(), Name: sv.HostedByName}
+		}
+		out = append(out, listed)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
