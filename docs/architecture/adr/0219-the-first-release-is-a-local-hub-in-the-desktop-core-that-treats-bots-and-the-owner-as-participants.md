@@ -12,7 +12,9 @@
 > `persona.instructions` superseded by
 > [bot ADR 0074](../../../bot/docs/architecture/adr/0074-a-bots-definition-is-its-declaration-alone-soul-instructions-and-harness-configuration-inline-and-every-client-reads-it-from-there.md);
 > decision 18's writing by every participant superseded in part by
-> [ADR-0228](./0228-a-documents-yjs-state-lives-in-the-hubs-database-and-a-bot-edits-through-the-hubs-tools-over-the-version-it-read.md)
+> [ADR-0228](./0228-a-documents-yjs-state-lives-in-the-hubs-database-and-a-bot-edits-through-the-hubs-tools-over-the-version-it-read.md);
+> decision 17 superseded by
+> [ADR-0320](./0320-an-automation-is-a-resource-with-a-spec-and-a-status-kept-as-a-markdown-file-whose-head-is-the-spec-and-its-signals-come-in-a-cloudevents-envelope.md)
 > Date: 2026-12-10
 
 Drafted for #2343, which reserves no number: 0219 is the next free one
@@ -230,6 +232,10 @@ Rejected for decision 8:
 17. **An automation is a schedule, a bot and a text;** a firing is
     chat from the owner. Firings missed while the app was closed fire
     once at its next start.
+    (Superseded by
+    [ADR-0320](./0320-an-automation-is-a-resource-with-a-spec-and-a-status-kept-as-a-markdown-file-whose-head-is-the-spec-and-its-signals-come-in-a-cloudevents-envelope.md):
+    an automation is a resource with a spec and a status, kept as a
+    markdown file beside `hub.db`.)
 18. **A document is a title, a description and content in `md`, `html`
     or `txt`.** Every participant reads and writes every document.
     HTML is shown in a sandboxed frame with no script, no bound method

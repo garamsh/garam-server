@@ -2514,3 +2514,14 @@ ADRs:
   product's manager or a process's owner as a person does, gets its
   work in its mailbox, and is shown with its owner; completes 0251
   decision 2 of #2481; accepted (#2769)
+- [0320](./adr/0320-an-automation-is-a-resource-with-a-spec-and-a-status-kept-as-a-markdown-file-whose-head-is-the-spec-and-its-signals-come-in-a-cloudevents-envelope.md)
+  — an automation is a resource with a spec and a status, kept as
+  `automations/<id>.md` beside `hub.db` with the spec in a head of
+  `key: JSON` lines and the instruction as the body, the status beside
+  it; its API is the desktop's bindings; signals come in a CloudEvents
+  1.0 envelope, webhooks not received; a condition (organization,
+  senders, words) says which messages wake it and an empty allow list
+  allows its task nothing; the table's automations move into files
+  once, allowing every tool as before; supersedes 0219 decision 17;
+  accepted, built in part: messages wake none until #2949 marks them
+  (#2950)
