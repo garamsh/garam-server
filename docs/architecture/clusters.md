@@ -223,6 +223,20 @@ instance, first met here.
   callers of the same orchestrator made are not counted yet (#2869). A
   bot, its engine and its tools run in one mvmd machine, and a
   machine's egress reaches the internet and garam alone.
+  - A garam-owned Bot's machine is given its own connector credential:
+    the manager makes the Bot's empty marker Secret `<bot>-machine`, a
+    600 s token of the Bot's ServiceAccount bound to it, renewed after
+    480 s, and writes it and the connector's trust bundle into the
+    machine off its data volume, where the runtime reaches the
+    connector's bot token server (interface 6) through one
+    LoadBalancer open to the machines' hosts alone, and a running Bot's
+    `Available` is the runtime's own where the provider reads a file
+    bounded (garam-bot-operator ADR 0110, #2868). Built for a release
+    with watched namespaces and the chart's connector; the
+    organization mode gains it once garam's default connector serves
+    interface 6 and the manager holds these rights in each
+    organization namespace, and the address, its certificate name and
+    the hosts' ranges are the cluster's values, unset in the chart.
 - **Decided, not built: the default cluster runs on plan settings, keeps
   the home IP and the hosts clean, and holds an organization's AI key
   sealed**
