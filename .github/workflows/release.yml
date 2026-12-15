@@ -29,8 +29,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       # A job's block replaces the workflow's rather than adding to it.
-      # This job writes nothing back.
+      # This job writes nothing back to the repository; id-token mints
+      # the OIDC token the keyless cosign signatures are signed with.
       contents: read
+      id-token: write
     environment: releases
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -105,8 +107,8 @@ jobs:
           context: .
           file: deploy/local/Dockerfile
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=max
+          sbom: true
           push: false
           load: true
           # IMAGE_REVISION and IMAGE_VERSION reach
@@ -129,8 +131,8 @@ jobs:
           context: .
           file: deploy/local/Dockerfile.web
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=max
+          sbom: true
           push: false
           load: true
           # No address is passed: the `/api/*` target is read from
@@ -148,8 +150,8 @@ jobs:
           context: .
           file: deploy/local/Dockerfile.web
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=max
+          sbom: true
           push: false
           load: true
           # The site reaches `/api/*` as the console does, from
@@ -166,8 +168,8 @@ jobs:
           context: .
           file: deploy/local/Dockerfile.policy
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=max
+          sbom: true
           push: false
           load: true
           build-args: |
@@ -189,6 +191,25 @@ jobs:
           SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
         run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
+
+      # Keyless cosign signatures on the four images. Each signature
+      # names the digest image-push.sh recorded rather than the tag, so
+      # it binds to the bytes that were pushed; the digest is the bare
+      # `sha256:…` image-push.sh writes to GITHUB_OUTPUT. The signature
+      # is written back to the registry with the credential
+      # docker/login-action left in the docker config, and the OIDC
+      # token comes from the job's id-token permission.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - env:
+          SERVER: ${{ steps.registry.outputs.registry }}/garam/server@${{ steps.push.outputs.server-digest }}
+          CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console@${{ steps.push.outputs.console-digest }}
+          SITE: ${{ steps.registry.outputs.registry }}/garam/site@${{ steps.push.outputs.site-digest }}
+          POLICY: ${{ steps.registry.outputs.registry }}/garam/policy@${{ steps.push.outputs.policy-digest }}
+        run: |
+          cosign sign --yes "$SERVER"
+          cosign sign --yes "$CONSOLE"
+          cosign sign --yes "$SITE"
+          cosign sign --yes "$POLICY"
 
   # The chart is published beside the images, under the release's
   # version, to the configured registry (README §Pinning a version). A job of

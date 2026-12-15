@@ -17,9 +17,9 @@
 # that only loaded locally reported the manifest it made rather than
 # the one the push sent: the two agree on an image store that keeps the
 # manifest and need not on one that rebuilds it, and this script fixes
-# neither store. The same read holds each reference to a single image
-# manifest, an index over per-platform manifests leaving the recorded
-# digest naming a list rather than the image, and it runs once every
+# neither store. The read accepts an image manifest and the OCI image
+# index an attested build resolves to, whose digest is what signing
+# covers: the image and its attestations together. It runs once every
 # push has, so a reference that reads back wrong fails the run instead
 # of holding back the push after it.
 set -eu
@@ -48,9 +48,10 @@ for pair in "$@"; do
 	reference="${pair#*=}"
 	manifest="$(docker buildx imagetools inspect --format '{{.Manifest.MediaType}} {{.Manifest.Digest}}' "$reference")"
 	case "${manifest%% *}" in
-	application/vnd.oci.image.manifest.v1+json | application/vnd.docker.distribution.manifest.v2+json) ;;
+	application/vnd.oci.image.manifest.v1+json | application/vnd.docker.distribution.manifest.v2+json | \
+		application/vnd.oci.image.index.v1+json) ;;
 	*)
-		echo "image-push: $reference resolves to ${manifest%% *}, which names a manifest list and not the image" >&2
+		echo "image-push: $reference resolves to ${manifest%% *}, which is neither an image manifest nor an OCI image index" >&2
 		exit 1
 		;;
 	esac
