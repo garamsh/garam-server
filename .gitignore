@@ -37,3 +37,7 @@ Thumbs.db
 
 # Claude Code local state and agent worktrees
 .claude/
+
+# Windows binaries built locally, never committed
+garam-desktop/garam-desktop.exe
+*.exe
