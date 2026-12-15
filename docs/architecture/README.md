@@ -2341,6 +2341,11 @@ ADRs:
   of the new size once the cluster's memory holds it: the workload is
   replaced where the provider can, and the machine is deleted and made
   again where it cannot; builds what 0283 left; accepted (#2870)
+- [0318](./adr/0318-a-default-cluster-bot-moved-to-a-new-size-keeps-its-data-in-a-snapshot-of-its-machine-and-its-disk-only-grows-in-place.md)
+  — a default-cluster Bot moved to a new size keeps its data in a
+  snapshot of its machine, deleted only once the snapshot is ready, and
+  its disk only grows in place where the provider can and never
+  shrinks; amends 0311 decision 4; accepted (#2938)
 - [0313](./adr/0313-the-default-clusters-connector-claims-each-organizations-namespace-for-the-managers-release-and-the-manager-watches-the-bots-and-claims-of-every-namespace.md)
   — the default cluster's connector claims each organization's namespace
   for the manager's release, and the manager watches the Bots and claims

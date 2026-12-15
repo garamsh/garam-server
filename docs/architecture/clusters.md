@@ -212,9 +212,14 @@ instance, first met here.
   the machine cannot host is `Refused` with its reason and no machine; the
   egress rules are #2714's. A Bot whose plan size changed is moved to a
   machine of the new size once the cluster's memory holds it, and runs on
-  in its machine until then; a naru machine is deleted and made again for it
+  in its machine until then
   ([ADR-0311](./adr/0311-a-default-cluster-bot-whose-plan-size-changed-is-moved-to-a-machine-of-the-new-size-once-the-clusters-memory-holds-it.md),
-  #2870). The connector claims each organization's namespace it makes for
+  #2870). A naru machine is stopped, its data volume taken into a
+  snapshot, and it is deleted only once the snapshot is ready and made
+  again from it; its disk grows only in place where the provider can,
+  and a smaller disk is shown and never applied
+  ([ADR-0318](./adr/0318-a-default-cluster-bot-moved-to-a-new-size-keeps-its-data-in-a-snapshot-of-its-machine-and-its-disk-only-grows-in-place.md),
+  #2938). The connector claims each organization's namespace it makes for
   the manager's release, and the manager watches the Bots and claims of
   every namespace, so a namespace made after install is hosted with no
   restart
