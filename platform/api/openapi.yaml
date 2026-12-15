@@ -4343,6 +4343,44 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /orgs/{org}/bots/{bot}/start:
+    post:
+      operationId: startBotWorkspace
+      tags: [bot]
+      summary: Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
+      description: >-
+        Writes the time of the call as the bot's `spec.workspaceStart`
+        (interface 1's START-1, garam-bot ADR 0093), the next generation
+        of its declaration, which garam keeps on later writes of the bot
+        that do not name it. The bot's place starts the workspace once
+        it reads the word, and only where the word came after the stop,
+        so a stop after it stays. Taken only while the bot's
+        availability reason is `EgressLimit`, its workspace stopped by
+        its place for its egress; another reason is 409. A bot of
+        another organization and one that does not exist are both 404.
+        Authorized as `iam:bot.read` on the organization, then
+        `iam:bot.place` on the instance the bot is placed on, which the
+        owner and administrator roles hold.
+      parameters:
+        - $ref: '#/components/parameters/org'
+        - $ref: '#/components/parameters/botDeclaration'
+      responses:
+        '204':
+          description: The word is written; the place starts the workspace when it reads it.
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /orgs/{org}/bots/{bot}/permission-checks:
     post:
       operationId: checkBotPermissions

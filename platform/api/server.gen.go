@@ -6601,6 +6601,9 @@ type ServerInterface interface {
 	// CheckBotPermissions Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
 	// (POST /orgs/{org}/bots/{bot}/permission-checks)
 	CheckBotPermissions(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
+	// (POST /orgs/{org}/bots/{bot}/start)
+	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
 	// (GET /orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
@@ -9873,6 +9876,41 @@ func (siw *ServerInterfaceWrapper) CheckBotPermissions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckBotPermissions(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartBotWorkspace operation middleware
+func (siw *ServerInterfaceWrapper) StartBotWorkspace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartBotWorkspace(w, r, org, botDeclaration)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17823,6 +17861,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)

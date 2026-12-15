@@ -154,6 +154,7 @@ var feedClassification = map[string]string{
 	"createInstanceDeclaration":            "writes bot_declarations, which no trigger watches",
 	"putInstanceDeclaration":               "writes bot_declarations, which no trigger watches",
 	"deleteInstanceDeclaration":            "writes bot_declarations, which no trigger watches",
+	"startBotWorkspace":                    "writes bot_declarations, which no trigger watches",
 	"createMyDeclaration":                  "writes a person's bot_declarations, which no trigger marks for the policy service",
 	"putMyDeclaration":                     "writes a person's bot_declarations, which no trigger marks for the policy service",
 	"deleteMyDeclaration":                  "writes a person's bot_declarations, which no trigger marks for the policy service",

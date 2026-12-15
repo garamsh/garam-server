@@ -13,7 +13,9 @@ import (
 // (ADR-0187). raw is refused unless ParseDeclaredObject admits it, and
 // nothing refused reaches declarations. A namespace that is not empty
 // is the one namespace the object may name: the default cluster's
-// connector applies an object in no other.
+// connector applies an object in no other. A Bot that names no
+// spec.workspaceStart keeps the one the declaration it replaces holds
+// (interface 1's START-1).
 func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, namespace string, raw []byte) (Declaration, bool, error) {
 	if id == "" {
 		drawn, err := NewDeclarationID()
@@ -32,6 +34,9 @@ func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, 
 	if namespace != "" && object.Namespace() != namespace {
 		return Declaration{}, false, errorx.Wrap(ErrDeclaredObjectInvalid,
 			"metadata.namespace is "+strconv.Quote(object.Namespace())+", and this instance's is "+strconv.Quote(namespace))
+	}
+	if object, err = keepWorkspaceStart(ctx, declarations, g, id, object); err != nil {
+		return Declaration{}, false, err
 	}
 	return declarations.Declare(ctx, g, id, object)
 }

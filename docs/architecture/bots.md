@@ -184,6 +184,18 @@ connector is `garamsh/garam-bot-operator`'s interface
   `iam:bot.read` on the organization reads it on `serve api`, and an
   agent of the organization on `serve machine`; a bot as caller is not
   built (#2137).
+- **A workspace the place stopped on its own runs again on a word in
+  the Bot's spec.** `startBotWorkspace` (`POST
+  /orgs/{org}/bots/{bot}/start`) writes the time into the Bot
+  declaration's `spec.workspaceStart` as its next generation, for a
+  person who reads the bot with `iam:bot.read` and may place it with
+  `iam:bot.place` on its instance, and only while the bot is judged
+  for a stop its place made (`EgressLimit`); any other judgement is
+  answered 409. `Declare` keeps the `workspaceStart` a declaration
+  holds when a write of the same Bot names none, so a client that
+  writes the Bot whole does not undo the word. The place starts the
+  workspace once, where the word is later than the stop (bot ADR 0093,
+  interface 1 START-1, interface 7 WS-1); no migration holds it.
 - **A placed bot's token is minted by an RFC 8693 exchange** at the
   machine listener's token endpoint, with the connector's token as the
   actor, for a bot a live `Bot` declaration places on the actor's
@@ -298,6 +310,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   identifier still counts as placed: ADR-0188.
 - Why availability is read from the report and aged by garam's clock,
   and why only a person and an agent read it so far: ADR-0197.
+- Why a start of a workspace the place stopped is a word in the Bot's
+  spec, rather than a counter or a call of its own to the connector:
+  bot ADR 0093.
 - Why a bot is a principal of its own and its token is exchanged by
   the connector: ADR-0189.
 - Why a bot reaches Cowork through typed tools over the one node API,
