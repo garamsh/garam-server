@@ -15,6 +15,7 @@ function renderActions(
   state: "requested" | "invited" | "active",
   soulVersion: number | undefined,
   locale: "en" | "ko" = "en",
+  decides = true,
 ) {
   return render(
     <ReviewActions
@@ -22,6 +23,7 @@ function renderActions(
       bot="ivy"
       state={state}
       soulVersion={soulVersion}
+      decides={decides}
       locale={locale}
     />,
   );
@@ -43,6 +45,41 @@ describe("ReviewActions", () => {
   it("offers only ending for an active registration", async () => {
     renderActions("active", 2);
     await waitFor(() => expect(names()).toEqual(["End registration"]));
+  });
+
+  it("offers the owner only the end of an active registration, worded for them (ADR-0309)", async () => {
+    const ended: string[] = [];
+    server.use(
+      http.delete(`${API_URL}/orgs/acme/registered-bots/ivy`, ({ request }) => {
+        ended.push(request.method);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderActions("active", 2, "en", false);
+
+    await user.click(
+      await screen.findByRole("button", { name: "End registration" }),
+    );
+    expect(
+      screen.getByText(/The bot and its memory stay with you/),
+    ).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "End registration",
+      }),
+    );
+
+    await waitFor(() => expect(ended).toEqual(["DELETE"]));
+  });
+
+  it("offers the owner nothing to decide on a request or an invitation", async () => {
+    const { container } = renderActions("requested", 4, "en", false);
+    renderActions("invited", undefined, "en", false);
+    renderActions("active", 2, "en", true);
+    // The administrator's row is the control: its button is there.
+    await waitFor(() => expect(names()).toEqual(["End registration"]));
+    expect(within(container).queryAllByRole("button")).toEqual([]);
   });
 
   it("accepts the SOUL version the page showed", async () => {

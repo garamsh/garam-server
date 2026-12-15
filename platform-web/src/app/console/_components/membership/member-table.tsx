@@ -26,6 +26,8 @@ export type MemberRow = {
   lookup: Lookup;
   /** The list the member's name would come from, as a plural noun. */
   listed: "members" | "agents";
+  /** The owner's name, for a registered bot (ADR-0309). */
+  owner?: string;
 };
 
 function columns(
@@ -46,6 +48,11 @@ function columns(
           >
             {member.name}
           </span>
+          {member.owner !== undefined && (
+            <span className="text-xs text-muted-foreground">
+              Owner: {member.owner}
+            </span>
+          )}
           <CopyId
             value={member.identifier}
             label={member.name}

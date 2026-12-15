@@ -70,6 +70,33 @@ describe("team page", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
+  it("names a registered bot member by its name with its owner, and offers one it does not hold with its owner (ADR-0309)", async () => {
+    const bot = (id: string, name: string) => ({
+      grn: `grn:acme/iam/bot/${id}`,
+      name,
+      state: "active",
+      startedBy: "owner",
+      owner: { grn: "grn:root/iam/user/ada", name: "Ada" },
+      createdAt: "2026-12-01T00:00:00Z",
+    });
+    server.use(
+      membersAre(alice.grn, "grn:acme/iam/bot/rex"),
+      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({ bots: [bot("rex", "Rex"), bot("ivy", "Ivy")] }),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderTeam();
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Rex")).toBeInTheDocument();
+    expect(within(table).getByText("Owner: Ada")).toBeInTheDocument();
+    expect(within(table).queryByText("Unknown agent")).toBeNull();
+    expect(await offered(user)).toContainEqual(
+      expect.stringMatching(/^Ivy.*Owner: Ada$/),
+    );
+  });
+
   it("offers no link to attach policies to the team", async () => {
     await renderTeam();
 

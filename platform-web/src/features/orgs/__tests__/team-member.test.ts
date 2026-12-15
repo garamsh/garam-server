@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { RegisteredBot } from "@/features/orgs/api/registered-bots";
 import {
   memberLabel,
   memberName,
+  resolveTeamMembers,
+  teamCandidates,
   type TeamMember,
 } from "@/features/orgs/team-member";
 
@@ -16,6 +19,7 @@ function member(overrides: Partial<TeamMember>): TeamMember {
     label: null,
     lookup: "found",
     nameRead: true,
+    owner: null,
     ...overrides,
   };
 }
@@ -75,5 +79,63 @@ describe("team member names", () => {
 
     expect(memberName(scout)).toBe("Scout");
     expect(memberLabel(scout)).toBe("Scout");
+  });
+});
+
+const REX = "grn:acme/iam/bot/rex";
+const registered = (state: RegisteredBot["state"], grn: string) =>
+  ({
+    grn,
+    name: state === "active" ? "Rex" : "Ivy",
+    state,
+    startedBy: "owner",
+    owner: { grn: "grn:acme/iam/user/ada", name: "Ada" },
+    createdAt: "2026-12-01T00:00:00Z",
+  }) satisfies RegisteredBot;
+
+describe("a registered bot in a team (ADR-0309)", () => {
+  const directory = {
+    agents: { status: "ok" as const, data: [] },
+    registered: {
+      status: "ok" as const,
+      data: [
+        registered("active", REX),
+        registered("requested", "grn:acme/iam/bot/ivy"),
+      ],
+    },
+  };
+  const people = { status: "ok" as const, data: [] };
+
+  it("is found by its name with its owner beside it", () => {
+    const [rex] = resolveTeamMembers([{ memberGrn: REX }], people, directory);
+
+    expect(rex).toMatchObject({
+      kind: "agent",
+      label: "Rex",
+      lookup: "found",
+      owner: "Ada",
+    });
+  });
+
+  it("is offered with its owner when the team does not hold it, and a bot not active is not", () => {
+    expect(teamCandidates([], people, directory)).toEqual([
+      { grn: REX, kind: "agent", name: "Rex", identifier: "rex", owner: "Ada" },
+    ]);
+    expect(teamCandidates([{ memberGrn: REX }], people, directory)).toEqual([]);
+  });
+
+  it("is not checked rather than missing when the registered bots were refused", () => {
+    const [rex] = resolveTeamMembers([{ memberGrn: REX }], people, {
+      agents: { status: "ok", data: [] },
+      registered: { status: "forbidden" },
+    });
+    const [gone] = resolveTeamMembers([{ memberGrn: REX }], people, {
+      agents: { status: "ok", data: [] },
+      registered: { status: "ok", data: [] },
+    });
+
+    expect(rex).toMatchObject({ lookup: "refused", owner: null });
+    // The control: with every list read, a bot held by none is missing.
+    expect(gone).toMatchObject({ lookup: "missing", owner: null });
   });
 });

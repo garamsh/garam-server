@@ -2497,4 +2497,4 @@ ADRs:
   it joins and loses them when its registration ends, leads as a
   product's manager or a process's owner as a person does, gets its
   work in its mailbox, and is shown with its owner; completes 0251
-  decision 2 of #2481; accepted, built in part (#2769)
+  decision 2 of #2481; accepted (#2769)

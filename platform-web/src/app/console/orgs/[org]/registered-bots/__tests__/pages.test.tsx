@@ -152,6 +152,42 @@ describe("one registration", () => {
     expect(screen.queryByRole("button", { name: "Accept bot" })).toBeNull();
   });
 
+  it("gives the bot's owner the end of the registration and no one else who decides nothing (ADR-0309)", async () => {
+    const mine = {
+      ...ACTIVE,
+      owner: { grn: "grn:root/iam/user/alice", name: "Alice" },
+    };
+    server.use(
+      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+        HttpResponse.json(mine),
+      ),
+      answerPermissionChecks(() => "deny"),
+    );
+    await renderOne("rex");
+
+    expect(screen.getByText(/Owner: Alice/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "End registration" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept bot" })).toBeNull();
+  });
+
+  it("offers a reader who is neither owner nor administrator no end", async () => {
+    server.use(
+      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+        HttpResponse.json(ACTIVE),
+      ),
+      answerPermissionChecks(() => "deny"),
+    );
+    await renderOne("rex");
+
+    // The page is drawn, its owner named, so the absence is the end's.
+    expect(screen.getByText(/Owner: Ada/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "End registration" }),
+    ).toBeNull();
+  });
+
   it("says an invitation waits for its owner", async () => {
     server.use(
       http.get(`${API_URL}/orgs/acme/registered-bots/kit`, () =>

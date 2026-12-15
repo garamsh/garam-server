@@ -153,6 +153,12 @@ export function AddMemberForm({
                               · {candidate.note}
                             </span>
                           )}
+                          {candidate.owner && (
+                            <span className="text-muted-foreground">
+                              {" "}
+                              · Owner: {candidate.owner}
+                            </span>
+                          )}
                         </SelectItem>
                       ))}
                     </SelectGroup>

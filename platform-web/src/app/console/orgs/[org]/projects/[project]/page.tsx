@@ -5,6 +5,7 @@ import {
   getProject,
   listProjectMembers,
   lookupAgents,
+  lookupRegisteredBots,
   lookupOrgMembers,
   memberLabel,
   memberName,
@@ -75,13 +76,14 @@ export default async function ProjectPage({ params }: Params) {
       check: { action: "iam:project.delete", resource: scope },
     },
   ]);
-  const [organization, read, members, people, agents, readings] =
+  const [organization, read, members, people, agents, registered, readings] =
     await Promise.all([
       getOrg(org),
       getProject(org, project),
       listProjectMembers(org, project),
       lookupOrgMembers(org),
       lookupAgents(org),
+      lookupRegisteredBots(org),
       access,
     ]);
   const may = accessDecisions(readings);
@@ -91,7 +93,8 @@ export default async function ProjectPage({ params }: Params) {
     read.status === "unreachable" ||
     members.status === "unreachable" ||
     people.status === "unreachable" ||
-    agents.status === "unreachable"
+    agents.status === "unreachable" ||
+    registered.status === "unreachable"
   ) {
     return (
       <div className="flex flex-col gap-6">
@@ -110,12 +113,13 @@ export default async function ProjectPage({ params }: Params) {
   }
 
   const name = read.data.name;
-  const directory = { agents };
+  const directory = { agents, registered };
   const resolved = resolveTeamMembers(members.data, people, directory);
   const agentsUnlisted = agents.status === "forbidden";
   const unlisted = [
     ...(people.status === "forbidden" ? ["members"] : []),
     ...(agentsUnlisted ? ["agents"] : []),
+    ...(registered.status === "forbidden" ? ["registered bots"] : []),
   ];
   const memberships =
     resolved.length === 1 ? "1 membership" : `${resolved.length} memberships`;
@@ -139,6 +143,7 @@ export default async function ProjectPage({ params }: Params) {
             sentence: memberLabel(member),
             lookup: member.lookup,
             listed: member.kind === "agent" ? "agents" : "members",
+            ...(member.owner === null ? {} : { owner: member.owner }),
           }))}
         />
       </section>

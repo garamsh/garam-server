@@ -66,6 +66,8 @@ export const registeredBotsKo: Record<keyof typeof registeredBotsEn, string> = {
   "registeredBots.endTitle": "이 등록을 종료할까요?",
   "registeredBots.endBody":
     "봇이 더는 등록된 상태가 아닙니다. 기록과 메일은 남습니다.",
+  "registeredBots.endOwnBody":
+    "봇이 조직에서 빠집니다. 봇과 그 기억은 내게 남고, 기록과 메일은 조직에 남습니다.",
   "registeredBots.endPending": "종료하는 중…",
   "registeredBots.endDismiss": "유지",
   "registeredBots.waitingOwner": "소유자가 초대에 답하기를 기다리는 중입니다.",

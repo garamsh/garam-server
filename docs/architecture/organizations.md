@@ -109,9 +109,9 @@ person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organizat
   does, and an end leaves either for an administrator to reassign.
 - Work for it goes to its own mailbox; the organization wakes, creates
   and changes only its own bots.
-- Built in part: the console screens that show its owner in the people
-  directory and the team and project members, and the owner's end on
-  garam.sh, are #2769's second pull request.
+- The console shows its owner beside it in the people directory and in
+  a team's and a project's members, and its owner ends an active
+  registration on garam.sh as on the desktop ([web-app.md](./web-app.md)).
 
 **Members are changed by four operations and an organization always
 keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).

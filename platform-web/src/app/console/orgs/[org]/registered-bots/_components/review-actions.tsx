@@ -17,19 +17,23 @@ const initialState: RegistrationState = { status: "idle" };
 /**
  * What an administrator does with one registration: accept the SOUL
  * version read on the page, refuse an open request, or end an active
- * registration. None of it turns on where the bot runs.
+ * registration. None of it turns on where the bot runs. Its owner, who
+ * decides nothing for the organization, ends an active one (ADR-0309).
  */
 export function ReviewActions({
   org,
   bot,
   state,
   soulVersion,
+  decides,
   locale,
 }: {
   org: string;
   bot: string;
   state: "requested" | "invited" | "active";
   soulVersion: number | undefined;
+  /** False for the owner, who may only end an active registration. */
+  decides: boolean;
   locale: Locale;
 }) {
   const hydrated = useHydrated();
@@ -37,7 +41,7 @@ export function ReviewActions({
   const fields = { org, bot };
   return (
     <div className="flex flex-wrap gap-2">
-      {state === "requested" && soulVersion !== undefined && (
+      {decides && state === "requested" && soulVersion !== undefined && (
         <ActionDialog
           trigger={
             <Button disabled={!hydrated}>{t("registeredBots.accept")}</Button>
@@ -55,7 +59,7 @@ export function ReviewActions({
           done={(next) => next.status === "done"}
         />
       )}
-      {state !== "active" && (
+      {decides && state !== "active" && (
         <ActionDialog
           trigger={
             <Button variant="outline" disabled={!hydrated}>
@@ -82,7 +86,13 @@ export function ReviewActions({
             </Button>
           }
           title={t("registeredBots.endTitle")}
-          description={<p>{t("registeredBots.endBody")}</p>}
+          description={
+            <p>
+              {decides
+                ? t("registeredBots.endBody")
+                : t("registeredBots.endOwnBody")}
+            </p>
+          }
           action={endBotRegistration}
           initialState={initialState}
           fields={fields}

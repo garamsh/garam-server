@@ -1,4 +1,5 @@
 import type { Agent } from "./api/orgs";
+import type { RegisteredBot } from "./api/registered-bots";
 import { slugFromGrn } from "@/lib/grn";
 import type { Catalog, Lookup } from "./subject";
 
@@ -10,6 +11,12 @@ import type { Catalog, Lookup } from "./subject";
  */
 export type AgentDirectory = {
   agents: Catalog<Agent>;
+  /**
+   * The personal bots registered with the organization and active,
+   * where the page read them. Each is a principal of the organization
+   * of its own and is shown with its owner (ADR-0309).
+   */
+  registered?: Catalog<RegisteredBot>;
 };
 
 /**
@@ -25,23 +32,41 @@ export type DirectoryAgent = {
   /** What the organization calls it, null where it calls it nothing. */
   name: string | null;
   reported: Reported;
+  /** The owner's name for a registered bot, null for the organization's own. */
+  owner: string | null;
 };
 
-/** Every agent the list holds, in the order it came. */
+/**
+ * Every agent the list holds, in the order it came, then every active
+ * registered bot the directory read, each with its owner.
+ */
 export function directoryAgents(directory: AgentDirectory): DirectoryAgent[] {
-  return (directory.agents.status === "ok" ? directory.agents.data : []).map(
-    (agent) => ({
-      grn: agent.grn,
-      identifier: slugFromGrn(agent.grn),
-      name: agent.name ?? null,
-      reported: "reported" as const,
-    }),
-  );
+  const registered = directory.registered;
+  return [
+    ...(directory.agents.status === "ok" ? directory.agents.data : []).map(
+      (agent) => ({
+        grn: agent.grn,
+        identifier: slugFromGrn(agent.grn),
+        name: agent.name ?? null,
+        reported: "reported" as const,
+        owner: null,
+      }),
+    ),
+    ...(registered?.status === "ok" ? registered.data : [])
+      .filter((bot) => bot.state === "active")
+      .map((bot) => ({
+        grn: bot.grn,
+        identifier: slugFromGrn(bot.grn),
+        name: bot.name,
+        reported: "reported" as const,
+        owner: bot.owner.name,
+      })),
+  ];
 }
 
 /**
- * Looks an agent up by GRN. Not in the list is missing where the list
- * was read, and refused otherwise.
+ * Looks an agent up by GRN. Not in the lists is missing where every
+ * list was read, and refused otherwise.
  */
 export function lookUpAgent(
   directory: AgentDirectory,
@@ -51,9 +76,10 @@ export function lookUpAgent(
     (candidate) => candidate.grn === grn,
   );
   if (agent !== undefined) return { lookup: "found", agent };
-  return {
-    lookup: directory.agents.status === "forbidden" ? "refused" : "missing",
-  };
+  const refused =
+    directory.agents.status === "forbidden" ||
+    directory.registered?.status === "forbidden";
+  return { lookup: refused ? "refused" : "missing" };
 }
 
 /**

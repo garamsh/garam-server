@@ -10,6 +10,7 @@ import {
   lookupAgents,
   lookupOrgMembers,
   lookupPresence,
+  lookupRegisteredBots,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -44,6 +45,8 @@ type Entry = {
   name: string;
   href: string;
   you: boolean;
+  /** The owner's name, for a registered bot (ADR-0309). */
+  owner: string | null;
 };
 
 /**
@@ -61,11 +64,12 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   const t = translator(await readLocale());
   const [{ org }, query] = await Promise.all([params, searchParams]);
   const kind: Kind = KINDS.find((name) => name === query.kind) ?? "all";
-  const [organization, people, agents, presence, session, may] =
+  const [organization, people, agents, registered, presence, session, may] =
     await Promise.all([
       getOrg(org),
       lookupOrgMembers(org),
       lookupAgents(org),
+      lookupRegisteredBots(org),
       lookupPresence(org),
       getSession(),
       checkPermissions(org, { invite: { action: "iam:org.invite" } }),
@@ -100,16 +104,26 @@ export default async function PeoplePage({ params, searchParams }: Params) {
       name: person.nickname ?? t("people.noName"),
       href: orgHref(org, `people/${identifier}`),
       you: person.userGrn === me,
+      owner: null,
     };
   });
   const bots: Entry[] = directoryAgents({
     agents: agents.status === "ok" ? agents : { status: "forbidden" },
+    registered:
+      registered.status === "ok" ? registered : { status: "forbidden" },
   }).map((agent) => ({
     key: agent.grn,
     kind: "agent",
     name: agentDisplayName(agent),
-    href: orgHref(org, `agents/${agent.identifier}`),
+    // A registered bot's own page answers its owner and an
+    // administrator alone, so the directory opens the list every
+    // member reads.
+    href:
+      agent.owner === null
+        ? orgHref(org, `agents/${agent.identifier}`)
+        : orgHref(org, "registered-bots"),
     you: false,
+    owner: agent.owner,
   }));
   const shown = [
     ...(kind === "bots" ? [] : persons),
@@ -138,16 +152,23 @@ export default async function PeoplePage({ params, searchParams }: Params) {
           </Link>
         ))}
       </nav>
-      {kind !== "people" && agents.status !== "ok" && (
-        <Banner
-          tone={agents.status === "forbidden" ? "info" : "warn"}
-          title={
-            agents.status === "forbidden"
-              ? t("people.partRefused")
-              : t("people.unreachable")
-          }
-        />
-      )}
+      {kind !== "people" &&
+        (agents.status !== "ok" || registered.status !== "ok") && (
+          <Banner
+            tone={
+              agents.status === "unreachable" ||
+              registered.status === "unreachable"
+                ? "warn"
+                : "info"
+            }
+            title={
+              agents.status === "unreachable" ||
+              registered.status === "unreachable"
+                ? t("people.unreachable")
+                : t("people.partRefused")
+            }
+          />
+        )}
       {presence.status !== "ok" && (
         <Banner
           tone={presence.status === "forbidden" ? "info" : "warn"}
@@ -180,6 +201,11 @@ export default async function PeoplePage({ params, searchParams }: Params) {
                   )}
                   className="order-last ml-auto"
                 />
+              )}
+              {entry.owner !== null && (
+                <span className="truncate text-sm text-muted-foreground">
+                  {t("people.owner", { owner: entry.owner })}
+                </span>
               )}
               {entry.kind === "agent" && (
                 <span className="text-sm text-muted-foreground">

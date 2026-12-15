@@ -10,6 +10,7 @@ export const peopleEn = {
   "people.kind.bots": "Bots",
   "people.bot": "Bot",
   "people.you": "you",
+  "people.owner": "Owner: {owner}",
   "people.noName": "No name on record",
   "people.empty": "No one is here yet.",
   "people.manage": "Invite or manage members",

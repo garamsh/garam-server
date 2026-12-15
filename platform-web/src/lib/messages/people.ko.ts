@@ -12,6 +12,7 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.kind.bots": "봇",
   "people.bot": "봇",
   "people.you": "나",
+  "people.owner": "소유자: {owner}",
   "people.noName": "이름이 기록되지 않았어요",
   "people.empty": "아직 아무도 없어요.",
   "people.manage": "구성원 초대 및 관리",

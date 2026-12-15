@@ -56,6 +56,36 @@ describe("the People directory", () => {
     expect(within(list).getByText("Bot")).toBeInTheDocument();
   });
 
+  it("lists a registered bot among the bots with its owner, opening the list every member reads (ADR-0309)", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: "grn:acme/iam/bot/rex",
+              name: "Rex",
+              state: "active",
+              startedBy: "owner",
+              owner: { grn: "grn:root/iam/user/ada", name: "Ada" },
+              createdAt: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await render("bots");
+
+    const list = screen.getByRole("list");
+    expect(within(list).getByRole("link", { name: "Rex" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/registered-bots",
+    );
+    expect(within(list).getByText("Owner: Ada")).toBeInTheDocument();
+    // The organization's own bot is the control: it names no owner.
+    expect(within(list).getAllByText(/^Owner:/)).toHaveLength(1);
+  });
+
   it("shows people alone, or bots alone, by the address", async () => {
     await render("people");
     expect(screen.queryByText("Bot")).toBeNull();

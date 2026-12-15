@@ -35,6 +35,8 @@ export type TeamMember = {
   label: string | null;
   lookup: Lookup;
   nameRead: boolean;
+  /** The owner's name, for a registered bot (ADR-0309); null otherwise. */
+  owner: string | null;
 };
 
 /**
@@ -49,6 +51,8 @@ export type Candidate = {
   identifier: string;
   /** Where an agent stands, when no operator has reported it yet. */
   note?: string;
+  /** The owner's name, for a registered bot (ADR-0309). */
+  owner?: string;
 };
 
 /** Looks `grn` up in `catalog` by the key `keyOf` reads. */
@@ -65,7 +69,8 @@ function lookUp<T>(
 }
 
 /**
- * Reads each membership against the organization's members and agents.
+ * Reads each membership against the organization's members and agents,
+ * its registered bots among them where the directory read them.
  * A GRN no list holds stays in the result, marked missing, so a
  * membership that names nobody any more is still visible and
  * removable; one whose list was refused is marked refused instead. An
@@ -91,6 +96,7 @@ export function resolveTeamMembers(
           label: entry?.nickname ?? null,
           lookup,
           nameRead: people.status !== "forbidden",
+          owner: null,
         };
       }
       case "agent": {
@@ -102,6 +108,7 @@ export function resolveTeamMembers(
           label: agent?.name ?? null,
           lookup,
           nameRead: true,
+          owner: agent?.owner ?? null,
         };
       }
       case "unknown":
@@ -112,6 +119,7 @@ export function resolveTeamMembers(
           label: null,
           lookup: "missing",
           nameRead: true,
+          owner: null,
         };
     }
   });
@@ -145,6 +153,7 @@ export function teamCandidates(
         kind: "agent",
         name: agentDisplayName(agent),
         identifier: agent.identifier,
+        ...(agent.owner === null ? {} : { owner: agent.owner }),
       })),
   ];
 }

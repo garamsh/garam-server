@@ -145,12 +145,13 @@ export default async function RegisteredBotPage({ params }: Params) {
           </>
         )}
       </Section>
-      {mayDecide && (
+      {(mayDecide || registered.owner.grn === me) && (
         <ReviewActions
           org={org}
           bot={bot}
           state={registered.state}
           soulVersion={registered.soulVersion}
+          decides={mayDecide}
           locale={locale}
         />
       )}

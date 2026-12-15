@@ -555,6 +555,7 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   },
   { path: "/orgs/acme/agents", guarded: true, body: [reportedAgent] },
   { path: "/orgs/acme/presence", guarded: true, body: { entries: [] } },
+  { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   {
     path: "/orgs/acme/agents/1c3d5e7f90a2b4c6/events",
     guarded: true,

@@ -64,6 +64,8 @@ export const registeredBotsEn = {
   "registeredBots.endTitle": "End this registration?",
   "registeredBots.endBody":
     "The bot stops being registered. Its record and mail are kept.",
+  "registeredBots.endOwnBody":
+    "Your bot leaves the organization. The bot and its memory stay with you; its record and mail stay with the organization.",
   "registeredBots.endPending": "Ending…",
   "registeredBots.endDismiss": "Keep it",
   "registeredBots.waitingOwner":
