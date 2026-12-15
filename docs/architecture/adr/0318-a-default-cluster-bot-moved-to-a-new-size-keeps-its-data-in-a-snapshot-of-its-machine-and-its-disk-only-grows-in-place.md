@@ -1,6 +1,7 @@
 # ADR 0318: A default-cluster Bot moved to a new size keeps its data in a snapshot of its machine, and its disk only grows in place
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)
 > Date: 2026-12-15
 
 Drafted for #2938. It amends

@@ -1,6 +1,8 @@
 # ADR 0237: The default bot cluster counts an organization's bot-hours at the bot-token exchange and stops it at a limit the deployment configures
 
-> Status: accepted; which instance is the default cluster, left open here,
+> Status: superseded by
+> [ADR-0326](./0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md);
+> which instance is the default cluster, left open here,
 > decided by
 > [ADR-0246](./0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
 > Date: 2026-12-12

@@ -23,6 +23,19 @@ instance, first met here.
 
 ## Current decisions
 
+- **Only an organization registers a cluster, and garam.sh offers none**
+  ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md),
+  [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
+  An organization's bots run on a cluster it registered and operates, or
+  on a desktop connected to it, and a personal bot runs on its owner's
+  PC alone. The code still holds a person's own cluster (removed by
+  #2988) and the default cluster (off where a deployment configures
+  none, #2996), which the bullets below describe as built.
+- **No plan and no limit counted in bot run time**
+  ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
+  The plan settings, caps and counted hours below are what the code
+  still holds, removed by #2997.
+
 - **A connected cluster is an instance of `garam-bot-connector`,
   `grn:<org>/iam/instance/<id>`, in one organization** (ADR-0192
   decisions 1 and 11). garam mints the identifier, sixteen hex digits

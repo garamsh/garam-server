@@ -208,6 +208,9 @@ installation, since no member made them.
   authoritative for them. An instance of another installation is
   answered 404, as one that is not there is. An app the organization
   may not install is answered as one it cannot see.
+- **Decided: an installation is an organization's alone**
+  ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)).
+  The bullet below describes the code until #2988 removes it.
 - **A person's own installations are the routes under
   `/me/installations`** (`createMyInstallation`, `listMyInstallations`,
   `getMyInstallation`, `deleteMyInstallation`, `createMyInstance`,

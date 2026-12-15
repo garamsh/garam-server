@@ -1,6 +1,8 @@
 # ADR 0310: A default-cluster bot that waits for a machine, is past its plan's cap or fills its disk says so with a reason of its own, which the platform keeps and the pages word
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md) and
+> [ADR-0326](./0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)
 > Date: 2026-12-15
 
 Drafted for #2743, #2744 and #2747. It completes what

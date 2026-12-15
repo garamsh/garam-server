@@ -1,6 +1,8 @@
 # ADR 0311: A default-cluster Bot whose plan size changed is moved to a machine of the new size once the cluster's memory holds it
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md) and
+> [ADR-0326](./0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)
 > Date: 2026-12-14
 
 Drafted for #2870. It builds what

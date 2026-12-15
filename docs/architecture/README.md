@@ -2555,3 +2555,19 @@ ADRs:
   chart defaults the download page's fingerprint to the key's
   primary, so a subkey rotation changes nothing the site shows;
   accepted (#2922)
+- [0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)
+  — a personal bot runs only on its owner's PC, and only an
+  organization owns an installation, an instance, a cluster and a
+  declaration on one; the `/me` cluster routes and the namespace
+  `user-<id>` are removed (#2988, #2989); supersedes 0250, 0252 and
+  0254; accepted (#2481)
+- [0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)
+  — garam.sh offers no bot cluster in the first release: an
+  organization's bot runs on a cluster it registered and operates or on
+  a desktop connected to it; amends 0246, 0247, 0283, 0310 to 0313 and
+  0318; accepted (#2502, #2996)
+- [0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)
+  — no plan, no count of bot hours and no limit on run time; model
+  usage, the egress stop, a full disk and the Store's order limit stay;
+  supersedes 0237 and the plan table of 0247, 0310 and 0311; accepted
+  (#2595, #2997)

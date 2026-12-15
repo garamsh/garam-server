@@ -1,6 +1,8 @@
 # ADR 0250: A person has a default-cluster instance of their own, in a namespace `user-<id>`, under the same plan table
 
-> Status: accepted; the personal plan's numbers are tentative until the owner confirms
+> Status: superseded by
+> [ADR-0323](./0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md);
+> the personal plan's numbers are tentative until the owner confirms
 > Date: 2026-12-13
 
 Drafted for #2766, part of #2502 and #2481. It follows decision 3 of the

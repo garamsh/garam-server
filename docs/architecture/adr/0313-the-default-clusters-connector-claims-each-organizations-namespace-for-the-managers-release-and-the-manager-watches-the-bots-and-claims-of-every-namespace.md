@@ -1,6 +1,7 @@
 # ADR 0313: The default cluster's connector claims each organization's namespace for the manager's release, and the manager watches the Bots and claims of every namespace
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)
 > Date: 2026-12-14
 
 Drafted for #2871. It builds what

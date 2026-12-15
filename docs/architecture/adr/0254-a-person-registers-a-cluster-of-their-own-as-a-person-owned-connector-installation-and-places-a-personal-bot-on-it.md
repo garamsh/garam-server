@@ -1,6 +1,7 @@
 # ADR 0254: A person registers a cluster of their own as a person-owned connector installation and places a personal bot on it
 
-> Status: accepted
+> Status: superseded by
+> [ADR-0323](./0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)
 > Date: 2026-12-13
 
 Drafted for #2771, part of #2766, #2502 and #2481. It builds on

@@ -1,6 +1,8 @@
 # ADR 0283: The default cluster's manager hosts each Bot in one mvmd machine of its own, under a cap of six, with a queue and a refusal that creates nothing
 
-> Status: accepted; decision 7's reason superseded by [ADR-0310](./0310-a-default-cluster-bot-that-waits-for-a-machine-is-past-its-plans-cap-or-fills-its-disk-says-so-with-a-reason-of-its-own-that-the-platform-keeps-and-the-pages-word.md) decision 1
+> Status: accepted; amended by
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md);
+> decision 7's reason superseded by [ADR-0310](./0310-a-default-cluster-bot-that-waits-for-a-machine-is-past-its-plans-cap-or-fills-its-disk-says-so-with-a-reason-of-its-own-that-the-platform-keeps-and-the-pages-word.md) decision 1
 > Date: 2026-12-13
 
 Drafted for #2759. It builds what

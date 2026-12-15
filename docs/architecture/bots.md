@@ -31,6 +31,18 @@ connector is `garamsh/garam-bot-operator`'s interface
 
 ## Current decisions
 
+- **A personal bot runs on its owner's PC alone, and a declaration on a
+  cluster is an organization's**
+  ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md),
+  [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
+  The `/me` declaration routes and the namespace `user-<id>` below are
+  still in the code and removed by #2988.
+- **No plan and no limit counted in bot run time**
+  ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
+  The count of bot hours and its notices below are still in the code and
+  removed by #2997. The notices of an egress stop and of a full disk
+  stay.
+
 - **Placing a declaration is `iam:bot.place` on the target instance**,
   held by the owner and the administrator (ADR-0192 decision 10,
   superseding ADR-0187 decision 1), and reading the declarations and
