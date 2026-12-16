@@ -45,7 +45,7 @@ func (f *fixture) forward(t *testing.T, agent grn.GRN, kind, body string) {
 func open(t *testing.T, base, path string, cookie *http.Cookie) (*http.Response, *bufio.Reader, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+versioned(path), nil)
 	require.NoError(t, err)
 	req.AddCookie(cookie)
 	resp, err := http.DefaultClient.Do(req)

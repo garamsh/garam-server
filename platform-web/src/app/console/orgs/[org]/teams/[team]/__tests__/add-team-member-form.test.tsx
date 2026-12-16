@@ -8,6 +8,7 @@ import type { Candidate } from "@/features/orgs";
 import { API_URL, alice, reportedAgent } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const MEMBERS = `${API_URL}/orgs/acme/groups/eng/members`;
+const MEMBERS = `${API_URL}/v1/orgs/acme/groups/eng/members`;
 
 const candidates: Candidate[] = [
   { grn: alice.grn, kind: "person", name: "Alice", identifier: "alice" },
@@ -126,10 +127,7 @@ describe("add team member form", () => {
       http.post(MEMBERS, async ({ request }) => {
         posted.push(await request.json());
         return refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : new HttpResponse(null, { status: 204 });
       }),
     );

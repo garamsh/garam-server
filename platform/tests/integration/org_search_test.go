@@ -35,7 +35,7 @@ func (s *listStack) search(t *testing.T, q string, extra url.Values, cookie *htt
 	for k, v := range extra {
 		query[k] = v
 	}
-	status, body := s.get(t, "/orgs/acme/search", query, cookie)
+	status, body := s.get(t, "/v1/orgs/acme/search", query, cookie)
 	require.Equal(t, http.StatusOK, status, body)
 	var answer struct {
 		Found []struct {
@@ -183,7 +183,7 @@ func TestSearch_AnswersLimitOfEachKindAndCountsTheRest(t *testing.T) {
 		{"q": {"ops"}, "limit": {"21"}},
 		{"q": {"   "}},
 	} {
-		status, body := s.get(t, "/orgs/acme/search", q, s.ada)
+		status, body := s.get(t, "/v1/orgs/acme/search", q, s.ada)
 		assert.Equal(t, http.StatusBadRequest, status, "%v: %s", q, body)
 	}
 }

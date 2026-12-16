@@ -49,9 +49,9 @@ func readAgents(t *testing.T, url string, s *executionStack) (apigen.Agent, map[
 		require.NoError(t, json.Unmarshal(body, into))
 	}
 	var one apigen.Agent
-	get("/orgs/acme/agents/"+s.agent.Identifier, &one)
+	get("/v1/orgs/acme/agents/"+s.agent.Identifier, &one)
 	var all []apigen.Agent
-	get("/orgs/acme/agents", &all)
+	get("/v1/orgs/acme/agents", &all)
 	byGRN := make(map[string]apigen.Agent, len(all))
 	for _, a := range all {
 		byGRN[a.Grn] = a

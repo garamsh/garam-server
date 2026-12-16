@@ -57,13 +57,13 @@ garam's retired templates and the browser's `operatorGrn`
   operator route is bounded by the assignment besides, exactly as the
   token mint is.
 - An organization's members reading the agents it holds, over the
-  browser API under `/orgs/{org}/agents`. An agent is answered with the
+  browser API under `/v1/orgs/{org}/agents`. An agent is answered with the
   state its operator reports and the state it reports itself, kept as
   the separate facts ADR-0012 makes them, and with the operator or
   standalone supervisor holding it at which epoch. That surface reads
   only: it assigns no agent and issues no credential.
 - An organization **registering** an operator, under
-  `/orgs/{org}/operators`, and its members reading the list (ADR-0045).
+  `/v1/orgs/{org}/operators`, and its members reading the list (ADR-0045).
   A record is a GRN, who registered it and when, and it reports
   nothing, because garam never dials an operator. Registering issues
   nothing: the operator enters by a key issued on the record, whose
@@ -83,9 +83,9 @@ garam's retired templates and the browser's `operatorGrn`
   re-keying and deleting separately from registering, because each
   withdraws what an operator runs on.
 - An organization **delegating** bounded execution authority to a
-  hosted operator, under `/orgs/{org}/operators/{operator}/delegation`,
+  hosted operator, under `/v1/orgs/{org}/operators/{operator}/delegation`,
   and a member handing it one request-bound operation under
-  `/orgs/{org}/operation-authorities`, which the operator reads back on
+  `/v1/orgs/{org}/operation-authorities`, which the operator reads back on
   the machine listener (ADR-0078), where it also proves a controller's
   current authority before each lifecycle decision, creates a managed
   agent under a member's `iam:bot.create` reference (ADR-0077), and
@@ -105,10 +105,10 @@ garam's retired templates and the browser's `operatorGrn`
   §Delegated operation authority holds the rest.
 - **Approving a PC as a bot's host** for one agent: a member by
   accepting the organization's bot request (ADR-0315), or an
-  administrator under `/orgs/{org}/agent-enrollments`, by the hash of
+  administrator under `/v1/orgs/{org}/agent-enrollments`, by the hash of
   the host's bootstrap secret and the placement it names, and revoking
   the supervisor that approval registered under
-  `/orgs/{org}/agent-supervisors` (ADR-0082). The host spends the
+  `/v1/orgs/{org}/agent-supervisors` (ADR-0082). The host spends the
   approval on the machine listener for its supervisor's credential,
   which the supervisor exchanges for tokens, mints its agent's tokens
   with, and activates that one agent on the execution routes with
@@ -162,7 +162,7 @@ garam's retired templates and the browser's `operatorGrn`
   is the one refusal on this path that ADR-0013 does not shape.
 - Watching an agent work, while somebody is (ADR-0022). A member of the
   organization a policy allows opens a server-sent stream under
-  `/orgs/{org}/agents/{agent}/watch` and reads what the agent is saying
+  `/v1/orgs/{org}/agents/{agent}/watch` and reads what the agent is saying
   now; the machine listener takes the turn events an adapter forwards
   and answers every claim and renewal with how many streams garam holds
   for that agent, which is what says whether to forward at all. Watching
@@ -197,7 +197,7 @@ garam's retired templates and the browser's `operatorGrn`
 - Postgres-backed stores (sqlc) with migrations.
 - Authorization decisions, expressed as IAM-style policy documents.
 - Org-managed role links, guardrails and permits: written through the
-  platform's relay under `/orgs/{org}/iam-policies` to the policy
+  platform's relay under `/v1/orgs/{org}/iam-policies` to the policy
   service, which stores and decides them (ADR-0169). The earlier
   engine's policy endpoints and store are removed (ADR-0174,
   ADR-0177).

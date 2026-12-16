@@ -28,7 +28,7 @@ func startLoginWith(t *testing.T, f *fixture, next string) (string, *httptest.Re
 // Google button does, and answers the same.
 func startLoginFor(t *testing.T, f *fixture, form url.Values) (string, *httptest.ResponseRecorder) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/auth/login/google",
+	req := httptest.NewRequest(http.MethodPost, versioned("/auth/login/google"),
 		strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -153,7 +153,7 @@ func TestLoginWithReturnPath_RefusesAnAppNotOnTheList(t *testing.T) {
 			if app == "console,evil" {
 				form = url.Values{"app": {"console", "evil"}, "next": {"/console"}}
 			}
-			req := httptest.NewRequest(http.MethodPost, "/auth/login/google", strings.NewReader(form.Encode()))
+			req := httptest.NewRequest(http.MethodPost, versioned("/auth/login/google"), strings.NewReader(form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rec := httptest.NewRecorder()
 			f.handler.ServeHTTP(rec, req)

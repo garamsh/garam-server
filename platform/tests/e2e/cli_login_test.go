@@ -54,7 +54,7 @@ func TestCLI_TheBuiltBinaryLogsInByTheDeviceGrant(t *testing.T) {
 	}
 	require.NotEmpty(t, userCode, "login printed its code")
 	c := consumerClient{t: t, base: "http://" + httpAddr}
-	status, body := c.do(http.MethodPost, "/auth/device/approval", p.Session.Token,
+	status, body := c.do(http.MethodPost, "/v1/auth/device/approval", p.Session.Token,
 		`{"userCode":"`+userCode+`","approve":true}`)
 	require.Equal(t, http.StatusNoContent, status, body)
 	// The pipe is drained before Wait, which closes it, and both run

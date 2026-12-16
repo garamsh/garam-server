@@ -1,4 +1,4 @@
-import { HttpResponse, http } from "msw";
+import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -6,6 +6,7 @@ import { garamFetchAuthenticated } from "@/lib/garam";
 import { RETURN_PATH_HEADER } from "@garam/platform-sdk-ts/return-path";
 import { API_URL } from "@/testing/mocks/handlers";
 import { requestHeaders, server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -15,11 +16,8 @@ vi.mock("next/navigation", () => ({
 
 function sessionRejected() {
   server.use(
-    http.get(`${API_URL}/me`, () =>
-      HttpResponse.json(
-        { kind: "unauthenticated", message: "no session" },
-        { status: 401 },
-      ),
+    http.get(`${API_URL}/v1/me`, () =>
+      problem(401, "unauthenticated", "no session"),
     ),
   );
 }

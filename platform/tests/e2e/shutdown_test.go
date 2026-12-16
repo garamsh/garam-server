@@ -223,7 +223,7 @@ func TestServeAPI_ExitsZeroWhenTheGraceExpiresWithWorkInFlight(t *testing.T) {
 	conn, err := net.Dial("tcp", addr)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
-	_, err = conn.Write([]byte("POST /auth/password/register HTTP/1.1\r\n" +
+	_, err = conn.Write([]byte("POST /v1/auth/password/register HTTP/1.1\r\n" +
 		"Host: garam\r\n" +
 		"Content-Type: application/json\r\n" +
 		"Content-Length: 200\r\n\r\n" +

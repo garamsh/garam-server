@@ -21,6 +21,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -47,11 +48,8 @@ const withSearch = { ...params, searchParams: Promise.resolve({}) };
 
 function asMember() {
   server.use(
-    http.get(`${API_URL}/orgs/acme/*`, () =>
-      HttpResponse.json(
-        { kind: "permission_denied", message: "no" },
-        { status: 403 },
-      ),
+    http.get(`${API_URL}/v1/orgs/acme/*`, () =>
+      problem(403, "permission_denied", "no"),
     ),
   );
 }
@@ -87,11 +85,8 @@ describe("the routes Admin holds, opened by a member", () => {
   it("offers a member /settings with neither the rename nor the delete", async () => {
     server.use(
       answerPermissionChecks(() => "deny"),
-      http.get(`${API_URL}/orgs/acme/deletion-preview`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/deletion-preview`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -147,7 +142,7 @@ describe("the routes Admin holds, opened by a member", () => {
 describe("Overview and Members, opened by a member who holds their reads", () => {
   function as(role: "member" | "admin" | "owner") {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json([{ ...aliceMembership, role }]),
       ),
     );
@@ -177,7 +172,9 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
     "refuses /%s to a caller whose membership is not found",
     async (_segment, page, subject) => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/members`, () => HttpResponse.json([])),
+        http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+          HttpResponse.json([]),
+        ),
       );
 
       await renderServerComponent(page());
@@ -190,7 +187,7 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
     "says /%s could not be reached, not refused, when the members never answer",
     async (_segment, page) => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/members`, () => HttpResponse.error()),
+        http.get(`${API_URL}/v1/orgs/acme/members`, () => HttpResponse.error()),
       );
 
       await renderServerComponent(page());

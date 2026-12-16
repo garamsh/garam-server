@@ -7,12 +7,13 @@ import { CreateProjectDialog } from "@/app/console/orgs/[org]/projects/_componen
 import { enter } from "@/testing/enter";
 import { API_URL, frontend } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` needs a request scope the test does not run in; the
 // action's own answer is what the dialog renders.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const PATH = `${API_URL}/orgs/acme/projects`;
+const PATH = `${API_URL}/v1/orgs/acme/projects`;
 
 /** Records every body the dialog posts, and answers as garam does. */
 function recordCreates() {
@@ -67,14 +68,7 @@ describe("create project dialog", () => {
   });
 
   it("attaches a refusal to the field and keeps the name typed", async () => {
-    server.use(
-      http.post(PATH, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
-      ),
-    );
+    server.use(http.post(PATH, () => problem(403, "permission_denied", "no")));
     const user = userEvent.setup();
     render(<CreateProjectDialog org="acme" />);
 

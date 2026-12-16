@@ -13,6 +13,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `redirect()` throws a control-flow error the router catches; the
 // test only needs to observe where it was sent.
@@ -54,7 +55,7 @@ function form(entries: Record<string, string>): FormData {
 function recordRegistrations() {
   const posted: unknown[] = [];
   server.use(
-    http.post(`${API_URL}/auth/password/register`, async ({ request }) => {
+    http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
       posted.push(await request.json());
       return HttpResponse.json(aliceMembership, {
         status: 201,
@@ -66,7 +67,7 @@ function recordRegistrations() {
     }),
     // Read back once the account exists, to land in the organization
     // the invitation joined it to: spent by now, and still naming it.
-    http.get(`${API_URL}/invitations/${TOKEN}`, () =>
+    http.get(`${API_URL}/v1/invitations/${TOKEN}`, () =>
       HttpResponse.json({ ...acmeInvitation, state: "accepted" }),
     ),
   );
@@ -110,12 +111,9 @@ describe("registerWithPassword", () => {
   it("sends the password in the body of a POST and puts it in no URL", async () => {
     const seen: { method: string; url: string }[] = [];
     server.use(
-      http.post(`${API_URL}/auth/password/register`, ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/register`, ({ request }) => {
         seen.push({ method: request.method, url: request.url });
-        return HttpResponse.json(
-          { kind: "not_found", message: "invitation not found" },
-          { status: 404 },
-        );
+        return problem(404, "not_found", "invitation not found");
       }),
     );
 
@@ -125,7 +123,7 @@ describe("registerWithPassword", () => {
     );
 
     expect(seen).toEqual([
-      { method: "POST", url: `${API_URL}/auth/password/register` },
+      { method: "POST", url: `${API_URL}/v1/auth/password/register` },
     ]);
     expect(state).toEqual({
       status: "error",
@@ -247,11 +245,8 @@ describe("registerWithPassword", () => {
 
   it("shows what garam refused the invitation or the username with", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "user: already exists" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(409, "already_exists", "user: already exists"),
       ),
     );
 
@@ -273,7 +268,7 @@ describe("registerWithPassword", () => {
 
   it("answers an unreachable API with a state rather than a throw", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
         HttpResponse.error(),
       ),
     );

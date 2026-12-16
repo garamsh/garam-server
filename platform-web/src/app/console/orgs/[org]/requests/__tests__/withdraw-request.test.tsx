@@ -16,7 +16,7 @@ describe("WithdrawRequest", () => {
     const withdrawn: string[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/bot-creation-requests/:request/withdraw`,
+        `${API_URL}/v1/orgs/acme/bot-creation-requests/:request/withdraw`,
         ({ params }) => {
           withdrawn.push(String(params.request));
           return HttpResponse.json({});

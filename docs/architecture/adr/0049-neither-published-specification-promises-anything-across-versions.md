@@ -3,7 +3,9 @@
 > Status: accepted — §Decision's first heading is superseded, for the
 > interservice contracts it names and from the first release whose
 > window is tested, by
-> [ADR-0079](./0079-interservice-contracts-keep-adjacent-releases-compatible-and-replay-by-stable-identifier.md)
+> [ADR-0079](./0079-interservice-contracts-keep-adjacent-releases-compatible-and-replay-by-stable-identifier.md);
+> superseded for `platform/api/openapi.yaml` by
+> [ADR-0327](./0327-the-browser-api-is-served-under-v1-answers-a-refusal-as-an-rfc-9457-problem-and-keeps-a-deprecated-path-answering-ninety-days.md)
 > Date: 2026-08-31
 
 Every measurement below was taken at `86c30e8`. The commands are in

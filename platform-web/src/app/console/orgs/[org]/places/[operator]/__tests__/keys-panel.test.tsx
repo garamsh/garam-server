@@ -9,6 +9,7 @@ import type { OperatorKey } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { API_URL, fieldOneKey } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` needs a request scope the test does not run in.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -32,7 +33,7 @@ function recordRevocations() {
   const revokedPaths: string[] = [];
   server.use(
     http.delete(
-      `${API_URL}/orgs/acme/operators/field-one/keys/:kid`,
+      `${API_URL}/v1/orgs/acme/operators/field-one/keys/:kid`,
       ({ request }) => {
         revokedPaths.push(new URL(request.url).pathname);
         return new HttpResponse(null, { status: 204 });
@@ -116,20 +117,14 @@ describe("operator keys", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("Revoked");
     expect(revokedPaths).toEqual([
-      `/orgs/acme/operators/field-one/keys/${fieldOneKey.kid}`,
+      `/v1/orgs/acme/operators/field-one/keys/${fieldOneKey.kid}`,
     ]);
   });
 
   it("keeps the confirmation open with garam's refusal, in human words", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/acme/operators/field-one/keys/:kid`, () =>
-        HttpResponse.json(
-          {
-            kind: "permission_denied",
-            message: "denied: iam:operator.reissue",
-          },
-          { status: 403 },
-        ),
+      http.delete(`${API_URL}/v1/orgs/acme/operators/field-one/keys/:kid`, () =>
+        problem(403, "permission_denied", "denied: iam:operator.reissue"),
       ),
     );
     const user = userEvent.setup();

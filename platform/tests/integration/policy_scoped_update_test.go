@@ -65,18 +65,18 @@ func TestPolicyScopedLinks_ARenameIsNotAnsweredByASetAsideMark(t *testing.T) {
 	require.Contains(t, setAsideMarks(t, p), "Iam::ScopedRoleLink "+outboxTeam, "the case needs the mark set aside")
 
 	start := time.Now()
-	code, body := patch(t, browser.URL, "/orgs/acme/groups/eng", `{"name":"platform"}`, cookie)
+	code, body := patch(t, browser.URL, "/v1/orgs/acme/groups/eng", `{"name":"platform"}`, cookie)
 	assert.Equal(t, http.StatusOK, code, body)
 	assert.Less(t, time.Since(start), time.Second, "a rename does not wait")
 
-	code, body = patch(t, browser.URL, "/orgs/acme/groups/eng", `{"roles":["owner"]}`, cookie)
+	code, body = patch(t, browser.URL, "/v1/orgs/acme/groups/eng", `{"roles":["owner"]}`, cookie)
 	assert.Equal(t, http.StatusServiceUnavailable, code, "a write of the roles is answered by the service")
 	assert.Contains(t, body, "change_refused")
 
 	fake.linkRefuseOwner(outboxTeam, nil)
 	// The roles differ from the stored ones, as a retry must: a write of
 	// the value the group holds marks nothing.
-	code, body = patch(t, browser.URL, "/orgs/acme/groups/eng", `{"roles":["admin"]}`, cookie)
+	code, body = patch(t, browser.URL, "/v1/orgs/acme/groups/eng", `{"roles":["admin"]}`, cookie)
 	assert.Equal(t, http.StatusOK, code, body)
 	assert.Contains(t, fake.links(), scopedLink("ADMIN", outboxTeam), "and the link is in force when it answers")
 	assert.NotContains(t, setAsideMarks(t, p), "Iam::ScopedRoleLink "+outboxTeam)

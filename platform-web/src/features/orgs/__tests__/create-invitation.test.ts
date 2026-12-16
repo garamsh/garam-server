@@ -5,6 +5,7 @@ import { createInvitation } from "@/features/orgs/api/create-invitation";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -29,7 +30,7 @@ describe("createInvitation", () => {
   it("posts the role and returns the invitation token", async () => {
     let body: unknown;
     server.use(
-      http.post(`${API_URL}/orgs/acme/invitations`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/invitations`, async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(invitation, { status: 201 });
       }),
@@ -58,11 +59,8 @@ describe("createInvitation", () => {
 
   it("surfaces a 403 from the backend", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/invitations`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "requires the admin role" },
-          { status: 403 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/invitations`, () =>
+        problem(403, "permission_denied", "requires the admin role"),
       ),
     );
 

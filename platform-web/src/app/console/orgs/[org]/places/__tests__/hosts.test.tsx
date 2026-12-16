@@ -14,6 +14,7 @@ import {
   pendingApproval,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -78,12 +79,8 @@ describe("the places list's PCs", () => {
   it("says an app instance list was refused, and counts no places", async () => {
     server.use(
       http.get(
-        `${API_URL}/orgs/acme/installations/garam-bot-connector/instances`,
-        () =>
-          HttpResponse.json(
-            { kind: "permission_denied", message: "no" },
-            { status: 403 },
-          ),
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () => problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -101,7 +98,7 @@ describe("the places list's PCs", () => {
     const withdrawn: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/agent-enrollments/:id`,
+        `${API_URL}/v1/orgs/acme/agent-enrollments/:id`,
         ({ params }) => {
           withdrawn.push(String(params.id));
           return new HttpResponse(null, { status: 204 });
@@ -146,11 +143,8 @@ describe("the places list's PCs", () => {
 
   it("says a refused list rather than none", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agent-supervisors`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 

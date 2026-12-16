@@ -43,9 +43,12 @@ async function createGuardrail(
   name: string,
   action = "bot.activate",
 ): Promise<string> {
-  const created = await request.post(`/api/orgs/${seed.orgSlug}/iam-policies`, {
-    data: { name, body: { kind: "guardrail", text: forbid(action) } },
-  });
+  const created = await request.post(
+    `/api/v1/orgs/${seed.orgSlug}/iam-policies`,
+    {
+      data: { name, body: { kind: "guardrail", text: forbid(action) } },
+    },
+  );
   expect(created.status()).toBe(201);
   return CreatedPolicy.parse(await created.json()).id;
 }
@@ -56,20 +59,23 @@ async function createRoleLink(
   seed: Seed,
   name: string,
 ): Promise<string> {
-  const created = await request.post(`/api/orgs/${seed.orgSlug}/iam-policies`, {
-    data: {
-      name,
-      body: {
-        kind: "role-link",
-        roleLink: {
-          role: "admin",
-          scope: "organization",
-          principal: formatGrn(seed.orgSlug, "iam", "group", "engineering"),
-          resource: formatGrn("root", "iam", "org", seed.orgSlug),
+  const created = await request.post(
+    `/api/v1/orgs/${seed.orgSlug}/iam-policies`,
+    {
+      data: {
+        name,
+        body: {
+          kind: "role-link",
+          roleLink: {
+            role: "admin",
+            scope: "organization",
+            principal: formatGrn(seed.orgSlug, "iam", "group", "engineering"),
+            resource: formatGrn("root", "iam", "org", seed.orgSlug),
+          },
         },
       },
     },
-  });
+  );
   expect(created.status()).toBe(201);
   return CreatedPolicy.parse(await created.json()).id;
 }
@@ -82,7 +88,7 @@ async function storeVersion(
   action: string,
 ): Promise<void> {
   const saved = await request.post(
-    `/api/orgs/${seed.orgSlug}/iam-policies/${policy}/versions`,
+    `/api/v1/orgs/${seed.orgSlug}/iam-policies/${policy}/versions`,
     { data: { body: { kind: "guardrail", text: forbid(action) } } },
   );
   expect(saved.status()).toBe(201);

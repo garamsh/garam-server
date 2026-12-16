@@ -27,7 +27,9 @@ const mail = (id: string, org: string, subject: string) => ({
 
 function answer(list: unknown[]) {
   server.use(
-    http.get(`${API_URL}/me/org-mail`, () => HttpResponse.json({ mail: list })),
+    http.get(`${API_URL}/v1/me/org-mail`, () =>
+      HttpResponse.json({ mail: list }),
+    ),
   );
 }
 
@@ -57,7 +59,7 @@ describe("the mail an administrator sent to every member", () => {
     language.value = "en";
     const seen: string[] = [];
     server.use(
-      http.get(`${API_URL}/me/org-mail`, ({ request }) => {
+      http.get(`${API_URL}/v1/me/org-mail`, ({ request }) => {
         const url = new URL(request.url);
         seen.push(
           `${url.searchParams.get("before")}|${url.searchParams.get("beforeId")}`,
@@ -113,7 +115,9 @@ describe("the mail an administrator sent to every member", () => {
 
   it("says an unanswered read rather than showing it empty", async () => {
     language.value = "en";
-    server.use(http.get(`${API_URL}/me/org-mail`, () => HttpResponse.error()));
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, () => HttpResponse.error()),
+    );
 
     await renderServerComponent(OrgMailPage(params));
 

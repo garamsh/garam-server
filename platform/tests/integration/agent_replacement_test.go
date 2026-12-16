@@ -59,7 +59,7 @@ func (s *replacementStack) mintReplace(t *testing.T, g, destination grn.GRN, req
 		"destination": destination.String(), "requestId": requestID, "bodySha256": emptyDigest,
 	})
 	require.NoError(t, err)
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.owner, string(raw))
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", s.owner, string(raw))
 }
 
 // replaceRef is the owner's iam:bot.replace reference moving g to
@@ -347,7 +347,7 @@ func TestAgentReplacement_TheReplaceActionIsAnOwnersOrAdministratorsAlone(t *tes
 		"destination": s.destination.String(), "requestId": "move-1", "bodySha256": emptyDigest,
 	})
 	require.NoError(t, err)
-	status, got := call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.member, string(raw))
+	status, got := call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", s.member, string(raw))
 	assert.Equal(t, http.StatusForbidden, status, "a member holds no iam:bot.replace: %s", got)
 
 	status, got = s.mintReplace(t, g, s.destination, "move-1")
@@ -358,6 +358,6 @@ func TestAgentReplacement_TheReplaceActionIsAnOwnersOrAdministratorsAlone(t *tes
 		"requestId": "move-2", "bodySha256": emptyDigest,
 	})
 	require.NoError(t, err)
-	status, got = call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.owner, string(raw))
+	status, got = call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", s.owner, string(raw))
 	assert.Equal(t, http.StatusBadRequest, status, "a replacement names its destination: %s", got)
 }

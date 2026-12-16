@@ -245,7 +245,7 @@ func (s *tokenStack) mintRecovery(t *testing.T, g grn.GRN, digest, requestID str
 	t.Helper()
 	body := `{"audience":"` + s.hosted.String() + `","operation":"iam:bot.recover","target":"` + g.String() +
 		`","requestId":"` + requestID + `","bodySha256":"` + digest + `"}`
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.owner, body)
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", s.owner, body)
 }
 
 // TestTokenContracts_EachFamilyIsServedUnderItsOneValue holds every

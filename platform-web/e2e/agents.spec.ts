@@ -24,7 +24,7 @@ test.describe("no garam form", () => {
 
     // garam serves no definition route at all (ADR-0118).
     const defined = await page.request.post(
-      `/api/orgs/${signedIn.orgSlug}/agent-definitions`,
+      `/api/v1/orgs/${signedIn.orgSlug}/agent-definitions`,
       {
         data: {
           name: "Scout",

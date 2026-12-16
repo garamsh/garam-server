@@ -5,7 +5,7 @@ import { getOperatorDelegation } from "@/features/orgs/api/delegation";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
-const DELEGATION = `${API_URL}/orgs/acme/operators/hosted/delegation`;
+const DELEGATION = `${API_URL}/v1/orgs/acme/operators/hosted/delegation`;
 
 function grantOf(operations: string[]) {
   return {

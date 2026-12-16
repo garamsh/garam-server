@@ -8,6 +8,7 @@ import PublishedPage from "@/app/p/[token]/page";
 import { API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -44,7 +45,7 @@ const NODE = {
 describe("the pages shared with me", () => {
   it("lists each with where it is from and what I may do", async () => {
     server.use(
-      http.get(`${API_URL}/me/cowork/shared`, () =>
+      http.get(`${API_URL}/v1/me/cowork/shared`, () =>
         HttpResponse.json({ pages: [COPY, NODE] }),
       ),
     );
@@ -59,7 +60,7 @@ describe("the pages shared with me", () => {
 
   it("reads a personal page's copy, with Edit where its owner allowed it", async () => {
     server.use(
-      http.get(`${API_URL}/me/cowork/shared/s-copy`, () =>
+      http.get(`${API_URL}/v1/me/cowork/shared/s-copy`, () =>
         HttpResponse.json({
           ...COPY,
           body: "day one",
@@ -90,7 +91,7 @@ describe("the pages shared with me", () => {
 describe("a published page", () => {
   it("shows the page the platform rendered, with no session", async () => {
     server.use(
-      http.get(`${API_URL}/published/tok-123`, () =>
+      http.get(`${API_URL}/v1/published/tok-123`, () =>
         HttpResponse.json({
           name: "Recovery",
           orgName: "Acme",
@@ -108,11 +109,8 @@ describe("a published page", () => {
 
   it("is not found once unpublished", async () => {
     server.use(
-      http.get(`${API_URL}/published/gone`, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "no" },
-          { status: 404 },
-        ),
+      http.get(`${API_URL}/v1/published/gone`, () =>
+        problem(404, "not_found", "no"),
       ),
     );
     await expect(

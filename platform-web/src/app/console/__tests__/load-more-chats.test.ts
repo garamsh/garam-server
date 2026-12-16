@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { moreChats } from "@/app/console/_components/load-more-chats";
 import { API_URL, aliceMembership } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const ENG = "grn:acme/iam/group/eng";
 const OLD = "grn:root/iam/user/old";
@@ -21,14 +22,14 @@ const message = (body: string) => ({
 /** The organization's chat answering what is read before a cursor. */
 function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/chat`, ({ request }) => {
+    http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
       seen.push(new URL(request.url).search);
       return chat();
     }),
-    http.get(`${API_URL}/orgs/acme/members`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/members`, () =>
       HttpResponse.json([aliceMembership]),
     ),
-    http.get(`${API_URL}/orgs/acme/groups`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
       HttpResponse.json([
         {
           grn: ENG,
@@ -38,10 +39,10 @@ function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
         },
       ]),
     ),
-    http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/orgs/acme/agents`, () => HttpResponse.json([])),
+    http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
   );
 }
 
@@ -94,12 +95,7 @@ describe("moreChats", () => {
   });
 
   it("gives null, not a thrown error, where the read is refused or unreachable", async () => {
-    answer(() =>
-      HttpResponse.json(
-        { kind: "permission_denied", message: "no" },
-        { status: 403 },
-      ),
-    );
+    answer(() => problem(403, "permission_denied", "no"));
     expect(await moreChats("acme", "cursor-2")).toBeNull();
 
     answer(() => HttpResponse.error());

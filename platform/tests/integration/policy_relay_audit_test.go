@@ -115,7 +115,7 @@ func TestPolicyRelay_AnOwnerAndAnAdministratorReadTheAuditRecords(t *testing.T) 
 	assert.NotContains(t, got, id, "a refusal tells nothing of the records")
 	// The control: the rival's membership reached the service, so it
 	// reads its own organization and is refused only acme's.
-	rivalOrigin := strings.TrimSuffix(s.origin, "/orgs/acme") + "/orgs/rival"
+	rivalOrigin := strings.TrimSuffix(s.origin, "/v1/orgs/acme") + "/v1/orgs/rival"
 	status, got = s.auditRecordsAt(t, rivalOrigin, s.rival, "")
 	assert.Equal(t, http.StatusOK, status, "control: the rival's owner reads the rival's own records: %s", got)
 	status, got = s.auditRecords(t, s.rival, "")

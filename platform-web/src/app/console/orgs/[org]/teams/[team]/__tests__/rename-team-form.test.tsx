@@ -7,10 +7,11 @@ import { RenameTeamForm } from "@/app/console/orgs/[org]/teams/[team]/_component
 import { API_URL, engineering } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const GROUP = `${API_URL}/orgs/acme/groups/eng`;
+const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;
 
 describe("rename team form", () => {
   it("says the saved name beside the Save", async () => {
@@ -41,10 +42,7 @@ describe("rename team form", () => {
   it("attaches a refusal to the name and keeps the name typed", async () => {
     server.use(
       http.patch(GROUP, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "permission denied" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "permission denied"),
       ),
     );
     const user = userEvent.setup();

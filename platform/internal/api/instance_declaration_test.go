@@ -151,8 +151,8 @@ func TestInstanceDeclaration_RefusesWhatNoDeclarationMayBe(t *testing.T) {
 			rec := f.do(t, tc.method, path+tc.path, tc.body, owner)
 			require.Equal(t, tc.status, rec.Code)
 			refusal := decodeBody[apigen.Error](t, rec)
-			assert.Contains(t, refusal.Message, tc.field, "the refusal names what it refused")
-			assert.NotContains(t, refusal.Message, "hunter2", "a refusal never repeats a secret's value")
+			assert.Contains(t, detailOf(refusal), tc.field, "the refusal names what it refused")
+			assert.NotContains(t, detailOf(refusal), "hunter2", "a refusal never repeats a secret's value")
 		})
 	}
 	rec := f.do(t, "GET", path, "", owner)

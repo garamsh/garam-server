@@ -5,6 +5,7 @@ import { deleteGroup } from "@/features/orgs/api/delete-group";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -13,7 +14,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const GROUP = `${API_URL}/orgs/acme/groups/eng`;
+const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;
 
 function form(): FormData {
   const data = new FormData();
@@ -26,7 +27,7 @@ describe("deleteGroup", () => {
   it("deletes the one team and returns to the list", async () => {
     const deleted: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/acme/groups/:group`, ({ params }) => {
+      http.delete(`${API_URL}/v1/orgs/acme/groups/:group`, ({ params }) => {
         deleted.push(String(params.group));
         return new HttpResponse(null, { status: 204 });
       }),
@@ -43,10 +44,7 @@ describe("deleteGroup", () => {
     server.use(
       http.delete(GROUP, () =>
         refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : new HttpResponse(null, { status: 204 }),
       ),
     );

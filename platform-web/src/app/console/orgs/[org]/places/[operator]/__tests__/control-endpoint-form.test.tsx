@@ -8,10 +8,11 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const ENDPOINT = `${API_URL}/orgs/acme/operators/field-one/control-endpoint`;
+const ENDPOINT = `${API_URL}/v1/orgs/acme/operators/field-one/control-endpoint`;
 
 function renderForm(endpoint?: string) {
   return render(
@@ -63,10 +64,7 @@ describe("control endpoint form", () => {
   it("attaches garam's refusal to the endpoint field", async () => {
     server.use(
       http.put(ENDPOINT, () =>
-        HttpResponse.json(
-          { kind: "invalid_argument", message: "control endpoint: not https" },
-          { status: 400 },
-        ),
+        problem(400, "invalid_argument", "control endpoint: not https"),
       ),
     );
     const user = userEvent.setup();

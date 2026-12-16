@@ -221,7 +221,7 @@ func (s *executionStack) delegateTo(t *testing.T, controllers []grn.GRN, operati
 		"expectedGrantId": s.grant,
 	})
 	require.NoError(t, err)
-	status, got := call(t, http.DefaultClient, http.MethodPut, s.browser+"/orgs/acme/operators/hosted/delegation", s.owner, string(raw))
+	status, got := call(t, http.DefaultClient, http.MethodPut, s.browser+"/v1/orgs/acme/operators/hosted/delegation", s.owner, string(raw))
 	require.Equal(t, http.StatusCreated, status, got)
 	var d apigen.Delegation
 	require.NoError(t, json.Unmarshal([]byte(got), &d))
@@ -375,7 +375,7 @@ func (s *executionStack) mintHandoff(t *testing.T, cookie *http.Cookie, digest, 
 	t.Helper()
 	body := `{"audience":"` + s.hosted.String() + `","operation":"iam:bot.recover","target":"` + s.agent.String() +
 		`","requestId":"` + requestID + `","bodySha256":"` + digest + `"}`
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie, body)
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie, body)
 }
 
 func (s *executionStack) recover(t *testing.T, r recovery, body string) reply {

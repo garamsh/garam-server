@@ -10,6 +10,7 @@ import {
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -25,8 +26,7 @@ function params(org: string) {
   return { params: Promise.resolve({ org }) };
 }
 
-const refused = (status: number) =>
-  HttpResponse.json({ kind: "permission_denied", message: "no" }, { status });
+const refused = (status: number) => problem(status, "permission_denied", "no");
 
 describe("organization settings", () => {
   it("offers the name to edit, the identifier to copy and the danger zone", async () => {
@@ -55,7 +55,7 @@ describe("organization settings", () => {
     const asked: string[][] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/permission-checks`,
+        `${API_URL}/v1/orgs/acme/permission-checks`,
         async ({ request }) => {
           const { checks } = (await request.json()) as {
             checks: { action: string }[];
@@ -126,7 +126,7 @@ describe("organization settings", () => {
 
   it("keeps the delete control when only the preview is refused", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/deletion-preview`, () => refused(403)),
+      http.get(`${API_URL}/v1/orgs/acme/deletion-preview`, () => refused(403)),
     );
 
     await renderServerComponent(OrgSettingsPage(params("acme")));
@@ -139,7 +139,7 @@ describe("organization settings", () => {
   it.each([403, 404])(
     "renders not-found when the organization read answers %i",
     async (status) => {
-      server.use(http.get(`${API_URL}/orgs/acme`, () => refused(status)));
+      server.use(http.get(`${API_URL}/v1/orgs/acme`, () => refused(status)));
 
       await expect(
         renderServerComponent(OrgSettingsPage(params("acme"))),

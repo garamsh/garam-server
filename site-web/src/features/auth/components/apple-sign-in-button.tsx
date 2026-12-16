@@ -44,7 +44,7 @@ export function AppleSignInButton({
   returnPath?: string | null;
 }) {
   return (
-    <form method="post" action="/api/auth/login/apple">
+    <form method="post" action="/api/v1/auth/login/apple">
       <input type="hidden" name={APP_PARAM} value={app} />
       {returnPath !== null && (
         <input type="hidden" name={RETURN_PARAM} value={returnPath} />

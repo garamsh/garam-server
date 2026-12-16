@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { placeOrder } from "@/features/orgs/api/store-writes";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const redirected = vi.hoisted(() => vi.fn());
@@ -28,7 +29,7 @@ function recordOrders() {
   const posted: unknown[] = [];
   server.use(
     http.post(
-      `${API_URL}/store/products/translate/orders`,
+      `${API_URL}/v1/store/products/translate/orders`,
       async ({ request }) => {
         posted.push(await request.json());
         return HttpResponse.json({ id: "o1" }, { status: 201 });
@@ -64,14 +65,8 @@ describe("placeOrder", () => {
 
   it("says a limit as the order's own and not as too many requests", async () => {
     server.use(
-      http.post(`${API_URL}/store/products/translate/orders`, () =>
-        HttpResponse.json(
-          {
-            kind: "resource_exhausted",
-            message: "the maker takes no more orders",
-          },
-          { status: 429 },
-        ),
+      http.post(`${API_URL}/v1/store/products/translate/orders`, () =>
+        problem(429, "resource_exhausted", "the maker takes no more orders"),
       ),
     );
 

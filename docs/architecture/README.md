@@ -2575,6 +2575,14 @@ ADRs:
   usage, the egress stop, a full disk and the Store's order limit stay;
   supersedes 0237 and the plan table of 0247, 0310 and 0311; accepted
   (#2595, #2997)
+- [0327](./adr/0327-the-browser-api-is-served-under-v1-answers-a-refusal-as-an-rfc-9457-problem-and-keeps-a-deprecated-path-answering-ninety-days.md)
+  — every path of the browser API is under `/v1` but the issuer's
+  discovery, JWKS and token paths, with no alias for the old ones; a
+  refusal is an RFC 9457 problem (`application/problem+json`, `type`
+  `about:blank`, `detail` for what `message` was, `kind` and `reason`
+  as extensions); a deprecated path answers with `Deprecation` and
+  `Sunset` at least ninety days; supersedes 0049 for
+  `platform/api/openapi.yaml`; accepted (#2951)
 - [0328](./adr/0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)
   — garam ships no standalone host: `garam standalone`,
   `garam copy-memory`, `internal/workload`, the two Docker suites, the

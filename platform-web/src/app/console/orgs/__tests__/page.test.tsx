@@ -50,7 +50,7 @@ describe("organizations page", () => {
     expect(screen.queryByLabelText("Invitation link")).not.toBeInTheDocument();
     listed.unmount();
 
-    server.use(http.get(`${API_URL}/orgs`, () => HttpResponse.json([])));
+    server.use(http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([])));
     await renderServerComponent(OrgsPage());
 
     expect(screen.getByText("Create an organization")).toBeInTheDocument();
@@ -65,7 +65,7 @@ describe("organizations page", () => {
   });
 
   it("says the API is unreachable rather than reporting no organizations", async () => {
-    server.use(http.get(`${API_URL}/orgs`, () => HttpResponse.error()));
+    server.use(http.get(`${API_URL}/v1/orgs`, () => HttpResponse.error()));
 
     await renderServerComponent(OrgsPage());
 

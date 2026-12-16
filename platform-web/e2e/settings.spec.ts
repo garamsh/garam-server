@@ -65,7 +65,7 @@ test.describe("organization settings", () => {
     await expectHydrated(page);
     // The organization gains a project after the page has loaded.
     const created = await page.request.post(
-      `/api/orgs/${signedIn.orgSlug}/projects`,
+      `/api/v1/orgs/${signedIn.orgSlug}/projects`,
       { data: { name: "Added later" } },
     );
     expect(created.status()).toBe(201);

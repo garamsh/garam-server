@@ -201,7 +201,7 @@ installation, since no member made them.
   `createInstallation`, `listInstallations`, `getInstallation`,
   `deleteInstallation`, `grantInstallationBotHosting`,
   `withdrawInstallationBotHosting`, and the instance routes under
-  `/orgs/{org}/installations/{installation}/instances`; the bot
+  `/v1/orgs/{org}/installations/{installation}/instances`; the bot
   domain's declarations and report hang from an instance there
   ([bots.md](./bots.md)).
   `platform/api/openapi.yaml` §app, §installation and §instance are
@@ -212,7 +212,7 @@ installation, since no member made them.
   ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)).
   The bullet below describes the code until #2988 removes it.
 - **A person's own installations are the routes under
-  `/me/installations`** (`createMyInstallation`, `listMyInstallations`,
+  `/v1/me/installations`** (`createMyInstallation`, `listMyInstallations`,
   `getMyInstallation`, `deleteMyInstallation`, `createMyInstance`,
   `listMyInstances`, `getMyInstance`, `deleteMyInstance`,
   `reissueMyInstanceRegistrationToken` and the declaration routes
@@ -402,7 +402,7 @@ installation, since no member made them.
   organization's installation of one goes with no purge of its
   policies.
 - The install screen lists each requested action by its id, not with
-  the registry's description of it: `GET /registry` serves none per
+  the registry's description of it: `GET /v1/registry` serves none per
   action, so the sentence above describes what the screen is for and
   the screen shows what the API can give. Closing it takes a
   description in the registry's answer, which is a backend change.

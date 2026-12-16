@@ -16,7 +16,7 @@ describe("InviteBot", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/bot-registrations`,
+        `${API_URL}/v1/orgs/acme/bot-registrations`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({}, { status: 201 });

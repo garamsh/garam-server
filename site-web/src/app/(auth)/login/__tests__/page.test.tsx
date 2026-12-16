@@ -11,6 +11,7 @@ import {
   signedOutWith,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -43,7 +44,7 @@ describe("login page", () => {
       screen
         .getByRole("button", { name: "Sign in with Google" })
         .closest("form"),
-    ).toHaveAttribute("action", "/api/auth/login/google");
+    ).toHaveAttribute("action", "/api/v1/auth/login/google");
     expect(
       screen.getByRole("link", { name: "Back to the home page" }),
     ).toHaveAttribute("href", "/");
@@ -143,7 +144,7 @@ describe("login page", () => {
     const google = screen.getByRole("button", { name: "Sign in with Google" });
     expect(apple.closest("form")).toHaveAttribute(
       "action",
-      "/api/auth/login/apple",
+      "/api/v1/auth/login/apple",
     );
     expect(
       apple.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -195,7 +196,7 @@ describe("login page", () => {
 
     server.use(
       ...signedOutWith([]),
-      http.get(`${API_URL}/auth/providers`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/auth/providers`, () => HttpResponse.error()),
     );
     await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
@@ -229,7 +230,7 @@ describe("login page", () => {
   });
 
   it("says the API is unreachable instead of failing", async () => {
-    server.use(http.get(`${API_URL}/me`, () => HttpResponse.error()));
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
 
     await renderServerComponent(LoginPage(NO_PARAMS));
 
@@ -243,11 +244,8 @@ describe("login page", () => {
 
   it("says the API is unreachable when a dependency garam needs is down", async () => {
     server.use(
-      http.get(`${API_URL}/me`, () =>
-        HttpResponse.json(
-          { kind: "unavailable", message: "internal error" },
-          { status: 503 },
-        ),
+      http.get(`${API_URL}/v1/me`, () =>
+        problem(503, "unavailable", "internal error"),
       ),
     );
 
@@ -312,7 +310,7 @@ describe("login page", () => {
   it("says an invitation can no longer be used, and still offers to sign in", async () => {
     server.use(
       ...signedOutWith([]),
-      http.get(`${API_URL}/invitations/secret-token`, () =>
+      http.get(`${API_URL}/v1/invitations/secret-token`, () =>
         HttpResponse.json({ ...acmeInvitation, state: "expired" }),
       ),
     );
@@ -346,7 +344,7 @@ describe("login page", () => {
     const form = screen
       .getByRole("button", { name: "Sign in with Google" })
       .closest("form");
-    expect(form).toHaveAttribute("action", "/api/auth/login/google");
+    expect(form).toHaveAttribute("action", "/api/v1/auth/login/google");
     expect(
       form?.querySelector('input[type="hidden"][name="next"]'),
     ).toHaveValue("/console/invitations/secret-token");

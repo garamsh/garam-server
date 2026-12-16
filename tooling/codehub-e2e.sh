@@ -306,16 +306,16 @@ active_policies() {
 }
 
 cookie=$owner_token
-call POST "$api/orgs" json "{\"name\":\"Codehub e2e $suffix\"}"
+call POST "$api/v1/orgs" json "{\"name\":\"Codehub e2e $suffix\"}"
 expect "organization created" "$status" 201
 org_grn=$(jget .grn)
 org=${org_grn##*/}
-call POST "$api/orgs/$org/invitations" json '{"role":"member"}'
+call POST "$api/v1/orgs/$org/invitations" json '{"role":"member"}'
 expect "invitation created" "$status" 201
 invitation=$(jget .token)
 cookie=
 member_password=$(openssl rand -hex 16)
-call POST "$api/auth/password/register" json \
+call POST "$api/v1/auth/password/register" json \
 	"{\"invitationToken\":\"$invitation\",\"username\":\"member-$suffix\",\"password\":\"$member_password\"}"
 expect "member registered" "$status" 201
 member_grn=$(jget .userGrn)
@@ -464,17 +464,17 @@ bearer=
 step 8 "a person's token for codehub, introspected by codehub"
 say "a CLI session comes from the device grant the garam CLI uses: the"
 say "owner's browser session approves the code a CLI would print"
-call POST "$api/auth/device" form "client_id=garam-cli"
+call POST "$api/v1/auth/device" form "client_id=garam-cli"
 expect "device code status" "$status" 200
 device_code=$(jget .device_code)
 user_code=$(jget .user_code)
 interval=$(jget .interval)
 cookie=$owner_token
-call POST "$api/auth/device/approval" json "{\"userCode\":\"$user_code\",\"approve\":true}"
+call POST "$api/v1/auth/device/approval" json "{\"userCode\":\"$user_code\",\"approve\":true}"
 expect "approval status" "$status" 204
 cookie=
 sleep "$interval"
-call POST "$api/auth/device/token" form "grant_type=urn:ietf:params:oauth:grant-type:device_code client_id=garam-cli device_code=$device_code"
+call POST "$api/v1/auth/device/token" form "grant_type=urn:ietf:params:oauth:grant-type:device_code client_id=garam-cli device_code=$device_code"
 expect "CLI session status" "$status" 200
 cli_token=$(jget .access_token)
 

@@ -8,6 +8,7 @@ import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -32,11 +33,8 @@ async function submitName(name: string) {
 describe("create organization form", () => {
   it("renders the backend's refusal rather than replacing the form", async () => {
     server.use(
-      http.post(`${API_URL}/orgs`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "that name is taken" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/orgs`, () =>
+        problem(409, "already_exists", "that name is taken"),
       ),
     );
 
@@ -49,7 +47,7 @@ describe("create organization form", () => {
   });
 
   it("keeps the form when the API never answers", async () => {
-    server.use(http.post(`${API_URL}/orgs`, () => HttpResponse.error()));
+    server.use(http.post(`${API_URL}/v1/orgs`, () => HttpResponse.error()));
 
     const form = await submitName("Acme");
 

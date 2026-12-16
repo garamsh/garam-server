@@ -5,6 +5,7 @@ import { createOrg } from "@/features/orgs/api/create-org";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { unmappedRefusalCopy } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `redirect()` throws a control-flow error the router catches; the
 // test only needs to observe where it was sent.
@@ -33,7 +34,7 @@ describe("createOrg", () => {
   it("posts the name and lands on the new organization's page", async () => {
     let body: unknown;
     server.use(
-      http.post(`${API_URL}/orgs`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs`, async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(created, { status: 201 });
       }),
@@ -47,7 +48,7 @@ describe("createOrg", () => {
 
   it("refuses a GRN it cannot read where the request is made", async () => {
     server.use(
-      http.post(`${API_URL}/orgs`, () =>
+      http.post(`${API_URL}/v1/orgs`, () =>
         HttpResponse.json(
           { ...created, grn: "root:default:org:acme2" },
           { status: 201 },
@@ -66,7 +67,7 @@ describe("createOrg", () => {
     // redirects, so the refusal above is the GRN and not a parser that
     // refuses every organization.
     server.use(
-      http.post(`${API_URL}/orgs`, () =>
+      http.post(`${API_URL}/v1/orgs`, () =>
         HttpResponse.json(created, { status: 201 }),
       ),
     );
@@ -87,11 +88,8 @@ describe("createOrg", () => {
 
   it("surfaces the backend's error message", async () => {
     server.use(
-      http.post(`${API_URL}/orgs`, () =>
-        HttpResponse.json(
-          { kind: "invalid_argument", message: "name is required" },
-          { status: 400 },
-        ),
+      http.post(`${API_URL}/v1/orgs`, () =>
+        problem(400, "invalid_argument", "name is required"),
       ),
     );
 

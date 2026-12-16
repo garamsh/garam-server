@@ -10,6 +10,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -45,11 +46,7 @@ const message = (
   sentAt: "2026-12-13T09:00:00Z",
 });
 
-const denied = () =>
-  HttpResponse.json(
-    { kind: "permission_denied", message: "no" },
-    { status: 403 },
-  );
+const denied = () => problem(403, "permission_denied", "no");
 
 /** The chat reads of one organization; the registered bots are none. */
 function answer(
@@ -59,19 +56,19 @@ function answer(
   bots: JsonBodyType[] = [],
 ) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/chat`, ({ request }) => {
+    http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
       seen.push(new URL(request.url));
       return chat === "denied" ? denied() : HttpResponse.json(chat);
     }),
-    http.get(`${API_URL}/orgs/acme/chat/messages`, ({ request }) =>
+    http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
       (seen.push(new URL(request.url)), thread) === "denied"
         ? denied()
         : HttpResponse.json(thread ?? { messages: [], canPost: true }),
     ),
-    http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots }),
     ),
-    http.post(`${API_URL}/orgs/acme/chat/read`, ({ request }) => {
+    http.post(`${API_URL}/v1/orgs/acme/chat/read`, ({ request }) => {
       seen.push(new URL(request.url));
       return new HttpResponse(null, { status: 204 });
     }),
@@ -243,8 +240,8 @@ describe("the organization's Chat", () => {
 
   it("says an unanswered read as unreachable", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/chat`, () => HttpResponse.error()),
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [] }),
       ),
     );
@@ -431,7 +428,7 @@ describe("the organization's Chat", () => {
       [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
     );
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json([
           aliceMembership,
           {

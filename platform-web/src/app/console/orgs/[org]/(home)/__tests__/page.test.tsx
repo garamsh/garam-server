@@ -11,6 +11,7 @@ import {
   reportedAgent,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // `notFound()` and `redirect()` throw control-flow errors the router
 // catches; the tests only need to observe which one was reached.
@@ -28,11 +29,8 @@ function params(org: string) {
 }
 
 function refuse(path: string) {
-  return http.get(`${API_URL}/orgs/acme/${path}`, () =>
-    HttpResponse.json(
-      { kind: "permission_denied", message: "no" },
-      { status: 403 },
-    ),
+  return http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
+    problem(403, "permission_denied", "no"),
   );
 }
 
@@ -101,7 +99,7 @@ describe("Home", () => {
   it("lists only the teams garam answers the caller is in", async () => {
     let asked = "";
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups`, ({ request }) => {
+      http.get(`${API_URL}/v1/orgs/acme/groups`, ({ request }) => {
         asked = new URL(request.url).search;
         return HttpResponse.json([]);
       }),
@@ -144,7 +142,7 @@ describe("Home", () => {
 
   it("says nothing it can read is failing when nothing is", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([
           {
             ...reportedAgent,
@@ -192,7 +190,7 @@ describe("Home", () => {
 
   it("answers not found for an organization the caller cannot read", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme`, () =>
+      http.get(`${API_URL}/v1/orgs/acme`, () =>
         HttpResponse.json({ message: "no" }, { status: 403 }),
       ),
     );
@@ -203,7 +201,7 @@ describe("Home", () => {
   });
 
   it("says the API did not answer rather than showing an empty Home", async () => {
-    server.use(http.get(`${API_URL}/orgs/acme`, () => HttpResponse.error()));
+    server.use(http.get(`${API_URL}/v1/orgs/acme`, () => HttpResponse.error()));
 
     await renderServerComponent(HomePage(params("acme")));
 

@@ -194,7 +194,7 @@ func TestRegistry_NeedsASessionAndNothingMore(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", path, "").Code, "%s without a session", path)
 		assert.Equal(t, http.StatusOK, f.do(t, "GET", path, "", cookie).Code, "%s with one", path)
 
-		bearer := httptest.NewRequest("GET", path, nil)
+		bearer := httptest.NewRequest("GET", versioned(path), nil)
 		bearer.Header.Set("Authorization", "Bearer not-a-session")
 		rec := httptest.NewRecorder()
 		f.handler.ServeHTTP(rec, bearer)
@@ -226,7 +226,7 @@ func TestRegistry_PrintsEachOperationAsServed(t *testing.T) {
 		describePath("grn:acme/codehub/repo/api-server"),
 		describePath("not-a-grn"),
 	} {
-		req, err := http.NewRequest(http.MethodGet, server.URL+path, nil)
+		req, err := http.NewRequest(http.MethodGet, server.URL+versioned(path), nil)
 		require.NoError(t, err)
 		req.AddCookie(cookie)
 		resp, err := http.DefaultClient.Do(req)

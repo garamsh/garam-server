@@ -14,6 +14,7 @@ import {
   reportedAgent,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -63,7 +64,7 @@ async function openTab(name: string) {
 describe("agent page", () => {
   it("shows whether the agent is online, away or offline by what it reported (ADR-0280)", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({
           entries: [
             {
@@ -86,7 +87,7 @@ describe("agent page", () => {
 
   it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
       ),
     );
@@ -179,11 +180,8 @@ describe("agent page", () => {
 
   it("says the events are not shown where their read is refused, and an empty list as nothing changed", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents/1c3d5e7f90a2b4c6/events`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "refused" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/agents/1c3d5e7f90a2b4c6/events`, () =>
+        problem(403, "permission_denied", "refused"),
       ),
     );
     await renderAgent();
@@ -202,11 +200,8 @@ describe("agent page", () => {
 
   it("says a refused agents list is refused rather than missing", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -221,7 +216,7 @@ describe("agent page", () => {
     const hosted = "grn:acme/iam/operator/hosted";
     let reads = 0;
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json([
           fieldOne,
           {
@@ -232,7 +227,7 @@ describe("agent page", () => {
           },
         ]),
       ),
-      http.get(`${API_URL}/orgs/acme/operators/hosted/delegation`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators/hosted/delegation`, () =>
         HttpResponse.json({
           grantId: "grant-1",
           operatorGrn: hosted,
@@ -288,11 +283,8 @@ describe("agent page", () => {
     listed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await renderAgent();
@@ -306,7 +298,7 @@ describe("agent page", () => {
 
   it("folds the reports away for a working bot, and links the cluster it runs on", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([
           {
             ...reportedAgent,
@@ -345,7 +337,7 @@ describe("agent page", () => {
 
     function heldBy(assignment: object | undefined) {
       server.use(
-        http.get(`${API_URL}/orgs/acme/agents`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
           HttpResponse.json([{ ...reportedAgent, assignment }]),
         ),
       );
@@ -368,7 +360,7 @@ describe("agent page", () => {
 
     it("shows the generation garam last activated where the read answers one (#1576)", async () => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/agents`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
           HttpResponse.json([{ ...reportedAgent, generation: "4" }]),
         ),
       );
@@ -381,7 +373,7 @@ describe("agent page", () => {
     it("omits the generation where the read answers none", async () => {
       // The control for the case above.
       server.use(
-        http.get(`${API_URL}/orgs/acme/agents`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
           HttpResponse.json([reportedAgent]),
         ),
       );
@@ -418,7 +410,7 @@ describe("stopping a bot on its PC", () => {
   function heldByPc(state: "active" | "revoked") {
     const assigneeGrn = buildHost.grn;
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([
           {
             ...reportedAgent,
@@ -430,7 +422,7 @@ describe("stopping a bot on its PC", () => {
           },
         ]),
       ),
-      http.get(`${API_URL}/orgs/acme/agent-supervisors`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
         HttpResponse.json([{ ...buildHost, state }]),
       ),
     );
@@ -441,7 +433,7 @@ describe("stopping a bot on its PC", () => {
     const revoked: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/agent-supervisors/:supervisor`,
+        `${API_URL}/v1/orgs/acme/agent-supervisors/:supervisor`,
         ({ params }) => {
           revoked.push(String(params.supervisor));
           return new HttpResponse(null, { status: 204 });

@@ -11,6 +11,7 @@ import { reissueInstanceToken } from "@/features/orgs/api/reissue-instance-token
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -19,7 +20,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const INSTALLATION = `${API_URL}/orgs/acme/installations/garam-bot-connector`;
+const INSTALLATION = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector`;
 
 function form(fields: Record<string, string | string[]>): FormData {
   const data = new FormData();
@@ -34,10 +35,13 @@ describe("installApp", () => {
   it("refuses a project scope with no project, and sends nothing", async () => {
     const posted: unknown[] = [];
     server.use(
-      http.post(`${API_URL}/orgs/acme/installations`, async ({ request }) => {
-        posted.push(await request.json());
-        return HttpResponse.json({}, { status: 201 });
-      }),
+      http.post(
+        `${API_URL}/v1/orgs/acme/installations`,
+        async ({ request }) => {
+          posted.push(await request.json());
+          return HttpResponse.json({}, { status: 201 });
+        },
+      ),
     );
 
     await expect(
@@ -54,11 +58,8 @@ describe("installApp", () => {
 
   it("answers garam's refusal in garam's words", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/installations`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "installed" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/installations`, () =>
+        problem(409, "already_exists", "installed"),
       ),
     );
 
@@ -125,10 +126,7 @@ describe("createInstance", () => {
   it("answers the refusal for an app that runs no instance", async () => {
     server.use(
       http.post(`${INSTALLATION}/instances`, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "no instances" },
-          { status: 404 },
-        ),
+        problem(404, "not_found", "no instances"),
       ),
     );
 
@@ -202,10 +200,7 @@ describe("installation bot hosting", () => {
   it("answers garam's refusal of a grant for an app that does not ask to host bots", async () => {
     server.use(
       http.put(`${INSTALLATION}/bot-hosting`, () =>
-        HttpResponse.json(
-          { kind: "invalid_argument", message: "no request" },
-          { status: 400 },
-        ),
+        problem(400, "invalid_argument", "no request"),
       ),
     );
 

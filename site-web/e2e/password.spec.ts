@@ -19,9 +19,12 @@ function newPassword(): string {
  * the request that dialog sends.
  */
 async function invitationToken(page: Page, orgSlug: string): Promise<string> {
-  const response = await page.request.post(`/api/orgs/${orgSlug}/invitations`, {
-    data: { role: "member" },
-  });
+  const response = await page.request.post(
+    `/api/v1/orgs/${orgSlug}/invitations`,
+    {
+      data: { role: "member" },
+    },
+  );
   expect(response.status()).toBe(201);
   const { token } = (await response.json()) as { token: string };
   expect(token).not.toBe("");

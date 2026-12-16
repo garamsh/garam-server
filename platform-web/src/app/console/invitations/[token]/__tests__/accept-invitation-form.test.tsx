@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AcceptInvitationForm } from "@/app/console/invitations/[token]/_components/accept-invitation-form";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -17,7 +18,7 @@ vi.mock("next/navigation", () => ({
 // action's own answer is what the form renders.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const ACCEPT = `${API_URL}/invitations/secret-token/accept`;
+const ACCEPT = `${API_URL}/v1/invitations/secret-token/accept`;
 
 function renderForm() {
   render(<AcceptInvitationForm token="secret-token" orgName="Acme" />);
@@ -27,13 +28,7 @@ describe("accept invitation form", () => {
   it("renders a refusal in words written for a person rather than replacing the page", async () => {
     server.use(
       http.post(ACCEPT, () =>
-        HttpResponse.json(
-          {
-            kind: "failed_precondition",
-            message: "invitation already accepted",
-          },
-          { status: 409 },
-        ),
+        problem(409, "failed_precondition", "invitation already accepted"),
       ),
     );
     const user = userEvent.setup();

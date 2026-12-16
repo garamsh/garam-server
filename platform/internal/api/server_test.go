@@ -168,6 +168,23 @@ func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 		}).Maybe()
 }
 
+// apiPrefix is the browser API's version prefix (ADR-0327). A test
+// names a route by the rest of its path and versioned puts the prefix
+// on, so the prefix is written once.
+const apiPrefix = "/v1"
+
+// versioned is path under apiPrefix, unless it is one of the issuer's
+// paths OpenID Connect discovery fixes, which carry none, or already
+// carries it.
+func versioned(path string) string {
+	for _, exempt := range []string{"/.well-known/", "/oauth/", apiPrefix + "/"} {
+		if strings.HasPrefix(path, exempt) {
+			return path
+		}
+	}
+	return apiPrefix + path
+}
+
 // do issues a request and returns the recorder.
 func (f *fixture) do(t *testing.T, method, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
@@ -177,7 +194,7 @@ func (f *fixture) do(t *testing.T, method, path, body string, cookies ...*http.C
 	} else {
 		rdr = strings.NewReader("")
 	}
-	req := httptest.NewRequest(method, path, rdr)
+	req := httptest.NewRequest(method, versioned(path), rdr)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -203,6 +220,26 @@ func (f *fixture) sessionCookieFor(t *testing.T, subject, nickname string) *http
 func testCtx(t *testing.T) context.Context {
 	t.Helper()
 	return context.Background()
+}
+
+// problem is the body writeError answers for status, kind and detail,
+// on a writer that names no request path, as a test's recorder does.
+func problem(status int, kind, detail string) apigen.Error {
+	return apigen.Error{
+		Type:   "about:blank",
+		Title:  http.StatusText(status),
+		Status: status,
+		Detail: &detail,
+		Kind:   kind,
+	}
+}
+
+// detailOf is a problem body's detail, empty where it carries none.
+func detailOf(body apigen.Error) string {
+	if body.Detail == nil {
+		return ""
+	}
+	return *body.Detail
 }
 
 func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
@@ -409,7 +446,7 @@ func TestOauthCallback_StateAndVerifierGuards(t *testing.T) {
 			}
 			body := decodeBody[apigen.Error](t, rec)
 			assert.Equal(t, "unauthenticated", body.Kind)
-			assert.Equal(t, tt.wantMessage, body.Message)
+			assert.Equal(t, tt.wantMessage, detailOf(body))
 		})
 	}
 }
@@ -453,7 +490,7 @@ func TestOauthCallback_StateIsSingleUse(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	body := decodeBody[apigen.Error](t, rec)
 	assert.Equal(t, "unauthenticated", body.Kind)
-	assert.Equal(t, "oauth state not live", body.Message)
+	assert.Equal(t, "oauth state not live", detailOf(body))
 	assert.Nil(t, sessionCookieIn(rec), "no session for the replay")
 }
 
@@ -503,7 +540,7 @@ func TestOauthCallback_StateMustBeLive(t *testing.T) {
 			}
 			body := decodeBody[apigen.Error](t, rec)
 			assert.Equal(t, "unauthenticated", body.Kind)
-			assert.Equal(t, "oauth state not live", body.Message)
+			assert.Equal(t, "oauth state not live", detailOf(body))
 			assert.Nil(t, sessionCookieIn(rec), "no session")
 		})
 	}
@@ -521,7 +558,7 @@ func TestOauthCallback_RefusedExchangeLeavesStateLive(t *testing.T) {
 
 	rec := f.callback(t, returnedState)
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
-	require.Equal(t, "token exchange", decodeBody[apigen.Error](t, rec).Message)
+	require.Equal(t, "token exchange", detailOf(decodeBody[apigen.Error](t, rec)))
 
 	// The control: the browser that owns the state completes with it
 	// afterwards, which it cannot do if the refusal spent it.
@@ -625,7 +662,7 @@ func TestPrincipal_RecordedOnlyWhenAuthenticated(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
-			req := httptest.NewRequest("GET", "/me", nil)
+			req := httptest.NewRequest("GET", versioned("/me"), nil)
 			if tt.signIn {
 				req.AddCookie(f.sessionCookieFor(t, "ada", "Ada"))
 			}
@@ -935,7 +972,7 @@ func TestListPaging_RefusesAPageTheColumnsCannotHold(t *testing.T) {
 					require.Equal(t, http.StatusBadRequest, rec.Code)
 					body := decodeBody[apigen.Error](t, rec)
 					assert.Equal(t, "out_of_range", body.Kind)
-					assert.Contains(t, body.Message, tt.param)
+					assert.Contains(t, detailOf(body), tt.param)
 				})
 			}
 		})
@@ -1129,4 +1166,23 @@ func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
 	}
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
 	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+}
+
+// TestServer_AnswersTheBrowserAPIUnderV1Alone holds the version prefix
+// (ADR-0327): the same route answers under /v1 and is not there
+// without it, since nothing keeps the unversioned path as an alias.
+func TestServer_AnswersTheBrowserAPIUnderV1Alone(t *testing.T) {
+	f := newFixture(t)
+	cookie := f.sessionCookieFor(t, "ada", "Ada")
+
+	for path, want := range map[string]int{
+		apiPrefix + "/me": http.StatusOK,
+		"/me":             http.StatusNotFound,
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		assert.Equal(t, want, rec.Code, path)
+	}
 }

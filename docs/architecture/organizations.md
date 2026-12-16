@@ -272,7 +272,7 @@ Members and bots of an organization talk in its chat
 - A bot placed on a cluster is written to only where `iam:bot.chat` on
   that bot allows the caller, which owners, administrators and members
   hold until a forbid narrows it; `listChatBots`
-  (`/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
+  (`/v1/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
   caller may chat with, each with its instance, the instance's name and
   whether it is the default cluster
   ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
@@ -285,7 +285,7 @@ Members and bots of an organization talk in its chat
 - A registered bot reads and answers the chat with its own credential
   ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
   `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
-  `readBotChat` under `/orgs/{org}/registered-bots/{bot}/chat`, the same
+  `readBotChat` under `/v1/orgs/{org}/registered-bots/{bot}/chat`, the same
   handlers over who is acting. The credential names the bot, so it is
   the sender; no session opens these routes, and no `iam:chat.*` action
   is asked of a bot. Ending the registration revokes the credential and
@@ -453,7 +453,7 @@ an order against it is an item at its first process plus a record
   item's moves. None is set at first and the platform sets none, so an
   organization that sets none takes every order. Placing past a limit it
   set is a 429 `resource_exhausted`, counted under locks so concurrent
-  placements cannot pass. `GET` and `PUT /orgs/{org}/product-limits` read
+  placements cannot pass. `GET` and `PUT /v1/orgs/{org}/product-limits` read
   the usage with `iam:product.read` and replace the limits with
   `iam:product.manage`
   ([ADR-0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)).
@@ -461,6 +461,6 @@ an order against it is an item at its first process plus a record
   maker's counts of published products, members and active registered
   bots; the listing answers neither, and filters by `kind`.
 - `platform/api/openapi.yaml` (tag `product`) is authoritative for the
-  routes under `/store` and `/orgs/{org}/product-orders`, and
+  routes under `/v1/store` and `/v1/orgs/{org}/product-orders`, and
   `platform/migrations/000115_store_orders.up.sql` and
   `000120_store_files.up.sql` and `000132_org_order_limits.up.sql` and `000133_org_bot_hours.up.sql` for the tables.

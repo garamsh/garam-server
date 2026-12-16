@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forwardUpload } from "@/lib/upload";
 import { MAX_FILE_BYTES } from "@/lib/upload-limits";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
@@ -72,12 +73,7 @@ describe("forwardUpload", () => {
   });
 
   it("passes the platform's 415 for a type it does not take", async () => {
-    answering(
-      Response.json(
-        { kind: "unsupported_media_type", message: "no" },
-        { status: 415 },
-      ),
-    );
+    answering(problem(415, "unsupported_media_type", "no"));
 
     const res = await forwardUpload(post("?name=a.exe", "MZ"), path);
 

@@ -80,7 +80,7 @@ func (s *executionStack) browse(t *testing.T, method, path string, cookie *http.
 
 func (s *executionStack) approve(t *testing.T, cookie *http.Cookie, org, body string) (int, string) {
 	t.Helper()
-	return s.browse(t, http.MethodPost, "/orgs/"+org+"/agent-enrollments", cookie, body)
+	return s.browse(t, http.MethodPost, "/v1/orgs/"+org+"/agent-enrollments", cookie, body)
 }
 
 // approved approves h as acme's owner and answers the approval.
@@ -315,9 +315,9 @@ func TestStandalone_BootstrapRefusals(t *testing.T) {
 
 	withdrawn := newStandaloneHost(t)
 	w := s.approved(t, withdrawn, nil)
-	status, body = s.browse(t, http.MethodDelete, "/orgs/acme/agent-enrollments/"+w.ID, s.member, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+w.ID, s.member, "")
 	assert.Equal(t, http.StatusForbidden, status, "a member withdraws nothing: %s", body)
-	status, body = s.browse(t, http.MethodDelete, "/orgs/acme/agent-enrollments/"+w.ID, s.owner, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+w.ID, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 	got = s.spend(t, withdrawn.secret, withdrawn.enrollment(t))
 	assert.Equal(t, http.StatusUnauthorized, got.status, "withdrawn: %s", got.body)
@@ -339,7 +339,7 @@ func TestStandalone_BootstrapRefusals(t *testing.T) {
 	status, body = s.approve(t, s.owner, "acme", demoted.approval(t, time.Now().Add(time.Hour), nil))
 	assert.Equal(t, http.StatusConflict, status, "another expiry is another request: %s", body)
 	require.NoError(t, s.pool.QueryRow(ctx, `SELECT id::text FROM agent_enrollments WHERE request_id = $1`, demoted.requestID).Scan(&spent.ID))
-	status, body = s.browse(t, http.MethodDelete, "/orgs/acme/agent-enrollments/"+spent.ID, s.owner, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+spent.ID, s.owner, "")
 	assert.Equal(t, http.StatusConflict, status, "a spent approval is revoked, not withdrawn: %s", body)
 }
 
@@ -414,7 +414,7 @@ func TestStandalone_RevocationEndsTheSupervisorAndItsActivation(t *testing.T) {
 	s.open(t, e.agentTLS)
 	s.open(t, e.supervisorTLS)
 
-	path := "/orgs/acme/agent-supervisors/" + e.supervisor.Identifier
+	path := "/v1/orgs/acme/agent-supervisors/" + e.supervisor.Identifier
 	fresh := func() *http.Client { return anonymousMachineClient(t) }
 	identity := s.send(t, fresh(), http.MethodPost, "/tokens", operator.TokenContractVersion, "Garam-Credential "+e.credential, `{}`)
 	assert.Equal(t, http.StatusCreated, identity.status, "the control: a current supervisor exchanges its credential: %s", identity.body)
@@ -474,14 +474,14 @@ func TestStandalone_AWithdrawalAndASpendingNeverBothTakeEffect(t *testing.T) {
 	e := s.approved(t, h, nil)
 	spent, withdrawn := s.queuedBehind(t, lock, e.ID,
 		s.spending(anonymous, h, h.enrollment(t)),
-		s.browsing(http.MethodDelete, "/orgs/acme/agent-enrollments/"+e.ID, s.owner))
+		s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+e.ID, s.owner))
 	assert.Equal(t, http.StatusCreated, spent.status, spent.body)
 	assert.Equal(t, http.StatusConflict, withdrawn.status, "a spent approval is not withdrawn: %s", withdrawn.body)
 
 	h = newStandaloneHost(t)
 	e = s.approved(t, h, nil)
 	withdrawn, spent = s.queuedBehind(t, lock, e.ID,
-		s.browsing(http.MethodDelete, "/orgs/acme/agent-enrollments/"+e.ID, s.owner),
+		s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+e.ID, s.owner),
 		s.spending(anonymous, h, h.enrollment(t)))
 	assert.Equal(t, http.StatusNoContent, withdrawn.status, withdrawn.body)
 	assert.Equal(t, http.StatusUnauthorized, spent.status, "read before the withdrawal, refused after it: %s", spent.body)
@@ -503,7 +503,7 @@ func TestStandalone_ARevocationAndAReplacementLeaveOneOutcome(t *testing.T) {
 		_, e := s.standaloneOf(t)
 		next := newStandaloneHost(t)
 		s.approved(t, next, map[string]any{"agentGrn": e.agent.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch})
-		revoke := s.browsing(http.MethodDelete, "/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
+		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
 		replace := s.spending(anonymous, next, next.enrollment(t))
 		current := `SELECT count(*) FROM agent_supervisors WHERE agent_grn = $1 AND ended_at IS NULL`
 		if revokeFirst {
@@ -533,7 +533,7 @@ func TestStandalone_ARevocationLeavesNoActivationInEitherOrder(t *testing.T) {
 
 	for _, revokeFirst := range []bool{true, false} {
 		_, e := s.standaloneOf(t)
-		revoke := s.browsing(http.MethodDelete, "/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
+		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
 		activate := func() (reply, error) {
 			return s.exchange(e.supervisorTLS, http.MethodPost, s.agentPath("/activations"), agent.TokenExecutionContractVersion, "",
 				activationBodyOf("q-1", e.epoch, generationOf(1), nil, e.agentToken))

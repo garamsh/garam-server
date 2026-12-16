@@ -246,16 +246,16 @@ func postTo(t *testing.T, url, body string) (int, string) {
 // that too — for the username, which names no account — so a refusal
 // alone would hold as readily for a route refusing everything.
 func TestAPIHandler_RefusesARequestBodyPastTheBound(t *testing.T) {
-	login := servedAPI(t) + "/auth/password/login"
+	login := servedAPI(t) + "/v1/auth/password/login"
 
 	status, body := postTo(t, login, passwordLogin(1024))
 	require.Equal(t, http.StatusUnauthorized, status, "the control: refused for what it says")
-	require.JSONEq(t, `{"kind":"unauthenticated","message":"username or password is incorrect"}`, body)
+	require.JSONEq(t, `{"type":"about:blank","title":"Unauthorized","status":401,"detail":"username or password is incorrect","instance":"/v1/auth/password/login","kind":"unauthenticated"}`, body)
 
 	status, body = postTo(t, login, passwordLogin(1<<20))
 
 	assert.Equal(t, http.StatusRequestEntityTooLarge, status, "past the bound the body is not read at all")
-	assert.JSONEq(t, `{"kind":"invalid_argument","message":"the request body is larger than a request may carry"}`, body)
+	assert.JSONEq(t, `{"type":"about:blank","title":"Request Entity Too Large","status":413,"detail":"the request body is larger than a request may carry","instance":"/v1/auth/password/login","kind":"invalid_argument"}`, body)
 }
 
 // connectionsReused sends two GETs of url in turn over one keep-alive

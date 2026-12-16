@@ -10,6 +10,7 @@ import {
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -51,7 +52,7 @@ describe("teams section", () => {
 
   it("shows an empty state rather than a bare list", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () => HttpResponse.json([])),
     );
 
     await renderServerComponent(TeamsPage(params("acme")));
@@ -67,8 +68,8 @@ describe("teams section", () => {
     "renders not-found when the organization answers %i",
     async (status) => {
       server.use(
-        http.get(`${API_URL}/orgs/acme`, () =>
-          HttpResponse.json({ kind: "denied", message: "no" }, { status }),
+        http.get(`${API_URL}/v1/orgs/acme`, () =>
+          problem(status, "denied", "no"),
         ),
       );
 
@@ -85,8 +86,8 @@ describe("teams section", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        problem(403, "denied", "no"),
       ),
     );
 
@@ -134,11 +135,8 @@ describe("teams section", () => {
 
   it("says the API is unreachable when a dependency garam needs is down", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups`, () =>
-        HttpResponse.json(
-          { kind: "unavailable", message: "internal error" },
-          { status: 503 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        problem(503, "unavailable", "internal error"),
       ),
     );
 
@@ -158,8 +156,8 @@ describe("teams section", () => {
   });
   it("leaves out the create action on a refused list only when denied", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        problem(403, "denied", "no"),
       ),
     );
     // The control: refused the list but allowed to create, the action

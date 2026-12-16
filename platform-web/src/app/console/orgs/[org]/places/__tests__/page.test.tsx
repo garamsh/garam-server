@@ -13,6 +13,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -42,7 +43,9 @@ describe("the places list's clusters", () => {
     server.use(
       ...["agent-supervisors", "agent-enrollments", "installations"].map(
         (path) =>
-          http.get(`${API_URL}/orgs/acme/${path}`, () => HttpResponse.json([])),
+          http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
+            HttpResponse.json([]),
+          ),
       ),
     );
   });
@@ -64,7 +67,7 @@ describe("the places list's clusters", () => {
 
   it("tells two operators of one name apart by identifier", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json([
           fieldOne,
           { ...fieldOne, grn: "grn:acme/iam/operator/field-two" },
@@ -83,7 +86,7 @@ describe("the places list's clusters", () => {
 
   it("names no control service host in the list", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json([
           { ...fieldOne, controlEndpoint: "https://control.example.com/v1" },
         ]),
@@ -107,7 +110,7 @@ describe("the places list's clusters", () => {
 
   function listing(...operators: unknown[]) {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json(operators),
       ),
     );
@@ -238,7 +241,9 @@ describe("the places list's clusters", () => {
 
   it("names the absence when no operator is registered", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
     );
 
     await renderPage();
@@ -249,11 +254,8 @@ describe("the places list's clusters", () => {
 
   it("says the list was refused rather than empty when garam answers 403", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "denied" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        problem(403, "permission_denied", "denied"),
       ),
     );
 
@@ -267,7 +269,7 @@ describe("the places list's clusters", () => {
 
   it("says the API is unreachable rather than reporting no operators", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () => HttpResponse.error()),
     );
 
     await renderPage();

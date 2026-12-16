@@ -8,6 +8,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldBot } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const INSTANCES = `${API_URL}/orgs/acme/installations/garam-bot-connector/instances`;
+const INSTANCES = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`;
 
 function answerCreate() {
   const bodies: unknown[] = [];
@@ -87,13 +88,7 @@ describe("create instance dialog", () => {
   it("keeps garam's refusal in the dialog", async () => {
     server.use(
       http.post(INSTANCES, () =>
-        HttpResponse.json(
-          {
-            kind: "failed_precondition",
-            message: "an instance already exists",
-          },
-          { status: 409 },
-        ),
+        problem(409, "failed_precondition", "an instance already exists"),
       ),
     );
     const { user, dialog } = await open();

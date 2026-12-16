@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { acceptInvitation } from "@/features/orgs/api/accept-invitation";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -22,7 +23,7 @@ function form(entries: Record<string, string>): FormData {
 describe("acceptInvitation", () => {
   it("accepts the token and lands in the organization it named", async () => {
     server.use(
-      http.post(`${API_URL}/invitations/secret-token/accept`, () =>
+      http.post(`${API_URL}/v1/invitations/secret-token/accept`, () =>
         HttpResponse.json({
           userGrn: "grn:root/iam/user/bob",
           role: "member",
@@ -52,8 +53,8 @@ describe("acceptInvitation", () => {
     "says why a %i %s refusal stopped the join, in its own words",
     async (status, kind, message) => {
       server.use(
-        http.post(`${API_URL}/invitations/spent/accept`, () =>
-          HttpResponse.json({ kind, message: "server text" }, { status }),
+        http.post(`${API_URL}/v1/invitations/spent/accept`, () =>
+          problem(status, kind, "server text"),
         ),
       );
 

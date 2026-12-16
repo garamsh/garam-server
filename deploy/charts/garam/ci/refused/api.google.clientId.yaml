@@ -4,7 +4,7 @@
 # sign-in method is silently absent.
 api:
   google:
-    redirectUrl: https://garam.example/auth/callback/google
+    redirectUrl: https://garam.example/v1/auth/callback/google
     clientSecret:
       secretName: garam-google
       secretKey: client-secret

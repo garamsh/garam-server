@@ -13,6 +13,7 @@ import {
 
 const reportedAgentGrn = reportedAgent.grn;
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -59,7 +60,7 @@ describe("the People directory", () => {
   it("lists a registered bot among the bots with its owner, opening the list every member reads (ADR-0309)", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
           bots: [
             {
@@ -103,11 +104,8 @@ describe("the People directory", () => {
 
   it("says a refused list of people, never an empty one", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -119,11 +117,8 @@ describe("the People directory", () => {
 
   it("says where the bots could not be read, and lists the people", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -157,7 +152,7 @@ describe("the People directory", () => {
   it("reads only the organization it is opened in", async () => {
     const asked: string[] = [];
     server.use(
-      http.get(`${API_URL}/orgs/globex/members`, () => {
+      http.get(`${API_URL}/v1/orgs/globex/members`, () => {
         asked.push("globex members");
         return HttpResponse.json([
           {
@@ -168,11 +163,11 @@ describe("the People directory", () => {
           },
         ]);
       }),
-      http.get(`${API_URL}/orgs/globex/agents`, () => {
+      http.get(`${API_URL}/v1/orgs/globex/agents`, () => {
         asked.push("globex agents");
         return HttpResponse.json([]);
       }),
-      http.get(`${API_URL}/orgs/globex/presence`, () => {
+      http.get(`${API_URL}/v1/orgs/globex/presence`, () => {
         asked.push("globex presence");
         return HttpResponse.json({ entries: [] });
       }),
@@ -190,7 +185,7 @@ describe("the People directory", () => {
   it("marks each person online, away or offline by what garam reports, and an agent the same way, since it reports too", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({
           entries: [
             {
@@ -221,7 +216,7 @@ describe("the People directory", () => {
   it("shows one who has not reported as offline", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({ entries: [] }),
       ),
     );
@@ -234,11 +229,8 @@ describe("the People directory", () => {
   it("shows no dot when presence was refused, rather than a false offline", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -250,7 +242,7 @@ describe("the People directory", () => {
   it("says an unanswered presence read, never everyone offline", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () => HttpResponse.error()),
     );
     await render();
     expect(screen.queryByText("Offline")).toBeNull();
@@ -264,7 +256,7 @@ describe("the People directory", () => {
   it("words the dots in Korean", async () => {
     language.value = "ko";
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({ entries: [] }),
       ),
     );

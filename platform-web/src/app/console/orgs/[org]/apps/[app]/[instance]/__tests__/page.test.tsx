@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
 }));
 
-const INSTANCE = `${API_URL}/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
+const INSTANCE = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
 
 function renderPage(tab?: string) {
   return renderServerComponent(
@@ -230,7 +230,7 @@ describe("instance page, declared bots", () => {
 
   function availability(status: string, reason: string) {
     server.use(
-      http.get(`${API_URL}/orgs/acme/bots/:bot/availability`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/availability`, () =>
         HttpResponse.json({ status, reason }),
       ),
     );
@@ -369,7 +369,7 @@ describe("instance page, declared bots", () => {
     async (status, sentence) => {
       declare(declaration("decl-1", "scout"));
       server.use(
-        http.get(`${API_URL}/orgs/acme/bots/decl-1/availability`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/bots/decl-1/availability`, () =>
           HttpResponse.json({ code: "x", message: "x" }, { status }),
         ),
       );
@@ -383,8 +383,10 @@ describe("instance page, declared bots", () => {
 
   it("says none is declared on an app that hosts bots", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/installations/garam-bot-connector`, () =>
-        HttpResponse.json({ ...botConnectorInstallation, botHosting: true }),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector`,
+        () =>
+          HttpResponse.json({ ...botConnectorInstallation, botHosting: true }),
       ),
     );
 
@@ -403,8 +405,10 @@ describe("instance page, declared bots", () => {
 
   it("says the list is refused rather than showing it empty", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/installations/garam-bot-connector`, () =>
-        HttpResponse.json({ ...botConnectorInstallation, botHosting: true }),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector`,
+        () =>
+          HttpResponse.json({ ...botConnectorInstallation, botHosting: true }),
       ),
       http.get(`${INSTANCE}/declarations`, () =>
         HttpResponse.json({ code: "x", message: "x" }, { status: 403 }),

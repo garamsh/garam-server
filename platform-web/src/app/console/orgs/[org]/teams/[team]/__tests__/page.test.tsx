@@ -15,6 +15,7 @@ import {
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The removal action revalidates the page it came from.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -28,7 +29,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs/acme/teams/eng",
 }));
 
-const MEMBERS = `${API_URL}/orgs/acme/groups/eng/members`;
+const MEMBERS = `${API_URL}/v1/orgs/acme/groups/eng/members`;
 
 function params(org: string, team: string) {
   return { params: Promise.resolve({ org, team }) };
@@ -81,7 +82,7 @@ describe("team page", () => {
     });
     server.use(
       membersAre(alice.grn, "grn:acme/iam/bot/rex"),
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [bot("rex", "Rex"), bot("ivy", "Ivy")] }),
       ),
     );
@@ -112,7 +113,7 @@ describe("team page", () => {
   it("offers only the people and agents the team does not hold", async () => {
     server.use(
       membersAre(alice.grn),
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json([
           aliceMembership,
           {
@@ -142,7 +143,7 @@ describe("team page", () => {
     const removed: string[] = [];
     server.use(
       membersAre(first, second),
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([reportedAgent, { ...reportedAgent, grn: second }]),
       ),
       http.delete(`${MEMBERS}/:member`, ({ params }) => {
@@ -197,8 +198,8 @@ describe("team page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+        problem(403, "denied", "no"),
       ),
     );
 
@@ -267,8 +268,8 @@ describe("team page", () => {
       allowed.unmount();
 
       server.use(
-        http.get(`${API_URL}/orgs/acme/${segment}`, () =>
-          HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
+        http.get(`${API_URL}/v1/orgs/acme/${segment}`, () =>
+          problem(403, "denied", "no"),
         ),
       );
 
@@ -318,8 +319,8 @@ describe("team page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups/eng`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
+      http.get(`${API_URL}/v1/orgs/acme/groups/eng`, () =>
+        problem(403, "denied", "no"),
       ),
     );
 
@@ -334,11 +335,8 @@ describe("team page", () => {
 
   it("renders not-found for a team that does not exist", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/groups/eng`, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "no" },
-          { status: 404 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/groups/eng`, () =>
+        problem(404, "not_found", "no"),
       ),
     );
 
@@ -354,12 +352,8 @@ describe("team page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
-      ),
-      http.get(`${API_URL}/orgs/acme/*`, () =>
-        HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 }),
-      ),
+      http.get(`${API_URL}/v1/orgs/acme`, () => problem(403, "denied", "no")),
+      http.get(`${API_URL}/v1/orgs/acme/*`, () => problem(403, "denied", "no")),
     );
 
     await expect(renderTeam()).rejects.toThrow("NEXT_NOT_FOUND");
@@ -488,7 +482,7 @@ describe("team page", () => {
     const asked: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/permission-checks`,
+        `${API_URL}/v1/orgs/acme/permission-checks`,
         async ({ request }) => {
           const body = (await request.json()) as {
             checks: { action: string }[];

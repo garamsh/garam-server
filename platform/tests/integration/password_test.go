@@ -197,7 +197,7 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 		nil, nil, nil, nil, api.Config{SessionTTL: time.Hour})
 	handler := apigen.Handler(srv)
 	register := func(token string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/auth/password/register", strings.NewReader(
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
 			fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, token, integrationPassword)))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -209,9 +209,9 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 
 	rec := register(tokens[1])
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	// The control for the search: the refusal carries a message, so
+	// The control for the search: the refusal carries a detail, so
 	// what is absent below is the schema and not the whole body.
-	require.Contains(t, rec.Body.String(), `"message"`)
+	require.Contains(t, rec.Body.String(), `"detail"`)
 	for _, leaked := range []string{"users_pkey", "SQLSTATE", "23505", "duplicate key", "constraint"} {
 		assert.NotContains(t, rec.Body.String(), leaked,
 			"the response names something only Postgres and the schema know")
@@ -258,7 +258,7 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 		return rec
 	}
 
-	rec := post("/auth/password/register",
+	rec := post("/v1/auth/password/register",
 		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, token, integrationPassword))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_credentials"))
@@ -267,20 +267,20 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_at IS NOT NULL", token))
 
-	accepted := post("/auth/password/login", fmt.Sprintf(`{"username":"alice","password":%q}`, integrationPassword))
+	accepted := post("/v1/auth/password/login", fmt.Sprintf(`{"username":"alice","password":%q}`, integrationPassword))
 	require.Equal(t, http.StatusOK, accepted.Code, accepted.Body.String())
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"a verification that succeeded holds no slot")
 
 	// The two refusals, against the real store: one status, one body.
-	wrongPassword := post("/auth/password/login", `{"username":"alice","password":"wrong-password-entirely"}`)
-	unknownUser := post("/auth/password/login", `{"username":"mallory","password":"wrong-password-entirely"}`)
+	wrongPassword := post("/v1/auth/password/login", `{"username":"alice","password":"wrong-password-entirely"}`)
+	unknownUser := post("/v1/auth/password/login", `{"username":"mallory","password":"wrong-password-entirely"}`)
 	assert.Equal(t, http.StatusUnauthorized, wrongPassword.Code)
 	assert.Equal(t, unknownUser.Code, wrongPassword.Code)
 	assert.Equal(t, unknownUser.Body.String(), wrongPassword.Body.String())
-	// The control for the search below: the refusal carries a message,
+	// The control for the search below: the refusal carries a detail,
 	// so what is absent is the password and not the whole body.
-	require.Contains(t, wrongPassword.Body.String(), "message")
+	require.Contains(t, wrongPassword.Body.String(), `"detail"`)
 	assert.NotContains(t, wrongPassword.Body.String(), "wrong-password-entirely")
 	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"and each failure keeps its slot")

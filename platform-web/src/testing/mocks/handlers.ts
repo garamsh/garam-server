@@ -27,6 +27,7 @@ import type {
   IamPolicyDetail,
   Project,
 } from "@/features/orgs";
+import { problem } from "@/testing/mocks/problem";
 
 type OrgSearch = components["schemas"]["OrgSearch"];
 type FoundKind = components["schemas"]["FoundKind"]["kind"];
@@ -601,7 +602,7 @@ export function answerPermissionChecks(
   decide: (action: string) => "allow" | "deny" | "unknown",
 ) {
   return http.post(
-    `${API_URL}/orgs/acme/permission-checks`,
+    `${API_URL}/v1/orgs/acme/permission-checks`,
     async ({ request }) => {
       const { checks } = PermissionCheckRequest.parse(await request.json());
       const misplaced = checks.find(
@@ -610,12 +611,10 @@ export function answerPermissionChecks(
           check.resource !== undefined,
       );
       if (misplaced) {
-        return HttpResponse.json(
-          {
-            kind: "invalid_argument",
-            message: `${misplaced.action} is not checked on a ${misplaced.resource?.type}`,
-          },
-          { status: 400 },
+        return problem(
+          400,
+          "invalid_argument",
+          `${misplaced.action} is not checked on a ${misplaced.resource?.type}`,
         );
       }
       return HttpResponse.json({
@@ -638,7 +637,7 @@ export function answerExplanations(
   ) => Omit<PermissionExplanation, "action" | "resource">,
 ) {
   return http.get(
-    `${API_URL}/orgs/acme/permission-explanation`,
+    `${API_URL}/v1/orgs/acme/permission-explanation`,
     ({ request }) => {
       const action = new URL(request.url).searchParams.get("action") ?? "";
       return HttpResponse.json({ action, ...explain(action) });
@@ -721,10 +720,7 @@ const PolicyWrite = z.object({
 });
 
 function invalid(message: string) {
-  return HttpResponse.json(
-    { kind: "invalid_argument", message },
-    { status: 400 },
-  );
+  return problem(400, "invalid_argument", message);
 }
 
 /**
@@ -758,9 +754,9 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
 
 export const handlers = [
   ...routes.map(({ path, body }) =>
-    http.get(`${API_URL}${path}`, () => HttpResponse.json(body)),
+    http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
   ),
-  http.get(`${API_URL}/orgs/:org/search`, ({ params, request }) => {
+  http.get(`${API_URL}/v1/orgs/:org/search`, ({ params, request }) => {
     const query = new URL(request.url).searchParams;
     return HttpResponse.json(
       searchFixtures(
@@ -770,7 +766,7 @@ export const handlers = [
       ),
     );
   }),
-  http.post(`${API_URL}/orgs/acme/iam-policies`, async ({ request }) => {
+  http.post(`${API_URL}/v1/orgs/acme/iam-policies`, async ({ request }) => {
     const { name, body } = PolicyWrite.parse(await request.json());
     const refusal = refusedBody(body);
     if (name === undefined || name.trim() === "")
@@ -788,16 +784,13 @@ export const handlers = [
     );
   }),
   http.post(
-    `${API_URL}/orgs/acme/iam-policies/:policy/versions`,
+    `${API_URL}/v1/orgs/acme/iam-policies/:policy/versions`,
     async ({ params, request }) => {
       const detail = [denyDeletes, engineeringAdmins].find(
         ({ policy }) => policy.id === params.policy,
       );
       if (detail === undefined) {
-        return HttpResponse.json(
-          { kind: "not_found", message: "no such policy" },
-          { status: 404 },
-        );
+        return problem(404, "not_found", "no such policy");
       }
       const { body } = PolicyWrite.parse(await request.json());
       if (body.kind !== detail.policy.kind) {
@@ -816,7 +809,7 @@ export const handlers = [
   // An owner may take every action, by the owner role.
   answerPermissionChecks(() => "allow"),
   answerExplanations(() => ownerAllows),
-  http.get(`${API_URL}/orgs/acme/permission-holders`, () =>
+  http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
     HttpResponse.json({
       holders: [{ type: "user", grn: alice.grn, nickname: alice.nickname }],
     }),
@@ -825,10 +818,7 @@ export const handlers = [
 
 /** What the backend answers on a route it guards, without a session. */
 function noSession() {
-  return HttpResponse.json(
-    { kind: "unauthenticated", message: "no session" },
-    { status: 401 },
-  );
+  return problem(401, "unauthenticated", "no session");
 }
 
 /**
@@ -841,8 +831,8 @@ export function signedOut() {
   return [
     ...routes
       .filter((route) => route.guarded)
-      .map(({ path }) => http.get(`${API_URL}${path}`, noSession)),
-    http.post(`${API_URL}/orgs/acme/permission-checks`, noSession),
+      .map(({ path }) => http.get(`${API_URL}/v1${path}`, noSession)),
+    http.post(`${API_URL}/v1/orgs/acme/permission-checks`, noSession),
   ];
 }
 
@@ -854,6 +844,8 @@ export function signedOut() {
 export function signedOutWith(providers: string[]) {
   return [
     ...signedOut(),
-    http.get(`${API_URL}/auth/providers`, () => HttpResponse.json(providers)),
+    http.get(`${API_URL}/v1/auth/providers`, () =>
+      HttpResponse.json(providers),
+    ),
   ];
 }

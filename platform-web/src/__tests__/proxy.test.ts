@@ -122,17 +122,17 @@ describe("proxy /api/*", () => {
 
   it.each([
     [
-      "/api/orgs/acme/people?limit=5&after=x",
-      "/orgs/acme/people?limit=5&after=x",
+      "/api/v1/orgs/acme/people?limit=5&after=x",
+      "/v1/orgs/acme/people?limit=5&after=x",
     ],
     [
-      "/api/auth/google/callback?code=a%2Fb",
-      "/auth/google/callback?code=a%2Fb",
+      "/api/v1/auth/google/callback?code=a%2Fb",
+      "/v1/auth/google/callback?code=a%2Fb",
     ],
     ["/api", "/"],
     [
-      "/api/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",
-      "/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",
+      "/api/v1/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",
+      "/v1/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",
     ],
   ])("sends %s to %s, the backend's own path", async (path, want) => {
     const response = (await proxyServing("http://backend.invalid:8080"))(
@@ -146,17 +146,17 @@ describe("proxy /api/*", () => {
 
   it("keeps a path prefix the backend's address carries", async () => {
     const response = (await proxyServing("http://gateway.invalid/garam"))(
-      request("/api/me"),
+      request("/api/v1/me"),
     );
 
     expect(response.headers.get("x-middleware-rewrite")).toBe(
-      "http://gateway.invalid/garam/me",
+      "http://gateway.invalid/garam/v1/me",
     );
   });
 
   it("answers a request with no session cookie from the backend, not with a sign-in redirect", async () => {
     const response = (await proxyServing("http://backend.invalid:8080"))(
-      request("/api/me"),
+      request("/api/v1/me"),
     );
 
     // The OAuth round trip and `garam login` arrive without a cookie.
@@ -165,7 +165,7 @@ describe("proxy /api/*", () => {
   });
 
   it("runs on /api and what is under it, and on no path that only starts with it", () => {
-    for (const path of ["/api", "/api/me", "/api/a/b/c"]) {
+    for (const path of ["/api", "/api/v1/me", "/api/a/b/c"]) {
       expect(
         unstable_doesMiddlewareMatch({
           config,

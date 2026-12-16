@@ -47,12 +47,12 @@ func TestRegisterPassword_ConflictCarriesNoneOfTheDriversText(t *testing.T) {
 
 	rec := f.do(t, "POST", "/auth/password/register", registerBody("second-tok", "alice", registeredPassword))
 	require.Equal(t, http.StatusConflict, rec.Code)
-	require.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+	require.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 	body := decodeBody[apigen.Error](t, rec)
 	assert.Equal(t, "already_exists", body.Kind)
 
 	for _, leaked := range []string{"users_pkey", "users", "SQLSTATE", "23505", "duplicate key"} {
-		assert.NotContains(t, body.Message, leaked,
+		assert.NotContains(t, detailOf(body), leaked,
 			"the response names something only the schema and the driver know")
 	}
 }
@@ -114,7 +114,7 @@ func TestDecodeJSON_AnswersABodyPastTheBoundWith413(t *testing.T) {
 	const bound = 1024
 	handler := http.MaxBytesHandler(f.handler, bound)
 	send := func(body *countingReader) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPatch, "/orgs/"+slug, body)
+		req := httptest.NewRequest(http.MethodPatch, versioned("/orgs/"+slug), body)
 		req.Header.Set("Content-Type", "application/json")
 		req.AddCookie(owner)
 		rec := httptest.NewRecorder()
@@ -128,10 +128,8 @@ func TestDecodeJSON_AnswersABodyPastTheBoundWith413(t *testing.T) {
 	over := &countingReader{body: nameBody(1 << 20)}
 	rec := send(over)
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
-	assert.Equal(t, apigen.Error{
-		Kind:    "invalid_argument",
-		Message: "the request body is larger than a request may carry",
-	}, decodeBody[apigen.Error](t, rec))
+	assert.Equal(t, problem(http.StatusRequestEntityTooLarge, "invalid_argument",
+		"the request body is larger than a request may carry"), decodeBody[apigen.Error](t, rec))
 	assert.Less(t, over.read, len(over.body)/16, "the body is not read whole")
 }
 
@@ -163,13 +161,13 @@ func TestServer_TellsAnEngineThatIsNotThereFromADecisionThatRefused(t *testing.T
 
 	rec = f.do(t, "PATCH", "/orgs/"+slug, `{"name":"acme2"}`, owner)
 	require.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Equal(t, apigen.Error{Kind: "permission_denied", Message: "insufficient role"},
+	assert.Equal(t, problem(http.StatusForbidden, "permission_denied", "insufficient role"),
 		decodeBody[apigen.Error](t, rec))
 
 	unreachable = errorx.New(errorx.KindUnavailable, "authz channel is TRANSIENT_FAILURE")
 	rec = f.do(t, "GET", "/orgs/"+slug, "", owner)
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Equal(t, apigen.Error{Kind: "unavailable", Message: "internal error"},
+	assert.Equal(t, problem(http.StatusServiceUnavailable, "unavailable", "internal error"),
 		decodeBody[apigen.Error](t, rec))
 }
 
@@ -187,14 +185,15 @@ func TestRecoverPanics_AnswersInsteadOfDroppingTheConnection(t *testing.T) {
 		func(http.ResponseWriter, *http.Request) { panic("handler defect") })))
 	t.Cleanup(server.Close)
 
-	resp, err := server.Client().Get(server.URL + "/orgs")
+	resp, err := server.Client().Get(server.URL + "/v1/orgs")
 	require.NoError(t, err, "the client read no answer at all")
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
-	assert.JSONEq(t, `{"kind":"internal","message":"internal error"}`, string(body))
+	assert.JSONEq(t, `{"type":"about:blank","title":"Internal Server Error","status":500,"kind":"internal","detail":"internal error"}`, string(body))
+	assert.Equal(t, "application/problem+json", resp.Header.Get("Content-Type"))
 }
 
 // marker is a value no message should ever repeat, distinctive enough
@@ -220,11 +219,9 @@ func TestBindingError_NamesTheParameterAndNotTheValue(t *testing.T) {
 	rec := f.do(t, "GET", "/orgs?limit="+marker, "")
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
-	assert.Equal(t, apigen.Error{
-		Kind:    "invalid_argument",
-		Message: "parameter limit is not in the required format",
-	}, decodeBody[apigen.Error](t, rec))
+	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+	assert.Equal(t, problem(http.StatusBadRequest, "invalid_argument",
+		"parameter limit is not in the required format"), decodeBody[apigen.Error](t, rec))
 	assert.NotContains(t, rec.Body.String(), marker,
 		"the body repeats what the caller submitted")
 
@@ -243,9 +240,7 @@ func TestBindingError_NamesAMissingParameter(t *testing.T) {
 	rec := f.do(t, "GET", "/auth/callback/google?state="+marker, "")
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Equal(t, apigen.Error{
-		Kind:    "invalid_argument",
-		Message: "query parameter code is required",
-	}, decodeBody[apigen.Error](t, rec))
+	assert.Equal(t, problem(http.StatusBadRequest, "invalid_argument",
+		"query parameter code is required"), decodeBody[apigen.Error](t, rec))
 	assert.NotContains(t, rec.Body.String(), marker)
 }

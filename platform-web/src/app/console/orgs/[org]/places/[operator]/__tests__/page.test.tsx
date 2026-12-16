@@ -13,6 +13,7 @@ import {
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -25,7 +26,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
 }));
 
-const OPERATOR = `${API_URL}/orgs/acme/operators/field-one`;
+const OPERATOR = `${API_URL}/v1/orgs/acme/operators/field-one`;
 
 function renderOperator(tab?: string) {
   return renderServerComponent(
@@ -122,10 +123,7 @@ describe("operator page", () => {
   it("says its keys were refused rather than none", async () => {
     server.use(
       http.get(`${OPERATOR}/keys`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -293,7 +291,7 @@ describe("operator page", () => {
 
   it("names a delegation's controllers rather than printing their GRNs", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json([
           fieldOne,
           {
@@ -327,12 +325,7 @@ describe("operator page", () => {
 
   it("says the operator is refused rather than missing when garam answers 403", async () => {
     server.use(
-      http.get(OPERATOR, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
-      ),
+      http.get(OPERATOR, () => problem(403, "permission_denied", "no")),
     );
 
     await renderOperator();
@@ -343,14 +336,7 @@ describe("operator page", () => {
   });
 
   it("renders not-found for an operator that is not registered", async () => {
-    server.use(
-      http.get(OPERATOR, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "no" },
-          { status: 404 },
-        ),
-      ),
-    );
+    server.use(http.get(OPERATOR, () => problem(404, "not_found", "no")));
 
     await expect(renderOperator()).rejects.toThrow("NEXT_NOT_FOUND");
   });

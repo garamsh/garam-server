@@ -11,6 +11,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -43,13 +44,13 @@ function currentStep(): HTMLElement | undefined {
 /** A hosted operator whose grant carries `operations`. */
 function hostedWith(operations: string[]) {
   return [
-    http.get(`${API_URL}/orgs/acme/operators`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
       HttpResponse.json([
         fieldOne,
         { ...fieldOne, grn: HOSTED, name: "Hosted", controlEndpoint: ENDPOINT },
       ]),
     ),
-    http.get(`${API_URL}/orgs/acme/operators/hosted/delegation`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators/hosted/delegation`, () =>
       HttpResponse.json({
         grantId: "grant-1",
         operatorGrn: HOSTED,
@@ -75,15 +76,15 @@ describe("new agent page", () => {
     await renderServerComponent(page());
     server.events.removeAllListeners();
 
-    expect(read).not.toContain("/orgs/acme/agent-templates");
-    expect(read).not.toContain("/orgs/acme/agent-definitions");
+    expect(read).not.toContain("/v1/orgs/acme/agent-templates");
+    expect(read).not.toContain("/v1/orgs/acme/agent-definitions");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { level: 2, name: "Define in garam" }),
     ).not.toBeInTheDocument();
     // The control: the page did read garam, for the operators whose
     // control service it creates through.
-    expect(read).toContain("/orgs/acme/operators");
+    expect(read).toContain("/v1/orgs/acme/operators");
   });
 
   it("is no dead end without a control service: it says why and links to where that is fixed", async () => {
@@ -108,11 +109,8 @@ describe("new agent page", () => {
     listed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await renderServerComponent(page());

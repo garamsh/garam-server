@@ -14,6 +14,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -62,7 +63,7 @@ function params(extra: Record<string, string> = {}) {
 
 function board() {
   server.use(
-    http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/board`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/products/${PRODUCT}/board`, () =>
       HttpResponse.json({
         product,
         processes: [
@@ -101,7 +102,7 @@ function board() {
 describe("products section", () => {
   it("lists the products with their open items and Store state", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/products`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/products`, () =>
         HttpResponse.json({ products: [product] }),
       ),
       answerPermissionChecks(() => "allow"),
@@ -128,10 +129,10 @@ describe("products section", () => {
     "says the orders received against the limit the organization set, and when they are all taken (%d of %s)",
     async (received, limit, text, full) => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/products`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/products`, () =>
           HttpResponse.json({ products: [product] }),
         ),
-        http.get(`${API_URL}/orgs/acme/product-limits`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/product-limits`, () =>
           HttpResponse.json({
             ...(limit === undefined ? {} : { ordersPerMonth: limit }),
             received,
@@ -164,10 +165,10 @@ describe("products section", () => {
     "says the time the bots spent on orders against the hours the organization set (%d min of %s h)",
     async (botMinutes, hours, text, full) => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/products`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/products`, () =>
           HttpResponse.json({ products: [product] }),
         ),
-        http.get(`${API_URL}/orgs/acme/product-limits`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/product-limits`, () =>
           HttpResponse.json({
             ...(hours === undefined ? {} : { botHoursPerMonth: hours }),
             received: 1,
@@ -191,10 +192,10 @@ describe("products section", () => {
 
   it("says the person's daily limit and offers no edit to one who may not manage", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/products`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/products`, () =>
         HttpResponse.json({ products: [product] }),
       ),
-      http.get(`${API_URL}/orgs/acme/product-limits`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/product-limits`, () =>
         HttpResponse.json({
           ordersPerPersonPerDay: 3,
           received: 1,
@@ -217,11 +218,8 @@ describe("products section", () => {
 
   it("says a refused read rather than an empty list", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/products`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/products`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await renderServerComponent(
@@ -249,7 +247,7 @@ describe("products section", () => {
     const posted: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/product-items/44444444-4444-4444-4444-444444444444/hand-on`,
+        `${API_URL}/v1/orgs/acme/product-items/44444444-4444-4444-4444-444444444444/hand-on`,
         async ({ request }) => {
           posted.push(await request.json());
           return HttpResponse.json({});
@@ -276,7 +274,7 @@ describe("products section", () => {
   it("lists the orders a product received with their states", async () => {
     board();
     server.use(
-      http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/orders`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/products/${PRODUCT}/orders`, () =>
         HttpResponse.json({
           orders: [
             {
@@ -330,7 +328,7 @@ describe("products section", () => {
     try {
       board();
       server.use(
-        http.get(`${API_URL}/orgs/acme/products/${PRODUCT}/orders`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/products/${PRODUCT}/orders`, () =>
           HttpResponse.json({ orders: [received] }),
         ),
       );
@@ -350,7 +348,7 @@ describe("products section", () => {
   it("shows a received order with its steps and conversation and lets the maker write", async () => {
     board();
     server.use(
-      http.get(`${API_URL}/orgs/acme/product-orders/o-1`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/product-orders/o-1`, () =>
         HttpResponse.json({
           order: received,
           files: [],
@@ -371,7 +369,7 @@ describe("products section", () => {
     const sent = vi.fn();
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/product-orders/o-1/messages`,
+        `${API_URL}/v1/orgs/acme/product-orders/o-1/messages`,
         async ({ request }) => {
           sent(await request.json());
           return HttpResponse.json({}, { status: 201 });

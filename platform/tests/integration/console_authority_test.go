@@ -46,7 +46,7 @@ func (s *authorityStack) mintBound(t *testing.T, cookie *http.Cookie, audience, 
 	}
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie, string(raw))
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie, string(raw))
 }
 
 // emptyBodySHA256 is the SHA-256 of the empty body every GET sends.
@@ -312,8 +312,8 @@ func TestControlEndpoint_IsTheDelegatingActNotARename(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
 	s.grant(t, "g-1", nil, consoleOperations...)
-	endpointPath := s.browser + "/orgs/acme/operators/hosted/control-endpoint"
-	operatorPath := s.browser + "/orgs/acme/operators/hosted"
+	endpointPath := s.browser + "/v1/orgs/acme/operators/hosted/control-endpoint"
+	operatorPath := s.browser + "/v1/orgs/acme/operators/hosted"
 
 	s.decisions.permit(s.memberGRN, org.ActionOperatorUpdate)
 	status, got := plain(t, http.MethodPatch, operatorPath, s.member, `{"name":"Hosted control"}`)

@@ -9,9 +9,12 @@ import { seedSignedInUser } from "./seed";
  * the console's: this site sends it there (ADR-0131).
  */
 async function invite(page: Page, orgSlug: string): Promise<string> {
-  const response = await page.request.post(`/api/orgs/${orgSlug}/invitations`, {
-    data: { role: "member" },
-  });
+  const response = await page.request.post(
+    `/api/v1/orgs/${orgSlug}/invitations`,
+    {
+      data: { role: "member" },
+    },
+  );
   expect(response.status()).toBe(201);
   const { token } = (await response.json()) as { token: string };
   return `/console/invitations/${token}`;

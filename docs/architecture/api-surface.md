@@ -15,6 +15,7 @@ authoritative for.
 - The issuer's endpoints
 - What a specification is authoritative for
 - What nothing checks
+- Stability and deprecation
 - Where a change to a surface lands
 - Not decided
 - Decisions this rests on
@@ -106,7 +107,7 @@ registration/key custody. Message issuer publication stays ADR-0101's.
 row keyed by the token's hash
 ([ADR-0005](./adr/0005-server-side-sessions.md)). Signing in mints it,
 either through a redirect provider — Google, and Apple, whose answer
-arrives by a form post that `POST /auth/callback/{provider}` turns
+arrives by a form post that `POST /v1/auth/callback/{provider}` turns
 into the `GET` callback
 ([ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md),
 [ADR-0235](./adr/0235-apple-is-a-provider-whose-form-post-callback-continues-as-the-get-callback-and-whose-subjects-are-its-own.md))
@@ -135,7 +136,7 @@ and a poll earlier than its code's interval answers `slow_down`
 live record of the login it claims to complete is refused as
 unauthenticated
 ([ADR-0028](./adr/0028-oauth-state-is-a-server-side-record.md)). Reading
-an invitation (`GET /invitations/{token}`) admits on the token alone,
+an invitation (`GET /v1/invitations/{token}`) admits on the token alone,
 because possession of it is the whole claim
 ([ADR-0006](./adr/0006-invitation-tokens.md)). It answers the
 organization's identifier and name, the role and whether the invitation
@@ -450,9 +451,9 @@ and not in the same place on every surface.
   No event carries a key, token, credential or certificate
   ([machine-identity.md](./machine-identity.md) §Credential events).
 - **An organization's send and change events are read on
-  `iam:audit.read`.** `listSendEvents` (`GET /orgs/{org}/send-events`)
+  `iam:audit.read`.** `listSendEvents` (`GET /v1/orgs/{org}/send-events`)
   answers the sends naming the organization as sender or recipient and
-  `listChangeEvents` (`GET /orgs/{org}/change-events`) its creation and
+  `listChangeEvents` (`GET /v1/orgs/{org}/change-events`) its creation and
   each member added, removed or given another role, newest first and
   paged by `limit` and `offset` like any list; the policy service
   decides the action
@@ -460,7 +461,7 @@ and not in the same place on every surface.
   [audit.md](./audit.md)).
 - **An organization's policy writes and denials are read on
   `iam:audit.read`.** `listAuditRecords`
-  (`GET /orgs/{org}/audit-records`, with `pageSize` and `pageToken`)
+  (`GET /v1/orgs/{org}/audit-records`, with `pageSize` and `pageToken`)
   relays the policy service's `ListAuditRecords` as the signed-in
   user, newest first and paged
   ([ADR-0176](./adr/0176-the-platform-relays-the-policy-services-audit-record-to-the-console-and-the-cli.md),
@@ -473,17 +474,17 @@ and not in the same place on every surface.
   derives `garam audit-records list` from it.
 - **An organization's events, its mail to every member and its bots'
   access log are the platform's own.** `listOrgEvents`
-  (`GET /orgs/{org}/events`, `iam:event.read`) answers what happened beyond
+  (`GET /v1/orgs/{org}/events`, `iam:event.read`) answers what happened beyond
   the audit, newest first, at most `limit` (1 to 100) and older by
   `before` with `beforeId`, the cursor being the time and id of the oldest
-  entry held; `sendOrgMail` (`POST /orgs/{org}/mail`, `iam:mail.send`) keeps
+  entry held; `sendOrgMail` (`POST /v1/orgs/{org}/mail`, `iam:mail.send`) keeps
   one mail for each member and answers how many it reached;
-  `listMyOrgMail` (`GET /me/org-mail`) reads one's own;
-  `listOrgRegisteredBotAccess` (`GET /orgs/{org}/registered-bot-access`,
+  `listMyOrgMail` (`GET /v1/me/org-mail`) reads one's own;
+  `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
 - **An organization's role links, guardrails and permits are relayed
-  to the policy service.** `/orgs/{org}/iam-policies` serves
+  to the policy service.** `/v1/orgs/{org}/iam-policies` serves
   `createIamPolicy`, `listIamPolicies`, `getIamPolicy`,
   `deleteIamPolicy`, `createIamPolicyVersion`, `activateIamPolicy` and
   `rollbackIamPolicy`, the kind (`role-link`, `guardrail`, `permit`)
@@ -494,7 +495,7 @@ and not in the same place on every surface.
   reached, 504 when the call times out, and a write refused stores
   nothing. The platform answers 400 itself for a role link it
   derives from a membership. `listIamPolicies` is the service's read,
-  not filtered here. The `/orgs/{org}/policies*` operations are removed
+  not filtered here. The `/v1/orgs/{org}/policies*` operations are removed
   ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)),
   and the store and tables behind them wait for round 14 of #1796
   ([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md),
@@ -644,9 +645,9 @@ item 6 adds two read-only operations to the browser-facing listener,
 both answered from `lib/grn`'s generated catalogue and neither reading
 an entity.
 
-- **`getRegistry`** (`GET /registry`) lists each service with its types
+- **`getRegistry`** (`GET /v1/registry`) lists each service with its types
   and its actions.
-- **`describeGrn`** (`GET /registry/grn?grn=<name>`) answers a name's
+- **`describeGrn`** (`GET /v1/registry/grn?grn=<name>`) answers a name's
   service, type, entity type, parent, locator and the actions that
   apply to its type. The name is a query parameter, never a path
   segment. A name of a service or type no manifest declares is answered
@@ -671,8 +672,8 @@ and `platform/api/openapi.yaml` declares no scheme for anything else.
   and its groups with no role statements ([authz.md](./authz.md) §An
   agent on the browser-facing listener).
 - **What it never reaches**, whatever a policy grants: any operation
-  outside `/orgs/{org}` for the organization its GRN names — sign-in,
-  sessions, the device grant, `/me`, the organization list and
+  outside `/v1/orgs/{org}` for the organization its GRN names — sign-in,
+  sessions, the device grant, `/v1/me`, the organization list and
   creation, and invitations by token — and `issueOperatorKey`,
   `createInvitation`, `mintOperationAuthority` and
   `approveAgentEnrollment` inside it.
@@ -710,9 +711,9 @@ With none, none is registered and nothing else changes.
 apps are the callers named here.** The cluster-connection surface's
 caller is an instance of the `garam-bot-connector` app, registering with
 no token and then presenting an instance's token, and the
-browser-facing surface serves `/orgs/{org}/apps`,
-`/orgs/{org}/installations` and
-`/orgs/{org}/installations/{installation}/instances` in place of the
+browser-facing surface serves `/v1/orgs/{org}/apps`,
+`/v1/orgs/{org}/installations` and
+`/v1/orgs/{org}/installations/{installation}/instances` in place of the
 cluster routes ([apps.md](./apps.md)).
 
 ## What a specification is authoritative for
@@ -757,7 +758,8 @@ address holds the specification and nothing under `docs/`:
 - **The `version` field promises nothing across versions**
   ([ADR-0049](./adr/0049-neither-published-specification-promises-anything-across-versions.md)),
   and the image tag of ADR-0039 names a build rather than either
-  document. That stays true until a release carries a tested window
+  document. For `platform/api/openapi.yaml` the contract's version is
+  its paths' `/v1` instead (§Stability and deprecation). That stays true until a release carries a tested window
   for the contract a file defines: ADR-0079 accepts adjacent-release
   compatibility for the interservice contracts, unbuilt, and the pull
   request building that test changes the file's sentence.
@@ -781,14 +783,14 @@ one status and kind cover refusals a client must tell apart (#1380): an
 invitation used against one that lapsed, and each rule a policy document
 breaks, with `path`, a JSON Pointer into the document. The codes are
 listed in `platform/api/openapi.yaml` `Error.reason`; a client branches
-on them and never on `message`, and one that does not know a code reads
+on them and never on `detail`, and one that does not know a code reads
 the kind as before. A reason the policy relay's gRPC client reads from
 the service's `ErrorInfo` status detail
 (`platform/internal/wire/error.go`) is the code the API answers
 unchanged.
 
 **A provider sign-in can land on a path of one of garam's apps.**
-`POST /auth/login/{provider}` starts the same flow as `GET` and takes
+`POST /v1/auth/login/{provider}` starts the same flow as `GET` and takes
 `app` and `next` in its form body (ADR-0135). `app` names the console,
 which is also the choice where it is absent, and any other value is
 refused
@@ -875,6 +877,36 @@ and otherwise held by the code that owns the rule.
 `PolicyRollback.version` is both: `format: int32` is the width the
 policy service stores a version at, and `minimum: 1` is its own rule,
 which it refuses a version below (#865).
+
+## Stability and deprecation
+
+The browser listener's contract is versioned by its paths
+([ADR-0327](./adr/0327-the-browser-api-is-served-under-v1-answers-a-refusal-as-an-rfc-9457-problem-and-keeps-a-deprecated-path-answering-ninety-days.md)):
+
+- **Every path of `platform/api/openapi.yaml` is under `/v1`**, except
+  the issuer's `/.well-known/openid-configuration`, `/oauth/jwks` and
+  `/oauth/token` (§The issuer's endpoints). The probes and `/metrics`
+  carry no prefix, and neither does anything on the machine listener.
+  A change that breaks a caller of a `/v1` path is not made under
+  `/v1`. A provider's redirect URL ends in
+  `/v1/auth/callback/{provider}`, and a browser reaches the listener
+  at `/api/v1/…` through the web apps' rewrite, which passes the path
+  on unchanged.
+- **A path is deprecated before it is removed, and answers at least
+  ninety days after.** From the change that marks its operation
+  `deprecated: true`, every answer carries `Deprecation: @<unix
+  seconds>` (RFC 9745) and `Sunset: <HTTP-date>` (RFC 8594). The table
+  of deprecated routes is `deprecatedRoutes` in
+  `platform/internal/api/deprecation.go`, keyed by the route pattern
+  the router matched and applied by the `Deprecations` middleware
+  `serve api` wraps every route in; a test holds each entry to the
+  ninety days. It is empty: nothing under `/v1` is deprecated.
+- **A refusal is an RFC 9457 problem**, `application/problem+json`:
+  `type` `about:blank`, `title` the reason phrase, `status`, `detail`
+  for a person and `instance` the request's path, with `kind`,
+  `reason`, `path` and `resource` as extension members. The one writer
+  is `writeError` in `platform/internal/api/error.go`; the schema is
+  `Error` in the specification, which states the members' meaning.
 
 ## Where a change to a surface lands
 
@@ -1004,6 +1036,10 @@ document owes an update.
 - [ADR-0050](./adr/0050-a-specification-states-its-listeners-5xx-once-and-declares-none-per-operation.md)
   — a specification states its listener's 5xx once and declares none
   per operation
+- [ADR-0327](./adr/0327-the-browser-api-is-served-under-v1-answers-a-refusal-as-an-rfc-9457-problem-and-keeps-a-deprecated-path-answering-ninety-days.md)
+  — the browser API is served under `/v1`, answers a refusal as an
+  RFC 9457 problem, and keeps a deprecated path answering ninety days;
+  supersedes ADR-0049 for `platform/api/openapi.yaml`
 - [ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)
   — an operator and an agent each report state on the machine listener,
   on a route of its own, fenced by the assignment's epoch

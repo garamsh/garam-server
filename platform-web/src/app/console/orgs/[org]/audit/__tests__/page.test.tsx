@@ -11,6 +11,7 @@ import {
   guardrailCreated,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -21,7 +22,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const RECORDS = `${API_URL}/orgs/acme/audit-records`;
+const RECORDS = `${API_URL}/v1/orgs/acme/audit-records`;
 
 // The console layout mounts the provider a `<Time>` needs.
 function renderAudit(page?: string) {
@@ -35,7 +36,7 @@ function renderAudit(page?: string) {
 }
 
 function refuse() {
-  return HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 });
+  return problem(403, "denied", "no");
 }
 
 describe("audit page", () => {
@@ -131,7 +132,7 @@ describe("audit page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme`, refuse),
+      http.get(`${API_URL}/v1/orgs/acme`, refuse),
       http.get(RECORDS, refuse),
     );
 
@@ -153,10 +154,7 @@ describe("audit page", () => {
 
     server.use(
       http.get(RECORDS, () =>
-        HttpResponse.json(
-          { kind: "deadline_exceeded", message: "no answer in time" },
-          { status: 504 },
-        ),
+        problem(504, "deadline_exceeded", "no answer in time"),
       ),
     );
     await renderAudit();

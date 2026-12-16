@@ -290,7 +290,7 @@ describe("command palette", () => {
 
   it("shows an agent by the name the search answers with (ADR-0119)", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/search`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/search`, () =>
         HttpResponse.json({
           found: [
             {
@@ -321,7 +321,7 @@ describe("command palette", () => {
 
   it("answers a few of each kind and links the list for the rest", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/search`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/search`, () =>
         HttpResponse.json({
           found: [
             {

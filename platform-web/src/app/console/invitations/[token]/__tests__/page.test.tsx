@@ -6,8 +6,9 @@ import InvitationPage from "@/app/console/invitations/[token]/page";
 import { API_URL, acmeInvitation } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
-const PREVIEW = `${API_URL}/invitations/secret-token`;
+const PREVIEW = `${API_URL}/v1/invitations/secret-token`;
 
 function renderPage() {
   return renderServerComponent(
@@ -67,10 +68,7 @@ describe("invitation page", () => {
   it("says an unknown token is not a valid link", async () => {
     server.use(
       http.get(PREVIEW, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "invitation not found" },
-          { status: 404 },
-        ),
+        problem(404, "not_found", "invitation not found"),
       ),
     );
 

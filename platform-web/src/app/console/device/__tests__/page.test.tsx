@@ -8,6 +8,7 @@ import DeviceRedirect from "@/app/device/page";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -15,7 +16,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const APPROVAL = `${API_URL}/auth/device/approval`;
+const APPROVAL = `${API_URL}/v1/auth/device/approval`;
 
 function renderDevice(query: Record<string, string> = {}) {
   return renderServerComponent(
@@ -91,12 +92,10 @@ describe("device page", () => {
   it("says a code garam holds nothing pending for, and keeps what was typed", async () => {
     server.use(
       http.post(APPROVAL, () =>
-        HttpResponse.json(
-          {
-            kind: "not_found",
-            message: "no pending device authorization has that code",
-          },
-          { status: 404 },
+        problem(
+          404,
+          "not_found",
+          "no pending device authorization has that code",
         ),
       ),
     );

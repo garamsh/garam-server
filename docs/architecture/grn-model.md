@@ -90,7 +90,7 @@ organization. Tenancy is structural, not a flag.
   itself (ADR-0137), so for that type the first segment is `root` and
   is not `resource.org`.
 - **A short form** drops `grn:<org>/` in one place: the route of an
-  operation whose path carries `/orgs/{org}`, and the names in a
+  operation whose path carries `/v1/orgs/{org}`, and the names in a
   request to it. The name is expanded before it is stored, compared,
   signed or sent, so every stored or transmitted name is the full
   form.
@@ -139,8 +139,8 @@ table describes what they declare. `codehub.cedarschema` declares
 is codehub's immutable one. A caller of the policy service's HTTP
 binding may send the type `grn` and have this table's entity type read
 from the id.
-Built (#1788): `GET /registry` answers the services with their types
-and actions, and `GET /registry/grn?grn=<name>` answers a name's
+Built (#1788): `GET /v1/registry` answers the services with their types
+and actions, and `GET /v1/registry/grn?grn=<name>` answers a name's
 service, type, entity type, parent, locator and the actions that apply
 to its type, both from the catalogue alone and reading no entity.
 

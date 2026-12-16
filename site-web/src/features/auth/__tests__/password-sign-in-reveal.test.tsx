@@ -8,6 +8,7 @@ import { PasswordSignInReveal } from "@/features/auth/components/password-sign-i
 import { enter } from "@/testing/enter";
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -54,7 +55,7 @@ describe("password sign-in reveal", () => {
 
   it("signs a password-only account in once revealed", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () =>
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
         HttpResponse.json(alice, {
           headers: {
             "set-cookie":
@@ -85,11 +86,8 @@ describe("password sign-in reveal", () => {
 
   it("announces a refusal as an alert", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () =>
-        HttpResponse.json(
-          { kind: "unauthenticated", message: "refused" },
-          { status: 401 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
+        problem(401, "unauthenticated", "refused"),
       ),
     );
     const user = userEvent.setup();

@@ -10,6 +10,7 @@ import { enter } from "@/testing/enter";
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -23,8 +24,8 @@ const PASSWORD = "correct-horse-battery-staple";
 /** Answers as garam does when a sign-in is refused. */
 function refuses(status: number, kind: string, message: string) {
   server.use(
-    http.post(`${API_URL}/auth/password/login`, () =>
-      HttpResponse.json({ kind, message }, { status }),
+    http.post(`${API_URL}/v1/auth/password/login`, () =>
+      problem(status, kind, message),
     ),
   );
 }
@@ -117,7 +118,7 @@ describe("password sign-in form", () => {
 
   it("lands on the return path it was handed once signed in", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () =>
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
         HttpResponse.json(alice, {
           headers: {
             "set-cookie":
@@ -149,12 +150,9 @@ describe("password sign-in form", () => {
     // here would answer a third way and say which of the two it had.
     const sent: unknown[] = [];
     server.use(
-      http.post(`${API_URL}/auth/password/login`, async ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/login`, async ({ request }) => {
         sent.push(await request.json());
-        return HttpResponse.json(
-          { kind: "unauthenticated", message: "no" },
-          { status: 401 },
-        );
+        return problem(401, "unauthenticated", "no");
       }),
     );
 
@@ -167,19 +165,16 @@ describe("password sign-in form", () => {
   it("sends the password in the body of a POST and puts it on no page", async () => {
     const seen: { method: string; url: string }[] = [];
     server.use(
-      http.post(`${API_URL}/auth/password/login`, ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/login`, ({ request }) => {
         seen.push({ method: request.method, url: request.url });
-        return HttpResponse.json(
-          { kind: "unauthenticated", message: "no" },
-          { status: 401 },
-        );
+        return problem(401, "unauthenticated", "no");
       }),
     );
 
     const refused = await signIn("alice", PASSWORD);
 
     expect(seen).toEqual([
-      { method: "POST", url: `${API_URL}/auth/password/login` },
+      { method: "POST", url: `${API_URL}/v1/auth/password/login` },
     ]);
     expect(refused.rendered).not.toContain(PASSWORD);
     expect(document.body.innerHTML).not.toContain(PASSWORD);
@@ -187,7 +182,9 @@ describe("password sign-in form", () => {
 
   it("keeps the typed username when the API does not answer", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () => HttpResponse.error()),
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
+        HttpResponse.error(),
+      ),
     );
 
     const refused = await signIn("alice", PASSWORD);

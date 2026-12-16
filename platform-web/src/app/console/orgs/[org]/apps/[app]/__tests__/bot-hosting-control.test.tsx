@@ -9,7 +9,7 @@ import { server } from "@/testing/setup";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const URL_ = `${API_URL}/orgs/acme/installations/deploy-helper/bot-hosting`;
+const URL_ = `${API_URL}/v1/orgs/acme/installations/deploy-helper/bot-hosting`;
 
 function renderControl(granted: boolean) {
   return render(

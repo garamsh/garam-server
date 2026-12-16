@@ -38,7 +38,7 @@ describe("delete instance form", () => {
     const deleted: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/installations/garam-bot-connector/instances/:instance`,
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/:instance`,
         ({ request }) => {
           deleted.push(new URL(request.url).pathname);
           return new HttpResponse(null, { status: 204 });
@@ -78,7 +78,7 @@ describe("delete instance form", () => {
       ),
     ).toBeInTheDocument();
     expect(deleted).toEqual([
-      "/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c",
+      "/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c",
     ]);
   });
 });

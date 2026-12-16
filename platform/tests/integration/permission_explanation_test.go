@@ -96,7 +96,7 @@ func (s *explainStack) get(t *testing.T, path string, query url.Values, cookie *
 // explain asks why cookie may or may not take action on acme itself.
 func (s *explainStack) explain(t *testing.T, cookie *http.Cookie, action string) apigen.PermissionExplanation {
 	t.Helper()
-	status, body := s.get(t, "/orgs/acme/permission-explanation", url.Values{"action": {action}}, cookie)
+	status, body := s.get(t, "/v1/orgs/acme/permission-explanation", url.Values{"action": {action}}, cookie)
 	require.Equal(t, http.StatusOK, status, body)
 	var answer apigen.PermissionExplanation
 	require.NoError(t, json.Unmarshal([]byte(body), &answer))
@@ -113,7 +113,7 @@ func (s *explainStack) holders(t *testing.T, cookie *http.Cookie, action string,
 	if offset != "" {
 		q.Set("offset", offset)
 	}
-	status, body := s.get(t, "/orgs/acme/permission-holders", q, cookie)
+	status, body := s.get(t, "/v1/orgs/acme/permission-holders", q, cookie)
 	var answer apigen.PermissionHolders
 	if status == http.StatusOK {
 		require.NoError(t, json.Unmarshal([]byte(body), &answer))
@@ -163,10 +163,10 @@ func TestExplainPermission_LeavesOperationDecidedActionsToTheOperation(t *testin
 func TestExplainPermission_RefusesAHalfNamedResource(t *testing.T) {
 	s := newExplainStack(t)
 
-	status, body := s.get(t, "/orgs/acme/permission-explanation",
+	status, body := s.get(t, "/v1/orgs/acme/permission-explanation",
 		url.Values{"action": {org.ActionGroupUpdate}, "resourceType": {"group"}}, s.ada)
 	assert.Equal(t, http.StatusBadRequest, status, body)
-	status, body = s.get(t, "/orgs/acme/permission-explanation",
+	status, body = s.get(t, "/v1/orgs/acme/permission-explanation",
 		url.Values{"action": {org.ActionGroupUpdate}, "resourceType": {"group"}, "resourceId": {"eng"}}, s.ada)
 	assert.Equal(t, http.StatusOK, status, body)
 }

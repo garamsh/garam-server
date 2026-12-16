@@ -17,6 +17,7 @@ import {
   DELETE_HELD_BACK,
   POLICY_SERVICE_TIMED_OUT,
 } from "@/features/orgs/api/policy-refusal";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -25,7 +26,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const POLICIES = `${API_URL}/orgs/acme/iam-policies`;
+const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 /** The policy every refusal below is answered for. */
 const REFUSED = `${POLICIES}/${DENY_DELETES_ID}`;
 /** The policy the same write is accepted for: the control. */
@@ -78,10 +79,7 @@ function form(fields: Record<string, string>): FormData {
 }
 
 function refuse(refusal: (typeof REFUSALS)[number]) {
-  return HttpResponse.json(
-    { kind: refusal.kind, message: refusal.message },
-    { status: refusal.status },
-  );
+  return problem(refusal.status, refusal.kind, refusal.message);
 }
 
 describe("activatePolicy", () => {

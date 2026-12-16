@@ -12,6 +12,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -24,7 +25,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
 }));
 
-const KEYS = `${API_URL}/orgs/acme/operators/field-one/keys`;
+const KEYS = `${API_URL}/v1/orgs/acme/operators/field-one/keys`;
 
 function keysAre(...keys: unknown[]) {
   server.use(http.get(KEYS, () => HttpResponse.json({ keys })));
@@ -56,13 +57,13 @@ const CONTROL = {
 /** Lists field-one beside a control service whose record names it. */
 function pairedWithControlService(controlKeys: unknown[] = []) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/operators/field-one-control`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators/field-one-control`, () =>
       HttpResponse.json(CONTROL),
     ),
-    http.get(`${API_URL}/orgs/acme/operators`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
       HttpResponse.json([fieldOne, CONTROL]),
     ),
-    http.get(`${API_URL}/orgs/acme/operators/field-one-control/keys`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators/field-one-control/keys`, () =>
       HttpResponse.json({ keys: controlKeys }),
     ),
   );
@@ -104,7 +105,7 @@ describe("connect operator page", () => {
   it("keeps the pair's wizard when a read fails, so issuing's re-render keeps its keys", async () => {
     pairedWithControlService();
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators/field-one-control/keys`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators/field-one-control/keys`, () =>
         HttpResponse.error(),
       ),
     );
@@ -201,14 +202,7 @@ describe("connect operator page", () => {
   });
 
   it("says the keys were refused rather than offering a first key", async () => {
-    server.use(
-      http.get(KEYS, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
-      ),
-    );
+    server.use(http.get(KEYS, () => problem(403, "permission_denied", "no")));
 
     await renderPage();
 

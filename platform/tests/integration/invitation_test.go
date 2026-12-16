@@ -61,7 +61,7 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 	handler := apigen.Handler(srv)
 	read := func(token string) (int, apigen.InvitationPreview) {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/invitations/"+token, nil))
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/invitations/"+token, nil))
 		var preview apigen.InvitationPreview
 		if rec.Code == http.StatusOK {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
@@ -76,7 +76,7 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 	assert.Equal(t, "Acme Robotics", before.OrgName)
 	assert.Equal(t, apigen.RoleMember, before.Role)
 
-	req := httptest.NewRequest(http.MethodPost, "/auth/password/register", strings.NewReader(
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
 		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, live, integrationPassword)))
 	req.Header.Set("Content-Type", "application/json")
 	registered := httptest.NewRecorder()
@@ -194,7 +194,7 @@ func TestAcceptInvitation_TwoRacingAcceptsJoinOne(t *testing.T) {
 		cookies = append(cookies, &http.Cookie{Name: "garam_session", Value: token})
 	}
 	accept := func(token string, c *http.Cookie) *http.Request {
-		req := httptest.NewRequest(http.MethodPost, "/invitations/"+token+"/accept", nil)
+		req := httptest.NewRequest(http.MethodPost, "/v1/invitations/"+token+"/accept", nil)
 		req.AddCookie(c)
 		return req
 	}
@@ -224,7 +224,7 @@ func TestRegisterPassword_TwoRacingRegistrationsCreateOneAccount(t *testing.T) {
 	st := newInvitationStack(t)
 	p := st.pool
 	register := func(token, username string) *http.Request {
-		req := httptest.NewRequest(http.MethodPost, "/auth/password/register", strings.NewReader(
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
 			fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q}`, token, username, integrationPassword)))
 		req.Header.Set("Content-Type", "application/json")
 		return req
@@ -274,10 +274,10 @@ func TestInvitation_AnAcceptRacingARegistrationAdmitsOne(t *testing.T) {
 
 	for round := range raceRounds {
 		orgGRN, token := st.invite(t, fmt.Sprintf("acme-%d", round))
-		accept := httptest.NewRequest(http.MethodPost, "/invitations/"+token+"/accept", nil)
+		accept := httptest.NewRequest(http.MethodPost, "/v1/invitations/"+token+"/accept", nil)
 		accept.AddCookie(&http.Cookie{Name: "garam_session", Value: session})
 		account := fmt.Sprintf("grn:root/iam/user/local-dave-%d", round)
-		register := httptest.NewRequest(http.MethodPost, "/auth/password/register", strings.NewReader(
+		register := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
 			fmt.Sprintf(`{"invitationToken":%q,"username":"dave-%d","password":%q}`, token, round, integrationPassword)))
 		register.Header.Set("Content-Type", "application/json")
 

@@ -87,7 +87,7 @@ func TestSessionHandoff_RefusesABearer(t *testing.T) {
 	f := newFixture(t)
 	cookie := f.sessionCookieFor(t, "ada", "Ada")
 
-	req := httptest.NewRequest("POST", "/auth/handoff", strings.NewReader(fmt.Sprintf(`{"state":%q}`, handoffState)))
+	req := httptest.NewRequest("POST", versioned("/auth/handoff"), strings.NewReader(fmt.Sprintf(`{"state":%q}`, handoffState)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cookie.Value)
 	rec := httptest.NewRecorder()

@@ -105,10 +105,24 @@ type causeRecorder interface {
 	RecordCause(err error)
 }
 
-// writeError renders an errorx error as the spec's Error body. The
-// HTTP status is the wire mapping of the error kind (internal/wire);
-// errorx stays transport-agnostic and the mapping is shared by every
-// surface.
+// requestPather is the same middleware's writer answering the path of
+// the request it serves, which a problem body names as its `instance`
+// (RFC 9457). The seam is declared here for the reason causeRecorder
+// is; a writer without it gives a body with no instance.
+type requestPather interface {
+	RequestPath() string
+}
+
+// problemType is every problem body's `type`: the status is the
+// problem, and `kind` and `reason` say which refusal it was. No URL
+// is minted for a page that does not exist (ADR-0327).
+const problemType = "about:blank"
+
+// writeError renders an errorx error as the spec's Error body, an RFC
+// 9457 problem whose extension members are garam's kind, reason, path
+// and resource (ADR-0327). The HTTP status is the wire mapping of the
+// error kind (internal/wire); errorx stays transport-agnostic and the
+// mapping is shared by every surface.
 func writeError(w http.ResponseWriter, err error) {
 	status := wire.StatusOf(errorx.KindOf(err))
 	switch {
@@ -130,14 +144,25 @@ func writeError(w http.ResponseWriter, err error) {
 	// project wrote every part of it (wire.MessageOf): a driver error
 	// names a table, a constraint and a SQLSTATE, and a decoder quotes
 	// the body it could not read.
-	body := apigen.Error{Kind: errorx.KindOf(err).String(), Message: wire.MessageOf(err)}
+	detail := wire.MessageOf(err)
 	disclosed := wire.IsAuthored(err)
 	if status >= http.StatusInternalServerError {
 		// Above 500 nothing of the chain reaches the client, authored
 		// or not: this project's own message can still carry a GRN,
 		// never a row value.
-		body.Message = "internal error"
+		detail = "internal error"
 		disclosed = false
+	}
+	body := apigen.Error{
+		Type:   problemType,
+		Title:  http.StatusText(status),
+		Status: status,
+		Detail: &detail,
+		Kind:   errorx.KindOf(err).String(),
+	}
+	if pather, ok := w.(requestPather); ok {
+		instance := pather.RequestPath()
+		body.Instance = &instance
 	}
 	// Whatever the body withheld reaches the request log instead, at
 	// every status rather than above 500 alone: below it the kind's
@@ -168,17 +193,27 @@ func writeError(w http.ResponseWriter, err error) {
 	if recorder, ok := w.(causeRecorder); ok && !disclosed {
 		recorder.RecordCause(err)
 	}
-	writeJSON(w, status, body)
+	writeProblem(w, status, body)
+}
+
+// writeProblem encodes a problem body as `application/problem+json`
+// (RFC 9457 §3), the media type every refusal of this listener carries.
+func writeProblem(w http.ResponseWriter, status int, body apigen.Error) {
+	writeBody(w, status, "application/problem+json", body)
 }
 
 // writeJSON encodes v as JSON with the given status. A status of 204
 // writes no body.
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	writeBody(w, status, "application/json", v)
+}
+
+func writeBody(w http.ResponseWriter, status int, contentType string, v any) {
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
 	// A failed write after WriteHeader cannot be reported to the
 	// client; the server logs at the transport layer.

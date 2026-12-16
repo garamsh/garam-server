@@ -5,10 +5,11 @@ import { updateGroup } from "@/features/orgs/api/update-group";
 import { API_URL, engineering } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const GROUP = `${API_URL}/orgs/acme/groups/eng`;
+const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;
 
 function form(name: string): FormData {
   const data = new FormData();
@@ -39,10 +40,7 @@ describe("updateGroup", () => {
     server.use(
       http.patch(GROUP, () =>
         refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : HttpResponse.json({ ...engineering, name: "Platform" }),
       ),
     );

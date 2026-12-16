@@ -13,7 +13,7 @@ describe("Google sign-in button", () => {
     const button = screen.getByRole("button", { name: "Sign in with Google" });
     const form = button.closest("form");
     expect(form).toHaveAttribute("method", "post");
-    expect(form).toHaveAttribute("action", "/api/auth/login/google");
+    expect(form).toHaveAttribute("action", "/api/v1/auth/login/google");
     expect(form?.querySelector('input[name="next"]')).toBeNull();
   });
 
@@ -23,7 +23,7 @@ describe("Google sign-in button", () => {
     const form = screen
       .getByRole("button", { name: "Sign in with Google" })
       .closest("form");
-    expect(form).toHaveAttribute("action", "/api/auth/login/google");
+    expect(form).toHaveAttribute("action", "/api/v1/auth/login/google");
     expect(
       form?.querySelector('input[type="hidden"][name="next"]'),
     ).toHaveValue("/console/invitations/tok-1");

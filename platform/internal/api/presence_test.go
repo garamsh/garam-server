@@ -407,7 +407,7 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	for name, header := range map[string]string{
 		"none": "", "empty bearer": "Bearer ", "basic": "Basic " + token, "not a bot credential": "Bearer not-a-credential",
 	} {
-		req := httptest.NewRequest("PUT", f.botPath(bot, "/presence"), strings.NewReader(body))
+		req := httptest.NewRequest("PUT", versioned(f.botPath(bot, "/presence")), strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if header != "" {
 			req.Header.Set("Authorization", header)

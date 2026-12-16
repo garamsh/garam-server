@@ -13,6 +13,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -42,11 +43,11 @@ const item = (id: string, title: string, state: string, context?: string) => ({
 
 function answerWork(items: unknown[], assignee?: (url: URL) => void) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/work-items`, ({ request }) => {
+    http.get(`${API_URL}/v1/orgs/acme/work-items`, ({ request }) => {
       assignee?.(new URL(request.url));
       return HttpResponse.json({ items });
     }),
-    http.get(`${API_URL}/orgs/acme/presence`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
       HttpResponse.json({
         entries: [
           {
@@ -104,11 +105,8 @@ describe("a person's Working on", () => {
   it("says a refused read of the work, never an empty list", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/work-items`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -122,11 +120,8 @@ describe("a person's Working on", () => {
     language.value = "en";
     answerWork([]);
     server.use(
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -151,7 +146,7 @@ describe("a person's Working on", () => {
     answerWork([]);
     let sent: unknown;
     server.use(
-      http.post(`${API_URL}/orgs/acme/work-items`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/work-items`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(item("w9", "Review", "working"), {
           status: 201,
@@ -187,10 +182,13 @@ describe("a person's Working on", () => {
     answerWork([item("w1", "Mine to move", "working")]);
     let moved: unknown;
     server.use(
-      http.patch(`${API_URL}/orgs/acme/work-items/w1`, async ({ request }) => {
-        moved = await request.json();
-        return HttpResponse.json(item("w1", "Mine to move", "done"));
-      }),
+      http.patch(
+        `${API_URL}/v1/orgs/acme/work-items/w1`,
+        async ({ request }) => {
+          moved = await request.json();
+          return HttpResponse.json(item("w1", "Mine to move", "done"));
+        },
+      ),
     );
     await render();
 

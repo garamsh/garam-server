@@ -7,6 +7,7 @@ import { transferOrgOwnership } from "@/features/orgs/api/transfer-org-ownership
 import { updateOrgMember } from "@/features/orgs/api/update-org-member";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -24,21 +25,14 @@ function form(fields: Record<string, string>): FormData {
 }
 
 const lastOwner = () =>
-  HttpResponse.json(
-    {
-      kind: "failed_precondition",
-      message: "last owner",
-      reason: "last_owner",
-    },
-    { status: 409 },
-  );
+  problem(409, "failed_precondition", "last owner", { reason: "last_owner" });
 
 describe("updateOrgMember", () => {
   it("patches the member's role by their GRN", async () => {
     const sent: unknown[] = [];
     server.use(
       http.patch(
-        `${API_URL}/orgs/acme/members/${encodeURIComponent(MEMBER)}`,
+        `${API_URL}/v1/orgs/acme/members/${encodeURIComponent(MEMBER)}`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({});
@@ -58,7 +52,7 @@ describe("updateOrgMember", () => {
   it("sends nothing for a role garam does not know", async () => {
     const sent: unknown[] = [];
     server.use(
-      http.patch(`${API_URL}/orgs/acme/members/:member`, () => {
+      http.patch(`${API_URL}/v1/orgs/acme/members/:member`, () => {
         sent.push(1);
         return HttpResponse.json({});
       }),
@@ -74,7 +68,9 @@ describe("updateOrgMember", () => {
   });
 
   it("says that the last owner cannot be demoted", async () => {
-    server.use(http.patch(`${API_URL}/orgs/acme/members/:member`, lastOwner));
+    server.use(
+      http.patch(`${API_URL}/v1/orgs/acme/members/:member`, lastOwner),
+    );
 
     const state = await updateOrgMember(
       { status: "idle" },
@@ -93,7 +89,7 @@ describe("removeOrgMember", () => {
   it("deletes the member it names", async () => {
     const removed: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/acme/members/:member`, ({ params }) => {
+      http.delete(`${API_URL}/v1/orgs/acme/members/:member`, ({ params }) => {
         removed.push(String(params.member));
         return new HttpResponse(null, { status: 204 });
       }),
@@ -111,7 +107,7 @@ describe("removeOrgMember", () => {
   it("sends nothing without a member", async () => {
     const removed: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/acme/members/:member`, ({ params }) => {
+      http.delete(`${API_URL}/v1/orgs/acme/members/:member`, ({ params }) => {
         removed.push(String(params.member));
         return new HttpResponse(null, { status: 204 });
       }),
@@ -132,7 +128,7 @@ describe("transferOrgOwnership", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/transfer-ownership`,
+        `${API_URL}/v1/orgs/acme/transfer-ownership`,
         async ({ request }) => {
           sent.push(await request.json());
           return new HttpResponse(null, { status: 204 });
@@ -154,7 +150,7 @@ describe("leaveOrg", () => {
   it("leaves, then goes to the organizations", async () => {
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/leave`,
+        `${API_URL}/v1/orgs/acme/leave`,
         () => new HttpResponse(null, { status: 204 }),
       ),
     );
@@ -165,7 +161,7 @@ describe("leaveOrg", () => {
   });
 
   it("stays and says why when the last owner tries to leave", async () => {
-    server.use(http.post(`${API_URL}/orgs/acme/leave`, lastOwner));
+    server.use(http.post(`${API_URL}/v1/orgs/acme/leave`, lastOwner));
 
     const state = await leaveOrg({ status: "idle" }, form({ org: "acme" }));
 

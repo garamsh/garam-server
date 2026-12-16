@@ -5,6 +5,7 @@ import { registerOperator } from "@/features/orgs/api/register-operator";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -26,7 +27,7 @@ describe("registerOperator", () => {
   it("registers the identifier alone and opens the operator's setup, where its key is issued", async () => {
     const posted: unknown[] = [];
     server.use(
-      http.post(`${API_URL}/orgs/acme/operators`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/operators`, async ({ request }) => {
         posted.push(await request.json());
         return HttpResponse.json(fieldOne, { status: 201 });
       }),
@@ -44,11 +45,8 @@ describe("registerOperator", () => {
 
   it("answers a refusal in garam's words and opens nothing", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/operators`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "operator exists" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/operators`, () =>
+        problem(409, "already_exists", "operator exists"),
       ),
     );
 
@@ -63,7 +61,7 @@ describe("registerOperator", () => {
   it("registers a cluster manager with its control service in one request, and opens the pair's setup (#1636)", async () => {
     const posted: unknown[] = [];
     server.use(
-      http.post(`${API_URL}/orgs/acme/operators`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/operators`, async ({ request }) => {
         posted.push(await request.json());
         return HttpResponse.json(fieldOne, { status: 201 });
       }),
@@ -93,7 +91,7 @@ describe("registerOperator", () => {
   it("refuses a control service identifier outside the character rule without a request", async () => {
     const posted: unknown[] = [];
     server.use(
-      http.post(`${API_URL}/orgs/acme/operators`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/operators`, async ({ request }) => {
         posted.push(await request.json());
         return HttpResponse.json(fieldOne, { status: 201 });
       }),

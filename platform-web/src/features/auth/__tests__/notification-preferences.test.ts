@@ -7,6 +7,7 @@ import {
 } from "@/features/auth/api/notification-preferences";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const held = {
   notifications: { chats: true, handOffs: true, faults: true, email: false },
@@ -16,7 +17,7 @@ const held = {
 describe("the member's notification preferences", () => {
   it("reads what the platform holds", async () => {
     server.use(
-      http.get(`${API_URL}/me/preferences`, () => HttpResponse.json(held)),
+      http.get(`${API_URL}/v1/me/preferences`, () => HttpResponse.json(held)),
     );
 
     expect(await readNotifications()).toEqual({
@@ -28,7 +29,7 @@ describe("the member's notification preferences", () => {
   it("writes the one kind named and answers what the platform now holds", async () => {
     const bodies: unknown[] = [];
     server.use(
-      http.patch(`${API_URL}/me/preferences`, async ({ request }) => {
+      http.patch(`${API_URL}/v1/me/preferences`, async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({
           ...held,
@@ -49,7 +50,7 @@ describe("the member's notification preferences", () => {
   it("refuses a kind it does not know without asking the platform", async () => {
     const asked: string[] = [];
     server.use(
-      http.patch(`${API_URL}/me/preferences`, () => {
+      http.patch(`${API_URL}/v1/me/preferences`, () => {
         asked.push("patch");
         return HttpResponse.json(held);
       }),
@@ -63,17 +64,11 @@ describe("the member's notification preferences", () => {
 
   it("says it is unavailable when the platform refuses the read or the write", async () => {
     server.use(
-      http.get(`${API_URL}/me/preferences`, () =>
-        HttpResponse.json(
-          { kind: "internal", message: "down" },
-          { status: 500 },
-        ),
+      http.get(`${API_URL}/v1/me/preferences`, () =>
+        problem(500, "internal", "down"),
       ),
-      http.patch(`${API_URL}/me/preferences`, () =>
-        HttpResponse.json(
-          { kind: "invalid_argument", message: "no" },
-          { status: 400 },
-        ),
+      http.patch(`${API_URL}/v1/me/preferences`, () =>
+        problem(400, "invalid_argument", "no"),
       ),
     );
 

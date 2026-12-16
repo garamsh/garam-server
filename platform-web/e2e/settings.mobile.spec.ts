@@ -48,7 +48,7 @@ test.describe("settings and an invitation, on a phone", () => {
       signedIn,
     }) => {
       const response = await page.request.post(
-        `/api/orgs/${signedIn.orgSlug}/invitations`,
+        `/api/v1/orgs/${signedIn.orgSlug}/invitations`,
         { data: { role: "member" } },
       );
       expect(response.status()).toBe(201);

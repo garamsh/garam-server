@@ -27,7 +27,7 @@ type stubProvider struct{}
 func (stubProvider) Name() string { return "stub" }
 
 func (stubProvider) AuthCodeURL(state, _ string) string {
-	return "https://idp.example/auth?state=" + state
+	return "https://idp.example/v1/auth?state=" + state
 }
 
 func (stubProvider) Exchange(context.Context, string, string) (*authn.Identity, error) {
@@ -54,7 +54,7 @@ func TestLogin_EndpointShedsPastTheLiveStateBound(t *testing.T) {
 	handler := apigen.Handler(srv)
 
 	login := func() int {
-		req := httptest.NewRequest(http.MethodGet, "/auth/login/stub", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v1/auth/login/stub", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec.Code

@@ -264,7 +264,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, deps ...health.De
 	health.Register(mux, deps...)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
-		Middlewares: []apigen.MiddlewareFunc{api.RecoverPanics, o.logRequests},
+		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.

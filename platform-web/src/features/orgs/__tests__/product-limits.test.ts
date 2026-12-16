@@ -17,15 +17,18 @@ describe("setProductLimits", () => {
   it("sends a limit left empty as no limit", async () => {
     let body: unknown;
     server.use(
-      http.put(`${API_URL}/orgs/acme/product-limits`, async ({ request }) => {
-        body = await request.json();
-        return HttpResponse.json({
-          received: 0,
-          botMinutes: 0,
-          since: "2026-12-01T00:00:00Z",
-          until: "2027-01-01T00:00:00Z",
-        });
-      }),
+      http.put(
+        `${API_URL}/v1/orgs/acme/product-limits`,
+        async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({
+            received: 0,
+            botMinutes: 0,
+            since: "2026-12-01T00:00:00Z",
+            until: "2027-01-01T00:00:00Z",
+          });
+        },
+      ),
     );
 
     const state = await setProductLimits(

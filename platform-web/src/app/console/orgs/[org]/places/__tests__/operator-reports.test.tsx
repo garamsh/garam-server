@@ -15,6 +15,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -81,7 +82,7 @@ function service(
 function acme(services: Service[], controllers: object[] = [fieldOne]) {
   const asked: Record<string, number> = {};
   server.use(
-    http.get(`${API_URL}/orgs/acme/operators`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
       HttpResponse.json([
         ...controllers,
         ...services.map((s) => ({
@@ -92,15 +93,12 @@ function acme(services: Service[], controllers: object[] = [fieldOne]) {
         })),
       ]),
     ),
-    http.get(`${API_URL}/orgs/acme/operators/field-one/delegation`, () =>
-      HttpResponse.json(
-        { kind: "not_found", message: "none" },
-        { status: 404 },
-      ),
+    http.get(`${API_URL}/v1/orgs/acme/operators/field-one/delegation`, () =>
+      problem(404, "not_found", "none"),
     ),
     ...services.flatMap((s) => [
       http.get(
-        `${API_URL}/orgs/acme/operators/${s.identifier}/delegation`,
+        `${API_URL}/v1/orgs/acme/operators/${s.identifier}/delegation`,
         () =>
           HttpResponse.json({
             grantId: `g-${s.identifier}`,
@@ -359,7 +357,7 @@ describe("an operator's page: its reported images and last contact", () => {
   it("says not checked, and why, where garam does not answer for the operators that host a control service", async () => {
     acme([service({ answer: answering(reportFrom(fieldOne.grn)) })]);
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () => HttpResponse.error()),
     );
 
     await renderOperator();
@@ -468,7 +466,7 @@ describe("the places list: each cluster's last contact", () => {
   it("says a connected cluster with no recorded contact has no report yet", async () => {
     acme([service({ answer: answering() })]);
     server.use(
-      http.get(`${API_URL}/orgs/acme/operators`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
         HttpResponse.json([
           fieldOne,
           {

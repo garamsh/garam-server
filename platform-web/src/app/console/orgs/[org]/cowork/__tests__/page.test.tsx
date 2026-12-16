@@ -26,6 +26,7 @@ import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -127,11 +128,7 @@ const SYNC = node("n-sync", "garam release/Meetings/Weekly sync", "page", {
 });
 const TEAM = node("n-team", "Team schedule", "schedule");
 
-const denied = () =>
-  HttpResponse.json(
-    { kind: "permission_denied", message: "no" },
-    { status: 403 },
-  );
+const denied = () => problem(403, "permission_denied", "no");
 
 /** The Cowork reads of one organization, `children` by drawer path. */
 function answer(
@@ -143,43 +140,38 @@ function answer(
 ) {
   server.use(
     http.get(
-      `${API_URL}/orgs/acme/cowork/nodes/:node/backlinks`,
+      `${API_URL}/v1/orgs/acme/cowork/nodes/:node/backlinks`,
       ({ params }) =>
         HttpResponse.json({ nodes: backlinks[String(params.node)] ?? [] }),
     ),
-    http.get(`${API_URL}/orgs/acme`, () =>
+    http.get(`${API_URL}/v1/orgs/acme`, () =>
       HttpResponse.json({
         grn: "grn:root/iam/org/acme",
         name: "Acme",
         createdAt: "2026-12-01T00:00:00Z",
       }),
     ),
-    http.get(`${API_URL}/orgs/acme/cowork/nodes`, ({ request }) => {
+    http.get(`${API_URL}/v1/orgs/acme/cowork/nodes`, ({ request }) => {
       const parent = new URL(request.url).searchParams.get("parent") ?? "";
       const list = children[parent] ?? { nodes: [] };
       return list === "denied" ? denied() : HttpResponse.json(list);
     }),
-    http.get(`${API_URL}/orgs/acme/cowork/nodes/:node`, ({ params }) => {
+    http.get(`${API_URL}/v1/orgs/acme/cowork/nodes/:node`, ({ params }) => {
       const found = nodes[String(params.node)];
-      return found
-        ? HttpResponse.json(found)
-        : HttpResponse.json(
-            { kind: "not_found", message: "no" },
-            { status: 404 },
-          );
+      return found ? HttpResponse.json(found) : problem(404, "not_found", "no");
     }),
-    http.get(`${API_URL}/orgs/acme/cowork/tree`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/cowork/tree`, () =>
       HttpResponse.json({
         nodes: [TRASH, MEMORY, RELEASE, MEETINGS, SYNC, TEAM],
       }),
     ),
-    http.get(`${API_URL}/orgs/acme/cowork/pins`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/cowork/pins`, () =>
       HttpResponse.json({ nodes: [SYNC] }),
     ),
-    http.get(`${API_URL}/orgs/acme/cowork/nodes/:node/sharing`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/cowork/nodes/:node/sharing`, () =>
       HttpResponse.json(sharing),
     ),
-    http.get(`${API_URL}/orgs/acme/cowork/nodes/:node/comments`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/cowork/nodes/:node/comments`, () =>
       HttpResponse.json({ comments }),
     ),
     answerPermissionChecks(() => "allow"),
@@ -277,7 +269,7 @@ describe("the organization's Cowork", () => {
     answer({}, { "n-board": board });
     server.use(
       http.patch(
-        `${API_URL}/orgs/acme/cowork/nodes/:node`,
+        `${API_URL}/v1/orgs/acme/cowork/nodes/:node`,
         async ({ request }) => {
           sent.push(
             (await request.json()) as { version: number; body: string },
@@ -324,11 +316,8 @@ describe("the organization's Cowork", () => {
     const board = node("n-board", "Board", "canvas", { body: BOARD_BODY });
     answer({}, { "n-board": board });
     server.use(
-      http.patch(`${API_URL}/orgs/acme/cowork/nodes/:node`, () =>
-        HttpResponse.json(
-          { kind: "conflict", message: "the same lines changed" },
-          { status: 409 },
-        ),
+      http.patch(`${API_URL}/v1/orgs/acme/cowork/nodes/:node`, () =>
+        problem(409, "conflict", "the same lines changed"),
       ),
     );
     await renderServerComponent(
@@ -558,7 +547,7 @@ describe("the Cowork layout", () => {
 
   it("reports nothing where the tree was refused", async () => {
     answer({});
-    server.use(http.get(`${API_URL}/orgs/acme/cowork/tree`, () => denied()));
+    server.use(http.get(`${API_URL}/v1/orgs/acme/cowork/tree`, () => denied()));
     await renderServerComponent(
       CoworkLayout({
         children: <Probe />,
@@ -605,13 +594,13 @@ describe("schedules and to-dos (ADR-0294)", () => {
 
   function people() {
     server.use(
-      http.get(`${API_URL}/orgs/acme/cowork/my-schedule`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/cowork/my-schedule`, () =>
         HttpResponse.json({ nodes: [SYNC_AT] }),
       ),
-      http.get(`${API_URL}/orgs/acme/cowork/my-todos`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () =>
         HttpResponse.json({ nodes: [REVIEW, SHIP] }),
       ),
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
           bots: [
             {
@@ -654,7 +643,7 @@ describe("schedules and to-dos (ADR-0294)", () => {
     answer({ "": { nodes: [RELEASE] } });
     people();
     server.use(
-      http.get(`${API_URL}/orgs/acme/cowork/my-todos`, () => denied()),
+      http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () => denied()),
     );
     await renderServerComponent(
       CoworkHome({
@@ -735,7 +724,7 @@ describe("references (ADR-0298)", () => {
   it("draws a body's links and mentions as chips, and lists what links a page", async () => {
     answer({}, { "n-plan": PLAN }, undefined, undefined, { "n-plan": [SYNC] });
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [] }),
       ),
     );
@@ -799,7 +788,7 @@ describe("the schedule and to-do writes", () => {
     const sent: unknown[] = [];
     server.use(
       http.patch(
-        `${API_URL}/orgs/acme/cowork/nodes/:node`,
+        `${API_URL}/v1/orgs/acme/cowork/nodes/:node`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json(node("n-x", "x", "todo"));
@@ -937,20 +926,23 @@ describe("a page's Share, Publish and Export (screen 09)", () => {
     const sent: { method: string; body: unknown }[] = [];
     server.use(
       http.put(
-        `${API_URL}/orgs/acme/cowork/nodes/n-sync/sharing`,
+        `${API_URL}/v1/orgs/acme/cowork/nodes/n-sync/sharing`,
         async ({ request }) => {
           sent.push({ method: "share", body: await request.json() });
           return HttpResponse.json({ shares: [], recipients: [] });
         },
       ),
-      http.put(`${API_URL}/orgs/acme/cowork/nodes/n-sync/publication`, () => {
-        sent.push({ method: "publish", body: null });
-        return HttpResponse.json({
-          token: "t",
-          by: ALICE,
-          at: "2026-12-13T09:00:00Z",
-        });
-      }),
+      http.put(
+        `${API_URL}/v1/orgs/acme/cowork/nodes/n-sync/publication`,
+        () => {
+          sent.push({ method: "publish", body: null });
+          return HttpResponse.json({
+            token: "t",
+            by: ALICE,
+            at: "2026-12-13T09:00:00Z",
+          });
+        },
+      ),
     );
     const share = new FormData();
     share.set("org", "acme");

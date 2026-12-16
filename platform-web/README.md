@@ -16,7 +16,7 @@ Setup, the dev server, and the Playwright run command live in the
 - `src/app/console/` — the authenticated shell and the org dashboard.
 - `src/proxy.ts` — redirects visitors without a session cookie to the
   site's `/login`, and `/`, `/login` and `/register` to the site; the
-  shell re-verifies the session against `/me`.
+  shell re-verifies the session against `/v1/me`.
 - `src/features/` — vertical slices (`auth`, `orgs`, …): API calls,
   components, helpers.
 - `src/lib/garam.ts` — server-side API client; attaches the session

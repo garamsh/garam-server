@@ -30,7 +30,7 @@ func (s *explainStack) group(t *testing.T, slug string, members ...grn.GRN) grn.
 // GRNs in the order answered.
 func (s *explainStack) groupsListed(t *testing.T, cookie *http.Cookie, query url.Values) []string {
 	t.Helper()
-	status, body := s.get(t, "/orgs/acme/groups", query, cookie)
+	status, body := s.get(t, "/v1/orgs/acme/groups", query, cookie)
 	require.Equal(t, http.StatusOK, status, body)
 	var groups []apigen.Group
 	require.NoError(t, json.Unmarshal([]byte(body), &groups))
@@ -86,12 +86,12 @@ func TestListGroups_MemberMeIsReadOnGroupRead(t *testing.T) {
 
 	s.decisions.forbid(s.bobGRN, org.ActionGroupRead)
 
-	status, body := s.get(t, "/orgs/acme/groups", mine, s.bob)
+	status, body := s.get(t, "/v1/orgs/acme/groups", mine, s.bob)
 	assert.Equal(t, http.StatusForbidden, status, body)
-	status, body = s.get(t, "/orgs/acme/groups", nil, s.bob)
+	status, body = s.get(t, "/v1/orgs/acme/groups", nil, s.bob)
 	assert.Equal(t, http.StatusForbidden, status, "the unfiltered list refuses him the same way: %s", body)
 	assert.Equal(t, []string{s.eng.String()}, s.groupsListed(t, s.ada, mine), "the owner, whom the forbid does not reach")
 
-	status, body = s.get(t, "/orgs/acme/groups", url.Values{"member": {s.adaGRN.String()}}, s.ada)
+	status, body = s.get(t, "/v1/orgs/acme/groups", url.Values{"member": {s.adaGRN.String()}}, s.ada)
 	assert.Equal(t, http.StatusBadRequest, status, "member names the caller alone: %s", body)
 }

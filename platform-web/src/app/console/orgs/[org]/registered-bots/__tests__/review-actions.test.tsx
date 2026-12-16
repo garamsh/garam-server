@@ -7,6 +7,7 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
 import { ReviewActions } from "../_components/review-actions";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
@@ -50,10 +51,13 @@ describe("ReviewActions", () => {
   it("offers the owner only the end of an active registration, worded for them (ADR-0309)", async () => {
     const ended: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/acme/registered-bots/ivy`, ({ request }) => {
-        ended.push(request.method);
-        return new HttpResponse(null, { status: 204 });
-      }),
+      http.delete(
+        `${API_URL}/v1/orgs/acme/registered-bots/ivy`,
+        ({ request }) => {
+          ended.push(request.method);
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
     );
     const user = userEvent.setup();
     renderActions("active", 2, "en", false);
@@ -86,7 +90,7 @@ describe("ReviewActions", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/registered-bots/ivy/approval`,
+        `${API_URL}/v1/orgs/acme/registered-bots/ivy/approval`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({});
@@ -109,11 +113,8 @@ describe("ReviewActions", () => {
 
   it("says a refused acceptance and stays open", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/registered-bots/ivy/approval`, () =>
-        HttpResponse.json(
-          { kind: "failed_precondition", message: "revised" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/registered-bots/ivy/approval`, () =>
+        problem(409, "failed_precondition", "revised"),
       ),
     );
     const user = userEvent.setup();

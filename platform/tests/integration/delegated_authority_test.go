@@ -140,7 +140,7 @@ func machineCall(t *testing.T, client *http.Client, method, url, body string) (i
 }
 
 func (s *authorityStack) delegationPath() string {
-	return s.browser + "/orgs/acme/operators/hosted/delegation"
+	return s.browser + "/v1/orgs/acme/operators/hosted/delegation"
 }
 
 // grant writes the hosted operator's grant as the owner.
@@ -168,7 +168,7 @@ func (s *authorityStack) mint(t *testing.T, cookie *http.Cookie, operation, targ
 	t.Helper()
 	body := `{"audience":"` + s.hosted.String() + `","operation":"` + operation + `","target":"` + target +
 		`","requestId":"` + requestID + `","bodySha256":"` + strings.Repeat("c", 64) + `"}`
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie, body)
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie, body)
 }
 
 func authorityOf(t *testing.T, body string) apigen.OperationAuthority {
@@ -234,7 +234,7 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, got)
 	assert.Contains(t, got, `"assignment":{"epoch":"`)
 
-	status, got = call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", s.member,
+	status, got = call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", s.member,
 		`{"audience":"grn:globex/iam/operator/hosted","operation":"iam:bot.create","target":"`+s.controller.String()+
 			`","requestId":"req-3","bodySha256":"`+strings.Repeat("c", 64)+`"}`)
 	assert.Equal(t, http.StatusBadRequest, status, "another organization's audience: %s", got)
@@ -353,7 +353,7 @@ func TestDelegatedAuthority_AServiceFailureRefuses(t *testing.T) {
 		time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`
 	status, got = call(t, http.DefaultClient, http.MethodPut, s.delegationPath(), s.owner, body)
 	assert.Equal(t, http.StatusServiceUnavailable, status, got)
-	assert.Contains(t, got, `"message":"internal error"`)
+	assert.Contains(t, got, `"detail":"internal error"`)
 
 	status, got = call(t, http.DefaultClient, http.MethodGet, s.delegationPath(), s.member, "")
 	assert.Equal(t, http.StatusServiceUnavailable, status, "the read's enforcement asks the service: %s", got)

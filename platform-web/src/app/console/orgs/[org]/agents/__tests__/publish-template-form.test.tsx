@@ -13,6 +13,7 @@ import {
 import type { DelegatedOperator } from "@/features/orgs";
 import { enter } from "@/testing/enter";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The authority is minted by a Server Action; what the form does with
 // the control service's answer is the subject here.
@@ -79,13 +80,10 @@ describe("publish template form", () => {
         `${ENDPOINT}/v1/orgs/acme/templates/minimax/versions`,
         async ({ request }) => {
           posted.push(await request.json());
-          return HttpResponse.json(
-            {
-              kind: "embedding_required",
-              message:
-                "the model needs an embeddings endpoint with a base URL and a name",
-            },
-            { status: 400 },
+          return problem(
+            400,
+            "embedding_required",
+            "the model needs an embeddings endpoint with a base URL and a name",
           );
         },
       ),

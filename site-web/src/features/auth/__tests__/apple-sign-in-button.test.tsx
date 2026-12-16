@@ -16,7 +16,7 @@ describe("Apple sign-in button", () => {
     const button = screen.getByRole("button", { name: "Sign in with Apple" });
     const form = button.closest("form");
     expect(form).toHaveAttribute("method", "post");
-    expect(form).toHaveAttribute("action", "/api/auth/login/apple");
+    expect(form).toHaveAttribute("action", "/api/v1/auth/login/apple");
     expect(form?.querySelector('input[name="next"]')).toBeNull();
   });
 
@@ -26,7 +26,7 @@ describe("Apple sign-in button", () => {
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
       .closest("form");
-    expect(form).toHaveAttribute("action", "/api/auth/login/apple");
+    expect(form).toHaveAttribute("action", "/api/v1/auth/login/apple");
     expect(
       form?.querySelector('input[type="hidden"][name="next"]'),
     ).toHaveValue("/console/invitations/tok-1");

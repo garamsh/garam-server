@@ -13,6 +13,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const AGENT = { type: "agent", id: "9f2ac1b40d8e7a35" } as const;
 
@@ -76,7 +77,7 @@ describe("Your access", () => {
           },
         ],
       })),
-      http.get(`${API_URL}/orgs/acme/permission-holders`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
         HttpResponse.json({ holders: [] }),
       ),
     );
@@ -97,7 +98,7 @@ describe("Your access", () => {
         basis: "policy-service",
         grounds: [{ kind: "stored-policy", policy: "p-9" }],
       })),
-      http.get(`${API_URL}/orgs/acme/permission-holders`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
         HttpResponse.json({ holders: [] }),
       ),
     );
@@ -117,7 +118,7 @@ describe("Your access", () => {
         basis: "policy-service",
         grounds: [],
       })),
-      http.get(`${API_URL}/orgs/acme/permission-holders`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
         HttpResponse.json({
           holders: [
             {
@@ -152,11 +153,8 @@ describe("Your access", () => {
         basis: "policy-service",
         grounds: [],
       })),
-      http.get(`${API_URL}/orgs/acme/permission-holders`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -200,7 +198,7 @@ describe("Your access", () => {
               ],
             },
       ),
-      http.get(`${API_URL}/orgs/acme/permission-holders`, () => {
+      http.get(`${API_URL}/v1/orgs/acme/permission-holders`, () => {
         holdersAsked += 1;
         return HttpResponse.json({ holders: [] });
       }),
@@ -220,7 +218,7 @@ describe("Your access", () => {
   it("keeps the check's answer where garam does not explain it", async () => {
     server.use(
       answerPermissionChecks(() => "allow"),
-      http.get(`${API_URL}/orgs/acme/permission-explanation`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/permission-explanation`, () =>
         HttpResponse.error(),
       ),
     );
@@ -236,7 +234,7 @@ describe("Your access", () => {
     let checks = 0;
     server.use(
       // Counts and falls through to the default answer.
-      http.post(`${API_URL}/orgs/acme/permission-checks`, () => {
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () => {
         checks += 1;
       }),
     );

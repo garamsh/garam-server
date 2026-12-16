@@ -8,7 +8,7 @@ import type { Seed } from "./seed";
 /** A policy in the test's organization, for the routes that read one. */
 async function seedPolicy(request: APIRequestContext, signedIn: Seed) {
   const created = await request.post(
-    `/api/orgs/${signedIn.orgSlug}/iam-policies`,
+    `/api/v1/orgs/${signedIn.orgSlug}/iam-policies`,
     {
       data: {
         name: "Deny project deletion",

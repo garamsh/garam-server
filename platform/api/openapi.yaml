@@ -24,17 +24,31 @@ info:
     rather than to a route (ADR-0050): every operation can answer
     `500`, and one that reaches the policy service, the database or a
     sign-in provider answers `503` when that dependency is unreachable.
-    Both carry the `Error` schema with `message` set to `internal
+    Both carry the `Error` schema with `detail` set to `internal
     error` — a 5xx names no cause, and what a caller does next is on
     the status line. `501` and `504` are in garam's kind mapping and
     nothing produces them.
 
-    `version` above is required by OpenAPI and promises nothing
-    (ADR-0049). garam publishes no release of this contract and no
-    compatibility window, and the number does not move when this
-    surface changes: do not read stability, a deprecation notice or a
-    breaking change out of it. The tag garam publishes its images under
-    names a build and not this document (ADR-0039).
+    Every refusal is an RFC 9457 Problem Details object served as
+    `application/problem+json`: `type` is `about:blank`, `title` the
+    status's reason phrase, `status` the status code, `detail` what a
+    person reads and `instance` the request's path. garam's `kind` and,
+    where one applies, `reason`, `path` and `resource` are extension
+    members; a client branches on `kind` and `reason`, never on
+    `detail` (ADR-0327).
+
+    Every path here is under `/v1` except the issuer's
+    `/.well-known/openid-configuration`, `/oauth/jwks` and
+    `/oauth/token`, which stay where OpenID Connect discovery puts them
+    (ADR-0327). `/v1` is the contract's major version: a change that
+    breaks a caller of a `/v1` path is not made under `/v1`. A path
+    garam means to remove is first marked deprecated, and from then on
+    it answers with `Deprecation: @<unix seconds>` (RFC 9745), the time
+    it was deprecated, and `Sunset: <HTTP-date>` (RFC 8594), the time
+    it stops answering, at least 90 days later. `version` above is
+    required by OpenAPI and does not move with the contract: the
+    contract's version is the path's `/v1`. The tag garam publishes its
+    images under names a build and not this document (ADR-0039).
 tags:
   - name: issuer
     description: >-
@@ -107,7 +121,7 @@ tags:
       watched working, which is a subscription rather than a read and is
       granted separately (ADR-0022).
 paths:
-  /auth/login/{provider}:
+  /v1/auth/login/{provider}:
     get:
       operationId: login
       tags: [auth]
@@ -168,7 +182,7 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
-  /auth/callback/{provider}:
+  /v1/auth/callback/{provider}:
     get:
       operationId: oauthCallback
       tags: [auth]
@@ -177,7 +191,7 @@ paths:
         Exchanges the code for tokens, verifies the ID token, upserts
         the user, creates a session, and sets the `garam_session`
         cookie. Redirects on success to the console path the login was
-        started with (`POST /auth/login/{provider}`), or to `/console`.
+        started with (`POST /v1/auth/login/{provider}`), or to `/console`.
         A first sign-in waits up to five seconds for the policy
         service to apply the new user, and redirects as on success
         whether or not it did: the session is stored and a redirect
@@ -249,7 +263,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /auth/logout:
+  /v1/auth/logout:
     post:
       operationId: logout
       tags: [auth]
@@ -259,7 +273,7 @@ paths:
           description: Session revoked.
         '401':
           $ref: '#/components/responses/Error'
-  /auth/handoff:
+  /v1/auth/handoff:
     post:
       operationId: issueSessionHandoff
       tags: [auth]
@@ -269,7 +283,7 @@ paths:
         another app garam serves on a host of its own (ADR-0131). The
         session cookie is host-only, so the site, where a person signs
         in, issues the code and redirects to the app that asked; that
-        app redeems it with `POST /auth/handoff/redeem` and receives a
+        app redeems it with `POST /v1/auth/handoff/redeem` and receives a
         session of its own. `state` is what the receiving app holds in
         a cookie of its own, so a code redeems only in the browser that
         asked for it. The code lives a minute and redeems once. Only a
@@ -292,13 +306,13 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
-  /auth/handoff/redeem:
+  /v1/auth/handoff/redeem:
     post:
       operationId: redeemSessionHandoff
       tags: [auth]
       summary: Redeem a handoff code for a session on this host.
       description: >-
-        Spends a code `POST /auth/handoff` issued, with the state it was
+        Spends a code `POST /v1/auth/handoff` issued, with the state it was
         issued for, and sets the `garam_session` cookie for a new
         session of the same person (ADR-0131). The new session ends with
         the sign-in it was handed off from, and signing out of either
@@ -318,7 +332,7 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
-  /auth/providers:
+  /v1/auth/providers:
     get:
       operationId: listProviders
       tags: [auth]
@@ -326,7 +340,7 @@ paths:
       description: >-
         Public endpoint naming the sign-in providers the server has
         registered. A name absent from the list has no login route:
-        `/auth/login/{provider}` is generic and answers 404 for a
+        `/v1/auth/login/{provider}` is generic and answers 404 for a
         provider nothing registered.
       security: []
       responses:
@@ -339,7 +353,7 @@ paths:
                 items:
                   type: string
                 example: ["google"]
-  /auth/password/register:
+  /v1/auth/password/register:
     post:
       operationId: registerPassword
       tags: [auth]
@@ -373,7 +387,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /auth/password/login:
+  /v1/auth/password/login:
     post:
       operationId: loginPassword
       tags: [auth]
@@ -405,7 +419,7 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
-  /auth/device:
+  /v1/auth/device:
     post:
       operationId: requestDeviceCode
       tags: [auth]
@@ -447,7 +461,7 @@ paths:
           $ref: '#/components/responses/OAuthError'
         '429':
           $ref: '#/components/responses/Error'
-  /auth/device/token:
+  /v1/auth/device/token:
     post:
       operationId: deviceToken
       tags: [auth]
@@ -495,7 +509,7 @@ paths:
                 $ref: '#/components/schemas/SessionToken'
         '400':
           $ref: '#/components/responses/OAuthError'
-  /auth/device/approval:
+  /v1/auth/device/approval:
     post:
       operationId: decideDeviceCode
       tags: [auth]
@@ -608,7 +622,7 @@ paths:
           $ref: '#/components/responses/OAuthError'
         '404':
           description: The issuer is not configured here.
-  /me/sessions:
+  /v1/me/sessions:
     get:
       operationId: listMySessions
       tags: [auth]
@@ -628,7 +642,7 @@ paths:
                   $ref: '#/components/schemas/Session'
         '401':
           $ref: '#/components/responses/Error'
-  /me/sessions/{session}:
+  /v1/me/sessions/{session}:
     delete:
       operationId: revokeMySession
       tags: [auth]
@@ -650,7 +664,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me:
+  /v1/me:
     get:
       operationId: me
       tags: [auth]
@@ -690,7 +704,7 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
-  /me/preferences:
+  /v1/me/preferences:
     get:
       operationId: getMyPreferences
       tags: [auth]
@@ -728,7 +742,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Preferences'
-  /registry:
+  /v1/registry:
     get:
       operationId: getRegistry
       tags: [registry]
@@ -749,7 +763,7 @@ paths:
                 $ref: '#/components/schemas/Registry'
         '401':
           $ref: '#/components/responses/Error'
-  /registry/grn:
+  /v1/registry/grn:
     get:
       operationId: describeGrn
       tags: [registry]
@@ -786,7 +800,7 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
-  /orgs:
+  /v1/orgs:
     post:
       operationId: createOrg
       tags: [org]
@@ -829,7 +843,7 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
-  /orgs/{org}:
+  /v1/orgs/{org}:
     get:
       operationId: getOrg
       tags: [org]
@@ -891,7 +905,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/deletion-preview:
+  /v1/orgs/{org}/deletion-preview:
     get:
       operationId: getOrgDeletionPreview
       tags: [org]
@@ -924,7 +938,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/permission-checks:
+  /v1/orgs/{org}/permission-checks:
     post:
       operationId: checkPermissions
       tags: [org]
@@ -1003,7 +1017,7 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/permission-explanation:
+  /v1/orgs/{org}/permission-explanation:
     get:
       operationId: explainPermission
       tags: [org]
@@ -1068,7 +1082,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/permission-holders:
+  /v1/orgs/{org}/permission-holders:
     get:
       operationId: listPermissionHolders
       tags: [org]
@@ -1131,7 +1145,7 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/search:
+  /v1/orgs/{org}/search:
     get:
       operationId: searchOrg
       tags: [org]
@@ -1186,7 +1200,7 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/members:
+  /v1/orgs/{org}/members:
     get:
       operationId: listOrgMembers
       tags: [org]
@@ -1208,7 +1222,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/members/{member}:
+  /v1/orgs/{org}/members/{member}:
     patch:
       operationId: updateOrgMember
       tags: [org]
@@ -1273,7 +1287,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/leave:
+  /v1/orgs/{org}/leave:
     post:
       operationId: leaveOrg
       tags: [org]
@@ -1296,7 +1310,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/transfer-ownership:
+  /v1/orgs/{org}/transfer-ownership:
     post:
       operationId: transferOrgOwnership
       tags: [org]
@@ -1330,7 +1344,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/groups:
+  /v1/orgs/{org}/groups:
     post:
       operationId: createGroup
       tags: [org]
@@ -1402,7 +1416,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/groups/{group}:
+  /v1/orgs/{org}/groups/{group}:
     get:
       operationId: getGroup
       tags: [org]
@@ -1467,7 +1481,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/groups/{group}/members:
+  /v1/orgs/{org}/groups/{group}/members:
     get:
       operationId: listGroupMembers
       tags: [org]
@@ -1521,7 +1535,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/groups/{group}/members/{member}:
+  /v1/orgs/{org}/groups/{group}/members/{member}:
     delete:
       operationId: removeGroupMember
       tags: [org]
@@ -1545,7 +1559,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/projects:
+  /v1/orgs/{org}/projects:
     post:
       operationId: createProject
       tags: [org]
@@ -1604,7 +1618,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/projects/{project}:
+  /v1/orgs/{org}/projects/{project}:
     get:
       operationId: getProject
       tags: [org]
@@ -1669,7 +1683,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/projects/{project}/members:
+  /v1/orgs/{org}/projects/{project}/members:
     get:
       operationId: listProjectMembers
       tags: [org]
@@ -1723,7 +1737,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/projects/{project}/members/{member}:
+  /v1/orgs/{org}/projects/{project}/members/{member}:
     delete:
       operationId: removeProjectMember
       tags: [org]
@@ -1747,7 +1761,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agents:
+  /v1/orgs/{org}/agents:
     get:
       operationId: listAgents
       tags: [agent]
@@ -1779,7 +1793,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agents/{agent}/events:
+  /v1/orgs/{org}/agents/{agent}/events:
     get:
       operationId: listAgentEvents
       tags: [agent]
@@ -1810,7 +1824,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agents/{agent}:
+  /v1/orgs/{org}/agents/{agent}:
     get:
       operationId: getAgent
       tags: [agent]
@@ -1866,7 +1880,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agents/{agent}/contact:
+  /v1/orgs/{org}/agents/{agent}/contact:
     put:
       operationId: setAgentContact
       tags: [agent]
@@ -1904,7 +1918,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agents/{agent}/watch:
+  /v1/orgs/{org}/agents/{agent}/watch:
     get:
       operationId: watchAgent
       tags: [agent]
@@ -1947,7 +1961,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agent-enrollments:
+  /v1/orgs/{org}/agent-enrollments:
     get:
       operationId: listAgentEnrollments
       tags: [agent]
@@ -2042,7 +2056,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agent-enrollments/{enrollment}:
+  /v1/orgs/{org}/agent-enrollments/{enrollment}:
     delete:
       operationId: withdrawAgentEnrollment
       tags: [agent]
@@ -2077,7 +2091,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agent-supervisors:
+  /v1/orgs/{org}/agent-supervisors:
     get:
       operationId: listAgentSupervisors
       tags: [agent]
@@ -2112,7 +2126,7 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/agent-supervisors/{supervisor}:
+  /v1/orgs/{org}/agent-supervisors/{supervisor}:
     delete:
       operationId: revokeAgentSupervisor
       tags: [agent]
@@ -2148,7 +2162,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/credential-events:
+  /v1/orgs/{org}/credential-events:
     get:
       operationId: listCredentialEvents
       tags: [org]
@@ -2207,7 +2221,7 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/send-events:
+  /v1/orgs/{org}/send-events:
     get:
       operationId: listSendEvents
       tags: [org]
@@ -2246,7 +2260,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/change-events:
+  /v1/orgs/{org}/change-events:
     get:
       operationId: listChangeEvents
       tags: [org]
@@ -2282,7 +2296,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/apps:
+  /v1/orgs/{org}/apps:
     get:
       operationId: listApps
       tags: [app]
@@ -2344,7 +2358,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/apps/{app}:
+  /v1/orgs/{org}/apps/{app}:
     get:
       operationId: getApp
       tags: [app]
@@ -2438,7 +2452,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/apps/{app}/keys:
+  /v1/orgs/{org}/apps/{app}/keys:
     get:
       operationId: listAppKeys
       tags: [app]
@@ -2499,7 +2513,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/apps/{app}/keys/{kid}:
+  /v1/orgs/{org}/apps/{app}/keys/{kid}:
     delete:
       operationId: deleteAppKey
       tags: [app]
@@ -2527,7 +2541,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/accept:
+  /v1/orgs/{org}/installations/{installation}/accept:
     post:
       operationId: acceptInstallationActions
       tags: [installation]
@@ -2566,7 +2580,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations:
+  /v1/orgs/{org}/installations:
     post:
       operationId: createInstallation
       tags: [installation]
@@ -2628,7 +2642,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}:
+  /v1/orgs/{org}/installations/{installation}:
     get:
       operationId: getInstallation
       tags: [installation]
@@ -2676,7 +2690,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/bot-hosting:
+  /v1/orgs/{org}/installations/{installation}/bot-hosting:
     put:
       operationId: grantInstallationBotHosting
       tags: [installation]
@@ -2734,7 +2748,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances:
+  /v1/orgs/{org}/installations/{installation}/instances:
     post:
       operationId: createInstance
       tags: [instance]
@@ -2784,7 +2798,7 @@ paths:
             already an instance's, which is drawn from 64 random bits,
             so the request is sent again.
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/Error'
     get:
@@ -2812,7 +2826,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}:
     get:
       operationId: getInstance
       tags: [instance]
@@ -2898,7 +2912,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/registration-token:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token:
     post:
       operationId: reissueInstanceRegistrationToken
       tags: [instance]
@@ -2936,7 +2950,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/keys:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys:
     get:
       operationId: listInstanceKeys
       tags: [instance]
@@ -2965,7 +2979,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}:
     delete:
       operationId: revokeInstanceKey
       tags: [instance]
@@ -2996,7 +3010,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/bot-replies:
+  /v1/me/bot-replies:
     get:
       operationId: listMyBotReplies
       tags: [registration]
@@ -3024,7 +3038,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bot-creation-requests:
+  /v1/orgs/{org}/bot-creation-requests:
     get:
       operationId: listBotCreationRequests
       tags: [registration]
@@ -3089,7 +3103,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bot-creation-requests/{request}/withdraw:
+  /v1/orgs/{org}/bot-creation-requests/{request}/withdraw:
     post:
       operationId: withdrawBotCreationRequest
       tags: [registration]
@@ -3114,7 +3128,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/bot-creation-requests:
+  /v1/me/bot-creation-requests:
     get:
       operationId: listMyBotCreationRequests
       tags: [registration]
@@ -3134,7 +3148,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/bot-creation-requests/{request}/accept:
+  /v1/me/bot-creation-requests/{request}/accept:
     post:
       operationId: acceptBotCreationRequest
       tags: [registration]
@@ -3161,7 +3175,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/bot-creation-requests/{request}/refuse:
+  /v1/me/bot-creation-requests/{request}/refuse:
     post:
       operationId: refuseBotCreationRequest
       tags: [registration]
@@ -3183,7 +3197,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/bot-creation-requests/{request}/host:
+  /v1/me/bot-creation-requests/{request}/host:
     post:
       operationId: hostBotCreationRequest
       tags: [registration]
@@ -3260,7 +3274,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/bot-creation-requests/{request}/host/isolation:
+  /v1/me/bot-creation-requests/{request}/host/isolation:
     put:
       operationId: setBotCreationRequestHostIsolation
       tags: [registration]
@@ -3292,7 +3306,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots:
+  /v1/orgs/{org}/registered-bots:
     get:
       operationId: listRegisteredBots
       tags: [registration]
@@ -3358,7 +3372,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bot-registrations:
+  /v1/orgs/{org}/bot-registrations:
     get:
       operationId: listBotRegistrations
       tags: [registration]
@@ -3421,7 +3435,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}:
+  /v1/orgs/{org}/registered-bots/{bot}:
     get:
       operationId: getBotRegistration
       tags: [registration]
@@ -3473,7 +3487,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/soul:
+  /v1/orgs/{org}/registered-bots/{bot}/soul:
     put:
       operationId: reviseBotSoul
       tags: [registration]
@@ -3509,7 +3523,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/approval:
+  /v1/orgs/{org}/registered-bots/{bot}/approval:
     post:
       operationId: approveBotRegistration
       tags: [registration]
@@ -3551,7 +3565,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/answer:
+  /v1/orgs/{org}/registered-bots/{bot}/answer:
     post:
       operationId: answerBotInvitation
       tags: [registration]
@@ -3590,7 +3604,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/isolation:
+  /v1/orgs/{org}/registered-bots/{bot}/isolation:
     put:
       operationId: setBotIsolation
       tags: [registration]
@@ -3627,7 +3641,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/runs-on:
+  /v1/orgs/{org}/registered-bots/{bot}/runs-on:
     put:
       operationId: setBotRunsOn
       tags: [registration]
@@ -3666,7 +3680,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/mail:
+  /v1/orgs/{org}/registered-bots/{bot}/mail:
     post:
       operationId: sendRegisteredBotMail
       tags: [registration]
@@ -3733,7 +3747,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/chat:
+  /v1/orgs/{org}/registered-bots/{bot}/chat:
     get:
       operationId: listBotChats
       tags: [chat]
@@ -3765,7 +3779,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/chat/messages:
+  /v1/orgs/{org}/registered-bots/{bot}/chat/messages:
     get:
       operationId: listBotChatMessages
       tags: [chat]
@@ -3834,7 +3848,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/chat/read:
+  /v1/orgs/{org}/registered-bots/{bot}/chat/read:
     post:
       operationId: readBotChat
       tags: [chat]
@@ -3860,7 +3874,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/credential:
+  /v1/orgs/{org}/registered-bots/{bot}/credential:
     post:
       operationId: issueRegisteredBotCredential
       tags: [registration]
@@ -3899,7 +3913,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/mail/{mail}/taking:
+  /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking:
     post:
       operationId: takeRegisteredBotMail
       tags: [registration]
@@ -3922,7 +3936,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/mail/{mail}/reply:
+  /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply:
     post:
       operationId: replyRegisteredBotMail
       tags: [registration]
@@ -3960,7 +3974,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/presence:
+  /v1/orgs/{org}/registered-bots/{bot}/presence:
     put:
       operationId: reportRegisteredBotPresence
       tags: [registration]
@@ -3996,7 +4010,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/access:
+  /v1/orgs/{org}/registered-bots/{bot}/access:
     post:
       operationId: recordRegisteredBotAccess
       tags: [registration]
@@ -4076,7 +4090,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bot-access:
+  /v1/orgs/{org}/registered-bot-access:
     get:
       operationId: listOrgRegisteredBotAccess
       tags: [registration]
@@ -4113,7 +4127,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/events:
+  /v1/orgs/{org}/events:
     get:
       operationId: listOrgEvents
       tags: [org]
@@ -4149,7 +4163,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/mail:
+  /v1/orgs/{org}/mail:
     post:
       operationId: sendOrgMail
       tags: [org]
@@ -4186,7 +4200,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/org-mail:
+  /v1/me/org-mail:
     get:
       operationId: listMyOrgMail
       tags: [org]
@@ -4212,7 +4226,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/model-keys:
+  /v1/orgs/{org}/model-keys:
     get:
       operationId: listModelKeys
       tags: [bot]
@@ -4237,7 +4251,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/model-keys/{modelKey}:
+  /v1/orgs/{org}/model-keys/{modelKey}:
     put:
       operationId: putModelKey
       tags: [bot]
@@ -4309,7 +4323,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bot-usage:
+  /v1/orgs/{org}/bot-usage:
     get:
       operationId: getBotUsage
       tags: [bot]
@@ -4339,7 +4353,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bots/{bot}/availability:
+  /v1/orgs/{org}/bots/{bot}/availability:
     get:
       operationId: getBotAvailability
       tags: [bot]
@@ -4383,7 +4397,7 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bots/{bot}/start:
+  /v1/orgs/{org}/bots/{bot}/start:
     post:
       operationId: startBotWorkspace
       tags: [bot]
@@ -4424,7 +4438,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/bots/{bot}/permission-checks:
+  /v1/orgs/{org}/bots/{bot}/permission-checks:
     post:
       operationId: checkBotPermissions
       tags: [bot]
@@ -4470,7 +4484,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/report:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/report:
     get:
       operationId: getInstanceReport
       tags: [instance]
@@ -4502,7 +4516,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/declarations:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations:
     get:
       operationId: listInstanceDeclarations
       tags: [instance]
@@ -4572,7 +4586,7 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}:
+  /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}:
     get:
       operationId: getInstanceDeclaration
       tags: [instance]
@@ -4677,7 +4691,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/installations:
+  /v1/me/installations:
     post:
       operationId: createMyInstallation
       tags: [installation]
@@ -4732,7 +4746,7 @@ paths:
                   $ref: '#/components/schemas/Installation'
         '401':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}:
+  /v1/me/installations/{installation}:
     get:
       operationId: getMyInstallation
       tags: [installation]
@@ -4774,7 +4788,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}/instances:
+  /v1/me/installations/{installation}/instances:
     post:
       operationId: createMyInstance
       tags: [instance]
@@ -4839,7 +4853,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}/instances/{instance}:
+  /v1/me/installations/{installation}/instances/{instance}:
     get:
       operationId: getMyInstance
       tags: [instance]
@@ -4884,7 +4898,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}/instances/{instance}/registration-token:
+  /v1/me/installations/{installation}/instances/{instance}/registration-token:
     post:
       operationId: reissueMyInstanceRegistrationToken
       tags: [instance]
@@ -4916,7 +4930,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}/instances/{instance}/declarations:
+  /v1/me/installations/{installation}/instances/{instance}/declarations:
     get:
       operationId: listMyInstanceDeclarations
       tags: [instance]
@@ -4977,7 +4991,7 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
-  /me/installations/{installation}/instances/{instance}/declarations/{declaration}:
+  /v1/me/installations/{installation}/instances/{instance}/declarations/{declaration}:
     get:
       operationId: getMyInstanceDeclaration
       tags: [instance]
@@ -5061,7 +5075,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /me/default-cluster/declarations:
+  /v1/me/default-cluster/declarations:
     get:
       operationId: listMyDeclarations
       tags: [instance]
@@ -5116,7 +5130,7 @@ paths:
           $ref: '#/components/responses/Error'
         '422':
           $ref: '#/components/responses/Error'
-  /me/default-cluster/declarations/{declaration}:
+  /v1/me/default-cluster/declarations/{declaration}:
     get:
       operationId: getMyDeclaration
       tags: [instance]
@@ -5194,7 +5208,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators:
+  /v1/orgs/{org}/operators:
     post:
       operationId: registerOperator
       tags: [operator]
@@ -5264,7 +5278,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators/{operator}:
+  /v1/orgs/{org}/operators/{operator}:
     get:
       operationId: getOperator
       tags: [operator]
@@ -5359,7 +5373,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators/{operator}/keys:
+  /v1/orgs/{org}/operators/{operator}/keys:
     get:
       operationId: listOperatorKeys
       tags: [operator]
@@ -5461,7 +5475,7 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators/{operator}/keys/{kid}:
+  /v1/orgs/{org}/operators/{operator}/keys/{kid}:
     delete:
       operationId: revokeOperatorKey
       tags: [operator]
@@ -5488,7 +5502,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators/{operator}/delegation:
+  /v1/orgs/{org}/operators/{operator}/delegation:
     put:
       operationId: writeOperatorDelegation
       tags: [operator]
@@ -5609,7 +5623,7 @@ paths:
           $ref: '#/components/responses/ContractError'
         '404':
           $ref: '#/components/responses/ContractError'
-  /orgs/{org}/operators/{operator}/manager:
+  /v1/orgs/{org}/operators/{operator}/manager:
     put:
       operationId: setOperatorManager
       tags: [operator]
@@ -5652,7 +5666,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/operators/{operator}/control-endpoint:
+  /v1/orgs/{org}/operators/{operator}/control-endpoint:
     put:
       operationId: setOperatorControlEndpoint
       tags: [operator]
@@ -5725,7 +5739,7 @@ paths:
           $ref: '#/components/responses/ContractError'
         '404':
           $ref: '#/components/responses/ContractError'
-  /orgs/{org}/operation-authorities:
+  /v1/orgs/{org}/operation-authorities:
     post:
       operationId: mintOperationAuthority
       tags: [operator]
@@ -5799,7 +5813,7 @@ paths:
           $ref: '#/components/responses/ContractError'
         '409':
           $ref: '#/components/responses/ContractError'
-  /orgs/{org}/iam-policies:
+  /v1/orgs/{org}/iam-policies:
     post:
       operationId: createIamPolicy
       tags: [policy]
@@ -5866,7 +5880,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/iam-policies/{iamPolicy}:
+  /v1/orgs/{org}/iam-policies/{iamPolicy}:
     get:
       operationId: getIamPolicy
       tags: [policy]
@@ -5916,7 +5930,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/iam-policies/{iamPolicy}/versions:
+  /v1/orgs/{org}/iam-policies/{iamPolicy}/versions:
     post:
       operationId: createIamPolicyVersion
       tags: [policy]
@@ -5954,7 +5968,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/iam-policies/{iamPolicy}/activate:
+  /v1/orgs/{org}/iam-policies/{iamPolicy}/activate:
     post:
       operationId: activateIamPolicy
       tags: [policy]
@@ -5979,7 +5993,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/iam-policies/{iamPolicy}/rollback:
+  /v1/orgs/{org}/iam-policies/{iamPolicy}/rollback:
     post:
       operationId: rollbackIamPolicy
       tags: [policy]
@@ -6010,7 +6024,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/audit-records:
+  /v1/orgs/{org}/audit-records:
     get:
       operationId: listAuditRecords
       tags: [policy]
@@ -6042,7 +6056,7 @@ paths:
           $ref: '#/components/responses/Error'
         '504':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/invitations:
+  /v1/orgs/{org}/invitations:
     get:
       operationId: listInvitations
       tags: [org]
@@ -6077,7 +6091,7 @@ paths:
       summary: Create an invitation. Requires the `admin` role.
       description: >-
         Returns an invitation token. A signed-in user who presents the
-        token to `/invitations/{token}/accept` joins the org with the
+        token to `/v1/invitations/{token}/accept` joins the org with the
         role chosen here.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -6102,7 +6116,7 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/invitations/{invitation}:
+  /v1/orgs/{org}/invitations/{invitation}:
     delete:
       operationId: revokeInvitation
       tags: [org]
@@ -6137,7 +6151,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /invitations/{token}:
+  /v1/invitations/{token}:
     get:
       operationId: getInvitation
       tags: [org]
@@ -6166,7 +6180,7 @@ paths:
                 $ref: '#/components/schemas/InvitationPreview'
         '404':
           $ref: '#/components/responses/Error'
-  /invitations/{token}/accept:
+  /v1/invitations/{token}/accept:
     post:
       operationId: acceptInvitation
       tags: [org]
@@ -6195,7 +6209,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/chat:
+  /v1/orgs/{org}/chat:
     get:
       operationId: listChats
       tags: [chat]
@@ -6227,7 +6241,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/chat/messages:
+  /v1/orgs/{org}/chat/messages:
     get:
       operationId: listChatMessages
       tags: [chat]
@@ -6302,7 +6316,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/chat/read:
+  /v1/orgs/{org}/chat/read:
     post:
       operationId: readChat
       tags: [chat]
@@ -6330,7 +6344,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/chat/bots:
+  /v1/orgs/{org}/chat/bots:
     get:
       operationId: listChatBots
       tags: [chat]
@@ -6364,7 +6378,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes:
+  /v1/orgs/{org}/cowork/nodes:
     get:
       operationId: listCoworkNodes
       tags: [cowork]
@@ -6456,7 +6470,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}:
+  /v1/orgs/{org}/cowork/nodes/{node}:
     get:
       operationId: getCoworkNode
       tags: [cowork]
@@ -6558,7 +6572,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/move:
+  /v1/orgs/{org}/cowork/nodes/{node}/move:
     post:
       operationId: moveCoworkNode
       tags: [cowork]
@@ -6597,7 +6611,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/restore:
+  /v1/orgs/{org}/cowork/nodes/{node}/restore:
     post:
       operationId: restoreCoworkNode
       tags: [cowork]
@@ -6626,7 +6640,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/purge:
+  /v1/orgs/{org}/cowork/nodes/{node}/purge:
     post:
       operationId: purgeCoworkNode
       tags: [cowork]
@@ -6651,7 +6665,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/versions:
+  /v1/orgs/{org}/cowork/nodes/{node}/versions:
     get:
       operationId: listCoworkNodeVersions
       tags: [cowork]
@@ -6678,7 +6692,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/versions/{version}:
+  /v1/orgs/{org}/cowork/nodes/{node}/versions/{version}:
     get:
       operationId: getCoworkNodeVersion
       tags: [cowork]
@@ -6710,7 +6724,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/file:
+  /v1/orgs/{org}/cowork/nodes/{node}/file:
     get:
       operationId: getCoworkFile
       tags: [cowork]
@@ -6772,7 +6786,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/search:
+  /v1/orgs/{org}/cowork/search:
     get:
       operationId: searchCowork
       tags: [cowork]
@@ -6817,7 +6831,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/usage:
+  /v1/orgs/{org}/cowork/usage:
     get:
       operationId: getCoworkUsage
       tags: [cowork]
@@ -6840,7 +6854,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/backlinks:
+  /v1/orgs/{org}/cowork/nodes/{node}/backlinks:
     get:
       operationId: listCoworkBacklinks
       tags: [cowork]
@@ -6871,7 +6885,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/memory/{bot}:
+  /v1/orgs/{org}/cowork/memory/{bot}:
     get:
       operationId: listCoworkMemory
       tags: [cowork]
@@ -6963,7 +6977,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/memory/{bot}/{node}:
+  /v1/orgs/{org}/cowork/memory/{bot}/{node}:
     get:
       operationId: getCoworkMemory
       tags: [cowork]
@@ -7063,7 +7077,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/tree:
+  /v1/orgs/{org}/cowork/tree:
     get:
       operationId: getCoworkTree
       tags: [cowork]
@@ -7090,7 +7104,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/pins:
+  /v1/orgs/{org}/cowork/pins:
     get:
       operationId: listCoworkPins
       tags: [cowork]
@@ -7113,7 +7127,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/pin:
+  /v1/orgs/{org}/cowork/nodes/{node}/pin:
     put:
       operationId: pinCoworkNode
       tags: [cowork]
@@ -7159,7 +7173,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room:
+  /v1/orgs/{org}/cowork/nodes/{node}/room:
     get:
       operationId: getCoworkRoom
       tags: [cowork]
@@ -7189,7 +7203,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room/members:
+  /v1/orgs/{org}/cowork/nodes/{node}/room/members:
     put:
       operationId: setCoworkRoomMembers
       tags: [cowork]
@@ -7226,7 +7240,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room/messages:
+  /v1/orgs/{org}/cowork/nodes/{node}/room/messages:
     get:
       operationId: listCoworkRoomMessages
       tags: [cowork]
@@ -7293,7 +7307,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room/meetings:
+  /v1/orgs/{org}/cowork/nodes/{node}/room/meetings:
     post:
       operationId: startCoworkMeeting
       tags: [cowork]
@@ -7334,7 +7348,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end:
+  /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end:
     post:
       operationId: endCoworkMeeting
       tags: [cowork]
@@ -7363,7 +7377,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos:
+  /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos:
     post:
       operationId: addCoworkMeetingTodo
       tags: [cowork]
@@ -7403,7 +7417,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages:
+  /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages:
     get:
       operationId: listBotCoworkRoomMessages
       tags: [cowork]
@@ -7472,7 +7486,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/my-schedule:
+  /v1/orgs/{org}/cowork/my-schedule:
     get:
       operationId: listMyCoworkSchedule
       tags: [cowork]
@@ -7497,7 +7511,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/my-todos:
+  /v1/orgs/{org}/cowork/my-todos:
     get:
       operationId: listMyCoworkTodos
       tags: [cowork]
@@ -7522,7 +7536,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs:
+  /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs:
     post:
       operationId: recordCoworkTodoRun
       tags: [cowork]
@@ -7563,7 +7577,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/sharing:
+  /v1/orgs/{org}/cowork/nodes/{node}/sharing:
     get:
       operationId: getCoworkSharing
       tags: [cowork]
@@ -7631,7 +7645,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/publication:
+  /v1/orgs/{org}/cowork/nodes/{node}/publication:
     put:
       operationId: publishCoworkNode
       tags: [cowork]
@@ -7679,7 +7693,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/comments:
+  /v1/orgs/{org}/cowork/nodes/{node}/comments:
     get:
       operationId: listCoworkComments
       tags: [cowork]
@@ -7738,7 +7752,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/export:
+  /v1/orgs/{org}/cowork/nodes/{node}/export:
     get:
       operationId: exportCoworkNode
       tags: [cowork]
@@ -7770,7 +7784,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/cowork/nodes/{node}/bot-read-checks:
+  /v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks:
     post:
       operationId: checkCoworkBotRead
       tags: [cowork]
@@ -7815,7 +7829,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /published/{token}:
+  /v1/published/{token}:
     get:
       operationId: getPublishedCoworkPage
       tags: [cowork]
@@ -7845,7 +7859,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/copies:
+  /v1/me/cowork/copies:
     get:
       operationId: listCoworkCopies
       tags: [cowork]
@@ -7866,7 +7880,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/copies/{source}:
+  /v1/me/cowork/copies/{source}:
     get:
       operationId: getCoworkCopy
       tags: [cowork]
@@ -7939,7 +7953,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/copies/{source}/shares:
+  /v1/me/cowork/copies/{source}/shares:
     put:
       operationId: setCoworkCopyShares
       tags: [cowork]
@@ -7973,7 +7987,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/copies/{source}/comments:
+  /v1/me/cowork/copies/{source}/comments:
     post:
       operationId: commentCoworkCopy
       tags: [cowork]
@@ -8003,7 +8017,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/recipients:
+  /v1/me/cowork/recipients:
     get:
       operationId: listCoworkRecipients
       tags: [cowork]
@@ -8023,7 +8037,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/shared:
+  /v1/me/cowork/shared:
     get:
       operationId: listCoworkSharedWithMe
       tags: [cowork]
@@ -8043,7 +8057,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/shared/{share}:
+  /v1/me/cowork/shared/{share}:
     get:
       operationId: getCoworkSharedPage
       tags: [cowork]
@@ -8105,7 +8119,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/shared/{share}/comments:
+  /v1/me/cowork/shared/{share}/comments:
     post:
       operationId: commentCoworkSharedPage
       tags: [cowork]
@@ -8135,7 +8149,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /me/cowork/shared/{share}/export:
+  /v1/me/cowork/shared/{share}/export:
     get:
       operationId: exportCoworkSharedPage
       tags: [cowork]
@@ -8160,7 +8174,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/cowork/shared:
+  /v1/orgs/{org}/registered-bots/{bot}/cowork/shared:
     get:
       operationId: listBotCoworkShared
       tags: [cowork]
@@ -8184,7 +8198,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/cowork/shared/{share}:
+  /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}:
     get:
       operationId: getBotCoworkSharedPage
       tags: [cowork]
@@ -8246,7 +8260,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments:
+  /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments:
     post:
       operationId: commentBotCoworkSharedPage
       tags: [cowork]
@@ -8280,7 +8294,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/presence:
+  /v1/orgs/{org}/presence:
     get:
       operationId: listPresence
       tags: [presence]
@@ -8339,7 +8353,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/work-items:
+  /v1/orgs/{org}/work-items:
     get:
       operationId: listWorkItems
       tags: [presence]
@@ -8406,7 +8420,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/work-items/{item}:
+  /v1/orgs/{org}/work-items/{item}:
     patch:
       operationId: changeWorkItem
       tags: [presence]
@@ -8447,7 +8461,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products:
+  /v1/orgs/{org}/products:
     get:
       operationId: listProducts
       tags: [product]
@@ -8508,7 +8522,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}:
+  /v1/orgs/{org}/products/{product}:
     get:
       operationId: getProduct
       tags: [product]
@@ -8579,7 +8593,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/promotion:
+  /v1/orgs/{org}/products/{product}/promotion:
     put:
       operationId: promoteProduct
       tags: [product]
@@ -8615,7 +8629,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/publication:
+  /v1/orgs/{org}/products/{product}/publication:
     put:
       operationId: publishProduct
       tags: [product]
@@ -8648,7 +8662,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/image:
+  /v1/orgs/{org}/products/{product}/image:
     get:
       operationId: getProductImage
       tags: [product]
@@ -8672,7 +8686,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/products:
+  /v1/store/products:
     get:
       operationId: listStoreProducts
       tags: [product]
@@ -8706,7 +8720,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/products/{product}:
+  /v1/store/products/{product}:
     get:
       operationId: getStoreProduct
       tags: [product]
@@ -8728,7 +8742,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/products/{product}/image:
+  /v1/store/products/{product}/image:
     get:
       operationId: getStoreProductImage
       tags: [product]
@@ -8749,7 +8763,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/products/{product}/orders:
+  /v1/store/products/{product}/orders:
     post:
       operationId: placeOrder
       tags: [product]
@@ -8787,7 +8801,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders:
+  /v1/store/orders:
     get:
       operationId: listMyOrders
       tags: [product]
@@ -8809,7 +8823,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders/{order}:
+  /v1/store/orders/{order}:
     get:
       operationId: getMyOrder
       tags: [product]
@@ -8835,7 +8849,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders/{order}/messages:
+  /v1/store/orders/{order}/messages:
     post:
       operationId: sayToMaker
       tags: [product]
@@ -8865,7 +8879,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders/{order}/changes:
+  /v1/store/orders/{order}/changes:
     post:
       operationId: askOrderChanges
       tags: [product]
@@ -8897,7 +8911,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders/{order}/withdrawal:
+  /v1/store/orders/{order}/withdrawal:
     post:
       operationId: withdrawOrder
       tags: [product]
@@ -8921,7 +8935,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/orders:
+  /v1/orgs/{org}/products/{product}/orders:
     get:
       operationId: listReceivedOrders
       tags: [product]
@@ -8946,7 +8960,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/files:
+  /v1/store/files:
     post:
       operationId: uploadOrderFile
       tags: [product]
@@ -8982,7 +8996,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /store/orders/{order}/files/{file}:
+  /v1/store/orders/{order}/files/{file}:
     get:
       operationId: getMyOrderFile
       tags: [product]
@@ -9005,7 +9019,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-orders/{order}/files:
+  /v1/orgs/{org}/product-orders/{order}/files:
     post:
       operationId: addOrderResult
       tags: [product]
@@ -9047,7 +9061,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-orders/{order}/files/{file}:
+  /v1/orgs/{org}/product-orders/{order}/files/{file}:
     get:
       operationId: getReceivedOrderFile
       tags: [product]
@@ -9092,7 +9106,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-limits:
+  /v1/orgs/{org}/product-limits:
     get:
       operationId: getProductLimits
       tags: [product]
@@ -9150,7 +9164,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-orders/{order}:
+  /v1/orgs/{org}/product-orders/{order}:
     get:
       operationId: getReceivedOrder
       tags: [product]
@@ -9173,7 +9187,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-orders/{order}/messages:
+  /v1/orgs/{org}/product-orders/{order}/messages:
     post:
       operationId: sayToOrderer
       tags: [product]
@@ -9206,7 +9220,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/board:
+  /v1/orgs/{org}/products/{product}/board:
     get:
       operationId: getProductBoard
       tags: [product]
@@ -9236,7 +9250,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/products/{product}/processes:
+  /v1/orgs/{org}/products/{product}/processes:
     post:
       operationId: addProductProcess
       tags: [product]
@@ -9270,7 +9284,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-processes/{process}:
+  /v1/orgs/{org}/product-processes/{process}:
     put:
       operationId: changeProductProcess
       tags: [product]
@@ -9324,7 +9338,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-items:
+  /v1/orgs/{org}/product-items:
     post:
       operationId: addProductItem
       tags: [product]
@@ -9361,7 +9375,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-items/{item}:
+  /v1/orgs/{org}/product-items/{item}:
     patch:
       operationId: changeProductItem
       tags: [product]
@@ -9400,7 +9414,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-items/{item}/hand-on:
+  /v1/orgs/{org}/product-items/{item}/hand-on:
     post:
       operationId: handOnProductItem
       tags: [product]
@@ -9441,7 +9455,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /orgs/{org}/product-items/{item}/finish:
+  /v1/orgs/{org}/product-items/{item}/finish:
     post:
       operationId: finishProductItem
       tags: [product]
@@ -10567,7 +10581,7 @@ components:
       type: object
       description: >-
         A resource of the organization, named by its kind and the last
-        segment of its identifier, as the paths under `/orgs/{org}`
+        segment of its identifier, as the paths under `/v1/orgs/{org}`
         name it.
       required: [type, id]
       properties:
@@ -13062,19 +13076,42 @@ components:
           type: string
     Error:
       type: object
-      required: [kind, message]
+      description: >-
+        An RFC 9457 Problem Details object, served as
+        `application/problem+json` (ADR-0327). `type`, `title`, `status`,
+        `detail` and `instance` are RFC 9457's members; `kind`, `reason`,
+        `path` and `resource` are garam's extension members.
+      required: [type, title, status, kind]
       properties:
+        type:
+          type: string
+          description: >-
+            `about:blank`: the problem is the status itself, and `kind`
+            and `reason` say which refusal it was.
+        title:
+          type: string
+          description: The status's reason phrase, e.g. `Not Found`.
+        status:
+          type: integer
+          description: The HTTP status code of this answer.
+        detail:
+          type: string
+          description: >-
+            What went wrong, in English, for a person to read. A client
+            shows it and never branches on it: it may be reworded at any
+            release. A 5xx reads `internal error`.
+        instance:
+          type: string
+          description: The path of the request this answers.
         kind:
           type: string
           description: errorx kind, e.g. `not_found`, `permission_denied`.
-        message:
-          type: string
         reason:
           type: string
           description: >-
             A stable code naming the rule that refused, present only
             where the kind alone does not say which refusal it was. A
-            client branches on this rather than on `message`, which may
+            client branches on this rather than on `detail`, which may
             be reworded at any release; a client that does not know a
             code reads the kind as before, and new codes may be added.
             Invitations: `invitation_accepted`, `invitation_expired`.
@@ -14509,7 +14546,7 @@ components:
     Error:
       description: Error response.
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
     ContractError:
@@ -14518,7 +14555,7 @@ components:
         Garam-Contract-Version:
           $ref: '#/components/headers/ContractVersion'
       content:
-        application/json:
+        application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
   securitySchemes:

@@ -111,7 +111,7 @@ func checkedDecisions(t *testing.T, url string, cookie *http.Cookie, checks ...a
 	t.Helper()
 	raw, err := json.Marshal(apigen.PermissionCheckRequest{Checks: checks})
 	require.NoError(t, err)
-	req, err := http.NewRequest(http.MethodPost, url+"/orgs/acme/permission-checks", strings.NewReader(string(raw)))
+	req, err := http.NewRequest(http.MethodPost, url+"/v1/orgs/acme/permission-checks", strings.NewReader(string(raw)))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(cookie)
@@ -146,8 +146,8 @@ func TestCheckPermissions_AnswersAsEnforcementDecides(t *testing.T) {
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionAllow, apigen.DecisionAllow}, owner, "an owner registers operators and invites")
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionDeny, apigen.DecisionDeny}, member, "a member does neither")
 
-	ownerStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/invitations", s.owner, "")
-	memberStatus, _ := s.send(t, http.MethodGet, "/orgs/acme/invitations", s.member, "")
+	ownerStatus, _ := s.send(t, http.MethodGet, "/v1/orgs/acme/invitations", s.owner, "")
+	memberStatus, _ := s.send(t, http.MethodGet, "/v1/orgs/acme/invitations", s.member, "")
 	assert.Equal(t, http.StatusOK, ownerStatus, "enforcement allows what the check allowed")
 	assert.Equal(t, http.StatusForbidden, memberStatus, "enforcement refuses what the check denied")
 }
@@ -192,9 +192,9 @@ func TestCheckPermissions_AsksAtMostFifty(t *testing.T) {
 		return strings.ReplaceAll(string(raw), `"action":""`, `"action":"iam:org.read"`)
 	}
 
-	status, body := s.send(t, http.MethodPost, "/orgs/acme/permission-checks", s.member, pairs(50))
+	status, body := s.send(t, http.MethodPost, "/v1/orgs/acme/permission-checks", s.member, pairs(50))
 	require.Equal(t, http.StatusOK, status, body)
-	status, _ = s.send(t, http.MethodPost, "/orgs/acme/permission-checks", s.member, pairs(51))
+	status, _ = s.send(t, http.MethodPost, "/v1/orgs/acme/permission-checks", s.member, pairs(51))
 	assert.Equal(t, http.StatusBadRequest, status)
 }
 
@@ -220,7 +220,7 @@ func TestCheckPermissions_LeavesGrantActionsUnknown(t *testing.T) {
 func TestCheckPermissions_AnswersDelegationAsItsWritesDecide(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	endpointPath := s.browser + "/orgs/acme/operators/hosted/control-endpoint"
+	endpointPath := s.browser + "/v1/orgs/acme/operators/hosted/control-endpoint"
 	grantBody := `{"requestId":"m-1","controllers":["` + s.controller.String() + `"],"operations":["iam:bot.create"],"expiresAt":"` +
 		time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`
 
@@ -253,7 +253,7 @@ func TestCheckPermissions_AnswersDelegationAsItsWritesDecide(t *testing.T) {
 func TestCheckPermissions_AnswersDelegationOnOperatorDelegateAlone(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	endpointPath := s.browser + "/orgs/acme/operators/hosted/control-endpoint"
+	endpointPath := s.browser + "/v1/orgs/acme/operators/hosted/control-endpoint"
 	put := func() (int, string) {
 		return call(t, http.DefaultClient, http.MethodPut, endpointPath, s.owner, `{"url":"https://control.example.com/garam"}`)
 	}
@@ -323,7 +323,7 @@ func TestCheckPermissions_DeniesAGrantActionItsMintDenies(t *testing.T) {
 	s := newAuthorityStack(t, p)
 	s.grant(t, "g-1", nil, org.ActionAgentTemplatePublish, org.ActionAgentCreate)
 	publish := func(cookie *http.Cookie, requestID string) int {
-		status, _ := call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie,
+		status, _ := call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie,
 			`{"audience":"`+s.hosted.String()+`","operation":"iam:bot-template.publish","target":"`+s.acme.String()+
 				`","requestId":"`+requestID+`","bodySha256":"`+strings.Repeat("c", 64)+
 				`","requestTarget":"/agent-templates/web/versions"}`)

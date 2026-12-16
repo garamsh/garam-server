@@ -130,11 +130,11 @@ func TestEnforcement_TheServiceDecidesWhatARoleCarries(t *testing.T) {
 	assert.Equal(t, apigen.DecisionDeny, s.check(t, s.member, org.ActionOrgInvite), "a member's role does not")
 	assert.Equal(t, apigen.DecisionAllow, s.check(t, s.member, org.ActionOrgRead), "control: a member reads the organization")
 
-	status, body := s.get(t, "/orgs/acme", s.member)
+	status, body := s.get(t, "/v1/orgs/acme", s.member)
 	assert.Equal(t, http.StatusOK, status, "control: the member's read is allowed: %s", body)
-	status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/invitations", s.member, `{"email":"x@example.com","role":"member"}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.member, `{"email":"x@example.com","role":"member"}`)
 	assert.Equal(t, http.StatusForbidden, status, "the member's invite is refused: %s", body)
-	status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/invitations", s.owner, `{"email":"x@example.com","role":"member"}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.owner, `{"email":"x@example.com","role":"member"}`)
 	assert.Equal(t, http.StatusCreated, status, "control: the owner's invite is allowed: %s", body)
 }
 
@@ -148,14 +148,14 @@ func TestEnforcement_AGuardrailWrittenThroughTheRelayForbidsWhatTheRoleAllows(t 
 	require.Equal(t, apigen.DecisionAllow, s.check(t, s.owner, org.ActionOrgInvite), "control: allowed before the guardrail")
 
 	body := textBody("guardrail", enforcementGuardrail)
-	status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner, `{"name":"`+guardrailName+`","body":`+body+`}`)
+	status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner, `{"name":"`+guardrailName+`","body":`+body+`}`)
 	require.Equal(t, http.StatusCreated, status, got)
 	id := policyID(t, got)
-	status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
+	status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, got)
 
 	assert.Equal(t, apigen.DecisionDeny, s.check(t, s.owner, org.ActionOrgInvite), "the guardrail forbids what the role allows")
-	status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/invitations", s.owner, `{"email":"y@example.com","role":"member"}`)
+	status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.owner, `{"email":"y@example.com","role":"member"}`)
 	assert.Equal(t, http.StatusForbidden, status, "and the route refuses it: %s", got)
 	assert.Equal(t, apigen.DecisionAllow, s.check(t, s.owner, org.ActionOrgRead), "control: another action is not forbidden")
 }
@@ -171,14 +171,14 @@ func TestEnforcement_AnUnreachableServiceIsUnavailableNotForbidden(t *testing.T)
 		t.Cleanup(func() { _ = conn.Close() })
 		return decisiongrpc.New(policyv1.NewPolicyServiceClient(conn))
 	})
-	status, got := down.get(t, "/orgs/acme", down.owner)
+	status, got := down.get(t, "/v1/orgs/acme", down.owner)
 	assert.Equal(t, http.StatusServiceUnavailable, status, got)
 	assert.Contains(t, got, `"unavailable"`)
 
 	up := newEnforcementStack(t, realDecisions)
-	status, got = up.get(t, "/orgs/acme", up.owner)
+	status, got = up.get(t, "/v1/orgs/acme", up.owner)
 	assert.Equal(t, http.StatusOK, status, "control: the service answers: %s", got)
-	status, got = browse(t, http.MethodPost, up.url+"/orgs/acme/invitations", up.member, `{"email":"z@example.com","role":"member"}`)
+	status, got = browse(t, http.MethodPost, up.url+"/v1/orgs/acme/invitations", up.member, `{"email":"z@example.com","role":"member"}`)
 	assert.Equal(t, http.StatusForbidden, status, "a forbid is a 403: %s", got)
 }
 
@@ -206,7 +206,7 @@ func TestEnforcement_AQuestionOnAPolicyIsAskedOnItsOrganization(t *testing.T) {
 // a draft is not the service's decision.
 func (s *enforcementStack) writeGuardrail(t *testing.T, name, cedar string, activate bool) string {
 	t.Helper()
-	status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner, `{"name":"`+name+`","body":`+textBody("guardrail", cedar)+`}`)
+	status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner, `{"name":"`+name+`","body":`+textBody("guardrail", cedar)+`}`)
 	require.Equal(t, http.StatusCreated, status, got)
 	id := policyID(t, got)
 	t.Cleanup(func() {
@@ -214,7 +214,7 @@ func (s *enforcementStack) writeGuardrail(t *testing.T, name, cedar string, acti
 			policyrelay.Write{Writer: s.ownerGRN, Org: grn.Org("acme"), ID: id})
 	})
 	if activate {
-		status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
+		status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
 		require.Equal(t, http.StatusNoContent, status, got)
 	}
 	return id
@@ -230,30 +230,30 @@ func (s *enforcementStack) writeGuardrail(t *testing.T, name, cedar string, acti
 func TestEnforcement_AMissingResourceIsNotFoundOnlyToACallerTheServiceAllowsOnTheOrganization(t *testing.T) {
 	s := newEnforcementStack(t, realDecisions)
 
-	status, body := s.get(t, "/orgs/acme/groups/no-such-team", s.owner)
+	status, body := s.get(t, "/v1/orgs/acme/groups/no-such-team", s.owner)
 	assert.Equal(t, http.StatusNotFound, status, "the owner is told a missing group is missing: %s", body)
 
-	status, body = browse(t, http.MethodPatch, s.url+"/orgs/acme/groups/no-such-team", s.member, `{"name":"x"}`)
+	status, body = browse(t, http.MethodPatch, s.url+"/v1/orgs/acme/groups/no-such-team", s.member, `{"name":"x"}`)
 	assert.Equal(t, http.StatusForbidden, status, "a member denied the action on the organization is refused: %s", body)
 
-	status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/groups", s.owner, `{"name":"held"}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/groups", s.owner, `{"name":"held"}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	var made apigen.Group
 	require.NoError(t, json.Unmarshal([]byte(body), &made))
 	group, err := grn.Parse(made.Grn)
 	require.NoError(t, err)
 	s.rp.deliver(t)
-	status, body = s.get(t, "/orgs/acme/groups/"+group.Identifier, s.owner)
+	status, body = s.get(t, "/v1/orgs/acme/groups/"+group.Identifier, s.owner)
 	require.Equal(t, http.StatusOK, status, "control: the owner reads the group before the guardrail: %s", body)
 
 	// The guardrail names the group alone, so the same action on the
 	// organization stays allowed to the owner.
 	forbidRead := textBody("guardrail", `forbid (principal, action == Iam::Action::"group.read", resource == Iam::Team::"`+group.String()+`");`)
-	status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner, `{"name":"`+guardrailName+`","body":`+forbidRead+`}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner, `{"name":"`+guardrailName+`","body":`+forbidRead+`}`)
 	require.Equal(t, http.StatusCreated, status, body)
-	status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+policyID(t, body)+"/activate", s.owner, "")
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+policyID(t, body)+"/activate", s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 
-	status, body = s.get(t, "/orgs/acme/groups/"+group.Identifier, s.owner)
+	status, body = s.get(t, "/v1/orgs/acme/groups/"+group.Identifier, s.owner)
 	assert.Equal(t, http.StatusForbidden, status, "a group that exists keeps the service's refusal: %s", body)
 }

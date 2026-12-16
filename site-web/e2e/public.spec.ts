@@ -92,7 +92,7 @@ test.describe("signed out", () => {
   }) => {
     // The proxy is what keeps the session cookie same-origin; a 401
     // from `/me` proves the rewrite reaches the real backend.
-    const response = await request.get("/api/me");
+    const response = await request.get("/api/v1/me");
 
     expect(response.status()).toBe(401);
     expect(await response.json()).toMatchObject({ kind: "unauthenticated" });

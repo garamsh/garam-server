@@ -81,7 +81,7 @@ func storedAnswer(t *testing.T, rec *httptest.ResponseRecorder, orgGRN grn.GRN, 
 	assert.Equal(t, reasonCode, *body.Reason)
 	require.NotNil(t, body.Resource)
 	assert.Equal(t, orgGRN.String(), *body.Resource)
-	assert.Equal(t, "internal error", body.Message, "no text of the chain")
+	assert.Equal(t, "internal error", detailOf(body), "no text of the chain")
 }
 
 // TestCreateOrg_AnswersUnavailableWhileTheRoleLinkIsNotApplied holds

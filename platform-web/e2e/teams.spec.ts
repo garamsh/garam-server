@@ -211,7 +211,7 @@ test.describe("teams", () => {
     // The API takes any GRN as a member, which is how a membership can
     // outlive whoever it named.
     const added = await page.request.post(
-      `/api/orgs/${signedIn.orgSlug}/groups/engineering/members`,
+      `/api/v1/orgs/${signedIn.orgSlug}/groups/engineering/members`,
       { data: { memberGrn: "grn:root/iam/user/departed" } },
     );
     expect(added.status()).toBe(204);

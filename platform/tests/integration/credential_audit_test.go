@@ -62,7 +62,7 @@ func browserDo(t *testing.T, method, target string, cookie *http.Cookie, body io
 func credentialEvents(t *testing.T, browser string, cookie *http.Cookie, subject grn.GRN) ([]apigen.CredentialEvent, string) {
 	t.Helper()
 	status, body := browserDo(t, http.MethodGet,
-		browser+"/orgs/acme/credential-events?"+url.Values{"subject": {subject.String()}}.Encode(), cookie, nil)
+		browser+"/v1/orgs/acme/credential-events?"+url.Values{"subject": {subject.String()}}.Encode(), cookie, nil)
 	require.Equal(t, http.StatusOK, status, body)
 	var events []apigen.CredentialEvent
 	require.NoError(t, json.Unmarshal([]byte(body), &events))
@@ -142,13 +142,13 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 		operator.TokenContractVersion, token, "", `{}`).status)
 	require.Equal(t, http.StatusBadRequest, s.v2(t, http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens",
 		operator.TokenContractVersion, token, "", `{"audience":"`+s.hosted.String()+`"}`).status)
-	status, body := browserDo(t, http.MethodPost, browser+"/orgs/acme/operators", s.owner,
+	status, body := browserDo(t, http.MethodPost, browser+"/v1/orgs/acme/operators", s.owner,
 		jsonReader(t, map[string]string{"identifier": "field-read"}))
 	require.Equal(t, http.StatusCreated, status, body)
 	operatorGRN := scopedGRN("acme", operator.ServiceType, "field-read")
 
 	read := func(subject grn.GRN, query string) (int, string) {
-		return browserDo(t, http.MethodGet, browser+"/orgs/acme/credential-events?"+
+		return browserDo(t, http.MethodGet, browser+"/v1/orgs/acme/credential-events?"+
 			url.Values{"subject": {subject.String()}}.Encode()+query, s.member, nil)
 	}
 	status, body = read(operatorGRN, "")

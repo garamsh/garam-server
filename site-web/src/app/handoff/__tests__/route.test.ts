@@ -6,6 +6,7 @@ import { GET } from "@/app/handoff/route";
 import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const STATE = "s".repeat(43);
 
@@ -19,7 +20,7 @@ function request(path: string, { signedIn = true } = {}) {
 /** Answers `POST /auth/handoff` as garam does, recording what was sent. */
 function issues(sent: unknown[]) {
   server.use(
-    http.post(`${API_URL}/auth/handoff`, async ({ request }) => {
+    http.post(`${API_URL}/v1/auth/handoff`, async ({ request }) => {
       sent.push({
         body: await request.json(),
         cookie: request.headers.get("cookie"),
@@ -76,11 +77,8 @@ describe("the site's handoff", () => {
 
   it("asks a visitor whose session the backend rejects to sign in again", async () => {
     server.use(
-      http.post(`${API_URL}/auth/handoff`, () =>
-        HttpResponse.json(
-          { kind: "unauthenticated", message: "session" },
-          { status: 401 },
-        ),
+      http.post(`${API_URL}/v1/auth/handoff`, () =>
+        problem(401, "unauthenticated", "session"),
       ),
     );
 

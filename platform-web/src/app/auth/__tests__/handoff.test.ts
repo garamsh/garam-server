@@ -7,6 +7,7 @@ import { GET as start } from "@/app/auth/sign-in/route";
 import { HANDOFF_STATE_COOKIE } from "@garam/platform-sdk-ts/handoff";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The cookie jar the redemption writes through; it records what was
 // planted and what was deleted.
@@ -41,7 +42,7 @@ function request(path: string, state?: string) {
 /** Answers the redemption as garam does, recording what it was sent. */
 function redeems(sent: unknown[]) {
   server.use(
-    http.post(`${API_URL}/auth/handoff/redeem`, async ({ request }) => {
+    http.post(`${API_URL}/v1/auth/handoff/redeem`, async ({ request }) => {
       sent.push(await request.json());
       return new HttpResponse(null, {
         status: 204,
@@ -140,11 +141,8 @@ describe("redeeming a handoff", () => {
 
   it("sends a code the backend refuses to sign in on the site, planting nothing", async () => {
     server.use(
-      http.post(`${API_URL}/auth/handoff/redeem`, () =>
-        HttpResponse.json(
-          { kind: "unauthenticated", message: "handoff not live" },
-          { status: 401 },
-        ),
+      http.post(`${API_URL}/v1/auth/handoff/redeem`, () =>
+        problem(401, "unauthenticated", "handoff not live"),
       ),
     );
 

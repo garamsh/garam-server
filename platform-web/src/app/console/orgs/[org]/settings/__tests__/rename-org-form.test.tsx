@@ -8,6 +8,7 @@ import { enter } from "@/testing/enter";
 import { API_URL, acme } from "@/testing/mocks/handlers";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` needs a request scope the test does not run in.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -27,7 +28,7 @@ describe("rename organization form", () => {
   it("sends only the name and says what it was saved as, beside Save", async () => {
     const sent: unknown[] = [];
     server.use(
-      http.patch(`${API_URL}/orgs/acme`, async ({ request }) => {
+      http.patch(`${API_URL}/v1/orgs/acme`, async ({ request }) => {
         const body = (await request.json()) as { name: string };
         sent.push(body);
         return HttpResponse.json({ ...acme, name: body.name });
@@ -44,11 +45,8 @@ describe("rename organization form", () => {
 
   it("puts a refusal on the name field and keeps what was typed", async () => {
     server.use(
-      http.patch(`${API_URL}/orgs/acme`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "org: denied" },
-          { status: 403 },
-        ),
+      http.patch(`${API_URL}/v1/orgs/acme`, () =>
+        problem(403, "permission_denied", "org: denied"),
       ),
     );
 

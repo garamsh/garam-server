@@ -7,6 +7,7 @@ import { InviteDialog } from "@/app/console/orgs/[org]/members/_components/invit
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -14,7 +15,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const INVITATIONS = `${API_URL}/orgs/acme/invitations`;
+const INVITATIONS = `${API_URL}/v1/orgs/acme/invitations`;
 
 /** An invitation garam issued under `token`, as role `role`. */
 function issued(token: string, role = "member") {
@@ -31,10 +32,7 @@ function issued(token: string, role = "member") {
 
 /** Garam refusing the invitation to a caller without the right. */
 function refused() {
-  return HttpResponse.json(
-    { kind: "permission_denied", message: "permission denied" },
-    { status: 403 },
-  );
+  return problem(403, "permission_denied", "permission denied");
 }
 
 async function open(user: UserEvent) {

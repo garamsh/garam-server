@@ -123,7 +123,7 @@ probes and the `/api/*` proxy rewrite.
 | `/healthz`, `/readyz`       | the two probes, spelled as every other process spells them ([ADR-0023](./adr/0023-web-probes.md))                                                                                                                                                                                                                                                      | both      | anything that can open the port     |
 | `/api/*`                    | the same-origin proxy rewrite onto the browser-facing listener ([ADR-0009](./adr/0009-web-frontend.md))                                                                                                                                                                                                                                                | both      | the browser                         |
 
-The sign-in page asks `/auth/providers` at runtime and renders a
+The sign-in page asks `/v1/auth/providers` at runtime and renders a
 provider button only for a name it answers with, so a build cannot
 offer a door the backend would answer 404 for
 (`site-web/src/app/(auth)/login/page.tsx`, reading through
@@ -306,7 +306,7 @@ until ADR-0116, and a person's page under it redirect to People, and
 Organizations are created, and an invitation is accepted at
 `/console/invitations/{token}` — which is itself behind sign-in,
 because accepting one joins an existing account to an organization.
-The page reads the invitation first (`GET /invitations/{token}`, which
+The page reads the invitation first (`GET /v1/invitations/{token}`, which
 needs no session) and names the organization and role it admits to;
 one already used, expired or unknown is said, with nothing to accept.
 Accepting lands in that organization. A visitor without a session is
@@ -323,7 +323,7 @@ same way:
 `platform-web/src/proxy.ts` stamps each console request with its path,
 and the redirect reads it back. Each provider button, Google's and
 Apple's, posts the same path in its form body to
-`POST /auth/login/{provider}`,
+`POST /v1/auth/login/{provider}`,
 which holds it with the login's state, so the provider round trip lands
 on it too.
 
@@ -332,13 +332,13 @@ reason, so the proxy and the return path above bring a signed-out
 visitor back to it with its code. The page shows the code,
 prefilled from the address, and one line naming whom approving signs
 the CLI in as. Approve, its one primary action, or Deny sends
-`POST /auth/device/approval` on the person's session (ADR-0120), and
+`POST /v1/auth/device/approval` on the person's session (ADR-0120), and
 a code garam holds nothing pending for is said beside it. No read
 answers a pending code's client name, so the page names none.
 `/console/sessions`, reached from the user menu, lists the person's
-browser and CLI sessions (`GET /me/sessions`) with when each signed in
+browser and CLI sessions (`GET /v1/me/sessions`) with when each signed in
 and expires, marks the one the page was opened on, and revokes any
-after a confirmation (`DELETE /me/sessions/{session}`). Revoking the
+after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking the
 current one signs that browser out. garam records no last use, so none
 is shown. The code is not a token: approving a code someone else
 started signs their CLI in as the approver, so the page says whom, and
@@ -446,7 +446,7 @@ an action the server answers it cannot decide, or a check that could not
 be asked or answered outside its contract; the last is logged on the
 server. What a page does with each answer is §What it does not decide.
 
-Sign-in state is read from the backend's `/me` and never inferred from
+Sign-in state is read from the backend's `/v1/me` and never inferred from
 the cookie (ADR-0009).
 
 ## How it reaches a control service
@@ -639,7 +639,7 @@ The boundary is as much of the responsibility as the contents.
   `platform-web/src/proxy.ts` sends a request to `/console/*` carrying
   no session cookie to the site's `/login`, and that is a fast path
   rather than a gate: a cookie can be expired or revoked, so the
-  console verifies the session against `/me`, and a 401 from any read
+  console verifies the session against `/v1/me`, and a 401 from any read
   sends the visitor to sign in regardless. Every org-scoped decision
   belongs to the policy service
   ([ADR-0002](./adr/0002-iam-style-policy-model.md),

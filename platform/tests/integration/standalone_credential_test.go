@@ -147,7 +147,7 @@ func TestStandaloneCredential_ARetryReissuesTheCredentialAndVoidsTheLast(t *test
 	assert.Equal(t, http.StatusConflict, changed.status, "another body re-issues nothing: %s", changed.body)
 	assert.Equal(t, http.StatusOK, s.identityStatus(t, secondToken), "and voids nothing")
 
-	status, body = s.browse(t, http.MethodDelete, "/orgs/acme/agent-supervisors/"+first.supervisor.Identifier, s.owner, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+first.supervisor.Identifier, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 	assert.Equal(t, http.StatusUnauthorized, s.identityStatus(t, secondToken), "a revocation refuses the token")
 	status, _ = s.supervisorExchange(t, second.credential, `{}`)

@@ -3732,20 +3732,34 @@ type DeviceTokenRequestClientId string
 // DeviceTokenRequestGrantType defines model for DeviceTokenRequest.GrantType.
 type DeviceTokenRequestGrantType string
 
-// Error defines model for Error.
+// Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type Error struct {
+	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance The path of the request this answers.
+	Instance *string `json:"instance,omitempty"`
+
 	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
-	Kind    string `json:"kind"`
-	Message string `json:"message"`
+	Kind string `json:"kind"`
 
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `message`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
 	Resource *string `json:"resource,omitempty"`
+
+	// Status The HTTP status code of this answer.
+	Status int `json:"status"`
+
+	// Title The status's reason phrase, e.g. `Not Found`.
+	Title string `json:"title"`
+
+	// Type `about:blank`: the problem is the status itself, and `kind` and `reason` say which refusal it was.
+	Type string `json:"type"`
 }
 
 // ExplainedGround One ground of a decision, as the policy service names it. `kind` says which fields are present: `role`, `path` and, for a team or a project, `team` or `project`, for `role-link`; `name` and `text`, where the caller may read the policy, for `guardrail` and `permit`; `error` for `error`, which is a policy that failed to evaluate, or a question the policy service refused and so names no policy. `policy` names the policy where it is the caller's organization's, or a system policy's file name. `stored-policy` is a policy of the caller's organization, or of a sending organization, whose kind the caller may not be told: the kind is never read off the decision. A role link the platform reserves the identifier of is a `role-link` to every caller.
@@ -4828,7 +4842,7 @@ type PermissionCheck struct {
 	// Action Example: iam:operator.register
 	Action string `json:"action"`
 
-	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/orgs/{org}` name it.
+	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/v1/orgs/{org}` name it.
 	Resource *PermissionResource `json:"resource,omitempty"`
 }
 
@@ -4849,7 +4863,7 @@ type PermissionCheckResult struct {
 	// Decision `allow` and `deny` are what enforcement would decide now. `unknown` is an action this operation cannot decide: a minted action whose caller check allows, leaving the delegation grant this operation does not read to decide, or an action whose enforcement this operation does not ask at all. Render the control and let the operation answer.
 	Decision PermissionDecision `json:"decision"`
 
-	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/orgs/{org}` name it.
+	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/v1/orgs/{org}` name it.
 	Resource *PermissionResource `json:"resource,omitempty"`
 }
 
@@ -4869,7 +4883,7 @@ type PermissionExplanation struct {
 	// Grounds What the policy service names, where `basis` is `policy-service`; empty otherwise, and where nothing permits the action. The order is not stated.
 	Grounds []ExplainedGround `json:"grounds"`
 
-	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/orgs/{org}` name it.
+	// Resource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/v1/orgs/{org}` name it.
 	Resource *PermissionResource `json:"resource,omitempty"`
 }
 
@@ -4893,7 +4907,7 @@ type PermissionHolders struct {
 	NextOffset *int `json:"nextOffset,omitempty"`
 }
 
-// PermissionResource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/orgs/{org}` name it.
+// PermissionResource A resource of the organization, named by its kind and the last segment of its identifier, as the paths under `/v1/orgs/{org}` name it.
 type PermissionResource struct {
 	// Id Example: eng
 	Id   string                 `json:"id"`
@@ -5639,7 +5653,7 @@ type RegisteredBotMailId = string
 // RegisteredBotSlug defines model for registeredBotSlug.
 type RegisteredBotSlug = string
 
-// ContractError defines model for ContractError.
+// ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type ContractError = Error
 
 // OauthCallbackParams defines parameters for OauthCallback.
@@ -6001,6 +6015,9 @@ type ListStoreProductsParams struct {
 	Kind *ProductKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// ExchangeSessionTokenFormdataRequestBody defines body for ExchangeSessionToken for application/x-www-form-urlencoded ContentType.
+type ExchangeSessionTokenFormdataRequestBody = TokenExchangeRequest
+
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
@@ -6072,9 +6089,6 @@ type PutMyInstanceDeclarationJSONRequestBody = DeclarationWrite
 
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
-
-// ExchangeSessionTokenFormdataRequestBody defines body for ExchangeSessionToken for application/x-www-form-urlencoded ContentType.
-type ExchangeSessionTokenFormdataRequestBody = TokenExchangeRequest
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -6336,887 +6350,887 @@ type ServerInterface interface {
 	// GetIssuerConfiguration Read garam's issuer metadata.
 	// (GET /.well-known/openid-configuration)
 	GetIssuerConfiguration(w http.ResponseWriter, r *http.Request)
-	// OauthCallback Complete the OAuth authorization code flow.
-	// (GET /auth/callback/{provider})
-	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
-	// OauthFormCallback Take a provider's answer posted by form and continue it as the `GET` callback.
-	// (POST /auth/callback/{provider})
-	OauthFormCallback(w http.ResponseWriter, r *http.Request, provider Provider)
-	// RequestDeviceCode Start a device sign-in for the CLI.
-	// (POST /auth/device)
-	RequestDeviceCode(w http.ResponseWriter, r *http.Request)
-	// DecideDeviceCode Approve or deny a device sign-in as the signed-in user.
-	// (POST /auth/device/approval)
-	DecideDeviceCode(w http.ResponseWriter, r *http.Request)
-	// DeviceToken Poll a device sign-in, or refresh a CLI session.
-	// (POST /auth/device/token)
-	DeviceToken(w http.ResponseWriter, r *http.Request)
-	// IssueSessionHandoff Hand the current sign-in to another of garam's apps.
-	// (POST /auth/handoff)
-	IssueSessionHandoff(w http.ResponseWriter, r *http.Request)
-	// RedeemSessionHandoff Redeem a handoff code for a session on this host.
-	// (POST /auth/handoff/redeem)
-	RedeemSessionHandoff(w http.ResponseWriter, r *http.Request)
-	// Login Start the OAuth authorization code flow.
-	// (GET /auth/login/{provider})
-	Login(w http.ResponseWriter, r *http.Request, provider Provider)
-	// LoginWithReturnPath Start the OAuth flow, landing on a path of one of garam's apps afterwards.
-	// (POST /auth/login/{provider})
-	LoginWithReturnPath(w http.ResponseWriter, r *http.Request, provider Provider)
-	// Logout Revoke the current session and clear the cookie.
-	// (POST /auth/logout)
-	Logout(w http.ResponseWriter, r *http.Request)
-	// LoginPassword Sign in with a username and a password.
-	// (POST /auth/password/login)
-	LoginPassword(w http.ResponseWriter, r *http.Request)
-	// RegisterPassword Create an account from an invitation and sign in.
-	// (POST /auth/password/register)
-	RegisterPassword(w http.ResponseWriter, r *http.Request)
-	// ListProviders List the enabled sign-in providers.
-	// (GET /auth/providers)
-	ListProviders(w http.ResponseWriter, r *http.Request)
-	// GetInvitation Read what an invitation would admit its holder to.
-	// (GET /invitations/{token})
-	GetInvitation(w http.ResponseWriter, r *http.Request, token string)
-	// AcceptInvitation Accept an invitation.
-	// (POST /invitations/{token}/accept)
-	AcceptInvitation(w http.ResponseWriter, r *http.Request, token string)
-	// Me Return the signed-in user.
-	// (GET /me)
-	Me(w http.ResponseWriter, r *http.Request)
-	// UpdateMe Change the signed-in user's nickname.
-	// (PATCH /me)
-	UpdateMe(w http.ResponseWriter, r *http.Request)
-	// ListMyBotCreationRequests List the requests organizations made of the signed-in person.
-	// (GET /me/bot-creation-requests)
-	ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request)
-	// AcceptBotCreationRequest Accept a request, which creates the bot as an agent of the organization.
-	// (POST /me/bot-creation-requests/{request}/accept)
-	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// UnhostBotCreationRequest Give back the bot the signed-in person's PC hosts for an accepted request.
-	// (DELETE /me/bot-creation-requests/{request}/host)
-	UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// HostBotCreationRequest Approve the signed-in person's PC as the host of the bot an accepted request of theirs created.
-	// (POST /me/bot-creation-requests/{request}/host)
-	HostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// SetBotCreationRequestHostIsolation Report how the signed-in person's PC isolates the bot it hosts for an accepted request.
-	// (PUT /me/bot-creation-requests/{request}/host/isolation)
-	SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// RefuseBotCreationRequest Refuse a request. Nothing is created.
-	// (POST /me/bot-creation-requests/{request}/refuse)
-	RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// ListMyBotReplies List the replies registered bots sent the signed-in person.
-	// (GET /me/bot-replies)
-	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
-	// ListCoworkCopies The caller's shared personal pages.
-	// (GET /me/cowork/copies)
-	ListCoworkCopies(w http.ResponseWriter, r *http.Request)
-	// DeleteCoworkCopy Stop sharing a personal page, deleting its copy.
-	// (DELETE /me/cowork/copies/{source})
-	DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// GetCoworkCopy One shared personal page, with who it is shared with and its comments.
-	// (GET /me/cowork/copies/{source})
-	GetCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// PutCoworkCopy Keep or bring in step the copy of a shared personal page.
-	// (PUT /me/cowork/copies/{source})
-	PutCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// CommentCoworkCopy Comment on a shared personal page as its owner.
-	// (POST /me/cowork/copies/{source}/comments)
-	CommentCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// SetCoworkCopyShares Set who a shared personal page is shared with.
-	// (PUT /me/cowork/copies/{source}/shares)
-	SetCoworkCopyShares(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// ListCoworkRecipients Who the caller may share a personal page with.
-	// (GET /me/cowork/recipients)
-	ListCoworkRecipients(w http.ResponseWriter, r *http.Request)
-	// ListCoworkSharedWithMe The pages shared with the caller.
-	// (GET /me/cowork/shared)
-	ListCoworkSharedWithMe(w http.ResponseWriter, r *http.Request)
-	// GetCoworkSharedPage Read a page shared with the caller.
-	// (GET /me/cowork/shared/{share})
-	GetCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
-	// ChangeCoworkSharedPage Change the body of a page shared with the caller to edit.
-	// (PATCH /me/cowork/shared/{share})
-	ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
-	// CommentCoworkSharedPage Comment on a page shared with the caller.
-	// (POST /me/cowork/shared/{share}/comments)
-	CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
-	// ExportCoworkSharedPage Export a page shared with the caller as a file.
-	// (GET /me/cowork/shared/{share}/export)
-	ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, params ExportCoworkSharedPageParams)
-	// ListMyDeclarations List the declarations the signed-in person placed on their own default-cluster instance.
-	// (GET /me/default-cluster/declarations)
-	ListMyDeclarations(w http.ResponseWriter, r *http.Request)
-	// CreateMyDeclaration Place a new declaration on the signed-in person's own default-cluster instance.
-	// (POST /me/default-cluster/declarations)
-	CreateMyDeclaration(w http.ResponseWriter, r *http.Request)
-	// DeleteMyDeclaration Tombstone a declaration the signed-in person placed.
-	// (DELETE /me/default-cluster/declarations/{declaration})
-	DeleteMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
-	// GetMyDeclaration Read one live declaration the signed-in person placed.
-	// (GET /me/default-cluster/declarations/{declaration})
-	GetMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
-	// PutMyDeclaration Place a declaration on the signed-in person's own instance under the identifier named, or its next generation.
-	// (PUT /me/default-cluster/declarations/{declaration})
-	PutMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
-	// ListMyInstallations List the installations the signed-in person holds.
-	// (GET /me/installations)
-	ListMyInstallations(w http.ResponseWriter, r *http.Request)
-	// CreateMyInstallation Install an app for the signed-in person, as their own.
-	// (POST /me/installations)
-	CreateMyInstallation(w http.ResponseWriter, r *http.Request)
-	// DeleteMyInstallation Uninstall an app the signed-in person installed.
-	// (DELETE /me/installations/{installation})
-	DeleteMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
-	// GetMyInstallation Read one of the signed-in person's installations.
-	// (GET /me/installations/{installation})
-	GetMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
-	// ListMyInstances List the instances of one of the signed-in person's installations.
-	// (GET /me/installations/{installation}/instances)
-	ListMyInstances(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
-	// CreateMyInstance Create an instance's record on the signed-in person's installation.
-	// (POST /me/installations/{installation}/instances)
-	CreateMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
-	// DeleteMyInstance Remove an instance of the signed-in person's installation.
-	// (DELETE /me/installations/{installation}/instances/{instance})
-	DeleteMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// GetMyInstance Read one of the signed-in person's instances.
-	// (GET /me/installations/{installation}/instances/{instance})
-	GetMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// ListMyInstanceDeclarations List the declarations placed on one of the signed-in person's instances.
-	// (GET /me/installations/{installation}/instances/{instance}/declarations)
-	ListMyInstanceDeclarations(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// CreateMyInstanceDeclaration Place a new declaration on one of the signed-in person's instances.
-	// (POST /me/installations/{installation}/instances/{instance}/declarations)
-	CreateMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// DeleteMyInstanceDeclaration Tombstone a declaration on the signed-in person's instance.
-	// (DELETE /me/installations/{installation}/instances/{instance}/declarations/{declaration})
-	DeleteMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
-	// GetMyInstanceDeclaration Read one live declaration on the signed-in person's instance.
-	// (GET /me/installations/{installation}/instances/{instance}/declarations/{declaration})
-	GetMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
-	// PutMyInstanceDeclaration Place a declaration on the signed-in person's instance under the identifier named, or its next generation.
-	// (PUT /me/installations/{installation}/instances/{instance}/declarations/{declaration})
-	PutMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
-	// ReissueMyInstanceRegistrationToken Answer a new registration token for one of the signed-in person's instances.
-	// (POST /me/installations/{installation}/instances/{instance}/registration-token)
-	ReissueMyInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
-	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
-	// (GET /me/org-mail)
-	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
-	// GetMyPreferences Read the signed-in user's preferences.
-	// (GET /me/preferences)
-	GetMyPreferences(w http.ResponseWriter, r *http.Request)
-	// UpdateMyPreferences Change the signed-in user's preferences.
-	// (PATCH /me/preferences)
-	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
-	// ListMySessions List the signed-in user's sessions, browser and CLI.
-	// (GET /me/sessions)
-	ListMySessions(w http.ResponseWriter, r *http.Request)
-	// RevokeMySession Revoke one of the signed-in user's sessions.
-	// (DELETE /me/sessions/{session})
-	RevokeMySession(w http.ResponseWriter, r *http.Request, session string)
 	// GetIssuerKeys Read the keys garam's tokens verify with.
 	// (GET /oauth/jwks)
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
 	// ExchangeSessionToken Exchange a CLI session's access token for a signed token.
 	// (POST /oauth/token)
 	ExchangeSessionToken(w http.ResponseWriter, r *http.Request)
+	// OauthCallback Complete the OAuth authorization code flow.
+	// (GET /v1/auth/callback/{provider})
+	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
+	// OauthFormCallback Take a provider's answer posted by form and continue it as the `GET` callback.
+	// (POST /v1/auth/callback/{provider})
+	OauthFormCallback(w http.ResponseWriter, r *http.Request, provider Provider)
+	// RequestDeviceCode Start a device sign-in for the CLI.
+	// (POST /v1/auth/device)
+	RequestDeviceCode(w http.ResponseWriter, r *http.Request)
+	// DecideDeviceCode Approve or deny a device sign-in as the signed-in user.
+	// (POST /v1/auth/device/approval)
+	DecideDeviceCode(w http.ResponseWriter, r *http.Request)
+	// DeviceToken Poll a device sign-in, or refresh a CLI session.
+	// (POST /v1/auth/device/token)
+	DeviceToken(w http.ResponseWriter, r *http.Request)
+	// IssueSessionHandoff Hand the current sign-in to another of garam's apps.
+	// (POST /v1/auth/handoff)
+	IssueSessionHandoff(w http.ResponseWriter, r *http.Request)
+	// RedeemSessionHandoff Redeem a handoff code for a session on this host.
+	// (POST /v1/auth/handoff/redeem)
+	RedeemSessionHandoff(w http.ResponseWriter, r *http.Request)
+	// Login Start the OAuth authorization code flow.
+	// (GET /v1/auth/login/{provider})
+	Login(w http.ResponseWriter, r *http.Request, provider Provider)
+	// LoginWithReturnPath Start the OAuth flow, landing on a path of one of garam's apps afterwards.
+	// (POST /v1/auth/login/{provider})
+	LoginWithReturnPath(w http.ResponseWriter, r *http.Request, provider Provider)
+	// Logout Revoke the current session and clear the cookie.
+	// (POST /v1/auth/logout)
+	Logout(w http.ResponseWriter, r *http.Request)
+	// LoginPassword Sign in with a username and a password.
+	// (POST /v1/auth/password/login)
+	LoginPassword(w http.ResponseWriter, r *http.Request)
+	// RegisterPassword Create an account from an invitation and sign in.
+	// (POST /v1/auth/password/register)
+	RegisterPassword(w http.ResponseWriter, r *http.Request)
+	// ListProviders List the enabled sign-in providers.
+	// (GET /v1/auth/providers)
+	ListProviders(w http.ResponseWriter, r *http.Request)
+	// GetInvitation Read what an invitation would admit its holder to.
+	// (GET /v1/invitations/{token})
+	GetInvitation(w http.ResponseWriter, r *http.Request, token string)
+	// AcceptInvitation Accept an invitation.
+	// (POST /v1/invitations/{token}/accept)
+	AcceptInvitation(w http.ResponseWriter, r *http.Request, token string)
+	// Me Return the signed-in user.
+	// (GET /v1/me)
+	Me(w http.ResponseWriter, r *http.Request)
+	// UpdateMe Change the signed-in user's nickname.
+	// (PATCH /v1/me)
+	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ListMyBotCreationRequests List the requests organizations made of the signed-in person.
+	// (GET /v1/me/bot-creation-requests)
+	ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request)
+	// AcceptBotCreationRequest Accept a request, which creates the bot as an agent of the organization.
+	// (POST /v1/me/bot-creation-requests/{request}/accept)
+	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// UnhostBotCreationRequest Give back the bot the signed-in person's PC hosts for an accepted request.
+	// (DELETE /v1/me/bot-creation-requests/{request}/host)
+	UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// HostBotCreationRequest Approve the signed-in person's PC as the host of the bot an accepted request of theirs created.
+	// (POST /v1/me/bot-creation-requests/{request}/host)
+	HostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// SetBotCreationRequestHostIsolation Report how the signed-in person's PC isolates the bot it hosts for an accepted request.
+	// (PUT /v1/me/bot-creation-requests/{request}/host/isolation)
+	SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// RefuseBotCreationRequest Refuse a request. Nothing is created.
+	// (POST /v1/me/bot-creation-requests/{request}/refuse)
+	RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
+	// ListMyBotReplies List the replies registered bots sent the signed-in person.
+	// (GET /v1/me/bot-replies)
+	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
+	// ListCoworkCopies The caller's shared personal pages.
+	// (GET /v1/me/cowork/copies)
+	ListCoworkCopies(w http.ResponseWriter, r *http.Request)
+	// DeleteCoworkCopy Stop sharing a personal page, deleting its copy.
+	// (DELETE /v1/me/cowork/copies/{source})
+	DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	// GetCoworkCopy One shared personal page, with who it is shared with and its comments.
+	// (GET /v1/me/cowork/copies/{source})
+	GetCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	// PutCoworkCopy Keep or bring in step the copy of a shared personal page.
+	// (PUT /v1/me/cowork/copies/{source})
+	PutCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	// CommentCoworkCopy Comment on a shared personal page as its owner.
+	// (POST /v1/me/cowork/copies/{source}/comments)
+	CommentCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	// SetCoworkCopyShares Set who a shared personal page is shared with.
+	// (PUT /v1/me/cowork/copies/{source}/shares)
+	SetCoworkCopyShares(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	// ListCoworkRecipients Who the caller may share a personal page with.
+	// (GET /v1/me/cowork/recipients)
+	ListCoworkRecipients(w http.ResponseWriter, r *http.Request)
+	// ListCoworkSharedWithMe The pages shared with the caller.
+	// (GET /v1/me/cowork/shared)
+	ListCoworkSharedWithMe(w http.ResponseWriter, r *http.Request)
+	// GetCoworkSharedPage Read a page shared with the caller.
+	// (GET /v1/me/cowork/shared/{share})
+	GetCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
+	// ChangeCoworkSharedPage Change the body of a page shared with the caller to edit.
+	// (PATCH /v1/me/cowork/shared/{share})
+	ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
+	// CommentCoworkSharedPage Comment on a page shared with the caller.
+	// (POST /v1/me/cowork/shared/{share}/comments)
+	CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
+	// ExportCoworkSharedPage Export a page shared with the caller as a file.
+	// (GET /v1/me/cowork/shared/{share}/export)
+	ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, params ExportCoworkSharedPageParams)
+	// ListMyDeclarations List the declarations the signed-in person placed on their own default-cluster instance.
+	// (GET /v1/me/default-cluster/declarations)
+	ListMyDeclarations(w http.ResponseWriter, r *http.Request)
+	// CreateMyDeclaration Place a new declaration on the signed-in person's own default-cluster instance.
+	// (POST /v1/me/default-cluster/declarations)
+	CreateMyDeclaration(w http.ResponseWriter, r *http.Request)
+	// DeleteMyDeclaration Tombstone a declaration the signed-in person placed.
+	// (DELETE /v1/me/default-cluster/declarations/{declaration})
+	DeleteMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
+	// GetMyDeclaration Read one live declaration the signed-in person placed.
+	// (GET /v1/me/default-cluster/declarations/{declaration})
+	GetMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
+	// PutMyDeclaration Place a declaration on the signed-in person's own instance under the identifier named, or its next generation.
+	// (PUT /v1/me/default-cluster/declarations/{declaration})
+	PutMyDeclaration(w http.ResponseWriter, r *http.Request, declarationID DeclarationID)
+	// ListMyInstallations List the installations the signed-in person holds.
+	// (GET /v1/me/installations)
+	ListMyInstallations(w http.ResponseWriter, r *http.Request)
+	// CreateMyInstallation Install an app for the signed-in person, as their own.
+	// (POST /v1/me/installations)
+	CreateMyInstallation(w http.ResponseWriter, r *http.Request)
+	// DeleteMyInstallation Uninstall an app the signed-in person installed.
+	// (DELETE /v1/me/installations/{installation})
+	DeleteMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// GetMyInstallation Read one of the signed-in person's installations.
+	// (GET /v1/me/installations/{installation})
+	GetMyInstallation(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// ListMyInstances List the instances of one of the signed-in person's installations.
+	// (GET /v1/me/installations/{installation}/instances)
+	ListMyInstances(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// CreateMyInstance Create an instance's record on the signed-in person's installation.
+	// (POST /v1/me/installations/{installation}/instances)
+	CreateMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug)
+	// DeleteMyInstance Remove an instance of the signed-in person's installation.
+	// (DELETE /v1/me/installations/{installation}/instances/{instance})
+	DeleteMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// GetMyInstance Read one of the signed-in person's instances.
+	// (GET /v1/me/installations/{installation}/instances/{instance})
+	GetMyInstance(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// ListMyInstanceDeclarations List the declarations placed on one of the signed-in person's instances.
+	// (GET /v1/me/installations/{installation}/instances/{instance}/declarations)
+	ListMyInstanceDeclarations(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// CreateMyInstanceDeclaration Place a new declaration on one of the signed-in person's instances.
+	// (POST /v1/me/installations/{installation}/instances/{instance}/declarations)
+	CreateMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// DeleteMyInstanceDeclaration Tombstone a declaration on the signed-in person's instance.
+	// (DELETE /v1/me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	DeleteMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// GetMyInstanceDeclaration Read one live declaration on the signed-in person's instance.
+	// (GET /v1/me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	GetMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// PutMyInstanceDeclaration Place a declaration on the signed-in person's instance under the identifier named, or its next generation.
+	// (PUT /v1/me/installations/{installation}/instances/{instance}/declarations/{declaration})
+	PutMyInstanceDeclaration(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
+	// ReissueMyInstanceRegistrationToken Answer a new registration token for one of the signed-in person's instances.
+	// (POST /v1/me/installations/{installation}/instances/{instance}/registration-token)
+	ReissueMyInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, installationSlug InstallationSlug, instanceSlug InstanceSlug)
+	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
+	// (GET /v1/me/org-mail)
+	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
+	// GetMyPreferences Read the signed-in user's preferences.
+	// (GET /v1/me/preferences)
+	GetMyPreferences(w http.ResponseWriter, r *http.Request)
+	// UpdateMyPreferences Change the signed-in user's preferences.
+	// (PATCH /v1/me/preferences)
+	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
+	// ListMySessions List the signed-in user's sessions, browser and CLI.
+	// (GET /v1/me/sessions)
+	ListMySessions(w http.ResponseWriter, r *http.Request)
+	// RevokeMySession Revoke one of the signed-in user's sessions.
+	// (DELETE /v1/me/sessions/{session})
+	RevokeMySession(w http.ResponseWriter, r *http.Request, session string)
 	// ListOrgs List organizations the caller belongs to.
-	// (GET /orgs)
+	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
 	// CreateOrg Create an organization.
-	// (POST /orgs)
+	// (POST /v1/orgs)
 	CreateOrg(w http.ResponseWriter, r *http.Request)
 	// DeleteOrg Delete an organization. Requires the `owner` role.
-	// (DELETE /orgs/{org})
+	// (DELETE /v1/orgs/{org})
 	DeleteOrg(w http.ResponseWriter, r *http.Request, org Org)
 	// GetOrg Get an organization. Requires the `member` role.
-	// (GET /orgs/{org})
+	// (GET /v1/orgs/{org})
 	GetOrg(w http.ResponseWriter, r *http.Request, org Org)
 	// UpdateOrg Update an organization. Requires the `admin` role.
-	// (PATCH /orgs/{org})
+	// (PATCH /v1/orgs/{org})
 	UpdateOrg(w http.ResponseWriter, r *http.Request, org Org)
 	// ListAgentEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
-	// (GET /orgs/{org}/agent-enrollments)
+	// (GET /v1/orgs/{org}/agent-enrollments)
 	ListAgentEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListAgentEnrollmentsParams)
 	// ApproveAgentEnrollment Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
-	// (POST /orgs/{org}/agent-enrollments)
+	// (POST /v1/orgs/{org}/agent-enrollments)
 	ApproveAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org)
 	// WithdrawAgentEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
-	// (DELETE /orgs/{org}/agent-enrollments/{enrollment})
+	// (DELETE /v1/orgs/{org}/agent-enrollments/{enrollment})
 	WithdrawAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
 	// ListAgentSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
-	// (GET /orgs/{org}/agent-supervisors)
+	// (GET /v1/orgs/{org}/agent-supervisors)
 	ListAgentSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListAgentSupervisorsParams)
 	// RevokeAgentSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
-	// (DELETE /orgs/{org}/agent-supervisors/{supervisor})
+	// (DELETE /v1/orgs/{org}/agent-supervisors/{supervisor})
 	RevokeAgentSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
 	// ListAgents List an organization's agents. Requires the `member` role.
-	// (GET /orgs/{org}/agents)
+	// (GET /v1/orgs/{org}/agents)
 	ListAgents(w http.ResponseWriter, r *http.Request, org Org, params ListAgentsParams)
 	// GetAgent Get an agent. Requires the `member` role.
-	// (GET /orgs/{org}/agents/{agent})
+	// (GET /v1/orgs/{org}/agents/{agent})
 	GetAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// RenameAgent Rename an agent. Requires `iam:bot.rename`.
-	// (PATCH /orgs/{org}/agents/{agent})
+	// (PATCH /v1/orgs/{org}/agents/{agent})
 	RenameAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// SetAgentContact Make an agent's contact public or private. Requires `iam:bot.configure`.
-	// (PUT /orgs/{org}/agents/{agent}/contact)
+	// (PUT /v1/orgs/{org}/agents/{agent}/contact)
 	SetAgentContact(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// ListAgentEvents List an agent's recent changes of state. Requires the `member` role.
-	// (GET /orgs/{org}/agents/{agent}/events)
+	// (GET /v1/orgs/{org}/agents/{agent}/events)
 	ListAgentEvents(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug, params ListAgentEventsParams)
 	// WatchAgent Watch an agent work. Requires the `iam:bot.watch` action.
-	// (GET /orgs/{org}/agents/{agent}/watch)
+	// (GET /v1/orgs/{org}/agents/{agent}/watch)
 	WatchAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// ListApps List the apps an organization may install. Requires the `member` role.
-	// (GET /orgs/{org}/apps)
+	// (GET /v1/orgs/{org}/apps)
 	ListApps(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateApp Register an app of an organization. Requires the `owner` or `admin` role.
-	// (POST /orgs/{org}/apps)
+	// (POST /v1/orgs/{org}/apps)
 	CreateApp(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteApp Delete an organization's app. Requires the `owner` or `admin` role.
-	// (DELETE /orgs/{org}/apps/{app})
+	// (DELETE /v1/orgs/{org}/apps/{app})
 	DeleteApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// GetApp Read an app the organization may install. Requires the `member` role.
-	// (GET /orgs/{org}/apps/{app})
+	// (GET /v1/orgs/{org}/apps/{app})
 	GetApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// UpdateApp Change an organization's app. Requires the `owner` or `admin` role.
-	// (PATCH /orgs/{org}/apps/{app})
+	// (PATCH /v1/orgs/{org}/apps/{app})
 	UpdateApp(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// ListAppKeys List an app's public keys. Requires the `owner` or `admin` role.
-	// (GET /orgs/{org}/apps/{app}/keys)
+	// (GET /v1/orgs/{org}/apps/{app}/keys)
 	ListAppKeys(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// AddAppKey Give an app a public key. Requires the `owner` or `admin` role.
-	// (POST /orgs/{org}/apps/{app}/keys)
+	// (POST /v1/orgs/{org}/apps/{app}/keys)
 	AddAppKey(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug)
 	// DeleteAppKey Withdraw an app's public key. Requires the `owner` or `admin` role.
-	// (DELETE /orgs/{org}/apps/{app}/keys/{kid})
+	// (DELETE /v1/orgs/{org}/apps/{app}/keys/{kid})
 	DeleteAppKey(w http.ResponseWriter, r *http.Request, org Org, appSlug AppSlug, kid string)
 	// ListAuditRecords Read an organization's audit records, newest first.
-	// (GET /orgs/{org}/audit-records)
+	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
 	// ListBotCreationRequests List the bots an organization asked its members to create. Requires `iam:bot.request`.
-	// (GET /orgs/{org}/bot-creation-requests)
+	// (GET /v1/orgs/{org}/bot-creation-requests)
 	ListBotCreationRequests(w http.ResponseWriter, r *http.Request, org Org)
 	// RequestBotCreation Ask a member to create a bot for the organization. Requires `iam:bot.request`.
-	// (POST /orgs/{org}/bot-creation-requests)
+	// (POST /v1/orgs/{org}/bot-creation-requests)
 	RequestBotCreation(w http.ResponseWriter, r *http.Request, org Org)
 	// WithdrawBotCreationRequest Take back a request the member has not answered. Requires `iam:bot.request`.
-	// (POST /orgs/{org}/bot-creation-requests/{request}/withdraw)
+	// (POST /v1/orgs/{org}/bot-creation-requests/{request}/withdraw)
 	WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request, org Org, botCreationRequestID BotCreationRequestID)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
-	// (GET /orgs/{org}/bot-registrations)
+	// (GET /v1/orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
 	// InviteBotRegistration Invite a member to register a personal bot. Requires `iam:bot.register`.
-	// (POST /orgs/{org}/bot-registrations)
+	// (POST /v1/orgs/{org}/bot-registrations)
 	InviteBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotUsage Read the organization's use of the default bot cluster this month. Requires the `member` role.
-	// (GET /orgs/{org}/bot-usage)
+	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
-	// (GET /orgs/{org}/bots/{bot}/availability)
+	// (GET /v1/orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
 	// CheckBotPermissions Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
-	// (POST /orgs/{org}/bots/{bot}/permission-checks)
+	// (POST /v1/orgs/{org}/bots/{bot}/permission-checks)
 	CheckBotPermissions(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
-	// (POST /orgs/{org}/bots/{bot}/start)
+	// (POST /v1/orgs/{org}/bots/{bot}/start)
 	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
-	// (GET /orgs/{org}/change-events)
+	// (GET /v1/orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
 	// ListChats List the caller's conversations. Requires `iam:chat.read`.
-	// (GET /orgs/{org}/chat)
+	// (GET /v1/orgs/{org}/chat)
 	ListChats(w http.ResponseWriter, r *http.Request, org Org, params ListChatsParams)
 	// ListChatBots List the organization's cluster bots the caller may chat with. Requires `iam:chat.read`.
-	// (GET /orgs/{org}/chat/bots)
+	// (GET /v1/orgs/{org}/chat/bots)
 	ListChatBots(w http.ResponseWriter, r *http.Request, org Org)
 	// ListChatMessages Read one conversation. Requires `iam:chat.read`.
-	// (GET /orgs/{org}/chat/messages)
+	// (GET /v1/orgs/{org}/chat/messages)
 	ListChatMessages(w http.ResponseWriter, r *http.Request, org Org, params ListChatMessagesParams)
 	// PostChatMessage Say something to a bot. Requires `iam:chat.post`.
-	// (POST /orgs/{org}/chat/messages)
+	// (POST /v1/orgs/{org}/chat/messages)
 	PostChatMessage(w http.ResponseWriter, r *http.Request, org Org)
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
-	// (POST /orgs/{org}/chat/read)
+	// (POST /v1/orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
 	// ListCoworkMemory List or search a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
-	// (GET /orgs/{org}/cowork/memory/{bot})
+	// (GET /v1/orgs/{org}/cowork/memory/{bot})
 	ListCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryParams)
 	// RememberCowork Make a node in a registered bot's own memory. Requires being the bot, and `iam:document.write`.
-	// (POST /orgs/{org}/cowork/memory/{bot})
+	// (POST /v1/orgs/{org}/cowork/memory/{bot})
 	RememberCowork(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ForgetCoworkMemory Delete a node of a registered bot's own memory for good. Requires being the bot, and `iam:document.write`.
-	// (DELETE /orgs/{org}/cowork/memory/{bot}/{node})
+	// (DELETE /v1/orgs/{org}/cowork/memory/{bot}/{node})
 	ForgetCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// GetCoworkMemory Read a node of a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
-	// (GET /orgs/{org}/cowork/memory/{bot}/{node})
+	// (GET /v1/orgs/{org}/cowork/memory/{bot}/{node})
 	GetCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// ChangeCoworkMemory Change a node of a registered bot's own memory. Requires being the bot, and `iam:document.write`.
-	// (PATCH /orgs/{org}/cowork/memory/{bot}/{node})
+	// (PATCH /v1/orgs/{org}/cowork/memory/{bot}/{node})
 	ChangeCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// ListMyCoworkSchedule The caller's schedules of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/my-schedule)
+	// (GET /v1/orgs/{org}/cowork/my-schedule)
 	ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request, org Org)
 	// ListMyCoworkTodos The caller's to-dos of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/my-todos)
+	// (GET /v1/orgs/{org}/cowork/my-todos)
 	ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCoworkNodes List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes)
+	// (GET /v1/orgs/{org}/cowork/nodes)
 	ListCoworkNodes(w http.ResponseWriter, r *http.Request, org Org, params ListCoworkNodesParams)
 	// CreateCoworkNode Make a node in a drawer of the organization's Cowork. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes)
+	// (POST /v1/orgs/{org}/cowork/nodes)
 	CreateCoworkNode(w http.ResponseWriter, r *http.Request, org Org)
 	// TrashCoworkNode Move a node and what it holds to the trash. Requires `iam:document.write`.
-	// (DELETE /orgs/{org}/cowork/nodes/{node})
+	// (DELETE /v1/orgs/{org}/cowork/nodes/{node})
 	TrashCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkNode Read a node of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node})
+	// (GET /v1/orgs/{org}/cowork/nodes/{node})
 	GetCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ChangeCoworkNode Change a node's body, properties or drawer. Requires `iam:document.write`.
-	// (PATCH /orgs/{org}/cowork/nodes/{node})
+	// (PATCH /v1/orgs/{org}/cowork/nodes/{node})
 	ChangeCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkBacklinks The nodes that link a node of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/backlinks)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/backlinks)
 	ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// CheckCoworkBotRead Ask whether a bot may be handed a node to read. Requires `iam:document.read`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/bot-read-checks)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks)
 	CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkComments The comments on a page. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/comments)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	ListCoworkComments(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// CommentCoworkNode Comment on a page. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/comments)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	CommentCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ExportCoworkNode Export a page as a file. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/export)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/export)
 	ExportCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params ExportCoworkNodeParams)
 	// GetCoworkFile Download a file node's file. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/file)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/file)
 	GetCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PutCoworkFile Keep a file in a file node. Requires `iam:document.write`.
-	// (PUT /orgs/{org}/cowork/nodes/{node}/file)
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/file)
 	PutCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// MoveCoworkNode Move or rename a node within the organization's Cowork. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/move)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/move)
 	MoveCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// UnpinCoworkNode Unpin a node. Requires `iam:document.write`.
-	// (DELETE /orgs/{org}/cowork/nodes/{node}/pin)
+	// (DELETE /v1/orgs/{org}/cowork/nodes/{node}/pin)
 	UnpinCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PinCoworkNode Pin a node for the organization. Requires `iam:document.write`.
-	// (PUT /orgs/{org}/cowork/nodes/{node}/pin)
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/pin)
 	PinCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// UnpublishCoworkNode Take a page off its public link. Requires `iam:document.write`.
-	// (DELETE /orgs/{org}/cowork/nodes/{node}/publication)
+	// (DELETE /v1/orgs/{org}/cowork/nodes/{node}/publication)
 	UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PublishCoworkNode Publish a page at a public link. Requires `iam:document.write`.
-	// (PUT /orgs/{org}/cowork/nodes/{node}/publication)
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/publication)
 	PublishCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PurgeCoworkNode Delete for good a node in the trash. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/purge)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/purge)
 	PurgeCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// RestoreCoworkNode Bring a node back from the trash. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/restore)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/restore)
 	RestoreCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkRoom Who is in a chat room and its meetings. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/room)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/room)
 	GetCoworkRoom(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// StartCoworkMeeting Start a meeting in a chat room. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/room/meetings)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings)
 	StartCoworkMeeting(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// EndCoworkMeeting End a meeting of a chat room. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end)
 	EndCoworkMeeting(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkMeetingID CoworkMeetingID)
 	// AddCoworkMeetingTodo Add an action item of a meeting. Requires `iam:document.write`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos)
 	AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkMeetingID CoworkMeetingID)
 	// SetCoworkRoomMembers Set who is in a chat room. Requires `iam:document.write`.
-	// (PUT /orgs/{org}/cowork/nodes/{node}/room/members)
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/room/members)
 	SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkRoomMessages Read a chat room. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/room/messages)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/room/messages)
 	ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params ListCoworkRoomMessagesParams)
 	// PostCoworkRoomMessage Say something in a chat room. Requires `iam:chat.post`.
-	// (POST /orgs/{org}/cowork/nodes/{node}/room/messages)
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/messages)
 	PostCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkSharing Who a page is shared with and whether it is published. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/sharing)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/sharing)
 	GetCoworkSharing(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// SetCoworkShares Set who a page is shared with. Requires `iam:document.write`.
-	// (PUT /orgs/{org}/cowork/nodes/{node}/sharing)
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/sharing)
 	SetCoworkShares(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkNodeVersions List a node's versions. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/versions)
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/versions)
 	ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkNodeVersion Read one version of a node. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/nodes/{node}/versions/{version})
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/versions/{version})
 	GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, version int)
 	// ListCoworkPins The organization's pinned nodes. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/pins)
+	// (GET /v1/orgs/{org}/cowork/pins)
 	ListCoworkPins(w http.ResponseWriter, r *http.Request, org Org)
 	// SearchCowork Search the organization's Cowork. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/search)
+	// (GET /v1/orgs/{org}/cowork/search)
 	SearchCowork(w http.ResponseWriter, r *http.Request, org Org, params SearchCoworkParams)
 	// GetCoworkTree Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/tree)
+	// (GET /v1/orgs/{org}/cowork/tree)
 	GetCoworkTree(w http.ResponseWriter, r *http.Request, org Org)
 	// GetCoworkUsage How much the organization's Cowork holds. Requires `iam:document.read`.
-	// (GET /orgs/{org}/cowork/usage)
+	// (GET /v1/orgs/{org}/cowork/usage)
 	GetCoworkUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCredentialEvents List what garam issued, renewed and refused of one machine identity's credentials, newest first.
-	// (GET /orgs/{org}/credential-events)
+	// (GET /v1/orgs/{org}/credential-events)
 	ListCredentialEvents(w http.ResponseWriter, r *http.Request, org Org, params ListCredentialEventsParams)
 	// GetOrgDeletionPreview What deleting the organization would destroy. Requires the `owner` role.
-	// (GET /orgs/{org}/deletion-preview)
+	// (GET /v1/orgs/{org}/deletion-preview)
 	GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgEvents Read what happened in an organization beyond its audit records. Requires the `admin` role.
-	// (GET /orgs/{org}/events)
+	// (GET /v1/orgs/{org}/events)
 	ListOrgEvents(w http.ResponseWriter, r *http.Request, org Org, params ListOrgEventsParams)
 	// ListGroups List an organization's groups. Requires the `member` role.
-	// (GET /orgs/{org}/groups)
+	// (GET /v1/orgs/{org}/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request, org Org, params ListGroupsParams)
 	// CreateGroup Create a group in an organization. Requires the `admin` role.
-	// (POST /orgs/{org}/groups)
+	// (POST /v1/orgs/{org}/groups)
 	CreateGroup(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteGroup Delete a group. Requires the `admin` role.
-	// (DELETE /orgs/{org}/groups/{group})
+	// (DELETE /v1/orgs/{org}/groups/{group})
 	DeleteGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// GetGroup Get a group. Requires the `member` role.
-	// (GET /orgs/{org}/groups/{group})
+	// (GET /v1/orgs/{org}/groups/{group})
 	GetGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// UpdateGroup Rename a group. Requires the `admin` role.
-	// (PATCH /orgs/{org}/groups/{group})
+	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// ListGroupMembers List a group's members. Requires the `member` role.
-	// (GET /orgs/{org}/groups/{group}/members)
+	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// AddGroupMember Add a member to a group. Requires the `admin` role.
-	// (POST /orgs/{org}/groups/{group}/members)
+	// (POST /v1/orgs/{org}/groups/{group}/members)
 	AddGroupMember(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// RemoveGroupMember Remove a member from a group. Requires the `admin` role.
-	// (DELETE /orgs/{org}/groups/{group}/members/{member})
+	// (DELETE /v1/orgs/{org}/groups/{group}/members/{member})
 	RemoveGroupMember(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, memberGrn MemberGrn)
 	// ListIamPolicies List an organization's role links, guardrails and permits.
-	// (GET /orgs/{org}/iam-policies)
+	// (GET /v1/orgs/{org}/iam-policies)
 	ListIamPolicies(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateIamPolicy Write an organization's role link, guardrail or permit.
-	// (POST /orgs/{org}/iam-policies)
+	// (POST /v1/orgs/{org}/iam-policies)
 	CreateIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIamPolicy Delete a role link, guardrail or permit.
-	// (DELETE /orgs/{org}/iam-policies/{iamPolicy})
+	// (DELETE /v1/orgs/{org}/iam-policies/{iamPolicy})
 	DeleteIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// GetIamPolicy Read a role link, guardrail or permit with its versions.
-	// (GET /orgs/{org}/iam-policies/{iamPolicy})
+	// (GET /v1/orgs/{org}/iam-policies/{iamPolicy})
 	GetIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// ActivateIamPolicy Activate a role link, guardrail or permit.
-	// (POST /orgs/{org}/iam-policies/{iamPolicy}/activate)
+	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/activate)
 	ActivateIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// RollbackIamPolicy Point a role link, guardrail or permit at a stored version.
-	// (POST /orgs/{org}/iam-policies/{iamPolicy}/rollback)
+	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/rollback)
 	RollbackIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// CreateIamPolicyVersion Append a version to a role link, guardrail or permit.
-	// (POST /orgs/{org}/iam-policies/{iamPolicy}/versions)
+	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/versions)
 	CreateIamPolicyVersion(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// ListInstallations List the apps an organization has installed. Requires the `member` role.
-	// (GET /orgs/{org}/installations)
+	// (GET /v1/orgs/{org}/installations)
 	ListInstallations(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateInstallation Install an app in an organization. Requires the `owner` role.
-	// (POST /orgs/{org}/installations)
+	// (POST /v1/orgs/{org}/installations)
 	CreateInstallation(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteInstallation Uninstall an app. Requires the `admin` role.
-	// (DELETE /orgs/{org}/installations/{installation})
+	// (DELETE /v1/orgs/{org}/installations/{installation})
 	DeleteInstallation(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// GetInstallation Read one of an organization's installations. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation})
+	// (GET /v1/orgs/{org}/installations/{installation})
 	GetInstallation(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// AcceptInstallationActions Accept an app's requested actions. Requires the `owner` role.
-	// (POST /orgs/{org}/installations/{installation}/accept)
+	// (POST /v1/orgs/{org}/installations/{installation}/accept)
 	AcceptInstallationActions(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// WithdrawInstallationBotHosting Withdraw an installation's bot hosting. Requires the `owner` role.
-	// (DELETE /orgs/{org}/installations/{installation}/bot-hosting)
+	// (DELETE /v1/orgs/{org}/installations/{installation}/bot-hosting)
 	WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// GrantInstallationBotHosting Grant an installation bot hosting. Requires the `owner` role.
-	// (PUT /orgs/{org}/installations/{installation}/bot-hosting)
+	// (PUT /v1/orgs/{org}/installations/{installation}/bot-hosting)
 	GrantInstallationBotHosting(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// ListInstances List an installation's instances. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances)
+	// (GET /v1/orgs/{org}/installations/{installation}/instances)
 	ListInstances(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// CreateInstance Create an instance's record. Requires the `admin` role.
-	// (POST /orgs/{org}/installations/{installation}/instances)
+	// (POST /v1/orgs/{org}/installations/{installation}/instances)
 	CreateInstance(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug)
 	// DeleteInstance Delete an instance's record. Requires the `admin` role.
-	// (DELETE /orgs/{org}/installations/{installation}/instances/{instance})
+	// (DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance})
 	DeleteInstance(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// GetInstance Read one of an organization's instances. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances/{instance})
+	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance})
 	GetInstance(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// UpdateInstance Rename or describe an instance. Requires the `admin` role.
-	// (PATCH /orgs/{org}/installations/{installation}/instances/{instance})
+	// (PATCH /v1/orgs/{org}/installations/{installation}/instances/{instance})
 	UpdateInstance(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// ListInstanceDeclarations List the declarations placed on an instance. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances/{instance}/declarations)
+	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations)
 	ListInstanceDeclarations(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// CreateInstanceDeclaration Place a new declaration on an instance, under an identifier garam draws. Requires the `admin` role.
-	// (POST /orgs/{org}/installations/{installation}/instances/{instance}/declarations)
+	// (POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations)
 	CreateInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// DeleteInstanceDeclaration Tombstone a declaration, which has the instance delete its object. Requires the `admin` role.
-	// (DELETE /orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
+	// (DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
 	DeleteInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
 	// GetInstanceDeclaration Read one live declaration placed on an instance. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
+	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
 	GetInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
 	// PutInstanceDeclaration Place a declaration on an instance under the identifier named, or its next generation. Requires the `admin` role.
-	// (PUT /orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
+	// (PUT /v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration})
 	PutInstanceDeclaration(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, declarationID DeclarationID)
 	// ListInstanceKeys List the keys an instance registered, with where each stands. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances/{instance}/keys)
+	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys)
 	ListInstanceKeys(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// RevokeInstanceKey Withdraw an instance's key and every token exchanged under it. Requires the `admin` role.
-	// (DELETE /orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid})
+	// (DELETE /v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid})
 	RevokeInstanceKey(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug, keyID KeyID)
 	// ReissueInstanceRegistrationToken Answer a new registration token for an instance. Requires the `admin` role.
-	// (POST /orgs/{org}/installations/{installation}/instances/{instance}/registration-token)
+	// (POST /v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token)
 	ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// GetInstanceReport Read what an instance last reported, and when it last reached garam. Requires the `member` role.
-	// (GET /orgs/{org}/installations/{installation}/instances/{instance}/report)
+	// (GET /v1/orgs/{org}/installations/{installation}/instances/{instance}/report)
 	GetInstanceReport(w http.ResponseWriter, r *http.Request, org Org, installationSlug InstallationSlug, instanceSlug InstanceSlug)
 	// ListInvitations List the invitations that can still be accepted. Requires `iam:org.invite`.
-	// (GET /orgs/{org}/invitations)
+	// (GET /v1/orgs/{org}/invitations)
 	ListInvitations(w http.ResponseWriter, r *http.Request, org Org, params ListInvitationsParams)
 	// CreateInvitation Create an invitation. Requires the `admin` role.
-	// (POST /orgs/{org}/invitations)
+	// (POST /v1/orgs/{org}/invitations)
 	CreateInvitation(w http.ResponseWriter, r *http.Request, org Org)
 	// RevokeInvitation Revoke an invitation no one has used. Requires `iam:org.invite`.
-	// (DELETE /orgs/{org}/invitations/{invitation})
+	// (DELETE /v1/orgs/{org}/invitations/{invitation})
 	RevokeInvitation(w http.ResponseWriter, r *http.Request, org Org, invitationID openapi_types.UUID)
 	// LeaveOrg Leave the organization. Requires membership.
-	// (POST /orgs/{org}/leave)
+	// (POST /v1/orgs/{org}/leave)
 	LeaveOrg(w http.ResponseWriter, r *http.Request, org Org)
 	// SendOrgMail Send one mail to every member of an organization. Requires the `admin` role.
-	// (POST /orgs/{org}/mail)
+	// (POST /v1/orgs/{org}/mail)
 	SendOrgMail(w http.ResponseWriter, r *http.Request, org Org)
 	// ListOrgMembers List members of an organization. Requires the `member` role.
-	// (GET /orgs/{org}/members)
+	// (GET /v1/orgs/{org}/members)
 	ListOrgMembers(w http.ResponseWriter, r *http.Request, org Org)
 	// RemoveOrgMember Remove a member from the organization. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
-	// (DELETE /orgs/{org}/members/{member})
+	// (DELETE /v1/orgs/{org}/members/{member})
 	RemoveOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
-	// (PATCH /orgs/{org}/members/{member})
+	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ListModelKeys List the organization's model keys. Requires the `member` role.
-	// (GET /orgs/{org}/model-keys)
+	// (GET /v1/orgs/{org}/model-keys)
 	ListModelKeys(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteModelKey Delete a model key. Requires the `owner` or `admin` role.
-	// (DELETE /orgs/{org}/model-keys/{modelKey})
+	// (DELETE /v1/orgs/{org}/model-keys/{modelKey})
 	DeleteModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
 	// PutModelKey Enter or replace a model key. Requires the `owner` or `admin` role.
-	// (PUT /orgs/{org}/model-keys/{modelKey})
+	// (PUT /v1/orgs/{org}/model-keys/{modelKey})
 	PutModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
 	// MintOperationAuthority Hand a delegated operator one operation. Requires the operation's action, decided now.
-	// (POST /orgs/{org}/operation-authorities)
+	// (POST /v1/orgs/{org}/operation-authorities)
 	MintOperationAuthority(w http.ResponseWriter, r *http.Request, org Org, params MintOperationAuthorityParams)
 	// ListOperators List an organization's operators. Requires the `member` role.
-	// (GET /orgs/{org}/operators)
+	// (GET /v1/orgs/{org}/operators)
 	ListOperators(w http.ResponseWriter, r *http.Request, org Org)
 	// RegisterOperator Register an operator of an organization. Requires the `admin` role.
-	// (POST /orgs/{org}/operators)
+	// (POST /v1/orgs/{org}/operators)
 	RegisterOperator(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteOperator Delete an operator, which stops it authenticating. Requires the `admin` role.
-	// (DELETE /orgs/{org}/operators/{operator})
+	// (DELETE /v1/orgs/{org}/operators/{operator})
 	DeleteOperator(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// GetOperator Read one of an organization's operators. Requires the `member` role.
-	// (GET /orgs/{org}/operators/{operator})
+	// (GET /v1/orgs/{org}/operators/{operator})
 	GetOperator(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// UpdateOperator Rename or describe an operator. Requires the `admin` role.
-	// (PATCH /orgs/{org}/operators/{operator})
+	// (PATCH /v1/orgs/{org}/operators/{operator})
 	UpdateOperator(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// ClearOperatorControlEndpoint Clear a hosted operator's control endpoint. Requires current `iam:operator.delegate`.
-	// (DELETE /orgs/{org}/operators/{operator}/control-endpoint)
+	// (DELETE /v1/orgs/{org}/operators/{operator}/control-endpoint)
 	ClearOperatorControlEndpoint(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, params ClearOperatorControlEndpointParams)
 	// SetOperatorControlEndpoint Register where a hosted operator's control service answers the console. Requires current `iam:operator.delegate`.
-	// (PUT /orgs/{org}/operators/{operator}/control-endpoint)
+	// (PUT /v1/orgs/{org}/operators/{operator}/control-endpoint)
 	SetOperatorControlEndpoint(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, params SetOperatorControlEndpointParams)
 	// EndOperatorDelegation Withdraw a hosted operator's delegation. Requires current `iam:operator.delegate`.
-	// (DELETE /orgs/{org}/operators/{operator}/delegation)
+	// (DELETE /v1/orgs/{org}/operators/{operator}/delegation)
 	EndOperatorDelegation(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, params EndOperatorDelegationParams)
 	// GetOperatorDelegation Read a hosted operator's current delegation. Requires the `member` role.
-	// (GET /orgs/{org}/operators/{operator}/delegation)
+	// (GET /v1/orgs/{org}/operators/{operator}/delegation)
 	GetOperatorDelegation(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, params GetOperatorDelegationParams)
 	// WriteOperatorDelegation Grant or replace a hosted operator's delegation. Requires current `iam:operator.delegate`.
-	// (PUT /orgs/{org}/operators/{operator}/delegation)
+	// (PUT /v1/orgs/{org}/operators/{operator}/delegation)
 	WriteOperatorDelegation(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, params WriteOperatorDelegationParams)
 	// ListOperatorKeys List the keys an operator was issued, with where each stands.
-	// (GET /orgs/{org}/operators/{operator}/keys)
+	// (GET /v1/orgs/{org}/operators/{operator}/keys)
 	ListOperatorKeys(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// IssueOperatorKey Issue a registered operator a private key, shown once.
-	// (POST /orgs/{org}/operators/{operator}/keys)
+	// (POST /v1/orgs/{org}/operators/{operator}/keys)
 	IssueOperatorKey(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// RevokeOperatorKey Withdraw an operator's key and every token exchanged under it. Requires `iam:operator.reissue`.
-	// (DELETE /orgs/{org}/operators/{operator}/keys/{kid})
+	// (DELETE /v1/orgs/{org}/operators/{operator}/keys/{kid})
 	RevokeOperatorKey(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug, keyID KeyID)
 	// SetOperatorManager Link a control service to its cluster manager, once. Requires `iam:operator.register`.
-	// (PUT /orgs/{org}/operators/{operator}/manager)
+	// (PUT /v1/orgs/{org}/operators/{operator}/manager)
 	SetOperatorManager(w http.ResponseWriter, r *http.Request, org Org, operatorSlug OperatorSlug)
 	// CheckPermissions Ask whether the signed-in caller may take each of a list of actions. Requires membership.
-	// (POST /orgs/{org}/permission-checks)
+	// (POST /v1/orgs/{org}/permission-checks)
 	CheckPermissions(w http.ResponseWriter, r *http.Request, org Org)
 	// ExplainPermission Explain why the signed-in caller may or may not take one action. Requires membership.
-	// (GET /orgs/{org}/permission-explanation)
+	// (GET /v1/orgs/{org}/permission-explanation)
 	ExplainPermission(w http.ResponseWriter, r *http.Request, org Org, params ExplainPermissionParams)
 	// ListPermissionHolders List the members and agents the policy service allows one action. Requires `iam:org.member-list`.
-	// (GET /orgs/{org}/permission-holders)
+	// (GET /v1/orgs/{org}/permission-holders)
 	ListPermissionHolders(w http.ResponseWriter, r *http.Request, org Org, params ListPermissionHoldersParams)
 	// ListPresence Who of the organization is online. Requires `iam:presence.read`.
-	// (GET /orgs/{org}/presence)
+	// (GET /v1/orgs/{org}/presence)
 	ListPresence(w http.ResponseWriter, r *http.Request, org Org)
 	// ReportPresence Report a participant's status. Requires `iam:presence.report`.
-	// (PUT /orgs/{org}/presence)
+	// (PUT /v1/orgs/{org}/presence)
 	ReportPresence(w http.ResponseWriter, r *http.Request, org Org)
 	// AddProductItem Add an item to a process. Requires `iam:product.work`.
-	// (POST /orgs/{org}/product-items)
+	// (POST /v1/orgs/{org}/product-items)
 	AddProductItem(w http.ResponseWriter, r *http.Request, org Org)
 	// ChangeProductItem Rewrite an item's title and content. Requires `iam:product.work`.
-	// (PATCH /orgs/{org}/product-items/{item})
+	// (PATCH /v1/orgs/{org}/product-items/{item})
 	ChangeProductItem(w http.ResponseWriter, r *http.Request, org Org, productItemID ProductItemID)
 	// FinishProductItem Finish an item at a final process. Requires `iam:product.work`.
-	// (POST /orgs/{org}/product-items/{item}/finish)
+	// (POST /v1/orgs/{org}/product-items/{item}/finish)
 	FinishProductItem(w http.ResponseWriter, r *http.Request, org Org, productItemID ProductItemID)
 	// HandOnProductItem Hand an item on to the next process, or split it across several. Requires `iam:product.work`.
-	// (POST /orgs/{org}/product-items/{item}/hand-on)
+	// (POST /v1/orgs/{org}/product-items/{item}/hand-on)
 	HandOnProductItem(w http.ResponseWriter, r *http.Request, org Org, productItemID ProductItemID)
 	// GetProductLimits Read the limits the organization sets on the orders its products receive. Requires `iam:product.read`.
-	// (GET /orgs/{org}/product-limits)
+	// (GET /v1/orgs/{org}/product-limits)
 	GetProductLimits(w http.ResponseWriter, r *http.Request, org Org)
 	// SetProductLimits Set the limits on the orders the organization's products receive. Requires `iam:product.manage`.
-	// (PUT /orgs/{org}/product-limits)
+	// (PUT /v1/orgs/{org}/product-limits)
 	SetProductLimits(w http.ResponseWriter, r *http.Request, org Org)
 	// GetReceivedOrder Read an order the organization received. Requires `iam:product.read`.
-	// (GET /orgs/{org}/product-orders/{order})
+	// (GET /v1/orgs/{org}/product-orders/{order})
 	GetReceivedOrder(w http.ResponseWriter, r *http.Request, org Org, orderID OrderID)
 	// AddOrderResult Hand over a result file of an order. Requires `iam:product.work`.
-	// (POST /orgs/{org}/product-orders/{order}/files)
+	// (POST /v1/orgs/{org}/product-orders/{order}/files)
 	AddOrderResult(w http.ResponseWriter, r *http.Request, org Org, orderID OrderID, params AddOrderResultParams)
 	// RemoveOrderResult Remove a result file of an order. Requires `iam:product.work`.
-	// (DELETE /orgs/{org}/product-orders/{order}/files/{file})
+	// (DELETE /v1/orgs/{org}/product-orders/{order}/files/{file})
 	RemoveOrderResult(w http.ResponseWriter, r *http.Request, org Org, orderID OrderID, orderFileID OrderFileID)
 	// GetReceivedOrderFile Download a file of an order the organization received. Requires `iam:product.read`.
-	// (GET /orgs/{org}/product-orders/{order}/files/{file})
+	// (GET /v1/orgs/{org}/product-orders/{order}/files/{file})
 	GetReceivedOrderFile(w http.ResponseWriter, r *http.Request, org Org, orderID OrderID, orderFileID OrderFileID)
 	// SayToOrderer Write to the orderer of an order the organization received. Requires `iam:product.work`.
-	// (POST /orgs/{org}/product-orders/{order}/messages)
+	// (POST /v1/orgs/{org}/product-orders/{order}/messages)
 	SayToOrderer(w http.ResponseWriter, r *http.Request, org Org, orderID OrderID)
 	// RemoveProductProcess Remove a process. Requires `iam:product.manage`.
-	// (DELETE /orgs/{org}/product-processes/{process})
+	// (DELETE /v1/orgs/{org}/product-processes/{process})
 	RemoveProductProcess(w http.ResponseWriter, r *http.Request, org Org, productProcessID ProductProcessID)
 	// ChangeProductProcess Change a process. Requires `iam:product.manage`.
-	// (PUT /orgs/{org}/product-processes/{process})
+	// (PUT /v1/orgs/{org}/product-processes/{process})
 	ChangeProductProcess(w http.ResponseWriter, r *http.Request, org Org, productProcessID ProductProcessID)
 	// ListProducts List the organization's products. Requires `iam:product.read`.
-	// (GET /orgs/{org}/products)
+	// (GET /v1/orgs/{org}/products)
 	ListProducts(w http.ResponseWriter, r *http.Request, org Org)
 	// CreateProduct Make a product. Requires `iam:product.manage`.
-	// (POST /orgs/{org}/products)
+	// (POST /v1/orgs/{org}/products)
 	CreateProduct(w http.ResponseWriter, r *http.Request, org Org)
 	// RemoveProduct Remove a product with its processes and items. Requires `iam:product.manage`.
-	// (DELETE /orgs/{org}/products/{product})
+	// (DELETE /v1/orgs/{org}/products/{product})
 	RemoveProduct(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// GetProduct Read a product. Requires `iam:product.read`.
-	// (GET /orgs/{org}/products/{product})
+	// (GET /v1/orgs/{org}/products/{product})
 	GetProduct(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// ChangeProduct Rename a product or name its manager again. Requires `iam:product.manage`.
-	// (PATCH /orgs/{org}/products/{product})
+	// (PATCH /v1/orgs/{org}/products/{product})
 	ChangeProduct(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// GetProductBoard Read a product's process board. Requires `iam:product.read`.
-	// (GET /orgs/{org}/products/{product}/board)
+	// (GET /v1/orgs/{org}/products/{product}/board)
 	GetProductBoard(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// GetProductImage Read a product's cover image. Requires `iam:product.read`.
-	// (GET /orgs/{org}/products/{product}/image)
+	// (GET /v1/orgs/{org}/products/{product}/image)
 	GetProductImage(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// ListReceivedOrders List the orders a product received. Requires `iam:product.read`.
-	// (GET /orgs/{org}/products/{product}/orders)
+	// (GET /v1/orgs/{org}/products/{product}/orders)
 	ListReceivedOrders(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// AddProductProcess Add a process to a product. Requires `iam:product.manage`.
-	// (POST /orgs/{org}/products/{product}/processes)
+	// (POST /v1/orgs/{org}/products/{product}/processes)
 	AddProductProcess(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// PromoteProduct Write what the Store shows of a product. Requires `iam:product.manage`.
-	// (PUT /orgs/{org}/products/{product}/promotion)
+	// (PUT /v1/orgs/{org}/products/{product}/promotion)
 	PromoteProduct(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// PublishProduct Show a product in the Store, or hide it. Requires `iam:product.manage`.
-	// (PUT /orgs/{org}/products/{product}/publication)
+	// (PUT /v1/orgs/{org}/products/{product}/publication)
 	PublishProduct(w http.ResponseWriter, r *http.Request, org Org, productID ProductID)
 	// ListProjects List an organization's projects. Requires the `member` role.
-	// (GET /orgs/{org}/projects)
+	// (GET /v1/orgs/{org}/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, org Org, params ListProjectsParams)
 	// CreateProject Create a project in an organization. Requires the `admin` role.
-	// (POST /orgs/{org}/projects)
+	// (POST /v1/orgs/{org}/projects)
 	CreateProject(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteProject Delete a project. Requires the `admin` role.
-	// (DELETE /orgs/{org}/projects/{project})
+	// (DELETE /v1/orgs/{org}/projects/{project})
 	DeleteProject(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug)
 	// GetProject Get a project. Requires the `member` role.
-	// (GET /orgs/{org}/projects/{project})
+	// (GET /v1/orgs/{org}/projects/{project})
 	GetProject(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug)
 	// UpdateProject Rename a project. Requires the `admin` role.
-	// (PATCH /orgs/{org}/projects/{project})
+	// (PATCH /v1/orgs/{org}/projects/{project})
 	UpdateProject(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug)
 	// ListProjectMembers List a project's members. Requires the `member` role.
-	// (GET /orgs/{org}/projects/{project}/members)
+	// (GET /v1/orgs/{org}/projects/{project}/members)
 	ListProjectMembers(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug)
 	// AddProjectMember Add a member to a project. Requires the `admin` role.
-	// (POST /orgs/{org}/projects/{project}/members)
+	// (POST /v1/orgs/{org}/projects/{project}/members)
 	AddProjectMember(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug)
 	// RemoveProjectMember Remove a member from a project. Requires the `admin` role.
-	// (DELETE /orgs/{org}/projects/{project}/members/{member})
+	// (DELETE /v1/orgs/{org}/projects/{project}/members/{member})
 	RemoveProjectMember(w http.ResponseWriter, r *http.Request, org Org, projectSlug ProjectSlug, memberGrn MemberGrn)
 	// ListOrgRegisteredBotAccess Read who opened any of the organization's registered bots' mailboxes or chats. Requires the `admin` role.
-	// (GET /orgs/{org}/registered-bot-access)
+	// (GET /v1/orgs/{org}/registered-bot-access)
 	ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, params ListOrgRegisteredBotAccessParams)
 	// ListRegisteredBots List the personal bots registered with an organization. Requires the `member` role.
-	// (GET /orgs/{org}/registered-bots)
+	// (GET /v1/orgs/{org}/registered-bots)
 	ListRegisteredBots(w http.ResponseWriter, r *http.Request, org Org)
 	// RequestBotRegistration Offer a personal bot to an organization. Requires membership of it.
-	// (POST /orgs/{org}/registered-bots)
+	// (POST /v1/orgs/{org}/registered-bots)
 	RequestBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
 	// EndBotRegistration End a registration. Requires being its owner or holding `iam:bot.register`.
-	// (DELETE /orgs/{org}/registered-bots/{bot})
+	// (DELETE /v1/orgs/{org}/registered-bots/{bot})
 	EndBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// GetBotRegistration Read one registration with its SOUL. Requires being its owner or holding `iam:bot.register`.
-	// (GET /orgs/{org}/registered-bots/{bot})
+	// (GET /v1/orgs/{org}/registered-bots/{bot})
 	GetBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListRegisteredBotAccess Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
-	// (GET /orgs/{org}/registered-bots/{bot}/access)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/access)
 	ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListRegisteredBotAccessParams)
 	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/access)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/access)
 	RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// AnswerBotInvitation Answer the organization's invitation by attaching a bot's SOUL. Requires being its owner.
-	// (POST /orgs/{org}/registered-bots/{bot}/answer)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/answer)
 	AnswerBotInvitation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
-	// (POST /orgs/{org}/registered-bots/{bot}/approval)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/approval)
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListBotChats List the registered bot's conversations. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/chat)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat)
 	ListBotChats(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatsParams)
 	// ListBotChatMessages Read one conversation of the registered bot. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/chat/messages)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
 	ListBotChatMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatMessagesParams)
 	// PostBotChatMessage Say something as the registered bot. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/chat/messages)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
 	PostBotChatMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReadBotChat Mark a conversation of the registered bot read. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/chat/read)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/read)
 	ReadBotChat(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ReadBotChatParams)
 	// ListBotCoworkRoomMessages Read a chat room the registered bot is in. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID, params ListBotCoworkRoomMessagesParams)
 	// PostBotCoworkRoomMessage Say something in a chat room as the registered bot. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// RecordCoworkTodoRun Record a registered bot's run on the to-do assigned to it. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs)
 	RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// ListBotCoworkShared The pages shared with the registered bot. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/cowork/shared)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared)
 	ListBotCoworkShared(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// GetBotCoworkSharedPage Read a page shared with the registered bot. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
 	GetBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
 	// ChangeBotCoworkSharedPage Change a page shared with the registered bot to edit. Presents the bot's credential.
-	// (PATCH /orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
+	// (PATCH /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
 	ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
 	// CommentBotCoworkSharedPage Comment on a page shared with the registered bot. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
 	CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
 	// IssueRegisteredBotCredential Issue the credential a registered bot acts with. Requires the registration's owner.
-	// (POST /orgs/{org}/registered-bots/{bot}/credential)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/credential)
 	IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SetBotIsolation Set the isolation a registered bot runs with. Requires being its owner.
-	// (PUT /orgs/{org}/registered-bots/{bot}/isolation)
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/isolation)
 	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
-	// (GET /orgs/{org}/registered-bots/{bot}/mail)
+	// (GET /v1/orgs/{org}/registered-bots/{bot}/mail)
 	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role.
-	// (POST /orgs/{org}/registered-bots/{bot}/mail)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail)
 	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReplyRegisteredBotMail Answer mail as the registered bot. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/mail/{mail}/reply)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply)
 	ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
 	// TakeRegisteredBotMail Mark mail the registered bot read as taken. Presents the bot's credential.
-	// (POST /orgs/{org}/registered-bots/{bot}/mail/{mail}/taking)
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking)
 	TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
 	// ReportRegisteredBotPresence Report that a registered bot is online, away or offline. Presents the bot's credential.
-	// (PUT /orgs/{org}/registered-bots/{bot}/presence)
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/presence)
 	ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SetBotRunsOn Set where a registered bot runs. Requires being its owner.
-	// (PUT /orgs/{org}/registered-bots/{bot}/runs-on)
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/runs-on)
 	SetBotRunsOn(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
-	// (PUT /orgs/{org}/registered-bots/{bot}/soul)
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/soul)
 	ReviseBotSoul(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SearchOrg Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
-	// (GET /orgs/{org}/search)
+	// (GET /v1/orgs/{org}/search)
 	SearchOrg(w http.ResponseWriter, r *http.Request, org Org, params SearchOrgParams)
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
-	// (GET /orgs/{org}/send-events)
+	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
 	// TransferOrgOwnership Hand the caller's ownership to another member. Requires `iam:org.delete`.
-	// (POST /orgs/{org}/transfer-ownership)
+	// (POST /v1/orgs/{org}/transfer-ownership)
 	TransferOrgOwnership(w http.ResponseWriter, r *http.Request, org Org)
 	// ListWorkItems List what a member or bot has been given. Requires `iam:work.read`.
-	// (GET /orgs/{org}/work-items)
+	// (GET /v1/orgs/{org}/work-items)
 	ListWorkItems(w http.ResponseWriter, r *http.Request, org Org, params ListWorkItemsParams)
 	// GiveWork Give work to a member or a bot. Requires `iam:work.give`.
-	// (POST /orgs/{org}/work-items)
+	// (POST /v1/orgs/{org}/work-items)
 	GiveWork(w http.ResponseWriter, r *http.Request, org Org)
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
-	// (PATCH /orgs/{org}/work-items/{item})
+	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
 	// GetPublishedCoworkPage Read a published page.
-	// (GET /published/{token})
+	// (GET /v1/published/{token})
 	GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, token string)
 	// GetRegistry List the services, their types and their actions. Requires a signed-in caller.
-	// (GET /registry)
+	// (GET /v1/registry)
 	GetRegistry(w http.ResponseWriter, r *http.Request)
 	// DescribeGrn Describe a GRN's service, type, parent and actions. Requires a signed-in caller.
-	// (GET /registry/grn)
+	// (GET /v1/registry/grn)
 	DescribeGrn(w http.ResponseWriter, r *http.Request, params DescribeGrnParams)
 	// UploadOrderFile Upload a document to attach to an order. Requires a signed-in person.
-	// (POST /store/files)
+	// (POST /v1/store/files)
 	UploadOrderFile(w http.ResponseWriter, r *http.Request, params UploadOrderFileParams)
 	// ListMyOrders List the orders the caller placed. Requires a signed-in person.
-	// (GET /store/orders)
+	// (GET /v1/store/orders)
 	ListMyOrders(w http.ResponseWriter, r *http.Request)
 	// GetMyOrder Read an order the caller placed. Requires a signed-in person.
-	// (GET /store/orders/{order})
+	// (GET /v1/store/orders/{order})
 	GetMyOrder(w http.ResponseWriter, r *http.Request, orderID OrderID)
 	// AskOrderChanges Ask for changes to a delivered order. Requires a signed-in person.
-	// (POST /store/orders/{order}/changes)
+	// (POST /v1/store/orders/{order}/changes)
 	AskOrderChanges(w http.ResponseWriter, r *http.Request, orderID OrderID)
 	// GetMyOrderFile Download a file of an order the caller placed. Requires a signed-in person.
-	// (GET /store/orders/{order}/files/{file})
+	// (GET /v1/store/orders/{order}/files/{file})
 	GetMyOrderFile(w http.ResponseWriter, r *http.Request, orderID OrderID, orderFileID OrderFileID)
 	// SayToMaker Write to the maker of an order the caller placed. Requires a signed-in person.
-	// (POST /store/orders/{order}/messages)
+	// (POST /v1/store/orders/{order}/messages)
 	SayToMaker(w http.ResponseWriter, r *http.Request, orderID OrderID)
 	// WithdrawOrder Withdraw an order the maker has not delivered. Requires a signed-in person.
-	// (POST /store/orders/{order}/withdrawal)
+	// (POST /v1/store/orders/{order}/withdrawal)
 	WithdrawOrder(w http.ResponseWriter, r *http.Request, orderID OrderID)
 	// ListStoreProducts List the published products. Requires a signed-in person.
-	// (GET /store/products)
+	// (GET /v1/store/products)
 	ListStoreProducts(w http.ResponseWriter, r *http.Request, params ListStoreProductsParams)
 	// GetStoreProduct Read a published product. Requires a signed-in person.
-	// (GET /store/products/{product})
+	// (GET /v1/store/products/{product})
 	GetStoreProduct(w http.ResponseWriter, r *http.Request, productID ProductID)
 	// GetStoreProductImage Read a published product's cover image. Requires a signed-in person.
-	// (GET /store/products/{product}/image)
+	// (GET /v1/store/products/{product}/image)
 	GetStoreProductImage(w http.ResponseWriter, r *http.Request, productID ProductID)
 	// PlaceOrder Order a published product. Requires a signed-in person.
-	// (POST /store/products/{product}/orders)
+	// (POST /v1/store/products/{product}/orders)
 	PlaceOrder(w http.ResponseWriter, r *http.Request, productID ProductID)
 }
 
@@ -7234,6 +7248,34 @@ func (siw *ServerInterfaceWrapper) GetIssuerConfiguration(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIssuerConfiguration(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssuerKeys operation middleware
+func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssuerKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExchangeSessionToken operation middleware
+func (siw *ServerInterfaceWrapper) ExchangeSessionToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExchangeSessionToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8714,34 +8756,6 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMySession(w, r, session)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetIssuerKeys operation middleware
-func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetIssuerKeys(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ExchangeSessionToken operation middleware
-func (siw *ServerInterfaceWrapper) ExchangeSessionToken(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExchangeSessionToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17678,301 +17692,301 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.Login)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login/{provider}", wrapper.LoginWithReturnPath)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.OauthCallback)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.OauthFormCallback)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/handoff", wrapper.IssueSessionHandoff)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/handoff/redeem", wrapper.RedeemSessionHandoff)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.ListProviders)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/password/register", wrapper.RegisterPassword)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/password/login", wrapper.LoginPassword)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device", wrapper.RequestDeviceCode)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device/token", wrapper.DeviceToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device/approval", wrapper.DecideDeviceCode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.Login)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.LoginWithReturnPath)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/handoff", wrapper.IssueSessionHandoff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/handoff/redeem", wrapper.RedeemSessionHandoff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/login", wrapper.LoginPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device", wrapper.RequestDeviceCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/token", wrapper.DeviceToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/approval", wrapper.DecideDeviceCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/openid-configuration", wrapper.GetIssuerConfiguration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/jwks", wrapper.GetIssuerKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.ExchangeSessionToken)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/sessions", wrapper.ListMySessions)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/sessions/{session}", wrapper.RevokeMySession)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.Me)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me", wrapper.UpdateMe)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/preferences", wrapper.GetMyPreferences)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/preferences", wrapper.UpdateMyPreferences)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry", wrapper.GetRegistry)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/registry/grn", wrapper.DescribeGrn)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs", wrapper.ListOrgs)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs", wrapper.CreateOrg)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}", wrapper.DeleteOrg)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}", wrapper.GetOrg)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}", wrapper.UpdateOrg)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/deletion-preview", wrapper.GetOrgDeletionPreview)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/permission-checks", wrapper.CheckPermissions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/permission-explanation", wrapper.ExplainPermission)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/permission-holders", wrapper.ListPermissionHolders)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/search", wrapper.SearchOrg)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/members", wrapper.ListOrgMembers)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/members/{member}", wrapper.RemoveOrgMember)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/leave", wrapper.LeaveOrg)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/groups", wrapper.ListGroups)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/groups", wrapper.CreateGroup)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/groups/{group}", wrapper.DeleteGroup)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/groups/{group}", wrapper.GetGroup)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/groups/{group}", wrapper.UpdateGroup)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/groups/{group}/members", wrapper.ListGroupMembers)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/groups/{group}/members", wrapper.AddGroupMember)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/groups/{group}/members/{member}", wrapper.RemoveGroupMember)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/projects", wrapper.ListProjects)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/projects", wrapper.CreateProject)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/projects/{project}", wrapper.DeleteProject)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/projects/{project}", wrapper.GetProject)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/projects/{project}", wrapper.UpdateProject)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/projects/{project}/members", wrapper.ListProjectMembers)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/projects/{project}/members", wrapper.AddProjectMember)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/projects/{project}/members/{member}", wrapper.RemoveProjectMember)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents", wrapper.ListAgents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/events", wrapper.ListAgentEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.GetAgent)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/agents/{agent}", wrapper.RenameAgent)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/contact", wrapper.SetAgentContact)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agents/{agent}/watch", wrapper.WatchAgent)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agent-enrollments", wrapper.ListAgentEnrollments)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/agent-enrollments", wrapper.ApproveAgentEnrollment)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/agent-enrollments/{enrollment}", wrapper.WithdrawAgentEnrollment)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/agent-supervisors", wrapper.ListAgentSupervisors)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/agent-supervisors/{supervisor}", wrapper.RevokeAgentSupervisor)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/send-events", wrapper.ListSendEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/change-events", wrapper.ListChangeEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps", wrapper.ListApps)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/apps", wrapper.CreateApp)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.DeleteApp)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.GetApp)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/apps/{app}", wrapper.UpdateApp)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys", wrapper.ListAppKeys)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys", wrapper.AddAppKey)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/apps/{app}/keys/{kid}", wrapper.DeleteAppKey)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/accept", wrapper.AcceptInstallationActions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations", wrapper.ListInstallations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations", wrapper.CreateInstallation)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}", wrapper.DeleteInstallation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}", wrapper.GetInstallation)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/bot-hosting", wrapper.WithdrawInstallationBotHosting)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/bot-hosting", wrapper.GrantInstallationBotHosting)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances", wrapper.ListInstances)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances", wrapper.CreateInstance)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.DeleteInstance)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.GetInstance)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.UpdateInstance)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-replies", wrapper.ListMyBotReplies)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests", wrapper.ListBotCreationRequests)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests", wrapper.RequestBotCreation)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-creation-requests/{request}/withdraw", wrapper.WithdrawBotCreationRequest)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/bot-creation-requests", wrapper.ListMyBotCreationRequests)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/accept", wrapper.AcceptBotCreationRequest)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/refuse", wrapper.RefuseBotCreationRequest)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host", wrapper.UnhostBotCreationRequest)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host", wrapper.HostBotCreationRequest)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/bot-creation-requests/{request}/host/isolation", wrapper.SetBotCreationRequestHostIsolation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bot-registrations", wrapper.InviteBotRegistration)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}", wrapper.EndBotRegistration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}", wrapper.GetBotRegistration)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/soul", wrapper.ReviseBotSoul)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/answer", wrapper.AnswerBotInvitation)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/runs-on", wrapper.SetBotRunsOn)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/chat", wrapper.ListBotChats)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.ListBotChatMessages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.PostBotChatMessage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/chat/read", wrapper.ReadBotChat)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/credential", wrapper.IssueRegisteredBotCredential)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking", wrapper.TakeRegisteredBotMail)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply", wrapper.ReplyRegisteredBotMail)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/presence", wrapper.ReportRegisteredBotPresence)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.ListRegisteredBotAccess)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/access", wrapper.RecordRegisteredBotAccess)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bot-access", wrapper.ListOrgRegisteredBotAccess)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/events", wrapper.ListOrgEvents)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/mail", wrapper.SendOrgMail)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/org-mail", wrapper.ListMyOrgMail)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/model-keys", wrapper.ListModelKeys)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/model-keys/{modelKey}", wrapper.DeleteModelKey)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bot-usage", wrapper.GetBotUsage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.CreateInstanceDeclaration)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteInstanceDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetInstanceDeclaration)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutInstanceDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations", wrapper.ListMyInstallations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations", wrapper.CreateMyInstallation)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}", wrapper.DeleteMyInstallation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}", wrapper.GetMyInstallation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances", wrapper.ListMyInstances)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances", wrapper.CreateMyInstance)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}", wrapper.DeleteMyInstance)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}", wrapper.GetMyInstance)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueMyInstanceRegistrationToken)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations", wrapper.ListMyInstanceDeclarations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations", wrapper.CreateMyInstanceDeclaration)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteMyInstanceDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetMyInstanceDeclaration)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutMyInstanceDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/default-cluster/declarations", wrapper.ListMyDeclarations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/default-cluster/declarations", wrapper.CreateMyDeclaration)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/default-cluster/declarations/{declaration}", wrapper.DeleteMyDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/default-cluster/declarations/{declaration}", wrapper.GetMyDeclaration)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/default-cluster/declarations/{declaration}", wrapper.PutMyDeclaration)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/operators", wrapper.ListOperators)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/operators", wrapper.RegisterOperator)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/operators/{operator}", wrapper.DeleteOperator)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/operators/{operator}", wrapper.GetOperator)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/operators/{operator}", wrapper.UpdateOperator)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/keys", wrapper.ListOperatorKeys)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/keys", wrapper.IssueOperatorKey)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/keys/{kid}", wrapper.RevokeOperatorKey)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/delegation", wrapper.EndOperatorDelegation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/delegation", wrapper.GetOperatorDelegation)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/delegation", wrapper.WriteOperatorDelegation)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/manager", wrapper.SetOperatorManager)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/control-endpoint", wrapper.ClearOperatorControlEndpoint)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/operators/{operator}/control-endpoint", wrapper.SetOperatorControlEndpoint)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/operation-authorities", wrapper.MintOperationAuthority)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}/activate", wrapper.ActivateIamPolicy)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/iam-policies/{iamPolicy}/rollback", wrapper.RollbackIamPolicy)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/audit-records", wrapper.ListAuditRecords)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/invitations", wrapper.ListInvitations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/invitations", wrapper.CreateInvitation)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/invitations/{invitation}", wrapper.RevokeInvitation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/invitations/{token}", wrapper.GetInvitation)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/invitations/{token}/accept", wrapper.AcceptInvitation)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat", wrapper.ListChats)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.ListChatMessages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/messages", wrapper.PostChatMessage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/chat/read", wrapper.ReadChat)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/chat/bots", wrapper.ListChatBots)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes", wrapper.ListCoworkNodes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes", wrapper.CreateCoworkNode)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}", wrapper.GetCoworkNode)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}", wrapper.ChangeCoworkNode)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/move", wrapper.MoveCoworkNode)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/restore", wrapper.RestoreCoworkNode)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/purge", wrapper.PurgeCoworkNode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/versions", wrapper.ListCoworkNodeVersions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/versions/{version}", wrapper.GetCoworkNodeVersion)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/file", wrapper.GetCoworkFile)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/file", wrapper.PutCoworkFile)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/search", wrapper.SearchCowork)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/usage", wrapper.GetCoworkUsage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/backlinks", wrapper.ListCoworkBacklinks)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/memory/{bot}", wrapper.ListCoworkMemory)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/memory/{bot}", wrapper.RememberCowork)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.ForgetCoworkMemory)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.GetCoworkMemory)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.ChangeCoworkMemory)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/tree", wrapper.GetCoworkTree)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/pins", wrapper.ListCoworkPins)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/pin", wrapper.UnpinCoworkNode)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/pin", wrapper.PinCoworkNode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room", wrapper.GetCoworkRoom)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/members", wrapper.SetCoworkRoomMembers)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/messages", wrapper.ListCoworkRoomMessages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/messages", wrapper.PostCoworkRoomMessage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/meetings", wrapper.StartCoworkMeeting)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end", wrapper.EndCoworkMeeting)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos", wrapper.AddCoworkMeetingTodo)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.ListBotCoworkRoomMessages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.PostBotCoworkRoomMessage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/my-schedule", wrapper.ListMyCoworkSchedule)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/my-todos", wrapper.ListMyCoworkTodos)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs", wrapper.RecordCoworkTodoRun)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/sharing", wrapper.GetCoworkSharing)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/sharing", wrapper.SetCoworkShares)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/publication", wrapper.UnpublishCoworkNode)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/publication", wrapper.PublishCoworkNode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/comments", wrapper.ListCoworkComments)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/comments", wrapper.CommentCoworkNode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/published/{token}", wrapper.GetPublishedCoworkPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/copies", wrapper.ListCoworkCopies)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/cowork/copies/{source}", wrapper.DeleteCoworkCopy)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/copies/{source}", wrapper.GetCoworkCopy)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/cowork/copies/{source}", wrapper.PutCoworkCopy)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/me/cowork/copies/{source}/shares", wrapper.SetCoworkCopyShares)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/cowork/copies/{source}/comments", wrapper.CommentCoworkCopy)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/recipients", wrapper.ListCoworkRecipients)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/shared", wrapper.ListCoworkSharedWithMe)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/shared/{share}", wrapper.GetCoworkSharedPage)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/cowork/shared/{share}", wrapper.ChangeCoworkSharedPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/cowork/shared/{share}/comments", wrapper.CommentCoworkSharedPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/cowork/shared/{share}/export", wrapper.ExportCoworkSharedPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/shared", wrapper.ListBotCoworkShared)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.GetBotCoworkSharedPage)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.ChangeBotCoworkSharedPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments", wrapper.CommentBotCoworkSharedPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ListPresence)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/presence", wrapper.ReportPresence)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/work-items", wrapper.ListWorkItems)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/work-items", wrapper.GiveWork)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/work-items/{item}", wrapper.ChangeWorkItem)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products", wrapper.ListProducts)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/products", wrapper.CreateProduct)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/products/{product}", wrapper.RemoveProduct)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products/{product}", wrapper.GetProduct)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/products/{product}", wrapper.ChangeProduct)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/products/{product}/promotion", wrapper.PromoteProduct)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/products/{product}/publication", wrapper.PublishProduct)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products/{product}/image", wrapper.GetProductImage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/products", wrapper.ListStoreProducts)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/products/{product}", wrapper.GetStoreProduct)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/products/{product}/image", wrapper.GetStoreProductImage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/store/products/{product}/orders", wrapper.PlaceOrder)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/orders", wrapper.ListMyOrders)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/orders/{order}", wrapper.GetMyOrder)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/store/orders/{order}/messages", wrapper.SayToMaker)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/store/orders/{order}/changes", wrapper.AskOrderChanges)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/store/orders/{order}/withdrawal", wrapper.WithdrawOrder)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products/{product}/orders", wrapper.ListReceivedOrders)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/store/files", wrapper.UploadOrderFile)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/store/orders/{order}/files/{file}", wrapper.GetMyOrderFile)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/product-orders/{order}/files", wrapper.AddOrderResult)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/product-orders/{order}/files/{file}", wrapper.RemoveOrderResult)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/product-orders/{order}/files/{file}", wrapper.GetReceivedOrderFile)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/product-limits", wrapper.GetProductLimits)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/product-limits", wrapper.SetProductLimits)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/product-orders/{order}", wrapper.GetReceivedOrder)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/product-orders/{order}/messages", wrapper.SayToOrderer)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/products/{product}/board", wrapper.GetProductBoard)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/products/{product}/processes", wrapper.AddProductProcess)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/product-processes/{process}", wrapper.RemoveProductProcess)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/product-processes/{process}", wrapper.ChangeProductProcess)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/product-items", wrapper.AddProductItem)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/product-items/{item}", wrapper.ChangeProductItem)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/product-items/{item}/hand-on", wrapper.HandOnProductItem)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/product-items/{item}/finish", wrapper.FinishProductItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sessions", wrapper.ListMySessions)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetMyPreferences)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdateMyPreferences)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/registry", wrapper.GetRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/registry/grn", wrapper.DescribeGrn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs", wrapper.ListOrgs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs", wrapper.CreateOrg)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}", wrapper.DeleteOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}", wrapper.GetOrg)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}", wrapper.UpdateOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/deletion-preview", wrapper.GetOrgDeletionPreview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/permission-checks", wrapper.CheckPermissions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/permission-explanation", wrapper.ExplainPermission)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/permission-holders", wrapper.ListPermissionHolders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/search", wrapper.SearchOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members", wrapper.ListOrgMembers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.RemoveOrgMember)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/leave", wrapper.LeaveOrg)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.ListGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.CreateGroup)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.DeleteGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.GetGroup)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.UpdateGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.ListGroupMembers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.AddGroupMember)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members/{member}", wrapper.RemoveGroupMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.ListProjects)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.CreateProject)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.DeleteProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.GetProject)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.UpdateProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members", wrapper.ListProjectMembers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members", wrapper.AddProjectMember)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members/{member}", wrapper.RemoveProjectMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/events", wrapper.ListAgentEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}", wrapper.GetAgent)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}", wrapper.RenameAgent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/contact", wrapper.SetAgentContact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/watch", wrapper.WatchAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments", wrapper.ListAgentEnrollments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments", wrapper.ApproveAgentEnrollment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments/{enrollment}", wrapper.WithdrawAgentEnrollment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agent-supervisors", wrapper.ListAgentSupervisors)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/agent-supervisors/{supervisor}", wrapper.RevokeAgentSupervisor)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.ListApps)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/apps", wrapper.CreateApp)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.DeleteApp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.GetApp)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}", wrapper.UpdateApp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}/keys", wrapper.ListAppKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}/keys", wrapper.AddAppKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/apps/{app}/keys/{kid}", wrapper.DeleteAppKey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/accept", wrapper.AcceptInstallationActions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations", wrapper.ListInstallations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations", wrapper.CreateInstallation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}", wrapper.DeleteInstallation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}", wrapper.GetInstallation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/bot-hosting", wrapper.WithdrawInstallationBotHosting)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/bot-hosting", wrapper.GrantInstallationBotHosting)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances", wrapper.ListInstances)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances", wrapper.CreateInstance)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.DeleteInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.GetInstance)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}", wrapper.UpdateInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests", wrapper.ListBotCreationRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests", wrapper.RequestBotCreation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests/{request}/withdraw", wrapper.WithdrawBotCreationRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-creation-requests", wrapper.ListMyBotCreationRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/accept", wrapper.AcceptBotCreationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/refuse", wrapper.RefuseBotCreationRequest)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host", wrapper.UnhostBotCreationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host", wrapper.HostBotCreationRequest)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host/isolation", wrapper.SetBotCreationRequestHostIsolation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-registrations", wrapper.InviteBotRegistration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}", wrapper.EndBotRegistration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}", wrapper.GetBotRegistration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/soul", wrapper.ReviseBotSoul)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/answer", wrapper.AnswerBotInvitation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/runs-on", wrapper.SetBotRunsOn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat", wrapper.ListBotChats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.ListBotChatMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.PostBotChatMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/read", wrapper.ReadBotChat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/credential", wrapper.IssueRegisteredBotCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking", wrapper.TakeRegisteredBotMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply", wrapper.ReplyRegisteredBotMail)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/presence", wrapper.ReportRegisteredBotPresence)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/access", wrapper.ListRegisteredBotAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/access", wrapper.RecordRegisteredBotAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bot-access", wrapper.ListOrgRegisteredBotAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/events", wrapper.ListOrgEvents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/mail", wrapper.SendOrgMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/org-mail", wrapper.ListMyOrgMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/model-keys", wrapper.ListModelKeys)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.DeleteModelKey)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-usage", wrapper.GetBotUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.CreateInstanceDeclaration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetInstanceDeclaration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations", wrapper.ListMyInstallations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/installations", wrapper.CreateMyInstallation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/installations/{installation}", wrapper.DeleteMyInstallation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations/{installation}", wrapper.GetMyInstallation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations/{installation}/instances", wrapper.ListMyInstances)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/installations/{installation}/instances", wrapper.CreateMyInstance)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}", wrapper.DeleteMyInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}", wrapper.GetMyInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueMyInstanceRegistrationToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/declarations", wrapper.ListMyInstanceDeclarations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/declarations", wrapper.CreateMyInstanceDeclaration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.DeleteMyInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.GetMyInstanceDeclaration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/installations/{installation}/instances/{instance}/declarations/{declaration}", wrapper.PutMyInstanceDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/default-cluster/declarations", wrapper.ListMyDeclarations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/default-cluster/declarations", wrapper.CreateMyDeclaration)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/default-cluster/declarations/{declaration}", wrapper.DeleteMyDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/default-cluster/declarations/{declaration}", wrapper.GetMyDeclaration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/default-cluster/declarations/{declaration}", wrapper.PutMyDeclaration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/operators", wrapper.ListOperators)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/operators", wrapper.RegisterOperator)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}", wrapper.DeleteOperator)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}", wrapper.GetOperator)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}", wrapper.UpdateOperator)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/keys", wrapper.ListOperatorKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/keys", wrapper.IssueOperatorKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/keys/{kid}", wrapper.RevokeOperatorKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/delegation", wrapper.EndOperatorDelegation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/delegation", wrapper.GetOperatorDelegation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/delegation", wrapper.WriteOperatorDelegation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/manager", wrapper.SetOperatorManager)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/control-endpoint", wrapper.ClearOperatorControlEndpoint)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/operators/{operator}/control-endpoint", wrapper.SetOperatorControlEndpoint)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/operation-authorities", wrapper.MintOperationAuthority)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/activate", wrapper.ActivateIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/rollback", wrapper.RollbackIamPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/audit-records", wrapper.ListAuditRecords)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/invitations", wrapper.ListInvitations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/invitations", wrapper.CreateInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/invitations/{invitation}", wrapper.RevokeInvitation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/invitations/{token}", wrapper.GetInvitation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitations/{token}/accept", wrapper.AcceptInvitation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat", wrapper.ListChats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.ListChatMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.PostChatMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/read", wrapper.ReadChat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/bots", wrapper.ListChatBots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.ListCoworkNodes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.CreateCoworkNode)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.GetCoworkNode)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.ChangeCoworkNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/move", wrapper.MoveCoworkNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/restore", wrapper.RestoreCoworkNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/purge", wrapper.PurgeCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/versions", wrapper.ListCoworkNodeVersions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/versions/{version}", wrapper.GetCoworkNodeVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/file", wrapper.GetCoworkFile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/file", wrapper.PutCoworkFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/search", wrapper.SearchCowork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/usage", wrapper.GetCoworkUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/backlinks", wrapper.ListCoworkBacklinks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory/{bot}", wrapper.ListCoworkMemory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory/{bot}", wrapper.RememberCowork)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.ForgetCoworkMemory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.GetCoworkMemory)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory/{bot}/{node}", wrapper.ChangeCoworkMemory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/tree", wrapper.GetCoworkTree)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pins", wrapper.ListCoworkPins)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/pin", wrapper.UnpinCoworkNode)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/pin", wrapper.PinCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room", wrapper.GetCoworkRoom)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/members", wrapper.SetCoworkRoomMembers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/messages", wrapper.ListCoworkRoomMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/messages", wrapper.PostCoworkRoomMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/meetings", wrapper.StartCoworkMeeting)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end", wrapper.EndCoworkMeeting)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos", wrapper.AddCoworkMeetingTodo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.ListBotCoworkRoomMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages", wrapper.PostBotCoworkRoomMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/my-schedule", wrapper.ListMyCoworkSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/my-todos", wrapper.ListMyCoworkTodos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs", wrapper.RecordCoworkTodoRun)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/sharing", wrapper.GetCoworkSharing)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/sharing", wrapper.SetCoworkShares)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/publication", wrapper.UnpublishCoworkNode)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/publication", wrapper.PublishCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments", wrapper.ListCoworkComments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments", wrapper.CommentCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/published/{token}", wrapper.GetPublishedCoworkPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies", wrapper.ListCoworkCopies)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.DeleteCoworkCopy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.GetCoworkCopy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.PutCoworkCopy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/shares", wrapper.SetCoworkCopyShares)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/comments", wrapper.CommentCoworkCopy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/recipients", wrapper.ListCoworkRecipients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared", wrapper.ListCoworkSharedWithMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared/{share}", wrapper.GetCoworkSharedPage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cowork/shared/{share}", wrapper.ChangeCoworkSharedPage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/comments", wrapper.CommentCoworkSharedPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/export", wrapper.ExportCoworkSharedPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared", wrapper.ListBotCoworkShared)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.GetBotCoworkSharedPage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.ChangeBotCoworkSharedPage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments", wrapper.CommentBotCoworkSharedPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ListPresence)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ReportPresence)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work-items", wrapper.ListWorkItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/work-items", wrapper.GiveWork)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/work-items/{item}", wrapper.ChangeWorkItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/products", wrapper.ListProducts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/products", wrapper.CreateProduct)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}", wrapper.RemoveProduct)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}", wrapper.GetProduct)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}", wrapper.ChangeProduct)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/promotion", wrapper.PromoteProduct)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/publication", wrapper.PublishProduct)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/image", wrapper.GetProductImage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/products", wrapper.ListStoreProducts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/products/{product}", wrapper.GetStoreProduct)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/products/{product}/image", wrapper.GetStoreProductImage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/store/products/{product}/orders", wrapper.PlaceOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/orders", wrapper.ListMyOrders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/orders/{order}", wrapper.GetMyOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/store/orders/{order}/messages", wrapper.SayToMaker)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/store/orders/{order}/changes", wrapper.AskOrderChanges)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/store/orders/{order}/withdrawal", wrapper.WithdrawOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/orders", wrapper.ListReceivedOrders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/store/files", wrapper.UploadOrderFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/store/orders/{order}/files/{file}", wrapper.GetMyOrderFile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/product-orders/{order}/files", wrapper.AddOrderResult)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/product-orders/{order}/files/{file}", wrapper.RemoveOrderResult)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/product-orders/{order}/files/{file}", wrapper.GetReceivedOrderFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/product-limits", wrapper.GetProductLimits)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/product-limits", wrapper.SetProductLimits)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/product-orders/{order}", wrapper.GetReceivedOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/product-orders/{order}/messages", wrapper.SayToOrderer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/board", wrapper.GetProductBoard)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/products/{product}/processes", wrapper.AddProductProcess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/product-processes/{process}", wrapper.RemoveProductProcess)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/product-processes/{process}", wrapper.ChangeProductProcess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/product-items", wrapper.AddProductItem)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/product-items/{item}", wrapper.ChangeProductItem)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/product-items/{item}/hand-on", wrapper.HandOnProductItem)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/product-items/{item}/finish", wrapper.FinishProductItem)
 
 	return m
 }

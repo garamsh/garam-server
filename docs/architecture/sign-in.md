@@ -40,9 +40,9 @@ account and a provider account can never resolve to one user row.
 
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps is handed a session of its
-own: the site asks `POST /auth/handoff` for a one-time code bound to a
+own: the site asks `POST /v1/auth/handoff` for a one-time code bound to a
 state the app drew and holds in a cookie, and the app's server redeems
-it through `POST /auth/handoff/redeem` with that state
+it through `POST /v1/auth/handoff/redeem` with that state
 (`platform/internal/api/handoff.go`). A code lives one minute, redeems
 once, and is issued only on a browser's session, never on a bearer.
 
@@ -104,7 +104,7 @@ Apple is a provider with three differences, each decided in ADR-0235.
   of them refuses the start.
 - **The answer is a form post.** Apple posts the code and state
   cross-site, which carries no `SameSite=Lax` cookie, so
-  `POST /auth/callback/{provider}` decides nothing and answers 303 to
+  `POST /v1/auth/callback/{provider}` decides nothing and answers 303 to
   the same URL with them in the query: the top-level `GET` carries the
   login's cookies, and the callback above runs unchanged. A post whose
   state is not the shape every issued state has is refused before the
@@ -127,10 +127,10 @@ Apple is a provider with three differences, each decided in ADR-0235.
 
 The CLI signs a person in by the device grant (RFC 8628) and holds a
 session presented as a bearer (ADR-0120). `garam login` asks
-`POST /auth/device` for a device code and a user code, and the person
+`POST /v1/auth/device` for a device code and a user code, and the person
 approves the user code on the console's `/device` page, signed in there
-as they always are (`POST /auth/device/approval`). The CLI polls
-`POST /auth/device/token` meanwhile, answered RFC 8628's errors until
+as they always are (`POST /v1/auth/device/approval`). The CLI polls
+`POST /v1/auth/device/token` meanwhile, answered RFC 8628's errors until
 the approved code is redeemed. The redemption opens the session and
 deletes the authorization in one transaction, so a code opens one
 session.
@@ -150,12 +150,12 @@ session.
 - **Presentation.** `Authorization: Bearer` is accepted wherever the
   `garam_session` cookie is, and a request carrying an `Authorization`
   header is read by it alone. A malformed header or a dead token is
-  refused even beside a live cookie. `POST /auth/logout` revokes the
+  refused even beside a live cookie. `POST /v1/auth/logout` revokes the
   session either presents, and expires the cookie only when the cookie
   presented it.
-- **Listing and revoking.** `GET /me/sessions` lists a person's live
+- **Listing and revoking.** `GET /v1/me/sessions` lists a person's live
   sessions of both kinds by an id that is not the token's hash, marking
-  the one the request came on. `DELETE /me/sessions/{session}` revokes
+  the one the request came on. `DELETE /v1/me/sessions/{session}` revokes
   one, and answers 404 for an id the person holds no session by.
 - **Bounds.** Issuing refuses once `MaxLiveDeviceAuthorizations`, 1024,
   are live, decided in the statement that writes, as ADR-0030 bounds a

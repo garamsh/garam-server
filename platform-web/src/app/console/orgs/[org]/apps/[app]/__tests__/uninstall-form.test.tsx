@@ -37,7 +37,7 @@ function recordUninstalls() {
   const removed: string[] = [];
   server.use(
     http.delete(
-      `${API_URL}/orgs/acme/installations/:installation`,
+      `${API_URL}/v1/orgs/acme/installations/:installation`,
       ({ request }) => {
         removed.push(new URL(request.url).pathname);
         return new HttpResponse(null, { status: 204 });
@@ -99,7 +99,9 @@ describe("uninstall form", () => {
     expect(
       await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/apps"),
     ).toBeInTheDocument();
-    expect(removed).toEqual(["/orgs/acme/installations/garam-bot-connector"]);
+    expect(removed).toEqual([
+      "/v1/orgs/acme/installations/garam-bot-connector",
+    ]);
   });
 
   it("sends nothing when cancelled", async () => {

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { revokeInvitation } from "@/features/orgs/api/revoke-invitation";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -26,7 +27,7 @@ describe("revokeInvitation", () => {
     const revoked: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/invitations/:invitation`,
+        `${API_URL}/v1/orgs/acme/invitations/:invitation`,
         ({ params }) => {
           revoked.push(String(params.invitation));
           return new HttpResponse(null, { status: 204 });
@@ -44,7 +45,7 @@ describe("revokeInvitation", () => {
     const revoked: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/invitations/:invitation`,
+        `${API_URL}/v1/orgs/acme/invitations/:invitation`,
         ({ params }) => {
           revoked.push(String(params.invitation));
           return new HttpResponse(null, { status: 204 });
@@ -66,15 +67,10 @@ describe("revokeInvitation", () => {
 
   it("says garam's refusal when the invitation was already used", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/acme/invitations/${ID}`, () =>
-        HttpResponse.json(
-          {
-            kind: "failed_precondition",
-            message: "invitation already accepted",
-            reason: "invitation_accepted",
-          },
-          { status: 409 },
-        ),
+      http.delete(`${API_URL}/v1/orgs/acme/invitations/${ID}`, () =>
+        problem(409, "failed_precondition", "invitation already accepted", {
+          reason: "invitation_accepted",
+        }),
       ),
     );
 

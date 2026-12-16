@@ -19,7 +19,7 @@ import (
 // enrollmentsListed lists acme's approvals as cookie, at query.
 func (s *executionStack) enrollmentsListed(t *testing.T, cookie *http.Cookie, query string) ([]apigen.AgentEnrollmentListing, string) {
 	t.Helper()
-	status, body := s.browse(t, http.MethodGet, "/orgs/acme/agent-enrollments"+query, cookie, "")
+	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-enrollments"+query, cookie, "")
 	require.Equal(t, http.StatusOK, status, body)
 	var out []apigen.AgentEnrollmentListing
 	require.NoError(t, json.Unmarshal([]byte(body), &out))
@@ -29,7 +29,7 @@ func (s *executionStack) enrollmentsListed(t *testing.T, cookie *http.Cookie, qu
 // supervisorsListed lists acme's supervisors as cookie, at query.
 func (s *executionStack) supervisorsListed(t *testing.T, cookie *http.Cookie, query string) ([]apigen.AgentSupervisor, string) {
 	t.Helper()
-	status, body := s.browse(t, http.MethodGet, "/orgs/acme/agent-supervisors"+query, cookie, "")
+	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-supervisors"+query, cookie, "")
 	require.Equal(t, http.StatusOK, status, body)
 	var out []apigen.AgentSupervisor
 	require.NoError(t, json.Unmarshal([]byte(body), &out))
@@ -48,7 +48,7 @@ func TestStandaloneListing_ListsApprovalsInEveryStateWithoutWhatSpendsThem(t *te
 	spentHost, spent := s.standaloneOf(t)
 	withdrawnHost := newStandaloneHost(t)
 	withdrawn := s.approved(t, withdrawnHost, nil)
-	status, body := s.browse(t, http.MethodDelete, "/orgs/acme/agent-enrollments/"+withdrawn.ID, s.owner, "")
+	status, body := s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+withdrawn.ID, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 	pendingHost := newStandaloneHost(t)
 	pending := s.approved(t, pendingHost, nil)
@@ -99,7 +99,7 @@ func TestStandaloneListing_ListsSupervisorsActiveAndRevoked(t *testing.T) {
 	got := s.activate(t, active.supervisorTLS, "v-1", generationOf(1), nil, active.agentToken)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	_, revoked := s.standaloneOf(t)
-	status, body := s.browse(t, http.MethodDelete, "/orgs/acme/agent-supervisors/"+revoked.supervisor.Identifier, s.owner, "")
+	status, body := s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+revoked.supervisor.Identifier, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 
 	listed, raw := s.supervisorsListed(t, s.member, "")
@@ -128,7 +128,7 @@ func TestStandaloneListing_IsReadOnAgentRead(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	s.standaloneOf(t)
-	paths := []string{"/orgs/acme/agent-enrollments", "/orgs/acme/agent-supervisors"}
+	paths := []string{"/v1/orgs/acme/agent-enrollments", "/v1/orgs/acme/agent-supervisors"}
 	for _, path := range paths {
 		status, body := s.browse(t, http.MethodGet, path, s.member, "")
 		require.Equal(t, http.StatusOK, status, "the control, before the Deny: %s %s", path, body)
@@ -169,7 +169,7 @@ func TestStandaloneListing_Pages(t *testing.T) {
 	require.Len(t, supervisors, 1)
 	assert.Equal(t, second.supervisor.String(), supervisors[0].Grn)
 
-	status, body := s.browse(t, http.MethodGet, "/orgs/acme/agent-enrollments?limit=2147483648", s.member, "")
+	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-enrollments?limit=2147483648", s.member, "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 }
 

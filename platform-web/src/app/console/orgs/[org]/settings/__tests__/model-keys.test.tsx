@@ -39,7 +39,7 @@ describe("model keys", () => {
     const sent: unknown[] = [];
     server.use(
       http.put(
-        `${API_URL}/orgs/acme/model-keys/claude`,
+        `${API_URL}/v1/orgs/acme/model-keys/claude`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json(claude, { status: 201 });

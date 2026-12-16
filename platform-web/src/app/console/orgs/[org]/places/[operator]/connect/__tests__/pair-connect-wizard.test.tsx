@@ -9,6 +9,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { OperatorKey } from "@/features/orgs";
 import { API_URL, fieldOneKey } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -30,24 +31,24 @@ const controlKey: OperatorKey = { ...neverUsed, kid: "control-kid" };
 function recordIssuances(refuse?: string) {
   const issued: string[] = [];
   server.use(
-    http.post(`${API_URL}/orgs/acme/operators/:identity/keys`, ({ params }) => {
-      const identity = String(params.identity);
-      if (identity === refuse)
+    http.post(
+      `${API_URL}/v1/orgs/acme/operators/:identity/keys`,
+      ({ params }) => {
+        const identity = String(params.identity);
+        if (identity === refuse)
+          return problem(503, "unavailable", "try again");
+        issued.push(identity);
         return HttpResponse.json(
-          { kind: "unavailable", message: "try again" },
-          { status: 503 },
+          {
+            key: identity === "aurora" ? neverUsed : controlKey,
+            privateKeyPem: `-----BEGIN PRIVATE KEY-----\n${identity}\n-----END PRIVATE KEY-----\n`,
+            clientId: `grn:acme/iam/operator/${identity}`,
+            tokenUrl: TOKEN_URL,
+          },
+          { status: 201 },
         );
-      issued.push(identity);
-      return HttpResponse.json(
-        {
-          key: identity === "aurora" ? neverUsed : controlKey,
-          privateKeyPem: `-----BEGIN PRIVATE KEY-----\n${identity}\n-----END PRIVATE KEY-----\n`,
-          clientId: `grn:acme/iam/operator/${identity}`,
-          tokenUrl: TOKEN_URL,
-        },
-        { status: 201 },
-      );
-    }),
+      },
+    ),
   );
   return issued;
 }

@@ -127,10 +127,10 @@ func TestLoginPassword_UnknownUserAndWrongPasswordAreOneAnswer(t *testing.T) {
 	assert.Nil(t, sessionCookie(unknownUser.Result()))
 
 	// The control for the two searches below: each body is a real
-	// refusal with a message in it, so what is absent is the username
+	// refusal with a detail in it, so what is absent is the username
 	// and not the response.
-	require.Contains(t, wrongPassword.Body.String(), "message")
-	require.Contains(t, unknownUser.Body.String(), "message")
+	require.Contains(t, wrongPassword.Body.String(), "detail")
+	require.Contains(t, unknownUser.Body.String(), "detail")
 
 	// Nor does either name the username it was asked about.
 	assert.NotContains(t, wrongPassword.Body.String(), "alice")
@@ -156,9 +156,9 @@ func TestLoginPassword_RefusalCarriesNothingThatWasSent(t *testing.T) {
 
 	body := rec.Body.String()
 	// The control for the search itself: the body is a real refusal
-	// with a message in it, so the absence below is the password's and
+	// with a detail in it, so the absence below is the password's and
 	// not an empty response's.
-	require.Contains(t, body, "message")
+	require.Contains(t, body, "detail")
 	assert.NotContains(t, body, sent, "the password does not reach the error body")
 	assert.NotContains(t, body, "swordfish")
 

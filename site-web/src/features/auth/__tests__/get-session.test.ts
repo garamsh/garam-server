@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getSession } from "@/features/auth/api/get-session";
 import { API_URL, alice, signedOut } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 describe("getSession", () => {
   it("returns the user behind the session cookie", async () => {
@@ -20,19 +21,14 @@ describe("getSession", () => {
   });
 
   it("answers unreachable when the API never answered", async () => {
-    server.use(http.get(`${API_URL}/me`, () => HttpResponse.error()));
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
 
     await expect(getSession()).resolves.toEqual({ status: "unreachable" });
   });
 
   it("propagates failures that are not an absent session", async () => {
     server.use(
-      http.get(`${API_URL}/me`, () =>
-        HttpResponse.json(
-          { kind: "internal", message: "boom" },
-          { status: 500 },
-        ),
-      ),
+      http.get(`${API_URL}/v1/me`, () => problem(500, "internal", "boom")),
     );
 
     await expect(getSession()).rejects.toThrow("boom");

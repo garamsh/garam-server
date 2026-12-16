@@ -48,7 +48,7 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		writeTestJSON(t, w, map[string]any{
 			"issuer":                                f.srv.URL,
-			"authorization_endpoint":                f.srv.URL + "/auth",
+			"authorization_endpoint":                f.srv.URL + "/v1/auth",
 			"token_endpoint":                        f.srv.URL + "/token",
 			"jwks_uri":                              f.srv.URL + "/keys",
 			"response_types_supported":              []string{"code"},
@@ -144,7 +144,7 @@ func TestGoogleProvider_Exchange(t *testing.T) {
 	p, err := authn.NewGoogleProvider(ctx, authn.GoogleConfig{
 		ClientID:     "client-id",
 		ClientSecret: "secret",
-		RedirectURL:  "http://localhost:8080/auth/callback/google",
+		RedirectURL:  "http://localhost:8080/v1/auth/callback/google",
 		Issuer:       issuer.srv.URL,
 	})
 	require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestGoogleProvider_AuthCodeURL(t *testing.T) {
 	issuer := newFakeIssuer(t)
 	p, err := authn.NewGoogleProvider(context.Background(), authn.GoogleConfig{
 		ClientID:    "client-id",
-		RedirectURL: "http://localhost:8080/auth/callback/google",
+		RedirectURL: "http://localhost:8080/v1/auth/callback/google",
 		Issuer:      issuer.srv.URL,
 	})
 	require.NoError(t, err)

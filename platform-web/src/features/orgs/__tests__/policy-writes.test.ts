@@ -16,6 +16,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { roleLinkChoices } from "@/features/orgs/role-link-choices";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -24,7 +25,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const POLICIES = `${API_URL}/orgs/acme/iam-policies`;
+const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 const ORG = "grn:root/iam/org/acme";
 const CEDAR = "forbid (principal, action, resource);";
 
@@ -256,11 +257,7 @@ describe("createPolicy", () => {
   ])(
     "says a %i at the form, worded for a Cedar policy",
     async (status, said) => {
-      server.use(
-        http.post(POLICIES, () =>
-          HttpResponse.json({ kind: "refused", message: "x" }, { status }),
-        ),
-      );
+      server.use(http.post(POLICIES, () => problem(status, "refused", "x")));
 
       await expect(
         createPolicy(
@@ -281,11 +278,7 @@ describe("createPolicy", () => {
   );
 
   it("says a role link's refusal in the words of a link", async () => {
-    server.use(
-      http.post(POLICIES, () =>
-        HttpResponse.json({ kind: "denied", message: "x" }, { status: 403 }),
-      ),
-    );
+    server.use(http.post(POLICIES, () => problem(403, "denied", "x")));
 
     await expect(
       createPolicy(
@@ -404,7 +397,7 @@ describe("createPolicyVersion", () => {
   ])("says a %i at the form", async (status, said) => {
     server.use(
       http.post(`${POLICIES}/:policy/versions`, () =>
-        HttpResponse.json({ kind: "refused", message: "x" }, { status }),
+        problem(status, "refused", "x"),
       ),
     );
 

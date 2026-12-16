@@ -7,6 +7,7 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
 import { AskBot } from "../_components/ask-bot";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
@@ -16,7 +17,7 @@ describe("AskBot", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/bot-creation-requests`,
+        `${API_URL}/v1/orgs/acme/bot-creation-requests`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({}, { status: 201 });
@@ -55,11 +56,8 @@ describe("AskBot", () => {
 
   it("says what the server refused", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/bot-creation-requests`, () =>
-        HttpResponse.json(
-          { kind: "resource_exhausted", message: "too many" },
-          { status: 429 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/bot-creation-requests`, () =>
+        problem(429, "resource_exhausted", "too many"),
       ),
     );
     const user = userEvent.setup();

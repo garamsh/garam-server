@@ -11,6 +11,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({
@@ -57,11 +58,8 @@ describe("a person's page", () => {
 
   it("says a refused list of people rather than not found", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -87,7 +85,7 @@ describe("a person's page", () => {
     };
     const people = () =>
       server.use(
-        http.get(`${API_URL}/orgs/acme/members`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/members`, () =>
           HttpResponse.json([aliceMembership, bob, carol]),
         ),
       );

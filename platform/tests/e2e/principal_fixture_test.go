@@ -192,7 +192,7 @@ func (c consumerClient) do(method, path, token, body string) (int, string) {
 // the session token its sign-in set.
 func (c consumerClient) register(invitation, username string) string {
 	c.t.Helper()
-	resp, err := http.Post(c.base+"/auth/password/register", "application/json", strings.NewReader(
+	resp, err := http.Post(c.base+"/v1/auth/password/register", "application/json", strings.NewReader(
 		`{"invitationToken":"`+invitation+`","username":"`+username+`","password":"correct-horse-battery"}`))
 	require.NoError(c.t, err)
 	defer func() { _ = resp.Body.Close() }()
@@ -220,14 +220,14 @@ func field(t *testing.T, body, name string) string {
 // operators as token's user, and answers its slug.
 func (c consumerClient) createOrg(token, name string) string {
 	c.t.Helper()
-	status, body := c.do(http.MethodPost, "/orgs", token, `{"name":"`+name+`"}`)
+	status, body := c.do(http.MethodPost, "/v1/orgs", token, `{"name":"`+name+`"}`)
 	require.Equal(c.t, http.StatusCreated, status, body)
 	g := field(c.t, body, "grn")
 	parsed, err := grn.Parse(g)
 	require.NoError(c.t, err)
 	slug := parsed.Identifier
 	for _, id := range []string{"hosted", "controller"} {
-		status, body = c.do(http.MethodPost, "/orgs/"+slug+"/operators", token, `{"identifier":"`+id+`"}`)
+		status, body = c.do(http.MethodPost, "/v1/orgs/"+slug+"/operators", token, `{"identifier":"`+id+`"}`)
 		require.Equal(c.t, http.StatusCreated, status, body)
 	}
 	return slug
@@ -235,14 +235,14 @@ func (c consumerClient) createOrg(token, name string) string {
 
 func (c consumerClient) delegate(token, slug string) (int, string) {
 	c.t.Helper()
-	return c.do(http.MethodPut, "/orgs/"+slug+"/operators/hosted/delegation", token,
+	return c.do(http.MethodPut, "/v1/orgs/"+slug+"/operators/hosted/delegation", token,
 		`{"requestId":"g-1","controllers":["`+grn.New(slug, "operator", "controller").String()+`"],"operations":["iam:bot.create"],"expiresAt":"`+
 			time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`)
 }
 
 func (c consumerClient) mint(token, slug, requestID string) (int, string) {
 	c.t.Helper()
-	return c.do(http.MethodPost, "/orgs/"+slug+"/operation-authorities", token,
+	return c.do(http.MethodPost, "/v1/orgs/"+slug+"/operation-authorities", token,
 		`{"audience":"`+grn.New(slug, "operator", "hosted").String()+`","operation":"iam:bot.create","target":"`+grn.New(slug, "operator", "controller").String()+`","requestId":"`+requestID+`","bodySha256":"`+strings.Repeat("c", 64)+`"}`)
 }
 
@@ -266,18 +266,18 @@ func TestPrincipalFixture_DrivesDelegationThroughThePublicAPI(t *testing.T) {
 	c := consumerClient{t: t, base: "http://" + httpAddr}
 	owner := p.Session.Token
 
-	status, body := c.do(http.MethodGet, "/me", "", "")
+	status, body := c.do(http.MethodGet, "/v1/me", "", "")
 	assert.Equal(t, http.StatusUnauthorized, status, "no session: %s", body)
-	status, body = c.do(http.MethodGet, "/me", owner, "")
+	status, body = c.do(http.MethodGet, "/v1/me", owner, "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, p.UserGRN, field(t, body, "grn"), "the fixture session is the principal's")
 
-	status, body = c.do(http.MethodPost, "/orgs", "", `{"name":"acme"}`)
+	status, body = c.do(http.MethodPost, "/v1/orgs", "", `{"name":"acme"}`)
 	assert.Equal(t, http.StatusUnauthorized, status, "no session: %s", body)
 	acme := c.createOrg(owner, "acme")
 	globex := c.createOrg(owner, "globex")
 
-	status, body = c.do(http.MethodPost, "/orgs/"+acme+"/invitations", owner, `{"role":"member"}`)
+	status, body = c.do(http.MethodPost, "/v1/orgs/"+acme+"/v1/invitations", owner, `{"role":"member"}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	// The policy service is shared with the integration suite, which
 	// leaves state under the user name bob, so this run's member has a

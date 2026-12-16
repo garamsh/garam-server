@@ -46,7 +46,7 @@ describe.each(probes)("GET $path", ({ handler }) => {
     // Control for that zero: a read of the API does happen, does fail,
     // and is counted — so the zero is the probe asking nothing rather
     // than a recorder that never fired.
-    await expect(fetch(`${API_URL}/me`)).rejects.toThrow();
+    await expect(fetch(`${API_URL}/v1/me`)).rejects.toThrow();
     expect(outbound()).toBe(1);
   });
 });

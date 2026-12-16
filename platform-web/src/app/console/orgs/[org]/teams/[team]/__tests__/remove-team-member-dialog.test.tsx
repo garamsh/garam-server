@@ -7,10 +7,11 @@ import { RemoveMemberDialog } from "@/app/console/_components/membership/remove-
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const MEMBER = `${API_URL}/orgs/acme/groups/eng/members/:member`;
+const MEMBER = `${API_URL}/v1/orgs/acme/groups/eng/members/:member`;
 
 function renderDialog() {
   return render(
@@ -51,7 +52,7 @@ describe("remove team member dialog", () => {
 
     await vi.waitFor(() =>
       expect(removed).toEqual([
-        `/orgs/acme/groups/eng/members/${encodeURIComponent(alice.grn)}`,
+        `/v1/orgs/acme/groups/eng/members/${encodeURIComponent(alice.grn)}`,
       ]),
     );
   });
@@ -84,10 +85,7 @@ describe("remove team member dialog", () => {
     server.use(
       http.delete(MEMBER, ({ request }) => {
         if (refusing) {
-          return HttpResponse.json(
-            { kind: "permission_denied", message: "permission denied" },
-            { status: 403 },
-          );
+          return problem(403, "permission_denied", "permission denied");
         }
         removed.push(new URL(request.url).pathname);
         return new HttpResponse(null, { status: 204 });
@@ -120,10 +118,7 @@ describe("remove team member dialog", () => {
   it("drops a refusal once the dialog closes", async () => {
     server.use(
       http.delete(MEMBER, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "permission denied" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "permission denied"),
       ),
     );
     const user = userEvent.setup();

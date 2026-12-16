@@ -37,19 +37,19 @@ type listedKind struct {
 
 func listedKinds() []listedKind {
 	return []listedKind{
-		{"groups", "team", "/orgs/acme/groups", "Iam::Team", org.ActionGroupRead,
+		{"groups", "team", "/v1/orgs/acme/groups", "Iam::Team", org.ActionGroupRead,
 			func(t *testing.T, s *enforcementStack, id string) grn.GRN {
 				g := grn.New("acme", org.ServiceTypeGroup, id)
 				require.NoError(t, s.orgs.CreateGroup(context.Background(), org.NewGroup(g, id, s.acme)))
 				return g
 			}},
-		{"projects", "project", "/orgs/acme/projects", "Iam::Project", org.ActionProjectRead,
+		{"projects", "project", "/v1/orgs/acme/projects", "Iam::Project", org.ActionProjectRead,
 			func(t *testing.T, s *enforcementStack, id string) grn.GRN {
 				g := grn.New("acme", org.ServiceTypeProject, id)
 				require.NoError(t, s.orgs.CreateProject(context.Background(), org.NewProject(g, id, s.acme, string(org.RoleAdmin))))
 				return g
 			}},
-		{"agents", "agent", "/orgs/acme/agents", "Iam::Bot", org.ActionAgentRead,
+		{"agents", "agent", "/v1/orgs/acme/agents", "Iam::Bot", org.ActionAgentRead,
 			func(t *testing.T, s *enforcementStack, id string) grn.GRN {
 				g := grn.New("acme", agent.ServiceType, id)
 				a, err := agent.New(g, s.acme)
@@ -63,10 +63,10 @@ func listedKinds() []listedKind {
 // forbid writes and activates a guardrail through the relay.
 func (s *enforcementStack) forbid(t *testing.T, text string) {
 	t.Helper()
-	status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner,
+	status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner,
 		`{"name":"`+guardrailName+`","body":`+textBody("guardrail", text)+`}`)
 	require.Equal(t, http.StatusCreated, status, got)
-	status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+policyID(t, got)+"/activate", s.owner, "")
+	status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+policyID(t, got)+"/activate", s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, got)
 }
 
@@ -136,7 +136,7 @@ func TestEnforcement_AListHidesAnObjectTheServiceRefusesBesideOneItAllows(t *tes
 				s.rp.deliver(t)
 				path, kind := k.path, ""
 				if via == "search" {
-					path, kind = "/orgs/acme/search?"+url.Values{"q": {"ops"}}.Encode(), k.searchKind
+					path, kind = "/v1/orgs/acme/search?"+url.Values{"q": {"ops"}}.Encode(), k.searchKind
 				}
 				require.Equal(t, []string{shown.String(), hidden.String()}, s.grns(t, path, kind, s.owner),
 					"control: both are listed before the guardrail")
@@ -169,7 +169,7 @@ func (s *enforcementStack) relayedPermit(t *testing.T, name string) grn.GRN {
 // relayedPermitOf is relayedPermit for the Cedar text a test names.
 func (s *enforcementStack) relayedPermitOf(t *testing.T, name, cedar string) grn.GRN {
 	t.Helper()
-	status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner,
+	status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner,
 		`{"name":"`+name+`","body":`+textBody("permit", cedar)+`}`)
 	require.Equal(t, http.StatusCreated, status, got)
 	id := policyID(t, got)
@@ -187,12 +187,12 @@ func (s *enforcementStack) relayedPermitOf(t *testing.T, name, cedar string) grn
 // denied to everyone and list nothing. A needle the policy does not
 // hold finds nothing, which is the control that the match is the name.
 func TestEnforcement_APolicySearchReadsTheServiceAndIsAskedOnTheOrganization(t *testing.T) {
-	const via = "/orgs/acme/search?q=HELD"
+	const via = "/v1/orgs/acme/search?q=HELD"
 	s := newEnforcementStack(t, realDecisions)
 	policy := s.relayedPermit(t, "held by the service")
 	before := len(s.rp.asked.batchesAsked())
 
-	assert.Empty(t, s.grns(t, "/orgs/acme/search?q=nothing-holds-this", "policy", s.owner),
+	assert.Empty(t, s.grns(t, "/v1/orgs/acme/search?q=nothing-holds-this", "policy", s.owner),
 		"control: a needle the name does not hold finds nothing")
 	assert.Equal(t, []string{policy.String()}, s.grns(t, via, "policy", s.owner))
 
@@ -210,7 +210,7 @@ func TestEnforcement_APolicySearchReadsTheServiceAndIsAskedOnTheOrganization(t *
 func TestEnforcement_TheDeletionPreviewCountsThePoliciesTheServiceHolds(t *testing.T) {
 	s := newEnforcementStack(t, realDecisions)
 	count := func() int {
-		status, body := s.get(t, "/orgs/acme/deletion-preview", s.owner)
+		status, body := s.get(t, "/v1/orgs/acme/deletion-preview", s.owner)
 		require.Equal(t, http.StatusOK, status, body)
 		var preview apigen.OrgDeletionPreview
 		require.NoError(t, json.Unmarshal([]byte(body), &preview))
@@ -257,14 +257,14 @@ func TestEnforcement_AFailingServiceIsUnavailableNotAnEmptyList(t *testing.T) {
 		t.Run(k.name, func(t *testing.T) {
 			failing.Store(false)
 			assert.Len(t, s.grns(t, k.path, "", s.owner), 1, "control: the list when the service answers")
-			status, body := s.get(t, "/orgs/acme/search?q=ops", s.owner)
+			status, body := s.get(t, "/v1/orgs/acme/search?q=ops", s.owner)
 			assert.Equal(t, http.StatusOK, status, "control: the search when the service answers: %s", body)
 
 			failing.Store(true)
 			status, body = s.get(t, k.path, s.owner)
 			assert.Equal(t, http.StatusServiceUnavailable, status, body)
 			assert.Contains(t, body, "unavailable")
-			status, body = s.get(t, "/orgs/acme/search?q=ops", s.owner)
+			status, body = s.get(t, "/v1/orgs/acme/search?q=ops", s.owner)
 			assert.Equal(t, http.StatusServiceUnavailable, status, body)
 		})
 	}
@@ -279,7 +279,7 @@ func TestEnforcement_AFailingServiceIsUnavailableNotAnEmptyList(t *testing.T) {
 func TestEnforcement_PermitWriteIsAnsweredAsTheServiceDecidesAPermitWrite(t *testing.T) {
 	s := newEnforcementStack(t, realDecisions)
 	write := func(cookie *http.Cookie) int {
-		status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", cookie,
+		status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", cookie,
 			`{"name":"n","body":`+textBody("permit", relayPermit)+`}`)
 		if status == http.StatusCreated {
 			made := policyID(t, got)
@@ -325,19 +325,19 @@ func TestEnforcement_APermitDoesNotGrantTheRightToWriteOne(t *testing.T) {
 		"setup: the member's role does not carry the control action")
 	made := s.relayedPermitOf(t, "member writes permits", `permit (principal == Iam::User::"`+s.memberGRN.String()+
 		`", action in [Iam::Action::"permit.write", Iam::Action::"policy.attach"], resource in Iam::Org::"grn:root/iam/org/acme");`)
-	status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+made.Identifier+"/activate", s.owner, "")
+	status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+made.Identifier+"/activate", s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, got)
 
 	assert.Equal(t, apigen.DecisionAllow, s.check(t, s.member, org.ActionPolicyAttach),
 		"control: the permit grants the member the policy attach")
 	assert.Equal(t, apigen.DecisionDeny, s.check(t, s.member, org.ActionPermitWrite),
 		"the permit does not grant the right to write one")
-	status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.member,
+	status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.member,
 		`{"name":"by the member","body":`+textBody("permit", relayPermit)+`}`)
 	assert.Equal(t, http.StatusForbidden, status, "the write agrees with the check: %s", got)
 	assert.Equal(t, apigen.DecisionAllow, s.check(t, s.owner, org.ActionPermitWrite), "control: the owner's role carries it")
 
-	status, got = s.get(t, "/orgs/acme/permission-holders?action="+url.QueryEscape(org.ActionPermitWrite), s.owner)
+	status, got = s.get(t, "/v1/orgs/acme/permission-holders?action="+url.QueryEscape(org.ActionPermitWrite), s.owner)
 	require.Equal(t, http.StatusOK, status, got)
 	var holders apigen.PermissionHolders
 	require.NoError(t, json.Unmarshal([]byte(got), &holders))

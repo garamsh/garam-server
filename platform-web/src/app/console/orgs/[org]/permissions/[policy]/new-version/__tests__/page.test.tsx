@@ -112,7 +112,7 @@ describe("new version page", () => {
     const asked: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/permission-checks`,
+        `${API_URL}/v1/orgs/acme/permission-checks`,
         async ({ request }) => {
           const { checks } = (await request.json()) as { checks: unknown[] };
           asked.push(...checks);

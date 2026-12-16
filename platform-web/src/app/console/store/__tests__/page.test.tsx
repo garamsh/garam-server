@@ -67,7 +67,7 @@ const order = {
 
 function listProducts() {
   server.use(
-    http.get(`${API_URL}/store/products`, ({ request }) => {
+    http.get(`${API_URL}/v1/store/products`, ({ request }) => {
       const q = new URL(request.url).searchParams.get("q");
       return HttpResponse.json({
         products: q === "none" ? [] : [storeProduct],
@@ -123,12 +123,12 @@ describe("the Store", () => {
 
   it("offers the person's own name and, where allowed, an organization and a bot", async () => {
     server.use(
-      http.get(`${API_URL}/store/products/${PRODUCT}`, () =>
+      http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
       answerPermissionChecks(() => "allow"),
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
           bots: [
             {
@@ -167,12 +167,12 @@ describe("the Store", () => {
       createdAt: "2026-12-13T00:00:00Z",
     });
     server.use(
-      http.get(`${API_URL}/store/products/${PRODUCT}`, () =>
+      http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
       answerPermissionChecks(() => "deny"),
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
           bots: [
             bot("mine", alice.grn, "Alice"),
@@ -194,16 +194,16 @@ describe("the Store", () => {
 
   it("says when the other names could not be read and still orders as the person", async () => {
     server.use(
-      http.get(`${API_URL}/store/products/${PRODUCT}`, () =>
+      http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
       http.post(
-        `${API_URL}/orgs/acme/permission-checks`,
+        `${API_URL}/v1/orgs/acme/permission-checks`,
         () => new HttpResponse(null, { status: 503 }),
       ),
       http.get(
-        `${API_URL}/orgs/acme/registered-bots`,
+        `${API_URL}/v1/orgs/acme/registered-bots`,
         () => new HttpResponse(null, { status: 503 }),
       ),
     );
@@ -221,7 +221,7 @@ describe("the Store", () => {
   it("opens the order it placed", async () => {
     server.use(
       http.post(
-        `${API_URL}/store/products/${PRODUCT}/orders`,
+        `${API_URL}/v1/store/products/${PRODUCT}/orders`,
         async ({ request }) => {
           const body = (await request.json()) as { for: string; title: string };
           expect(body).toMatchObject({ for: "me", title: "Two mugs" });
@@ -256,7 +256,7 @@ describe("the Store", () => {
   it("asks the platform for the kind a chip names and keeps it in the search", async () => {
     let asked: string | null = null;
     server.use(
-      http.get(`${API_URL}/store/products`, ({ request }) => {
+      http.get(`${API_URL}/v1/store/products`, ({ request }) => {
         asked = new URL(request.url).searchParams.get("kind");
         return HttpResponse.json({ products: [storeProduct] });
       }),
@@ -271,7 +271,7 @@ describe("the Store", () => {
 
   it("shows how a product is made, how long it takes and who makes it", async () => {
     server.use(
-      http.get(`${API_URL}/store/products/${PRODUCT}`, () =>
+      http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json({
           ...storeProduct,
           durationHours: 48,
@@ -282,7 +282,7 @@ describe("the Store", () => {
           maker: { products: 3, people: 4, bots: 2 },
         }),
       ),
-      http.get(`${API_URL}/orgs`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([])),
     );
     await renderServerComponent(
       StoreProductPage({ params: Promise.resolve({ product: PRODUCT }) }),
@@ -297,7 +297,7 @@ describe("the Store", () => {
 
   it("says it is the person's turn when the maker spoke last on an open order", async () => {
     server.use(
-      http.get(`${API_URL}/store/orders`, () =>
+      http.get(`${API_URL}/v1/store/orders`, () =>
         HttpResponse.json({
           orders: [{ ...order, state: "open", turn: "orderer" }],
         }),
@@ -312,7 +312,7 @@ describe("the Store", () => {
 
   it("lists the person's orders with their state", async () => {
     server.use(
-      http.get(`${API_URL}/store/orders`, () =>
+      http.get(`${API_URL}/v1/store/orders`, () =>
         HttpResponse.json({ orders: [order] }),
       ),
     );
@@ -325,7 +325,7 @@ describe("the Store", () => {
 
   it("shows an order's steps, results and conversation, and what it may still do", async () => {
     server.use(
-      http.get(`${API_URL}/store/orders/${ORDER}`, () =>
+      http.get(`${API_URL}/v1/store/orders/${ORDER}`, () =>
         HttpResponse.json({
           order,
           files: [],
@@ -364,7 +364,7 @@ describe("the Store", () => {
       ["withdrawn", false],
     ] as const) {
       server.use(
-        http.get(`${API_URL}/store/orders/${ORDER}`, () =>
+        http.get(`${API_URL}/v1/store/orders/${ORDER}`, () =>
           HttpResponse.json({
             order: { ...order, state, result: "", deliveredAt: undefined },
             files: [],
@@ -388,7 +388,7 @@ describe("a product's cover", () => {
   it("hands the platform's image through", async () => {
     server.use(
       http.get(
-        `${API_URL}/store/products/${PRODUCT}/image`,
+        `${API_URL}/v1/store/products/${PRODUCT}/image`,
         () =>
           new HttpResponse(new Uint8Array([1, 2, 3]), {
             headers: { "content-type": "image/png" },
@@ -406,7 +406,7 @@ describe("a product's cover", () => {
   it("answers not found where the product has none", async () => {
     server.use(
       http.get(
-        `${API_URL}/store/products/${PRODUCT}/image`,
+        `${API_URL}/v1/store/products/${PRODUCT}/image`,
         () => new HttpResponse(null, { status: 404 }),
       ),
     );

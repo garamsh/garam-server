@@ -11,6 +11,7 @@ import {
 import { enter } from "@/testing/enter";
 import { API_URL, acmeDeletionPreview } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // `refresh` is how an opened dialog reads the preview again; the test
 // records each call.
@@ -116,11 +117,8 @@ describe("delete organization dialog", () => {
 
   it("forgets the typed name and a refusal when the dialog closes", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/:org`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "org: denied" },
-          { status: 403 },
-        ),
+      http.delete(`${API_URL}/v1/orgs/:org`, () =>
+        problem(403, "permission_denied", "org: denied"),
       ),
     );
     const { user, dialog } = await open();
@@ -162,7 +160,7 @@ describe("delete organization dialog", () => {
   it("deletes once the name is typed, and returns to the organizations", async () => {
     const deleted: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/:org`, ({ request }) => {
+      http.delete(`${API_URL}/v1/orgs/:org`, ({ request }) => {
         deleted.push(new URL(request.url).pathname);
         return new HttpResponse(null, { status: 204 });
       }),
@@ -181,16 +179,13 @@ describe("delete organization dialog", () => {
     expect(
       await screen.findByText("NEXT_REDIRECT:/console/orgs"),
     ).toBeInTheDocument();
-    expect(deleted).toEqual(["/orgs/acme"]);
+    expect(deleted).toEqual(["/v1/orgs/acme"]);
   });
 
   it("renders a refusal in the dialog rather than throwing", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/:org`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "org: denied" },
-          { status: 403 },
-        ),
+      http.delete(`${API_URL}/v1/orgs/:org`, () =>
+        problem(403, "permission_denied", "org: denied"),
       ),
     );
     const { user, dialog } = await open();

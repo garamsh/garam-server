@@ -114,7 +114,7 @@ func TestOperatorKey_TheBuiltBinariesIssueAKeyAndExchangeItsAssertion(t *testing
 	c := consumerClient{t: t, base: "http://" + apiAddr}
 	owner := p.Session.Token
 	slug := c.createOrg(owner, "keyed")
-	keys := "/orgs/" + slug + "/operators/controller/keys"
+	keys := "/v1/orgs/" + slug + "/operators/controller/keys"
 
 	status, body := consumerClient{t: t, base: "http://" + unconfiguredAddr}.do(http.MethodPost, keys, owner, `{"rotation":"planned"}`)
 	assert.Equal(t, http.StatusConflict, status, "no token URL issues no key: %s", body)

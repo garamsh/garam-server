@@ -45,7 +45,7 @@ func newTestAppleProvider(t *testing.T, issuer *fakeIssuer, p8 []byte) authn.For
 		TeamID:      appleTestTeamID,
 		KeyID:       appleTestKeyID,
 		PrivateKey:  p8,
-		RedirectURL: "https://garam.example/auth/callback/apple",
+		RedirectURL: "https://garam.example/v1/auth/callback/apple",
 		Issuer:      issuer.srv.URL,
 	})
 	require.NoError(t, err)

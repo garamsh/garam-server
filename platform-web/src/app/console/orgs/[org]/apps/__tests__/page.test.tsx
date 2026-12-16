@@ -7,6 +7,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -97,11 +98,8 @@ describe("apps list", () => {
 
   it("says the apps were not read, not that there are none, when garam refuses", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/apps`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/apps`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -113,7 +111,7 @@ describe("apps list", () => {
 
   it("says garam did not answer when it is unreachable", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/apps`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/apps`, () => HttpResponse.error()),
     );
 
     await renderPage();

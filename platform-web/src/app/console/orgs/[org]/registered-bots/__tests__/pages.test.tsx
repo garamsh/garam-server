@@ -32,10 +32,12 @@ const MEMBERS = [
 
 function answer(bots: unknown[], may: "allow" | "deny" = "allow") {
   server.use(
-    http.get(`${API_URL}/orgs/acme/bot-registrations`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
       HttpResponse.json({ bots }),
     ),
-    http.get(`${API_URL}/orgs/acme/members`, () => HttpResponse.json(MEMBERS)),
+    http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+      HttpResponse.json(MEMBERS),
+    ),
     answerPermissionChecks(() => may),
   );
 }
@@ -79,7 +81,7 @@ describe("the registered bots list", () => {
   it("says why no one can be invited when the members could not be read", async () => {
     answer([ACTIVE]);
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json({ kind: "unavailable" }, { status: 503 }),
       ),
     );
@@ -90,10 +92,10 @@ describe("the registered bots list", () => {
 
   it("says a refusal, never an empty list", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/bot-registrations`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
         HttpResponse.json({ kind: "permission_denied" }, { status: 403 }),
       ),
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json(MEMBERS),
       ),
       answerPermissionChecks(() => "allow"),
@@ -123,7 +125,7 @@ describe("the registered bots list", () => {
 describe("one registration", () => {
   it("shows the SOUL, the place and the decisions to an administrator", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/ivy`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
         HttpResponse.json(REQUESTED),
       ),
       answerPermissionChecks(() => "allow"),
@@ -142,7 +144,7 @@ describe("one registration", () => {
 
   it("offers no decision where the server denies iam:bot.register", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/ivy`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
         HttpResponse.json(REQUESTED),
       ),
       answerPermissionChecks(() => "deny"),
@@ -158,7 +160,7 @@ describe("one registration", () => {
       owner: { grn: "grn:root/iam/user/alice", name: "Alice" },
     };
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(mine),
       ),
       answerPermissionChecks(() => "deny"),
@@ -174,7 +176,7 @@ describe("one registration", () => {
 
   it("offers a reader who is neither owner nor administrator no end", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(ACTIVE),
       ),
       answerPermissionChecks(() => "deny"),
@@ -190,7 +192,7 @@ describe("one registration", () => {
 
   it("says an invitation waits for its owner", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/kit`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/kit`, () =>
         HttpResponse.json(INVITED),
       ),
       answerPermissionChecks(() => "allow"),
@@ -202,7 +204,7 @@ describe("one registration", () => {
 
   it("says an ended registration is not there", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json({ ...ACTIVE, state: "ended" }),
       ),
       answerPermissionChecks(() => "allow"),
@@ -216,7 +218,7 @@ describe("one registration", () => {
 
   it("says a registration that is not its reader's to see as refused", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json({ kind: "permission_denied" }, { status: 403 }),
       ),
       answerPermissionChecks(() => "allow"),

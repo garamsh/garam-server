@@ -168,7 +168,7 @@ func (o *observability) logMachineRequests(next http.Handler) http.Handler {
 // meant to give, and a duplicate registration that pages an operator
 // is worse than one that is merely diagnosable.
 func (o *observability) logServed(w http.ResponseWriter, r *http.Request, next http.Handler, field string, principal func() string) {
-	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK, path: r.URL.Path}
 	scrubSpanPath(r)
 
 	next.ServeHTTP(recorder, r)
@@ -258,11 +258,14 @@ func traceIDOf(ctx context.Context) string {
 
 // statusRecorder remembers the status an inner handler wrote, which
 // net/http otherwise keeps to itself, and the cause a surface's error
-// writer reported for an answer that withheld one.
+// writer reported for an answer that withheld one. It also carries the
+// request's path, which a surface's error writer names as a problem's
+// `instance` (ADR-0327).
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
 	cause  error
+	path   string
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
@@ -275,6 +278,13 @@ func (s *statusRecorder) WriteHeader(code int) {
 // the line logServed emits instead of the client.
 func (s *statusRecorder) RecordCause(err error) {
 	s.cause = err
+}
+
+// RequestPath is the answering half of the seam the browser
+// surface's error writer declares: the path of the request the
+// recorder serves, sent back to the caller that sent it.
+func (s *statusRecorder) RequestPath() string {
+	return s.path
 }
 
 // Flush forwards a flush to the writer under the recorder when it can

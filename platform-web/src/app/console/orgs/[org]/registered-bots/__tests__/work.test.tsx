@@ -12,6 +12,7 @@ import { server } from "@/testing/setup";
 import { aliceMembership } from "@/testing/mocks/handlers";
 
 import { ACTIVE, REQUESTED } from "./fixtures";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -46,14 +47,14 @@ describe("a registered bot's presence and Working on", () => {
   it("shows the bot's dot and what it was given, asking for it alone", async () => {
     let asked = "";
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(ACTIVE),
       ),
-      http.get(`${API_URL}/orgs/acme/work-items`, ({ request }) => {
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, ({ request }) => {
         asked = new URL(request.url).searchParams.get("assignee") ?? "";
         return HttpResponse.json({ items: [item("w1", "Review the release")] });
       }),
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({
           entries: [
             {
@@ -79,17 +80,14 @@ describe("a registered bot's presence and Working on", () => {
 
   it("says a refused presence read, never offline", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(ACTIVE),
       ),
-      http.get(`${API_URL}/orgs/acme/work-items`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, () =>
         HttpResponse.json({ items: [] }),
       ),
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        problem(403, "permission_denied", "no"),
       ),
       answerPermissionChecks(() => "allow"),
     );
@@ -102,14 +100,14 @@ describe("a registered bot's presence and Working on", () => {
   it("asks for neither where the registration is not active yet", async () => {
     const asked: string[] = [];
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/ivy`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
         HttpResponse.json(REQUESTED),
       ),
-      http.get(`${API_URL}/orgs/acme/work-items`, () => {
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, () => {
         asked.push("work");
         return HttpResponse.json({ items: [] });
       }),
-      http.get(`${API_URL}/orgs/acme/presence`, () => {
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () => {
         asked.push("presence");
         return HttpResponse.json({ entries: [] });
       }),
@@ -123,16 +121,13 @@ describe("a registered bot's presence and Working on", () => {
 
   it("says a refused read of the bot's work, never an empty list", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(ACTIVE),
       ),
-      http.get(`${API_URL}/orgs/acme/work-items`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, () =>
+        problem(403, "permission_denied", "no"),
       ),
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({ entries: [] }),
       ),
       answerPermissionChecks(() => "allow"),
@@ -147,11 +142,13 @@ describe("a registered bot's presence and Working on", () => {
 
   it("says an unanswered read of the bot's work", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
         HttpResponse.json(ACTIVE),
       ),
-      http.get(`${API_URL}/orgs/acme/work-items`, () => HttpResponse.error()),
-      http.get(`${API_URL}/orgs/acme/presence`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/work-items`, () =>
+        HttpResponse.error(),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
         HttpResponse.json({ entries: [] }),
       ),
       answerPermissionChecks(() => "allow"),
@@ -166,16 +163,16 @@ describe("a registered bot's presence and Working on", () => {
   it("lets the bot's owner move what it was given and no one else", async () => {
     const answer = (owner: string) =>
       server.use(
-        http.get(`${API_URL}/orgs/acme/registered-bots/rex`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/registered-bots/rex`, () =>
           HttpResponse.json({
             ...ACTIVE,
             owner: { grn: owner, name: "Owner" },
           }),
         ),
-        http.get(`${API_URL}/orgs/acme/work-items`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/work-items`, () =>
           HttpResponse.json({ items: [item("w1", "Review the release")] }),
         ),
-        http.get(`${API_URL}/orgs/acme/presence`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
           HttpResponse.json({ entries: [] }),
         ),
         answerPermissionChecks(() => "allow"),

@@ -25,7 +25,7 @@ import (
 // explain asks why cookie may or may not take action on acme itself.
 func (s *enforcementStack) explain(t *testing.T, cookie *http.Cookie, action string) (apigen.PermissionExplanation, string) {
 	t.Helper()
-	status, body := s.get(t, "/orgs/acme/permission-explanation?"+url.Values{"action": {action}}.Encode(), cookie)
+	status, body := s.get(t, "/v1/orgs/acme/permission-explanation?"+url.Values{"action": {action}}.Encode(), cookie)
 	require.Equal(t, http.StatusOK, status, body)
 	var answer apigen.PermissionExplanation
 	require.NoError(t, json.Unmarshal([]byte(body), &answer))
@@ -36,7 +36,7 @@ func (s *enforcementStack) explain(t *testing.T, cookie *http.Cookie, action str
 func (s *enforcementStack) explainOn(t *testing.T, cookie *http.Cookie, action, team string) apigen.PermissionExplanation {
 	t.Helper()
 	query := url.Values{"action": {action}, "resourceType": {"group"}, "resourceId": {team}}
-	status, body := s.get(t, "/orgs/acme/permission-explanation?"+query.Encode(), cookie)
+	status, body := s.get(t, "/v1/orgs/acme/permission-explanation?"+query.Encode(), cookie)
 	require.Equal(t, http.StatusOK, status, body)
 	var answer apigen.PermissionExplanation
 	require.NoError(t, json.Unmarshal([]byte(body), &answer))
@@ -48,7 +48,7 @@ func (s *enforcementStack) explainOn(t *testing.T, cookie *http.Cookie, action, 
 // that changed to the service. It answers the team's slug.
 func (s *enforcementStack) makeTeam(t *testing.T, name string, members ...grn.GRN) string {
 	t.Helper()
-	status, body := browse(t, http.MethodPost, s.url+"/orgs/acme/groups", s.owner, `{"name":"`+name+`","roles":["admin"]}`)
+	status, body := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/groups", s.owner, `{"name":"`+name+`","roles":["admin"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	var made apigen.Group
 	require.NoError(t, json.Unmarshal([]byte(body), &made))
@@ -56,7 +56,7 @@ func (s *enforcementStack) makeTeam(t *testing.T, name string, members ...grn.GR
 	require.NoError(t, err)
 	s.rp.deliver(t) // the service must know the team before it decides on it
 	for _, who := range members {
-		status, body = browse(t, http.MethodPost, s.url+"/orgs/acme/groups/"+team.Identifier+"/members", s.owner,
+		status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/groups/"+team.Identifier+"/members", s.owner,
 			`{"memberGrn":"`+who.String()+`"}`)
 		require.Equal(t, http.StatusNoContent, status, body)
 	}
@@ -127,10 +127,10 @@ func TestEnforcement_ExplainNamesAConsoleWrittenRoleLinkAsOne(t *testing.T) {
 			`{"kind":"role-link","roleLink":{"role":"admin","scope":"team-or-project","principal":"` +
 				who.String() + `","resource":"` + teamGRN + `"}}`)})
 		require.NoError(t, err)
-		status, got := browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies", s.owner, string(raw))
+		status, got := browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies", s.owner, string(raw))
 		require.Equal(t, http.StatusCreated, status, got)
 		id := policyID(t, got)
-		status, got = browse(t, http.MethodPost, s.url+"/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
+		status, got = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/iam-policies/"+id+"/activate", s.owner, "")
 		require.Equal(t, http.StatusNoContent, status, got)
 		return id
 	}

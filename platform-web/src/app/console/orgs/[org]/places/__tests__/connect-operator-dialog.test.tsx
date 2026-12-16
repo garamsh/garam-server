@@ -8,6 +8,7 @@ import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   // The real `unstable_rethrow`, so the dialog tells its own navigation
@@ -46,7 +47,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 function recordRegistrations() {
   const posted: unknown[] = [];
   server.use(
-    http.post(`${API_URL}/orgs/acme/operators`, async ({ request }) => {
+    http.post(`${API_URL}/v1/orgs/acme/operators`, async ({ request }) => {
       posted.push(await request.json());
       return HttpResponse.json(fieldOne, { status: 201 });
     }),
@@ -138,11 +139,8 @@ describe("connect operator dialog", () => {
 
   it("renders garam's refusal in human words and keeps what was typed", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/operators`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "operator exists" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/operators`, () =>
+        problem(409, "already_exists", "operator exists"),
       ),
     );
     const { user, dialog } = await openDialog();

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sendOrgMail } from "@/features/orgs/actions";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -17,7 +18,7 @@ describe("sendOrgMail", () => {
   it("posts the trimmed subject and message and says how many members it reached", async () => {
     let body: unknown;
     server.use(
-      http.post(`${API_URL}/orgs/acme/mail`, async ({ request }) => {
+      http.post(`${API_URL}/v1/orgs/acme/mail`, async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(
           {
@@ -51,11 +52,8 @@ describe("sendOrgMail", () => {
 
   it("says garam's refusal and keeps the dialog open", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/mail`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/mail`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
 

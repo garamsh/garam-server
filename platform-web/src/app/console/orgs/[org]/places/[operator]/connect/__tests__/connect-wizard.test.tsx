@@ -12,6 +12,7 @@ import type { OperatorKey } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { API_URL, fieldOneKey } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -34,7 +35,7 @@ function recordIssuances() {
   const posted: unknown[] = [];
   server.use(
     http.post(
-      `${API_URL}/orgs/acme/operators/field-one/keys`,
+      `${API_URL}/v1/orgs/acme/operators/field-one/keys`,
       async ({ request }) => {
         posted.push(await request.json());
         return HttpResponse.json(
@@ -104,7 +105,7 @@ function currentStep() {
 /** Answers every key issuance for field-one with `answer`. */
 function answerIssuance(answer: () => Response) {
   server.use(
-    http.post(`${API_URL}/orgs/acme/operators/field-one/keys`, answer),
+    http.post(`${API_URL}/v1/orgs/acme/operators/field-one/keys`, answer),
   );
 }
 
@@ -143,14 +144,11 @@ describe("connect wizard", () => {
 
   it("says this garam issues no keys when it refuses with key_issuance_unconfigured", async () => {
     answerIssuance(() =>
-      HttpResponse.json(
-        {
-          kind: "failed_precondition",
-          message:
-            "no operator key is issued: GARAM_MACHINE_TOKEN_URL is unset",
-          reason: "key_issuance_unconfigured",
-        },
-        { status: 409 },
+      problem(
+        409,
+        "failed_precondition",
+        "no operator key is issued: GARAM_MACHINE_TOKEN_URL is unset",
+        { reason: "key_issuance_unconfigured" },
       ),
     );
     const user = userEvent.setup();
@@ -169,13 +167,7 @@ describe("connect wizard", () => {
 
   it("reads a 409 without that reason as the refusal it is, not as unconfigured", async () => {
     answerIssuance(() =>
-      HttpResponse.json(
-        {
-          kind: "failed_precondition",
-          message: "operator holds two live keys",
-        },
-        { status: 409 },
-      ),
+      problem(409, "failed_precondition", "operator holds two live keys"),
     );
     const user = userEvent.setup();
     render(wizard("issue"));
@@ -187,14 +179,7 @@ describe("connect wizard", () => {
   });
 
   it.each([
-    [
-      "a bare 503",
-      () =>
-        HttpResponse.json(
-          { kind: "unavailable", message: "internal error" },
-          { status: 503 },
-        ),
-    ],
+    ["a bare 503", () => problem(503, "unavailable", "internal error")],
     ["a failed connection", () => HttpResponse.error()],
   ])(
     "says garam couldn't be reached on %s, not that it issues no keys",
@@ -239,10 +224,7 @@ describe("connect wizard", () => {
 
   it("keeps the replacement open with garam's refusal, and stays on issuing", async () => {
     answerIssuance(() =>
-      HttpResponse.json(
-        { kind: "permission_denied", message: "denied: iam:operator.reissue" },
-        { status: 403 },
-      ),
+      problem(403, "permission_denied", "denied: iam:operator.reissue"),
     );
     const user = userEvent.setup();
     render(wizard("issue", [fieldOneKey]));

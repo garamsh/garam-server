@@ -16,6 +16,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { en } from "@/lib/messages/en";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const route = vi.hoisted(() => ({ pathname: "/console/orgs/acme" }));
 
@@ -91,7 +92,7 @@ describe("the caller's role in an organization", () => {
 
   it("is left out when the members list is refused", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json({ message: "forbidden" }, { status: 403 }),
       ),
     );
@@ -103,7 +104,7 @@ describe("the caller's role in an organization", () => {
 
   it("is left out when the API does not answer", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/members`, () => HttpResponse.error()),
     );
 
     await renderRead();
@@ -113,7 +114,7 @@ describe("the caller's role in an organization", () => {
 
   it("is left out when the caller is not among the members", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json([
           { ...aliceMembership, userGrn: "grn:root/iam/user/bob" },
         ]),
@@ -127,7 +128,7 @@ describe("the caller's role in an organization", () => {
 
   it("is left out, not a failed page, when the members read errors", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json({ message: "internal" }, { status: 500 }),
       ),
     );
@@ -139,7 +140,7 @@ describe("the caller's role in an organization", () => {
 
   it("is left out, not a not-found page, when the members read is 404", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),
     );
@@ -151,7 +152,7 @@ describe("the caller's role in an organization", () => {
 
   it("lets the redirect to sign-in through when the session has ended", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json({ message: "unauthenticated" }, { status: 401 }),
       ),
     );
@@ -169,7 +170,7 @@ describe("the caller's role in an organization", () => {
 describe("the organization's name", () => {
   it("is read from the caller's organizations and handed to the shell", async () => {
     server.use(
-      http.get(`${API_URL}/orgs`, () =>
+      http.get(`${API_URL}/v1/orgs`, () =>
         HttpResponse.json([{ ...acme, name: "Acme Inc" }]),
       ),
     );
@@ -181,7 +182,7 @@ describe("the organization's name", () => {
 
   it("is left out when that list errors", async () => {
     server.use(
-      http.get(`${API_URL}/orgs`, () =>
+      http.get(`${API_URL}/v1/orgs`, () =>
         HttpResponse.json({ message: "internal" }, { status: 500 }),
       ),
     );
@@ -197,7 +198,7 @@ describe("the sections the shell leaves out", () => {
     let requests = 0;
     server.use(
       // Counts and falls through to the answer below it.
-      http.post(`${API_URL}/orgs/acme/permission-checks`, () => {
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () => {
         requests += 1;
       }),
       answerPermissionChecks((action) =>
@@ -228,7 +229,7 @@ describe("the sections the shell leaves out", () => {
 
   it("are none when the check is not answered", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/permission-checks`, () =>
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
         HttpResponse.error(),
       ),
     );
@@ -249,14 +250,14 @@ describe("what the shell reads", () => {
     await renderRead();
 
     expect([...asked].sort()).toEqual([
-      "GET /me",
-      "GET /orgs",
-      "GET /orgs/acme/agents",
-      "GET /orgs/acme/chat",
-      "GET /orgs/acme/groups",
-      "GET /orgs/acme/members",
-      "GET /orgs/acme/registered-bots",
-      "POST /orgs/acme/permission-checks",
+      "GET /v1/me",
+      "GET /v1/orgs",
+      "GET /v1/orgs/acme/agents",
+      "GET /v1/orgs/acme/chat",
+      "GET /v1/orgs/acme/groups",
+      "GET /v1/orgs/acme/members",
+      "GET /v1/orgs/acme/registered-bots",
+      "POST /v1/orgs/acme/permission-checks",
     ]);
   });
 });
@@ -270,16 +271,13 @@ function answerChats(
   seen: string[] = [],
 ) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/chat`, ({ request }) => {
+    http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
       seen.push(new URL(request.url).search);
       return chats === "denied"
-        ? HttpResponse.json(
-            { kind: "permission_denied", message: "no" },
-            { status: 403 },
-          )
+        ? problem(403, "permission_denied", "no")
         : HttpResponse.json(chats as Record<string, unknown>);
     }),
-    http.get(`${API_URL}/orgs/acme/groups`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
       HttpResponse.json([
         {
           grn: ENG,
@@ -289,10 +287,10 @@ function answerChats(
         },
       ]),
     ),
-    http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/orgs/acme/agents`, () => HttpResponse.json([])),
+    http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
   );
 }
 
@@ -356,7 +354,7 @@ describe("the chats the shell reads", () => {
   it("are none, not a failed page, when the API does not answer", async () => {
     answerChats({ conversations: [], unread: 0 });
     server.use(
-      http.get(`${API_URL}/orgs/acme/chat`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
     );
     await renderRead();
     expect(screen.getByText("Chats: none (-, next -)")).toBeInTheDocument();
@@ -368,7 +366,7 @@ describe("the chats the shell reads", () => {
       unread: 1,
     });
     server.use(
-      http.get(`${API_URL}/orgs/acme/registered-bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ message: "no" }, { status: 403 }),
       ),
     );

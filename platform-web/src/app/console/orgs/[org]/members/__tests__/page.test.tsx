@@ -13,6 +13,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const route = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -73,11 +74,8 @@ function renderPeople(query: Record<string, string> = {}) {
 }
 
 function refuse(path: string) {
-  return http.get(`${API_URL}/orgs/acme/${path}`, () =>
-    HttpResponse.json(
-      { kind: "permission_denied", message: "no" },
-      { status: 403 },
-    ),
+  return http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
+    problem(403, "permission_denied", "no"),
   );
 }
 
@@ -162,7 +160,7 @@ describe("members", () => {
   describe("pending invitations", () => {
     const ID = "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f";
     const pendingOne = (createdByGrn: string) =>
-      http.get(`${API_URL}/orgs/acme/invitations`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
         HttpResponse.json([
           {
             id: ID,
@@ -179,7 +177,7 @@ describe("members", () => {
       server.use(
         pendingOne(ALICE_ROW.grn),
         http.delete(
-          `${API_URL}/orgs/acme/invitations/:invitation`,
+          `${API_URL}/v1/orgs/acme/invitations/:invitation`,
           ({ params }) => {
             revoked.push(String(params.invitation));
             return new HttpResponse(null, { status: 204 });
@@ -229,7 +227,7 @@ describe("members", () => {
         answerPermissionChecks((action) =>
           action === "iam:org.invite" ? "deny" : "allow",
         ),
-        http.get(`${API_URL}/orgs/acme/invitations`, () => {
+        http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;
           return HttpResponse.json([]);
         }),
@@ -245,7 +243,7 @@ describe("members", () => {
 
     it("says a list garam never answered, rather than leaving it out", async () => {
       server.use(
-        http.get(`${API_URL}/orgs/acme/invitations`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
           HttpResponse.error(),
         ),
       );
@@ -275,7 +273,7 @@ describe("members", () => {
     const added: string[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/groups/:group/members`,
+        `${API_URL}/v1/orgs/acme/groups/:group/members`,
         async ({ request, params }) => {
           const { memberGrn } = (await request.json()) as {
             memberGrn: string;

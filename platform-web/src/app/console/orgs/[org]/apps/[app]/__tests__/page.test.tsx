@@ -13,6 +13,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -65,18 +66,20 @@ describe("installation page", () => {
 
   it("names the projects of a project-scoped installation", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/installations/garam-bot-connector`, () =>
-        HttpResponse.json({
-          grn: "grn:acme/iam/installation/garam-bot-connector",
-          orgGrn: "grn:root/iam/org/acme",
-          appGrn: botConnector.grn,
-          incarnation: "1",
-          acceptedActions: [],
-          botHosting: false,
-          projects: ["grn:acme/iam/project/frontend"],
-          createdBy: "grn:root/iam/user/alice",
-          createdAt: "2026-11-02T08:00:00Z",
-        }),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector`,
+        () =>
+          HttpResponse.json({
+            grn: "grn:acme/iam/installation/garam-bot-connector",
+            orgGrn: "grn:root/iam/org/acme",
+            appGrn: botConnector.grn,
+            incarnation: "1",
+            acceptedActions: [],
+            botHosting: false,
+            projects: ["grn:acme/iam/project/frontend"],
+            createdBy: "grn:root/iam/user/alice",
+            createdAt: "2026-11-02T08:00:00Z",
+          }),
       ),
     );
 
@@ -105,7 +108,7 @@ describe("installation page", () => {
   it("says never for an instance that has made no contact, and not read where it could not be read", async () => {
     server.use(
       http.get(
-        `${API_URL}/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/report`,
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/report`,
         () => HttpResponse.json({ lastContactAt: null }),
       ),
     );
@@ -117,7 +120,7 @@ describe("installation page", () => {
 
   it("leaves creating an instance out where the app runs none", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/apps/garam-bot-connector`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/apps/garam-bot-connector`, () =>
         HttpResponse.json({ ...botConnector, instances: "none" }),
       ),
     );
@@ -132,7 +135,7 @@ describe("installation page", () => {
 
   it("leaves creating an instance out where the app runs one and it exists", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/apps/garam-bot-connector`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/apps/garam-bot-connector`, () =>
         HttpResponse.json({ ...botConnector, instances: "one" }),
       ),
     );
@@ -177,12 +180,8 @@ describe("installation page", () => {
   it("says garam did not show the instances, not that there are none, when refused", async () => {
     server.use(
       http.get(
-        `${API_URL}/orgs/acme/installations/garam-bot-connector/instances`,
-        () =>
-          HttpResponse.json(
-            { kind: "permission_denied", message: "no" },
-            { status: 403 },
-          ),
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () => problem(403, "permission_denied", "no"),
       ),
     );
 
@@ -195,11 +194,12 @@ describe("installation page", () => {
   describe("bot hosting", () => {
     function serveHostingApp(botHosting: boolean) {
       server.use(
-        http.get(`${API_URL}/orgs/acme/apps/garam-bot-connector`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/apps/garam-bot-connector`, () =>
           HttpResponse.json({ ...botConnector, requestsBotHosting: true }),
         ),
-        http.get(`${API_URL}/orgs/acme/installations/garam-bot-connector`, () =>
-          HttpResponse.json({ ...botConnectorInstallation, botHosting }),
+        http.get(
+          `${API_URL}/v1/orgs/acme/installations/garam-bot-connector`,
+          () => HttpResponse.json({ ...botConnectorInstallation, botHosting }),
         ),
       );
     }

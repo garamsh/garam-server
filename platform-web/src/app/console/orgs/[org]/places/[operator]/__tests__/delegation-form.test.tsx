@@ -9,6 +9,7 @@ import type { Delegation } from "@/features/orgs";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
@@ -59,7 +60,7 @@ describe("delegation form", () => {
     const withdrawn: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/orgs/acme/operators/field-one/delegation`,
+        `${API_URL}/v1/orgs/acme/operators/field-one/delegation`,
         ({ request }) => {
           withdrawn.push(
             request.headers.get("if-match") ?? new URL(request.url).search,
@@ -90,14 +91,10 @@ describe("delegation form", () => {
 
   it("keeps the withdrawal open with garam's refusal, in human words", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/acme/operators/field-one/delegation`, () =>
-        HttpResponse.json(
-          {
-            kind: "permission_denied",
-            message: "denied: iam:operator.delegate",
-          },
-          { status: 403 },
-        ),
+      http.delete(
+        `${API_URL}/v1/orgs/acme/operators/field-one/delegation`,
+        () =>
+          problem(403, "permission_denied", "denied: iam:operator.delegate"),
       ),
     );
     const user = userEvent.setup();

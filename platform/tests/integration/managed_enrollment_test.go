@@ -39,7 +39,7 @@ func (s *executionStack) mint(t *testing.T, cookie *http.Cookie, operation strin
 	t.Helper()
 	body := `{"audience":"` + s.hosted.String() + `","operation":"` + operation + `","target":"` + target.String() +
 		`","requestId":"` + requestID + `","bodySha256":"` + strings.Repeat("ab", 32) + `"}`
-	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/orgs/acme/operation-authorities", cookie, body)
+	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie, body)
 }
 
 // creationRef is cookie's user's iam:bot.create reference for the

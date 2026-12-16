@@ -11,6 +11,7 @@ import {
   reportedAgent,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -46,11 +47,8 @@ function renderAgents(query: Record<string, string> = {}) {
 }
 
 function refuse(path: string) {
-  return http.get(`${API_URL}/orgs/acme/${path}`, () =>
-    HttpResponse.json(
-      { kind: "permission_denied", message: "no" },
-      { status: 403 },
-    ),
+  return http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
+    problem(403, "permission_denied", "no"),
   );
 }
 
@@ -83,7 +81,7 @@ describe("agents", () => {
 
   it("shows an agent by its name where it has one (ADR-0119)", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
       ),
     );
@@ -114,7 +112,7 @@ describe("agents", () => {
 
   it("filters by what runs an agent, read from its assignee alone", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([
           {
             ...reportedAgent,
@@ -138,7 +136,7 @@ describe("agents", () => {
 
   it("names a PC by its host name, from a supervisor assignee", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
         HttpResponse.json([
           {
             ...reportedAgent,
@@ -202,7 +200,7 @@ describe("agents", () => {
 
   it("says no agents in one line, with the action to create one", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/agents`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
     );
 
     await renderAgents();

@@ -7,7 +7,7 @@ const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** What `garam login` asks for: a device code and its user code. */
 async function startLogin(request: APIRequestContext) {
-  const response = await request.post("/api/auth/device", {
+  const response = await request.post("/api/v1/auth/device", {
     form: { client_id: "garam-cli", client_name: "e2e-laptop" },
   });
   expect(response.status()).toBe(200);
@@ -22,7 +22,7 @@ async function startLogin(request: APIRequestContext) {
 
 /** One poll of the token endpoint, as `garam login` makes it. */
 function poll(request: APIRequestContext, deviceCode: string) {
-  return request.post("/api/auth/device/token", {
+  return request.post("/api/v1/auth/device/token", {
     form: {
       grant_type: DEVICE_GRANT,
       device_code: deviceCode,
@@ -78,7 +78,7 @@ test.describe("device sign-in", () => {
     });
 
     // The bearer is the person who approved.
-    const me = await cli.get("/api/me", {
+    const me = await cli.get("/api/v1/me", {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(me.status()).toBe(200);
@@ -104,7 +104,7 @@ test.describe("device sign-in", () => {
         .getByRole("table", { name: "Sessions" })
         .getByText("CLI on e2e-laptop"),
     ).toHaveCount(0);
-    const revoked = await cli.get("/api/me", {
+    const revoked = await cli.get("/api/v1/me", {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(revoked.status()).toBe(401);

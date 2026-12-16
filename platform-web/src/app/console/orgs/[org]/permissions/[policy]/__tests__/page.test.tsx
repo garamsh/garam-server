@@ -16,6 +16,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import type { IamPolicyDetail } from "@/features/orgs";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -28,7 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const POLICIES = `${API_URL}/orgs/acme/iam-policies`;
+const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 const DENY = `${POLICIES}/${DENY_DELETES_ID}`;
 
 /** The guardrail as a draft, which is where Activate is offered. */
@@ -272,7 +273,7 @@ describe("policy page", () => {
   it("offers every write when the check could not be asked", async () => {
     serve(draftGuardrail);
     server.use(
-      http.post(`${API_URL}/orgs/acme/permission-checks`, () =>
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
         HttpResponse.error(),
       ),
     );
@@ -297,10 +298,7 @@ describe("policy page", () => {
 
     server.use(
       http.get(`${POLICIES}/p-missing`, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "no such policy" },
-          { status: 404 },
-        ),
+        problem(404, "not_found", "no such policy"),
       ),
     );
 
@@ -316,14 +314,7 @@ describe("policy page", () => {
     ).toBeInTheDocument();
     allowed.unmount();
 
-    server.use(
-      http.get(DENY, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
-      ),
-    );
+    server.use(http.get(DENY, () => problem(403, "permission_denied", "no")));
 
     await renderPolicy();
 
@@ -371,10 +362,7 @@ describe("policy page", () => {
   it("says the same when the policy service times out, not an error page", async () => {
     server.use(
       http.get(DENY, () =>
-        HttpResponse.json(
-          { kind: "deadline_exceeded", message: "no answer in time" },
-          { status: 504 },
-        ),
+        problem(504, "deadline_exceeded", "no answer in time"),
       ),
     );
 

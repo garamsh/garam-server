@@ -1001,7 +1001,7 @@ tables empty; it does not restore a row.
 ## Managing policies over HTTP
 
 **Writes of links, guardrails and permits go to the policy service.**
-`/orgs/{org}/iam-policies` creates, versions, activates, rolls back,
+`/v1/orgs/{org}/iam-policies` creates, versions, activates, rolls back,
 deletes, reads and lists an organization's role links, guardrails and
 permits ([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md)).
 Each route authenticates the session and relays the call to the policy
@@ -1015,7 +1015,7 @@ organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
 **The earlier engine's policy endpoints are removed.**
-`/orgs/{org}/policies` and its versions, activation, rollback and
+`/v1/orgs/{org}/policies` and its versions, activation, rollback and
 attachment operations are gone from the browser listener, the
 specification and the SDKs
 ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)),
@@ -1025,7 +1025,7 @@ and the deletion's count read the policy service's list through the
 relay (#1990).
 
 **The audit record is read the same way.**
-`/orgs/{org}/audit-records` relays the policy service's record of
+`/v1/orgs/{org}/audit-records` relays the policy service's record of
 policy writes and denials naming the caller as the reader, and the
 service decides `iam:audit.read` on the organization, which `owner`
 and `admin` hold and `member` does not

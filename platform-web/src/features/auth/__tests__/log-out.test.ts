@@ -1,10 +1,11 @@
-import { HttpResponse, http } from "msw";
+import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { logOut } from "@/features/auth/api/log-out";
 import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The cookie jar exists only inside a request; this one records what
 // the action deleted from it.
@@ -32,11 +33,8 @@ describe("logOut", () => {
 
   it("logs the browser out when the backend already rejects the session", async () => {
     server.use(
-      http.post(`${API_URL}/auth/logout`, () =>
-        HttpResponse.json(
-          { kind: "unauthenticated", message: "no session" },
-          { status: 401 },
-        ),
+      http.post(`${API_URL}/v1/auth/logout`, () =>
+        problem(401, "unauthenticated", "no session"),
       ),
     );
 
@@ -48,11 +46,8 @@ describe("logOut", () => {
 
   it("clears the cookie while propagating a failure that is not an expired session", async () => {
     server.use(
-      http.post(`${API_URL}/auth/logout`, () =>
-        HttpResponse.json(
-          { kind: "internal", message: "boom" },
-          { status: 500 },
-        ),
+      http.post(`${API_URL}/v1/auth/logout`, () =>
+        problem(500, "internal", "boom"),
       ),
     );
 

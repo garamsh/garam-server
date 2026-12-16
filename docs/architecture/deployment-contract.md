@@ -434,7 +434,7 @@ instead is who signs them
   answered.**
 - **Registering the operator comes first.** An owner or an admin of the
   organization registers the operator over the browser API
-  (`POST /orgs/{org}/operators`), under the identifier its GRN carries
+  (`POST /v1/orgs/{org}/operators`), under the identifier its GRN carries
   ([ADR-0045](./adr/0045-an-organization-registers-an-operator.md)),
   and its key is issued on that record
   ([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)).

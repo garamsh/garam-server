@@ -5,6 +5,7 @@ import { createGroup } from "@/features/orgs/api/create-group";
 import { API_URL, engineering } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` only works inside a Next.js request store.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -14,7 +15,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const GROUPS = `${API_URL}/orgs/acme/groups`;
+const GROUPS = `${API_URL}/v1/orgs/acme/groups`;
 
 function form(name: string): FormData {
   const data = new FormData();
@@ -67,10 +68,7 @@ describe("createGroup", () => {
     server.use(
       http.post(GROUPS, () =>
         refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : HttpResponse.json(engineering, { status: 201 }),
       ),
     );

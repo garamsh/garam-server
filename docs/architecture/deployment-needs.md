@@ -334,7 +334,7 @@ job.
   [ADR-0023](./adr/0023-web-probes.md)).
 - **Calls.** The api, at `GARAM_API_URL`, for `/api/*` with the `/api`
   segment dropped (`proxy.ts:18-21`), and, in `/console`, the
-  backend's `/me` to verify a session (`proxy.ts:24-30`); it sends a
+  backend's `/v1/me` to verify a session (`proxy.ts:24-30`); it sends a
   visitor without a session to the site (`proxy.ts:44-62`).
 - **Before start.** Nothing is read: the probes read nothing of the api
   ([ADR-0023](./adr/0023-web-probes.md)). The local stack starts it

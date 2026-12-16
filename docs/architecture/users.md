@@ -30,15 +30,15 @@ the user. Roles on the user are direct grants, collected by the api
 server alongside group- and project-derived grants at check time
 ([authz.md](./authz.md)).
 
-A signed-in user changes their own nickname with `PATCH /me`. The
+A signed-in user changes their own nickname with `PATCH /v1/me`. The
 route names no user: the session does, so a person cannot change
 another's. The nickname is trimmed and must keep one to 100
 characters of UTF-8 text without NUL (`user.ParseNickname`). The
 write is a row no outbox trigger watches, so it raises no feed mark.
 
 A person's own settings are kept on the user row, in `preferences`, so
-they follow the person to any computer. `GET /me/preferences` reads them
-and `PATCH /me/preferences` changes the fields it names; both name no
+they follow the person to any computer. `GET /v1/me/preferences` reads them
+and `PATCH /v1/me/preferences` changes the fields it names; both name no
 user, the session does. A key the stored document lacks reads as its
 default, which for the notifications is on: chats, hand-offs and bot
 faults each raise a desktop notification until the person turns that

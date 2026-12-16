@@ -36,7 +36,7 @@ func (b *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil || cookie.Value != testSession {
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"kind":"unauthenticated","message":"sign in"}`))
+		_, _ = w.Write([]byte(`{"type":"about:blank","title":"Unauthorized","status":401,"kind":"unauthenticated","detail":"sign in"}`))
 		return
 	}
 	body, _ := io.ReadAll(r.Body)
@@ -46,15 +46,15 @@ func (b *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.bodies = append(b.bodies, string(body))
 	}
 	b.mu.Unlock()
-	record := "/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
+	record := "/v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
 	switch r.Method + " " + r.URL.Path {
-	case "POST /orgs/acme/installations/garam-bot-connector/instances":
+	case "POST /v1/orgs/acme/installations/garam-bot-connector/instances":
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"instance":{"grn":"` + testRecord + `"},"registration":{"registrationToken":"garam_crt_new"}}`))
-	case "POST /orgs/acme/installations":
+	case "POST /v1/orgs/acme/installations":
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"grn":"grn:acme/iam/installation/garam-bot-connector"}`))
-	case "PUT /orgs/acme/installations/garam-bot-connector/bot-hosting":
+	case "PUT /v1/orgs/acme/installations/garam-bot-connector/bot-hosting":
 		_, _ = w.Write([]byte(`{"grn":"grn:acme/iam/installation/garam-bot-connector","botHosting":true}`))
 	case "POST " + record + "/registration-token":
 		w.WriteHeader(http.StatusCreated)
@@ -64,7 +64,7 @@ func (b *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "DELETE " + record + "/keys/live", "DELETE " + record + "/keys/retiring", "DELETE " + record,
 		"DELETE " + record + "/declarations/chosen":
 		w.WriteHeader(http.StatusNoContent)
-	case "GET /orgs/acme/installations/garam-bot-connector/instances":
+	case "GET /v1/orgs/acme/installations/garam-bot-connector/instances":
 		_, _ = w.Write([]byte(`[{"grn":"grn:acme/iam/instance/0000000000000000"},{"grn":"` + testRecord + `"}]`))
 	case "GET " + record:
 		_, _ = w.Write([]byte(`{"grn":"` + testRecord + `"}`))
@@ -79,7 +79,7 @@ func (b *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"instance":"` + testRecord + `","lastContactAt":"2026-11-24T12:00:01Z","report":null}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"kind":"not_found","message":"cluster not found"}`))
+		_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404,"kind":"not_found","detail":"cluster not found"}`))
 	}
 }
 
@@ -138,8 +138,8 @@ func TestMintToken_RefusesAnExpiredMintAgainstADatabaseOffThisMachine(t *testing
 
 	code, _, _ := runFixture(t, srv.URL, nil, "mint-token")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, []string{"POST /orgs/acme/installations", "PUT /orgs/acme/installations/garam-bot-connector/bot-hosting",
-		"POST /orgs/acme/installations/garam-bot-connector/instances"},
+	assert.Equal(t, []string{"POST /v1/orgs/acme/installations", "PUT /v1/orgs/acme/installations/garam-bot-connector/bot-hosting",
+		"POST /v1/orgs/acme/installations/garam-bot-connector/instances"},
 		api.requests, "it installs the connector where the organization has not, grants it bot hosting, then creates the record")
 }
 
@@ -154,7 +154,7 @@ func TestRevokeKeys_WithdrawsEveryKeyNotYetWithdrawn(t *testing.T) {
 	code, answer, _ := runFixture(t, srv.URL, nil, "revoke-keys", testRecord)
 	require.Equal(t, 0, code)
 	assert.Equal(t, map[string]any{"cluster": testRecord}, answer)
-	record := "/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
+	record := "/v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
 	assert.Equal(t, []string{"GET " + record + "/keys", "DELETE " + record + "/keys/live",
 		"DELETE " + record + "/keys/retiring"}, api.requests)
 }
@@ -220,7 +220,7 @@ func TestDeclare_PlacesTheFilesObjectUnderItsIdentifierOrADrawnOne(t *testing.T)
 		writeDeclareFile(t, `{"cluster":"`+testRecord+`","id":"chosen","object":`+object+`}`))
 	require.Equal(t, 0, code)
 	assert.Equal(t, map[string]any{"id": "chosen", "generation": float64(4)}, answer)
-	record := "/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
+	record := "/v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
 	assert.Equal(t, []string{"POST " + record + "/declarations", "PUT " + record + "/declarations/chosen"}, api.requests)
 	for _, body := range api.bodies {
 		assert.JSONEq(t, `{"object":`+object+`}`, body)
@@ -246,8 +246,8 @@ func TestTombstone_FindsTheRecordHoldingTheIdentifier(t *testing.T) {
 	code, answer, _ := runFixture(t, srv.URL, nil, "tombstone", "chosen")
 	require.Equal(t, 0, code)
 	assert.Equal(t, map[string]any{"id": "chosen", "generation": float64(5)}, answer)
-	record := "/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
-	assert.Equal(t, []string{"GET /orgs/acme/installations/garam-bot-connector/instances", "GET /orgs/acme/installations/garam-bot-connector/instances/0000000000000000/declarations/chosen",
+	record := "/v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
+	assert.Equal(t, []string{"GET /v1/orgs/acme/installations/garam-bot-connector/instances", "GET /v1/orgs/acme/installations/garam-bot-connector/instances/0000000000000000/declarations/chosen",
 		"GET " + record + "/declarations/chosen", "DELETE " + record + "/declarations/chosen"}, api.requests)
 
 	code, answer, _ = runFixture(t, srv.URL, nil, "tombstone", "absent")
@@ -266,7 +266,7 @@ func TestLatestReport_PrintsWhatGetClusterReportAnswers(t *testing.T) {
 	code, answer, _ := runFixture(t, srv.URL, nil, "latest-report", testRecord)
 	require.Equal(t, 0, code)
 	assert.Equal(t, map[string]any{"cluster": testRecord, "lastContactAt": "2026-11-24T12:00:01Z", "report": nil}, answer)
-	assert.Equal(t, []string{"GET /orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e/report"}, api.requests)
+	assert.Equal(t, []string{"GET /v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e/report"}, api.requests)
 
 	code, answer, _ = runFixture(t, srv.URL, nil, "latest-report", "grn:acme/iam/instance/0000000000000000")
 	assert.Equal(t, 1, code)

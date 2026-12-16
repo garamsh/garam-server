@@ -20,6 +20,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -29,7 +30,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const POLICIES = `${API_URL}/orgs/acme/iam-policies`;
+const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 const ORG = "grn:root/iam/org/acme";
 const CEDAR = "forbid (principal, action, resource);";
 const OPENED = `/console/orgs/acme/permissions/${CREATED_POLICY_ID}`;
@@ -114,9 +115,7 @@ async function sendTeamLink(user: UserEvent) {
 
 /** What the service answers, as the next answer to a create. */
 function answerCreate(status: number, kind: string, message: string) {
-  server.use(
-    http.post(POLICIES, () => HttpResponse.json({ kind, message }, { status })),
-  );
+  server.use(http.post(POLICIES, () => problem(status, kind, message)));
 }
 
 describe("new policy page", () => {
@@ -141,7 +140,7 @@ describe("new policy page", () => {
     const asked: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/permission-checks`,
+        `${API_URL}/v1/orgs/acme/permission-checks`,
         async ({ request }) => {
           const { checks } = (await request.json()) as {
             checks: { action: string; resource?: unknown }[];
@@ -183,7 +182,7 @@ describe("new policy page", () => {
 
   it("offers every kind when the check could not be asked", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/permission-checks`, () =>
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
         HttpResponse.error(),
       ),
     );
@@ -208,7 +207,7 @@ function declared(id: string, kind: string, name: string) {
 }
 
 describe("new policy page, the bots it offers", () => {
-  const INSTALLATION = `${API_URL}/orgs/acme/installations`;
+  const INSTALLATION = `${API_URL}/v1/orgs/acme/installations`;
 
   async function offered() {
     const user = userEvent.setup();
@@ -247,11 +246,7 @@ describe("new policy page, the bots it offers", () => {
       ),
       http.get(
         `${INSTALLATION}/garam-bot-connector/instances/i-1a2b3c/declarations`,
-        () =>
-          HttpResponse.json(
-            { kind: "permission_denied", message: "refused" },
-            { status: 403 },
-          ),
+        () => problem(403, "permission_denied", "refused"),
       ),
     );
 

@@ -63,7 +63,7 @@ func storedName(t *testing.T, p *pgxpool.Pool, g grn.GRN) string {
 // user, "" where it carries none.
 func agentName(t *testing.T, browser string, cookie *http.Cookie, g grn.GRN) string {
 	t.Helper()
-	status, body := browse(t, http.MethodGet, browser+"/orgs/acme/agents/"+g.Identifier, cookie, "")
+	status, body := browse(t, http.MethodGet, browser+"/v1/orgs/acme/agents/"+g.Identifier, cookie, "")
 	require.Equal(t, http.StatusOK, status, body)
 	var a apigen.Agent
 	require.NoError(t, json.Unmarshal([]byte(body), &a))
@@ -166,7 +166,7 @@ func TestAgentName_RenameIsAuthorizedOnTheAgentsOwnGRN(t *testing.T) {
 	s := newListStack(t)
 	denied, sibling := seedAgent(t, s.agents, s.acme), seedAgent(t, s.agents, s.acme)
 	rename := func(cookie *http.Cookie, g grn.GRN, body string) (int, string) {
-		return browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, cookie, body)
+		return browse(t, http.MethodPatch, s.url+"/v1/orgs/acme/agents/"+g.Identifier, cookie, body)
 	}
 
 	status, body := rename(s.ada, denied, `{"name":"  watson "}`)
@@ -201,7 +201,7 @@ func TestAgentName_AMemberRenamesAnAgent(t *testing.T) {
 	member := &http.Cookie{Name: "garam_session", Value: token}
 
 	a := seedAgent(t, s.agents, s.acme)
-	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+a.Identifier, member, `{"name":"watson"}`)
+	status, body := browse(t, http.MethodPatch, s.url+"/v1/orgs/acme/agents/"+a.Identifier, member, `{"name":"watson"}`)
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, "watson", agentName(t, s.url, member, a))
 }
@@ -212,11 +212,11 @@ func TestAgentName_AMemberRenamesAnAgent(t *testing.T) {
 func TestAgentName_SearchFindsAnAgentByItsName(t *testing.T) {
 	s := newListStack(t)
 	g := seedAgent(t, s.agents, s.acme)
-	status, body := browse(t, http.MethodPatch, s.url+"/orgs/acme/agents/"+g.Identifier, s.ada, `{"name":"Watson"}`)
+	status, body := browse(t, http.MethodPatch, s.url+"/v1/orgs/acme/agents/"+g.Identifier, s.ada, `{"name":"Watson"}`)
 	require.Equal(t, http.StatusOK, status, body)
 
 	for _, q := range []string{"atso", g.Identifier[:6]} {
-		status, body = s.get(t, "/orgs/acme/search", url.Values{"q": {q}}, s.ada)
+		status, body = s.get(t, "/v1/orgs/acme/search", url.Values{"q": {q}}, s.ada)
 		require.Equal(t, http.StatusOK, status, body)
 		var found apigen.OrgSearch
 		require.NoError(t, json.Unmarshal([]byte(body), &found))

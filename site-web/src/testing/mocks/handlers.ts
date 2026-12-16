@@ -3,6 +3,7 @@ import { HttpResponse, http, type JsonBodyType } from "msw";
 import type { components } from "@garam/platform-sdk-ts/api";
 import type { User } from "@/features/auth";
 import type { InvitationPreview } from "@/features/invitations";
+import { problem } from "@/testing/mocks/problem";
 
 /** The backend base URL the tests run the server-side client against. */
 export const API_URL = "http://localhost:8080";
@@ -53,15 +54,12 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
 ];
 
 export const handlers = routes.map(({ path, body }) =>
-  http.get(`${API_URL}${path}`, () => HttpResponse.json(body)),
+  http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
 );
 
 /** What the backend answers on a route it guards, without a session. */
 function noSession() {
-  return HttpResponse.json(
-    { kind: "unauthenticated", message: "no session" },
-    { status: 401 },
-  );
+  return problem(401, "unauthenticated", "no session");
 }
 
 /**
@@ -73,7 +71,7 @@ function noSession() {
 export function signedOut() {
   return routes
     .filter((route) => route.guarded)
-    .map(({ path }) => http.get(`${API_URL}${path}`, noSession));
+    .map(({ path }) => http.get(`${API_URL}/v1${path}`, noSession));
 }
 
 /**
@@ -84,6 +82,8 @@ export function signedOut() {
 export function signedOutWith(providers: string[]) {
   return [
     ...signedOut(),
-    http.get(`${API_URL}/auth/providers`, () => HttpResponse.json(providers)),
+    http.get(`${API_URL}/v1/auth/providers`, () =>
+      HttpResponse.json(providers),
+    ),
   ];
 }

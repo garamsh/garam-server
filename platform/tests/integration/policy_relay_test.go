@@ -88,7 +88,7 @@ func newRelayStack(t *testing.T, relay func(*realPolicy) policyrelay.Service) *r
 		WithPolicyRelay(relay(rp))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
-	s.origin = browser.URL + "/orgs/acme"
+	s.origin = browser.URL + "/v1/orgs/acme"
 	s.url = s.origin + "/iam-policies"
 
 	return s

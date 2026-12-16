@@ -115,7 +115,7 @@ func (s *deviceStack) form(t *testing.T, path string, values url.Values) (int, s
 // issue requests a device code and answers it.
 func (s *deviceStack) issue(t *testing.T) apigen.DeviceCode {
 	t.Helper()
-	status, body := s.form(t, "/auth/device", url.Values{"client_id": {"garam-cli"}, "client_name": {"laptop"}})
+	status, body := s.form(t, "/v1/auth/device", url.Values{"client_id": {"garam-cli"}, "client_name": {"laptop"}})
 	require.Equal(t, http.StatusOK, status, body)
 	var code apigen.DeviceCode
 	require.NoError(t, json.Unmarshal([]byte(body), &code))
@@ -125,7 +125,7 @@ func (s *deviceStack) issue(t *testing.T) apigen.DeviceCode {
 // poll asks the token endpoint once for code.
 func (s *deviceStack) poll(t *testing.T, code apigen.DeviceCode) (int, string) {
 	t.Helper()
-	return s.form(t, "/auth/device/token", url.Values{
+	return s.form(t, "/v1/auth/device/token", url.Values{
 		"client_id": {"garam-cli"}, "grant_type": {"urn:ietf:params:oauth:grant-type:device_code"},
 		"device_code": {code.DeviceCode},
 	})
@@ -144,7 +144,7 @@ func (s *deviceStack) decide(t *testing.T, as *http.Cookie, userCode string, app
 	t.Helper()
 	raw, err := json.Marshal(apigen.DeviceDecision{UserCode: userCode, Approve: approve})
 	require.NoError(t, err)
-	return s.call(t, http.MethodPost, "/auth/device/approval", strings.NewReader(string(raw)), "application/json", sessionCookie(as))
+	return s.call(t, http.MethodPost, "/v1/auth/device/approval", strings.NewReader(string(raw)), "application/json", sessionCookie(as))
 }
 
 func oauthError(t *testing.T, body string) apigen.OAuthError {
@@ -195,10 +195,10 @@ func TestDeviceGrant_AnApprovedCodeIsRedeemedOnceForASessionTheBearerPresents(t 
 	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM device_authorizations"),
 		"the redeemed authorization is spent")
 
-	status, body = s.call(t, http.MethodGet, "/me", nil, "", sessionBearer(tokens.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(tokens.AccessToken))
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Contains(t, body, s.adaGRN.String())
-	status, body = s.call(t, http.MethodGet, "/orgs/acme/agents", nil, "", sessionBearer(tokens.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/orgs/acme/agents", nil, "", sessionBearer(tokens.AccessToken))
 	assert.Equal(t, http.StatusOK, status, "an org route accepts the bearer as it accepts the cookie: %s", body)
 
 	s.letIntervalPass(t)
@@ -309,7 +309,7 @@ func TestDeviceGrant_IssuingRefusesPastTheLiveBound(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, authn.MaxLiveDeviceAuthorizations, countRows(t, s.pool, "SELECT count(*) FROM device_authorizations"))
 
-	status, body := s.form(t, "/auth/device", url.Values{"client_id": {"garam-cli"}})
+	status, body := s.form(t, "/v1/auth/device", url.Values{"client_id": {"garam-cli"}})
 	assert.Equal(t, http.StatusTooManyRequests, status, body)
 
 	_, err = s.pool.Exec(context.Background(),
@@ -331,7 +331,7 @@ func (s *deviceStack) approvedTokens(t *testing.T) apigen.SessionToken {
 
 func (s *deviceStack) refresh(t *testing.T, refresh string) (int, string) {
 	t.Helper()
-	return s.form(t, "/auth/device/token", url.Values{
+	return s.form(t, "/v1/auth/device/token", url.Values{
 		"client_id": {"garam-cli"}, "grant_type": {"refresh_token"}, "refresh_token": {refresh},
 	})
 }
@@ -348,9 +348,9 @@ func TestDeviceGrant_ARefreshReplacesBothTokensAndIsSpentOnce(t *testing.T) {
 	assert.NotEqual(t, first.AccessToken, second.AccessToken)
 	assert.NotEqual(t, first.RefreshToken, second.RefreshToken)
 
-	status, body = s.call(t, http.MethodGet, "/me", nil, "", sessionBearer(second.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(second.AccessToken))
 	assert.Equal(t, http.StatusOK, status, "the new access token is live: %s", body)
-	status, body = s.call(t, http.MethodGet, "/me", nil, "", sessionBearer(first.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(first.AccessToken))
 	assert.Equal(t, http.StatusUnauthorized, status, "the replaced one is not: %s", body)
 
 	status, body = s.refresh(t, first.RefreshToken)
@@ -382,10 +382,10 @@ func TestDeviceGrant_ARefreshReplacesBothTokensAndIsSpentOnce(t *testing.T) {
 // The cookie alone is the control.
 func TestBearer_AnAuthorizationHeaderIsReadAloneWhereItIsPresent(t *testing.T) {
 	s := newDeviceStack(t)
-	status, body := s.call(t, http.MethodGet, "/me", nil, "", sessionCookie(s.ada))
+	status, body := s.call(t, http.MethodGet, "/v1/me", nil, "", sessionCookie(s.ada))
 	require.Equal(t, http.StatusOK, status, body)
 	for _, header := range []string{"Basic " + s.ada.Value, "Bearer", "Bearer not-a-session"} {
-		status, body = s.call(t, http.MethodGet, "/me", nil, "", func(r *http.Request) {
+		status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", func(r *http.Request) {
 			r.AddCookie(s.ada)
 			r.Header.Set("Authorization", header)
 		})
@@ -396,7 +396,7 @@ func TestBearer_AnAuthorizationHeaderIsReadAloneWhereItIsPresent(t *testing.T) {
 // sessions lists the sessions present presents.
 func (s *deviceStack) sessions(t *testing.T, present func(*http.Request)) []apigen.Session {
 	t.Helper()
-	status, body := s.call(t, http.MethodGet, "/me/sessions", nil, "", present)
+	status, body := s.call(t, http.MethodGet, "/v1/me/sessions", nil, "", present)
 	require.Equal(t, http.StatusOK, status, body)
 	var list []apigen.Session
 	require.NoError(t, json.Unmarshal([]byte(body), &list))
@@ -429,14 +429,14 @@ func TestSessions_APersonListsAndRevokesTheirOwnSessionsAlone(t *testing.T) {
 	}
 	assert.Len(t, s.sessions(t, sessionCookie(s.eve)), 1, "eve's list holds her browser session alone")
 
-	status, body := s.call(t, http.MethodDelete, "/me/sessions/"+cliSession.Id, nil, "", sessionCookie(s.eve))
+	status, body := s.call(t, http.MethodDelete, "/v1/me/sessions/"+cliSession.Id, nil, "", sessionCookie(s.eve))
 	assert.Equal(t, http.StatusNotFound, status, "eve revokes nothing of ada's: %s", body)
-	status, body = s.call(t, http.MethodGet, "/me", nil, "", sessionBearer(tokens.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(tokens.AccessToken))
 	require.Equal(t, http.StatusOK, status, body)
 
-	status, body = s.call(t, http.MethodDelete, "/me/sessions/"+cliSession.Id, nil, "", sessionCookie(s.ada))
+	status, body = s.call(t, http.MethodDelete, "/v1/me/sessions/"+cliSession.Id, nil, "", sessionCookie(s.ada))
 	require.Equal(t, http.StatusNoContent, status, body)
-	status, body = s.call(t, http.MethodGet, "/me", nil, "", sessionBearer(tokens.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(tokens.AccessToken))
 	assert.Equal(t, http.StatusUnauthorized, status, "a revoked CLI session's bearer is refused: %s", body)
 	status, body = s.refresh(t, tokens.RefreshToken)
 	require.Equal(t, http.StatusBadRequest, status, body)

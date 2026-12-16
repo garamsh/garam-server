@@ -15,12 +15,13 @@ import {
   ENGINEERING_ADMINS_ID,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const DENY = `${API_URL}/orgs/acme/iam-policies/${DENY_DELETES_ID}`;
+const DENY = `${API_URL}/v1/orgs/acme/iam-policies/${DENY_DELETES_ID}`;
 /** The policy the same write is accepted for: the control. */
-const ACCEPTED = `${API_URL}/orgs/acme/iam-policies/${ENGINEERING_ADMINS_ID}`;
+const ACCEPTED = `${API_URL}/v1/orgs/acme/iam-policies/${ENGINEERING_ADMINS_ID}`;
 const V1 =
   'forbid (principal, action == Action::"iam:project.delete", resource);';
 const V2 =
@@ -66,10 +67,7 @@ describe("activate policy dialog", () => {
   it("keeps a refusal in the dialog and does not say it activated", async () => {
     server.use(
       http.post(`${DENY}/activate`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "denied: iam:policy.update" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "denied: iam:policy.update"),
       ),
       http.post(
         `${ACCEPTED}/activate`,
@@ -184,10 +182,7 @@ describe("make default dialog", () => {
   it("keeps a refusal in the dialog and does not say the default moved", async () => {
     server.use(
       http.post(`${DENY}/rollback`, () =>
-        HttpResponse.json(
-          { kind: "unavailable", message: "policy service down" },
-          { status: 503 },
-        ),
+        problem(503, "unavailable", "policy service down"),
       ),
       http.post(
         `${ACCEPTED}/rollback`,
@@ -299,10 +294,7 @@ describe("delete policy dialog", () => {
   it("keeps a refusal in the dialog until it closes, and opens again without it", async () => {
     server.use(
       http.delete(DENY, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "denied: iam:policy.delete" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "denied: iam:policy.delete"),
       ),
     );
     const user = userEvent.setup();

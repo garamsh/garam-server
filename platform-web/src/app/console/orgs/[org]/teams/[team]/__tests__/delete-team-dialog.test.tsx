@@ -8,6 +8,7 @@ import { DeleteTeamDialog } from "@/app/console/orgs/[org]/teams/[team]/_compone
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // The real `unstable_rethrow` tells a redirect from a failed request,
 // so the mocked one carries the digest a real redirect does.
@@ -21,7 +22,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const GROUP = `${API_URL}/orgs/acme/groups/eng`;
+const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;
 
 /**
  * Shows what the dialog's action threw. A delete that succeeds ends in
@@ -84,10 +85,7 @@ describe("delete team dialog", () => {
     server.use(
       http.delete(GROUP, () =>
         refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : new HttpResponse(null, { status: 204 }),
       ),
     );
@@ -113,10 +111,7 @@ describe("delete team dialog", () => {
   it("drops a refusal once the dialog closes", async () => {
     server.use(
       http.delete(GROUP, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "permission denied" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "permission denied"),
       ),
     );
     const user = userEvent.setup();

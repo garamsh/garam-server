@@ -24,7 +24,7 @@ import (
 // none where version is empty.
 func (f *fixture) doVersioned(t *testing.T, method, path, version, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := httptest.NewRequest(method, versioned(path), strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -55,7 +55,7 @@ func TestDelegation_RefusesAMissingOrUnsupportedVersion(t *testing.T) {
 		rec := f.doVersioned(t, "DELETE", path, version, "", cookie)
 		require.Equal(t, http.StatusBadRequest, rec.Code, version)
 		assert.Equal(t, operator.ContractVersion, rec.Header().Get(operator.ContractVersionHeader))
-		assert.Contains(t, decodeBody[apigen.Error](t, rec).Message, operator.ContractVersion)
+		assert.Contains(t, detailOf(decodeBody[apigen.Error](t, rec)), operator.ContractVersion)
 	}
 
 	f.authority.EXPECT().EndGrant(mock.Anything, mock.Anything, mock.Anything, mock.Anything, operator.GrantID("grant-1")).
@@ -205,7 +205,7 @@ func TestMintOperationAuthority_MapsRefusals(t *testing.T) {
 		rec := f.doVersioned(t, "POST", "/orgs/acme/operation-authorities", operator.ContractVersion, body, cookie)
 		assert.Equal(t, c.status, rec.Code, c.err.Error())
 		if c.status == http.StatusServiceUnavailable {
-			assert.Equal(t, "internal error", decodeBody[apigen.Error](t, rec).Message)
+			assert.Equal(t, "internal error", detailOf(decodeBody[apigen.Error](t, rec)))
 		}
 	}
 }

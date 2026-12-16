@@ -683,7 +683,7 @@ func TestRegistration_NoStoreIsUnavailableAndOwnerMailRoutesAreGone(t *testing.T
 // bot does, and no session.
 func (f *registrationFixture) bearerDo(t *testing.T, method, path, body, token string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := httptest.NewRequest(method, versioned(path), strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

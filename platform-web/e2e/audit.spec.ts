@@ -21,7 +21,7 @@ test.describe("audit", () => {
     signedIn,
   }) => {
     const created = await page.request.post(
-      `/api/orgs/${signedIn.orgSlug}/iam-policies`,
+      `/api/v1/orgs/${signedIn.orgSlug}/iam-policies`,
       {
         data: {
           name: "Deny agent activation",

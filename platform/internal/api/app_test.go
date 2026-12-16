@@ -304,7 +304,7 @@ func TestCreateInstallation_AnInstallTheClientLeftIsStillUndone(t *testing.T) {
 	ctx, leave := context.WithCancel(testCtx(t))
 	defer leave()
 	f.policies.failAt, f.policies.onFail = 2, leave
-	req := httptest.NewRequest("POST", "/orgs/"+slug+"/installations", strings.NewReader(`{"app":"deployer"}`)).
+	req := httptest.NewRequest("POST", versioned("/orgs/"+slug+"/installations"), strings.NewReader(`{"app":"deployer"}`)).
 		WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(owner)

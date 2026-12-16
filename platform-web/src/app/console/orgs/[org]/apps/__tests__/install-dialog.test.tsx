@@ -12,6 +12,7 @@ import {
   deployHelper,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The real `unstable_rethrow` tells a redirect from a failed request,
 // so the mocked one carries the digest a real redirect does.
@@ -51,7 +52,7 @@ const PROJECTS = [
 function recordInstalls() {
   const bodies: unknown[] = [];
   server.use(
-    http.post(`${API_URL}/orgs/acme/installations`, async ({ request }) => {
+    http.post(`${API_URL}/v1/orgs/acme/installations`, async ({ request }) => {
       bodies.push(await request.json());
       return HttpResponse.json(botConnectorInstallation, { status: 201 });
     }),
@@ -149,11 +150,8 @@ describe("install dialog", () => {
 
   it("keeps garam's refusal in the dialog", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/installations`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "only an owner installs" },
-          { status: 403 },
-        ),
+      http.post(`${API_URL}/v1/orgs/acme/installations`, () =>
+        problem(403, "permission_denied", "only an owner installs"),
       ),
     );
     const { user, dialog } = await open();

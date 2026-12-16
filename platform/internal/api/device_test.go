@@ -19,7 +19,7 @@ import (
 // postForm posts values to path as an RFC 6749 form body.
 func (f *fixture) postForm(t *testing.T, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, versioned(path), strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)
@@ -95,7 +95,7 @@ func TestLogout_ByBearerRevokesThatSessionAndSetsNoCookie(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.sessions.Create(testCtx(t), token, authn.NewSession(ada.User, time.Hour)))
 
-	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req := httptest.NewRequest(http.MethodPost, versioned("/auth/logout"), nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)

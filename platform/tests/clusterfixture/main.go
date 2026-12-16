@@ -228,7 +228,7 @@ const connectorSlug = "garam-bot-connector"
 // decision 10). One installed already answers 409, and stands; a grant
 // repeated answers as the first.
 func (f *fixture) install(ctx context.Context) error {
-	if err := f.call(ctx, http.MethodPost, "/orgs/"+f.org+"/installations", `{"app":"`+connectorSlug+`"}`, nil,
+	if err := f.call(ctx, http.MethodPost, "/v1/orgs/"+f.org+"/installations", `{"app":"`+connectorSlug+`"}`, nil,
 		http.StatusCreated, http.StatusConflict); err != nil {
 		return err
 	}
@@ -308,7 +308,7 @@ func clusterGRN(raw string) (grn.GRN, error) {
 // installationPath is the browser API's path of org's installation of
 // garam-bot-connector.
 func installationPath(org string) string {
-	return "/orgs/" + org + "/installations/" + connectorSlug
+	return "/v1/orgs/" + org + "/installations/" + connectorSlug
 }
 
 // recordPath is the browser API's path of g's record, an instance of
@@ -340,7 +340,11 @@ func (f *fixture) call(ctx context.Context, method, path, body string, out any, 
 	if !slices.Contains(statuses, resp.StatusCode) {
 		var e apigen.Error
 		_ = json.Unmarshal(raw, &e)
-		return &refusal{Code: codeOf(resp.StatusCode), Message: e.Message}
+		var detail string
+		if e.Detail != nil {
+			detail = *e.Detail
+		}
+		return &refusal{Code: codeOf(resp.StatusCode), Message: detail}
 	}
 	if out == nil {
 		return nil

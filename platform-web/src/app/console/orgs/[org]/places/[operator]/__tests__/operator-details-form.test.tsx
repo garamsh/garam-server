@@ -9,12 +9,13 @@ import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` needs a request scope the test does not run in; the
 // action's own answer is what the form renders.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const OPERATOR = `${API_URL}/orgs/acme/operators/field-one`;
+const OPERATOR = `${API_URL}/v1/orgs/acme/operators/field-one`;
 
 /** Records every patch the form sends, and answers as garam does. */
 function recordPatches() {
@@ -110,10 +111,7 @@ describe("operator details form", () => {
   it("renders garam's refusal and keeps what was typed", async () => {
     server.use(
       http.patch(OPERATOR, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "permission denied" },
-          { status: 403 },
-        ),
+        problem(403, "permission_denied", "permission denied"),
       ),
     );
     const user = userEvent.setup();

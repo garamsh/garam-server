@@ -8,6 +8,7 @@ import {
   REFUSAL_COPY,
   unmappedRefusalCopy,
 } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `revalidatePath` only works inside a Next.js request store.
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -28,7 +29,7 @@ const RESOURCES = [
   {
     action: createProject,
     kind: "project",
-    path: `${API_URL}/orgs/acme/projects`,
+    path: `${API_URL}/v1/orgs/acme/projects`,
     typed: "Frontend",
     answer: frontend,
     identifier: "frontend",
@@ -91,12 +92,10 @@ describe.each(RESOURCES)(
     it("renders the sentence the API refused with rather than throwing", async () => {
       server.use(
         http.post(path, () =>
-          HttpResponse.json(
-            {
-              kind: "invalid_argument",
-              message: `this organization already holds a ${kind} named ${typed}`,
-            },
-            { status: 400 },
+          problem(
+            400,
+            "invalid_argument",
+            `this organization already holds a ${kind} named ${typed}`,
           ),
         ),
       );

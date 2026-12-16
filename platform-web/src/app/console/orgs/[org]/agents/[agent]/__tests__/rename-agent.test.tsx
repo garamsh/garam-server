@@ -8,10 +8,11 @@ import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, reportedAgent } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const ONE = `${API_URL}/orgs/acme/agents/1c3d5e7f90a2b4c6`;
+const ONE = `${API_URL}/v1/orgs/acme/agents/1c3d5e7f90a2b4c6`;
 
 /** Renders the bot's menu and opens its rename dialog. */
 async function openRename(user: ReturnType<typeof userEvent.setup>) {
@@ -39,10 +40,7 @@ describe("renaming a bot", () => {
       http.patch(ONE, async ({ request }) => {
         posted.push(await request.json());
         if (refusing) {
-          return HttpResponse.json(
-            { kind: "permission_denied", message: "permission denied" },
-            { status: 403 },
-          );
+          return problem(403, "permission_denied", "permission denied");
         }
         return HttpResponse.json({ ...reportedAgent, name: "Watson" });
       }),

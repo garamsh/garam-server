@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { PasswordRegisterForm } from "@/features/auth/components/password-register-form";
@@ -12,6 +12,7 @@ import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -44,16 +45,13 @@ describe("password register form", () => {
   it("sends the invitation and the credential in the body of a POST, and the password in no URL", async () => {
     const seen: { method: string; url: string; body: unknown }[] = [];
     server.use(
-      http.post(`${API_URL}/auth/password/register`, async ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
         seen.push({
           method: request.method,
           url: request.url,
           body: await request.json(),
         });
-        return HttpResponse.json(
-          { kind: "not_found", message: "invitation not found" },
-          { status: 404 },
-        );
+        return problem(404, "not_found", "invitation not found");
       }),
     );
 
@@ -62,7 +60,7 @@ describe("password register form", () => {
     expect(seen).toEqual([
       {
         method: "POST",
-        url: `${API_URL}/auth/password/register`,
+        url: `${API_URL}/v1/auth/password/register`,
         body: {
           invitationToken: TOKEN,
           username: "alice",
@@ -76,11 +74,8 @@ describe("password register form", () => {
 
   it("puts each refusal under the field it is about", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "user: already exists" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(409, "already_exists", "user: already exists"),
       ),
     );
 
@@ -105,11 +100,8 @@ describe("password register form", () => {
 
   it("puts a spent invitation on the token field", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
-        HttpResponse.json(
-          { kind: "failed_precondition", message: "invitation: used" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(409, "failed_precondition", "invitation: used"),
       ),
     );
 
@@ -128,11 +120,8 @@ describe("password register form", () => {
 
   it("says an invitation refusal above the button when the token field is hidden", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
-        HttpResponse.json(
-          { kind: "not_found", message: "invitation not found" },
-          { status: 404 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(404, "not_found", "invitation not found"),
       ),
     );
     const user = userEvent.setup();
@@ -155,11 +144,8 @@ describe("password register form", () => {
 
   it("keeps the pasted invitation when the API refuses", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/register`, () =>
-        HttpResponse.json(
-          { kind: "already_exists", message: "user: already exists" },
-          { status: 409 },
-        ),
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(409, "already_exists", "user: already exists"),
       ),
     );
 

@@ -51,7 +51,7 @@ instance, first met here.
 - **A person registers a cluster of their own the same way.** Their
   installation of `garam-bot-connector` and its instances are
   `grn:user-<id>/iam/installation/...` and `grn:user-<id>/iam/instance/<id>`,
-  made and authorized by the person through `/me/installations`
+  made and authorized by the person through `/v1/me/installations`
   ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
   Registration, exchange and rotation are the instance's and read no
   organization. The cluster is the person's whole, so a declaration on it
@@ -322,7 +322,7 @@ instance, first met here.
     #2715): `serve api` reads the clusters it seals for from
     `GARAM_MODEL_KEY_CLUSTERS_FILE` (the chart's `api.modelKeys`), each
     with its Machine API, garam's caller certificate and the one
-    gateway key id it trusts; `PUT /orgs/{org}/model-keys/{name}`
+    gateway key id it trusts; `PUT /v1/orgs/{org}/model-keys/{name}`
     (`iam:org.update`) seals the key to that key alone, puts `sealed`,
     `keyId`, `hosts` and `llm` under the binding `grn.ModelKeyBinding`
     gives, as an llm secret of 1 to 64 allowed models (mvmd ADR 0111),

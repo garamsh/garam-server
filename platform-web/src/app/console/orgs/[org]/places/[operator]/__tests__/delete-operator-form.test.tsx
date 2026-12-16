@@ -8,6 +8,7 @@ import { DeleteOperatorForm } from "@/app/console/orgs/[org]/places/[operator]/_
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 // The real `unstable_rethrow` tells a redirect from a failed request,
 // so the mocked one carries the digest a real redirect does.
@@ -45,10 +46,13 @@ class Navigation extends Component<
 function recordDeletions() {
   const deleted: string[] = [];
   server.use(
-    http.delete(`${API_URL}/orgs/acme/operators/:operator`, ({ request }) => {
-      deleted.push(new URL(request.url).pathname);
-      return new HttpResponse(null, { status: 204 });
-    }),
+    http.delete(
+      `${API_URL}/v1/orgs/acme/operators/:operator`,
+      ({ request }) => {
+        deleted.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      },
+    ),
   );
   return deleted;
 }
@@ -94,7 +98,7 @@ describe("delete operator form", () => {
     expect(
       await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/places"),
     ).toBeInTheDocument();
-    expect(deleted).toEqual(["/orgs/acme/operators/field-one"]);
+    expect(deleted).toEqual(["/v1/orgs/acme/operators/field-one"]);
   });
 
   it("sends nothing when the dialog is cancelled", async () => {
@@ -122,13 +126,11 @@ describe("delete operator form", () => {
 
   it("renders garam's refusal inside the dialog and keeps it open", async () => {
     server.use(
-      http.delete(`${API_URL}/orgs/acme/operators/field-one`, () =>
-        HttpResponse.json(
-          {
-            kind: "failed_precondition",
-            message: "the operator is not deletable now",
-          },
-          { status: 409 },
+      http.delete(`${API_URL}/v1/orgs/acme/operators/field-one`, () =>
+        problem(
+          409,
+          "failed_precondition",
+          "the operator is not deletable now",
         ),
       ),
     );

@@ -51,7 +51,7 @@ describe("register page", () => {
   });
 
   it("says the API is unreachable instead of failing", async () => {
-    server.use(http.get(`${API_URL}/me`, () => HttpResponse.error()));
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
 
     await renderServerComponent(RegisterPage(NO_PARAMS));
 
@@ -91,7 +91,7 @@ describe("register page", () => {
     async (state) => {
       server.use(
         ...signedOut(),
-        http.get(`${API_URL}/invitations/secret-token`, () =>
+        http.get(`${API_URL}/v1/invitations/secret-token`, () =>
           HttpResponse.json({ ...acmeInvitation, state }),
         ),
       );

@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const CHECKS = `${API_URL}/orgs/acme/permission-checks`;
+const CHECKS = `${API_URL}/v1/orgs/acme/permission-checks`;
 
 describe("checkPermissions", () => {
   it("answers each action by the name the page gave it", async () => {

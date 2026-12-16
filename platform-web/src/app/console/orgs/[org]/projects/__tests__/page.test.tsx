@@ -10,6 +10,7 @@ import {
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -24,8 +25,7 @@ function params(org: string) {
   return { params: Promise.resolve({ org }) };
 }
 
-const refused = (status: number) =>
-  HttpResponse.json({ kind: "permission_denied", message: "no" }, { status });
+const refused = (status: number) => problem(status, "permission_denied", "no");
 
 describe("projects section", () => {
   it("lists the organization's projects by name in a table, with the identifier to copy", async () => {
@@ -50,7 +50,7 @@ describe("projects section", () => {
 
   it("shows an empty state rather than a bare table", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/projects`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/projects`, () => HttpResponse.json([])),
     );
 
     await renderServerComponent(ProjectsPage(params("acme")));
@@ -95,7 +95,9 @@ describe("projects section", () => {
   });
 
   it("says a refused list is not shown, rather than reporting none", async () => {
-    server.use(http.get(`${API_URL}/orgs/acme/projects`, () => refused(403)));
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/projects`, () => refused(403)),
+    );
 
     await renderServerComponent(ProjectsPage(params("acme")));
 
@@ -112,7 +114,7 @@ describe("projects section", () => {
   it.each([403, 404])(
     "renders not-found when the organization read answers %i",
     async (status) => {
-      server.use(http.get(`${API_URL}/orgs/acme`, () => refused(status)));
+      server.use(http.get(`${API_URL}/v1/orgs/acme`, () => refused(status)));
 
       await expect(
         renderServerComponent(ProjectsPage(params("acme"))),

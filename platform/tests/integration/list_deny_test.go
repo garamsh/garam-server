@@ -138,11 +138,11 @@ type listKind struct {
 
 func listKinds() []listKind {
 	return []listKind{
-		{name: "groups", path: "/orgs/acme/groups", action: org.ActionGroupRead, seed: seedListGroup},
-		{name: "the caller's own groups", path: "/orgs/acme/groups", query: url.Values{"member": {"me"}},
+		{name: "groups", path: "/v1/orgs/acme/groups", action: org.ActionGroupRead, seed: seedListGroup},
+		{name: "the caller's own groups", path: "/v1/orgs/acme/groups", query: url.Values{"member": {"me"}},
 			action: org.ActionGroupRead, seed: seedListGroup},
-		{name: "projects", path: "/orgs/acme/projects", action: org.ActionProjectRead, seed: seedListProject},
-		{name: "agents", path: "/orgs/acme/agents", action: org.ActionAgentRead,
+		{name: "projects", path: "/v1/orgs/acme/projects", action: org.ActionProjectRead, seed: seedListProject},
+		{name: "agents", path: "/v1/orgs/acme/agents", action: org.ActionAgentRead,
 			seed: func(t *testing.T, s *listStack, _ string) grn.GRN { return seedAgent(t, s.agents, s.acme) }},
 	}
 }
@@ -208,12 +208,12 @@ func TestLists_AFilteredPageCanBeShortWithMoreAfterIt(t *testing.T) {
 	s := newListStack(t)
 	first, hidden, last := seedListGroup(t, s, "a-first"), seedListGroup(t, s, "b-hidden"), seedListGroup(t, s, "c-last")
 	page := url.Values{"limit": {"2"}}
-	require.Equal(t, []string{first.String(), hidden.String()}, s.listed(t, "/orgs/acme/groups", page, s.ada),
+	require.Equal(t, []string{first.String(), hidden.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada),
 		"control, before the Deny: a full page")
 
 	s.decisions.forbidOn(s.adaGRN, org.ActionGroupRead, hidden)
 
-	assert.Equal(t, []string{first.String()}, s.listed(t, "/orgs/acme/groups", page, s.ada), "a short first page")
+	assert.Equal(t, []string{first.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada), "a short first page")
 	page.Set("offset", "2")
-	assert.Equal(t, []string{last.String()}, s.listed(t, "/orgs/acme/groups", page, s.ada), "with more after it")
+	assert.Equal(t, []string{last.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada), "with more after it")
 }

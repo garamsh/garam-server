@@ -8,6 +8,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -55,10 +56,12 @@ const ACCEPTED = {
 
 function answer(requests: unknown[], may: "allow" | "deny" = "allow") {
   server.use(
-    http.get(`${API_URL}/orgs/acme/bot-creation-requests`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/bot-creation-requests`, () =>
       HttpResponse.json({ requests }),
     ),
-    http.get(`${API_URL}/orgs/acme/members`, () => HttpResponse.json(MEMBERS)),
+    http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+      HttpResponse.json(MEMBERS),
+    ),
     answerPermissionChecks(() => may),
   );
 }
@@ -104,13 +107,10 @@ describe("the bot requests page", () => {
 
   it("says a list garam refused, and does not show it as empty", async () => {
     server.use(
-      http.get(`${API_URL}/orgs/acme/bot-creation-requests`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/bot-creation-requests`, () =>
+        problem(403, "permission_denied", "no"),
       ),
-      http.get(`${API_URL}/orgs/acme/members`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json(MEMBERS),
       ),
       answerPermissionChecks(() => "deny"),

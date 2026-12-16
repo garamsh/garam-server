@@ -397,7 +397,7 @@ func TestFedRoutes_AnswerAfterTheMarksTheirWriteRaised(t *testing.T) {
 			require.NotNil(t, body.Reason)
 			assert.Equal(t, policyfeed.ReasonChangeNotApplied, *body.Reason)
 			require.NotNil(t, body.Resource)
-			assert.Equal(t, "internal error", body.Message, "no text of the chain")
+			assert.Equal(t, "internal error", detailOf(body), "no text of the chain")
 		})
 	}
 }

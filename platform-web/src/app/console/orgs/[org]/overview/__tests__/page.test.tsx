@@ -6,6 +6,7 @@ import OverviewPage from "@/app/console/orgs/[org]/overview/page";
 import { API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -83,16 +84,16 @@ function answer({
   products?: unknown[];
 } = {}) {
   server.use(
-    http.get(`${API_URL}/orgs/acme/products`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/products`, () =>
       HttpResponse.json({ products }),
     ),
-    http.get(`${API_URL}/orgs/acme/bot-registrations`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
       HttpResponse.json({ bots }),
     ),
-    http.get(`${API_URL}/orgs/acme/bot-creation-requests`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/bot-creation-requests`, () =>
       HttpResponse.json({ requests }),
     ),
-    http.get(`${API_URL}/orgs/acme/invitations`, () =>
+    http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
       HttpResponse.json(invitations),
     ),
   );
@@ -164,11 +165,8 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/invitations`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -182,11 +180,8 @@ describe("Admin's overview", () => {
   it("refuses the whole page to a member the server denies every read", async () => {
     language.value = "en";
     server.use(
-      http.get(`${API_URL}/orgs/acme/*`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/*`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -213,7 +208,7 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/audit-records`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/audit-records`, () =>
         HttpResponse.json({
           records: [
             {
@@ -268,7 +263,7 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/events`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/events`, () =>
         HttpResponse.json({
           events: [
             {
@@ -309,11 +304,8 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/events`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/events`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -327,11 +319,8 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/audit-records`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/audit-records`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();
@@ -346,11 +335,8 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
-      http.get(`${API_URL}/orgs/acme/products`, () =>
-        HttpResponse.json(
-          { kind: "permission_denied", message: "no" },
-          { status: 403 },
-        ),
+      http.get(`${API_URL}/v1/orgs/acme/products`, () =>
+        problem(403, "permission_denied", "no"),
       ),
     );
     await render();

@@ -40,7 +40,7 @@ describe("sessions page", () => {
   it("revokes a session by its identifier after a confirmation", async () => {
     const deleted: string[] = [];
     server.use(
-      http.delete(`${API_URL}/me/sessions/:session`, ({ params }) => {
+      http.delete(`${API_URL}/v1/me/sessions/:session`, ({ params }) => {
         deleted.push(String(params.session));
         return new HttpResponse(null, { status: 204 });
       }),
@@ -77,7 +77,9 @@ describe("sessions page", () => {
   });
 
   it("says garam did not answer rather than showing no sessions", async () => {
-    server.use(http.get(`${API_URL}/me/sessions`, () => HttpResponse.error()));
+    server.use(
+      http.get(`${API_URL}/v1/me/sessions`, () => HttpResponse.error()),
+    );
 
     await renderSessions();
 

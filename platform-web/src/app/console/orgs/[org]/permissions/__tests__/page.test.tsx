@@ -12,6 +12,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -22,7 +23,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const POLICIES = `${API_URL}/orgs/acme/iam-policies`;
+const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 
 // The console layout mounts the provider a `<Time>` needs.
 function renderPolicies() {
@@ -33,7 +34,7 @@ function renderPolicies() {
 }
 
 function refuse() {
-  return HttpResponse.json({ kind: "denied", message: "no" }, { status: 403 });
+  return problem(403, "denied", "no");
 }
 
 describe("permissions page", () => {
@@ -135,7 +136,7 @@ describe("permissions page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/orgs/acme`, refuse),
+      http.get(`${API_URL}/v1/orgs/acme`, refuse),
       http.get(POLICIES, refuse),
     );
 
@@ -170,10 +171,7 @@ describe("permissions page", () => {
 
     server.use(
       http.get(POLICIES, () =>
-        HttpResponse.json(
-          { kind: "deadline_exceeded", message: "no answer in time" },
-          { status: 504 },
-        ),
+        problem(504, "deadline_exceeded", "no answer in time"),
       ),
     );
 

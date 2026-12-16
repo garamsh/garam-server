@@ -47,7 +47,7 @@ describe("a project's page", () => {
     const added: string[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/projects/frontend/members`,
+        `${API_URL}/v1/orgs/acme/projects/frontend/members`,
         async ({ request }) => {
           const { memberGrn } = (await request.json()) as {
             memberGrn: string;
@@ -76,7 +76,7 @@ describe("a project's page", () => {
   it("deletes the project only once its name is typed", async () => {
     let deleted = 0;
     server.use(
-      http.delete(`${API_URL}/orgs/acme/projects/frontend`, () => {
+      http.delete(`${API_URL}/v1/orgs/acme/projects/frontend`, () => {
         deleted += 1;
         return new HttpResponse(null, { status: 204 });
       }),

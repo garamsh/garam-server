@@ -114,16 +114,16 @@ func TestLogRequests_ReportsTheRouteAndThePrincipal(t *testing.T) {
 	// The route carries an invitation token and the query an OAuth
 	// code: neither may reach the line.
 	mux := http.NewServeMux()
-	mux.Handle("GET /invitations/{token}/accept", obs.logRequests(http.HandlerFunc(
+	mux.Handle("GET /v1/invitations/{token}/accept", obs.logRequests(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			api.PrincipalFrom(r).GRN = testSubject
 			w.WriteHeader(http.StatusNoContent)
 		})))
 	mux.ServeHTTP(httptest.NewRecorder(),
-		httptest.NewRequest(http.MethodGet, "/invitations/tok-secret/accept?code=oauth-code", nil))
+		httptest.NewRequest(http.MethodGet, "/v1/invitations/tok-secret/accept?code=oauth-code", nil))
 
 	line := decodeLine(t, &out)
-	assert.Equal(t, "GET /invitations/{token}/accept", line["operation"])
+	assert.Equal(t, "GET /v1/invitations/{token}/accept", line["operation"])
 	assert.Equal(t, testSubject, line["user_id"])
 	assert.Equal(t, float64(http.StatusNoContent), line["status"])
 	assert.NotEmpty(t, line["trace_id"])
@@ -152,9 +152,9 @@ func TestLogRequests_LevelsTheLineByWhoseFailureItIs(t *testing.T) {
 			obs := recordingObservability(&out)
 
 			mux := http.NewServeMux()
-			mux.Handle("GET /orgs", obs.logRequests(http.HandlerFunc(
+			mux.Handle("GET /v1/orgs", obs.logRequests(http.HandlerFunc(
 				func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) })))
-			mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/orgs", nil))
+			mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/orgs", nil))
 
 			line := decodeLine(t, &out)
 			assert.Equal(t, float64(tc.status), line["status"])
@@ -169,10 +169,10 @@ func TestLogRequests_OmitsAnUnknownPrincipal(t *testing.T) {
 	obs := recordingObservability(&out)
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /auth/providers", obs.logRequests(http.HandlerFunc(
+	mux.Handle("GET /v1/auth/providers", obs.logRequests(http.HandlerFunc(
 		func(http.ResponseWriter, *http.Request) {})))
 	mux.ServeHTTP(httptest.NewRecorder(),
-		httptest.NewRequest(http.MethodGet, "/auth/providers", nil))
+		httptest.NewRequest(http.MethodGet, "/v1/auth/providers", nil))
 
 	line := decodeLine(t, &out)
 	assert.Equal(t, float64(http.StatusOK), line["status"], "an unwritten status is 200")
@@ -209,7 +209,7 @@ func TestLogRequests_ServesAStreamThroughTheRecorder(t *testing.T) {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	resp, err := server.Client().Get(server.URL + "/orgs/acme/agents/bot-1/watch")
+	resp, err := server.Client().Get(server.URL + "/v1/orgs/acme/agents/bot-1/watch")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -341,9 +341,9 @@ func TestLogServed_NamesAMachinePrincipalAsOne(t *testing.T) {
 	var byUser lines
 	obs := recordingObservability(&byUser)
 	mux := http.NewServeMux()
-	mux.Handle("GET /orgs", obs.logRequests(http.HandlerFunc(
+	mux.Handle("GET /v1/orgs", obs.logRequests(http.HandlerFunc(
 		func(_ http.ResponseWriter, r *http.Request) { api.PrincipalFrom(r).GRN = testSubject })))
-	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/orgs", nil))
+	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/v1/orgs", nil))
 
 	userLine := decodeLine(t, &byUser)
 	assert.Equal(t, testSubject, userLine[fieldUserID])
@@ -471,15 +471,15 @@ func TestLogServed_CarriesTheCauseOfAnAPIFailure(t *testing.T) {
 
 	var out lines
 	mux := http.NewServeMux()
-	mux.Handle("POST /auth/logout", recordingObservability(&out).logRequests(http.HandlerFunc(srv.Logout)))
+	mux.Handle("POST /v1/auth/logout", recordingObservability(&out).logRequests(http.HandlerFunc(srv.Logout)))
 
-	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/logout", nil)
 	req.AddCookie(&http.Cookie{Name: "garam_session", Value: "tok-1"})
 	recorder := httptest.NewRecorder()
 	mux.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusInternalServerError, recorder.Code)
-	assert.JSONEq(t, `{"kind":"internal","message":"internal error"}`, recorder.Body.String(),
+	assert.JSONEq(t, `{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"internal error","instance":"/v1/auth/logout","kind":"internal"}`, recorder.Body.String(),
 		"the client body still withholds the cause")
 
 	line := decodeLine(t, &out)
@@ -490,9 +490,9 @@ func TestLogServed_CarriesTheCauseOfAnAPIFailure(t *testing.T) {
 
 	var refusedOut lines
 	refusedMux := http.NewServeMux()
-	refusedMux.Handle("POST /auth/logout", recordingObservability(&refusedOut).logRequests(http.HandlerFunc(srv.Logout)))
+	refusedMux.Handle("POST /v1/auth/logout", recordingObservability(&refusedOut).logRequests(http.HandlerFunc(srv.Logout)))
 	refusedRecorder := httptest.NewRecorder()
-	refusedMux.ServeHTTP(refusedRecorder, httptest.NewRequest(http.MethodPost, "/auth/logout", nil))
+	refusedMux.ServeHTTP(refusedRecorder, httptest.NewRequest(http.MethodPost, "/v1/auth/logout", nil))
 	require.Equal(t, http.StatusUnauthorized, refusedRecorder.Code)
 	assert.NotContains(t, decodeLine(t, &refusedOut), "error")
 }
@@ -543,14 +543,14 @@ func TestLogServed_CarriesTheCauseAnAPIAnswerWithheld(t *testing.T) {
 			name:   "a conflict the driver raised",
 			err:    driverConflict("delete session"),
 			status: http.StatusConflict,
-			body:   `{"kind":"already_exists","message":"already exists"}`,
+			body:   `{"type":"about:blank","title":"Conflict","status":409,"detail":"already exists","instance":"/v1/auth/logout","kind":"already_exists"}`,
 			cause:  driverConflictText,
 		},
 		{
 			name:   "a refusal this project wrote",
 			err:    errorx.New(errorx.KindAlreadyExists, "the session is already gone"),
 			status: http.StatusConflict,
-			body:   `{"kind":"already_exists","message":"the session is already gone"}`,
+			body:   `{"type":"about:blank","title":"Conflict","status":409,"detail":"the session is already gone","instance":"/v1/auth/logout","kind":"already_exists"}`,
 		},
 		{
 			name:   "an answer the server meant to give",
@@ -564,8 +564,8 @@ func TestLogServed_CarriesTheCauseAnAPIAnswerWithheld(t *testing.T) {
 
 			var out lines
 			mux := http.NewServeMux()
-			mux.Handle("POST /auth/logout", recordingObservability(&out).logRequests(http.HandlerFunc(srv.Logout)))
-			req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+			mux.Handle("POST /v1/auth/logout", recordingObservability(&out).logRequests(http.HandlerFunc(srv.Logout)))
+			req := httptest.NewRequest(http.MethodPost, "/v1/auth/logout", nil)
 			req.AddCookie(&http.Cookie{Name: "garam_session", Value: "tok-1"})
 			recorder := httptest.NewRecorder()
 			mux.ServeHTTP(recorder, req)
@@ -721,7 +721,7 @@ func TestLogRequests_ReportsARecoveredPanicOnce(t *testing.T) {
 	server := httptest.NewServer(obs.apiHandler(srv))
 	t.Cleanup(server.Close)
 
-	req, err := http.NewRequest(http.MethodPost, server.URL+"/auth/logout", nil)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/auth/logout", nil)
 	require.NoError(t, err)
 	req.AddCookie(&http.Cookie{Name: "garam_session", Value: "tok-1"})
 	resp, err := server.Client().Do(req)
@@ -731,11 +731,11 @@ func TestLogRequests_ReportsARecoveredPanicOnce(t *testing.T) {
 	require.NoError(t, resp.Body.Close())
 
 	require.Equal(t, http.StatusInternalServerError, resp.StatusCode)
-	assert.JSONEq(t, `{"kind":"internal","message":"internal error"}`, string(body),
+	assert.JSONEq(t, `{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"internal error","instance":"/v1/auth/logout","kind":"internal"}`, string(body),
 		"the client body still withholds the cause")
 
 	line := decodeLine(t, &out)
-	assert.Equal(t, "POST /auth/logout", line["operation"])
+	assert.Equal(t, "POST /v1/auth/logout", line["operation"])
 	assert.Equal(t, float64(http.StatusInternalServerError), line["status"])
 	assert.Contains(t, line["error"], "panic: session store defect")
 	assert.Contains(t, line["error"], "panickingSessions.Delete",
@@ -840,13 +840,13 @@ func TestLogRequests_KeepsAnInvitationTokenOffTheLine(t *testing.T) {
 			server := httptest.NewServer(recordingObservability(&out).apiHandler(srv))
 			t.Cleanup(server.Close)
 
-			resp, err := server.Client().Get(server.URL + "/invitations/" + tc.token)
+			resp, err := server.Client().Get(server.URL + "/v1/invitations/" + tc.token)
 			require.NoError(t, err)
 			require.NoError(t, resp.Body.Close())
 			require.Equal(t, tc.status, resp.StatusCode)
 
 			line := decodeLine(t, &out)
-			assert.Equal(t, "GET /invitations/{token}", line["operation"])
+			assert.Equal(t, "GET /v1/invitations/{token}", line["operation"])
 			assert.Equal(t, float64(tc.status), line["status"])
 			assert.NotContains(t, out.String(), tc.token)
 		})
@@ -871,7 +871,7 @@ func TestAPIHandler_KeepsAnInvitationTokenOffTheSpan(t *testing.T) {
 	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv))
 	t.Cleanup(server.Close)
 
-	resp, err := server.Client().Get(server.URL + "/invitations/live-tok-secret")
+	resp, err := server.Client().Get(server.URL + "/v1/invitations/live-tok-secret")
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -882,7 +882,7 @@ func TestAPIHandler_KeepsAnInvitationTokenOffTheSpan(t *testing.T) {
 	for _, kv := range spans[0].Attributes() {
 		attrs[string(kv.Key)] = kv.Value.Emit()
 	}
-	assert.Equal(t, "/invitations/{token}", attrs["url.path"])
+	assert.Equal(t, "/v1/invitations/{token}", attrs["url.path"])
 	for key, value := range attrs {
 		assert.NotContains(t, value, "live-tok-secret", "attribute %s", key)
 	}

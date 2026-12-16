@@ -29,7 +29,7 @@ describe("approveBotRegistration", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/registered-bots/rex/approval`,
+        `${API_URL}/v1/orgs/acme/registered-bots/rex/approval`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({});
@@ -48,7 +48,7 @@ describe("approveBotRegistration", () => {
 
   it("says the refusal when the SOUL was revised since it was read", async () => {
     server.use(
-      http.post(`${API_URL}/orgs/acme/registered-bots/rex/approval`, () =>
+      http.post(`${API_URL}/v1/orgs/acme/registered-bots/rex/approval`, () =>
         HttpResponse.json(
           { code: "conflict", message: "The SOUL was revised." },
           { status: 409 },
@@ -78,10 +78,13 @@ describe("endBotRegistration", () => {
   it("deletes the registration it names", async () => {
     const ended: string[] = [];
     server.use(
-      http.delete(`${API_URL}/orgs/acme/registered-bots/:bot`, ({ params }) => {
-        ended.push(String(params.bot));
-        return new HttpResponse(null, { status: 204 });
-      }),
+      http.delete(
+        `${API_URL}/v1/orgs/acme/registered-bots/:bot`,
+        ({ params }) => {
+          ended.push(String(params.bot));
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
     );
 
     const state = await endBotRegistration(idle, form({ bot: "rex" }));
@@ -96,7 +99,7 @@ describe("inviteBotRegistration", () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
-        `${API_URL}/orgs/acme/bot-registrations`,
+        `${API_URL}/v1/orgs/acme/bot-registrations`,
         async ({ request }) => {
           sent.push(await request.json());
           return HttpResponse.json({}, { status: 201 });

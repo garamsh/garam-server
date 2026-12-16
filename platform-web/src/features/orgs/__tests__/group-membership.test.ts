@@ -7,13 +7,14 @@ import { removeGroupMember } from "@/features/orgs/api/remove-group-member";
 import { API_URL, alice, reportedAgent } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 /** The body an addition posts, parsed rather than asserted. */
 const MemberRef = z.object({ memberGrn: z.string() });
 
-const MEMBERS = `${API_URL}/orgs/acme/groups/eng/members`;
+const MEMBERS = `${API_URL}/v1/orgs/acme/groups/eng/members`;
 
 function form(member: string): FormData {
   const data = new FormData();
@@ -48,10 +49,7 @@ describe("addGroupMember", () => {
       http.post(MEMBERS, async ({ request }) => {
         const { memberGrn } = MemberRef.parse(await request.json());
         return memberGrn === alice.grn
-          ? HttpResponse.json(
-              { kind: "already_exists", message: "already exists" },
-              { status: 409 },
-            )
+          ? problem(409, "already_exists", "already exists")
           : new HttpResponse(null, { status: 204 });
       }),
     );
@@ -75,10 +73,7 @@ describe("addGroupMember", () => {
     server.use(
       http.post(MEMBERS, () =>
         refusing
-          ? HttpResponse.json(
-              { kind: "permission_denied", message: "permission denied" },
-              { status: 403 },
-            )
+          ? problem(403, "permission_denied", "permission denied")
           : new HttpResponse(null, { status: 204 }),
       ),
     );
@@ -133,7 +128,7 @@ describe("removeGroupMember", () => {
       removeGroupMember({ status: "idle" }, form(reportedAgent.grn)),
     ).resolves.toEqual({ status: "idle" });
     expect(removed).toEqual([
-      `/orgs/acme/groups/eng/members/${encodeURIComponent(reportedAgent.grn)}`,
+      `/v1/orgs/acme/groups/eng/members/${encodeURIComponent(reportedAgent.grn)}`,
     ]);
   });
 

@@ -6,6 +6,7 @@ import { PASSWORD_REFUSED } from "@garam/platform-sdk-ts/password-credentials";
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { problem } from "@/testing/mocks/problem";
 
 // `redirect()` throws a control-flow error the router catches; the
 // test only needs to observe where it was sent.
@@ -48,7 +49,7 @@ function form(entries: Record<string, string>): FormData {
 /** Answers as garam does when a password verifies. */
 function accepts(setCookie = SET_COOKIE) {
   server.use(
-    http.post(`${API_URL}/auth/password/login`, () =>
+    http.post(`${API_URL}/v1/auth/password/login`, () =>
       HttpResponse.json(alice, { headers: { "set-cookie": setCookie } }),
     ),
   );
@@ -57,8 +58,8 @@ function accepts(setCookie = SET_COOKIE) {
 /** Answers as garam does when a password does not verify. */
 function refuses(message = "username or password is incorrect") {
   server.use(
-    http.post(`${API_URL}/auth/password/login`, () =>
-      HttpResponse.json({ kind: "unauthenticated", message }, { status: 401 }),
+    http.post(`${API_URL}/v1/auth/password/login`, () =>
+      problem(401, "unauthenticated", message),
     ),
   );
 }
@@ -68,7 +69,7 @@ describe("signInWithPassword", () => {
     planted.length = 0;
     let sent: unknown;
     server.use(
-      http.post(`${API_URL}/auth/password/login`, async ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/login`, async ({ request }) => {
         sent = await request.json();
         return HttpResponse.json(alice, {
           headers: { "set-cookie": SET_COOKIE },
@@ -182,12 +183,9 @@ describe("signInWithPassword", () => {
   it("sends the password in the body of a POST and puts it in no URL", async () => {
     const seen: { method: string; url: string }[] = [];
     server.use(
-      http.post(`${API_URL}/auth/password/login`, ({ request }) => {
+      http.post(`${API_URL}/v1/auth/password/login`, ({ request }) => {
         seen.push({ method: request.method, url: request.url });
-        return HttpResponse.json(
-          { kind: "unauthenticated", message: "no" },
-          { status: 401 },
-        );
+        return problem(401, "unauthenticated", "no");
       }),
     );
 
@@ -197,7 +195,7 @@ describe("signInWithPassword", () => {
     );
 
     expect(seen).toEqual([
-      { method: "POST", url: `${API_URL}/auth/password/login` },
+      { method: "POST", url: `${API_URL}/v1/auth/password/login` },
     ]);
     // The control for the search: the refusal reached the caller, so
     // what carries no password is a real answer and not an empty one.
@@ -234,13 +232,11 @@ describe("signInWithPassword", () => {
     // own message, so the sentence above is one the console chooses
     // rather than every message it drops.
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () =>
-        HttpResponse.json(
-          {
-            kind: "resource_exhausted",
-            message: "too many password verifications are live",
-          },
-          { status: 429 },
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
+        problem(
+          429,
+          "resource_exhausted",
+          "too many password verifications are live",
         ),
       ),
     );
@@ -258,7 +254,9 @@ describe("signInWithPassword", () => {
 
   it("answers an unreachable API with a state rather than a throw", async () => {
     server.use(
-      http.post(`${API_URL}/auth/password/login`, () => HttpResponse.error()),
+      http.post(`${API_URL}/v1/auth/password/login`, () =>
+        HttpResponse.error(),
+      ),
     );
 
     await expect(
