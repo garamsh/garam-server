@@ -1,7 +1,8 @@
 # ADR 0312: The default-cluster manager binds a Bot's machine to its organization's model key under a token it draws for that machine, and leaves the gateway address to the runtime inside
 
 > Status: accepted; amended by
-> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)
+> [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md);
+> its Machine part superseded by [bot ADR 0095](../../../bot/docs/architecture/adr/0095-an-organizations-cluster-reaches-mvmd-through-one-agent-sandbox-provider-and-the-machine-resource-and-its-paths-go.md)
 > Date: 2026-12-14
 
 Drafted for #2701, the part of #2715 that

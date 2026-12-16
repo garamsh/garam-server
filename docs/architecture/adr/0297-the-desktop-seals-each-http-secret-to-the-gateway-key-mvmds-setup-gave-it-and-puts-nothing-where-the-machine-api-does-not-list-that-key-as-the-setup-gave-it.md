@@ -1,6 +1,7 @@
 # ADR 0297: The desktop seals each HTTP secret to the gateway key mvmd's setup gave it, and puts nothing where the Machine API does not list that key as the setup gave it
 
-> Status: accepted
+> Status: accepted;
+> its Machine part superseded by [bot ADR 0095](../../../bot/docs/architecture/adr/0095-an-organizations-cluster-reaches-mvmd-through-one-agent-sandbox-provider-and-the-machine-resource-and-its-paths-go.md)
 > Date: 2026-12-13
 
 Drafted for #2795. 0296 is on `dev` and 0294 and 0295 are taken by

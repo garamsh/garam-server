@@ -1,6 +1,7 @@
 # ADR 0314: The desktop keeps a model key for each bot given it as an llm secret of mvmd's Machine API, and the daemon hands the bot's engine the LLM gateway and a placeholder drawn for its Machine
 
-> Status: accepted
+> Status: accepted;
+> its Machine part superseded by [bot ADR 0095](../../../bot/docs/architecture/adr/0095-an-organizations-cluster-reaches-mvmd-through-one-agent-sandbox-provider-and-the-machine-resource-and-its-paths-go.md)
 > Date: 2026-12-14
 
 Drafted for #2796. It follows the decision on #2715 (2026-12-12 11:04

@@ -1,6 +1,7 @@
 # ADR 0296: The desktop keeps a gateway copy of each HTTP secret for each bot given it, and hands the daemon mvmd's caller and each bot's bindings
 
-> Status: accepted
+> Status: accepted;
+> its Machine part superseded by [bot ADR 0095](../../../bot/docs/architecture/adr/0095-an-organizations-cluster-reaches-mvmd-through-one-agent-sandbox-provider-and-the-machine-resource-and-its-paths-go.md)
 > Date: 2026-12-13
 
 Drafted for #2485, the daemon's part. 0294 and 0295 are taken by open
