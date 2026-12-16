@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"net"
 	"net/http"
 	"os"
 	"time"
@@ -69,7 +67,6 @@ func adapt(cmd *cobra.Command) error {
 		controlRoot:    envOr(envAdapterControlRoot, ""),
 		placementToken: envOr(envAdapterPlacementToken, ""),
 		outboxDir:      envOr(envAdapterOutboxDir, ""),
-		controlSocket:  envOr(envAdapterControlSocket, ""),
 		sign:           sign,
 	})
 	if err != nil {
@@ -94,10 +91,6 @@ type adapterSettings struct {
 	tokenFile, controlToken   string
 	controlURL, controlRoot   string
 	placementToken, outboxDir string
-	// controlSocket is a unix socket every control connection dials
-	// in place of controlURL's host, which TLS still verifies: a
-	// standalone supervisor serves control on one (ADR-0085).
-	controlSocket string
 	// sign forwards garam's signature beside each message (ADR-0101).
 	// It is whoever runs the adapter who knows the runtime accepts it.
 	sign bool
@@ -158,7 +151,7 @@ func adapterLoop(s adapterSettings) (delivery.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := adapterClient(s.serverRootFile, string(envAdapterServerRootFile), "")
+	client, err := adapterClient(s.serverRootFile, string(envAdapterServerRootFile))
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +160,7 @@ func adapterLoop(s adapterSettings) (delivery.Service, error) {
 		Execution:   delivery.NewFencedExecution(),
 		Credentials: delivery.NewFileCredentials(s.placementToken, garam, control),
 	}
-	controlClient, err := adapterClient(s.controlRoot, string(envAdapterControlRoot), s.controlSocket)
+	controlClient, err := adapterClient(s.controlRoot, string(envAdapterControlRoot))
 	if err != nil {
 		return nil, err
 	}
@@ -215,12 +208,7 @@ func gatewayClient() *http.Client {
 // a claim is a long poll and the event stream is held open for as long
 // as the agent runs. Each call carries its own deadline instead
 // (delivery.Config's ClaimTimeout and CallTimeout).
-//
-// A socket, where one is given, is what every connection dials,
-// whatever address a request names; TLS still verifies the URL's
-// host, so a standalone supervisor's control is reached on the unix
-// socket it serves (ADR-0085).
-func adapterClient(rootFile, what, socket string) (*http.Client, error) {
+func adapterClient(rootFile, what string) (*http.Client, error) {
 	if rootFile == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, what+" is required")
 	}
@@ -233,12 +221,5 @@ func adapterClient(rootFile, what, socket string) (*http.Client, error) {
 		return nil, errorx.New(errorx.KindInvalidArgument, what+": no certificate in "+rootFile)
 	}
 	config := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
-	transport := &http.Transport{TLSClientConfig: config}
-	if socket != "" {
-		var dialer net.Dialer
-		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", socket)
-		}
-	}
-	return &http.Client{Transport: transport}, nil
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: config}}, nil
 }

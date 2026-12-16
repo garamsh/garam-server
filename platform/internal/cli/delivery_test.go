@@ -24,7 +24,7 @@ var adapterVariables = []string{
 	"GARAM_ADAPTER_TOKEN_FILE",
 	"GARAM_ADAPTER_CONTROL_TOKEN_FILE", "GARAM_ADAPTER_SERVER_ROOT_FILE", "GARAM_ADAPTER_CONTROL_URL",
 	"GARAM_ADAPTER_CONTROL_ROOT_FILE", "GARAM_ADAPTER_PLACEMENT_TOKEN_FILE", "GARAM_ADAPTER_OUTBOX_DIR",
-	"GARAM_ADAPTER_CONTROL_SOCKET", "GARAM_ADAPTER_SIGN_MESSAGES",
+	"GARAM_ADAPTER_SIGN_MESSAGES",
 }
 
 // with is a copy of e with name set to value; an empty value unsets it.
@@ -82,8 +82,6 @@ func TestAdapterLoop_RefusesWhatItCannotRunOn(t *testing.T) {
 	serverRootFile, notARoot := adapterKeyMaterial(t)
 	tokens := tokenAdapter(t, serverRootFile)
 	require.NoError(t, tokens.start(t), "the control: both token files beside the control settings")
-	onSocket := tokens.with("GARAM_ADAPTER_CONTROL_SOCKET", filepath.Join(t.TempDir(), "control.sock"))
-	require.NoError(t, onSocket.start(t), "an adapter dials control on a socket where one is named")
 
 	tests := map[string]adapterEnv{
 		"no agent":                             tokens.with("GARAM_ADAPTER_AGENT", ""),

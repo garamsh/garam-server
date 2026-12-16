@@ -1,50 +1,9 @@
-import { randomBytes } from "node:crypto";
-
 import { axeViolations, expectHydrated, useTheme } from "./axe";
 import { expect, holdSession, test } from "./fixtures";
 import { seedHosts, seedMember } from "./seed";
 
-/** What `garam standalone prepare` prints for a host, made up here. */
-function prepared(): string {
-  return JSON.stringify({
-    requestId: `e2e-${randomBytes(6).toString("hex")}`,
-    secretSha256: randomBytes(32).toString("hex"),
-  });
-}
-
 test.describe("hosts", () => {
-  test("approves a host from what prepare printed, then cancels the join request", async ({
-    page,
-    signedIn,
-  }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
-    await expectHydrated(page);
-
-    await page.getByRole("button", { name: "Add a PC" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "Add a PC" });
-    expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
-    await dialog
-      .getByRole("textbox", { name: "What garam standalone prepare printed" })
-      .fill(prepared());
-    await dialog.getByRole("textbox", { name: "Host name" }).fill("build-09");
-    await dialog.getByRole("button", { name: "Approve host" }).click();
-    await expect(page.getByText("Approved build-09")).toBeVisible();
-
-    const places = page.getByRole("table", { name: "Places" });
-    const row = places.getByRole("row", { name: /build-09/ });
-    await expect(row).toContainText("Waiting for the PC");
-
-    await row
-      .getByRole("button", { name: "Cancel the join request from build-09" })
-      .click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Cancel join request" })
-      .click();
-    await expect(row).toHaveCount(0);
-  });
-
-  test("keeps a member's approve and cancel on the page, inactive, and sends garam nothing", async ({
+  test("keeps a member's cancel and stop on the page, inactive, and sends garam nothing", async ({
     page,
     context,
     baseURL,
@@ -68,24 +27,20 @@ test.describe("hosts", () => {
     await expect(supervisor).toContainText("Joined");
 
     // The permission check answers iam:bot.enroll from the check
-    // every approval, withdrawal and revoke runs, which denies a
+    // every withdrawal and revoke runs, which denies a
     // member.
     const writes: string[] = [];
     page.on("request", (request) => {
       if (request.method() !== "GET") writes.push(request.url());
     });
-    for (const control of [
-      page.getByRole("button", { name: "Add a PC" }),
-      pending.getByRole("button", { name: "Cancel" }),
-    ]) {
-      await expect(control).toHaveAttribute("aria-disabled", "true");
-      await expect(control).toHaveAccessibleDescription(
-        "No policy lets you manage PCs.",
-      );
-      // Playwright refuses an aria-disabled control unless forced, so
-      // forcing is what shows its click does nothing.
-      await control.click({ force: true });
-    }
+    const cancel = pending.getByRole("button", { name: "Cancel" });
+    await expect(cancel).toHaveAttribute("aria-disabled", "true");
+    await expect(cancel).toHaveAccessibleDescription(
+      "No policy lets you manage PCs.",
+    );
+    // Playwright refuses an aria-disabled control unless forced, so
+    // forcing is what shows its click does nothing.
+    await cancel.click({ force: true });
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
     await supervisor.getByRole("link").click();
@@ -145,21 +100,4 @@ test.describe("hosts", () => {
       expect(await axeViolations(page)).toEqual([]);
     });
   }
-});
-
-test.describe("an agent's host", () => {
-  test("keeps moving to another PC in the menu, inactive, while nothing holds the bot", async ({
-    page,
-    signedIn,
-  }) => {
-    await page.goto(
-      `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
-    );
-
-    await expectHydrated(page);
-    await page.getByRole("button", { name: /^More actions for / }).click();
-    const move = page.getByRole("menuitem", { name: /Move to another PC/ });
-    await expect(move).toHaveAttribute("aria-disabled", "true");
-    await expect(move).toHaveAccessibleDescription("Nothing runs it yet.");
-  });
 });

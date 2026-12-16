@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { Button } from "@garam/design/ui/button";
 import {
   getOrg,
   listHostedOperators,
@@ -20,8 +19,6 @@ import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { ApproveHostDialog } from "../../../_components/approve-host-dialog";
-import { InactiveButton } from "../../../_components/inactive-button";
 import { orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
@@ -113,20 +110,19 @@ async function appPlaces(org: string): Promise<{
 /**
  * Where the organization's bots run, one list (ADR-0204): its clusters,
  * each a manager and the control service whose record names it
- * (ADR-0124), its PCs and the PCs waiting to join (ADR-0082,
- * ADR-0111), and its app instances (ADR-0192). A PC says how it
- * isolates its bot and, where a member hosts the bot by accepting the
- * organization's request, whose it is (ADR-0315); stopping it is on its
- * bot's page. A list garam refused or
- * did not answer is said, never shown as empty.
+ * (ADR-0124), its PCs and the PCs waiting to join, which a member's
+ * acceptance of a bot request approves (ADR-0315, ADR-0328), and its
+ * app instances (ADR-0192). A PC says how it isolates its bot and whose
+ * it is; stopping it is on its bot's page. A list garam refused or did
+ * not answer is said, never shown as empty.
  *
  * Connecting a cluster starts by registering, which is
  * `iam:operator.register`; the page leaves the control out only where
  * the server answers that denial. `?connect` opens its dialog, which is
  * where a cluster's own setup sends a person to connect its second
  * identity, and `?connect=<id>` chooses that manager. Where the server
- * denies `iam:bot.enroll`, adding a PC and cancelling its join request
- * stay on the page, inactive, with the reason (ADR-0113). When each cluster
+ * denies `iam:bot.enroll`, cancelling a join request stays on the page,
+ * inactive, with the reason (ADR-0113). When each cluster
  * last made contact is its hosted control service's to answer (#1047),
  * read in the browser under `iam:operator.read`.
  */
@@ -165,33 +161,15 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   );
   const denied = permissions.get("enroll") === "denied" ? DENIED : null;
 
-  const actions = (
-    <>
-      {denied !== null ? (
-        <InactiveButton variant="outline" reason={denied}>
-          Add a PC
-        </InactiveButton>
-      ) : (
-        <ApproveHostDialog
-          org={org}
-          trigger={
-            <Button type="button" variant="outline">
-              Add a PC
-            </Button>
-          }
-        />
-      )}
-      {permissions.get("register") !== "denied" && (
-        <ConnectOperatorDialog
-          org={org}
-          managers={openManagers}
-          defaultOpen={connect !== undefined}
-          defaultManager={
-            openManagers.find((manager) => manager.identifier === connect)?.grn
-          }
-        />
-      )}
-    </>
+  const actions = permissions.get("register") !== "denied" && (
+    <ConnectOperatorDialog
+      org={org}
+      managers={openManagers}
+      defaultOpen={connect !== undefined}
+      defaultManager={
+        openManagers.find((manager) => manager.identifier === connect)?.grn
+      }
+    />
   );
 
   if (organization.status === "unreachable") {

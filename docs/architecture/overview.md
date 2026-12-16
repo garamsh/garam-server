@@ -103,23 +103,21 @@ garam's retired templates and the browser's `operatorGrn`
   control endpoint an administrator registered under
   `iam:operator.delegate` (#1170); [operators.md](./operators.md)
   §Delegated operation authority holds the rest.
-- An administrator **approving a standalone host** for one agent,
-  under `/orgs/{org}/agent-enrollments`, by the hash of the host's
-  bootstrap secret and the placement its supervisor runs the agent
-  under, its own three containers or a runtime the host runs
-  directly (ADR-0111), and revoking
+- **Approving a PC as a bot's host** for one agent: a member by
+  accepting the organization's bot request (ADR-0315), or an
+  administrator under `/orgs/{org}/agent-enrollments`, by the hash of
+  the host's bootstrap secret and the placement it names, and revoking
   the supervisor that approval registered under
   `/orgs/{org}/agent-supervisors` (ADR-0082). The host spends the
   approval on the machine listener for its supervisor's credential,
   which the supervisor exchanges for tokens, mints its agent's tokens
   with, and activates that one agent on the execution routes with
   (ADR-0100).
-  No operator, grant or hosted service is involved. Approving,
-  withdrawing and revoking are `iam:bot.enroll`;
-  [agents.md](./agents.md) §Standalone hosts holds the rest, and what
-  supervises the host's runtime is `garam standalone run`
-  (ADR-0085), and its joint acceptance with garam and Sherlock is
-  unverified (#1180).
+  No operator, grant or hosted service is involved. An administrator's
+  approving, withdrawing and revoking are `iam:bot.enroll`;
+  [agents.md](./agents.md) §A PC's supervisor holds the rest. The
+  desktop's `internal/hostedbot` is the host; garam ships no host
+  runner (ADR-0328).
 - Messages addressed to an agent are held in a queue one reader at a
   time claims from, stored once per sender key and claimable again when
   a reader dies holding one (ADR-0013). A message is bounded by an
@@ -270,8 +268,7 @@ garam's retired templates and the browser's `operatorGrn`
   agent. A state is reported and never expired, so nothing tells an
   agent that has gone quiet from one that is running (ADR-0053). The
   adapter carries messages and forwards nothing (see the watching entry
-  below). A standalone host's supervisor runs on the host, not in garam
-  (ADR-0085).
+  below).
 - Telling a sender that its message exhausted its attempts. ADR-0018
   makes that garam's obligation because the agent platform notifies no
   sender (Sherlock at
@@ -448,12 +445,6 @@ list below is today's tree
 - `platform/internal/watch/` — who is watching an agent work, and the
   turn events carried to them while they are (ADR-0022). It stores no
   event.
-- `platform/internal/workload/` — a standalone host's supervisor over
-  its agent's workload: the runtime, workspace and adapter containers of
-  one generation, the volumes they share, and the socket the adapter
-  activates through ([agents.md](./agents.md) §Standalone hosts,
-  ADR-0085). It runs on the host rather than inside garam, and
-  `platform/internal/workload/docker` is its engine.
 - `platform/internal/api/` — handlers implementing the generated
   ServerInterface.
 - `platform/internal/authn/` — sign-in provider abstraction, implemented
@@ -518,8 +509,6 @@ request surface and no domain.
 | `watch.Subscription` | `platform/internal/watch` | one open watch: the stream its holder reads |
 | `watch.Service` | `platform/internal/watch` | opens a watch, carries a forwarded event to the watchers of that agent, counts them |
 | `delivery.Service` | `platform/internal/delivery` | the loop beside one agent: claims a message, posts it into the agent's gateway, completes the claim a turn named |
-| `workload.Supervisor` | `platform/internal/workload` | a standalone host's supervisor: brings one generation up or adopts it, serves its adapter's activation, and drains it without force |
-| `workload.Engine` | `platform/internal/workload` | the container engine the supervisor alone holds; it has no stop with a timeout |
 | `org.Organization` | `platform/internal/org` | top-level tenant |
 | `org.Group` | `platform/internal/org` | user/agent bundle |
 | `org.Project` | `platform/internal/org` | unit of work |

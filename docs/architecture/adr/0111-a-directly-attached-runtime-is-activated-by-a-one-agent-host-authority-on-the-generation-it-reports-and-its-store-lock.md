@@ -1,6 +1,7 @@
 # ADR 0111: A directly attached runtime is activated by a one-agent host authority on the generation it reports and its store lock
 
-> Status: accepted
+> Status: accepted — the supervisor's attach mode is superseded by
+> [ADR-0328](./0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md); direct placement's admission stands
 > Date: 2026-10-18
 
 Accepted by the Garam PM on 2026-10-18 under the owner's delegation,

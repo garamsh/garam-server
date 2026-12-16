@@ -22,10 +22,6 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { AGENT_NAME_MAX_LENGTH } from "@/lib/agent-name";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
-import {
-  ApproveHostDialog,
-  type Replaces,
-} from "../../../../../_components/approve-host-dialog";
 
 /** A menu item that stays, inactive, with its reason (ADR-0113). */
 function Item({
@@ -89,10 +85,10 @@ function NameField({ name }: { name: string | null }) {
 
 /**
  * The bot's actions. Renaming sets the organization's word for it and
- * moves nothing else (ADR-0119). Moving it approves a new PC, and
- * stopping it revokes the PC's supervisor (ADR-0082), after a dialog
- * saying what stops and what stays. An item the server denies, or that
- * cannot apply, stays with its reason.
+ * moves nothing else (ADR-0119). Stopping it revokes the PC's
+ * supervisor (ADR-0082), after a dialog saying what stops and what
+ * stays; a member hosts it again from their PC (ADR-0315). An item the
+ * server denies stays with its reason.
  */
 export function BotMenu({
   org,
@@ -100,7 +96,6 @@ export function BotMenu({
   botName,
   name,
   renameDenied,
-  move,
   stop,
 }: {
   org: string;
@@ -109,14 +104,13 @@ export function BotMenu({
   /** What the organization calls it; null where it calls it nothing. */
   name: string | null;
   renameDenied: string | null;
-  move: { replaces: Replaces } | { reason: string };
   /** Set while a PC runs it. */
   stop?: { supervisor: string; hostName: string; denied: string | null };
 }) {
   const hydrated = useHydrated();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"rename" | "move" | "stop" | null>(null);
-  const toggle = (which: "rename" | "move" | "stop") => (next: boolean) =>
+  const [open, setOpen] = useState<"rename" | "stop" | null>(null);
+  const toggle = (which: "rename" | "stop") => (next: boolean) =>
     setOpen(next ? which : null);
   return (
     <>
@@ -136,12 +130,6 @@ export function BotMenu({
         <DropdownMenuContent align="end" className="w-auto max-w-xs">
           <Item reason={renameDenied} onChoose={() => setOpen("rename")}>
             Rename…
-          </Item>
-          <Item
-            reason={"reason" in move ? move.reason : null}
-            onChoose={() => setOpen("move")}
-          >
-            Move to another PC…
           </Item>
           {stop && (
             <Item
@@ -175,15 +163,6 @@ export function BotMenu({
       >
         {() => <NameField name={name} />}
       </ActionDialog>
-      {"replaces" in move && (
-        <ApproveHostDialog
-          org={org}
-          replaces={move.replaces}
-          open={open === "move"}
-          onOpenChange={toggle("move")}
-          returnFocus={trigger}
-        />
-      )}
       {stop && (
         <ActionDialog<RevokeAgentSupervisorState>
           open={open === "stop"}
@@ -199,9 +178,6 @@ export function BotMenu({
               </li>
               <li>Join requests waiting for {botName} are cancelled.</li>
               <li>The bot, its settings and its memory stay.</li>
-              <li>
-                To run it again, use Move to another PC and let a PC join.
-              </li>
             </ul>
           }
           action={revokeAgentSupervisor}

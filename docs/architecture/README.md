@@ -832,7 +832,9 @@ ADRs:
   its own certificate, and is replaced or revoked only by an
   administrator; the host's runner is 0085's; its key pairs, spending
   by certificate requests and certificate renewal are superseded by
-  0100; the browser's legacy `operatorGrn` is superseded by 0117
+  0100; the browser's legacy `operatorGrn` is superseded by 0117; the
+  host's preparing and running under garam's runner is superseded by
+  0328, and the approval, spending and credential stand
 - [0083](./adr/0083-a-durable-reply-is-admitted-under-a-fixed-budget-from-its-creation-and-its-key-is-answered-after-it.md)
   — `POST /outbox-messages` under `durable-delivery.v1` stores a
   durable reply only while its creation instant is inside a fixed
@@ -845,8 +847,9 @@ ADRs:
   garam owns and the lifecycle authority serves: an adapter-derived
   request identifier, a verified binding, the highest token version,
   and no protected call before activation or after a definite refusal;
-  the adapter's half is built, a standalone supervisor serves it
-  (0085), and the Operator control service does not yet; its mTLS
+  the adapter's half is built, the standalone supervisor that served it
+  (0085) is removed by 0328, and the Operator control service does not
+  yet; its mTLS
   transport and `Garam-Placement` in `Authorization` are superseded by
   0100; the adapter's legacy mode is superseded by 0117
 - [0085](./adr/0085-a-standalone-supervisor-owns-each-generation-as-three-containers-on-a-rootless-docker-daemon.md)
@@ -857,7 +860,7 @@ ADRs:
   and nonce, drains with SIGTERM and no deadline until both writers
   exit, and serves the adapter's activation over TLS on a socket only
   that generation mounts; the adapter's certificate there is superseded
-  by 0100
+  by 0100; superseded by 0328
 - [0086](./adr/0086-a-legacy-agent-cuts-over-through-stages-garam-records-under-its-execution-lock.md)
   — a legacy agent moves its source to the Operator under its GRN
   through `agent-cutover.v1`: garam freezes the source against the
@@ -870,7 +873,7 @@ ADRs:
   — a standalone runtime takes its ego and operator instructions from
   files the host names, and its configuration's revision names both,
   so changing either is a new revision; the adapter may reach garam at
-  an address of its own, refining ADR-0085
+  an address of its own, refining ADR-0085; superseded by 0328
 - [0088](./adr/0088-garams-agent-templates-are-retired-read-only-and-not-imported.md)
   — garam's agent templates are retired read-only and not imported: a
   schema guard refuses every write to them from whichever release
@@ -885,7 +888,7 @@ ADRs:
   volume mounted read-only, verified by digest and accepted by the new
   runtime's `--require-store` before its activation replaces the old
   one; any failure leaves the agent stopped on the old volume, which is
-  never written or removed
+  never written or removed; superseded by 0328
 - [0090](./adr/0090-garam-accepts-no-new-agent-definition-and-keeps-the-ones-it-holds.md)
   — garam accepts no new agent definition: `defineAgent` and
   `agent:define` are removed, a schema guard refuses a new
@@ -1043,7 +1046,8 @@ ADRs:
   under same-host trust; a new direct agent restarts once under its
   GRN, the audience Garam signs, after its predecessor exits, and
   outbox entries under the earlier ID are set aside and left in place;
-  unbuilt
+  unbuilt; the attach mode is superseded by 0328, and direct
+  placement's admission stands
 - [0112](./adr/0112-promotions-run-on-github-hosted-runners-and-no-ci-job-moves-to-aurora.md)
   — a pull request into `dev` is verified by the PM's local run and a
   promotion by the GitHub workflows on hosted `ubuntu-24.04`; no job
@@ -2571,3 +2575,11 @@ ADRs:
   usage, the egress stop, a full disk and the Store's order limit stay;
   supersedes 0237 and the plan table of 0247, 0310 and 0311; accepted
   (#2595, #2997)
+- [0328](./adr/0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)
+  — garam ships no standalone host: `garam standalone`,
+  `garam copy-memory`, `internal/workload`, the two Docker suites, the
+  adapter's control socket and the console's own host approval go; the
+  approval, spending and supervisor credential a member's PC enrolls
+  with (0315) and direct placement's admission stay, and so do the
+  machine routes #2127 named; supersedes 0085, 0087 and 0089, and 0082
+  and 0111 in part; accepted (#2588)

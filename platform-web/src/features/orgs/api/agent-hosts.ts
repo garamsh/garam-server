@@ -8,7 +8,7 @@ import { GrnParser, orgPath, refusableRead, type RefusableRead } from "./orgs";
 /** A standalone or direct approval, as the API lists one (ADR-0082). */
 export type AgentEnrollmentListing =
   components["schemas"]["AgentEnrollmentListing"];
-/** A standalone host's supervisor registration, as the API lists one. */
+/** A PC's supervisor registration, as the API lists one (ADR-0315). */
 export type AgentSupervisor = components["schemas"]["AgentSupervisor"];
 
 const ReplacementParser = z.object({

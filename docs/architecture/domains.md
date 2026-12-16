@@ -234,20 +234,6 @@ What it must do is [adapter.md](./adapter.md), which is the
 responsibility document for it; nothing about the loop is restated
 here.
 
-### A standalone host's workload
-
-Running a standalone host's agent as the workload its supervisor owns,
-and serving that workload's adapter its activation (ADR-0085).
-Implemented by `platform/internal/workload`, with its Docker engine in
-`platform/internal/workload/docker`. The subject is the agent's
-execution; the boundary is its own because it runs on the host rather
-than inside garam, as a client of the machine listener's execution
-routes, and holds a container engine no garam process may reach. It
-imports no domain and no delivery surface.
-
-What it does is [agents.md](./agents.md) §Standalone hosts, which is
-the responsibility document for it; nothing about it is restated here.
-
 ### A token bound to its holder's key
 
 Verifying the DPoP proof (RFC 9449) that binds a token garam issues to

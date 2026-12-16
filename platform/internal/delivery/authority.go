@@ -16,10 +16,9 @@ import (
 // authority's two routes names the contract they are made under.
 const TokenExecutionContract = "agent-execution.v2"
 
-// Authority is the lifecycle authority's adapter-facing side: the
-// Operator control service when managed, the local supervisor when
-// standalone. It activates the generation the runtime reports and
-// takes that runtime's status.
+// Authority is the lifecycle authority's adapter-facing side, the
+// Operator control service. It activates the generation the runtime
+// reports and takes that runtime's status.
 //
 // An error of KindUnavailable is undecided and is retried unchanged;
 // every other error is a definite refusal (ADR-0084).

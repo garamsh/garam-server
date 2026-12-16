@@ -23,8 +23,8 @@ func (s *Server) GetIdentity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, machinegen.Identity{Grn: identity.String()})
 }
 
-// ExchangeToken answers a short-lived token for the standalone host's
-// supervisor the presented credential belongs to (ADR-0100). An
+// ExchangeToken answers a short-lived token for the host's supervisor
+// the presented credential belongs to (ADR-0100, ADR-0315). An
 // operator exchanges a key with ExchangeClientAssertion instead
 // (ADR-0102, ADR-0117).
 //

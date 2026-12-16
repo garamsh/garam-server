@@ -223,8 +223,8 @@ and the agent ready at 00:44:37Z.
   remains stable and is not the OAuth token endpoint audience.
 - A direct runtime can enroll without provisioning a Kubernetes Pod
   or Docker generation. Its one-agent connector still supplies current
-  scoped API access and writer/lifecycle fencing; this is a new path,
-  not a claim the current standalone runner already implements it.
+  scoped API access and writer/lifecycle fencing; a member's PC is
+  such a host (ADR-0315), and garam ships no runner for it (ADR-0328).
 - Garam accepts an Operator by its key alone; the certificate, the
   shared-secret cohort and the enrollment token are gone
   ([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md),
@@ -541,18 +541,6 @@ dev cluster's is `https://machine.dev.garam.sh`. The chart renders it
 from `machine.issuer`
 (`deploy/charts/garam/README.md` §Values a deployment must supply).
 
-A standalone host trusts that same value only where it names it:
-`garam standalone run --message-issuer` renders it into the runtime's
-configuration, exactly as `GARAM_MACHINE_ISSUER` spells it, beside the
-address the runtime fetches garam's key set at
-(`agents.md` §Standalone hosts), and turns the adapter's signing on
-with it.
-Nothing stands in for it: a host that names no issuer renders no entry,
-signs nothing and trusts no garam signature, and one that names another
-spelling refuses every message garam signs. A changed
-issuer reaches a running generation only when it is replaced, since
-the runtime reads its issuers at startup.
-
 **An Operator's runtime trusts the same string.** On a cluster the
 agent's runtime names garam in its configuration's `issuers` entry by
 an exact `iss` (Sherlock v0.4.0, `docs/architecture/gateway.md`
@@ -812,12 +800,8 @@ that would assert one:
 
 - **Read-only root filesystem.** Not established for either image. What
   is checkable: the code under `platform/internal/` that writes a file
-  is the standalone host's commands
-  (`platform/internal/cli/standalone_host.go`,
-  `platform/internal/cli/standalone_run.go`), the supervisor's workload
-  (`platform/internal/workload/`) and the adapter's outbox
-  (`platform/internal/delivery/outbox.go`), none of which a serve
-  process runs, so the three serve processes need no writable path. What
+  is the adapter's outbox (`platform/internal/delivery/outbox.go`),
+  which no serve process runs, so the three serve processes need no writable path. What
   the web runtime writes, if anything, is unverified — so the
   `securityContext` field is the deployment's to set either way.
 - **Worst-case time from start to `/readyz` answering ok.** Not

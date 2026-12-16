@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import PlacesPage from "@/app/console/orgs/[org]/places/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
-import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
@@ -39,11 +38,6 @@ vi.stubGlobal(
   },
 );
 
-const PREPARED = JSON.stringify({
-  requestId: "host-7f3a",
-  secretSha256: "a".repeat(64),
-});
-
 function renderHosts() {
   return renderServerComponent(
     PlacesPage({
@@ -52,29 +46,6 @@ function renderHosts() {
     }),
     { wrapper: TooltipProvider },
   );
-}
-
-/** Opens the approval dialog and fills it as a person would. */
-async function approve(
-  user: ReturnType<typeof userEvent.setup>,
-  prepared: string,
-) {
-  await user.click(screen.getByRole("button", { name: "Add a PC" }));
-  const dialog = screen.getByRole("alertdialog", { name: "Add a PC" });
-  await user.click(
-    within(dialog).getByRole("textbox", {
-      name: "What garam standalone prepare printed",
-    }),
-  );
-  await user.paste(prepared);
-  await user.type(
-    within(dialog).getByRole("textbox", { name: "Host name" }),
-    "build-09",
-  );
-  await user.click(
-    within(dialog).getByRole("button", { name: "Approve host" }),
-  );
-  return dialog;
 }
 
 describe("the places list's PCs", () => {
@@ -126,85 +97,6 @@ describe("the places list's PCs", () => {
     ).toHaveTextContent(/^Places$/);
   });
 
-  it("approves a host from what prepare printed, sending its fields alone", async () => {
-    const sent: unknown[] = [];
-    server.use(
-      http.post(
-        `${API_URL}/orgs/acme/agent-enrollments`,
-        async ({ request }) => {
-          sent.push(await request.json());
-          return HttpResponse.json({}, { status: 201 });
-        },
-      ),
-    );
-    const user = userEvent.setup();
-    await renderHosts();
-
-    await approve(user, PREPARED);
-
-    expect(await screen.findByText("Approved build-09")).toBeInTheDocument();
-    expect(sent).toEqual([
-      expect.objectContaining({
-        requestId: "host-7f3a",
-        secretSha256: "a".repeat(64),
-        hostName: "build-09",
-        placement: "standalone",
-      }),
-    ]);
-    // Within the server's limit of a day, and an hour by default.
-    const { expiresAt } = sent[0] as { expiresAt: string };
-    const lasts = Date.parse(expiresAt) - Date.now();
-    expect(lasts).toBeGreaterThan(55 * 60_000);
-    expect(lasts).toBeLessThanOrEqual(60 * 60_000);
-  });
-
-  it("refuses a paste that is not prepare's, and says nothing pasted back", async () => {
-    let posted = 0;
-    server.use(
-      http.post(`${API_URL}/orgs/acme/agent-enrollments`, () => {
-        posted += 1;
-        return HttpResponse.json({}, { status: 201 });
-      }),
-    );
-    const user = userEvent.setup();
-    await renderHosts();
-
-    const dialog = await approve(
-      user,
-      JSON.stringify({ requestId: "host-7f3a", secret: "s3cr3t-value" }),
-    );
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      REFUSAL_COPY.preparedUnreadable,
-    );
-    expect(dialog).not.toHaveTextContent("s3cr3t-value");
-    expect(posted).toBe(0);
-  });
-
-  it("refuses a field prepare does not print, beside every field it does", async () => {
-    let posted = 0;
-    server.use(
-      http.post(`${API_URL}/orgs/acme/agent-enrollments`, () => {
-        posted += 1;
-        return HttpResponse.json({}, { status: 201 });
-      }),
-    );
-    const user = userEvent.setup();
-    await renderHosts();
-
-    // Every field prepare prints is valid here, so the extra one alone
-    // is what is refused.
-    const dialog = await approve(
-      user,
-      JSON.stringify({ ...JSON.parse(PREPARED), bootstrap: "kept-on-host" }),
-    );
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      REFUSAL_COPY.preparedUnreadable,
-    );
-    expect(posted).toBe(0);
-  });
-
   it("cancels a join request after saying what ends, and offers no stop on a PC's row", async () => {
     const withdrawn: string[] = [];
     server.use(
@@ -236,7 +128,7 @@ describe("the places list's PCs", () => {
     await vi.waitFor(() => expect(withdrawn).toEqual([pendingApproval.id]));
   });
 
-  it("keeps adding and cancelling on the page, inactive, where the server denies iam:bot.enroll", async () => {
+  it("keeps cancelling on the page, inactive, where the server denies iam:bot.enroll", async () => {
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:bot.enroll" ? "deny" : "allow",
@@ -245,13 +137,11 @@ describe("the places list's PCs", () => {
 
     await renderHosts();
 
-    for (const name of ["Add a PC", "Cancel"]) {
-      const button = screen.getByRole("button", { name });
-      expect(button).toHaveAttribute("aria-disabled", "true");
-      expect(button).toHaveAccessibleDescription(
-        "No policy lets you manage PCs.",
-      );
-    }
+    const button = screen.getByRole("button", { name: "Cancel" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(
+      "No policy lets you manage PCs.",
+    );
   });
 
   it("says a refused list rather than none", async () => {

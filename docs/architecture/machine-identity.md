@@ -252,14 +252,14 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
 
 ## Tokens
 
-**Built for an operator, an agent and a standalone host's
+**Built for an operator, an agent and a PC's
 supervisor, and the one way a machine caller authenticates**
 (ADR-0100, ADR-0118). Each presents a short-lived token it obtained
 with a credential garam issued: an operator exchanges an assertion its
 key signed (§Asymmetric Operator exchange), a supervisor its
 credential, and an agent holds the tokens its assignee mints for it
 ([adapter.md](./adapter.md) §Token mode,
-[agents.md](./agents.md) §Standalone hosts).
+[agents.md](./agents.md) §A PC's supervisor).
 
 - **A request presents a token**, as `Authorization: Garam-Token
   <token>` or, the same token, `Authorization: Bearer <token>`
@@ -312,7 +312,7 @@ credential, and an agent holds the tokens its assignee mints for it
   caller may do there is its identity's: a route reading a credential's
   serial refuses an operator's token, and `ConfineSupervisors` keeps a
   supervisor to its identity, its lifecycle routes and its agent's mint
-  ([agents.md](./agents.md) §Standalone hosts). `ConfineApps`
+  ([agents.md](./agents.md) §A PC's supervisor). `ConfineApps`
   refuses an instance's token on each its app's machine operations do
   not list, and a connected cluster's app lists none of them: it
   reaches the cluster-connection routes alone, which the same listener
@@ -687,9 +687,9 @@ sampling: one row per answer, none coalesced.
 
 **garam's half is built, and so is the adapter's.** The adapter
 carries the execution token its lifecycle authority obtained
-([adapter.md](./adapter.md) §Activation and runtime status). A
-standalone host's supervisor serves that adapter-facing contract
-(ADR-0085), and so does the Operator control service
+([adapter.md](./adapter.md) §Activation and runtime status). The
+Operator control service serves that adapter-facing contract, as the
+standalone supervisor removed by ADR-0328 did
 (`garamsh/garam-agent-operator`
 `ad444ede20c83992701fd563e7a0c916827979a4`, `internal/execution`).
 Acceptance with each, joined to garam and Sherlock, is recorded as
@@ -725,11 +725,11 @@ The hosted control service is a lifecycle caller. It activates,
 deactivates, inspects and recovers an agent's execution on the routes
 tagged `execution` in `platform/api/machine.yaml`, which is
 authoritative for their wire and their `execution-fence.v2` contract
-value. A standalone host's supervisor is the other: on the same routes
+value. A PC's supervisor is the other: on the same routes
 it activates, deactivates and inspects the one agent it is registered
 for and holds, and recovers nothing; its token reaches no route but
 those, its identity and its agent's mint ([agents.md](./agents.md)
-§Standalone hosts). The hosted control service alone creates a managed
+§A PC's supervisor). The hosted control service alone creates a managed
 agent, on the route tagged `enrollment`, authoritative for its wire and
 `managed-enrollment.v2`, and prepares and admits one under
 `agent-enrollment.v1` on those tagged `agent-enrollment`, which take its

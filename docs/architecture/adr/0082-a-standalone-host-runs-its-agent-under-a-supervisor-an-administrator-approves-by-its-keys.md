@@ -4,7 +4,10 @@
 > requests and the supervisor's certificate renewal are superseded by
 > [ADR-0100](./0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md);
 > the browser's legacy `operatorGrn` is superseded by
-> [ADR-0117](./0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
+> [ADR-0117](./0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md);
+> the host preparing and running its agent under garam's runner is
+> superseded by [ADR-0328](./0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md), and the approval, the spending and
+> the supervisor's credential stand
 > Date: 2026-10-05
 
 Decided by the PM for #1168 on 2026-10-04 and 2026-10-05, reviewing the

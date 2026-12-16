@@ -178,8 +178,7 @@ func NewRootCommand() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(newServeCommand(), newMigrateCommand(), newProbeCommand(),
-		newAdapterCommand(), newStandaloneCommand(),
-		newCopyMemoryCommand(), newRetireMessageSigningKeyCommand(),
+		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(), newBotUsageCommand(), newDefaultClusterCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
 		newAppCommand())
@@ -277,7 +276,6 @@ const (
 	envAdapterControlRoot        envName = "GARAM_ADAPTER_CONTROL_ROOT_FILE"
 	envAdapterPlacementToken     envName = "GARAM_ADAPTER_PLACEMENT_TOKEN_FILE"
 	envAdapterOutboxDir          envName = "GARAM_ADAPTER_OUTBOX_DIR"
-	envAdapterControlSocket      envName = "GARAM_ADAPTER_CONTROL_SOCKET"
 	envAdapterSignMessages       envName = "GARAM_ADAPTER_SIGN_MESSAGES"
 	envPolicyAddr                envName = "GARAM_POLICY_ADDR"
 	envPolicyCAFile              envName = "GARAM_POLICY_CA_FILE"

@@ -72,7 +72,7 @@ func (k identityTokens) agent(ctx context.Context, token string) (machine.Bearer
 		IssuedAt: holder.IssuedAt, ExpiresAt: holder.ExpiresAt}, nil
 }
 
-// supervisor resolves a standalone host's supervisor token, read
+// supervisor resolves a host's supervisor token, read
 // joined to a registration that has not ended (ADR-0100).
 func (k identityTokens) supervisor(ctx context.Context, token string) (machine.Bearer, error) {
 	holder, err := k.supervisors.ResolveSupervisorToken(ctx, agent.HashSupervisorSecret(token))

@@ -27,13 +27,13 @@ garam keeps no template of its own and no browser `operatorGrn`
 | Type | Responsibility |
 |------|----------------|
 | `Agent` | actor owned by an org; carries the state the operator reports about its pod and the state it reports about itself, separately |
-| `Assignment` | what holds an agent — an operator, or a standalone host's supervisor (ADR-0082) — and the epoch that binding holds |
+| `Assignment` | what holds an agent — an operator, or a PC's supervisor (ADR-0082, ADR-0315) — and the epoch that binding holds |
 | `Service` | records the state each party reports (ADR-0053), and mints an agent's tokens for the operator or supervisor holding it (ADR-0100) |
 | `ExecutionService` | what a lifecycle authority does to an agent's execution — creates a managed agent, activates a generation, deactivates it, inspects a forwarded token and a generation, and recovers the credential lineage (ADR-0077, ADR-0078) |
 | `ExecutionStore` | the execution row every agent has, its activations and its credential lineage, written under the row's lock (ADR-0080), and a managed agent's creation, which opens its lineage |
 | `ManagedCreation` | an agent the hosted control service created: its GRN, the controller and epoch of its first assignment, the `iam:bot.create` reference and request identifier that authorized it, and the lineage it was born into |
 | `Enrollment` | an administrator's approval of a standalone host, or a member's of their own PC as the host of the bot a request they accepted created: the hash of the host's bootstrap secret, its request identifier, the agent and supervisor GRNs it binds, the assignment a replacement expects, the bot request a member's approval names, and the public result once spent (ADR-0082, ADR-0315) |
-| `Supervisor` | a standalone host's current supervisor registration: the one agent it holds, the isolation its host reported, and the member whose PC it is where a member approved it |
+| `Supervisor` | a PC's current supervisor registration: the one agent it holds, the isolation its host reported, and the member whose PC it is where a member approved it |
 | `StandaloneService` | how an administrator approves a host, withdraws an unspent approval and revokes a supervisor, each decided from current authority; how a member hosts, reports the isolation of and gives back the bot of a request they accepted, decided from the request and the membership as they stand; and the revoke of a removed member's hosts; it signs nothing |
 | `SupervisorService` | how a host spends its approval for its supervisor's credential, and how that supervisor exchanges it for tokens (ADR-0100) |
 | `StandaloneStore` | approvals and registrations, written after the execution row's lock wherever an assignment or an execution changes |
@@ -80,7 +80,7 @@ A lost credential is replaced by the control service's recovery
 
 garam holds no definition of an agent
 ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)):
-what an agent runs is its control service's or its standalone host's.
+what an agent runs is its control service's or its host's.
 
 An agent may carry a name, which is the organization's word for it
 and nothing an operator reads
@@ -117,7 +117,7 @@ the pod and the agent reports itself, each on a route of its own and
 neither reaching the other's fact (ADR-0053) — and the browser-facing
 one for the organization's members, which reads the agents and writes
 none: an agent is created through an operator's control service or by a
-standalone host's enrollment. The queue a message reaches an agent
+host's enrollment. The queue a message reaches an agent
 through is the messaging domain.
 
 What an agent is built from is the operator's, and garam holds no
@@ -239,7 +239,7 @@ standalone approval that names it, spent under
 `standalone-enrollment.v2`
 ([ADR-0111](./adr/0111-a-directly-attached-runtime-is-activated-by-a-one-agent-host-authority-on-the-generation-it-reports-and-its-store-lock.md),
 whose Errata record that the wire is this one). §Separated execution
-and §Standalone hosts describe the older cohorts, which stay served.
+and §A PC's supervisor describe the older cohorts, which stay served.
 
 - **What is built.** The hosted control service prepares an approval
   under a member's `iam:bot.create` reference, then admits the agent
@@ -277,7 +277,7 @@ and §Standalone hosts describe the older cohorts, which stay served.
 - Provisioning and enrollment are separate. A managed runtime is
   provisioned by the Operator; a direct runtime may already be running
   independently. Connecting it requires neither an Operator record
-  nor a Kubernetes workload nor the Docker three-container runner.
+  nor a Kubernetes workload.
 - Both use the same approval, identity admission, token delivery and
   activation stages defined in ADR-0102 §Common agent enrollment. The
   differences are the approval's authority and placement: the hosted
@@ -302,42 +302,18 @@ and §Standalone hosts describe the older cohorts, which stay served.
   enters the runtime or workspace. Admission grants no Sherlock
   command/channel permission ([messaging.md](./messaging.md)).
 
-**Direct attachment is built; its joint acceptance with a real
-Sherlock is not.** The tests stand in a runtime that keeps Sherlock's
-lock and drain order
-(`platform/tests/integration/direct_attachment_test.go`).
-
-- **The authority is an ADR-0082 supervisor in an attach mode.** An
-  administrator approves a host with `placement: direct`, which binds
-  no key. The host spends it under `standalone-enrollment.v2`, whose
-  spending registers the supervisor for the one agent and calls
-  `admit`, as a standalone host's does. Garam places, registers and
-  fences both placements alike; the placement tells the host which
-  runner to start (§The host's runner).
-- **The supervisor reads the runtime's status itself.** Its activation
-  forward is the standalone one with the container check replaced: it
-  reads `/agents/<GRN>/status` at a pinned loopback literal,
-  `127.0.0.1:<port>` or `[::1]:<port>`, and forwards only a generation
-  reporting `serving` under the GRN, at the request's epoch and
-  revision, that it has never claimed before.
-- **The writer evidence is the runtime's own.** Sherlock's store lock is
-  taken before its generation is minted, so a fresh generation
-  `serving` holds the store. Same-host trust is the stated assumption,
-  and the status read carries no credential on loopback.
-- **A new direct agent restarts once under its GRN.** Garam signs the
-  audience as the GRN, and admission allocates it, so no running
-  runtime can already carry it. Whoever restarts the runtime starts the
-  new process only after the old one exits, and retries a start the
-  store's lock refuses. The adapter sets aside every outbox entry
-  written under the earlier ID and leaves it in place.
-- **The placement is one host, one local filesystem and loopback.** A
-  `tls:` placement, shared volumes and multi-node placement are
-  outside it. A direct agent's assurance is one host's process
-  isolation and the lock's advisory scope, less than a managed or
-  standalone agent's.
+**Direct placement's admission is built, and garam runs no direct
+host.** A direct approval is spent under `standalone-enrollment.v2`,
+whose spending registers the supervisor for the one agent and calls
+`admit`, as every spending does; garam places, registers and fences it
+as it does a managed agent. The supervisor's attach mode, which read a
+runtime's status and forwarded its activation, went with the
+standalone runner (ADR-0328, superseding ADR-0111's host half). A
+member's PC hosts its bot under this placement (ADR-0315), and how the
+desktop runs it is the bot's own record (bot ADR 0099).
 
 A standalone spending's retry re-issues the supervisor's credential
-(§Standalone hosts); an `agent-enrollment.v1` retry answers the
+(§A PC's supervisor); an `agent-enrollment.v1` retry answers the
 recorded binding and re-issues nothing.
 
 ## Tokens in place of certificates
@@ -351,7 +327,7 @@ certificate
 ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 The adapter reads its tokens from files
 ([adapter.md](./adapter.md) §Token mode), and a supervisor's own
-credential is §Standalone hosts'.
+credential is §A PC's supervisor'.
 
 - **The assignee mints, at the current epoch.** `mintAgentToken`
   answers an operator, or a standalone host's supervisor presenting its
@@ -506,27 +482,27 @@ in #1157.
   and the new lineage, records the request against its body's digest,
   and a retry answers that lineage again.
 
-## Standalone hosts
+## A PC's supervisor
 
-**garam's half is built, and so is the host's runner; the joint
-acceptance is not.** A standalone host enrolls with
-`garam standalone prepare` and `enroll`, under
-`standalone-enrollment.v2` (`platform/internal/cli/standalone_host.go`);
-`garam standalone run` supervises the runtime, proves the old writer
-exited and hands the adapter its activation
-(`platform/internal/workload`, ADR-0085). The runner is tested against a
-real rootless daemon and the runtime and workspace images named for the run, with garam's
-activation stood in for; enrollment, a message and its reply, and a
-restart that keeps memory, joined to garam, are unverified (#1180,
-#1169).
+**garam's half is built, and the desktop's hosting is its one client.**
+A PC that hosts an organization's bot enrolls a supervisor under
+`standalone-enrollment.v2`: the desktop's `internal/hostedbot` keeps
+each hosting, and `garam-desktop/internal/account/bot_request_host.go`
+spends the approval on `enrollStandaloneAgent` (ADR-0315). garam ships
+no host runner of its own: `garam standalone`, `garam copy-memory` and
+the supervisor's containers are removed (ADR-0328), and the route
+keeps its name.
 
-- **An administrator approves the host's request.** The host
+- **The host's request is approved before it is spent.** The host
   generates a bootstrap secret before it asks, and keeps it with a
   request identifier; the approval binds the secret's hash and that
   identifier to one organization, host name and agent, expiring within
-  a day, on `iam:bot.enroll` read from current state (ADR-0082), and
-  binds no key (ADR-0118). An identical approval retry answers the same
-  binding; a withdrawn or expired one is not revived.
+  a day, and binds no key (ADR-0118). A member approves their own PC
+  by accepting the organization's bot request (ADR-0315); the
+  browser-facing `approveAgentEnrollment` is an administrator's, on
+  `iam:bot.enroll` read from current state (ADR-0082), and the console
+  no longer offers it (ADR-0328). An identical approval retry answers
+  the same binding; a withdrawn or expired one is not revived.
 - **Spending is one transaction and retryable.** The host presents the
   secret and its request identifier; the approver's authority is read
   again, and a new agent is written with an execution fenced from
@@ -578,15 +554,12 @@ restart that keeps memory, joined to garam, are unverified (#1180,
   activation, and a host whose supervisor never activated has no
   record of it. The spending records it as the execution lock found it
   (`platform/migrations/000053`) and answers it as
-  `replacesActivationId`, a replay the same one. `garam standalone run`
-  seeds the supervisor's record with it where the record holds none, and
-  never overwrites one it holds.
-- **The approval names the placement.** `standalone`, the default, is
-  the three containers §The host's runner starts; `direct` is a runtime
-  the host already runs, which the supervisor attaches to
-  (§Common managed and direct enrollment). The spending answers the
-  placement and the host's enrollment record keeps it; a record an
-  earlier release wrote names none and is a standalone host's.
+  `replacesActivationId`, a replay the same one.
+- **The approval names the placement.** A member's hosting is
+  `direct`, a bot the PC runs itself (§Common managed and direct
+  enrollment); `standalone`, the default of an administrator's
+  approval, named the supervisor's containers, which nothing runs since
+  ADR-0328. The spending answers the placement.
 - **An organization lists what it approved and registered.**
   `listAgentEnrollments` answers every approval, pending, spent,
   withdrawn or expired, and `listAgentSupervisors` every registration,
@@ -599,249 +572,3 @@ restart that keeps memory, joined to garam, are unverified (#1180,
   digest or a credential, so no listing can answer one.
   `platform/api/machine.yaml` §standalone is authoritative for the wire
   and `standalone-enrollment.v2`.
-- **`garam standalone` prepares and enrolls (#1352).**
-  `prepare` writes the bootstrap secret and the request identifier and
-  generates no key, so the approval it asks for binds none. `enroll`
-  spends it and installs the supervisor's credential as `credential` in
-  the supervisor's directory, owner-only, and the server root in both
-  directories; the credential never enters the enrollment record.
-  Interrupted before that record, `enroll` sends the same request, and
-  garam re-issues the credential and voids the one written before.
-- **The host's files.** The supervisor's directory holds the prepared
-  secret, the credential and the server root, and the agent's
-  credential directory the server root alone. Neither
-  is the agent's memory, outbox or workspace, and no container mounts
-  either: the supervisor copies what the adapter needs into it.
-- **The host's commands own what they write.** The two directories
-  never overlap; the preparation records the agent directory it owns,
-  and its supervisor directory serves no other. Each command
-  holds an exclusive lock on each directory it writes, and refuses
-  rather than waits where another holds it. Once the enrollment record
-  exists, `enroll` installs nothing again, so a replay never replaces
-  the credential it installed. Every request goes to an `https://`
-  origin verified by the pinned garam server root, and a redirect is
-  refused rather than followed.
-
-### The host's runner
-
-`garam standalone run` is the supervisor's process: in the
-foreground, over one rootless Docker daemon whose socket it alone
-holds (ADR-0085). It returns once the generation it supervises has
-exited and been drained, and restarting it is the host's init's; a
-supervisor that stops leaves the workload running.
-
-- **A run waits for a create in flight under its own name.** A
-  supervisor stopped while it creates a container leaves that create to
-  finish in the daemon, so the next run's create is refused the name
-  before the container answers by it. That run asks the engine again
-  until the container answers, its context ends, or ten seconds pass,
-  and adopts it by name and nonce as it adopts any create whose answer
-  was lost (`inFlightCreateWait`,
-  `platform/internal/workload/containers.go`). Such a create took about
-  60 ms when measured. Without the wait, the next run lost that race
-  every time and exited, and only a further start recovered (#1604). A
-  name that still answers nothing after the bound fails the run as
-  unavailable, and restarting it stays the host init's.
-- **A generation is three containers sharing the runtime's network
-  namespace.** The runtime runs the runtime image the host names (`--runtime-image`) as
-  65532 with no capability, its gateway on loopback and no port
-  published. The workspace runs the workspace image the host names (`--workspace-image`)
-  with its executor's five capabilities. The adapter runs garam's image
-  as 65532 with no capability. Each image is named by a digest or an
-  image ID.
-- **Two volumes, each mounted where it is needed.** The memory volume
-  goes into the runtime whole and into the adapter as its outbox
-  directory alone; the workspace volume goes into the workspace alone,
-  so no Exec child reaches memory and the adapter cannot open the
-  store. The supervisor creates each volume with a nonce it records
-  first, and refuses one that is gone or carries another nonce; it
-  creates nothing to replace it, and a person decides what follows.
-- **The outbox is a directory before the adapter mounts it.** The
-  supervisor makes it in the runtime's first start, 0700 and owned by
-  65532, and checks it again before the adapter is created; a link or
-  anything else there refuses, and the path is never repaired. The
-  store files the runtime creates beside it are 0600 and 65532's, the
-  modes the runtime keeps its state in from v0.5.0 on, so
-  an account other than the runtime's on that volume can neither list
-  what the agent is about to send nor read its memory. The adapter
-  runs as 65532 and reads the outbox all the same.
-- **`--require-store` follows the record.** Every start passes it once
-  the memory volume's record says a runtime served on it, which the
-  first runtime-status report saying `serving` writes; nothing infers
-  it.
-- **The intent is written before anything of it exists.** Container
-  names derive from it and carry its nonce. A container under one of
-  those names is adopted only when it carries the nonce, the intent,
-  the image and the volumes, which recovers a lost create's container
-  without making a second. Anything else there is left untouched, and
-  the run stays pending. Once its ID is recorded, a container is found
-  by that ID alone, whatever it is renamed to.
-- **A drain never forces.** SIGTERM goes to the runtime and the
-  supervisor waits for it to exit, however long that takes, so a turn
-  keeps its tools; then the workspace and then the adapter are stopped
-  the same way, and only then is the successor created. A recorded
-  container the engine cannot account for keeps the drain pending. Any
-  one of the three exiting ends the generation the same way, and so does
-  its control listener stopping. A replacement is a changed revision,
-  epoch or image, or `--replace`.
-- **The adapter activates through a socket only its generation
-  mounts.** The supervisor serves `agent-execution.v2` there over TLS,
-  with a serving root minted for the generation and removed with it
-  (ADR-0100). The listener asks for no certificate, and each request
-  presents the generation's control token: 256 random bits the
-  supervisor draws with the intent, records with it and never sends to
-  garam. A generation an earlier release recorded with no control token
-  is drained and replaced rather than adopted
-  (`platform/internal/workload/containers.go`). The supervisor forwards
-  an activation only for the intent's placement token, epoch and
-  revision, its runtime unrestarted, and a generation never asked for
-  before, with the agent token it minted for garam, whichever it holds
-  when it forwards. A retry repeats the first request, so garam answers
-  the same activation with a newer token. The control path never leaves
-  the host, since the supervisor is the lifecycle authority, and
-  `mintAgentToken` refuses a supervisor an audience; a token garam
-  issued for control would be one garam accepts, which ADR-0100's
-  audiences forbid.
-- **Credentials are copied in, never mounted.** The runtime's
-  configuration and the adapter's tokens, roots and placement token
-  are written into each container before it starts,
-  owned by 65532 and readable by it alone; the runtime's environment
-  is the model credential. That credential is a limit rather than an
-  isolation: every tool the runtime runs reads its environment, as
-  Sherlock passes it on (ADR-0085), and the engine shows it to whoever
-  reaches the rootless daemon, which is the host user alone.
-- **The supervisor keeps the agent's token current.** The adapter
-  receives the agent token and the control token
-  (`adapter.md` §Token mode). The supervisor
-  exchanges its credential for its own token and mints the agent's,
-  holds both in memory, and replaces each at a point drawn from two
-  thirds to three quarters of its life; a refresh that fails while the
-  token held is live keeps it. Every thirty seconds it compares the
-  agent token it holds with the one it handed the running adapter and
-  copies the newer one in. A copy into a container removes and
-  recreates the file rather than renaming it, which the adapter reads
-  as undecided and retries; a bind mount that would allow a rename is
-  what ADR-0085 refuses, and a rootless host cannot own a file as the
-  adapter's account on one.
-- **The runtime's ego and instructions are the host's.**
-  `--ego-file` and `--instructions-file` are copied in beside the
-  configuration and named to the runtime; with no ego, the runtime
-  runs its own default. The configuration's `revision` names all
-  three, so changing any of them is a new revision (ADR-0087). A host
-  carries the `garam-message.v1` reply instruction this way.
-- **The adapter may reach garam at its own address.**
-  `--adapter-machine-url` is the machine listener as seen from the
-  runtime's namespace, where a rootless host's loopback is not; it
-  defaults to the supervisor's `--machine-url` (ADR-0087).
-- **The runtime trusts garam's issuer by the key set it fetches
-  itself, where the host names that issuer** (ADR-0101, step 4). With
-  `--message-issuer` set, exactly as garam's `machine.issuer` names
-  it, the supervisor adds one `issuers` entry to the runtime's
-  configuration, once, when it creates the runtime: `issuer` is that
-  value, `keys-url` is the adapter's address for garam followed by
-  `/message-signing-keys`, and `keys-ca-file` is the garam server root
-  the adapter verifies garam by, copied into the runtime for its owner
-  alone. The host's own entries stay, and one naming garam's issuer is
-  refused. **Without `--message-issuer` it renders no entry and copies
-  no root**, as the Operator's renderer does (garam-agent-operator#337):
-  the issuer is an identity, so no address the host reaches garam at
-  stands in for it, and a host not ready to verify stays as it was.
-  **The issuer and the URL differ, and that is deliberate.** The issuer
-  is compared byte for byte against every signature and need not
-  resolve; the URL is only where the runtime reaches the set, and the
-  runtime shares the adapter's network namespace, where a rootless
-  host's loopback is not the host's, so it reaches garam wherever the
-  adapter does (ADR-0087). **`keys-url`'s host must be the adapter's
-  machine-listener host.** Sherlock checks that host against the
-  listener's certificate with standard TLS, `keys-ca-file` replacing
-  the roots and not the hostname check; the adapter dials it the same
-  way, so it is a name on the listener's certificate, and any other
-  host fails every key fetch with 503 `issuer keys unavailable`. The
-  runtime fetches the set again on a key it does not hold, which
-  covers a rotation, a first key and a key retired at once, so nothing
-  on the host refreshes it.
-- **The same setting turns the adapter's signing on** (#1312). Where
-  the supervisor renders garam's entry it also sets the adapter's
-  `GARAM_ADAPTER_SIGN_MESSAGES`, and where it renders none the adapter
-  signs nothing, so a host never signs to a runtime that does not trust
-  garam, and an unconfigured host is as it was. The order
-  `adapter.md` §Stable identifiers and the outbox asks for holds within
-  one generation: the runtime starts with its entry before the adapter
-  starts. **The floor is Sherlock `v0.4.0`, and naming the issuer is
-  what asserts it.** `keys-ca-file` arrives there
-  (garamsh/sherlock#1008), and nothing the supervisor reads from an
-  image reference says which release it is. On an older runtime the
-  rendered entry cannot reach garam's set either: a `0.3.0` runtime
-  starts with it, reading no such member (`internal/config/issuers.go`
-  at `v0.3.0`), and fetches against the system roots, which do not
-  reach garam's private root. So a host on a runtime older than
-  `v0.4.0` names no issuer, and one that does has every message
-  refused and handed out again.
-  `platform/tests/standalone/signing_test.go` holds the configured case
-  against the pinned Sherlock: a runtime that refuses anything unsigned
-  takes the message. A generation started before the rendering keeps the
-  configuration and the adapter it was given until it is replaced.
-- **An engine it cannot reach decides nothing.** The supervisor starts,
-  signals and activates nothing, and the generation keeps running with
-  its adapter's token. A daemon stop may stop the runtime, and recovery
-  after it is a new generation.
-- **The memory moves only through a verified copy (ADR-0089).**
-  `--move-memory-to <volume>` drains the generation and takes a store
-  only from a runtime that exited 0 after its drain, which the drain
-  records. A helper running `garam copy-memory` from the run's garam
-  image copies the store files and the outbox into a volume the move
-  creates, holding Sherlock's writer lock, with the old volume mounted
-  read-only. The supervisor compares digests of the old volume before
-  and after and of the copy, and the next generation starts on the
-  copy with `--require-store`. Its first activation request is the
-  copy accepted, and it names the old activation as replaced, so garam
-  fences the old token. Any failure leaves the agent stopped on the
-  old volume with the reason stated, keeps the refused volume and
-  never uses it again; the old volume is never written or removed. A
-  move not yet settled refuses every run that does not ask for it.
-
-### Attached to a direct runtime
-
-`garam standalone run` on a host enrolled under the direct placement
-runs the supervisor's attach mode (ADR-0111,
-`platform/internal/workload` `attach.go`). It holds no engine, and it
-starts, signals and drains nothing; restarting the runtime is the
-host's.
-
-- **The runtime is named by a loopback literal.** `--runtime-address`
-  is `127.0.0.1:<port>` or `[::1]:<port>`, never a name: `localhost`
-  resolves to either family, and two runtimes could each hold one. The
-  standalone placement's engine, image and model flags are refused
-  here, and `--runtime-address` is refused there.
-- **It reads the status as the adapter reads it.** The supervisor
-  reads the runtime's status through the adapter's own reader,
-  `delivery.HTTPGateway.Status`, so both hold the runtime to one parse.
-  A status naming another agent or contract version, or no
-  generation, is `placement_not_current`. An answer it cannot read is
-  `undecided`, and so is a runtime still under its own ID, which
-  answers the GRN's path 404 until it restarts under the GRN.
-- **The adapter's files are written into the agent's directory.** The
-  control's root, the placement token, the control token and the agent
-  token go there owner-only, and the control socket is
-  `control/control.sock` there. A host process reads its root once, so
-  one root, kept in the supervisor's `attach/` directory, outlasts
-  every intent. The agent token is rewritten whenever the supervisor
-  holds a newer one, by rename. The run holds its lock on that
-  directory as well as on its own.
-- **An intent lasts as long as the runtime's generation.** The
-  supervisor reads the status every five seconds once it has forwarded
-  a generation. A status it cannot read decides nothing; another
-  generation ends the intent, and the run returns for the host's init
-  to start again, which opens the next intent with new tokens. Its
-  first activation names the one before, so garam fences the old
-  generation. A record holding a generation this host started as
-  containers and never drained is refused.
-
-What is still not settled is ADR-0085 §What this does not decide, but
-for the storage handover ADR-0089 answers: the joint acceptance with
-garam and a model, and a measured daemon stop. ADR-0085 is
-authoritative for the arrangement and the socket's contract, and
-ADR-0089 for the move.
-`make -C platform workload-integration` runs both against a real daemon,
-and `make standalone-e2e` runs the move against a real garam and model
-too.

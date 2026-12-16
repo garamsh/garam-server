@@ -65,7 +65,7 @@ func TestNewRootCommand_AUsageErrorStillPrintsUsage(t *testing.T) {
 	tests := map[string][]string{
 		"a flag that does not exist":      {"migrate", "--bogus"},
 		"an argument that is missing":     {"retire-message-signing-key"},
-		"a required flag that is not set": {"copy-memory", "--from", "/data"},
+		"a required flag that is not set": {"bootstrap-owner", "--username", "owner"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {

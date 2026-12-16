@@ -6,7 +6,7 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites integration policy-service e2e workload-integration standalone-e2e mutation
+.PHONY: ci format lint test build gen check-gen stack-up suites integration policy-service e2e mutation
 
 # A third tool directive on the terms go.mk states, and the only one no
 # whole-set name reaches: `mutation` is invoked by hand and by nothing
@@ -24,7 +24,7 @@ lint:
 
 test:
 	$(go-test)
-	@echo 'test: tests/integration and tests/e2e not covered here — they need Postgres (make -C platform stack-up suites); tests/workload and tests/standalone need a Docker daemon and the pinned images (make -C platform workload-integration, make -C platform standalone-e2e)'
+	@echo 'test: tests/integration and tests/e2e not covered here — they need Postgres (make -C platform stack-up suites)'
 
 build:
 	$(go-build)
@@ -111,56 +111,6 @@ e2e:
 	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_POLICY_ADDR='$(POLICY_HOST_ADDR)' \
 		GARAM_TEST_POLICY_CA='$(POLICY_LOCAL_DIR)/ca.pem' GARAM_TEST_POLICY_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
 		go test -count=1 $(E2E_PKGS)
-
-# The real-runtime suites run against a runtime image and a workspace
-# image, each named by digest in GARAM_TEST_RUNTIME_IMAGE and
-# GARAM_TEST_WORKSPACE_IMAGE in the environment; no default is kept here,
-# because the images the supervisor starts are the operator's to name
-# (the standalone host's --runtime-image and --workspace-image). A
-# runtime image reads /etc/garam/config.yaml and GARAM_WORKSPACE and
-# GARAM_EXEC_UID; a workspace image serves the files under
-# /var/lib/garam-workspace. A suite that needs one and finds it unset
-# stops at once, naming the variable.
-export GARAM_TEST_RUNTIME_IMAGE GARAM_TEST_WORKSPACE_IMAGE
-
-# workload-integration runs a standalone host's supervisor against a
-# real Docker daemon and the images it runs (ADR-0085). It is in no
-# whole-set name and in no workflow: it needs a Docker daemon and the
-# images below, which CI holds none of.
-# GARAM_TEST_DOCKER_HOST names the daemon, a rootless one's unix://
-# socket; GARAM_TEST_RUNTIME_IMAGE and GARAM_TEST_WORKSPACE_IMAGE
-# name the runtime and workspace images, and GARAM_TEST_ADAPTER_IMAGE names
-# this tree's garam image by digest or ID.
-WORKLOAD_PKGS = $(call go-test-pkgs,./tests/workload/...)
-WORKLOAD_TEST_FILES = $(call go-test-files,./tests/workload/...)
-
-workload-integration:
-	@echo 'workload-integration: $(words $(WORKLOAD_PKGS)) packages, $(words $(WORKLOAD_TEST_FILES)) test files, against $(GARAM_TEST_DOCKER_HOST)'
-	@test -n '$(WORKLOAD_PKGS)' || { echo 'workload-integration: nothing to run — no package under ./tests/workload/... holds a test file'; exit 1; }
-	go test -count=1 -timeout 30m $(WORKLOAD_PKGS)
-
-# standalone-e2e runs a standalone host end to end (ADR-0085, #1180):
-# the shipped binary prepares, enrolls and runs the supervisor against
-# garam's own image, over a database tests/testprincipal creates on the
-# Postgres stack-up starts, with a real model answering. Like
-# workload-integration it is in no whole-set name and in no workflow,
-# for the same images and a model credential besides. Beside that
-# target's GARAM_TEST_DOCKER_HOST and images it reads
-# GARAM_TEST_GARAM_IMAGE (this tree's image-build output, by ID),
-# GARAM_TEST_TEI_IMAGE and GARAM_TEST_MODEL_ENV_FILE, an owner-only
-# KEY=VALUE file; the server and its container come from compose.
-STANDALONE_PKGS = $(call go-test-pkgs,./tests/standalone/...)
-STANDALONE_TEST_FILES = $(call go-test-files,./tests/standalone/...)
-
-standalone-e2e:
-	@echo 'standalone-e2e: $(words $(STANDALONE_PKGS)) packages, $(words $(STANDALONE_TEST_FILES)) test files, against $(GARAM_TEST_DOCKER_HOST)'
-	@test -n '$(STANDALONE_PKGS)' || { echo 'standalone-e2e: nothing to run — no package under ./tests/standalone/... holds a test file'; exit 1; }
-	@test -n '$(DB_HOST_ADDR)' || { echo "standalone-e2e: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
-	@test -r '$(POLICY_LOCAL_DIR)/ca.pem' && test -r '$(POLICY_LOCAL_DIR)/signing.pem' || { echo "standalone-e2e: no ca.pem and signing.pem in $(POLICY_LOCAL_DIR) — run make -C platform stack-up" >&2; exit 1; }
-	GARAM_TEST_POLICY_CA='$(POLICY_LOCAL_DIR)/ca.pem' GARAM_TEST_POLICY_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
-		GARAM_TEST_SERVER_URL='postgres://garam:garam@$(DB_HOST_ADDR)/postgres?sslmode=disable' \
-		GARAM_TEST_POSTGRES_CONTAINER="$$($(COMPOSE_LOCAL) ps -q postgres)" \
-		go test -count=1 -timeout 60m $(STANDALONE_PKGS)
 
 # mutation runs gremlins over internal/ and reports the mutants no test
 # noticed; docs/architecture/README.md §Operation records why it is in

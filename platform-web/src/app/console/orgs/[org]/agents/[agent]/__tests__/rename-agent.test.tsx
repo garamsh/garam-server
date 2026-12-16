@@ -22,7 +22,6 @@ async function openRename(user: ReturnType<typeof userEvent.setup>) {
       botName="Watson"
       name="Watson"
       renameDenied={null}
-      move={{ reason: "Nothing runs it yet." }}
     />,
   );
   await user.click(

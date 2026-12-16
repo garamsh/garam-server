@@ -1,7 +1,8 @@
 # ADR 0085: A standalone supervisor owns each generation as three containers on a rootless Docker daemon
 
-> Status: accepted — the adapter presenting the agent's certificate
-> on the socket is superseded by
+> Status: superseded by [ADR-0328](./0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md); the adapter
+> presenting the agent's certificate on the socket was superseded
+> before by
 > [ADR-0100](./0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md)
 > Date: 2026-10-05
 

@@ -121,14 +121,13 @@ export type Holder = {
   kind: "operator" | "host";
   /** The operator's name, or the host's identifier. */
   name: string;
-  epoch: number;
   since: string;
 };
 
 /**
  * What holds the agent at its current epoch, read from the assignee's
  * GRN: an operator, named as the organization calls it where its list
- * was read, or a standalone host's supervisor (ADR-0082). Null where
+ * was read, or a PC's supervisor (ADR-0082, ADR-0315). Null where
  * nothing holds it.
  */
 export function holderOf(
@@ -137,15 +136,14 @@ export function holderOf(
 ): Holder | null {
   const assignment = agent?.assignment;
   if (assignment === undefined) return null;
-  const { assigneeGrn, epoch, since } = assignment;
+  const { assigneeGrn, since } = assignment;
   return parseGrn(assigneeGrn)?.serviceType === "operator"
     ? {
         kind: "operator",
         name: operatorNames.get(assigneeGrn) ?? slugFromGrn(assigneeGrn),
-        epoch,
         since,
       }
-    : { kind: "host", name: slugFromGrn(assigneeGrn), epoch, since };
+    : { kind: "host", name: slugFromGrn(assigneeGrn), since };
 }
 
 /** Whether a derived state is one a reader has to act on. */

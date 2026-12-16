@@ -1,6 +1,6 @@
 # ADR 0089: A standalone agent's memory moves only through a verified copy its new generation accepts before it activates
 
-> Status: accepted
+> Status: superseded by [ADR-0328](./0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)
 > Date: 2026-10-06
 
 Drafted for #1202, which reserved this number; the PM accepted the

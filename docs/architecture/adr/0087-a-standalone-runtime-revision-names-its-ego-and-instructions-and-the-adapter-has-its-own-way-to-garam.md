@@ -1,6 +1,6 @@
 # ADR 0087: A standalone runtime's revision names its ego and instructions, and the adapter has its own way to garam
 
-> Status: accepted
+> Status: superseded by [ADR-0328](./0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)
 > Date: 2026-10-05
 
 Drafted for #1180's second part, which reserved this number. It

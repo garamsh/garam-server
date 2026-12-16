@@ -19,7 +19,6 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import type { Replaces } from "../../../../_components/approve-host-dialog";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { PresenceDot } from "../../../../_components/presence-dot";
@@ -63,7 +62,7 @@ export default async function AgentPage({ params }: Params) {
   const access = readAccess(org, [
     {
       key: "enroll",
-      label: "Move it to another PC or stop it there",
+      label: "Stop it on its PC",
       check: { action: "iam:bot.enroll", resource: self },
     },
     {
@@ -212,13 +211,6 @@ export default async function AgentPage({ params }: Params) {
                   ? "No policy lets you rename this bot."
                   : null
               }
-              move={moveOf(
-                agentGrn,
-                name,
-                holder,
-                reported.assignment?.assigneeGrn,
-                denied,
-              )}
               stop={
                 pc?.state === "active"
                   ? {
@@ -273,39 +265,6 @@ export default async function AgentPage({ params }: Params) {
       <YourAccess readings={readings} />
     </>
   );
-}
-
-/**
- * Moving a bot to another PC (ADR-0082): for one a PC holds, an approval
- * for a new PC naming the assignment this page read, so garam refuses it
- * if the bot has moved since. One an operator holds is moved through its
- * control service (ADR-0107), which the console does not reach, so the
- * item stays, inactive, with that reason (ADR-0113), as it does where
- * nothing holds it or the server denies it.
- */
-function moveOf(
-  agentGrn: string,
-  agentName: string,
-  holder: Holder | null,
-  assigneeGrn: string | undefined,
-  denied: boolean,
-): { replaces: Replaces } | { reason: string } {
-  if (holder === null || assigneeGrn === undefined) {
-    return { reason: "Nothing runs it yet." };
-  }
-  if (holder.kind === "operator") {
-    return { reason: `${holder.name}'s control service moves this bot.` };
-  }
-  if (denied) return { reason: "No policy lets you move this bot." };
-  return {
-    replaces: {
-      agentGrn,
-      assigneeGrn,
-      epoch: holder.epoch,
-      agentName,
-      hostName: holder.name,
-    },
-  };
 }
 
 /** Where a bot garam holds a report of came from, said by what holds it. */

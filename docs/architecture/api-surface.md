@@ -325,7 +325,7 @@ binds no key (ADR-0100, ADR-0118). A supervisor's token is admitted to
 to its agent's token mint, and refused on every other route at the
 router before a handler runs (`ConfineSupervisors`). The
 specifications are authoritative for their forms, and
-[agents.md](./agents.md) §Standalone hosts for what they decide.
+[agents.md](./agents.md) §A PC's supervisor for what they decide.
 
 **`checkBotPermissions`** answers, on `iam:bot.read` on the organization,
 what the organization's policy decides for a bot of it taking up to fifty

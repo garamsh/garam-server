@@ -104,10 +104,10 @@ define go-tidy-check
 endef
 
 # go has no negative package pattern, so the sweep is filtered here and
-# the suites needing Postgres or a Docker daemon are named instead; a
+# the suites needing Postgres are named instead; a
 # filter that stops matching sweeps its suite back in to fail rather
 # than skip.
-TEST_EXCLUDE = %/tests/integration %/tests/e2e %/tests/workload %/tests/standalone
+TEST_EXCLUDE = %/tests/integration %/tests/e2e
 TEST_SELECT = $(GO_SELECT) minus $(TEST_EXCLUDE)
 TEST_PKGS = $(filter-out $(TEST_EXCLUDE),$(GO_PKGS))
 

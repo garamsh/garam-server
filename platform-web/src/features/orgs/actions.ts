@@ -49,10 +49,6 @@ export {
   type AddProjectMemberState,
 } from "./api/add-project-member";
 export {
-  approveAgentEnrollment,
-  type ApproveAgentEnrollmentState,
-} from "./api/approve-agent-enrollment";
-export {
   saveControlEndpoint,
   type ControlEndpointState,
 } from "./api/save-control-endpoint";

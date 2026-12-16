@@ -17,7 +17,7 @@ const Schema = z.object({
 });
 
 /**
- * Revokes a standalone host's supervisor: its registration, its agent's
+ * Revokes a PC's supervisor: its registration, its agent's
  * activation and every unspent approval for that agent end together,
  * and the agent and its memory stay (ADR-0082).
  */
