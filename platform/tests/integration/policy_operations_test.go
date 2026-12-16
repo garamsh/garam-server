@@ -88,7 +88,7 @@ func TestPolicyOutbox_ADelegationWrittenReplacedOrEndedMarksItsOperatorAlone(t *
 	assert.Equal(t, []string{f.operatorMark()}, markKeys(outboxMarks(t, f.pool)), "a write")
 
 	drain()
-	second := f.replace(t, first, "grant-2", operator.OperationAgentActivate)
+	second := f.replace(t, first, "grant-2", operator.OperationBotActivate)
 	assert.Equal(t, []string{f.operatorMark()}, markKeys(outboxMarks(t, f.pool)), "a replacement")
 
 	drain()
@@ -145,7 +145,7 @@ func TestPolicyEntityState_AnOperatorHoldsTheOperationsOfItsCurrentDelegationAlo
 	other, _ := read(f.other)
 	assert.Empty(t, other, "another operator's is not its")
 
-	second := f.replace(t, first, "grant-2", operator.OperationAgentActivate)
+	second := f.replace(t, first, "grant-2", operator.OperationBotActivate)
 	ops, _ = read(f.hosted)
 	assert.Equal(t, []string{"iam:bot.activate"}, ops, "a replaced grant is what then stands, not both")
 
@@ -174,7 +174,7 @@ func TestPolicyDelivery_ADelegationIsDeliveredAsOperationsAndItsEndAsNone(t *tes
 	assert.Equal(t, []string{"iam:bot.configure", "iam:bot.create"}, ops, "a write")
 	assert.Empty(t, outboxMarks(t, f.pool))
 
-	second := f.replace(t, first, "grant-2", operator.OperationAgentActivate)
+	second := f.replace(t, first, "grant-2", operator.OperationBotActivate)
 	_, err = d.pass(t)
 	require.NoError(t, err)
 	ops, _ = operationsOf(t, fake, f.hosted)
@@ -204,7 +204,7 @@ func TestPolicyDelivery_EveryDelegableOperationIsDeliveredUnderTheNameTheManifes
 		require.NoError(t, err, "the platform accepts %s", op)
 		all[i] = parsed
 	}
-	_, err := operator.ParseOperation("iam:agent-create")
+	_, err := operator.ParseOperation("iam:bot-create")
 	require.Error(t, err, "the control: a name the manifest does not list is refused")
 
 	_, created, err := f.write("grant-all", nil, f.terms(t, []grn.GRN{f.controller}, all...))

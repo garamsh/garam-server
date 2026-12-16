@@ -112,7 +112,7 @@ func TestClassify_ForeignKeyWithoutNotFound(t *testing.T) {
 // kind — which for a non-errorx driver error is KindUnknown. With the
 // unified behaviour, every domain that hits 23514 gets
 // KindInvalidArgument: a value outside the column's check is a caller
-// mistake, not an outage. This is the behaviour agent alone had; the
+// mistake, not an outage. This is the behaviour bot alone had; the
 // unification makes it the default.
 func TestClassify_CheckViolationIsInvalidArgument(t *testing.T) {
 	got := pgxerr.Classify(pgError("23514"), "report state", nil, nil)
@@ -124,7 +124,7 @@ func TestClassify_CheckViolationIsInvalidArgument(t *testing.T) {
 
 // TestClassify_RaiseExceptionIsFailedPrecondition is the other half of
 // disagreement E: P0001 from a user-defined trigger is a system-state
-// refusal, and the alternative in place before (org/ca/user, agent)
+// refusal, and the alternative in place before (org/ca/user, bot)
 // did not handle it. With the unified behaviour every domain that
 // hits P0001 gets KindFailedPrecondition. This is the behaviour authz
 // alone had; the unification makes it the default.

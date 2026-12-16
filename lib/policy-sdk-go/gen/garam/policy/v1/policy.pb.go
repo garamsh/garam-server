@@ -1098,11 +1098,11 @@ type EntityUpsert struct {
 	// may be the principal of, and an upsert of any other type that
 	// holds one is refused. Left empty, the `Operator` holds none.
 	Operations []string `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
-	// agent is the bot a `Supervisor` holds (ADR-0164), stored as its
+	// bot is the bot a `Supervisor` holds (ADR-0164), stored as its
 	// `bot` attribute (ADR-0203). It is a `Bot`, and an upsert of any
 	// other type that names one is refused. Left unset, the `Supervisor`
 	// holds none.
-	Agent         *EntityRef `protobuf:"bytes,6,opt,name=agent,proto3" json:"agent,omitempty"`
+	Bot           *EntityRef `protobuf:"bytes,6,opt,name=bot,proto3" json:"bot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1172,9 +1172,9 @@ func (x *EntityUpsert) GetOperations() []string {
 	return nil
 }
 
-func (x *EntityUpsert) GetAgent() *EntityRef {
+func (x *EntityUpsert) GetBot() *EntityRef {
 	if x != nil {
-		return x.Agent
+		return x.Bot
 	}
 	return nil
 }
@@ -2996,7 +2996,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\vevaluations\x18\x01 \x03(\v2!.garam.policy.v1.EvaluateResponseR\vevaluations\"/\n" +
 	"\tEntityRef\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xb2\x02\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xae\x02\n" +
 	"\fEntityUpsert\x12,\n" +
 	"\x03org\x18\x01 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x03org\x124\n" +
 	"\amembers\x18\x02 \x01(\v2\x1a.garam.policy.v1.EntityRefR\amembers\x124\n" +
@@ -3004,8 +3004,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\bconsents\x18\x04 \x03(\v2\x1a.garam.policy.v1.EntityRefR\bconsents\x12\x1e\n" +
 	"\n" +
 	"operations\x18\x05 \x03(\tR\n" +
-	"operations\x120\n" +
-	"\x05agent\x18\x06 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x05agent\"\x0e\n" +
+	"operations\x12,\n" +
+	"\x03bot\x18\x06 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x03bot\"\x0e\n" +
 	"\fEntityDelete\"\xdd\x01\n" +
 	"\fEntityChange\x122\n" +
 	"\x06entity\x18\x01 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x06entity\x12\x1a\n" +
@@ -3253,7 +3253,7 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	16, // 20: garam.policy.v1.EntityUpsert.members:type_name -> garam.policy.v1.EntityRef
 	16, // 21: garam.policy.v1.EntityUpsert.parents:type_name -> garam.policy.v1.EntityRef
 	16, // 22: garam.policy.v1.EntityUpsert.consents:type_name -> garam.policy.v1.EntityRef
-	16, // 23: garam.policy.v1.EntityUpsert.agent:type_name -> garam.policy.v1.EntityRef
+	16, // 23: garam.policy.v1.EntityUpsert.bot:type_name -> garam.policy.v1.EntityRef
 	16, // 24: garam.policy.v1.EntityChange.entity:type_name -> garam.policy.v1.EntityRef
 	17, // 25: garam.policy.v1.EntityChange.upsert:type_name -> garam.policy.v1.EntityUpsert
 	18, // 26: garam.policy.v1.EntityChange.delete:type_name -> garam.policy.v1.EntityDelete

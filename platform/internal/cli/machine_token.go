@@ -10,26 +10,26 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // identityTokens answers what a token presented on the machine listener
 // stands for, from the domain that issued it, which its prefix names
-// (ADR-0100): an operator's from internal/operator, an agent's and a
-// supervisor's from internal/agent, and an app's instance's from
+// (ADR-0100): an operator's from internal/operator, a bot's and a
+// supervisor's from internal/bot, and an app's instance's from
 // internal/app (ADR-0184, ADR-0192). It is read on every request that
 // presents a token, so what it reads beside the token — the operator's
-// registration, the agent's assignment and lineage, or the supervisor's
+// registration, the bot's assignment and lineage, or the supervisor's
 // registration — refuses a deleted operator, a withdrawn key, a
 // re-issued supervisor credential, a reassignment, a recovery or a
 // revocation from the next request.
 type identityTokens struct {
 	operators   operator.TokenStore
-	agents      agent.AccessTokenStore
-	supervisors agent.SupervisorTokenStore
+	bots        bot.AccessTokenStore
+	supervisors bot.SupervisorTokenStore
 	instances   app.CredentialStore
 }
 
@@ -39,9 +39,9 @@ func (k identityTokens) Resolve(ctx context.Context, token string) (machine.Bear
 	switch {
 	case operator.WellFormed(token, operator.TokenPrefix):
 		return k.operator(ctx, token)
-	case agent.WellFormedAccessToken(token):
-		return k.agent(ctx, token)
-	case agent.WellFormedSupervisorSecret(token, agent.SupervisorTokenPrefix):
+	case bot.WellFormedAccessToken(token):
+		return k.bot(ctx, token)
+	case bot.WellFormedSupervisorSecret(token, bot.SupervisorTokenPrefix):
 		return k.supervisor(ctx, token)
 	case app.WellFormed(token, app.TokenPrefix):
 		return k.instance(ctx, token)
@@ -60,22 +60,22 @@ func (k identityTokens) operator(ctx context.Context, token string) (machine.Bea
 	return machine.Bearer{Subject: holder.Operator, ExpiresAt: holder.ExpiresAt}, nil
 }
 
-func (k identityTokens) agent(ctx context.Context, token string) (machine.Bearer, error) {
-	holder, err := k.agents.ResolveAccessToken(ctx, agent.HashAccessToken(token))
+func (k identityTokens) bot(ctx context.Context, token string) (machine.Bearer, error) {
+	holder, err := k.bots.ResolveAccessToken(ctx, bot.HashAccessToken(token))
 	if err != nil {
 		return machine.Bearer{}, unresolved(err)
 	}
 	if holder.Audience != nil {
 		return machine.Bearer{}, minted()
 	}
-	return machine.Bearer{Subject: holder.Agent, Serial: holder.Serial,
+	return machine.Bearer{Subject: holder.Bot, Serial: holder.Serial,
 		IssuedAt: holder.IssuedAt, ExpiresAt: holder.ExpiresAt}, nil
 }
 
 // supervisor resolves a host's supervisor token, read
 // joined to a registration that has not ended (ADR-0100).
 func (k identityTokens) supervisor(ctx context.Context, token string) (machine.Bearer, error) {
-	holder, err := k.supervisors.ResolveSupervisorToken(ctx, agent.HashSupervisorSecret(token))
+	holder, err := k.supervisors.ResolveSupervisorToken(ctx, bot.HashSupervisorSecret(token))
 	if err != nil {
 		return machine.Bearer{}, unresolved(err)
 	}
@@ -96,7 +96,7 @@ func (k identityTokens) instance(ctx context.Context, token string) (machine.Bea
 }
 
 // registeredOperators answers whether an organization holds a record
-// of an operator, which an agent token's audience must be (ADR-0100).
+// of an operator, which a bot access token's audience must be (ADR-0100).
 type registeredOperators struct {
 	operators operator.Store
 }
@@ -228,7 +228,7 @@ func exchangeMethod(r *http.Request) (string, bool) {
 		return exchangeOperatorPrivateKeyJWT, true
 	case http.MethodPost + " /tokens":
 		credential := r.Header.Get("Authorization")
-		if strings.HasPrefix(credential, operator.CredentialScheme+" "+agent.SupervisorCredentialPrefix) {
+		if strings.HasPrefix(credential, operator.CredentialScheme+" "+bot.SupervisorCredentialPrefix) {
 			return exchangeSupervisorSharedSecret, true
 		}
 		return exchangeUnrecognised, true
@@ -272,8 +272,8 @@ func recordIssuances(evidence *machine.Evidence) func(http.Handler) http.Handler
 // issuancePath names the evidence path of a request to a route that
 // issues a token.
 func issuancePath(r *http.Request) (machine.Path, bool) {
-	if r.Pattern == http.MethodPost+" /agents/{agent}/tokens" {
-		return machine.PathAgentMint, true
+	if r.Pattern == http.MethodPost+" /bots/{bot}/tokens" {
+		return machine.PathBotMint, true
 	}
 	switch method, _ := exchangeMethod(r); method {
 	case exchangeOperatorPrivateKeyJWT:

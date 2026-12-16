@@ -15,99 +15,45 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AgentAdmissionCredentialDelivery.
+// Defines values for BotAdmissionCredentialDelivery.
 const (
-	MintAgentToken AgentAdmissionCredentialDelivery = "mintAgentToken"
+	MintBotAccessToken BotAdmissionCredentialDelivery = "mintBotAccessToken"
 )
 
-// Valid indicates whether the value is a known member of the AgentAdmissionCredentialDelivery enum.
-func (e AgentAdmissionCredentialDelivery) Valid() bool {
+// Valid indicates whether the value is a known member of the BotAdmissionCredentialDelivery enum.
+func (e BotAdmissionCredentialDelivery) Valid() bool {
 	switch e {
-	case MintAgentToken:
+	case MintBotAccessToken:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for AgentAdmissionMode.
+// Defines values for BotAdmissionMode.
 const (
-	AgentAdmissionModeFenced AgentAdmissionMode = "fenced"
+	BotAdmissionModeFenced BotAdmissionMode = "fenced"
 )
 
-// Valid indicates whether the value is a known member of the AgentAdmissionMode enum.
-func (e AgentAdmissionMode) Valid() bool {
+// Valid indicates whether the value is a known member of the BotAdmissionMode enum.
+func (e BotAdmissionMode) Valid() bool {
 	switch e {
-	case AgentAdmissionModeFenced:
+	case BotAdmissionModeFenced:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for AgentAdmissionPlacement.
+// Defines values for BotAdmissionPlacement.
 const (
-	AgentAdmissionPlacementManaged AgentAdmissionPlacement = "managed"
+	BotAdmissionPlacementManaged BotAdmissionPlacement = "managed"
 )
 
-// Valid indicates whether the value is a known member of the AgentAdmissionPlacement enum.
-func (e AgentAdmissionPlacement) Valid() bool {
+// Valid indicates whether the value is a known member of the BotAdmissionPlacement enum.
+func (e BotAdmissionPlacement) Valid() bool {
 	switch e {
-	case AgentAdmissionPlacementManaged:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEnrollmentApprovalPlacement.
-const (
-	AgentEnrollmentApprovalPlacementManaged AgentEnrollmentApprovalPlacement = "managed"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentApprovalPlacement enum.
-func (e AgentEnrollmentApprovalPlacement) Valid() bool {
-	switch e {
-	case AgentEnrollmentApprovalPlacementManaged:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEnrollmentBindingPlacement.
-const (
-	AgentEnrollmentBindingPlacementDirect  AgentEnrollmentBindingPlacement = "direct"
-	AgentEnrollmentBindingPlacementManaged AgentEnrollmentBindingPlacement = "managed"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentBindingPlacement enum.
-func (e AgentEnrollmentBindingPlacement) Valid() bool {
-	switch e {
-	case AgentEnrollmentBindingPlacementDirect:
-		return true
-	case AgentEnrollmentBindingPlacementManaged:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentPresenceReportStatus.
-const (
-	Away    AgentPresenceReportStatus = "away"
-	Offline AgentPresenceReportStatus = "offline"
-	Online  AgentPresenceReportStatus = "online"
-)
-
-// Valid indicates whether the value is a known member of the AgentPresenceReportStatus enum.
-func (e AgentPresenceReportStatus) Valid() bool {
-	switch e {
-	case Away:
-		return true
-	case Offline:
-		return true
-	case Online:
+	case BotAdmissionPlacementManaged:
 		return true
 	default:
 		return false
@@ -129,6 +75,60 @@ func (e BotAvailabilityStatus) Valid() bool {
 	case BotAvailabilityStatusTrue:
 		return true
 	case BotAvailabilityStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEnrollmentApprovalPlacement.
+const (
+	BotEnrollmentApprovalPlacementManaged BotEnrollmentApprovalPlacement = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentApprovalPlacement enum.
+func (e BotEnrollmentApprovalPlacement) Valid() bool {
+	switch e {
+	case BotEnrollmentApprovalPlacementManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEnrollmentBindingPlacement.
+const (
+	BotEnrollmentBindingPlacementDirect  BotEnrollmentBindingPlacement = "direct"
+	BotEnrollmentBindingPlacementManaged BotEnrollmentBindingPlacement = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentBindingPlacement enum.
+func (e BotEnrollmentBindingPlacement) Valid() bool {
+	switch e {
+	case BotEnrollmentBindingPlacementDirect:
+		return true
+	case BotEnrollmentBindingPlacementManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotPresenceReportStatus.
+const (
+	Away    BotPresenceReportStatus = "away"
+	Offline BotPresenceReportStatus = "offline"
+	Online  BotPresenceReportStatus = "online"
+)
+
+// Valid indicates whether the value is a known member of the BotPresenceReportStatus enum.
+func (e BotPresenceReportStatus) Valid() bool {
+	switch e {
+	case Away:
+		return true
+	case Offline:
+		return true
+	case Online:
 		return true
 	default:
 		return false
@@ -591,108 +591,25 @@ type ActivationRequest struct {
 	// Generation The runtime's start nonce for this process.
 	Generation string `json:"generation"`
 
-	// OperationRef A durable `iam:bot.configure` reference for a pending revision, or a managed agent's own `iam:bot.create` reference for its first activation; null otherwise.
+	// OperationRef A durable `iam:bot.configure` reference for a pending revision, or a managed bot's own `iam:bot.create` reference for its first activation; null otherwise.
 	OperationRef *string `json:"operationRef"`
 
-	// ReplacesActivationId The agent's most recent activation, null only before the first.
+	// ReplacesActivationId The bot's most recent activation, null only before the first.
 	ReplacesActivationId *string `json:"replacesActivationId"`
 	RequestId            string  `json:"requestId"`
 
-	// Token The agent's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the agent presented it (ADR-0100).
+	// Token The bot's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the bot presented it (ADR-0100).
 	Token string `json:"token"`
 }
 
-// AgentAdmission defines model for AgentAdmission.
-type AgentAdmission struct {
-	Assignee string `json:"assignee"`
-
-	// CredentialDelivery The operation `assignee` delivers the agent's tokens with.
-	CredentialDelivery AgentAdmissionCredentialDelivery `json:"credentialDelivery"`
-
-	// Epoch The epoch admission assigned: a new agent's first, or the one a replacement raised. Opaque.
-	Epoch string `json:"epoch"`
-
-	// Grn Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
-	Grn string `json:"grn"`
-
-	// Lineage The credential lineage the agent's tokens are minted in.
-	Lineage openapi_types.UUID `json:"lineage"`
-
-	// Mode The execution's mode: fenced from admission, with no active generation.
-	Mode      AgentAdmissionMode      `json:"mode"`
-	Placement AgentAdmissionPlacement `json:"placement"`
+// AuthorityIntrospection defines model for AuthorityIntrospection.
+type AuthorityIntrospection struct {
+	// Authority The opaque authority, carried in the body so it never reaches a URL.
+	Authority string `json:"authority"`
 }
 
-// AgentAdmissionCredentialDelivery The operation `assignee` delivers the agent's tokens with.
-type AgentAdmissionCredentialDelivery string
-
-// AgentAdmissionMode The execution's mode: fenced from admission, with no active generation.
-type AgentAdmissionMode string
-
-// AgentAdmissionPlacement defines model for AgentAdmission.Placement.
-type AgentAdmissionPlacement string
-
-// AgentEnrollmentApproval defines model for AgentEnrollmentApproval.
-type AgentEnrollmentApproval struct {
-	ApprovalId openapi_types.UUID `json:"approvalId"`
-	Assignee   string             `json:"assignee"`
-
-	// Name The name the approval binds, absent where it binds none.
-	Name         *string                          `json:"name,omitempty"`
-	OperationRef string                           `json:"operationRef"`
-	Placement    AgentEnrollmentApprovalPlacement `json:"placement"`
-
-	// Replaces The agent a replacement moves and the assignment it expects to move it from (ADR-0107).
-	Replaces  *AgentEnrollmentReplacement `json:"replaces,omitempty"`
-	RequestId string                      `json:"requestId"`
-}
-
-// AgentEnrollmentApprovalPlacement defines model for AgentEnrollmentApproval.Placement.
-type AgentEnrollmentApprovalPlacement string
-
-// AgentEnrollmentBinding defines model for AgentEnrollmentBinding.
-type AgentEnrollmentBinding struct {
-	// Assignee The operator GRN the agent is assigned to, its controller.
-	Assignee string `json:"assignee"`
-
-	// Name What the organization calls the new agent, trimmed, 1 to 100 characters (ADR-0119). Optional; it is part of what a retry repeats, so a retry asking for another name is a conflict. A replacement keeps the agent's name and carries none.
-	Name *string `json:"name,omitempty"`
-
-	// OperationRef The member's durable `iam:bot.create` reference, or for a replacement its `iam:bot.replace` reference.
-	OperationRef string `json:"operationRef"`
-
-	// Placement Where the runtime runs: `managed`, provisioned by the Operator, or `direct`, running independently of it, which is refused until #1355 decides its writer proof.
-	Placement AgentEnrollmentBindingPlacement `json:"placement"`
-
-	// Replaces The agent a replacement moves and the assignment it expects to move it from (ADR-0107).
-	Replaces *AgentEnrollmentReplacement `json:"replaces,omitempty"`
-
-	// RequestId The request identifier the member's reference was minted under.
-	RequestId string `json:"requestId"`
-}
-
-// AgentEnrollmentBindingPlacement Where the runtime runs: `managed`, provisioned by the Operator, or `direct`, running independently of it, which is refused until #1355 decides its writer proof.
-type AgentEnrollmentBindingPlacement string
-
-// AgentEnrollmentReplacement The agent a replacement moves and the assignment it expects to move it from (ADR-0107).
-type AgentEnrollmentReplacement struct {
-	Agent            string `json:"agent"`
-	ExpectedAssignee string `json:"expectedAssignee"`
-	ExpectedEpoch    string `json:"expectedEpoch"`
-}
-
-// AgentPresenceReport One agent's account of whether it is here, at the epoch its assignment is on.
-type AgentPresenceReport struct {
-	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
-	Epoch  int                       `json:"epoch"`
-	Status AgentPresenceReportStatus `json:"status"`
-}
-
-// AgentPresenceReportStatus defines model for AgentPresenceReport.Status.
-type AgentPresenceReportStatus string
-
-// AgentToken defines model for AgentToken.
-type AgentToken struct {
+// BotAccessToken defines model for BotAccessToken.
+type BotAccessToken struct {
 	// Audience The hosted operator the token is minted for, where one was asked for.
 	Audience *string `json:"audience,omitempty"`
 
@@ -702,7 +619,7 @@ type AgentToken struct {
 	// ExpiresAt When garam stops accepting the token.
 	ExpiresAt time.Time `json:"expiresAt"`
 
-	// Grn The agent the token authenticates as.
+	// Grn The bot the token authenticates as.
 	//
 	// Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
 	Grn string `json:"grn"`
@@ -714,11 +631,35 @@ type AgentToken struct {
 	Token string `json:"token"`
 }
 
-// AuthorityIntrospection defines model for AuthorityIntrospection.
-type AuthorityIntrospection struct {
-	// Authority The opaque authority, carried in the body so it never reaches a URL.
-	Authority string `json:"authority"`
+// BotAdmission defines model for BotAdmission.
+type BotAdmission struct {
+	Assignee string `json:"assignee"`
+
+	// CredentialDelivery The operation `assignee` delivers the bot's access tokens with.
+	CredentialDelivery BotAdmissionCredentialDelivery `json:"credentialDelivery"`
+
+	// Epoch The epoch admission assigned: a new bot's first, or the one a replacement raised. Opaque.
+	Epoch string `json:"epoch"`
+
+	// Grn Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
+	Grn string `json:"grn"`
+
+	// Lineage The credential lineage the bot's access tokens are minted in.
+	Lineage openapi_types.UUID `json:"lineage"`
+
+	// Mode The execution's mode: fenced from admission, with no active generation.
+	Mode      BotAdmissionMode      `json:"mode"`
+	Placement BotAdmissionPlacement `json:"placement"`
 }
+
+// BotAdmissionCredentialDelivery The operation `assignee` delivers the bot's access tokens with.
+type BotAdmissionCredentialDelivery string
+
+// BotAdmissionMode The execution's mode: fenced from admission, with no active generation.
+type BotAdmissionMode string
+
+// BotAdmissionPlacement defines model for BotAdmission.Placement.
+type BotAdmissionPlacement string
 
 // BotAvailability Whether a bot can take a message, as garam judges it from what its place reported and by garam's own clock (ADR-0197).
 type BotAvailability struct {
@@ -774,7 +715,66 @@ type BotDelivery struct {
 	Signature string `json:"signature"`
 }
 
-// BoundAssignment Where the agent ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
+// BotEnrollmentApproval defines model for BotEnrollmentApproval.
+type BotEnrollmentApproval struct {
+	ApprovalId openapi_types.UUID `json:"approvalId"`
+	Assignee   string             `json:"assignee"`
+
+	// Name The name the approval binds, absent where it binds none.
+	Name         *string                        `json:"name,omitempty"`
+	OperationRef string                         `json:"operationRef"`
+	Placement    BotEnrollmentApprovalPlacement `json:"placement"`
+
+	// Replaces The bot a replacement moves and the assignment it expects to move it from (ADR-0107).
+	Replaces  *BotEnrollmentReplacement `json:"replaces,omitempty"`
+	RequestId string                    `json:"requestId"`
+}
+
+// BotEnrollmentApprovalPlacement defines model for BotEnrollmentApproval.Placement.
+type BotEnrollmentApprovalPlacement string
+
+// BotEnrollmentBinding defines model for BotEnrollmentBinding.
+type BotEnrollmentBinding struct {
+	// Assignee The operator GRN the bot is assigned to, its controller.
+	Assignee string `json:"assignee"`
+
+	// Name What the organization calls the new bot, trimmed, 1 to 100 characters (ADR-0119). Optional; it is part of what a retry repeats, so a retry asking for another name is a conflict. A replacement keeps the bot's name and carries none.
+	Name *string `json:"name,omitempty"`
+
+	// OperationRef The member's durable `iam:bot.create` reference, or for a replacement its `iam:bot.replace` reference.
+	OperationRef string `json:"operationRef"`
+
+	// Placement Where the runtime runs: `managed`, provisioned by the Operator, or `direct`, running independently of it, which is refused until #1355 decides its writer proof.
+	Placement BotEnrollmentBindingPlacement `json:"placement"`
+
+	// Replaces The bot a replacement moves and the assignment it expects to move it from (ADR-0107).
+	Replaces *BotEnrollmentReplacement `json:"replaces,omitempty"`
+
+	// RequestId The request identifier the member's reference was minted under.
+	RequestId string `json:"requestId"`
+}
+
+// BotEnrollmentBindingPlacement Where the runtime runs: `managed`, provisioned by the Operator, or `direct`, running independently of it, which is refused until #1355 decides its writer proof.
+type BotEnrollmentBindingPlacement string
+
+// BotEnrollmentReplacement The bot a replacement moves and the assignment it expects to move it from (ADR-0107).
+type BotEnrollmentReplacement struct {
+	Bot              string `json:"bot"`
+	ExpectedAssignee string `json:"expectedAssignee"`
+	ExpectedEpoch    string `json:"expectedEpoch"`
+}
+
+// BotPresenceReport One bot's account of whether it is here, at the epoch its assignment is on.
+type BotPresenceReport struct {
+	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
+	Epoch  int                     `json:"epoch"`
+	Status BotPresenceReportStatus `json:"status"`
+}
+
+// BotPresenceReportStatus defines model for BotPresenceReport.Status.
+type BotPresenceReportStatus string
+
+// BoundAssignment Where the bot ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
 type BoundAssignment struct {
 	// Epoch Opaque.
 	Epoch       string `json:"epoch"`
@@ -798,17 +798,17 @@ type Claim struct {
 	// Message One stored message, under an identifier the queue minted.
 	Message Message `json:"message"`
 
-	// Signature garam's signature over this hand-out, a compact JWS signed with ES256 and typed `agent-message+jwt` (ADR-0101). Its claims name the issuer, the sender garam vouches for, the recipient as audience and its organization, the message's identifier, the content's digest, and an expiry the lease ceiling after the claim was taken. Each claim signs afresh, and every attempt of one message carries the same content and identifier under it.
+	// Signature garam's signature over this hand-out, a compact JWS signed with ES256 and typed `bot-message+jwt` (ADR-0101). Its claims name the issuer, the sender garam vouches for, the recipient as audience and its organization, the message's identifier, the content's digest, and an expiry the lease ceiling after the claim was taken. Each claim signs afresh, and every attempt of one message carries the same content and identifier under it.
 	Signature *string `json:"signature,omitempty"`
 
-	// Watchers How many streams garam was holding for this agent when it answered, which is what says whether to forward the turn's events (ADR-0022). Zero is the ordinary answer and the field is always here: garam stores nothing for an agent nobody watches, so it is answered in the same shape as one somebody watches. Every renewal carries the count again, so a person who opened the view mid-turn is seen without a call of their own — and one who left is stopped forwarding to.
+	// Watchers How many streams garam was holding for this bot when it answered, which is what says whether to forward the turn's events (ADR-0022). Zero is the ordinary answer and the field is always here: garam stores nothing for a bot nobody watches, so it is answered in the same shape as one somebody watches. Every renewal carries the count again, so a person who opened the view mid-turn is seen without a call of their own — and one who left is stopped forwarding to.
 	Watchers int `json:"watchers"`
 }
 
 // ControllerIntrospection defines model for ControllerIntrospection.
 type ControllerIntrospection struct {
-	// Agent An agent GRN, to prove that agent's placement on the controller. Absent or null proves the controller alone.
-	Agent *string `json:"agent"`
+	// Bot A bot GRN, to prove that bot's placement on the controller. Absent or null proves the controller alone.
+	Bot *string `json:"bot"`
 
 	// Token The token the controller exchanged its credential for to be shown to the caller, exactly as the controller presented it (ADR-0100).
 	Token string `json:"token"`
@@ -816,8 +816,8 @@ type ControllerIntrospection struct {
 
 // ControllerProof defines model for ControllerProof.
 type ControllerProof struct {
-	// Agent The agent's current placement, null where no agent was supplied.
-	Agent *ProvenAgent `json:"agent"`
+	// Bot The bot's current placement, null where no bot was supplied.
+	Bot *ProvenBot `json:"bot"`
 
 	// Operator The controller's GRN.
 	Operator string `json:"operator"`
@@ -877,7 +877,7 @@ type ExecutionIntrospection struct {
 	// ActivationId The current activation, null when none is.
 	ActivationId *string `json:"activationId"`
 
-	// Assignee What the agent is assigned to, an operator or a supervisor.
+	// Assignee What the bot is assigned to, an operator or a supervisor.
 	Assignee   string                           `json:"assignee"`
 	Credential ExecutionIntrospectionCredential `json:"credential"`
 
@@ -901,7 +901,7 @@ type ExecutionIntrospectionRequest struct {
 	// Generation A generation to compare with the active one.
 	Generation *string `json:"generation"`
 
-	// Token The agent's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the agent presented it (ADR-0100).
+	// Token The bot's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the bot presented it (ADR-0100).
 	Token string `json:"token"`
 }
 
@@ -962,8 +962,8 @@ type MachineToken struct {
 	Token string `json:"token"`
 }
 
-// ManagedAgent defines model for ManagedAgent.
-type ManagedAgent struct {
+// ManagedBot defines model for ManagedBot.
+type ManagedBot struct {
 	// Epoch The first assignment's epoch. Opaque.
 	Epoch string `json:"epoch"`
 
@@ -971,9 +971,9 @@ type ManagedAgent struct {
 	Grn string `json:"grn"`
 }
 
-// ManagedAgentRequest defines model for ManagedAgentRequest.
-type ManagedAgentRequest struct {
-	// Name What the organization calls the new agent, trimmed, 1 to 100 characters (ADR-0119). Optional; it is part of what a retry repeats, so a retry asking for another name is a conflict.
+// ManagedBotRequest defines model for ManagedBotRequest.
+type ManagedBotRequest struct {
+	// Name What the organization calls the new bot, trimmed, 1 to 100 characters (ADR-0119). Optional; it is part of what a retry repeats, so a retry asking for another name is a conflict.
 	Name *string `json:"name,omitempty"`
 
 	// OperationRef The member's durable `iam:bot.create` reference.
@@ -1057,13 +1057,13 @@ type MessageStatus struct {
 
 // MessageSubmission What a sender supplies. Who is sending is the token's to say.
 type MessageSubmission struct {
-	// Body The message itself. The queue carries it and never reads it, so it may be empty. It is bounded (ADR-0034): `maxLength` counts characters, so the bound is 65536 of them — well past any plausible agent turn — and UTF-8 spends up to four bytes on each, so a body weighs up to 256 KiB. The bound is what keeps the table's worst case arithmetic, and 256 KiB is the figure that arithmetic runs on: size a buffer or a row estimate against it, not against the character count.
+	// Body The message itself. The queue carries it and never reads it, so it may be empty. It is bounded (ADR-0034): `maxLength` counts characters, so the bound is 65536 of them — well past any plausible bot turn — and UTF-8 spends up to four bytes on each, so a body weighs up to 256 KiB. The bound is what keeps the table's worst case arithmetic, and 256 KiB is the figure that arithmetic runs on: size a buffer or a row estimate against it, not against the character count.
 	Body string `json:"body"`
 
 	// IdempotencyKey The sender's own key for this message. Posting the same key twice stores one message and answers with it both times.
 	IdempotencyKey string `json:"idempotencyKey"`
 
-	// Recipient GRN of the identity the message is addressed to. It does not have to name an agent garam knows.
+	// Recipient GRN of the identity the message is addressed to. It does not have to name a bot garam knows.
 	//
 	// Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
 	Recipient string `json:"recipient"`
@@ -1110,12 +1110,12 @@ type OperationBinding struct {
 	// ActorGrn The user the operation is performed for.
 	ActorGrn string `json:"actorGrn"`
 
-	// Assignment Where the agent ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
+	// Assignment Where the bot ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
 	Assignment  *BoundAssignment `json:"assignment,omitempty"`
 	AudienceGrn string           `json:"audienceGrn"`
 	BodySha256  string           `json:"bodySha256"`
 
-	// DestinationGrn Present for `iam:bot.replace` alone: the controller the replacement moves the agent to, which `admitAgentEnrollment` compares with the binding's assignee (ADR-0107).
+	// DestinationGrn Present for `iam:bot.replace` alone: the controller the replacement moves the bot to, which `admitBotEnrollment` compares with the binding's assignee (ADR-0107).
 	DestinationGrn *string `json:"destinationGrn,omitempty"`
 
 	// ExpiresAt When the presented authority stops being usable. Absent on a reference check.
@@ -1131,7 +1131,7 @@ type OperationBinding struct {
 	// RequestTarget Present for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read`, `iam:bot.execution-read` and `iam:operator.read`, absent for every other operation. It is the exact origin-form request target the console sent: the escaped path and the raw query, with no scheme or authority, including any path prefix of the registered control endpoint. Compare it, before decoding, routing or reading any data, with the target the request arrived with, byte for byte; the empty body's digest does not tell one read from another.
 	RequestTarget *string `json:"requestTarget,omitempty"`
 
-	// TargetGrn The controller for `iam:bot.create`; the agent for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace`; the organization for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
+	// TargetGrn The controller for `iam:bot.create`; the bot for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace`; the organization for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
 	TargetGrn string `json:"targetGrn"`
 }
 
@@ -1151,46 +1151,46 @@ type OutboxSubmission struct {
 	// IdempotencyKey The entry's own identifier, unchanged on every attempt. The first message stored under it is the one every later attempt is answered with.
 	IdempotencyKey string `json:"idempotencyKey"`
 
-	// Recipient GRN of the identity the message is addressed to. It does not have to name an agent garam knows.
+	// Recipient GRN of the identity the message is addressed to. It does not have to name a bot garam knows.
 	//
 	// Example: grn:acme/iam/bot/0a1b2c3d4e5f6071
 	Recipient string `json:"recipient"`
 }
 
-// ProvenAgent defines model for ProvenAgent.
-type ProvenAgent struct {
+// ProvenBot defines model for ProvenBot.
+type ProvenBot struct {
 	// Epoch The current assignment's epoch. Opaque; compare it for equality only.
 	Epoch string `json:"epoch"`
 	Grn   string `json:"grn"`
 }
 
-// ProvisioningState What the operator reports about the agent's pod. `pending` is an agent no operator has reported on yet. `provisioned` is an agent whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is an agent whose workload reports a ready replica, so its containers are running; it says nothing about whether the agent inside them works. `failed` is reserved — report it only from an observation that separates a workload that cannot start from one that is still starting, which a ready replica count does not, so a reporter reading that count alone reports `provisioned`.
+// ProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is reserved — report it only from an observation that separates a workload that cannot start from one that is still starting, which a ready replica count does not, so a reporter reading that count alone reports `provisioned`.
 type ProvisioningState string
 
-// ProvisioningStateReport One operator's account of an agent's pod, at the epoch it holds the agent. It carries no runtime state: what the agent says about itself is the agent's to report.
+// ProvisioningStateReport One operator's account of a bot's pod, at the epoch it holds the bot. It carries no runtime state: what the bot says about itself is the bot's to report.
 type ProvisioningStateReport struct {
-	// Epoch The epoch the reporter believes the assignment is on, as the agent's creation or admission answered it. garam accepts the report only at the epoch the assignment is currently on.
+	// Epoch The epoch the reporter believes the assignment is on, as the bot's creation or admission answered it. garam accepts the report only at the epoch the assignment is currently on.
 	Epoch int `json:"epoch"`
 
-	// State What the operator reports about the agent's pod. `pending` is an agent no operator has reported on yet. `provisioned` is an agent whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is an agent whose workload reports a ready replica, so its containers are running; it says nothing about whether the agent inside them works. `failed` is reserved — report it only from an observation that separates a workload that cannot start from one that is still starting, which a ready replica count does not, so a reporter reading that count alone reports `provisioned`.
+	// State What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is reserved — report it only from an observation that separates a workload that cannot start from one that is still starting, which a ready replica count does not, so a reporter reading that count alone reports `provisioned`.
 	State ProvisioningState `json:"state"`
 }
 
-// RecoveredCredential The agent and its new lineage; the assignee mints the agent's tokens in it (ADR-0100).
+// RecoveredCredential The bot and its new lineage; the assignee mints the bot's tokens in it (ADR-0100).
 type RecoveredCredential struct {
 	Grn     string `json:"grn"`
 	Lineage string `json:"lineage"`
 }
 
-// RuntimeState What the agent reports about itself. `unknown` is an agent that has not reported since it was created.
+// RuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created.
 type RuntimeState string
 
-// RuntimeStateReport One agent's account of itself, at the epoch its assignment is on. It carries no provisioning state: what the pod looks like from outside is the operator's to report.
+// RuntimeStateReport One bot's account of itself, at the epoch its assignment is on. It carries no provisioning state: what the pod looks like from outside is the operator's to report.
 type RuntimeStateReport struct {
-	// Epoch The epoch the reporter believes the assignment is on. An agent is told it by the operator that constructed it; garam serves it to the agent on no route.
+	// Epoch The epoch the reporter believes the assignment is on. A bot is told it by the operator that constructed it; garam serves it to the bot on no route.
 	Epoch int `json:"epoch"`
 
-	// State What the agent reports about itself. `unknown` is an agent that has not reported since it was created.
+	// State What the bot reports about itself. `unknown` is a bot that has not reported since it was created.
 	State RuntimeState `json:"state"`
 }
 
@@ -1199,17 +1199,17 @@ type StandaloneEnrollment struct {
 	// Credential The supervisor's credential, prefixed `garam_sc_`, answered by this call alone. garam stores only its hash, and a retry re-issues it.
 	Credential string `json:"credential"`
 
-	// Epoch Opaque. The assignment epoch the supervisor holds the agent at.
+	// Epoch Opaque. The assignment epoch the supervisor holds the bot at.
 	Epoch string `json:"epoch"`
 
-	// Grn The agent's GRN.
+	// Grn The bot's GRN.
 	Grn     string             `json:"grn"`
 	Lineage openapi_types.UUID `json:"lineage"`
 
-	// Placement Where the host runs its agent's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
+	// Placement Where the host runs its bot's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
 	Placement StandaloneEnrollmentPlacement `json:"placement"`
 
-	// ReplacesActivationId Under a replacement alone: the agent's most recent activation as the replacement found it, current or ended, read under the execution lock the move held. The new supervisor's first `activateAgent` names it as `replacesActivationId`, which garam requires, and a host whose supervisor has never activated has no other way to learn it. A replay answers the same one. Absent for a new agent and for an agent never activated.
+	// ReplacesActivationId Under a replacement alone: the bot's most recent activation as the replacement found it, current or ended, read under the execution lock the move held. The new supervisor's first `activateBot` names it as `replacesActivationId`, which garam requires, and a host whose supervisor has never activated has no other way to learn it. A replay answers the same one. Absent for a new bot and for a bot never activated.
 	ReplacesActivationId *openapi_types.UUID `json:"replacesActivationId,omitempty"`
 
 	// ServerRootPem The garam server root, which the host verifies garam's listener against (ADR-0040).
@@ -1217,7 +1217,7 @@ type StandaloneEnrollment struct {
 	SupervisorGrn string `json:"supervisorGrn"`
 }
 
-// StandaloneEnrollmentPlacement Where the host runs its agent's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
+// StandaloneEnrollmentPlacement Where the host runs its bot's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
 type StandaloneEnrollmentPlacement string
 
 // StandaloneEnrollmentRequest defines model for StandaloneEnrollmentRequest.
@@ -1281,7 +1281,7 @@ type TokenRequestRequestedTokenType string
 // TokenRequestSubjectTokenType garam's own token type, whose value is a bot's GRN, for the bot token exchange; the access token type for the service token exchange.
 type TokenRequestSubjectTokenType string
 
-// TurnEvent One event from the agent's monitoring stream, as the agent platform emitted it. garam carries it and never reads it, so what a kind means and what a body holds are the platform's to say.
+// TurnEvent One event from the bot's monitoring stream, as the bot platform emitted it. garam carries it and never reads it, so what a kind means and what a body holds are the platform's to say.
 type TurnEvent struct {
 	// Body The event itself. It may be empty and it may span lines.
 	Body string `json:"body"`
@@ -1293,17 +1293,14 @@ type TurnEvent struct {
 // ActivationId defines model for activation.
 type ActivationId = string
 
-// AgentGrn defines model for agent.
-type AgentGrn = string
-
-// AgentEnrollmentContractVersion defines model for agentEnrollmentContractVersion.
-type AgentEnrollmentContractVersion = string
-
 // ApprovalId defines model for approval.
 type ApprovalId = string
 
 // BotGrn defines model for bot.
 type BotGrn = string
+
+// BotEnrollmentContractVersion defines model for botEnrollmentContractVersion.
+type BotEnrollmentContractVersion = string
 
 // ClaimId defines model for claim.
 type ClaimId = string
@@ -1338,8 +1335,8 @@ type StandaloneContractVersion = string
 // TokenContractVersion defines model for tokenContractVersion.
 type TokenContractVersion = string
 
-// AgentEnrollmentContractError defines model for AgentEnrollmentContractError.
-type AgentEnrollmentContractError = Error
+// BotEnrollmentContractError defines model for BotEnrollmentContractError.
+type BotEnrollmentContractError = Error
 
 // BotTokenRefused defines model for BotTokenRefused.
 type BotTokenRefused = Error
@@ -1365,52 +1362,34 @@ type StandaloneContractError = Error
 // TokenContractError defines model for TokenContractError.
 type TokenContractError = Error
 
-// PrepareAgentEnrollmentParams defines parameters for PrepareAgentEnrollment.
-type PrepareAgentEnrollmentParams struct {
-	// AgentEnrollmentContractVersion `agent-enrollment.v1`, presented beside a token (ADR-0102); any other value is refused with 400 naming it.
-	AgentEnrollmentContractVersion AgentEnrollmentContractVersion `json:"Garam-Contract-Version"`
+// PrepareBotEnrollmentParams defines parameters for PrepareBotEnrollment.
+type PrepareBotEnrollmentParams struct {
+	// BotEnrollmentContractVersion `agent-enrollment.v1`, presented beside a token (ADR-0102); any other value is refused with 400 naming it.
+	BotEnrollmentContractVersion BotEnrollmentContractVersion `json:"Garam-Contract-Version"`
 }
 
-// AdmitAgentEnrollmentParams defines parameters for AdmitAgentEnrollment.
-type AdmitAgentEnrollmentParams struct {
-	// AgentEnrollmentContractVersion `agent-enrollment.v1`, presented beside a token (ADR-0102); any other value is refused with 400 naming it.
-	AgentEnrollmentContractVersion AgentEnrollmentContractVersion `json:"Garam-Contract-Version"`
+// AdmitBotEnrollmentParams defines parameters for AdmitBotEnrollment.
+type AdmitBotEnrollmentParams struct {
+	// BotEnrollmentContractVersion `agent-enrollment.v1`, presented beside a token (ADR-0102); any other value is refused with 400 naming it.
+	BotEnrollmentContractVersion BotEnrollmentContractVersion `json:"Garam-Contract-Version"`
 }
 
-// EnrollStandaloneAgentParams defines parameters for EnrollStandaloneAgent.
-type EnrollStandaloneAgentParams struct {
+// EnrollStandaloneBotParams defines parameters for EnrollStandaloneBot.
+type EnrollStandaloneBotParams struct {
 	// StandaloneContractVersion `standalone-enrollment.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
 	StandaloneContractVersion StandaloneContractVersion `json:"Garam-Contract-Version"`
 }
 
-// ActivateAgentParams defines parameters for ActivateAgent.
-type ActivateAgentParams struct {
+// ActivateBotParams defines parameters for ActivateBot.
+type ActivateBotParams struct {
 	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
 	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
 }
 
-// DeactivateAgentParams defines parameters for DeactivateAgent.
-type DeactivateAgentParams struct {
+// DeactivateBotParams defines parameters for DeactivateBot.
+type DeactivateBotParams struct {
 	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
 	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
-}
-
-// RecoverAgentCredentialParams defines parameters for RecoverAgentCredential.
-type RecoverAgentCredentialParams struct {
-	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
-	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
-}
-
-// IntrospectAgentExecutionParams defines parameters for IntrospectAgentExecution.
-type IntrospectAgentExecutionParams struct {
-	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
-	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
-}
-
-// MintAgentTokenParams defines parameters for MintAgentToken.
-type MintAgentTokenParams struct {
-	// TokenContractVersion Must be `machine-token.v1` (ADR-0100); any other value is refused with 400 naming it.
-	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
 }
 
 // GetBotAvailabilityParams defines parameters for GetBotAvailability.
@@ -1420,6 +1399,18 @@ type GetBotAvailabilityParams struct {
 
 	// Wait Seconds to hold for a change, 0 to 50; 0 where absent.
 	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+}
+
+// RecoverBotCredentialParams defines parameters for RecoverBotCredential.
+type RecoverBotCredentialParams struct {
+	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
+	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
+}
+
+// IntrospectBotExecutionParams defines parameters for IntrospectBotExecution.
+type IntrospectBotExecutionParams struct {
+	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
+	ExecutionContractVersion ExecutionContractVersion `json:"Garam-Contract-Version"`
 }
 
 // PollBotMailboxParams defines parameters for PollBotMailbox.
@@ -1432,6 +1423,12 @@ type PollBotMailboxParams struct {
 type AckBotMailboxParams struct {
 	// Cursor The `cursor` a poll for this bot answered.
 	Cursor string `form:"cursor" json:"cursor"`
+}
+
+// MintBotAccessTokenParams defines parameters for MintBotAccessToken.
+type MintBotAccessTokenParams struct {
+	// TokenContractVersion Must be `machine-token.v1` (ADR-0100); any other value is refused with 400 naming it.
+	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
 }
 
 // ListDefaultClusterInstancesParams defines parameters for ListDefaultClusterInstances.
@@ -1461,8 +1458,8 @@ type IntrospectControllerParams struct {
 	ContractVersion ContractVersion `json:"Garam-Contract-Version"`
 }
 
-// CreateManagedAgentParams defines parameters for CreateManagedAgent.
-type CreateManagedAgentParams struct {
+// CreateManagedBotParams defines parameters for CreateManagedBot.
+type CreateManagedBotParams struct {
 	// EnrollmentContractVersion `managed-enrollment.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
 	EnrollmentContractVersion EnrollmentContractVersion `json:"Garam-Contract-Version"`
 }
@@ -1479,26 +1476,26 @@ type ExchangeTokenParams struct {
 	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
 }
 
-// PrepareAgentEnrollmentJSONRequestBody defines body for PrepareAgentEnrollment for application/json ContentType.
-type PrepareAgentEnrollmentJSONRequestBody = AgentEnrollmentBinding
+// PrepareBotEnrollmentJSONRequestBody defines body for PrepareBotEnrollment for application/json ContentType.
+type PrepareBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 
-// AdmitAgentEnrollmentJSONRequestBody defines body for AdmitAgentEnrollment for application/json ContentType.
-type AdmitAgentEnrollmentJSONRequestBody = AgentEnrollmentBinding
+// AdmitBotEnrollmentJSONRequestBody defines body for AdmitBotEnrollment for application/json ContentType.
+type AdmitBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 
-// EnrollStandaloneAgentJSONRequestBody defines body for EnrollStandaloneAgent for application/json ContentType.
-type EnrollStandaloneAgentJSONRequestBody = StandaloneEnrollmentRequest
+// EnrollStandaloneBotJSONRequestBody defines body for EnrollStandaloneBot for application/json ContentType.
+type EnrollStandaloneBotJSONRequestBody = StandaloneEnrollmentRequest
 
-// ActivateAgentJSONRequestBody defines body for ActivateAgent for application/json ContentType.
-type ActivateAgentJSONRequestBody = ActivationRequest
+// ActivateBotJSONRequestBody defines body for ActivateBot for application/json ContentType.
+type ActivateBotJSONRequestBody = ActivationRequest
 
-// RecoverAgentCredentialJSONRequestBody defines body for RecoverAgentCredential for application/json ContentType.
-type RecoverAgentCredentialJSONRequestBody = CredentialRecoveryRequest
+// RecoverBotCredentialJSONRequestBody defines body for RecoverBotCredential for application/json ContentType.
+type RecoverBotCredentialJSONRequestBody = CredentialRecoveryRequest
 
-// IntrospectAgentExecutionJSONRequestBody defines body for IntrospectAgentExecution for application/json ContentType.
-type IntrospectAgentExecutionJSONRequestBody = ExecutionIntrospectionRequest
+// IntrospectBotExecutionJSONRequestBody defines body for IntrospectBotExecution for application/json ContentType.
+type IntrospectBotExecutionJSONRequestBody = ExecutionIntrospectionRequest
 
-// ReportAgentPresenceJSONRequestBody defines body for ReportAgentPresence for application/json ContentType.
-type ReportAgentPresenceJSONRequestBody = AgentPresenceReport
+// ReportBotPresenceJSONRequestBody defines body for ReportBotPresence for application/json ContentType.
+type ReportBotPresenceJSONRequestBody = BotPresenceReport
 
 // ReportProvisioningStateJSONRequestBody defines body for ReportProvisioningState for application/json ContentType.
 type ReportProvisioningStateJSONRequestBody = ProvisioningStateReport
@@ -1506,8 +1503,8 @@ type ReportProvisioningStateJSONRequestBody = ProvisioningStateReport
 // ReportRuntimeStateJSONRequestBody defines body for ReportRuntimeState for application/json ContentType.
 type ReportRuntimeStateJSONRequestBody = RuntimeStateReport
 
-// MintAgentTokenJSONRequestBody defines body for MintAgentToken for application/json ContentType.
-type MintAgentTokenJSONRequestBody = TokenExchange
+// MintBotAccessTokenJSONRequestBody defines body for MintBotAccessToken for application/json ContentType.
+type MintBotAccessTokenJSONRequestBody = TokenExchange
 
 // ForwardTurnEventJSONRequestBody defines body for ForwardTurnEvent for application/json ContentType.
 type ForwardTurnEventJSONRequestBody = TurnEvent
@@ -1527,8 +1524,8 @@ type IntrospectOperationAuthorityJSONRequestBody = AuthorityIntrospection
 // IntrospectControllerJSONRequestBody defines body for IntrospectController for application/json ContentType.
 type IntrospectControllerJSONRequestBody = ControllerIntrospection
 
-// CreateManagedAgentJSONRequestBody defines body for CreateManagedAgent for application/json ContentType.
-type CreateManagedAgentJSONRequestBody = ManagedAgentRequest
+// CreateManagedBotJSONRequestBody defines body for CreateManagedBot for application/json ContentType.
+type CreateManagedBotJSONRequestBody = ManagedBotRequest
 
 // PostOutboxMessageJSONRequestBody defines body for PostOutboxMessage for application/json ContentType.
 type PostOutboxMessageJSONRequestBody = OutboxSubmission
@@ -1538,60 +1535,60 @@ type ExchangeTokenJSONRequestBody = TokenExchange
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// PrepareAgentEnrollment Prepare the approval agent-enrollment.v1 admits one agent under.
-	// (POST /agent-enrollment-approvals)
-	PrepareAgentEnrollment(w http.ResponseWriter, r *http.Request, params PrepareAgentEnrollmentParams)
-	// AdmitAgentEnrollment Admit the agent an approval binds, fenced and with no active generation.
-	// (POST /agent-enrollment-approvals/{approval}/admission)
-	AdmitAgentEnrollment(w http.ResponseWriter, r *http.Request, approvalId ApprovalId, params AdmitAgentEnrollmentParams)
-	// EnrollStandaloneAgent Spend an administrator's approval and obtain a supervisor's credential.
-	// (POST /agent-enrollments)
-	EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, params EnrollStandaloneAgentParams)
-	// ActivateAgent Admit a runtime generation of an agent, and issue the token its calls carry.
-	// (POST /agents/{agent}/activations)
-	ActivateAgent(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, params ActivateAgentParams)
-	// DeactivateAgent End an activation of an agent, if it is still the current one.
-	// (POST /agents/{agent}/activations/{activation}/deactivation)
-	DeactivateAgent(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, activationId ActivationId, params DeactivateAgentParams)
-	// ClaimMessage Claim the next message addressed to an agent.
-	// (POST /agents/{agent}/claims)
-	ClaimMessage(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
-	// CompleteClaim Report the claimed message delivered.
-	// (POST /agents/{agent}/claims/{claim}/completion)
-	CompleteClaim(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, claimId ClaimId)
-	// RenewClaim Extend a claim while the message is still being worked on.
-	// (POST /agents/{agent}/claims/{claim}/renewal)
-	RenewClaim(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, claimId ClaimId)
-	// RecoverAgentCredential Replace an agent's credential lineage under an administrator's handoff.
-	// (POST /agents/{agent}/credential-recovery)
-	RecoverAgentCredential(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, params RecoverAgentCredentialParams)
-	// IntrospectAgentExecution Ask whether an agent token and a generation are current, together.
-	// (POST /agents/{agent}/execution/introspection)
-	IntrospectAgentExecution(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, params IntrospectAgentExecutionParams)
-	// ReportAgentPresence Report whether an agent is online, away or offline.
-	// (PUT /agents/{agent}/presence)
-	ReportAgentPresence(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
-	// ReportProvisioningState Report what the operator sees of an agent's pod.
-	// (POST /agents/{agent}/provisioning-state)
-	ReportProvisioningState(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
-	// ReportRuntimeState Report what an agent says about itself.
-	// (POST /agents/{agent}/runtime-state)
-	ReportRuntimeState(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
-	// MintAgentToken Mint the token an agent authenticates with.
-	// (POST /agents/{agent}/tokens)
-	MintAgentToken(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn, params MintAgentTokenParams)
-	// ForwardTurnEvent Forward one turn event to whoever is watching the agent.
-	// (POST /agents/{agent}/turn-events)
-	ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentGrn AgentGrn)
+	// PrepareBotEnrollment Prepare the approval agent-enrollment.v1 admits one bot under.
+	// (POST /bot-enrollment-approvals)
+	PrepareBotEnrollment(w http.ResponseWriter, r *http.Request, params PrepareBotEnrollmentParams)
+	// AdmitBotEnrollment Admit the bot an approval binds, fenced and with no active generation.
+	// (POST /bot-enrollment-approvals/{approval}/admission)
+	AdmitBotEnrollment(w http.ResponseWriter, r *http.Request, approvalId ApprovalId, params AdmitBotEnrollmentParams)
+	// EnrollStandaloneBot Spend an administrator's approval and obtain a supervisor's credential.
+	// (POST /bot-enrollments)
+	EnrollStandaloneBot(w http.ResponseWriter, r *http.Request, params EnrollStandaloneBotParams)
+	// ActivateBot Admit a runtime generation of a bot, and issue the token its calls carry.
+	// (POST /bots/{bot}/activations)
+	ActivateBot(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params ActivateBotParams)
+	// DeactivateBot End an activation of a bot, if it is still the current one.
+	// (POST /bots/{bot}/activations/{activation}/deactivation)
+	DeactivateBot(w http.ResponseWriter, r *http.Request, botGrn BotGrn, activationId ActivationId, params DeactivateBotParams)
 	// GetBotAvailability Read whether a bot of the caller's organization can take a message.
 	// (GET /bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params GetBotAvailabilityParams)
+	// ClaimMessage Claim the next message addressed to a bot.
+	// (POST /bots/{bot}/claims)
+	ClaimMessage(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
+	// CompleteClaim Report the claimed message delivered.
+	// (POST /bots/{bot}/claims/{claim}/completion)
+	CompleteClaim(w http.ResponseWriter, r *http.Request, botGrn BotGrn, claimId ClaimId)
+	// RenewClaim Extend a claim while the message is still being worked on.
+	// (POST /bots/{bot}/claims/{claim}/renewal)
+	RenewClaim(w http.ResponseWriter, r *http.Request, botGrn BotGrn, claimId ClaimId)
+	// RecoverBotCredential Replace a bot's credential lineage under an administrator's handoff.
+	// (POST /bots/{bot}/credential-recovery)
+	RecoverBotCredential(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params RecoverBotCredentialParams)
+	// IntrospectBotExecution Ask whether a bot access token and a generation are current, together.
+	// (POST /bots/{bot}/execution/introspection)
+	IntrospectBotExecution(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params IntrospectBotExecutionParams)
 	// PollBotMailbox Long-poll the next message addressed to a bot, acknowledging the last.
 	// (POST /bots/{bot}/mailbox)
 	PollBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params PollBotMailboxParams)
 	// AckBotMailbox Acknowledge a bot's message without claiming the next.
 	// (POST /bots/{bot}/mailbox/ack)
 	AckBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params AckBotMailboxParams)
+	// ReportBotPresence Report whether a bot is online, away or offline.
+	// (PUT /bots/{bot}/presence)
+	ReportBotPresence(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
+	// ReportProvisioningState Report what the operator sees of a bot's pod.
+	// (POST /bots/{bot}/provisioning-state)
+	ReportProvisioningState(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
+	// ReportRuntimeState Report what a bot says about itself.
+	// (POST /bots/{bot}/runtime-state)
+	ReportRuntimeState(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
+	// MintBotAccessToken Mint the token a bot authenticates with.
+	// (POST /bots/{bot}/tokens)
+	MintBotAccessToken(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params MintBotAccessTokenParams)
+	// ForwardTurnEvent Forward one turn event to whoever is watching the bot.
+	// (POST /bots/{bot}/turn-events)
+	ForwardTurnEvent(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
 	// ListDefaultClusterInstances List the default-cluster instances of every organization, as the operator the deployment registered.
 	// (GET /default-cluster/instances)
 	ListDefaultClusterInstances(w http.ResponseWriter, r *http.Request, params ListDefaultClusterInstancesParams)
@@ -1622,12 +1619,12 @@ type ServerInterface interface {
 	// CheckOperationReference Recheck a durable operation reference before activating a new desired revision.
 	// (GET /operation-references/{ref})
 	CheckOperationReference(w http.ResponseWriter, r *http.Request, operationRef OperationRef, params CheckOperationReferenceParams)
-	// IntrospectController Prove a controller's current authority, and an agent's placement on it, for one decision.
+	// IntrospectController Prove a controller's current authority, and a bot's placement on it, for one decision.
 	// (POST /operators/{controller}/introspection)
 	IntrospectController(w http.ResponseWriter, r *http.Request, controllerGrn ControllerGrn, params IntrospectControllerParams)
-	// CreateManagedAgent Create an agent assigned to a controller, under a member's iam:bot.create reference.
-	// (POST /operators/{controller}/managed-agents)
-	CreateManagedAgent(w http.ResponseWriter, r *http.Request, controllerGrn ControllerGrn, params CreateManagedAgentParams)
+	// CreateManagedBot Create a bot assigned to a controller, under a member's iam:bot.create reference.
+	// (POST /operators/{controller}/managed-bots)
+	CreateManagedBot(w http.ResponseWriter, r *http.Request, controllerGrn ControllerGrn, params CreateManagedBotParams)
 	// PostOutboxMessage Post a durable reply under the creation instant its outbox entry holds.
 	// (POST /outbox-messages)
 	PostOutboxMessage(w http.ResponseWriter, r *http.Request, params PostOutboxMessageParams)
@@ -1645,33 +1642,33 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
-// PrepareAgentEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) PrepareAgentEnrollment(w http.ResponseWriter, r *http.Request) {
+// PrepareBotEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) PrepareBotEnrollment(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params PrepareAgentEnrollmentParams
+	var params PrepareBotEnrollmentParams
 
 	headers := r.Header
 
 	// ------------- Required header parameter "Garam-Contract-Version" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var AgentEnrollmentContractVersion AgentEnrollmentContractVersion
+		var BotEnrollmentContractVersion BotEnrollmentContractVersion
 		n := len(valueList)
 		if n != 1 {
 			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
 			return
 		}
 
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &AgentEnrollmentContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &BotEnrollmentContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
 		if err != nil {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
 			return
 		}
 
-		params.AgentEnrollmentContractVersion = AgentEnrollmentContractVersion
+		params.BotEnrollmentContractVersion = BotEnrollmentContractVersion
 
 	} else {
 		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
@@ -1680,7 +1677,7 @@ func (siw *ServerInterfaceWrapper) PrepareAgentEnrollment(w http.ResponseWriter,
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PrepareAgentEnrollment(w, r, params)
+		siw.Handler.PrepareBotEnrollment(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1690,8 +1687,8 @@ func (siw *ServerInterfaceWrapper) PrepareAgentEnrollment(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
-// AdmitAgentEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) AdmitAgentEnrollment(w http.ResponseWriter, r *http.Request) {
+// AdmitBotEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) AdmitBotEnrollment(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -1706,26 +1703,26 @@ func (siw *ServerInterfaceWrapper) AdmitAgentEnrollment(w http.ResponseWriter, r
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params AdmitAgentEnrollmentParams
+	var params AdmitBotEnrollmentParams
 
 	headers := r.Header
 
 	// ------------- Required header parameter "Garam-Contract-Version" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var AgentEnrollmentContractVersion AgentEnrollmentContractVersion
+		var BotEnrollmentContractVersion BotEnrollmentContractVersion
 		n := len(valueList)
 		if n != 1 {
 			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
 			return
 		}
 
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &AgentEnrollmentContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &BotEnrollmentContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
 		if err != nil {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
 			return
 		}
 
-		params.AgentEnrollmentContractVersion = AgentEnrollmentContractVersion
+		params.BotEnrollmentContractVersion = BotEnrollmentContractVersion
 
 	} else {
 		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
@@ -1734,7 +1731,7 @@ func (siw *ServerInterfaceWrapper) AdmitAgentEnrollment(w http.ResponseWriter, r
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdmitAgentEnrollment(w, r, approvalId, params)
+		siw.Handler.AdmitBotEnrollment(w, r, approvalId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1744,14 +1741,14 @@ func (siw *ServerInterfaceWrapper) AdmitAgentEnrollment(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
-// EnrollStandaloneAgent operation middleware
-func (siw *ServerInterfaceWrapper) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request) {
+// EnrollStandaloneBot operation middleware
+func (siw *ServerInterfaceWrapper) EnrollStandaloneBot(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params EnrollStandaloneAgentParams
+	var params EnrollStandaloneBotParams
 
 	headers := r.Header
 
@@ -1779,7 +1776,7 @@ func (siw *ServerInterfaceWrapper) EnrollStandaloneAgent(w http.ResponseWriter, 
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.EnrollStandaloneAgent(w, r, params)
+		siw.Handler.EnrollStandaloneBot(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1789,23 +1786,23 @@ func (siw *ServerInterfaceWrapper) EnrollStandaloneAgent(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
-// ActivateAgent operation middleware
-func (siw *ServerInterfaceWrapper) ActivateAgent(w http.ResponseWriter, r *http.Request) {
+// ActivateBot operation middleware
+func (siw *ServerInterfaceWrapper) ActivateBot(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
 
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
 		return
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params ActivateAgentParams
+	var params ActivateBotParams
 
 	headers := r.Header
 
@@ -1833,7 +1830,7 @@ func (siw *ServerInterfaceWrapper) ActivateAgent(w http.ResponseWriter, r *http.
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ActivateAgent(w, r, agentGrn, params)
+		siw.Handler.ActivateBot(w, r, botGrn, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1843,18 +1840,18 @@ func (siw *ServerInterfaceWrapper) ActivateAgent(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
-// DeactivateAgent operation middleware
-func (siw *ServerInterfaceWrapper) DeactivateAgent(w http.ResponseWriter, r *http.Request) {
+// DeactivateBot operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateBot(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
 
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
 		return
 	}
 
@@ -1868,7 +1865,7 @@ func (siw *ServerInterfaceWrapper) DeactivateAgent(w http.ResponseWriter, r *htt
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params DeactivateAgentParams
+	var params DeactivateBotParams
 
 	headers := r.Header
 
@@ -1896,369 +1893,7 @@ func (siw *ServerInterfaceWrapper) DeactivateAgent(w http.ResponseWriter, r *htt
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeactivateAgent(w, r, agentGrn, activationId, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ClaimMessage operation middleware
-func (siw *ServerInterfaceWrapper) ClaimMessage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ClaimMessage(w, r, agentGrn)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CompleteClaim operation middleware
-func (siw *ServerInterfaceWrapper) CompleteClaim(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "claim" -------------
-	var claimId ClaimId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "claim", r.PathValue("claim"), &claimId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CompleteClaim(w, r, agentGrn, claimId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RenewClaim operation middleware
-func (siw *ServerInterfaceWrapper) RenewClaim(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "claim" -------------
-	var claimId ClaimId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "claim", r.PathValue("claim"), &claimId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RenewClaim(w, r, agentGrn, claimId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RecoverAgentCredential operation middleware
-func (siw *ServerInterfaceWrapper) RecoverAgentCredential(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params RecoverAgentCredentialParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "Garam-Contract-Version" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var ExecutionContractVersion ExecutionContractVersion
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &ExecutionContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
-			return
-		}
-
-		params.ExecutionContractVersion = ExecutionContractVersion
-
-	} else {
-		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RecoverAgentCredential(w, r, agentGrn, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// IntrospectAgentExecution operation middleware
-func (siw *ServerInterfaceWrapper) IntrospectAgentExecution(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params IntrospectAgentExecutionParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "Garam-Contract-Version" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var ExecutionContractVersion ExecutionContractVersion
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &ExecutionContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
-			return
-		}
-
-		params.ExecutionContractVersion = ExecutionContractVersion
-
-	} else {
-		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.IntrospectAgentExecution(w, r, agentGrn, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReportAgentPresence operation middleware
-func (siw *ServerInterfaceWrapper) ReportAgentPresence(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportAgentPresence(w, r, agentGrn)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReportProvisioningState operation middleware
-func (siw *ServerInterfaceWrapper) ReportProvisioningState(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportProvisioningState(w, r, agentGrn)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReportRuntimeState operation middleware
-func (siw *ServerInterfaceWrapper) ReportRuntimeState(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportRuntimeState(w, r, agentGrn)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// MintAgentToken operation middleware
-func (siw *ServerInterfaceWrapper) MintAgentToken(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params MintAgentTokenParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "Garam-Contract-Version" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var TokenContractVersion TokenContractVersion
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &TokenContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
-			return
-		}
-
-		params.TokenContractVersion = TokenContractVersion
-
-	} else {
-		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.MintAgentToken(w, r, agentGrn, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ForwardTurnEvent operation middleware
-func (siw *ServerInterfaceWrapper) ForwardTurnEvent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agent" -------------
-	var agentGrn AgentGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ForwardTurnEvent(w, r, agentGrn)
+		siw.Handler.DeactivateBot(w, r, botGrn, activationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2314,6 +1949,210 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClaimMessage operation middleware
+func (siw *ServerInterfaceWrapper) ClaimMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClaimMessage(w, r, botGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteClaim operation middleware
+func (siw *ServerInterfaceWrapper) CompleteClaim(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "claim" -------------
+	var claimId ClaimId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "claim", r.PathValue("claim"), &claimId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteClaim(w, r, botGrn, claimId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenewClaim operation middleware
+func (siw *ServerInterfaceWrapper) RenewClaim(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "claim" -------------
+	var claimId ClaimId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "claim", r.PathValue("claim"), &claimId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenewClaim(w, r, botGrn, claimId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecoverBotCredential operation middleware
+func (siw *ServerInterfaceWrapper) RecoverBotCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RecoverBotCredentialParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Garam-Contract-Version" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
+		var ExecutionContractVersion ExecutionContractVersion
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &ExecutionContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
+			return
+		}
+
+		params.ExecutionContractVersion = ExecutionContractVersion
+
+	} else {
+		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecoverBotCredential(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IntrospectBotExecution operation middleware
+func (siw *ServerInterfaceWrapper) IntrospectBotExecution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params IntrospectBotExecutionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Garam-Contract-Version" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
+		var ExecutionContractVersion ExecutionContractVersion
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &ExecutionContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
+			return
+		}
+
+		params.ExecutionContractVersion = ExecutionContractVersion
+
+	} else {
+		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IntrospectBotExecution(w, r, botGrn, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2398,6 +2237,164 @@ func (siw *ServerInterfaceWrapper) AckBotMailbox(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AckBotMailbox(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportBotPresence operation middleware
+func (siw *ServerInterfaceWrapper) ReportBotPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportBotPresence(w, r, botGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportProvisioningState operation middleware
+func (siw *ServerInterfaceWrapper) ReportProvisioningState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportProvisioningState(w, r, botGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportRuntimeState operation middleware
+func (siw *ServerInterfaceWrapper) ReportRuntimeState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportRuntimeState(w, r, botGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MintBotAccessToken operation middleware
+func (siw *ServerInterfaceWrapper) MintBotAccessToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MintBotAccessTokenParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Garam-Contract-Version" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
+		var TokenContractVersion TokenContractVersion
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &TokenContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
+			return
+		}
+
+		params.TokenContractVersion = TokenContractVersion
+
+	} else {
+		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MintBotAccessToken(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ForwardTurnEvent operation middleware
+func (siw *ServerInterfaceWrapper) ForwardTurnEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForwardTurnEvent(w, r, botGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2728,8 +2725,8 @@ func (siw *ServerInterfaceWrapper) IntrospectController(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
-// CreateManagedAgent operation middleware
-func (siw *ServerInterfaceWrapper) CreateManagedAgent(w http.ResponseWriter, r *http.Request) {
+// CreateManagedBot operation middleware
+func (siw *ServerInterfaceWrapper) CreateManagedBot(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -2744,7 +2741,7 @@ func (siw *ServerInterfaceWrapper) CreateManagedAgent(w http.ResponseWriter, r *
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params CreateManagedAgentParams
+	var params CreateManagedBotParams
 
 	headers := r.Header
 
@@ -2772,7 +2769,7 @@ func (siw *ServerInterfaceWrapper) CreateManagedAgent(w http.ResponseWriter, r *
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateManagedAgent(w, r, controllerGrn, params)
+		siw.Handler.CreateManagedBot(w, r, controllerGrn, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2996,18 +2993,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.ExchangeToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.ExchangeClientAssertion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/introspect", wrapper.IntrospectIssuedToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/tokens", wrapper.MintAgentToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/provisioning-state", wrapper.ReportProvisioningState)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/runtime-state", wrapper.ReportRuntimeState)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/agents/{agent}/presence", wrapper.ReportAgentPresence)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/tokens", wrapper.MintBotAccessToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/provisioning-state", wrapper.ReportProvisioningState)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/runtime-state", wrapper.ReportRuntimeState)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/presence", wrapper.ReportBotPresence)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/messages", wrapper.PostMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/outbox-messages", wrapper.PostOutboxMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message}", wrapper.GetMessageStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/message-signing-keys", wrapper.GetMessageSigningKeys)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/claims", wrapper.ClaimMessage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/claims/{claim}/renewal", wrapper.RenewClaim)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/turn-events", wrapper.ForwardTurnEvent)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/claims/{claim}/completion", wrapper.CompleteClaim)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/claims", wrapper.ClaimMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/claims/{claim}/renewal", wrapper.RenewClaim)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/turn-events", wrapper.ForwardTurnEvent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/claims/{claim}/completion", wrapper.CompleteClaim)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox", wrapper.PollBotMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox/ack", wrapper.AckBotMailbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/default-cluster/instances", wrapper.ListDefaultClusterInstances)
@@ -3016,14 +3013,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operation-references/{ref}", wrapper.CheckOperationReference)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operators/{controller}/introspection", wrapper.IntrospectController)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/activations", wrapper.ActivateAgent)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/activations/{activation}/deactivation", wrapper.DeactivateAgent)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/execution/introspection", wrapper.IntrospectAgentExecution)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agents/{agent}/credential-recovery", wrapper.RecoverAgentCredential)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operators/{controller}/managed-agents", wrapper.CreateManagedAgent)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agent-enrollments", wrapper.EnrollStandaloneAgent)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agent-enrollment-approvals", wrapper.PrepareAgentEnrollment)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/agent-enrollment-approvals/{approval}/admission", wrapper.AdmitAgentEnrollment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/activations", wrapper.ActivateBot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/activations/{activation}/deactivation", wrapper.DeactivateBot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/execution/introspection", wrapper.IntrospectBotExecution)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/credential-recovery", wrapper.RecoverBotCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operators/{controller}/managed-bots", wrapper.CreateManagedBot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollments", wrapper.EnrollStandaloneBot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollment-approvals", wrapper.PrepareBotEnrollment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollment-approvals/{approval}/admission", wrapper.AdmitBotEnrollment)
 
 	return m
 }

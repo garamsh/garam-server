@@ -50,12 +50,12 @@ type proofs struct {
 	err      error
 	asked    int
 	audience grn.GRN
-	agent    *grn.GRN
+	bot      *grn.GRN
 }
 
-func (p *proofs) Prove(_ context.Context, audience, _ grn.GRN, agent *grn.GRN) (*operator.ControllerProof, error) {
+func (p *proofs) Prove(_ context.Context, audience, _ grn.GRN, bot *grn.GRN) (*operator.ControllerProof, error) {
 	p.asked++
-	p.audience, p.agent = audience, agent
+	p.audience, p.bot = audience, bot
 	return p.proof, p.err
 }
 
@@ -72,11 +72,11 @@ func proofListener(t *testing.T, c *recheck, v *shown, p *proofs) (string, *http
 // forwards. What it names is not read here: verifying it is shown's.
 const forwardedToken = "garam_ot_" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-func proofBody(t *testing.T, token string, agent string) string {
+func proofBody(t *testing.T, token string, bot string) string {
 	t.Helper()
 	body := map[string]any{"token": token}
-	if agent != "" {
-		body["agent"] = agent
+	if bot != "" {
+		body["bot"] = bot
 	}
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
@@ -86,26 +86,26 @@ func proofBody(t *testing.T, token string, agent string) string {
 // TestIntrospectController_ProvesWhatTheForwardedTokenNames holds that
 // the audience is the caller's, the controller is the path's and is
 // verified against the token forwarded, and the answer is the proof the
-// service gave, with agent null where none was named.
+// service gave, with bot null where none was named.
 func TestIntrospectController_ProvesWhatTheForwardedTokenNames(t *testing.T) {
 	controller := grn.New("acme", "operator", "controller")
 	hosted := grn.New("acme", "operator", "hosted")
 	org := grn.New("root", "org", "acme")
-	agent := agentGRN("acme", "0a1b2c3d4e5f6071")
+	bot := botGRN("acme", "0a1b2c3d4e5f6071")
 	c, v := &recheck{}, &shown{}
 	p := &proofs{proof: &operator.ControllerProof{Controller: controller, Org: org,
-		Agent: &operator.ProvenAgent{Agent: agent, Epoch: "7"}}}
+		Bot: &operator.ProvenBot{Bot: bot, Epoch: "7"}}}
 	url, client := proofListener(t, c, v, p)
 
 	status, version, body := versioned(t, client, http.MethodPost, url+proofRoute, operator.TokenAuthorityContractVersion,
-		proofBody(t, forwardedToken, agent.String()))
+		proofBody(t, forwardedToken, bot.String()))
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, operator.TokenAuthorityContractVersion, version)
 	assert.JSONEq(t, `{"operator":"grn:acme/iam/operator/controller","org":"grn:root/iam/org/acme",
-		"agent":{"grn":"grn:acme/iam/bot/0a1b2c3d4e5f6071","epoch":"7"}}`, body)
+		"bot":{"grn":"grn:acme/iam/bot/0a1b2c3d4e5f6071","epoch":"7"}}`, body)
 	assert.Equal(t, hosted, p.audience)
-	require.NotNil(t, p.agent)
-	assert.Equal(t, agent, *p.agent)
+	require.NotNil(t, p.bot)
+	assert.Equal(t, bot, *p.bot)
 	assert.Equal(t, controller, v.subject)
 	assert.Equal(t, hosted, v.audience)
 	assert.Equal(t, forwardedToken, v.token, "the token verified is the one forwarded")
@@ -116,8 +116,8 @@ func TestIntrospectController_ProvesWhatTheForwardedTokenNames(t *testing.T) {
 	status, _, body = versioned(t, client, http.MethodPost, url+proofRoute, operator.TokenAuthorityContractVersion,
 		proofBody(t, forwardedToken, ""))
 	require.Equal(t, http.StatusOK, status, body)
-	assert.JSONEq(t, `{"operator":"grn:acme/iam/operator/controller","org":"grn:root/iam/org/acme","agent":null}`, body)
-	assert.Nil(t, p.agent)
+	assert.JSONEq(t, `{"operator":"grn:acme/iam/operator/controller","org":"grn:root/iam/org/acme","bot":null}`, body)
+	assert.Nil(t, p.bot)
 }
 
 // sessionProof is what the doubles answer a request that passes.
@@ -132,7 +132,7 @@ func sessionProof() *operator.ControllerProof {
 // the same listener first, which reads both and is proved, and then the
 // request with the one malformed part.
 func TestIntrospectController_RefusesMalformedInputUnread(t *testing.T) {
-	accepted := proofBody(t, forwardedToken, agentGRN("acme", "0a1b2c3d4e5f6071").String())
+	accepted := proofBody(t, forwardedToken, botGRN("acme", "0a1b2c3d4e5f6071").String())
 	v2 := operator.TokenAuthorityContractVersion
 	tests := []struct {
 		name, path, version, body string
@@ -142,7 +142,7 @@ func TestIntrospectController_RefusesMalformedInputUnread(t *testing.T) {
 		{"the retired certificate value", proofRoute, "operation-authority.v1", accepted, http.StatusBadRequest},
 		{"a body that is not JSON", proofRoute, v2, "token", http.StatusBadRequest},
 		{"no token", proofRoute, v2, `{}`, http.StatusBadRequest},
-		{"an agent that is not a GRN", proofRoute, v2, proofBody(t, forwardedToken, "bot"), http.StatusBadRequest},
+		{"a bot that is not a GRN", proofRoute, v2, proofBody(t, forwardedToken, "bot"), http.StatusBadRequest},
 		{"a controller that is not a GRN", "/operators/controller/introspection", v2, accepted, http.StatusBadRequest},
 		{"another organization's controller", "/operators/grn:globex%2Fiam%2Foperator%2Fcontroller/introspection",
 			v2, accepted, http.StatusNotFound},
@@ -190,8 +190,8 @@ func TestIntrospectController_MapsEachRefusal(t *testing.T) {
 		{"a token that does not prove the controller", nil, operator.ErrTokenNotProven, nil, http.StatusUnprocessableEntity},
 		{"the controller's token unreadable", nil, unavailable, nil, http.StatusServiceUnavailable},
 		{"no covering grant", nil, nil, operator.ErrControllerNotDelegated, http.StatusForbidden},
-		{"an unknown agent", nil, nil, operator.ErrAgentNotFound, http.StatusNotFound},
-		{"an agent assigned elsewhere", nil, nil, operator.ErrAgentElsewhere, http.StatusForbidden},
+		{"an unknown bot", nil, nil, operator.ErrBotNotFound, http.StatusNotFound},
+		{"a bot assigned elsewhere", nil, nil, operator.ErrBotElsewhere, http.StatusForbidden},
 		{"policy that cannot be decided", nil, nil, unavailable, http.StatusServiceUnavailable},
 	}
 	for _, tt := range tests {

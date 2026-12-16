@@ -11,7 +11,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/message"
 )
 
@@ -19,7 +19,7 @@ import (
 // what the certificate names, and the recipient is whatever the body
 // says: garam answers once the message is stored and reports a routing
 // failure as a message rather than as a refusal (ADR-0013), so a
-// recipient no agent answers to is stored like any other. A recipient
+// recipient no bot answers to is stored like any other. A recipient
 // the sender's policies do not reach is a different answer — nothing
 // is stored, because the refusal is deliberate rather than a routing
 // failure.
@@ -138,13 +138,13 @@ func (s *Server) GetMessageStatus(w http.ResponseWriter, r *http.Request, messag
 	writeJSON(w, http.StatusOK, statusBody(status))
 }
 
-// ClaimMessage hands the caller the next message addressed to the agent
+// ClaimMessage hands the caller the next message addressed to the bot
 // the path names, waiting for one rather than answering an empty queue
-// at once. A caller that is not that agent is refused. The answer
-// carries how many are watching the agent, which is what says whether
+// at once. A caller that is not that bot is refused. The answer
+// carries how many are watching the bot, which is what says whether
 // the turn's events are worth forwarding (ADR-0022).
-func (s *Server) ClaimMessage(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) {
-	claimant, recipient, fence, ok := fencedParties(w, r, agentGRN)
+func (s *Server) ClaimMessage(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) {
+	claimant, recipient, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -208,9 +208,9 @@ func (s *Server) GetMessageSigningKeys(w http.ResponseWriter, r *http.Request) {
 
 // RenewClaim extends the caller's hold on a message it is still working
 // on and answers with the hold as it now stands, and with how many are
-// watching the agent now.
-func (s *Server) RenewClaim(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, claimID machinegen.ClaimId) {
-	holder, recipient, fence, ok := fencedParties(w, r, agentGRN)
+// watching the bot now.
+func (s *Server) RenewClaim(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, claimID machinegen.ClaimId) {
+	holder, recipient, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -226,8 +226,8 @@ func (s *Server) RenewClaim(w http.ResponseWriter, r *http.Request, agentGRN mac
 }
 
 // CompleteClaim reports the claimed message delivered.
-func (s *Server) CompleteClaim(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, claimID machinegen.ClaimId) {
-	holder, recipient, fence, ok := fencedParties(w, r, agentGRN)
+func (s *Server) CompleteClaim(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, claimID machinegen.ClaimId) {
+	holder, recipient, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -239,32 +239,32 @@ func (s *Server) CompleteClaim(w http.ResponseWriter, r *http.Request, agentGRN 
 }
 
 // parties returns the identity the connection authenticated as and the
-// agent the path names, and writes the refusal itself for a request
+// bot the path names, and writes the refusal itself for a request
 // carrying neither. Whether one may act on the other's queue is
 // internal/message's to decide, not this boundary's.
-func parties(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) (identity, recipient grn.GRN, ok bool) {
+func parties(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) (identity, recipient grn.GRN, ok bool) {
 	identity, ok = caller(w, r)
 	if !ok {
 		return grn.GRN{}, grn.GRN{}, false
 	}
-	recipient, err := grn.Parse(agentGRN)
+	recipient, err := grn.Parse(botGRN)
 	if err != nil {
-		writeError(w, errorx.Wrap(err, "agent", errorx.KindInvalidArgument))
+		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return grn.GRN{}, grn.GRN{}, false
 	}
 	return identity, recipient, true
 }
 
-// fencedParties is parties for a request that writes an agent's
+// fencedParties is parties for a request that writes a bot's
 // state, with the execution fence the request presents (ADR-0080).
-func fencedParties(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) (identity, subject grn.GRN, fence *agent.Fencing, ok bool) {
+func fencedParties(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) (identity, subject grn.GRN, fence *bot.Fencing, ok bool) {
 	identity, fence, ok = fenced(w, r)
 	if !ok {
 		return grn.GRN{}, grn.GRN{}, nil, false
 	}
-	subject, err := grn.Parse(agentGRN)
+	subject, err := grn.Parse(botGRN)
 	if err != nil {
-		writeError(w, errorx.Wrap(err, "agent", errorx.KindInvalidArgument))
+		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return grn.GRN{}, grn.GRN{}, nil, false
 	}
 	return identity, subject, fence, true
@@ -273,7 +273,7 @@ func fencedParties(w http.ResponseWriter, r *http.Request, agentGRN machinegen.A
 // claimBody renders a claim as the spec's Claim, with the number of
 // streams garam is holding for the recipient. The field is always
 // written: zero is the ordinary answer, and a shape that changed with it
-// would make an agent nobody watches the exceptional case rather than
+// would make a bot nobody watches the exceptional case rather than
 // the cheap one (ADR-0022).
 func claimBody(c *message.Claim, watchers int) machinegen.Claim {
 	return machinegen.Claim{

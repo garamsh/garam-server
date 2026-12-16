@@ -35,14 +35,14 @@ func New(pool *pgxpool.Pool) *Store {
 // A row is written here and nowhere else, so sweeping here keeps the
 // table proportional to the streams that are open rather than to the
 // processes that have died holding one.
-func (s *Store) Open(ctx context.Context, id watch.WatchID, agent grn.GRN, lease time.Duration) error {
+func (s *Store) Open(ctx context.Context, id watch.WatchID, bot grn.GRN, lease time.Duration) error {
 	if err := s.q.DeleteLapsedWatches(ctx); err != nil {
 		return pgxerr.Classify(err, "sweep", nil, nil)
 	}
 	err := s.q.OpenWatch(ctx, db.OpenWatchParams{
-		ID:       string(id),
-		AgentGrn: agent.String(),
-		Lease:    interval(lease),
+		ID:     string(id),
+		BotGrn: bot.String(),
+		Lease:  interval(lease),
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "open", nil, nil)
@@ -70,9 +70,9 @@ func (s *Store) Close(ctx context.Context, id watch.WatchID) error {
 	return nil
 }
 
-// Count reports how many watches on the agent are live.
-func (s *Store) Count(ctx context.Context, agent grn.GRN) (int, error) {
-	count, err := s.q.CountLiveWatches(ctx, agent.String())
+// Count reports how many watches on the bot are live.
+func (s *Store) Count(ctx context.Context, bot grn.GRN) (int, error) {
+	count, err := s.q.CountLiveWatches(ctx, bot.String())
 	if err != nil {
 		return 0, pgxerr.Classify(err, "count", nil, nil)
 	}

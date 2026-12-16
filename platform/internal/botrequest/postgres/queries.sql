@@ -44,13 +44,13 @@ UPDATE bot_creation_requests
 SET state = @state, bot_grn = sqlc.narg('bot_grn'), decided_at = now()
 WHERE id = @id;
 
--- The bot an acceptance creates is an agent of the organization with an
+-- The bot an acceptance creates belongs to the organization, with an
 -- execution of its own in a lineage holding no credential, which is
--- how every agent garam creates is born (ADR-0080), so its keys are
+-- how every bot garam creates is born (ADR-0080), so its keys are
 -- issued to it alone.
--- name: CreateRequestedAgent :exec
-INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
+-- name: CreateRequestedBot :exec
+INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
 VALUES (@grn, @org_grn, 'pending', 'unknown', now(), now(), @name);
 
--- name: CreateRequestedAgentExecution :exec
-INSERT INTO agent_executions (agent_grn, lineage, updated_at) VALUES (@agent_grn, @lineage, now());
+-- name: CreateRequestedBotExecution :exec
+INSERT INTO bot_executions (bot_grn, lineage, updated_at) VALUES (@bot_grn, @lineage, now());

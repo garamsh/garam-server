@@ -10,7 +10,7 @@ describe("searchOrgObjects", () => {
     if (denied.status !== "ok") throw new Error("the search was unanswered");
     expect(denied.found.map(({ kind }) => kind)).toEqual([
       "person",
-      "agent",
+      "bot",
       "team",
       "project",
     ]);

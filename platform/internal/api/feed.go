@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/user"
 )
@@ -95,7 +95,7 @@ func scopedLinkMark(ownerGRN string) policyfeed.Entity {
 }
 
 // memberMark is the mark a change to a group's or a project's members
-// raises for the member: its user's or its agent's entity, which
+// raises for the member: its user's or its bot's entity, which
 // carries the group as a parent. A member the policy service holds no
 // entity for raises none (policy_outbox_track).
 func memberMark(member grn.GRN) []policyfeed.Entity {
@@ -105,8 +105,8 @@ func memberMark(member grn.GRN) []policyfeed.Entity {
 	switch member.ServiceType {
 	case user.ServiceType:
 		return []policyfeed.Entity{{Type: policyfeed.UserType, ID: member.String()}}
-	case agent.ServiceType:
-		return []policyfeed.Entity{{Type: policyfeed.AgentType, ID: member.String()}}
+	case bot.ServiceType:
+		return []policyfeed.Entity{{Type: policyfeed.BotType, ID: member.String()}}
 	}
 	return nil
 }

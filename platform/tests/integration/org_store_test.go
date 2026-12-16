@@ -10,7 +10,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -816,7 +816,7 @@ func TestOrgStore_MembersStayInsideTheirOrg(t *testing.T) {
 		{"group", eng, "group_members", s.AddGroupMember, s.RemoveGroupMember, s.ListGroupMembers, org.ErrGroupMemberNotFound},
 		{"project", web, "project_members", s.AddProjectMember, s.RemoveProjectMember, s.ListProjectMembers, org.ErrProjectMemberNotFound},
 	}
-	kinds := []string{agent.ServiceType, agent.ServiceTypeOperator, agent.ServiceTypeSupervisor, org.ServiceTypeGroup}
+	kinds := []string{bot.ServiceType, bot.ServiceTypeOperator, bot.ServiceTypeSupervisor, org.ServiceTypeGroup}
 	for _, c := range containers {
 		t.Run(c.name, func(t *testing.T) {
 			for _, kind := range kinds {
@@ -846,7 +846,7 @@ func TestOrgStore_MembersStayInsideTheirOrg(t *testing.T) {
 
 			// A row stored before the refusal existed is still
 			// removable, so an org can clear one out.
-			legacy := scopedGRN("globex", agent.ServiceType, "legacy")
+			legacy := scopedGRN("globex", bot.ServiceType, "legacy")
 			_, err = p.Exec(ctx, "INSERT INTO "+c.table+" VALUES ($1, $2)", c.grn.String(), legacy.String())
 			require.NoError(t, err)
 			require.NoError(t, c.remove(ctx, c.grn, legacy))

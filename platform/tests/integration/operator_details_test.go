@@ -50,10 +50,10 @@ func TestOperatorUpdateDetails_MovesNothingTheOperatorAuthenticatesBy(t *testing
 	token := exchangeKey(t, client, url, keyed, private, nil)
 	require.Equal(t, http.StatusOK, identifiesWith(t, client, url, token), "the control: the token authenticates before")
 
-	renamed, err := store.UpdateDetails(ctx, keyed, detailsPatch(t, "Field cluster", "Runs the batch agents."))
+	renamed, err := store.UpdateDetails(ctx, keyed, detailsPatch(t, "Field cluster", "Runs the batch bots."))
 	require.NoError(t, err)
 	assert.Equal(t, "Field cluster", renamed.Name)
-	assert.Equal(t, "Runs the batch agents.", renamed.Description)
+	assert.Equal(t, "Runs the batch bots.", renamed.Description)
 	assert.Equal(t, http.StatusOK, identifiesWith(t, client, url, token), "the token it holds still authenticates")
 	keys, err := store.ListKeys(ctx, keyed)
 	require.NoError(t, err)

@@ -1,10 +1,10 @@
-// Package delivery carries a message from garam's queue into the agent
+// Package delivery carries a message from garam's queue into the bot
 // platform's gateway, reports back the turn that handled it, and
 // forwards the replies the platform records in its outbox. It is what
 // docs/architecture/adapter.md calls the adapter (ADR-0013, ADR-0079,
 // ADR-0084), named here for what it owns.
 //
-// It runs beside exactly one agent and holds what it is carrying in
+// It runs beside exactly one bot and holds what it is carrying in
 // memory alone. A restart loses that, the leases it was holding lapse,
 // and garam hands those messages out again under the same identifiers,
 // which the platform recognises; the replies stay in the platform's
@@ -26,7 +26,7 @@ import (
 // reply stays in the outbox and is offered again.
 var (
 	// ErrNoMessageReady is the answer to a poll that waited its time and
-	// found nothing addressed to the agent. The caller asks again.
+	// found nothing addressed to the bot. The caller asks again.
 	ErrNoMessageReady = errorx.New(errorx.KindNotFound, "delivery: no message ready")
 	// ErrClaimLapsed is garam refusing a renewal or a completion for a
 	// hold this adapter no longer has. The lease ran out or the ceiling
@@ -37,11 +37,11 @@ var (
 	// a protected call presented: no protected call succeeds until what
 	// the adapter presents changes (ADR-0084).
 	ErrFenced = errorx.New(errorx.KindPermissionDenied, "delivery: garam refused the execution token or credential")
-	// ErrTokenRefused is a peer refusing the agent token a token-mode
+	// ErrTokenRefused is a peer refusing the bot access token a token-mode
 	// adapter read from its file: expired, or not yet replaced by its
 	// assignee. It is undecided, so the call is made again after a
 	// backoff with the file read again, and it pauses nothing.
-	ErrTokenRefused = errorx.New(errorx.KindUnavailable, "delivery: the agent token was refused")
+	ErrTokenRefused = errorx.New(errorx.KindUnavailable, "delivery: the bot access token was refused")
 	// ErrUnsupportedPeer is an answer outside the contract the call was
 	// made under: a route the peer does not serve, or an answer that does
 	// not name the contract's version. Nothing falls back from it.
@@ -128,11 +128,11 @@ const (
 )
 
 // RuntimeStatus is what the runtime says about the process serving the
-// agent: the identity and revision it started under, the generation
+// bot: the identity and revision it started under, the generation
 // that start minted, and whether it is draining. The epoch and revision
 // are opaque and compared whole; an empty revision is unknown.
 type RuntimeStatus struct {
-	Agent      grn.GRN
+	Bot        grn.GRN
 	Epoch      string
 	Generation string
 	Revision   string
@@ -151,11 +151,11 @@ func (Token) String() string { return "[redacted]" }
 // LogValue renders the token redacted in a structured log line.
 func (Token) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
-// Binding is what one activation is of: the agent, the assignment's
+// Binding is what one activation is of: the bot, the assignment's
 // epoch, the runtime's generation and its desired revision, all as the
 // runtime reported them and compared whole.
 type Binding struct {
-	Agent      grn.GRN
+	Bot        grn.GRN
 	Epoch      string
 	Generation string
 	Revision   string
@@ -163,7 +163,7 @@ type Binding struct {
 
 // BindingOf is the binding a runtime status asks to be activated.
 func BindingOf(s *RuntimeStatus) Binding {
-	return Binding{Agent: s.Agent, Epoch: s.Epoch, Generation: s.Generation, Revision: s.Revision}
+	return Binding{Bot: s.Bot, Epoch: s.Epoch, Generation: s.Generation, Revision: s.Revision}
 }
 
 // Activation is what the lifecycle authority answered an activation

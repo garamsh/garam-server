@@ -36,7 +36,7 @@ type Tokens interface {
 }
 
 // Bearer is what a live token stands for: the identity it names, and
-// the token's own serial and dates. An agent's token carries a serial
+// the token's own serial and dates. A bot's token carries a serial
 // the execution fence reads as it reads a certificate's (ADR-0080,
 // ADR-0100); an operator's carries none, so a route reading a credential
 // has nothing to read off it.

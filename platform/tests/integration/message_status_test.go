@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -50,8 +50,8 @@ func fieldsOf(t *testing.T, body []byte) []string {
 // for a second message nobody completes — being given up on. garam
 // announces none of it; every answer here is one the sender asked for.
 //
-// Each read sits beside the same read made by the agent the message was
-// addressed to. That agent authenticates, holds a certificate this
+// Each read sits beside the same read made by the bot the message was
+// addressed to. That bot authenticates, holds a certificate this
 // listener verifies, and is the only identity that has actually handled
 // the message — and it did not send it, so it reads nothing. What
 // refuses is the sender comparison rather than a route that refuses
@@ -69,10 +69,10 @@ func TestMessageStatus_ASenderReadsItsOwnMessageThroughEveryStateItReaches(t *te
 	require.NoError(t, err)
 
 	url := machineListener(t, p, sealer)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	_, sender := provisioned(t, url, operator)
 	recipientGRN, recipient := provisioned(t, url, operator)
-	queue := url + "/agents/" + pathEscape(recipientGRN.String()) + "/claims"
+	queue := url + "/bots/" + pathEscape(recipientGRN.String()) + "/claims"
 
 	status, body := machineSend(t, sender, http.MethodPost, url+"/messages", submissionTo(recipientGRN, "key-1"))
 	require.Equal(t, http.StatusCreated, status, string(body))

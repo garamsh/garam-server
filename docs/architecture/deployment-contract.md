@@ -171,7 +171,7 @@ in-cluster name. Its operator authenticates by key: aurora#664's
 post-merge comment of 2026-10-19
 (https://github.com/garamsh/aurora/pull/664#issuecomment-6257270142)
 records version 0.2.0 running with its key and no exchange failure,
-and the agent ready at 00:44:37Z.
+and the bot ready at 00:44:37Z.
 
 - Set `machine.tokenUrl` to the one absolute https URL of the machine
   listener's `/oauth/token` that every operator and control service
@@ -200,7 +200,7 @@ and the agent ready at 00:44:37Z.
 
 - Place each controller/control-service private key in its own
   owner-only file via the deployment's secret mechanism, never in
-  source, an environment, image or agent/adapter/workspace mount.
+  source, an environment, image or bot/adapter/workspace mount.
   Garam keeps public verification material only; generation/download
   expose the key once as ADR-0102 §Operator identity and custody states.
 - Declare one external/admin writer for the stable PEM, never a
@@ -222,7 +222,7 @@ and the agent ready at 00:44:37Z.
   hostname/root verification and fetch trust stay. The message issuer
   remains stable and is not the OAuth token endpoint audience.
 - A direct runtime can enroll without provisioning a Kubernetes Pod
-  or Docker generation. Its one-agent connector still supplies current
+  or Docker generation. Its one-bot connector still supplies current
   scoped API access and writer/lifecycle fencing; a member's PC is
   such a host (ADR-0315), and garam ships no runner for it (ADR-0328).
 - Garam accepts an Operator by its key alone; the certificate, the
@@ -252,7 +252,7 @@ its owner, with the reading process running as that owner.
 process runs as, and the image's `USER` does not decide it: garam's
 image declares `USER garam` (uid 10001, `deploy/local/Dockerfile`),
 which is a default a Pod overrides rather than a value a key file must
-be owned by. #644 measured it: `garam adapter` ran as 65532, an agent
+be owned by. #644 measured it: `garam adapter` ran as 65532, a bot
 operator's user and not garam's own, against a key file owned by 65532,
 and `platform/internal/keyfile` accepted it — what the rule constrains
 is that the two agree, not that either is garam's.
@@ -404,7 +404,7 @@ instead is who signs them
   trusts garam by.
 - **That authority's certificate is `GARAM_MACHINE_SERVER_ROOT_FILE`,
   and garam hands it beside every credential it issues**
-  (`serverRootPem` in the agent-token mint answer and the standalone
+  (`serverRootPem` in the bot-token mint answer and the standalone
   enrollment answer, `platform/api/machine.yaml`). It is public, it is
   read once at startup, and it must be the root the pair above chains to
   — a mismatch reaches every caller and works for none. A deployment
@@ -542,7 +542,7 @@ from `machine.issuer`
 (`deploy/charts/garam/README.md` §Values a deployment must supply).
 
 **An Operator's runtime trusts the same string.** On a cluster the
-agent's runtime names garam in its configuration's `issuers` entry by
+bot's runtime names garam in its configuration's `issuers` entry by
 an exact `iss` (Sherlock v0.4.0, `docs/architecture/gateway.md`
 §Signed messages), which garamsh/garam-agent-operator renders from its
 `--garam-issuer`, and that value must equal this chart's
@@ -678,9 +678,9 @@ Every serve command installs a SIGTERM and SIGINT handler
 What it was carrying goes with it: the pairings it held reach no disk,
 their leases lapse, and garam hands those messages out again
 ([ADR-0018](./adr/0018-delivery-acknowledgement.md)). That is why it has
-to outlive the agent beside it — a native sidecar rather than an
+to outlive the bot beside it — a native sidecar rather than an
 ordinary container — and why its own termination grace period is budget
-on top of the agent's drain rather than shared with it. When it fires,
+on top of the bot's drain rather than shared with it. When it fires,
 the listener closes at once, in-flight requests and RPCs finish within a
 ten-second bound, and past it they are abandoned deliberately by the
 process rather than by the kubelet's SIGKILL. The process then exits 0:
@@ -811,7 +811,7 @@ that would assert one:
 - **Whether the adapter answers a probe.** It answers none: it has no
   listener, and [ADR-0021](./adr/0021-liveness-and-readiness.md) decides
   the probes for the three serve processes rather than for a process
-  that only dials out. Whether a sidecar beside an agent owes one, and
+  that only dials out. Whether a sidecar beside a bot owes one, and
   what it would report, is undecided.
 - **Resource requests and limits.** No figure is published for any
   process and none has been measured. The figures are the deployment's

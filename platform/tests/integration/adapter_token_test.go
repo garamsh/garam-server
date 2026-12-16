@@ -24,22 +24,22 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/delivery"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // tokenControlStandIn is the lifecycle authority's activation route as
 // agent-execution.v2 pins it (ADR-0100), in front of garam's real
-// activateAgent under execution-fence.v2: it takes the control token
+// activateBot under execution-fence.v2: it takes the control token
 // from Authorization and the placement token from its own header, and
 // forwards the control token with the hosted operator's own token,
-// which is how garam proves the control token is the agent's and shown
+// which is how garam proves the control token is the bot's and shown
 // to it. It stands in for the Operator control service, which is not
 // this repository's.
 type tokenControlStandIn struct {
 	stack  *tokenStack
-	agent  grn.GRN
+	bot    grn.GRN
 	server *httptest.Server
 
 	mu       sync.Mutex
@@ -53,7 +53,7 @@ type tokenControlStandIn struct {
 func newTokenControlStandIn(t *testing.T, s *tokenStack, m managed) *tokenControlStandIn {
 	t.Helper()
 	ref := m.ref
-	c := &tokenControlStandIn{stack: s, agent: m.agent, ref: &ref, replaces: map[string]*string{}}
+	c := &tokenControlStandIn{stack: s, bot: m.bot, ref: &ref, replaces: map[string]*string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/agents/{grn}/activations", c.activate)
 	mux.HandleFunc("POST /v1/agents/{grn}/runtime-status", func(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +82,7 @@ func (c *tokenControlStandIn) activate(w http.ResponseWriter, r *http.Request) {
 	case !ok || r.Header.Get("Garam-Placement") == "":
 		refuse(http.StatusUnauthorized, "unauthenticated")
 		return
-	case r.PathValue("grn") != c.agent.String():
+	case r.PathValue("grn") != c.bot.String():
 		refuse(http.StatusForbidden, "not_authorized")
 		return
 	}
@@ -109,7 +109,7 @@ func (c *tokenControlStandIn) activate(w http.ResponseWriter, r *http.Request) {
 	if replaces == nil {
 		ref = c.ref
 	}
-	status, answer, err := c.forward(body.RequestID, agent.Generation(body.Generation), replaces, ref, token)
+	status, answer, err := c.forward(body.RequestID, bot.Generation(body.Generation), replaces, ref, token)
 	switch {
 	case err != nil || status >= http.StatusInternalServerError || status == http.StatusUnauthorized:
 		refuse(http.StatusServiceUnavailable, "undecided")
@@ -133,17 +133,17 @@ func (c *tokenControlStandIn) activate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// forward is activateAgent under execution-fence.v2 with the hosted
+// forward is activateBot under execution-fence.v2 with the hosted
 // operator's own token, forwarding token.
-func (c *tokenControlStandIn) forward(requestID string, g agent.Generation, replaces, ref *string, token string) (int, []byte, error) {
+func (c *tokenControlStandIn) forward(requestID string, g bot.Generation, replaces, ref *string, token string) (int, []byte, error) {
 	body := tokenActivationBody(requestID, g, replaces, ref, token)
-	req, err := http.NewRequest(http.MethodPost, c.stack.machine+"/agents/"+pathEscape(c.agent.String())+"/activations", bytes.NewReader([]byte(body)))
+	req, err := http.NewRequest(http.MethodPost, c.stack.machine+"/bots/"+pathEscape(c.bot.String())+"/activations", bytes.NewReader([]byte(body)))
 	if err != nil {
 		return 0, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Garam-Token "+c.stack.hostedToken)
-	req.Header.Set(operator.ContractVersionHeader, agent.TokenExecutionContractVersion)
+	req.Header.Set(operator.ContractVersionHeader, bot.TokenExecutionContractVersion)
 	resp, err := c.stack.client.Do(req)
 	if err != nil {
 		return 0, nil, err
@@ -175,7 +175,7 @@ type tokenFiles struct {
 func newTokenFiles(t *testing.T, garam, control string) tokenFiles {
 	t.Helper()
 	dir := t.TempDir()
-	f := tokenFiles{garam: filepath.Join(dir, "agent-token")}
+	f := tokenFiles{garam: filepath.Join(dir, "bot-token")}
 	replaceToken(t, f.garam, garam)
 	if control != "" {
 		f.control, f.placement = filepath.Join(dir, "control-token"), filepath.Join(dir, "placement-token")
@@ -208,10 +208,10 @@ func newProjectedTokens(t *testing.T, garam, control string) *projectedTokens {
 	p := &projectedTokens{dir: t.TempDir()}
 	p.replace(t, garam, control)
 	p.tokenFiles = tokenFiles{
-		garam: filepath.Join(p.dir, "agent-token"), control: filepath.Join(p.dir, "control-token"),
+		garam: filepath.Join(p.dir, "bot-token"), control: filepath.Join(p.dir, "control-token"),
 		placement: filepath.Join(p.dir, "placement-token"),
 	}
-	for _, name := range []string{"agent-token", "control-token"} {
+	for _, name := range []string{"bot-token", "control-token"} {
 		require.NoError(t, os.Symlink(filepath.Join("..data", name), filepath.Join(p.dir, name)))
 	}
 	replaceToken(t, p.placement, "placement-1")
@@ -225,7 +225,7 @@ func (p *projectedTokens) replace(t *testing.T, garam, control string) {
 	p.version++
 	version := fmt.Sprintf("..v%d", p.version)
 	require.NoError(t, os.Mkdir(filepath.Join(p.dir, version), 0o700))
-	for name, token := range map[string]string{"agent-token": garam, "control-token": control} {
+	for name, token := range map[string]string{"bot-token": garam, "control-token": control} {
 		require.NoError(t, os.WriteFile(filepath.Join(p.dir, version, name), []byte(token+"\n"), 0o600))
 	}
 	next := filepath.Join(p.dir, "..data.next")
@@ -273,7 +273,7 @@ func startTokenAdapterSigning(t *testing.T, s *executionStack, c *tokenControlSt
 	outbox, err := delivery.NewOutbox(dir)
 	require.NoError(t, err)
 	loop, err := delivery.NewService(delivery.Ends{
-		Agent: g, Queue: queue, Gateway: gateway, Execution: execution, Authority: authority,
+		Bot: g, Queue: queue, Gateway: gateway, Execution: execution, Authority: authority,
 		Credentials: credentials, Outbox: outbox,
 	}, delivery.Config{
 		RetryDelay: 10 * time.Millisecond, MaxRetryDelay: 50 * time.Millisecond, MinRenewInterval: 50 * time.Millisecond,
@@ -294,9 +294,9 @@ func startTokenAdapterSigning(t *testing.T, s *executionStack, c *tokenControlSt
 	return &adapterProcess{execution: execution, queue: queue, stop: stop}
 }
 
-// postToAgent has the peer post a message to g and answers its
+// postToBot has the peer post a message to g and answers its
 // identifier.
-func (s *executionStack) postToAgent(t *testing.T, g grn.GRN, body string) string {
+func (s *executionStack) postToBot(t *testing.T, g grn.GRN, body string) string {
 	t.Helper()
 	raw, err := json.Marshal(map[string]string{"recipient": g.String(), "idempotencyKey": s.key(), "body": body})
 	require.NoError(t, err)
@@ -308,7 +308,7 @@ func (s *executionStack) postToAgent(t *testing.T, g grn.GRN, body string) strin
 }
 
 // restartAs is the runtime starting again under another generation.
-func (r *runtimeDouble) restartAs(g agent.Generation) {
+func (r *runtimeDouble) restartAs(g bot.Generation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.status["generation"] = string(g)
@@ -341,14 +341,14 @@ func carried(t *testing.T, s *executionStack, rt *runtimeDouble, id string) {
 func TestAdapterTokenMode_AFencedAdapterKeepsItsTwoAudiencesApart(t *testing.T) {
 	s := newTokenStack(t)
 	m := s.createdV2(t, "c-1")
-	own := s.agentToken(t, m.agent, nil)
-	shown := s.agentToken(t, m.agent, &s.hosted)
+	own := s.botAccessToken(t, m.bot, nil)
+	shown := s.botAccessToken(t, m.bot, &s.hosted)
 	c := newTokenControlStandIn(t, s, m)
 
 	files := newTokenFiles(t, own.Token, shown.Token)
-	rt := newRuntimeDouble(t, m.agent, 1, generationOf(1))
-	process := startTokenAdapter(t, s, c, rt, m.agent, files, t.TempDir())
-	carried(t, s.executionStack, rt, s.postToAgent(t, m.agent, "hello"))
+	rt := newRuntimeDouble(t, m.bot, 1, generationOf(1))
+	process := startTokenAdapter(t, s, c, rt, m.bot, files, t.TempDir())
+	carried(t, s.executionStack, rt, s.postToBot(t, m.bot, "hello"))
 	_, err := process.execution.Present()
 	require.NoError(t, err, "the control: each token in its own place activates and carries")
 	asked := c.requests()
@@ -356,14 +356,14 @@ func TestAdapterTokenMode_AFencedAdapterKeepsItsTwoAudiencesApart(t *testing.T) 
 	// The same activation, presented beside the control audience's token
 	// in garam's place: garam refuses that token.
 	misplaced := newTokenFiles(t, shown.Token, own.Token)
-	claims, err := delivery.NewHTTPQueue(serverTLSOnly(t), s.machine, m.agent, process.execution,
+	claims, err := delivery.NewHTTPQueue(serverTLSOnly(t), s.machine, m.bot, process.execution,
 		tokenFileOf(t, misplaced.garam))
 	require.NoError(t, err)
 	_, err = claims.Claim(context.Background())
 	require.ErrorIs(t, err, delivery.ErrTokenRefused, "garam refuses the control audience's token")
-	authority, err := delivery.NewHTTPAuthority(c.server.Client(), c.server.URL, m.agent, tokenFileOf(t, misplaced.control))
+	authority, err := delivery.NewHTTPAuthority(c.server.Client(), c.server.URL, m.bot, tokenFileOf(t, misplaced.control))
 	require.NoError(t, err)
-	b := delivery.Binding{Agent: m.agent, Epoch: "1", Generation: string(generationOf(9)), Revision: "1"}
+	b := delivery.Binding{Bot: m.bot, Epoch: "1", Generation: string(generationOf(9)), Revision: "1"}
 	_, err = authority.Activate(context.Background(),
 		delivery.RequestID(delivery.TokenExecutionContract, b, "placement-1"), b, "placement-1")
 	require.Error(t, err)
@@ -383,28 +383,28 @@ func TestAdapterTokenMode_AFencedAdapterKeepsItsTwoAudiencesApart(t *testing.T) 
 func TestAdapterTokenMode_ARecoveryIsResumedByTheNextGeneration(t *testing.T) {
 	s := newTokenStack(t)
 	m := s.createdV2(t, "c-1")
-	own := s.agentToken(t, m.agent, nil)
-	shown := s.agentToken(t, m.agent, &s.hosted)
+	own := s.botAccessToken(t, m.bot, nil)
+	shown := s.botAccessToken(t, m.bot, &s.hosted)
 	c := newTokenControlStandIn(t, s, m)
 	files := newProjectedTokens(t, own.Token, shown.Token)
-	rt := newRuntimeDouble(t, m.agent, 1, generationOf(1))
-	startTokenAdapter(t, s, c, rt, m.agent, files.tokenFiles, t.TempDir())
-	carried(t, s.executionStack, rt, s.postToAgent(t, m.agent, "hello"))
+	rt := newRuntimeDouble(t, m.bot, 1, generationOf(1))
+	startTokenAdapter(t, s, c, rt, m.bot, files.tokenFiles, t.TempDir())
+	carried(t, s.executionStack, rt, s.postToBot(t, m.bot, "hello"))
 
 	body := `{"requestId":"rec-1","epoch":"1"}`
 	digest := sha256Hex(body)
-	status, minted := s.mintRecovery(t, m.agent, digest, "h-rec-1")
+	status, minted := s.mintRecovery(t, m.bot, digest, "h-rec-1")
 	require.Equal(t, http.StatusCreated, status, minted)
-	got := s.v2(t, http.MethodPost, "/agents/"+pathEscape(m.agent.String())+"/credential-recovery",
-		agent.TokenExecutionContractVersion, s.hostedToken, authorityOf(t, minted).Authority, body)
+	got := s.v2(t, http.MethodPost, "/bots/"+pathEscape(m.bot.String())+"/credential-recovery",
+		bot.TokenExecutionContractVersion, s.hostedToken, authorityOf(t, minted).Authority, body)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 
 	// The recovery fences the claim in flight before the swap or after
 	// it, and a fenced adapter asks again once an input changed. The
 	// look after the ask on the new control token re-reads both files,
 	// so the count is taken after it.
-	next := s.agentToken(t, m.agent, &s.hosted).Token
-	files.replace(t, s.agentToken(t, m.agent, nil).Token, next)
+	next := s.botAccessToken(t, m.bot, &s.hosted).Token
+	files.replace(t, s.botAccessToken(t, m.bot, nil).Token, next)
 	require.Eventually(t, func() bool { return c.askedWith(next) }, 10*time.Second, 10*time.Millisecond,
 		"the rewritten tokens ask again")
 	looks := rt.looked()
@@ -414,7 +414,7 @@ func TestAdapterTokenMode_ARecoveryIsResumedByTheNextGeneration(t *testing.T) {
 	for _, id := range asked[1:] {
 		assert.Equal(t, asked[0], id, "under the same request")
 	}
-	waiting := s.postToAgent(t, m.agent, "after the recovery")
+	waiting := s.postToBot(t, m.bot, "after the recovery")
 	time.Sleep(time.Second)
 	assert.Len(t, c.requests(), len(asked), "the ended activation is not asked for again")
 	for _, received := range rt.received() {

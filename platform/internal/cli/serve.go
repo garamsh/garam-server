@@ -14,7 +14,6 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam/platform/internal/audit/postgres"
@@ -161,7 +160,7 @@ func serveAPI(cmd *cobra.Command) error {
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
-		agentpg.New(pool),
+		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
 		sessions,

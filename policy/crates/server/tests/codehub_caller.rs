@@ -296,7 +296,7 @@ async fn the_type_grn_decides_as_the_cedar_type_name_does(pool: PgPool) {
         // a user, a repository
         (LEE, "codehub:repo.read", REPO, true),
         (LEE, "codehub:repo.write", REPO, false),
-        // an agent
+        // a bot
         (BOT, "codehub:repo.read", REPO, true),
         // an organization
         (LEE, "codehub:org.use", ORG, true),

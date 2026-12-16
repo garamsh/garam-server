@@ -120,7 +120,7 @@ type Bot struct {
 // organization, and one organization's participant never reaches
 // another's.
 type Store interface {
-	// Participant answers whether who is a member, an agent, an active
+	// Participant answers whether who is a member, a bot, an active
 	// registered bot or a bot placed on a cluster of the organization.
 	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)
 	// ClusterBot answers whether who is a bot placed on a cluster of the

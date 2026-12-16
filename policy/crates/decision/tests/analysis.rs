@@ -27,7 +27,7 @@ const EVERYTHING: &str = "permit (principal, action, resource);";
 const MEMBERS_ONLY: &str =
     "permit (principal, action, resource) when { principal in resource.org.members };";
 /// ADR-0147 item 3's exception, as the permit it lifts the forbid
-/// toward: an agent's message to an agent of an organization that has
+/// toward: a bot's message to a bot of an organization that has
 /// each consented to the other.
 const CONSENTED_SEND: &str = r#"permit (principal is Iam::Bot,
   action == Iam::Action::"message.send", resource is Iam::Bot)
@@ -153,7 +153,7 @@ async fn no_system_policy_and_no_link_can_error_on_a_request_the_schema_admits()
 /// reach a resource? The forbid is held against `permit` on everything,
 /// which is wider than any set of links an organization can hold, so
 /// the answer covers every organization's policies. The one way in is
-/// ADR-0147's: an agent's send to an agent of an organization that
+/// ADR-0147's: a bot's send to a bot of an organization that
 /// consents to each other, so the proof reads members, or that send.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
@@ -169,11 +169,11 @@ async fn nothing_reaches_a_resource_but_a_member_of_its_organization_or_a_consen
 }
 
 /// The control, and what bounds the exception: against members alone
-/// the same proof fails, on `message.send` from an agent to an agent
+/// the same proof fails, on `message.send` from a bot to a bot
 /// and on no other request, so the exception reaches nothing else.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
-async fn the_exception_to_isolation_is_a_send_between_agents_and_nothing_else() {
+async fn the_exception_to_isolation_is_a_send_between_bots_and_nothing_else() {
     let world = World::new();
     let schema = symbolic(&world);
     let mut links = every_link(&world);
@@ -307,7 +307,7 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
         let supervisor = request.principal().to_string() == "Iam::Supervisor";
         if supervisor && action_of(&request) == cedar_action("iam:bot.activate") {
             // Only that the tier can allow: a policy admitting every
-            // agent satisfies this too. That it allows the held agent
+            // bot satisfies this too. That it allows the held bot
             // alone is held by `supervisor_activation.rs`.
             if request.resource().to_string() == "Iam::Bot" {
                 assert!(!denied, "the tier stopped allowing a supervisor");
@@ -412,7 +412,7 @@ async fn no_organization_permit_widens_an_operator() {
 /// role's link reaches it.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
-async fn no_role_holds_agent_watch() {
+async fn no_role_holds_bot_watch() {
     let world = World::new();
     let schema = symbolic(&world);
     let linked = composed(&world, &every_link(&world));
@@ -427,7 +427,7 @@ async fn no_role_holds_agent_watch() {
             .check_always_denies_opt(&compiled(&linked, &request, &schema))
             .await
             .unwrap();
-        assert!(denied, "a role reaches agent.watch on {request:?}");
+        assert!(denied, "a role reaches bot.watch on {request:?}");
     }
 }
 

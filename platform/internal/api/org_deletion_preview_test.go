@@ -13,7 +13,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
 )
@@ -46,13 +46,13 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	memberGRN := userGRNOf("member-sub")
 	require.NoError(t, f.orgs.AddMember(ctx, org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
 
-	// 4 agents, 6 operators.
+	// 4 bots, 6 operators.
 	for range 4 {
-		g, err := agent.NewGRN(orgGRN)
+		g, err := bot.NewGRN(orgGRN)
 		require.NoError(t, err)
-		a, err := agent.New(g, orgGRN)
+		a, err := bot.New(g, orgGRN)
 		require.NoError(t, err)
-		require.NoError(t, f.agents.Create(ctx, a))
+		require.NoError(t, f.bots.Create(ctx, a))
 	}
 	for _, id := range []string{"o1", "o2", "o3", "o4", "o5", "o6"} {
 		registerOperator(t, f, slug, id)
@@ -73,7 +73,7 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	assert.Equal(t, 2, body.Counts.Members)
 	assert.Equal(t, 3, body.Counts.Invitations)
 	assert.Equal(t, 8, body.Counts.Policies)
-	assert.Equal(t, 4, body.Counts.Agents)
+	assert.Equal(t, 4, body.Counts.Bots)
 	assert.Equal(t, 6, body.Counts.Operators)
 }
 
@@ -163,9 +163,9 @@ func TestGetOrgDeletionPreview_MissingOrgIsNotZero(t *testing.T) {
 // this operation exists to prevent.
 //
 // The caller here is permitted `iam:org.delete` and nothing else. The
-// control is the agents route in the same test: it needs
+// control is the bots route in the same test: it needs
 // `iam:bot.read`, this caller is refused it, and the preview still
-// counts the agents. Without that refusal the non-zero count would be
+// counts the bots. Without that refusal the non-zero count would be
 // consistent with the permission simply having been granted.
 //
 // The empty kind is asserted beside the counted ones, so both meanings
@@ -181,14 +181,14 @@ func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
 
 	ctx := testCtx(t)
 	registerOperator(t, f, slug, "op-unseen")
-	agentGRN, err := agent.NewGRN(orgGRN)
+	botGRN, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
-	a, err := agent.New(agentGRN, orgGRN)
+	a, err := bot.New(botGRN, orgGRN)
 	require.NoError(t, err)
-	require.NoError(t, f.agents.Create(ctx, a))
+	require.NoError(t, f.bots.Create(ctx, a))
 
-	// The control: this caller may not list agents.
-	rec := f.do(t, "GET", "/orgs/"+slug+"/agents", "", owner)
+	// The control: this caller may not list bots.
+	rec := f.do(t, "GET", "/orgs/"+slug+"/bots", "", owner)
 	require.Equal(t, http.StatusForbidden, rec.Code,
 		"the caller must genuinely lack iam:bot.read for the count below to prove anything")
 
@@ -199,7 +199,7 @@ func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
 
 	// Counted although the caller may not list them: the delete takes
 	// them regardless, so the preview names them regardless.
-	assert.Equal(t, 1, body.Counts.Agents, "agents are counted without iam:bot.read")
+	assert.Equal(t, 1, body.Counts.Bots, "bots are counted without iam:bot.read")
 	assert.Equal(t, 1, body.Counts.Operators)
 
 	// A real zero, from an organization that holds none of these.

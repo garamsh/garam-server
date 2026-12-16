@@ -68,7 +68,7 @@ func ParseRequestTarget(s string) (RequestTarget, error) {
 	return RequestTarget(s), nil
 }
 
-// Assignment is where an agent runs: what it is assigned to — a
+// Assignment is where a bot runs: what it is assigned to — a
 // controller, or a standalone supervisor no grant covers — and the
 // assignment epoch, which garam treats as opaque here.
 type Assignment struct {
@@ -82,9 +82,9 @@ type OperationRef string
 
 // Binding is everything an operation authority binds: who asked, which
 // operator may act, on what, under which grant, and for which body. An
-// operation on an existing agent also binds the placement it was
+// operation on an existing bot also binds the placement it was
 // authorized for, a read or a publication the request target, and a
-// replacement the controller it moves the agent to.
+// replacement the controller it moves the bot to.
 type Binding struct {
 	Ref           OperationRef
 	Grant         GrantID
@@ -150,7 +150,7 @@ var (
 	// that binds only its body, whose authority stays as it was.
 	ErrRequestTargetRefused = errorx.New(errorx.KindInvalidArgument, "this operation binds no request_target")
 	// ErrDestinationRequired refuses a replacement minted without the
-	// controller it moves the agent to.
+	// controller it moves the bot to.
 	ErrDestinationRequired = errorx.New(errorx.KindInvalidArgument, "this operation binds a destination")
 	// ErrDestinationRefused refuses a destination on an operation that
 	// binds none.

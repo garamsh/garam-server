@@ -83,11 +83,11 @@ type Config struct {
 	ForwardSignature bool
 }
 
-// Ends is the agent the loop runs beside, what it carries between and
+// Ends is the bot the loop runs beside, what it carries between and
 // what it presents. Authority is what activates the execution, and
 // Outbox where the runtime records its replies.
 type Ends struct {
-	Agent       grn.GRN
+	Bot         grn.GRN
 	Queue       Queue
 	Gateway     Gateway
 	Execution   *Execution
@@ -107,7 +107,7 @@ type Service interface {
 	// a garam, a lifecycle authority or a gateway that is not answering
 	// is waited on and tried again, and a refusal pauses protected work
 	// rather than exiting, since a sidecar that exited would take its
-	// agent's only route to the queue with it.
+	// bot's only route to the queue with it.
 	Run(ctx context.Context) error
 }
 
@@ -122,8 +122,8 @@ type service struct {
 func NewService(ends Ends, cfg Config) (Service, error) {
 	cfg = withDefaults(cfg)
 	switch {
-	case ends.Agent.Validate() != nil:
-		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: the agent's GRN is required")
+	case ends.Bot.Validate() != nil:
+		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: the bot's GRN is required")
 	case ends.Queue == nil || ends.Gateway == nil || ends.Execution == nil || ends.Credentials == nil:
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: the queue, the gateway, the execution and the credentials are required")
 	case ends.Authority == nil || ends.Outbox == nil:
@@ -244,7 +244,7 @@ func (s *service) hold(ctx context.Context, posted <-chan pairing, ended <-chan 
 // arrives completes nothing and the message is redelivered, which the
 // runtime then answers as completed.
 func (s *service) claim(ctx context.Context, posted chan<- pairing) {
-	// refused is the backoff while garam refuses the agent token, which
+	// refused is the backoff while garam refuses the bot access token, which
 	// the assignee replaces in its file; each attempt reads it again.
 	var refused time.Duration
 	for ctx.Err() == nil {
@@ -262,7 +262,7 @@ func (s *service) claim(ctx context.Context, posted chan<- pairing) {
 		}
 		if errors.Is(err, ErrTokenRefused) {
 			refused = s.backoff(refused)
-			slog.WarnContext(ctx, "agent token refused; reading it again after a backoff",
+			slog.WarnContext(ctx, "bot access token refused; reading it again after a backoff",
 				slog.Duration("backoff", refused), slog.String("error", err.Error()))
 			s.wait(ctx, refused)
 			continue
@@ -371,7 +371,7 @@ func (s *service) readTurns(ctx context.Context, ended chan<- TurnEnd, subscribe
 }
 
 // readStream reports every turn one stream ends, and returns what ended
-// it. A stream ends by dropping, by the agent stopping, or by ctx; the
+// it. A stream ends by dropping, by the bot stopping, or by ctx; the
 // caller tells those apart and this does not.
 func (s *service) readStream(ctx context.Context, stream TurnStream, ended chan<- TurnEnd) error {
 	defer func() { _ = stream.Close() }()

@@ -88,7 +88,7 @@ func NewOrganization(g grn.GRN, name string) *Organization {
 // rows: a number is what survives a page that a listing does not.
 //
 // It covers this domain alone. The cascade reaches further, into rows
-// the agents, operators and messaging domains own, and each of those
+// the bots, operators and messaging domains own, and each of those
 // answers for its own.
 type Contents struct {
 	Groups      int

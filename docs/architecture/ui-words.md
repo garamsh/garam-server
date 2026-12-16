@@ -14,7 +14,7 @@ is rebuilt; until then it shows the word it showed before.
 
 | Internal word | Screen word |
 |---|---|
-| Agent | Bot ([ADR-0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)) |
+| Agent (the console's code, until #2460) | Bot ([ADR-0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)) |
 | Operator | Cluster |
 | Host | PC |
 | Operators and Hosts pages | Places |
@@ -41,7 +41,7 @@ is rebuilt; until then it shows the word it showed before.
 
 `lib/design/src/lib/bot-status.ts` is authoritative for the word and
 colour of each state a bot is shown in. Which state a bot is in is the
-console's derivation. An agent record's is from its two reports
+console's derivation. A bot record's is from its two reports
 (`platform-web/src/app/console/_components/agent-status.ts`); a
 declared bot's, on its place's page, is from garam's availability
 judgement and the place's report

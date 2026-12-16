@@ -85,7 +85,7 @@ status naming this one.
 - `go.work`, `tooling/ci/modules`, `.github/dependabot.yml` and
   `deploy/charts/Makefile` name no gaon path, and every Go entry point
   covers one module fewer.
-- [operators.md](../operators.md), [agents.md](../agents.md),
+- [operators.md](../operators.md), [agents.md](../bot-records.md),
   [structure.md](../structure.md),
   [deployment-contract.md](../deployment-contract.md),
   [deployment-needs.md](../deployment-needs.md) and the index describe

@@ -158,11 +158,11 @@ func policyID(t *testing.T, got string) string {
 // guardrail, a permit and a role link, each as the owner.
 func TestPolicyRelay_AnOwnerWritesEachKindThroughItsLifecycle(t *testing.T) {
 	s := newRelayStack(t, realRelay)
-	agentLink := linkBody(grn.New("acme", "bot", "bot").String(), s.acme.String(), "organization")
+	botLink := linkBody(grn.New("acme", "bot", "bot").String(), s.acme.String(), "organization")
 	for name, body := range map[string][2]string{
 		"guardrail": {textBody("guardrail", relayGuardrail), textBody("guardrail", relayGuardrail+" ")},
 		"permit":    {textBody("permit", relayPermit), textBody("permit", relayPermit+" ")},
-		"role-link": {agentLink, agentLink},
+		"role-link": {botLink, botLink},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, got := s.create(t, s.owner, body[0])
@@ -287,7 +287,7 @@ func TestPolicyRelay_OnlyAnOwnerWritesAPermit(t *testing.T) {
 
 // TestPolicyRelay_AMembershipsRoleLinkIsNotWrittenHere shows the two
 // shapes the platform derives from a membership refused, and a link a
-// writer owns (an agent's) written.
+// writer owns (a bot's) written.
 func TestPolicyRelay_AMembershipsRoleLinkIsNotWrittenHere(t *testing.T) {
 	s := newRelayStack(t, realRelay)
 	before := s.ids(t)
@@ -301,7 +301,7 @@ func TestPolicyRelay_AMembershipsRoleLinkIsNotWrittenHere(t *testing.T) {
 	assert.Equal(t, before, s.ids(t), "neither was stored")
 
 	status, got = s.create(t, s.owner, linkBody(grn.New("acme", "bot", "bot").String(), org, "organization"))
-	assert.Equal(t, http.StatusCreated, status, "control: an agent's link is a writer's: %s", got)
+	assert.Equal(t, http.StatusCreated, status, "control: a bot's link is a writer's: %s", got)
 	status, got = s.create(t, s.owner, linkBody(s.ownerGRN.String(), team, "team-or-project"))
 	assert.Equal(t, http.StatusCreated, status, "control: a user's link to a team is a writer's: %s", got)
 }

@@ -12,7 +12,6 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
 	"github.com/garamsh/garam/platform/internal/authn"
 	"github.com/garamsh/garam/platform/internal/bot"
@@ -861,20 +860,20 @@ func (s *fakeOrgStore) spent(token string) bool {
 	return s.accepted[token]
 }
 
-// fakeAgentStore is an in-memory agent.Store double. The API reads
-// agents and the assignments holding them; the write methods an
+// fakeBotStore is an in-memory bot.Store double. The API reads
+// bots and the assignments holding them; the write methods an
 // operator reaches over the machine listener stay unimplemented and
 // panic through the embedded interface.
-type fakeAgentStore struct {
-	agent.Store
+type fakeBotStore struct {
+	bot.Store
 	mu          sync.Mutex
-	agents      map[string]*agent.Agent
-	assignments map[string]*agent.Assignment
-	events      map[string][]agent.Event
+	bots        map[string]*bot.Bot
+	assignments map[string]*bot.Assignment
+	events      map[string][]bot.Event
 }
 
 // ListEvents answers the events a test put in events, newest first.
-func (s *fakeAgentStore) ListEvents(_ context.Context, g grn.GRN, f listfilter.Filter) ([]agent.Event, error) {
+func (s *fakeBotStore) ListEvents(_ context.Context, g grn.GRN, f listfilter.Filter) ([]bot.Event, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := s.events[g.String()]
@@ -884,92 +883,92 @@ func (s *fakeAgentStore) ListEvents(_ context.Context, g grn.GRN, f listfilter.F
 	return slices.Clone(all), nil
 }
 
-func newFakeAgentStore() *fakeAgentStore {
-	return &fakeAgentStore{
-		agents:      map[string]*agent.Agent{},
-		assignments: map[string]*agent.Assignment{},
+func newFakeBotStore() *fakeBotStore {
+	return &fakeBotStore{
+		bots:        map[string]*bot.Bot{},
+		assignments: map[string]*bot.Assignment{},
 	}
 }
 
-func (s *fakeAgentStore) Create(_ context.Context, a *agent.Agent) error {
+func (s *fakeBotStore) Create(_ context.Context, a *bot.Bot) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.agents[a.GRN.String()] = a
+	s.bots[a.GRN.String()] = a
 	return nil
 }
 
-func (s *fakeAgentStore) Get(_ context.Context, g grn.GRN) (*agent.Agent, error) {
+func (s *fakeBotStore) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a, ok := s.agents[g.String()]
+	a, ok := s.bots[g.String()]
 	if !ok {
-		return nil, agent.ErrAgentNotFound
+		return nil, bot.ErrBotNotFound
 	}
 	return a, nil
 }
 
-func (s *fakeAgentStore) ListByOrg(_ context.Context, orgGRN grn.GRN, _ listfilter.Filter) ([]*agent.Agent, error) {
+func (s *fakeBotStore) ListByOrg(_ context.Context, orgGRN grn.GRN, _ listfilter.Filter) ([]*bot.Bot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []*agent.Agent{}
-	for _, a := range s.agents {
+	out := []*bot.Bot{}
+	for _, a := range s.bots {
 		if a.Organization == orgGRN {
 			out = append(out, a)
 		}
 	}
-	slices.SortFunc(out, func(a, b *agent.Agent) int {
+	slices.SortFunc(out, func(a, b *bot.Bot) int {
 		return strings.Compare(a.GRN.String(), b.GRN.String())
 	})
 	return out, nil
 }
 
-func (s *fakeAgentStore) Assign(_ context.Context, agentGRN, operatorGRN grn.GRN) (*agent.Assignment, error) {
+func (s *fakeBotStore) Assign(_ context.Context, botGRN, operatorGRN grn.GRN) (*bot.Assignment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.agents[agentGRN.String()]; !ok {
-		return nil, agent.ErrAgentNotFound
+	if _, ok := s.bots[botGRN.String()]; !ok {
+		return nil, bot.ErrBotNotFound
 	}
 	epoch := 1
-	if held, ok := s.assignments[agentGRN.String()]; ok {
+	if held, ok := s.assignments[botGRN.String()]; ok {
 		epoch = held.Epoch + 1
 	}
-	a := agent.NewAssignment(agentGRN, operatorGRN, epoch)
-	s.assignments[agentGRN.String()] = a
+	a := bot.NewAssignment(botGRN, operatorGRN, epoch)
+	s.assignments[botGRN.String()] = a
 	return a, nil
 }
 
-func (s *fakeAgentStore) GetAssignment(_ context.Context, agentGRN grn.GRN) (*agent.Assignment, error) {
+func (s *fakeBotStore) GetAssignment(_ context.Context, botGRN grn.GRN) (*bot.Assignment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a, ok := s.assignments[agentGRN.String()]
+	a, ok := s.assignments[botGRN.String()]
 	if !ok {
-		return nil, agent.ErrAssignmentNotFound
+		return nil, bot.ErrAssignmentNotFound
 	}
 	return a, nil
 }
 
 // LatestGeneration answers what a store holding no activation does:
-// the fake records none, so every agent is one never activated.
-func (s *fakeAgentStore) LatestGeneration(context.Context, grn.GRN) (*agent.Generation, error) {
+// the fake records none, so every bot is one never activated.
+func (s *fakeBotStore) LatestGeneration(context.Context, grn.GRN) (*bot.Generation, error) {
 	return nil, nil
 }
 
-// LatestGenerationsByOrg answers LatestGeneration for every agent.
-func (s *fakeAgentStore) LatestGenerationsByOrg(context.Context, grn.GRN) (map[grn.GRN]agent.Generation, error) {
-	return map[grn.GRN]agent.Generation{}, nil
+// LatestGenerationsByOrg answers LatestGeneration for every bot.
+func (s *fakeBotStore) LatestGenerationsByOrg(context.Context, grn.GRN) (map[grn.GRN]bot.Generation, error) {
+	return map[grn.GRN]bot.Generation{}, nil
 }
 
-func (s *fakeAgentStore) ListAssignmentsByOrg(_ context.Context, orgGRN grn.GRN) ([]*agent.Assignment, error) {
+func (s *fakeBotStore) ListAssignmentsByOrg(_ context.Context, orgGRN grn.GRN) ([]*bot.Assignment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []*agent.Assignment{}
+	out := []*bot.Assignment{}
 	for key, a := range s.assignments {
-		if held, ok := s.agents[key]; ok && held.Organization == orgGRN {
+		if held, ok := s.bots[key]; ok && held.Organization == orgGRN {
 			out = append(out, a)
 		}
 	}
-	slices.SortFunc(out, func(a, b *agent.Assignment) int {
-		return strings.Compare(a.Agent.String(), b.Agent.String())
+	slices.SortFunc(out, func(a, b *bot.Assignment) int {
+		return strings.Compare(a.Bot.String(), b.Bot.String())
 	})
 	return out, nil
 }
@@ -989,10 +988,10 @@ func newFakeWatchLeases() *fakeWatchLeases {
 	return &fakeWatchLeases{byID: map[watch.WatchID]grn.GRN{}}
 }
 
-func (l *fakeWatchLeases) Open(_ context.Context, id watch.WatchID, agent grn.GRN, _ time.Duration) error {
+func (l *fakeWatchLeases) Open(_ context.Context, id watch.WatchID, bot grn.GRN, _ time.Duration) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.byID[id] = agent
+	l.byID[id] = bot
 	return nil
 }
 
@@ -1023,12 +1022,12 @@ func (l *fakeWatchLeases) refuseClose() {
 	l.closeRefused = true
 }
 
-func (l *fakeWatchLeases) Count(_ context.Context, agent grn.GRN) (int, error) {
+func (l *fakeWatchLeases) Count(_ context.Context, bot grn.GRN) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	count := 0
 	for _, watched := range l.byID {
-		if watched == agent {
+		if watched == bot {
 			count++
 		}
 	}
@@ -1057,12 +1056,12 @@ func newFakeTurnEvents() *fakeTurnEvents {
 	return &fakeTurnEvents{ready: make(chan struct{})}
 }
 
-func (r *fakeTurnEvents) Announce(_ context.Context, agent grn.GRN, e watch.Event, _ *watch.Fence) error {
+func (r *fakeTurnEvents) Announce(_ context.Context, bot grn.GRN, e watch.Event, _ *watch.Fence) error {
 	r.mu.Lock()
 	deliver := r.deliver
 	r.mu.Unlock()
 	if deliver != nil {
-		deliver(agent, e)
+		deliver(bot, e)
 	}
 	return nil
 }
@@ -1776,14 +1775,14 @@ func (s *fakeOrgStore) CountOrgContents(_ context.Context, orgGRN grn.GRN) (org.
 	return c, nil
 }
 
-// CountByOrg counts the organization's agents.
-func (s *fakeAgentStore) CountByOrg(_ context.Context, orgGRN grn.GRN) (agent.OrgCounts, error) {
+// CountByOrg counts the organization's bots.
+func (s *fakeBotStore) CountByOrg(_ context.Context, orgGRN grn.GRN) (bot.OrgCounts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var c agent.OrgCounts
-	for _, a := range s.agents {
+	var c bot.OrgCounts
+	for _, a := range s.bots {
 		if a.Organization == orgGRN {
-			c.Agents++
+			c.Bots++
 		}
 	}
 	return c, nil
@@ -1815,9 +1814,9 @@ type fakeDeclarations struct {
 	// seq orders the declarations as last written.
 	seq     int64
 	written map[string]int64
-	// agentIDs are the identifiers the organization's agent records
+	// botIDs are the identifiers the organization's bot records
 	// hold, which no new declaration takes (ADR-0189).
-	agentIDs map[string]bool
+	botIDs map[string]bool
 }
 
 func newFakeDeclarations(records *fakeAppStore) *fakeDeclarations {
@@ -1836,8 +1835,8 @@ func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, ob
 		return bot.Declaration{}, false, bot.ErrDeclarationTaken
 	case exists && d.Tombstoned:
 		return bot.Declaration{}, false, bot.ErrDeclarationTombstoned
-	case !exists && s.agentIDs[id]:
-		return bot.Declaration{}, false, bot.ErrDeclarationIDHeldByAgent
+	case !exists && s.botIDs[id]:
+		return bot.Declaration{}, false, bot.ErrDeclarationIDHeldByBot
 	}
 	for otherID, other := range s.declarations {
 		if otherID != id && other.Instance == g && !other.Tombstoned && other.Object.Kind() == object.Kind() &&

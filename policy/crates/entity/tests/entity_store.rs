@@ -58,7 +58,7 @@ fn delete(named: Named, sequence: i64) -> EntityChange {
     EntityChange::delete(uid(named), sequence)
 }
 
-/// An organization, a team, a member, a team-only user and an agent. The
+/// An organization, a team, a member, a team-only user and a bot. The
 /// channel names its organization by attribute and holds no parent, so
 /// only the attribute leads a slice to it.
 fn organization() -> Vec<EntityChange> {
@@ -376,7 +376,7 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_slice_carries_the_agent_a_supervisor_holds(pool: PgPool) {
+async fn a_slice_carries_the_bot_a_supervisor_holds(pool: PgPool) {
     let store = store(pool).await;
     let engine = Engine::load().unwrap();
     let host: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
@@ -385,7 +385,7 @@ async fn a_slice_carries_the_agent_a_supervisor_holds(pool: PgPool) {
         .apply(&[upsert(peer, 1, Some(ORG), &[MEMBERS, ORG])])
         .await
         .unwrap();
-    let supervisor = |sequence: i64, agent: Option<Named>| {
+    let supervisor = |sequence: i64, bot: Option<Named>| {
         EntityChange::upsert(
             &engine,
             uid(host),
@@ -393,21 +393,21 @@ async fn a_slice_carries_the_agent_a_supervisor_holds(pool: PgPool) {
             Upsert {
                 org: Some(uid(ORG)),
                 parents: vec![uid(MEMBERS), uid(ORG)],
-                agent: agent.map(uid),
+                bot: bot.map(uid),
                 ..Upsert::default()
             },
         )
         .unwrap()
     };
-    let activate = |agent: Named| Evaluation {
+    let activate = |bot: Named| Evaluation {
         subject: EntityRef {
             entity_type: host.0,
             id: host.1,
         },
         action: "iam:bot.activate",
         resource: EntityRef {
-            entity_type: agent.0,
-            id: agent.1,
+            entity_type: bot.0,
+            id: bot.1,
         },
         context: json!({}),
     };

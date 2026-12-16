@@ -18,10 +18,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
@@ -218,10 +218,10 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	status, _ = machineCall(t, s.hostedTLS, http.MethodGet, s.machine+"/operation-references/"+minted.OperationRef, "")
 	assert.Equal(t, http.StatusOK, status)
 
-	agentGRN := s.provisionAgent(t)
-	status, got = s.mint(t, s.member, "iam:bot.configure", agentGRN, "req-2")
+	botGRN := s.provisionBot(t)
+	status, got = s.mint(t, s.member, "iam:bot.configure", botGRN, "req-2")
 	assert.Equal(t, http.StatusForbidden, status, "a member does not configure: %s", got)
-	status, got = s.mint(t, s.owner, "iam:bot.configure", agentGRN, "req-2")
+	status, got = s.mint(t, s.owner, "iam:bot.configure", botGRN, "req-2")
 	require.Equal(t, http.StatusCreated, status, got)
 	configure := authorityOf(t, got)
 
@@ -249,12 +249,12 @@ func TestDelegatedAuthority_EndToEnd(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, status, "a retried withdrawal")
 }
 
-// provisionAgent stands an agent up assigned to the controller.
-func (s *authorityStack) provisionAgent(t *testing.T) string {
+// provisionBot stands a bot up assigned to the controller.
+func (s *authorityStack) provisionBot(t *testing.T) string {
 	t.Helper()
-	agents := agentpg.New(s.pool)
-	g := seedAgent(t, agents, grn.Org(s.controller.Organization))
-	_, err := agents.Assign(context.Background(), g, s.controller)
+	bots := botpg.NewExecutionStore(s.pool)
+	g := seedBot(t, bots, grn.Org(s.controller.Organization))
+	_, err := bots.Assign(context.Background(), g, s.controller)
 	require.NoError(t, err)
 	return g.String()
 }
@@ -303,7 +303,7 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 	orgs := orgpg.New(p)
 	users := userpg.New(p)
 	s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
-	agentGRN := s.provisionAgent(t)
+	botGRN := s.provisionBot(t)
 
 	cookieFor := func(g grn.GRN) *http.Cookie {
 		token, err := authn.NewToken()
@@ -320,8 +320,8 @@ func TestDelegatedAuthority_RechecksRoles(t *testing.T) {
 		require.Equal(t, http.StatusCreated, status, got)
 		return authorityOf(t, got).Authority
 	}
-	byAdmin := minted(cookieFor(admin), "iam:bot.configure", agentGRN, "admin-1")
-	ownerConfigure := minted(s.owner, "iam:bot.configure", agentGRN, "owner-1")
+	byAdmin := minted(cookieFor(admin), "iam:bot.configure", botGRN, "admin-1")
+	ownerConfigure := minted(s.owner, "iam:bot.configure", botGRN, "owner-1")
 	for _, a := range []string{byAdmin, ownerConfigure} {
 		status, got := s.introspect(t, s.hostedTLS, a)
 		require.Equal(t, http.StatusOK, status, got)

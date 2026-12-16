@@ -40,10 +40,10 @@ type State struct {
 	// Operations are the action names, in their wire form, that an
 	// Operator's current delegation holds (ADR-0146 §A).
 	Operations []string
-	// Agent is the agent a Supervisor holds: the one its registration
-	// names while that agent's assignment names the supervisor
+	// Bot is the bot a Supervisor holds: the one its registration
+	// names while that bot's assignment names the supervisor
 	// (ADR-0164).
-	Agent *Entity
+	Bot *Entity
 }
 
 // The mark kinds of the entities themselves, as policy_outbox_track
@@ -54,7 +54,6 @@ const (
 	TeamType       = "Iam::Team"
 	ProjectType    = "Iam::Project"
 	UserType       = "Iam::User"
-	AgentType      = "Iam::Bot"
 	OperatorType   = "Iam::Operator"
 	SupervisorType = "Iam::Supervisor"
 	// An app's installation and an instance of it (ADR-0192).

@@ -320,7 +320,7 @@ fn with_attributes(
             parents,
             consents,
             operations: operations.into_iter().map(str::to_owned).collect(),
-            agent: None,
+            bot: None,
         })),
     }
 }
@@ -376,22 +376,22 @@ async fn consents_and_operations_are_written_on_their_own_types_and_refused_on_a
 }
 
 #[tokio::test]
-async fn an_agent_is_written_on_a_supervisor_and_refused_on_any_other_type_or_of_any_other_type() {
+async fn a_bot_is_written_on_a_supervisor_and_refused_on_any_other_type_or_of_any_other_type() {
     let (mut client, reached) = served().await;
     let org = || Some(named("Iam::Org", ACME));
     let members = || named("Iam::OrgMembers", ACME);
-    let holding = |entity: EntityRef, parents: Vec<EntityRef>, agent: EntityRef| {
+    let holding = |entity: EntityRef, parents: Vec<EntityRef>, bot: EntityRef| {
         let mut change = with_attributes(entity, org(), parents, vec![], vec![]);
         if let Some(Operation::Upsert(upsert)) = change.operation.as_mut() {
-            upsert.agent = Some(agent);
+            upsert.bot = Some(bot);
         }
         change
     };
-    let supervisor = |agent: EntityRef| {
+    let supervisor = |bot: EntityRef| {
         holding(
             named("Iam::Supervisor", "grn:acme/iam/supervisor/host"),
             vec![members(), named("Iam::Org", ACME)],
-            agent,
+            bot,
         )
     };
     let bot = || named("Iam::Bot", "grn:acme/iam/bot/bot");

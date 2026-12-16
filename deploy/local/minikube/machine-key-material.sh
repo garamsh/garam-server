@@ -43,7 +43,7 @@ else
 fi
 
 # The machine listener presents a certificate signed by a garam server
-# root, and every agent pins that root (ADR-0040). There is no
+# root, and every bot pins that root (ADR-0040). There is no
 # cert-manager here, so the root is generated beside the certificate,
 # expires in a year, and is trusted by nothing off this machine. A real
 # deployment holds that root's key where garam cannot reach it; here

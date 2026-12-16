@@ -372,11 +372,11 @@ func TestOperatorRegister_NamesTheOperatorOrCallsItByItsIdentifier(t *testing.T)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
 	rec = f.do(t, "POST", "/orgs/"+slug+"/operators",
-		`{"identifier":"field-two","name":" Field cluster two ","description":"Batch agents."}`, owner)
+		`{"identifier":"field-two","name":" Field cluster two ","description":"Batch bots."}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	named := decodeBody[apigen.Operator](t, rec)
 	assert.Equal(t, "Field cluster two", named.Name)
-	assert.Equal(t, "Batch agents.", named.Description)
+	assert.Equal(t, "Batch bots.", named.Description)
 }
 
 // TestOperatorGet_AnswersOneOperatorOfThisOrg covers the read a
@@ -475,7 +475,7 @@ func TestOperatorUpdate_ChangesTheFieldsItNamesAndNothingElse(t *testing.T) {
 		permission{userGRNOf("owner-sub"), org.ActionOperatorUpdate},
 	)
 	rec := f.do(t, "POST", "/orgs/"+slug+"/operators",
-		`{"identifier":"field-one","name":"Field one","description":"Batch agents."}`, owner)
+		`{"identifier":"field-one","name":"Field one","description":"Batch bots."}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	path := "/orgs/" + slug + "/operators/field-one"
 
@@ -483,7 +483,7 @@ func TestOperatorUpdate_ChangesTheFieldsItNamesAndNothingElse(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	renamed := decodeBody[apigen.Operator](t, rec)
 	assert.Equal(t, "Renamed", renamed.Name)
-	assert.Equal(t, "Batch agents.", renamed.Description, "a field left out keeps its value")
+	assert.Equal(t, "Batch bots.", renamed.Description, "a field left out keeps its value")
 	assert.Equal(t, operatorGRNOf(slug, "field-one").String(), renamed.Grn)
 
 	rec = f.do(t, "PATCH", path, `{"description":""}`, owner)

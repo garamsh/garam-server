@@ -44,7 +44,7 @@ func RequestID(contract string, b Binding, placementToken string) string {
 	fingerprint := sha256.Sum256([]byte(placementToken))
 	h := sha256.New()
 	for _, field := range []string{
-		contract, b.Agent.String(), b.Epoch, b.Generation, b.Revision,
+		contract, b.Bot.String(), b.Epoch, b.Generation, b.Revision,
 		hex.EncodeToString(fingerprint[:]),
 	} {
 		var size [4]byte

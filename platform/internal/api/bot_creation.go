@@ -141,12 +141,12 @@ func (s *Server) AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	// The new agent raises a mark of its own, and the answer waits for
+	// The new bot raises a mark of its own, and the answer waits for
 	// the policy service to hold it, so the organization can place
 	// and permit the bot from the moment it is told it exists
 	// (ADR-0165).
 	if err := s.awaitMarks(r.Context(), b.Organization.String(),
-		policyfeed.Entity{Type: policyfeed.AgentType, ID: b.Bot.String()}); err != nil {
+		policyfeed.Entity{Type: policyfeed.BotType, ID: b.Bot.String()}); err != nil {
 		writeError(w, err)
 		return
 	}

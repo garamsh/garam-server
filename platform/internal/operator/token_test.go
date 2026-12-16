@@ -181,7 +181,7 @@ func TestService_ExchangeAssertionHoldsTheAudienceToAnotherOperatorOfTheOrganiza
 	now := time.Now()
 	for i, audience := range []grn.GRN{
 		operatorGRN("globex", "control"),
-		agentGRN("acme", "a1"),
+		botGRN("acme", "a1"),
 		client,
 	} {
 		_, err := svc.ExchangeAssertion(context.Background(), testSource, client,

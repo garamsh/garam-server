@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/message"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -22,26 +22,26 @@ import (
 // TestMessageStore_RoundTrip drives the queue ADR-0013 rests on: a
 // message is stored once per sender key, handed to one reader, and
 // stays out of the queue once that reader reports it delivered. No
-// agent row exists here — garam stores a message before it can route
+// bot row exists here — garam stores a message before it can route
 // one, so the queue references none.
 func TestMessageStore_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, elsewhere := grnOf("bot", "bot"), grnOf("bot", "elsewhere")
+	subject, elsewhere := grnOf("bot", "bot"), grnOf("bot", "elsewhere")
 	ada := grnOf("user", "ada")
 	// Wide enough that nothing here is refused for want of attempts;
 	// what the bound does is TestMessageStore_StopsRedeliveringAnExhaustedMessage.
 	const attempts = 8
 
-	m, err := message.New(bot, ada, "key-1", "hello")
+	m, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	stored, err := s.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, stored.ID)
 	assert.Equal(t, "key-1", stored.IdempotencyKey, "the key the sender suppressed duplicates with comes back")
 
-	retried, err := message.New(bot, ada, "key-1", "hello again")
+	retried, err := message.New(subject, ada, "key-1", "hello again")
 	require.NoError(t, err)
 	again, err := s.Enqueue(ctx, retried, nil)
 	require.NoError(t, err)
@@ -52,7 +52,7 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 	// with the one that enqueued claims the message, and dropping every
 	// pooled connection afterwards leaves the claim standing.
 	reader := messagepg.New(p)
-	claim, err := reader.Claim(ctx, bot, time.Minute, attempts, nil, nil)
+	claim, err := reader.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, claim.Message.ID)
 	assert.Equal(t, "hello", claim.Message.Body)
@@ -60,7 +60,7 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 	assert.Equal(t, 1, claim.Message.Attempts, "handing the message out is the first attempt")
 	p.Reset()
 
-	_, err = s.Claim(ctx, bot, time.Minute, attempts, nil, nil)
+	_, err = s.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady, "a held message is nobody else's")
 	_, err = s.Claim(ctx, elsewhere, time.Minute, attempts, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady, "and belongs to the recipient it is addressed to")
@@ -69,21 +69,21 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 	// queue does not complete under it even where its token is known.
 	assert.ErrorIs(t, s.Complete(ctx, elsewhere, claim.ID, nil), message.ErrStaleClaim)
 
-	require.NoError(t, reader.Complete(ctx, bot, claim.ID, nil))
+	require.NoError(t, reader.Complete(ctx, subject, claim.ID, nil))
 	// A reader retries what it could not confirm, so completing twice
 	// reports the same delivery rather than failing.
-	require.NoError(t, reader.Complete(ctx, bot, claim.ID, nil))
-	_, err = s.Claim(ctx, bot, time.Minute, attempts, nil, nil)
+	require.NoError(t, reader.Complete(ctx, subject, claim.ID, nil))
+	_, err = s.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady, "a delivered message is not handed out again")
 
 	// The key outlives delivery, so a retry arriving after it neither
 	// stores a message nor requeues the delivered one.
-	late, err := message.New(bot, ada, "key-1", "hello again")
+	late, err := message.New(subject, ada, "key-1", "hello again")
 	require.NoError(t, err)
 	afterDelivery, err := s.Enqueue(ctx, late, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, afterDelivery.ID)
-	_, err = s.Claim(ctx, bot, time.Minute, attempts, nil, nil)
+	_, err = s.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady)
 }
 
@@ -93,12 +93,12 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	const queued, readers = 8, 8
 	writer := messagepg.New(p)
 	for i := range queued {
-		m, err := message.New(bot, ada, fmt.Sprintf("key-%d", i), "hello")
+		m, err := message.New(subject, ada, fmt.Sprintf("key-%d", i), "hello")
 		require.NoError(t, err)
 		_, err = writer.Enqueue(ctx, m, nil)
 		require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 				// The attempt bound is wide enough to hand every message
 				// to every reader, so what keeps a message to one of them
 				// is the claim and not the count.
-				c, err := s.Claim(ctx, bot, time.Minute, readers, nil, nil)
+				c, err := s.Claim(ctx, subject, time.Minute, readers, nil, nil)
 				if errors.Is(err, message.ErrNoMessageReady) {
 					return
 				}
@@ -153,14 +153,14 @@ func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
-	m, err := message.New(bot, ada, "key-1", "hello")
+	m, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	_, err = s.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 
-	lapsing, err := s.Claim(ctx, bot, 100*time.Millisecond, 4, nil, nil)
+	lapsing, err := s.Claim(ctx, subject, 100*time.Millisecond, 4, nil, nil)
 	require.NoError(t, err)
 
 	// What is waited for is what is asserted: the claim that succeeds,
@@ -168,7 +168,7 @@ func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 	// it takes the message for a minute.
 	var handedOn *message.Claim
 	require.Eventually(t, func() bool {
-		c, err := s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+		c, err := s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 		if err != nil {
 			return false
 		}
@@ -181,12 +181,12 @@ func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 	assert.NotEqual(t, lapsing.ID, handedOn.ID, "the message is handed on under a claim of its own")
 	assert.Equal(t, 2, handedOn.Message.Attempts, "the hand-on is the second attempt")
 
-	_, err = s.Renew(ctx, bot, lapsing.ID, time.Minute, time.Hour, nil)
+	_, err = s.Renew(ctx, subject, lapsing.ID, time.Minute, time.Hour, nil)
 	assert.ErrorIs(t, err, message.ErrStaleClaim,
 		"the reader the message was taken from renews nothing")
-	assert.ErrorIs(t, s.Complete(ctx, bot, lapsing.ID, nil), message.ErrStaleClaim,
+	assert.ErrorIs(t, s.Complete(ctx, subject, lapsing.ID, nil), message.ErrStaleClaim,
 		"the reader the message was taken from completes nothing")
-	require.NoError(t, s.Complete(ctx, bot, handedOn.ID, nil))
+	require.NoError(t, s.Complete(ctx, subject, handedOn.ID, nil))
 }
 
 // TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling
@@ -200,7 +200,7 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	// The lease is what the claim would lapse under; the ceiling is how
 	// far renewals may carry it. Both are wide enough that a stalled
 	// machine renews late rather than failing.
@@ -209,12 +209,12 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 		ceiling = 5 * time.Second
 	)
 
-	m, err := message.New(bot, ada, "key-1", "hello")
+	m, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	_, err = s.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 
-	held, err := s.Claim(ctx, bot, lease, 4, nil, nil)
+	held, err := s.Claim(ctx, subject, lease, 4, nil, nil)
 	require.NoError(t, err)
 
 	// Renew until the lease it was claimed under has run out, which is
@@ -223,7 +223,7 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 	renewedUntil := time.Now().Add(lease + 500*time.Millisecond)
 	var renewed *message.Claim
 	for time.Now().Before(renewedUntil) {
-		renewed, err = s.Renew(ctx, bot, held.ID, lease, ceiling, nil)
+		renewed, err = s.Renew(ctx, subject, held.ID, lease, ceiling, nil)
 		require.NoError(t, err, "a claim renewed inside its lease is still the holder's")
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -231,7 +231,7 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 	assert.True(t, renewed.ExpiresAt.After(held.ExpiresAt), "renewal carried the claim past where it started")
 	assert.Equal(t, held.ID, renewed.ID, "renewal keeps the hold rather than taking a new one")
 
-	_, err = s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+	_, err = s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady,
 		"a renewed claim is nobody else's, past the lease it was claimed under")
 
@@ -239,8 +239,8 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 	// claim lapses on schedule anyway.
 	var handedOn *message.Claim
 	require.Eventually(t, func() bool {
-		_, _ = s.Renew(ctx, bot, held.ID, lease, ceiling, nil)
-		c, err := s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+		_, _ = s.Renew(ctx, subject, held.ID, lease, ceiling, nil)
+		c, err := s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 		if err != nil {
 			return false
 		}
@@ -250,7 +250,7 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 
 	require.NotNil(t, handedOn)
 	assert.Equal(t, m.ID, handedOn.Message.ID)
-	_, err = s.Renew(ctx, bot, held.ID, lease, ceiling, nil)
+	_, err = s.Renew(ctx, subject, held.ID, lease, ceiling, nil)
 	assert.ErrorIs(t, err, message.ErrStaleClaim, "a claim carried past its ceiling renews nothing")
 }
 
@@ -263,23 +263,23 @@ func TestMessageStore_StopsRedeliveringAnExhaustedMessage(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const attempts = 2
 	const lease = 200 * time.Millisecond
 
-	m, err := message.New(bot, ada, "key-1", "hello")
+	m, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	_, err = s.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 
-	first, err := s.Claim(ctx, bot, lease, attempts, nil, nil)
+	first, err := s.Claim(ctx, subject, lease, attempts, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Message.Attempts)
 
 	// Nobody completes it, so the lease is what ends each attempt.
 	var second *message.Claim
 	require.Eventually(t, func() bool {
-		c, err := s.Claim(ctx, bot, lease, attempts, nil, nil)
+		c, err := s.Claim(ctx, subject, lease, attempts, nil, nil)
 		if err != nil {
 			return false
 		}
@@ -293,13 +293,13 @@ func TestMessageStore_StopsRedeliveringAnExhaustedMessage(t *testing.T) {
 	// anyone waits — and the second claim's lease runs out inside this
 	// window, so what withholds it is the count rather than a lease.
 	require.Never(t, func() bool {
-		_, err := s.Claim(ctx, bot, time.Minute, attempts, nil, nil)
+		_, err := s.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 		return err == nil
 	}, 2*time.Second, 50*time.Millisecond, "an exhausted message was handed out again")
 
 	// The same message under a wider bound is claimable, so what stopped
 	// it was the count and not anything else about the row.
-	third, err := s.Claim(ctx, bot, time.Minute, attempts+1, nil, nil)
+	third, err := s.Claim(ctx, subject, time.Minute, attempts+1, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, third.Message.ID)
 	assert.Equal(t, 3, third.Message.Attempts)
@@ -318,17 +318,17 @@ func TestMessageService_ClaimWaitsForTheMessageThatArrives(t *testing.T) {
 	cfg := briefDelivery()
 	s, err := message.NewService(store, cfg)
 	require.NoError(t, err)
-	// The claim is an agent's write, so the agent exists and was
+	// The claim is a bot's write, so the bot exists and was
 	// activated: the execution fence admits it under that activation
 	// (ADR-0080).
 	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
-	agents := agentpg.New(p)
-	bot, ada := seedAgent(t, agents, orgRootGRN("acme")), grnOf("user", "ada")
-	controller := scopedGRN("acme", agent.ServiceTypeOperator, "controller")
-	_, err = agents.Assign(ctx, bot, controller)
+	bots := botpg.NewExecutionStore(p)
+	subject, ada := seedBot(t, bots, orgRootGRN("acme")), grnOf("user", "ada")
+	controller := scopedGRN("acme", bot.ServiceTypeOperator, "controller")
+	_, err = bots.Assign(ctx, subject, controller)
 	require.NoError(t, err)
-	activated, _ := activatedFence(t, p, bot, controller, "r1", 1, nil)
-	fence := message.Fence{Agent: bot, Serial: activated.Credential.Serial,
+	activated, _ := activatedFence(t, p, subject, controller, "r1", 1, nil)
+	fence := message.Fence{Bot: subject, Serial: activated.Credential.Serial,
 		NotBefore: activated.Credential.NotBefore, NotAfter: activated.Credential.NotAfter,
 		TokenHash: activated.TokenBytes()}
 
@@ -339,7 +339,7 @@ func TestMessageService_ClaimWaitsForTheMessageThatArrives(t *testing.T) {
 	answered := make(chan answer, 1)
 	start := time.Now()
 	go func() {
-		c, _, err := s.Claim(ctx, bot, bot, &fence, unsigned{})
+		c, _, err := s.Claim(ctx, subject, subject, &fence, unsigned{})
 		answered <- answer{claim: c, err: err}
 	}()
 
@@ -352,7 +352,7 @@ func TestMessageService_ClaimWaitsForTheMessageThatArrives(t *testing.T) {
 	default:
 	}
 
-	sent, err := message.New(bot, ada, "key-1", "hello")
+	sent, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	_, err = store.Enqueue(ctx, sent, nil)
 	require.NoError(t, err)
@@ -381,17 +381,17 @@ func TestMessageStore_CompletionDropsTheBodyAndKeepsTheKey(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
-	m, err := message.New(bot, ada, "key-1", "hello")
+	m, err := message.New(subject, ada, "key-1", "hello")
 	require.NoError(t, err)
 	_, err = s.Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 
-	claim, err := s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+	claim, err := s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "hello", claim.Message.Body, "the body is there to be dropped")
-	require.NoError(t, s.Complete(ctx, bot, claim.ID, nil))
+	require.NoError(t, s.Complete(ctx, subject, claim.ID, nil))
 
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM messages WHERE id = $1 AND body IS NULL", string(m.ID)),
@@ -399,12 +399,12 @@ func TestMessageStore_CompletionDropsTheBodyAndKeepsTheKey(t *testing.T) {
 
 	// The key outlives the body, so a retry after delivery neither
 	// stores a message nor requeues the delivered one.
-	late, err := message.New(bot, ada, "key-1", "hello again")
+	late, err := message.New(subject, ada, "key-1", "hello again")
 	require.NoError(t, err)
 	afterDelivery, err := s.Enqueue(ctx, late, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, afterDelivery.ID, "a retry after completion is still suppressed")
-	_, err = s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+	_, err = s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 	assert.ErrorIs(t, err, message.ErrNoMessageReady)
 }
 
@@ -419,10 +419,10 @@ func TestMessageStore_EnqueueSweepsWhatOutlivedTheWindow(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	post := func(key string) message.ID {
-		m, err := message.New(bot, ada, key, "hello")
+		m, err := message.New(subject, ada, key, "hello")
 		require.NoError(t, err)
 		stored, err := s.Enqueue(ctx, m, nil)
 		require.NoError(t, err)
@@ -443,10 +443,10 @@ func TestMessageStore_EnqueueSweepsWhatOutlivedTheWindow(t *testing.T) {
 	// The delivered one is posted first so the claim below takes it: a
 	// claim hands out the oldest message on the queue.
 	delivered := post("key-delivered")
-	claim, err := s.Claim(ctx, bot, time.Minute, 4, nil, nil)
+	claim, err := s.Claim(ctx, subject, time.Minute, 4, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, delivered, claim.Message.ID, "the oldest message is the one claimed")
-	require.NoError(t, s.Complete(ctx, bot, claim.ID, nil))
+	require.NoError(t, s.Complete(ctx, subject, claim.ID, nil))
 
 	expired := post("key-expired")
 	standing := post("key-standing")
@@ -479,7 +479,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := messagepg.New(p)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const lag, margin = time.Second, time.Hour
 
 	dbNow := func() time.Time {
@@ -488,7 +488,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 		return now
 	}
 	build := func(key string) *message.Message {
-		m, err := message.New(bot, ada, key, "hello")
+		m, err := message.New(subject, ada, key, "hello")
 		require.NoError(t, err)
 		return m
 	}
@@ -533,7 +533,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 func TestMessage_BodyAndCompletionAreOneState(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bot, ada := grnOf("bot", "bot"), grnOf("user", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	rejected := []struct {
 		name string
@@ -552,14 +552,14 @@ func TestMessage_BodyAndCompletionAreOneState(t *testing.T) {
 	}
 	for _, tt := range rejected {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := p.Exec(ctx, tt.stmt, bot.String(), ada.String())
+			_, err := p.Exec(ctx, tt.stmt, subject.String(), ada.String())
 			assert.Error(t, err)
 		})
 	}
 
 	// An undelivered message carrying its body is admitted, so the
 	// constraint rejects a half-state rather than every row.
-	m, err := message.New(bot, ada, "key-whole", "hello")
+	m, err := message.New(subject, ada, "key-whole", "hello")
 	require.NoError(t, err)
 	_, err = messagepg.New(p).Enqueue(ctx, m, nil)
 	require.NoError(t, err)

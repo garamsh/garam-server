@@ -318,7 +318,7 @@ async fn a_scoped_caller_does_not_write_a_supervisor_the_platform_does() {
         operation: Some(Operation::Upsert(EntityUpsert {
             org: Some(named("Iam::Org", ACME)),
             parents: vec![named("Iam::OrgMembers", ACME), named("Iam::Org", ACME)],
-            agent: Some(named("Iam::Bot", "grn:acme/iam/bot/bot")),
+            bot: Some(named("Iam::Bot", "grn:acme/iam/bot/bot")),
             ..EntityUpsert::default()
         })),
     };

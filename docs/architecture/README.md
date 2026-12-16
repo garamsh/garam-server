@@ -361,7 +361,7 @@ on hosted runners.
   `minikube-images`). What a running garam serves is fixed by the image
   reference its deployment set, and that reference is the deployment's
   record rather than this repository's — for the cluster this project's
-  own agents call, it lives in `garamsh/gitops`. Resolving one back to
+  own bots call, it lives in `garamsh/gitops`. Resolving one back to
   a surface is the half this repository holds, and #1020 moved it from
   the tag onto the artifact: `release.yml` passes the commit
   `git rev-parse HEAD` names in the run that built the image, and the
@@ -476,14 +476,15 @@ Responsibility documents:
 - [apps.md](./apps.md) — how every system that connects to garam is
   registered, reviewed, installed in an organization and
   authenticated, and what each app's settings decide; built in part
-- [agents.md](./agents.md) — autonomous identity, provisioned outside
-  garam
+- [bot-records.md](./bot-records.md) — a bot record an operator or a
+  PC's supervisor holds: its assignment, execution, enrollment and
+  tokens, provisioned outside garam
 - [machine-identity.md](./machine-identity.md) — who is calling on the
-  listener a machine identity authenticates on, what an agent
+  listener a machine identity authenticates on, what a bot
   presents to the browser-facing one, and how a first-party service
   acts in an organization
 - [messaging.md](./messaging.md) — the durable queue a message reaches
-  an agent or a bot through, the mark of where its sender stands and
+  a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
   the signature on every message garam hands out
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
@@ -497,7 +498,7 @@ Responsibility documents:
 - [adapter.md](./adapter.md) — what the adapter garam ships must do, and
   what it rests on
 - [cli.md](./cli.md) — the one client CLI, the `garam` binary
-  `garam-cli/` builds: how a person signs one in, how an agent runs
+  `garam-cli/` builds: how a person signs one in, how a bot runs
   it, what it keeps between runs, and what it calls
 - [deployment-contract.md](./deployment-contract.md) — what a deployment
   must plan for that no manifest carries: readiness, termination,
@@ -552,19 +553,19 @@ ADRs:
   provider behind GARAM_DEV_AUTH; superseded by 0044
 - [0011](./adr/0011-console-shell.md) — console sidebar shell over org
   sections
-- [0012](./adr/0012-agent-operator-model.md) — agents provisioned by
+- [0012](./adr/0012-agent-operator-model.md) — bots provisioned by
   operators garam never dials
-- [0013](./adr/0013-agent-messaging.md) — agent messaging through a
+- [0013](./adr/0013-agent-messaging.md) — bot messaging through a
   garam API an adapter polls; its per-organization authority issuing
   the adapter's certificates is superseded by 0100
-- [0014](./adr/0014-agent-authentication.md) — agents authenticate with
-  mTLS on a listener of their own; an agent's revocation by lifetime is
+- [0014](./adr/0014-agent-authentication.md) — bots authenticate with
+  mTLS on a listener of their own; a bot's revocation by lifetime is
   superseded by 0078, and the client certificate, its authority and
   revocation by lifetime by 0100
 - [0015](./adr/0015-operator-identity.md) — operators authenticate as
-  agents do; key material travels as files; mTLS for operators, the
+  bots do; key material travels as files; mTLS for operators, the
   out-of-band first certificate and the shared expiry are superseded by
-  0100, and an operator obtaining an agent's certificate by 0118
+  0100, and an operator obtaining a bot's certificate by 0118
 - [0016](./adr/0016-ca-key-custody.md) — a certificate authority's key
   is sealed by a key the process holds; superseded by 0100 and 0118
 - [0017](./adr/0017-machine-process.md) — machine identities are served
@@ -579,17 +580,17 @@ ADRs:
   a contract, not manifests; superseded by 0042
 - [0021](./adr/0021-liveness-and-readiness.md) — liveness and readiness
   answer on a port that carries no credential
-- [0022](./adr/0022-watching-an-agent.md) — an agent is watched only
+- [0022](./adr/0022-watching-an-agent.md) — a bot is watched only
   while someone is watching
 - [0023](./adr/0023-web-probes.md) — the web app answers the same two
   probes as the rest
 - [0024](./adr/0024-policy-decides-what-an-agent-sends.md) — a policy
-  decides what an agent may send; the refusal of another organization's
+  decides what a bot may send; the refusal of another organization's
   recipient before the engine is superseded by 0147
 - [0025](./adr/0025-engine-scope-is-a-caller-obligation.md) — an
   unattached policy's org scope is the caller's to hold
 - [0026](./adr/0026-the-console-defines-an-agent.md) — the console
-  defines an agent and an operator reads that definition; the runtime
+  defines a bot and an operator reads that definition; the runtime
   values are superseded by 0077, the define route by 0090, and the
   definition garam holds by 0118
 - [0027](./adr/0027-a-watch-crosses-processes-through-postgres.md) — a
@@ -608,8 +609,8 @@ ADRs:
   — garam ships the command that mints an operator's first certificate;
   superseded by 0100 and 0118
 - [0033](./adr/0033-an-operator-claims-the-agent-a-definition-mints.md)
-  — an operator claims the agent a definition mints; superseded by
-  0077 as the controller's source and as how a managed agent is
+  — an operator claims the bot a definition mints; superseded by
+  0077 as the controller's source and as how a managed bot is
   created, by 0100 as what admits it to a certificate route, and by
   0118 in what was left of the definition read and the claim
 - [0034](./adr/0034-a-delivered-message-keeps-its-key-and-drops-its-body.md)
@@ -636,7 +637,7 @@ ADRs:
 - [0040](./adr/0040-a-pinned-garam-server-certificate-that-rotates-without-a-restart.md)
   — the machine listener presents a pinned garam server certificate, and
   certificates rotate without a restart; its client certificates, the
-  issuing authority in the answer and the agent's self-renewal are
+  issuing authority in the answer and the bot's self-renewal are
   superseded by 0100
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
@@ -679,8 +680,8 @@ ADRs:
   — a concern is owned by the boundary whose subject matter it is, not
   by the one it was extracted from
 - [0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)
-  — an operator and an agent each report state on the machine listener,
-  fenced by the assignment's epoch; the agent route is superseded in
+  — an operator and a bot each report state on the machine listener,
+  fenced by the assignment's epoch; the bot route is superseded in
   part by 0078, which fences it by the active generation too
 - [0054](./adr/0054-the-concrete-types-rule-binds-every-boundary-not-only-a-domain.md)
   — the concrete-types rule binds every boundary, not only a domain
@@ -748,7 +749,7 @@ ADRs:
   so deleting stops the operator with no revocation list, no responder
   and no stored serial. Supersedes ADR-0045's refusal of a delete route
   and, for an operator alone, ADR-0014's "revocation is by lifetime";
-  an agent is answered without a read and its certificate is untouched;
+  a bot is answered without a read and its certificate is untouched;
   its per-connection read is superseded by 0100's per-request one, and
   the refusal while a definition names the operator by 0118
 - [0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)
@@ -780,23 +781,23 @@ ADRs:
   operator, with the identifier wherever a name alone could be
   ambiguous
 - [0075](./adr/0075-an-agent-is-started-from-a-template-copied-once-and-carries-a-name-of-its-own.md)
-  — an agent is started from a template copied once and carries a name
+  — a bot is started from a template copied once and carries a name
   of its own: templates are an organization's resource on
-  `iam:agent-template.*` actions with nothing linking them to the agents
-  defined from them, a definition's name changes on `iam:agent.rename`
-  and moves nothing else, and the console lists desired agents by name
+  `iam:bot-template.*` actions with nothing linking them to the bots
+  defined from them, a definition's name changes on `iam:bot.rename`
+  and moves nothing else, and the console lists desired bots by name
   apart from what operators report. Which service owns a template is
   superseded by 0077, its template writes and forms by 0088, and
   copying values into a new definition by 0090; the read of garam's own
-  templates is superseded by 0117, and the agent's own name and its
+  templates is superseded by 0117, and the bot's own name and its
   rename by 0118
 - [0077](./adr/0077-execution-definitions-move-to-the-operator-control-service-and-each-agent-cuts-over-alone.md)
   — execution definitions and templates move to a separately deployed
   Operator control service with its own store, garam keeps identity,
-  names, assignment and collaboration, and existing agents cut over one
+  names, assignment and collaboration, and existing bots cut over one
   GRN at a time with one active source and no new workload or volume;
   garam's managed creation is built, and the rest is unbuilt. Its
-  cutover of templates is superseded by 0088; each legacy agent cutting
+  cutover of templates is superseded by 0088; each legacy bot cutting
   over alone is superseded by 0117
 - [0078](./adr/0078-a-lifecycle-authority-activates-a-runtime-generation-and-old-generations-and-lineages-are-fenced.md)
   — a lifecycle authority activates a runtime generation distinct from
@@ -812,9 +813,9 @@ ADRs:
   by a stable identifier and a reply leaves through a durable outbox,
   and no effect is exactly-once; unbuilt
 - [0080](./adr/0080-an-agents-execution-row-is-the-one-lock-its-writes-and-replacements-share.md)
-  — every agent has one execution row, the lock its protected writes
+  — every bot has one execution row, the lock its protected writes
   and its replacements share: other domains take it through the
-  declared `agent_execution_admit` function in their own transaction,
+  declared `bot_execution_admit` function in their own transaction,
   each reading its answer into its own input and refusal, and a
   replacement takes it exclusively, so no write of a replaced
   generation commits after its replacement; its legacy mode is
@@ -827,8 +828,8 @@ ADRs:
   whose test image carries it
 - [0082](./adr/0082-a-standalone-host-runs-its-agent-under-a-supervisor-an-administrator-approves-by-its-keys.md)
   — a standalone host's lifecycle authority is a supervisor garam
-  registers for one agent on an administrator's approval of the host's
-  own keys; it activates that agent on the execution routes, renews
+  registers for one bot on an administrator's approval of the host's
+  own keys; it activates that bot on the execution routes, renews
   its own certificate, and is replaced or revoked only by an
   administrator; the host's runner is 0085's; its key pairs, spending
   by certificate requests and certificate renewal are superseded by
@@ -862,10 +863,10 @@ ADRs:
   that generation mounts; the adapter's certificate there is superseded
   by 0100; superseded by 0328
 - [0086](./adr/0086-a-legacy-agent-cuts-over-through-stages-garam-records-under-its-execution-lock.md)
-  — a legacy agent moves its source to the Operator under its GRN
+  — a legacy bot moves its source to the Operator under its GRN
   through `agent-cutover.v1`: garam freezes the source against the
-  import's digest and records the switch under the agent's execution
-  lock, holds the agent's first activation and its operator's
+  import's digest and records the switch under the bot's execution
+  lock, holds the bot's first activation and its operator's
   certificate route on that switch, keeps the values archival, and
   names each refusal in the machine `Error`'s `reason`; the
   certificate route's refusal is superseded by 0100; superseded by 0117
@@ -875,27 +876,27 @@ ADRs:
   so changing either is a new revision; the adapter may reach garam at
   an address of its own, refining ADR-0085; superseded by 0328
 - [0088](./adr/0088-garams-agent-templates-are-retired-read-only-and-not-imported.md)
-  — garam's agent templates are retired read-only and not imported: a
+  — garam's bot templates are retired read-only and not imported: a
   schema guard refuses every write to them from whichever release
   sends it, a template still goes with its organization, the write
   routes and actions are removed, and the console defines only from
   the Operator's templates and shows garam's as archived records;
   superseded by 0117
 - [0089](./adr/0089-a-standalone-agents-memory-moves-only-through-a-verified-copy-its-new-generation-accepts-before-it-activates.md)
-  — a standalone agent's memory moves to a new volume only through
+  — a standalone bot's memory moves to a new volume only through
   `garam standalone run --move-memory-to`: the old runtime drained and
   exited 0, a copy made under Sherlock's writer lock from the old
   volume mounted read-only, verified by digest and accepted by the new
   runtime's `--require-store` before its activation replaces the old
-  one; any failure leaves the agent stopped on the old volume, which is
+  one; any failure leaves the bot stopped on the old volume, which is
   never written or removed; superseded by 0328
 - [0090](./adr/0090-garam-accepts-no-new-agent-definition-and-keeps-the-ones-it-holds.md)
-  — garam accepts no new agent definition: `defineAgent` and
+  — garam accepts no new bot definition: `defineAgent` and
   `agent:define` are removed, a schema guard refuses a new
   definition, a changed value or a direct delete from whichever release
   sends it while a rename and the organization's cascade stay admitted,
   every definition held stays readable, claimable and cut-over-able, and
-  an agent is created through the control service; superseded by 0117
+  a bot is created through the control service; superseded by 0117
 - [0091](./adr/0091-a-recovered-credential-names-its-chain-and-garam-stores-it-with-the-recovery.md)
   — a recovered credential's answer names its issuer and garam server
   root, added to `execution-fence.v1` without a version change; garam
@@ -961,7 +962,7 @@ ADRs:
   — every machine caller exchanges a credential garam issues for
   short-lived tokens it presents over server TLS alone, retiring client
   certificates and the per-organization authorities; an operator's
-  credential and tokens, and the tokens it mints for the agents it
+  credential and tokens, and the tokens it mints for the bots it
   holds, are built with their per-request revocation (G1a, G1b), and
   the rest lands in the steps of
   `docs/plans/2026-10-09-machine-identity-migration.md`
@@ -969,7 +970,7 @@ ADRs:
   — garam signs each message at every hand-out with an ES256 JWS beside
   the content, binding issuer, sender, audience, organization, message
   identifier, content digest and a lease-long expiry; it publishes its
-  keys as a JWK Set and rotates them with overlap, and the agent
+  keys as a JWK Set and rotates them with overlap, and the bot
   verifies without trusting the path; garam's half is built, and the
   adapter's forwarding and Sherlock's verification are not; where its
   keys are held, and how a claim spends no attempt on a key that will
@@ -977,7 +978,7 @@ ADRs:
 - [0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)
   — an operator proves its existing registration with
   private_key_jwt using issued RSA PEM and Garam stores public keys;
-  managed/direct agents share admission separately from provisioning.
+  managed/direct bots share admission separately from provisioning.
   Unbuilt; supersedes 0100 only for Operator long-lived
   credential issuance/exchange and separate target enrollment, keeping
   token transport, fencing and existing cohorts. 0101 is unchanged. The
@@ -1015,11 +1016,11 @@ ADRs:
   read by nobody through garam yet
 - [0107](./adr/0107-a-managed-replacement-is-authorized-by-an-agent-replace-reference-naming-the-agent-its-assignment-and-the-controller-it-moves-to.md)
   — a managed replacement under `agent-enrollment.v1` is authorized
-  by a new `iam:agent.replace` reference, held by owners and
-  administrators, that targets the replaced agent, snapshots its
+  by a new `iam:bot.replace` reference, held by owners and
+  administrators, that targets the replaced bot, snapshots its
   assignment and names the controller it moves to, which the grant
-  must cover with the current one; `iam:agent.create`,
-  `iam:agent.cutover` and `iam:agent.recover` keep their reading
+  must cover with the current one; `iam:bot.create`,
+  `iam:agent.cutover` and `iam:bot.recover` keep their reading
 - [0108](./adr/0108-a-reply-answered-outside-its-contract-is-offered-again-on-a-bounded-schedule-and-a-refusal-on-its-merits-is-not.md)
   — the adapter offers again, on its per-entry backoff up to the retry
   cap, a reply garam answered outside its contract, so an adapter
@@ -1043,7 +1044,7 @@ ADRs:
   — a directly attached runtime is activated by an ADR-0082 supervisor
   in an attach mode that reads the runtime's status itself at a pinned
   loopback literal and rests on Sherlock's store lock and generation
-  under same-host trust; a new direct agent restarts once under its
+  under same-host trust; a new direct bot restarts once under its
   GRN, the audience Garam signs, after its predecessor exits, and
   outbox entries under the earlier ID are set aside and left in place;
   unbuilt; the attach mode is superseded by 0328, and direct
@@ -1058,7 +1059,7 @@ ADRs:
 - [0113](./adr/0113-the-console-is-roster-one-policy-shaped-ui-where-people-and-agents-are-members.md)
   — the console is Roster: one UI for everyone, shaped by the caller's
   policies; it opens on a Home computed for the person signed in,
-  lists people and agents as one organization's members told apart by
+  lists people and bots as one organization's members told apart by
   shape, puts a Your access panel on every object page, and keeps a
   denied action visible as an inactive control with its reason;
   ADR-0103's visual system stays; unbuilt, and the API for explaining
@@ -1068,19 +1069,19 @@ ADRs:
 - [0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)
   — every issuance, renewal and refusal of an operator's or a
   supervisor's certificate or credential, an operator enrollment token
-  or an agent token is an audit event with no secret material,
+  or a bot access token is an audit event with no secret material,
   recorded by the route that answered after the outcome and read per
-  subject on that subject's own read; agent certificates and token
+  subject on that subject's own read; bot certificates and token
   exchanges are not recorded yet
 - [0115](./adr/0115-a-list-drops-each-object-its-caller-may-not-read-asked-of-the-engine-in-one-batch.md)
-  — `listGroups`, `listProjects`, `listAgents`, `listAgentTemplates`
+  — `listGroups`, `listProjects`, `listBots`, `listAgentTemplates`
   and the removed `listPolicies` drop each object whose own read the caller is
   denied, asked of the engine in one `CheckBatch` call per page; a page
   is filtered as read, so a short page is not the end
 - [0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)
   — the console's navigation is Home, Projects and Organization, which
-  holds People, Agents, Teams, Permissions, Operators, Hosts and
-  Settings, with People and Agents two lists; a page explains only
+  holds People, Bots, Teams, Permissions, Operators, Hosts and
+  Settings, with People and Bots two lists; a page explains only
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
   part; its sidebar is superseded by 0204
@@ -1089,7 +1090,7 @@ ADRs:
   deleted rather than archived; the operator enrollment token and
   shared-secret credential, garam's retired templates and the legacy
   `operatorGrn` go; legacy execution mode, the staged cut-over and
-  legacy definitions go once #1594 moves aurora's agent off them; each
+  legacy definitions go once #1594 moves aurora's bot off them; each
   removal is its own pull request of #1593; supersedes 0086, 0088 and
   0090, and parts of 0031, 0064, 0073, 0075, 0077, 0080, 0082, 0084
   and 0102; item 5's gate is superseded by 0118, and item 2's one-time
@@ -1097,18 +1098,18 @@ ADRs:
 - [0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)
   — every legacy path goes now with nothing migrated, and the
   certificate path goes with them: #1593's fifth pull request removes
-  legacy execution mode, the staged cut-over, every agent definition
+  legacy execution mode, the staged cut-over, every bot definition
   and the browser's definition surface without waiting on #1594, and
-  deletes aurora's legacy agent; G4 then removes the certificate path
+  deletes aurora's legacy bot; G4 then removes the certificate path
   without the seven days, keeping the listener's serving chain,
   `serverRootPem` and the sealed authority rows; supersedes parts of
   0015, 0026, 0033, 0045, 0070, 0075, 0102 and 0117, and 0016, 0032
   and 0046 in what they decided of certificates
 - [0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)
-  — a managed agent carries a display name on its own record, set at
+  — a managed bot carries a display name on its own record, set at
   creation on both machine routes as part of what a retry repeats, and
-  renamed under a restored `iam:agent.rename` on the agent's own GRN;
-  supersedes 0118 in part, on an agent's name
+  renamed under a restored `iam:bot.rename` on the bot's own GRN;
+  supersedes 0118 in part, on a bot's name
 - [0120](./adr/0120-a-person-signs-the-cli-in-by-the-device-grant-and-holds-a-server-side-session-as-a-bearer.md)
   — a person signs the CLI in by the device grant (RFC 8628), and the
   CLI holds a server-side session of kind `cli` presented as a bearer
@@ -1123,8 +1124,8 @@ ADRs:
   `platform/api/openapi.yaml`, with one grammar, output contract and set
   of exit codes, and writes a secret answer to a file at mode 0600 alone
 - [0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-  — an agent calls the browser API and the garam CLI as itself, with an
-  agent token its assignee mints for the browser API's audience, read
+  — a bot calls the browser API and the garam CLI as itself, with a
+  bot access token its assignee mints for the browser API's audience, read
   on every request; it is authorized by the engine on its GRN and its
   teams with no role statements, inside a floor no policy lifts: its
   own organization only, and no operation that issues a key, an
@@ -1147,7 +1148,7 @@ ADRs:
   built (#1659); supersedes 0003 in part, on the binary's path, and
   0009 in part, on the frontend's location
 - [0126](./adr/0126-agents-reach-models-through-an-ai-gateway-on-openrouter-routed-by-jev.md)
-  — agents reach models only through an `ai-gateway` that speaks the
+  — bots reach models only through an `ai-gateway` that speaks the
   OpenAI protocol, calls OpenRouter with the platform's or the
   organization's key, and routes by `typesafe/jev-router`; not yet
   built; supersedes 0036 in part, on where a provider key may be held;
@@ -1169,7 +1170,7 @@ ADRs:
   `grn:<org>/iam/service/cowork`, written with the organization;
   cowork exchanges an assertion its one deployment key signs for a
   one-hour machine-listener token that posts only to that
-  organization's agents, decided by `iam:message.send`; the deployment
+  organization's bots, decided by `iam:message.send`; the deployment
   holds the key and revokes a principal, which stops that
   organization's cowork; not yet built; how an open WebSocket stops is
   superseded by 0139; decision 1's principal and decision 5's three
@@ -1263,14 +1264,14 @@ ADRs:
   0146
 - [0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
   — garam is an OIDC and OAuth issuer inside `platform/` that exchanges
-  a CLI session or an agent's token (RFC 8693) for a JWT of at most 300
+  a CLI session or a bot's token (RFC 8693) for a JWT of at most 300
   seconds bound to one service from a closed static list, with an
   introspection endpoint (RFC 7662) beside offline verification by the
   JWKS of ADR-0138's signer; services call the policy service directly,
   each owning a Cedar namespace and feeding its own entities; codehub
   is the worked example; built: the issuer, the exchange of a CLI
   session and introspection (#1757) and cowork's direct calls, in
-  cowork (#1758), unbuilt: the exchange of an agent's browser token
+  cowork (#1758), unbuilt: the exchange of a bot's browser token
   and the direct calls of every other service; supersedes 0127
   in part, on §5, and 0140 in part, on §2; the GRN forms of its
   worked-example answers 4 and 5 are superseded by 0142 and again by
@@ -1337,7 +1338,7 @@ ADRs:
   members (#1891); supersedes 0140
   in part, on the feed's "off by default" and its entities alone
 - [0147](./adr/0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
-  — a message between two agents of two organizations is tenant
+  — a message between two bots of two organizations is tenant
   isolation's one exception, where each organization's `consents`
   attribute on its `Org` holds the other, both organizations'
   guardrails are read for it and a withdrawal denies the next send;
@@ -1370,7 +1371,7 @@ ADRs:
   the exact UTF-8 context key `path` and not as an entity;
   `unauthorized_client` for an organization garam does not hold;
   repositories fed through an outbox with a sequence per entity; a
-  runner as an `Iam::Agent` codehub registers; accepted, built in the
+  runner as an `Iam::Bot` codehub registers; accepted, built in the
   policy service (#1815), not in codehub, its outbox or the runner;
   supersedes 0141 in part, on its codehub example's answers 4 and 5
 - [0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)
@@ -1383,7 +1384,7 @@ ADRs:
   0056 in full, 0039's bound-to-one-API-URL consequence and 0134's
   site-bakes-the-address sentence
 - [0151](./adr/0151-the-gaon-operator-is-a-service-here-that-runs-each-managed-agent-as-one-microvm.md)
-  — the gaon operator is a service here that runs each managed agent as
+  — the gaon operator is a service here that runs each managed bot as
   one MicroVM: a `gaon-operator/` folder with its own module and image,
   no custom gaon kind, one composed guest image, one no-ingress network
   policy, a pair registered in garam; superseded by ADR-0170 in whole
@@ -1413,7 +1414,7 @@ ADRs:
   part (the guest's user); superseded by ADR-0170 (`gaon-operator/` is
   deleted)
 - [0154](./adr/0154-the-gaon-operator-registers-each-placement-and-renders-the-agents-configuration-into-its-microvm.md)
-  — the gaon operator registers each agent's first placement with the
+  — the gaon operator registers each bot's first placement with the
   control service (the MicroVM's and the memory Volume's uids, the
   placement token's digest, a superseded body never presented again)
   and renders the feed's configuration as two inline files and the
@@ -1510,12 +1511,12 @@ ADRs:
   itself; every other rule of 0161 holds for it; no migration;
   accepted, built (#1898); extends 0161
 - [0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)
-  — the policy service decides a supervisor's activation of the agent
+  — the policy service decides a supervisor's activation of the bot
   it holds: `Iam::Supervisor in [OrgMembers, Org]` carries an optional
-  `agent`, written by the caller `platform` alone, is a principal of
-  `iam:agent.activate` alone, and the system policy
-  `supervisor-agent-activate` permits it where the resource is that
-  agent; no `permit` of an organization reaches it; accepted, built in
+  `bot`, written by the caller `platform` alone, is a principal of
+  `iam:bot.activate` alone, and the system policy
+  `supervisor-bot-activate` permits it where the resource is that
+  bot; no `permit` of an organization reaches it; accepted, built in
   the policy service (#1905); corrects row 6 of 0146's inventory
 - [0165](./adr/0165-every-request-that-changes-a-fed-entity-answers-after-its-delivery-by-the-marks-its-own-write-raised.md)
   — every request whose write raises an outbox mark waits on those
@@ -1524,7 +1525,7 @@ ADRs:
   two answers and no new reason; a delete that cascades records the
   marks of its own transaction; a first sign-in waits and redirects at
   the bound, and a repeat one does not wait, nor does a replacement of
-  an agent; the machine listener
+  a bot; the machine listener
   waits through a gate that observes the outbox with no loop, with no
   new setting; accepted, built (#1909); extends 0159 and 0162
 - [0166](./adr/0166-a-cowork-create-or-delete-answers-after-the-policy-service-holds-the-change.md)
@@ -1546,8 +1547,8 @@ ADRs:
 - [0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)
   — the machine listener asks the policy service for every send and
   reads neither the consent relation nor the engine; a recipient
-  naming no agent garam holds inside the sender's organization is
-  stored as a routing failure without asking, a non-agent across the
+  naming no bot garam holds inside the sender's organization is
+  stored as a routing failure without asking, a non-bot across the
   boundary is refused without asking, and every other recipient is the
   service's answer, a cross-boundary denial being garam's refusal in
   one text naming neither consent nor absence and a same-organization
@@ -1637,7 +1638,8 @@ ADRs:
   documentation; "agent" means the harness a bot uses; existing code
   and GRNs stay on "agent" until a later migration; accepted
   (#2025); ADR-0203 settles how that migration reaches stored GRNs,
-  the wire and configuration
+  the wire and configuration; the migration is built (#2159 to
+  #2161, 0330)
 - [0180](./adr/0180-garam-adds-a-workspace-registry-and-how-a-workspace-reaches-models-is-open.md)
   — garam adds a workspace registry (Workspace, WorkspaceClass,
   BotPool) with three declaration paths and no real model key in
@@ -1694,7 +1696,7 @@ ADRs:
   cluster-owned is refused 409; accepted, built (#2050)
 - [0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
   — a bot garam declares is `grn:<org>/iam/bot/<declaration id>`,
-  sharing that identifier space with the agent records ADR-0179
+  sharing that identifier space with the bot records ADR-0179
   renames; its connector obtains its token by an RFC 8693 exchange
   with itself as the actor, opaque, at most an hour and only for a
   bot a live declaration places there; tools, model providers and
@@ -1752,7 +1754,7 @@ ADRs:
   — the floor of ADR-0192 decision 6 is held where an app's requested
   actions are checked, refusing an action of it whatever principals
   it lists, and not by a manifest check, so `iam:bot.host` lists the
-  installation it is granted to; the floor adds the agent lifecycle
+  installation it is granted to; the floor adds the bot lifecycle
   actions, and an action open to an installation and its instances is
   on the floor or a reviewed list; an instance's last contact stays the
   app system's; accepted, built (#2082); supersedes 0192 in part
@@ -1788,7 +1790,7 @@ ADRs:
   its own clock, in REP-11's order; it judges on each report, each read
   and every 30 seconds, keeps a row only where status or reason
   changed, and answers a long poll over its version; a person under
-  `iam:bot.read` and an agent of the organization read, and a bot as
+  `iam:bot.read` and a bot of the organization read, and a bot as
   caller waits for #2137; accepted, built (#2129); stands beside 0188
   decision 3
 - [0199](./adr/0199-a-pin-of-garams-server-root-survives-the-roots-renewal-when-the-renewal-keeps-the-key-and-a-new-key-is-a-replacement.md)
@@ -1830,8 +1832,8 @@ ADRs:
   aliased; actions are renamed, `iam:agent.read` merging into
   `iam:bot.read`; `agent` merges into the `bot` package; only the
   machine routes and the token lifetime setting keep deprecated
-  aliases; token prefixes and `Garam-Execution` stay; accepted, not
-  built (#2156)
+  aliases; token prefixes and `Garam-Execution` stay; accepted
+  (#2156), built by #2159 to #2161; decision 5 superseded by 0330
 - [0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
   — the sidebar is Home, Projects, Bots and People & teams, and
   Organization settings holds Places, Apps, Permissions, App access
@@ -2075,13 +2077,13 @@ ADRs:
   organization keeps an owner (409 `last_owner`), counted under a lock
   on the org row; accepted, built (#1718)
 - [0243](./adr/0243-an-agent-records-when-each-reported-state-began-and-its-changes-of-state-in-the-database.md)
-  — an agent's `provisioning_since` and `runtime_since` and an
-  `agent_events` table are kept by a trigger on `agents` and move only
-  when a state changes; `listAgentEvents` answers the latest, newest
+  — a bot's `provisioning_since` and `runtime_since` and an
+  `bot_events` table are kept by a trigger on `bots` and move only
+  when a state changes; `listBotEvents` answers the latest, newest
   first; accepted, built (#2206)
 - [0244](./adr/0244-an-agents-event-history-is-kept-to-its-newest-hundred-and-stamped-by-the-database-clock.md)
   — the trigger of 0243 stamps a change with the database's clock, not
-  the writer's `updated_at`, and keeps an agent's newest 100 events;
+  the writer's `updated_at`, and keeps a bot's newest 100 events;
   refines 0243 items 1 and 5; accepted, built (#2206)
 - [0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)
   — cowork is removed from the repository and Documents, chat and mail
@@ -2160,7 +2162,7 @@ ADRs:
   — the desktop places a personal bot on the default cluster from the
   bot's screen through `/me/default-cluster/declarations`, writing the
   Bot object in the person's `user-<id>` namespace with who the bot is
-  and its agent and hosts, leaving out and saying what a cluster cannot
+  and its bot and hosts, leaving out and saying what a cluster cannot
   host (the hub, PC-served tools, secrets, services, harness accounts,
   the home workspace), the bot of this PC unchanged; accepted, built
   (#2772)
@@ -2194,7 +2196,7 @@ ADRs:
 - [0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md)
   — an organization asks a member to create a bot with a SOUL it
   writes once; the member reads it and accepts or refuses; accepting
-  creates the bot as an agent of the organization in the transaction
+  creates the bot as a bot of the organization in the transaction
   that records it, kept when the member leaves and listed as the
   organization's; asking is `iam:bot.request`; accepted, built in part:
   the platform routes and the organization's screens (#2780; the
@@ -2324,10 +2326,10 @@ ADRs:
   `iam:presence.read` and `iam:work.read`; amends 0271; accepted (#2820)
 - [0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)
   — a registered bot reports its own presence with its credential and
-  its page shows its dot and what it was given; an agent is shown no
+  its page shows its dot and what it was given; a bot is shown no
   dot; completes 0278; accepted (#2853)
 - [0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)
-  — an agent reports its own presence under its execution fence and
+  — a bot reports its own presence under its execution fence and
   People shows its dot, and a member sets their notifications, email
   included, from the web gear; completes 0279; accepted (#2860, #2823)
 - [0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)
@@ -2598,3 +2600,11 @@ ADRs:
   and one no page answered is a 400; `offset`, `limit`, `beforeId` and
   paging `before`/`after` go with no alias; orders stay; accepted
   (#2957)
+- [0330](./adr/0330-the-machine-api-and-the-chart-setting-say-bot-with-no-alias.md)
+  — the machine API's routes, bodies, operations and tokens and the
+  chart's `machine.botAccessTokenLifetime` say bot with no alias, an
+  old route answering 404; the token prefixes, `Garam-Execution`, the
+  `agent-*` contract strings and the adapter's contract with the
+  runtime and control service stay; server and Operator deploy
+  together and a registered cluster or PC registers again; supersedes
+  decision 5 of 0203; accepted (#2160, #2161)

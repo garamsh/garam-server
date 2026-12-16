@@ -22,7 +22,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/delivery"
 	"github.com/garamsh/garam/platform/internal/message"
@@ -62,8 +62,8 @@ func verify(set jose.JSONWebKeySet, issuer, audience, arrivedAs, content, signat
 		return signedClaims{}, errors.New("not one signature")
 	}
 	header := signed.Signatures[0].Protected
-	if typ, ok := header.ExtraHeaders[jose.HeaderType].(string); !ok || typ != "agent-message+jwt" {
-		return signedClaims{}, errors.New("typ is not agent-message+jwt")
+	if typ, ok := header.ExtraHeaders[jose.HeaderType].(string); !ok || typ != "bot-message+jwt" {
+		return signedClaims{}, errors.New("typ is not bot-message+jwt")
 	}
 	keys := set.Key(header.KeyID)
 	if len(keys) != 1 {
@@ -146,7 +146,7 @@ func keySet(t *testing.T, url string) jose.JSONWebKeySet {
 	return set
 }
 
-// signingStack is one organization's listener with two agents of it,
+// signingStack is one organization's listener with two bots of it,
 // one to send and one to receive.
 type signingStack struct {
 	pool         *pgxpool.Pool
@@ -177,7 +177,7 @@ func newSigningStackHolding(t *testing.T, signing message.Custodian) signingStac
 	sealer, err := ca.NewAESGCMSealer(key)
 	require.NoError(t, err)
 	url := machineListenerHolding(t, p, sealer, signing)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	senderGRN, sender := provisioned(t, url, operator)
 	recipientGRN, recipient := provisioned(t, url, operator)
 	return signingStack{pool: p, sealer: sealer, url: url, sender: sender, recipient: recipient, senderGRN: senderGRN, recipientGRN: recipientGRN}
@@ -197,7 +197,7 @@ func (s signingStack) post(t *testing.T, body string) machinegen.Message {
 // claim hands the recipient its next message.
 func (s signingStack) claim(t *testing.T) machinegen.Claim {
 	t.Helper()
-	status, answer := machineSend(t, s.recipient, http.MethodPost, s.url+"/agents/"+pathEscape(s.recipientGRN.String())+"/claims", "")
+	status, answer := machineSend(t, s.recipient, http.MethodPost, s.url+"/bots/"+pathEscape(s.recipientGRN.String())+"/claims", "")
 	require.Equal(t, http.StatusOK, status, string(answer))
 	var claimed machinegen.Claim
 	require.NoError(t, json.Unmarshal(answer, &claimed))
@@ -248,7 +248,7 @@ func TestMessageSignature_EveryAttemptCarriesTheSameContentAndIdentifier(t *test
 	// redelivery ADR-0018 makes of an attempt nobody reported.
 	var second machinegen.Claim
 	require.Eventually(t, func() bool {
-		status, answer := machineSend(t, s.recipient, http.MethodPost, s.url+"/agents/"+pathEscape(s.recipientGRN.String())+"/claims", "")
+		status, answer := machineSend(t, s.recipient, http.MethodPost, s.url+"/bots/"+pathEscape(s.recipientGRN.String())+"/claims", "")
 		if status != http.StatusOK {
 			return false
 		}
@@ -311,8 +311,8 @@ func TestMessageSignature_GaramSignsTheRefusalItWroteAsItsOwn(t *testing.T) {
 	sealer, err := ca.NewAESGCMSealer(key)
 	require.NoError(t, err)
 	url := machineListener(t, p, sealer)
-	acmeOperator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
-	globexOperator := operatorClient(t, p, url, scopedGRN("globex", agent.ServiceTypeOperator, "one"))
+	acmeOperator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
+	globexOperator := operatorClient(t, p, url, scopedGRN("globex", bot.ServiceTypeOperator, "one"))
 	recipientGRN, _ := provisioned(t, url, acmeOperator)
 	strangerGRN, stranger := provisioned(t, url, globexOperator)
 	siblingGRN, sibling := provisioned(t, url, globexOperator)
@@ -323,7 +323,7 @@ func TestMessageSignature_GaramSignsTheRefusalItWroteAsItsOwn(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &refusal))
 	require.Equal(t, strangerGRN.String(), refusal.Recipient, "the setup stored a refusal back to the sender")
 
-	status, body = machineSend(t, stranger, http.MethodPost, url+"/agents/"+pathEscape(strangerGRN.String())+"/claims", "")
+	status, body = machineSend(t, stranger, http.MethodPost, url+"/bots/"+pathEscape(strangerGRN.String())+"/claims", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	var claimed machinegen.Claim
 	require.NoError(t, json.Unmarshal(body, &claimed))
@@ -337,9 +337,9 @@ func TestMessageSignature_GaramSignsTheRefusalItWroteAsItsOwn(t *testing.T) {
 	// The control: a message inside globex is signed under its poster.
 	status, body = machineSend(t, sibling, http.MethodPost, url+"/messages", submissionTo(strangerGRN, "key-2"))
 	require.Equal(t, http.StatusCreated, status, string(body))
-	status, body = machineSend(t, stranger, http.MethodPost, url+"/agents/"+pathEscape(strangerGRN.String())+"/claims/"+claimed.Id+"/completion", "")
+	status, body = machineSend(t, stranger, http.MethodPost, url+"/bots/"+pathEscape(strangerGRN.String())+"/claims/"+claimed.Id+"/completion", "")
 	require.Equal(t, http.StatusNoContent, status, string(body))
-	status, body = machineSend(t, stranger, http.MethodPost, url+"/agents/"+pathEscape(strangerGRN.String())+"/claims", "")
+	status, body = machineSend(t, stranger, http.MethodPost, url+"/bots/"+pathEscape(strangerGRN.String())+"/claims", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NoError(t, json.Unmarshal(body, &claimed))
 	claims, err = verify(set, string(testIssuer), strangerGRN.String(), claimed.Message.Id, *claimed.Content, *claimed.Signature)

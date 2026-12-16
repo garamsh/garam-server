@@ -57,7 +57,7 @@ type Params = { params: Promise<{ org: string; agent: string }> };
  */
 export default async function AgentPage({ params }: Params) {
   const { org, agent } = await params;
-  const self = { type: "agent", id: agent } as const;
+  const self = { type: "bot", id: agent } as const;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {

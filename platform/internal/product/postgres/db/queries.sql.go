@@ -45,7 +45,7 @@ FROM (
   JOIN product_processes p ON p.id = t.pid
   WHERE o.maker_org_grn = $3
     AND (p.owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.org_grn = $3)
-      OR p.owner_grn IN (SELECT a.grn FROM agents a WHERE a.org_grn = $3))
+      OR p.owner_grn IN (SELECT a.grn FROM bots a WHERE a.org_grn = $3))
 ) l
 `
 
@@ -1557,7 +1557,7 @@ const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
  OR EXISTS (SELECT 1 FROM groups g WHERE g.org_grn = $1 AND g.grn = $2)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = $1 AND a.grn = $2)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = $1 AND a.grn = $2)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active')
 )::boolean AS found
 `

@@ -16,12 +16,12 @@ import (
 	"github.com/garamsh/garam/platform/internal/delivery"
 )
 
-// writeOutboxEntry writes one entry of the agent's the way the
+// writeOutboxEntry writes one entry of the bot's the way the
 // runtime's writer does: whole under a temporary dot-name, then renamed.
-func writeOutboxEntry(t *testing.T, dir, id string, agentGRN, target grn.GRN, content string, created time.Time) {
+func writeOutboxEntry(t *testing.T, dir, id string, botGRN, target grn.GRN, content string, created time.Time) {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{
-		"id": id, "created_at": created.UTC().Format(time.RFC3339Nano), "agent_id": agentGRN.String(),
+		"id": id, "created_at": created.UTC().Format(time.RFC3339Nano), "agent_id": botGRN.String(),
 		"assignment_epoch": "1", "generation": string(generationOf(1)), "in_reply_to": []string{"message-0"},
 		"channel": "garam", "target": target.String(), "content": content,
 	})
@@ -31,10 +31,10 @@ func writeOutboxEntry(t *testing.T, dir, id string, agentGRN, target grn.GRN, co
 	require.NoError(t, os.Rename(tmp, filepath.Join(dir, id+".json")))
 }
 
-// keyRows counts the messages the agent's key stores.
+// keyRows counts the messages the bot's key stores.
 func (s *executionStack) keyRows(t *testing.T, key string) int {
 	t.Helper()
-	return countRows(t, s.pool, "SELECT count(*) FROM messages WHERE sender_grn = $1 AND idempotency_key = $2", s.agent.String(), key)
+	return countRows(t, s.pool, "SELECT count(*) FROM messages WHERE sender_grn = $1 AND idempotency_key = $2", s.bot.String(), key)
 }
 
 func absent(path string) func() bool {
@@ -46,7 +46,7 @@ func absent(path string) func() bool {
 
 // TestAdapterOutbox_ForwardsARepliesUnderDurableDeliveryAndRemovesItOnItsAcknowledgement
 // carries an outbox entry through the real route (ADR-0083, ADR-0084):
-// stored once from this agent to its target under the entry's
+// stored once from this bot to its target under the entry's
 // identifier, readable by the recipient with the entry's content, and
 // removed. An entry whose answer an earlier process lost is answered
 // with what that attempt stored and removed with no second message. A
@@ -67,18 +67,18 @@ func TestAdapterOutbox_ForwardsARepliesUnderDurableDeliveryAndRemovesItOnItsAckn
 	})
 	require.NoError(t, err)
 	earlier := s.activated(t, "earlier", generationOf(9), nil, s.forwarded)
-	first := s.send(t, s.agentTLS, http.MethodPost, "/outbox-messages", delivery.TokenDeliveryContract, bearer(earlier.Token), string(lost))
+	first := s.send(t, s.botTLS, http.MethodPost, "/outbox-messages", delivery.TokenDeliveryContract, bearer(earlier.Token), string(lost))
 	require.Equal(t, http.StatusCreated, first.status, first.body)
 
-	writeOutboxEntry(t, dir, "entry-lost", s.agent, s.peer, "the reply whose answer was lost", now.Add(-time.Hour))
-	writeOutboxEntry(t, dir, "entry-reply", s.agent, s.peer, `{"looks":"like json"}`, now.Add(-time.Minute))
-	writeOutboxEntry(t, dir, "entry-refused", s.agent, scopedGRN("globex", "bot", "0f0e0d0c0b0a0908"), "across", now.Add(-time.Minute))
-	writeOutboxEntry(t, dir, "entry-expired", s.agent, s.peer, "too late", now.Add(-8*24*time.Hour))
-	writeOutboxEntry(t, dir, "entry-future", s.agent, s.peer, "too early", now.Add(time.Hour))
+	writeOutboxEntry(t, dir, "entry-lost", s.bot, s.peer, "the reply whose answer was lost", now.Add(-time.Hour))
+	writeOutboxEntry(t, dir, "entry-reply", s.bot, s.peer, `{"looks":"like json"}`, now.Add(-time.Minute))
+	writeOutboxEntry(t, dir, "entry-refused", s.bot, scopedGRN("globex", "bot", "0f0e0d0c0b0a0908"), "across", now.Add(-time.Minute))
+	writeOutboxEntry(t, dir, "entry-expired", s.bot, s.peer, "too late", now.Add(-8*24*time.Hour))
+	writeOutboxEntry(t, dir, "entry-future", s.bot, s.peer, "too early", now.Add(time.Hour))
 	// The control replaces that process's activation with the next one.
 	control := newControlStandIn(t, s)
 	control.latest = &earlier.ActivationId
-	startAdapterWith(t, s, control, newRuntimeDouble(t, s.agent, s.epoch, generationOf(1)), s.agentFiles(t), dir)
+	startAdapterWith(t, s, control, newRuntimeDouble(t, s.bot, s.epoch, generationOf(1)), s.botFiles(t), dir)
 
 	require.Eventually(t, absent(filepath.Join(dir, "entry-reply.json")), 10*time.Second, 20*time.Millisecond,
 		"an acknowledged reply is removed")
@@ -87,11 +87,11 @@ func TestAdapterOutbox_ForwardsARepliesUnderDurableDeliveryAndRemovesItOnItsAckn
 	assert.Equal(t, 1, s.keyRows(t, "entry-lost"), "and no second message is stored for it")
 	assert.Equal(t, 1, s.keyRows(t, "entry-reply"))
 
-	got := s.send(t, s.peerTLS, http.MethodPost, "/agents/"+pathEscape(s.peer.String())+"/claims", "", "", "")
+	got := s.send(t, s.peerTLS, http.MethodPost, "/bots/"+pathEscape(s.peer.String())+"/claims", "", "", "")
 	require.Equal(t, http.StatusOK, got.status, got.body)
 	var claim machinegen.Claim
 	require.NoError(t, json.Unmarshal([]byte(got.body), &claim))
-	assert.Equal(t, s.agent.String(), claim.Message.Sender, "the recipient reads it from this agent")
+	assert.Equal(t, s.bot.String(), claim.Message.Sender, "the recipient reads it from this bot")
 
 	time.Sleep(300 * time.Millisecond)
 	for _, id := range []string{"entry-refused", "entry-expired", "entry-future"} {

@@ -42,8 +42,8 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/message"
@@ -141,9 +141,9 @@ func truncate(t *testing.T, p *pgxpool.Pool) {
 		TRUNCATE users, orgs, groups, projects,
 		group_members, project_members, org_members, invitations, sessions,
 		oauth_states, password_credentials, password_attempts,
-		agents, agent_assignments, operators,
+		bots, bot_assignments, operators,
 		operator_assertions,
-		messages, message_signing_keys, agent_watches,
+		messages, message_signing_keys, bot_watches,
 		audit_send_events, policy_outbox,
 		bot_declaration_ids, app_slugs CASCADE;
 		INSERT INTO apps SELECT * FROM platform_apps;
@@ -232,13 +232,13 @@ func assertUpdated(t *testing.T, was, now stamps) {
 		"an update moves updated_at past what it was")
 }
 
-// tokenless is what an agent with no activation presents to the
+// tokenless is what a bot with no activation presents to the
 // execution fence: a credential inside its dates and no token, which
-// the fence refuses for an agent it holds before it reads the
+// the fence refuses for a bot it holds before it reads the
 // credential (ADR-0118).
-func tokenless(g grn.GRN) agent.Fencing {
+func tokenless(g grn.GRN) bot.Fencing {
 	now := time.Now()
-	return agent.Fencing{Agent: g, Credential: agent.Credential{Serial: "t" + strings.Repeat("0", 32),
+	return bot.Fencing{Bot: g, Credential: bot.Credential{Serial: "t" + strings.Repeat("0", 32),
 		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour)}}
 }
 
@@ -246,21 +246,21 @@ func tokenless(g grn.GRN) agent.Fencing {
 // replaces where one is given, and answers the fence its writes then
 // present: a token minted for g and the activation's token. It answers
 // the activation too, for the next one to replace.
-func activatedFence(t *testing.T, p *pgxpool.Pool, g, assignee grn.GRN, requestID string, gen int, replaces *agent.ActivationID) (agent.Fencing, agent.ActivationID) {
+func activatedFence(t *testing.T, p *pgxpool.Pool, g, assignee grn.GRN, requestID string, gen int, replaces *bot.ActivationID) (bot.Fencing, bot.ActivationID) {
 	t.Helper()
 	withLineage(t, p, g)
-	f := fence{p: p, agents: agentpg.New(p), exec: agentpg.New(p), agent: g, controller: assignee}
+	f := fence{p: p, bots: botpg.NewExecutionStore(p), exec: botpg.NewExecutionStore(p), bot: g, controller: assignee}
 	c := f.valid(t, "1")
 	a, token := f.activate(t, requestID, generation(gen), replaces, c)
 	return fencing(g, &token, c), a.ID
 }
 
-// seedAgent mints an agent of the org and stores it.
-func seedAgent(t *testing.T, s *agentpg.Store, orgGRN grn.GRN) grn.GRN {
+// seedBot mints a bot of the org and stores it.
+func seedBot(t *testing.T, s *botpg.ExecutionStore, orgGRN grn.GRN) grn.GRN {
 	t.Helper()
-	g, err := agent.NewGRN(orgGRN)
+	g, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
-	a, err := agent.New(g, orgGRN)
+	a, err := bot.New(g, orgGRN)
 	require.NoError(t, err)
 	require.NoError(t, s.Create(context.Background(), a))
 	return g
@@ -342,8 +342,8 @@ func (c listenerCertificate) Get() (*tls.Certificate, error) {
 	return &certificate, nil
 }
 
-// certificatePEM renders what the listener presents in the form an
-// agent receives the garam server root in (ADR-0040). Nothing here
+// certificatePEM renders what the listener presents in the form a
+// bot receives the garam server root in (ADR-0040). Nothing here
 // signs the listener's certificate, so the root it chains to is itself.
 func certificatePEM(c listenerCertificate) []byte {
 	var out []byte
@@ -400,7 +400,7 @@ func (s *sendsRefusing) Evaluate(ctx context.Context, q policydecision.Question)
 // currentDecisions is the policydecision.Service the default suite's
 // listeners and browser-facing authority ask about what a user or an
 // operator may do now (ADR-0146 items 14 and 15), in the place of the
-// policy service this suite does not run. A question of an agent that
+// policy service this suite does not run. A question of a bot that
 // does not ask read-current is a send, answered as
 // sameOrganizationSends answers it.
 //
@@ -534,7 +534,7 @@ func (c *currentDecisions) Evaluate(ctx context.Context, q policydecision.Questi
 	forbidden := c.forbidden[key] ||
 		c.forbidOns[[3]string{q.Subject.String(), q.Action, q.Resource.String()}]
 	held := c.held
-	// A question no control names, from an agent, is a send's and is
+	// A question no control names, from a bot, is a send's and is
 	// answered as it is without them. A control a test wrote is read
 	// before that, so it is never ignored.
 	delegated := !q.Current && q.Subject.ServiceType != user.ServiceType &&
@@ -620,7 +620,7 @@ func matchPattern(pattern, value string) bool {
 
 // refusalText is the body of the refusal garam stores to a sender whose
 // message to recipient garam did not carry across the boundary, since
-// the recipient's contact is private or it is no agent (ADR-0321). It
+// the recipient's contact is private or it is no bot (ADR-0321). It
 // says neither, so the two read alike.
 func refusalText(recipient grn.GRN) string {
 	return "garam could not deliver your message to " + recipient.String() +
@@ -691,19 +691,19 @@ func tokenPresenting(t *testing.T, token string) *http.Client {
 }
 
 // openedLineage gives g's execution a lineage of its own and no
-// activation, as a managed creation opens one: an agent outside a
+// activation, as a managed creation opens one: a bot outside a
 // lineage is minted no token (ADR-0100).
 func openedLineage(t *testing.T, p *pgxpool.Pool, g grn.GRN) {
 	t.Helper()
-	require.EqualValues(t, 1, withLineage(t, p, g), "the agent held no lineage")
+	require.EqualValues(t, 1, withLineage(t, p, g), "the bot held no lineage")
 }
 
-// withLineage is openedLineage for an agent that may already hold one,
+// withLineage is openedLineage for a bot that may already hold one,
 // which it leaves as it is. It answers how many it opened.
 func withLineage(t *testing.T, p *pgxpool.Pool, g grn.GRN) int64 {
 	t.Helper()
 	tag, err := p.Exec(context.Background(),
-		`UPDATE agent_executions SET lineage = gen_random_uuid(), updated_at = now() WHERE agent_grn = $1 AND lineage IS NULL`, g.String())
+		`UPDATE bot_executions SET lineage = gen_random_uuid(), updated_at = now() WHERE bot_grn = $1 AND lineage IS NULL`, g.String())
 	require.NoError(t, err)
 	return tag.RowsAffected()
 }
@@ -747,12 +747,12 @@ func submissionTo(recipient grn.GRN, key string) string {
 	return `{"recipient":"` + recipient.String() + `","idempotencyKey":"` + key + `","body":"hello"}`
 }
 
-// provisioned stands an agent up for the calling operator and returns
-// its GRN with a client that authenticates as it. The agent is
+// provisioned stands a bot up for the calling operator and returns
+// its GRN with a client that authenticates as it. The bot is
 // assigned to the operator, activated once, recovered into a lineage
 // and activated in it, and holds a token the operator minted there, so
 // the client presents that token and the activation's on every
-// request, as a fenced agent's adapter does (ADR-0100, ADR-0118). Its
+// request, as a fenced bot's adapter does (ADR-0100, ADR-0118). Its
 // lifecycle is written through the stores rather than through a
 // lifecycle authority, which the execution suites exercise; the
 // operator is read off the listener, as the identity it authenticates.
@@ -766,13 +766,13 @@ func provisioned(t *testing.T, url string, operator *http.Client) (grn.GRN, *htt
 	require.NoError(t, err)
 
 	f, _, execution := lineaged(t, connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil), operatorGRN)
-	return f.agent, f.client(t, execution)
+	return f.bot, f.client(t, execution)
 }
 
-// client is a machine client for f's agent: it presents a token minted
-// for it now beside execution, the activation's token, as the agent's
+// client is a machine client for f's bot: it presents a token minted
+// for it now beside execution, the activation's token, as the bot's
 // adapter does on every call.
-func (f fence) client(t *testing.T, execution agent.Token) *http.Client {
+func (f fence) client(t *testing.T, execution bot.Token) *http.Client {
 	t.Helper()
 	token := f.mintedIn(t)
 	client, _ := tokenClient(t)
@@ -782,25 +782,25 @@ func (f fence) client(t *testing.T, execution agent.Token) *http.Client {
 	return client
 }
 
-// lineaged stands an agent up for operator through the stores:
+// lineaged stands a bot up for operator through the stores:
 // assigned to it, activated once, recovered into a lineage and
-// activated in it, which is where an agent's tokens are minted. It
-// answers the agent's fence and the current activation with its token.
-func lineaged(t *testing.T, p *pgxpool.Pool, operator grn.GRN) (fence, *agent.Activation, agent.Token) {
+// activated in it, which is where a bot's access tokens are minted. It
+// answers the bot's fence and the current activation with its token.
+func lineaged(t *testing.T, p *pgxpool.Pool, operator grn.GRN) (fence, *bot.Activation, bot.Token) {
 	t.Helper()
-	agents := agentpg.New(p)
-	g := seedAgent(t, agents, grn.Org(operator.Organization))
-	_, err := agents.Assign(context.Background(), g, operator)
+	bots := botpg.NewExecutionStore(p)
+	g := seedBot(t, bots, grn.Org(operator.Organization))
+	_, err := bots.Assign(context.Background(), g, operator)
 	require.NoError(t, err)
 	openedLineage(t, p, g)
-	f := fence{p: p, agents: agents, exec: agentpg.New(p), agent: g, controller: operator}
+	f := fence{p: p, bots: bots, exec: botpg.NewExecutionStore(p), bot: g, controller: operator}
 	ended := f.openLineage(t)
 	current, token := f.activate(t, "lineaged", generation(1), &ended, f.valid(t, "1"))
 	return f, current, token
 }
 
 // withHeaders is a transport that sets each of its headers on a request
-// that carries none of that name, as an agent's adapter sends its own
+// that carries none of that name, as a bot's adapter sends its own
 // credentials beside whatever a call adds.
 type withHeaders struct {
 	base    http.RoundTripper

@@ -11,7 +11,7 @@ authoritative for.
 - What admits a caller
 - What decides the rest
 - The registry
-- An agent on the browser-facing listener
+- A bot on the browser-facing listener
 - The issuer's endpoints
 - What a specification is authoritative for
 - What nothing checks
@@ -46,7 +46,7 @@ repeated. A second copy is a second thing to keep true.
 | Surface | Served by | Described by | A caller reaches it as |
 |---|---|---|---|
 | Browser-facing HTTP | `garam serve api` | `platform/api/openapi.yaml` | a signed-in person, through the web app's same-origin `/api/*` rewrite (ADR-0009) |
-| Machine | `garam serve machine` | `platform/api/machine.yaml` | an operator, an agent or a standalone host's supervisor presenting a token garam issued (ADR-0100, ADR-0118) |
+| Machine | `garam serve machine` | `platform/api/machine.yaml` | an operator, a bot or a standalone host's supervisor presenting a token garam issued (ADR-0100, ADR-0118) |
 | Cluster connection | `garam serve machine`, on the machine listener, under `/cluster-connection/v1alpha1/` | `platform/api/cluster-connection/v1alpha1/openapi.yaml`, garam-bot-operator's, vendored (ADR-0186) | a connected cluster's connector, an instance of `garam-bot-connector`: registering with no token, then presenting an instance's token (ADR-0184, ADR-0192) |
 | Probes | every serve command, and the web app | no specification | anything that can open the port (ADR-0021, ADR-0023) |
 | Metrics | `garam serve api`, on the listener it already runs, and `garam serve machine`, on its probe port | no specification | anything that can open the port (§Not decided) |
@@ -58,7 +58,7 @@ fed on the machine one — and Postgres is the crossing rather than a
 request between them
 ([ADR-0027](./adr/0027-a-watch-crosses-processes-through-postgres.md)).
 
-No garam process dials a caller. An agent is reached through a queue it
+No garam process dials a caller. A bot is reached through a queue it
 polls, never by garam opening a connection to it
 ([ADR-0012](./adr/0012-agent-operator-model.md),
 [ADR-0013](./adr/0013-agent-messaging.md)), which is why every rule
@@ -67,7 +67,7 @@ below is about what garam admits rather than about what it reaches.
 ## Authentication and enrollment profiles
 
 **Built in part.** [ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)
-adds a standard client-assertion exchange and a common agent admission
+adds a standard client-assertion exchange and a common bot admission
 contract. The exchange, the OAuth `Bearer` alias, key issuance and
 `agent-enrollment.v1`'s managed placement are served. Direct placement
 is admitted by a standalone approval that names it, not by
@@ -87,17 +87,17 @@ is admitted by a standalone approval that names it, not by
   the browser-facing listener answer a private PEM once and public
   metadata thereafter; no secret is read back
   ([operators.md](./operators.md) §Issued PEM identity).
-- `agent-enrollment.v1` is `prepareAgentEnrollment` and
-  `admitAgentEnrollment`, served to a token alone, whose managed and
+- `agent-enrollment.v1` is `prepareBotEnrollment` and
+  `admitBotEnrollment`, served to a token alone, whose managed and
   direct cases differ by placement; it allocates no workload and
   activates nothing, and only managed placement admits. Its refusals
   name a `reason`. Direct placement's is `direct_placement_gated`, and
-  it is permanent, since `approveAgentEnrollment` with
-  `placement: direct` is what admits a direct agent. Managed and
+  it is permanent, since `approveBotEnrollment` with
+  `placement: direct` is what admits a direct bot. Managed and
   standalone enrollment keep their approval bindings, retry behavior
   and refusal semantics.
 
-[agents.md](./agents.md) §Common managed and direct enrollment owns
+[bot-records.md](./bot-records.md) §Common managed and direct enrollment owns
 admission; [operators.md](./operators.md) §Issued PEM identity owns
 registration/key custody. Message issuer publication stays ADR-0101's.
 
@@ -156,9 +156,9 @@ no client certificate
 [ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md),
 [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 An operator exchanges a client assertion its key signed for a one-hour
-token at `exchangeClientAssertion`. An agent's token is minted by its
-operator, or by the supervisor holding it, at `mintAgentToken` and read
-against the agent's current assignment and lineage. A standalone
+token at `exchangeClientAssertion`. A bot's token is minted by its
+operator, or by the supervisor holding it, at `mintBotAccessToken` and read
+against the bot's current assignment and lineage. A standalone
 host's supervisor exchanges the credential its enrollment answered for
 a token at `exchangeToken`, prefixed `garam_st_`. The token is read on
 every request, beside the registration, key or assignment it rests on,
@@ -181,10 +181,10 @@ operations. No session and no user row exist on this listener. What an
 admitted caller may do is decided after that (§What decides the rest);
 the lifecycle routes and the controller proof read the caller's token
 dates and record again for their decision. An operator reaches the
-listener on the same terms an agent does
+listener on the same terms a bot does
 ([ADR-0015](./adr/0015-operator-identity.md)).
 
-Beside the token, a fenced agent's execution token travels in a
+Beside the token, a fenced bot's execution token travels in a
 `Garam-Execution` header of its own, and an operation authority or
 reference in a `Garam-Operation` header, since the token takes
 `Authorization`. Every versioned contract on this listener is served
@@ -199,7 +199,7 @@ A request presenting none carries no identity, and a token that proves
 nothing leaves its request with none and the reason beside it; every
 operation but four refuses a request that carries none. Which operations
 opt out is read from `platform/api/machine.yaml` rather than remembered:
-`enrollStandaloneAgent` carries `security: []`, as an operation on the
+`enrollStandaloneBot` carries `security: []`, as an operation on the
 browser-facing listener does, and is authenticated by the bootstrap
 secret it spends instead. `getMessageSigningKeys` carries it too and is
 authenticated by nothing, because what it answers is public: the keys a
@@ -224,7 +224,7 @@ true of every route.** `platform/internal/machineapi/identity_test.go`,
 in
 `TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches`,
 is authoritative for that: every operation `platform/api/machine.yaml`
-declares except `POST /agent-enrollments`, `GET /message-signing-keys`,
+declares except `POST /bot-enrollments`, `GET /message-signing-keys`,
 `POST /tokens` and `POST /oauth/token` answers `401` naming the missing
 identity to a caller carrying none, sent from the same client those four
 answer, so what admitted those four was the route rather than a listener
@@ -238,9 +238,9 @@ paths someone chose, and a route added unauthenticated would read as one
 nobody thought to cover rather than as one this already covers.
 
 **A standalone host enrolls without a token.** Its supervisor obtains
-its credential with `enrollStandaloneAgent`, presenting the bootstrap
+its credential with `enrollStandaloneBot`, presenting the bootstrap
 secret whose hash an administrator approved with
-`approveAgentEnrollment` (ADR-0082, ADR-0100). **What the enrollment
+`approveBotEnrollment` (ADR-0082, ADR-0100). **What the enrollment
 answers is the approval's to say and never the request's**, and garam
 keeps only the credential's hash.
 
@@ -256,12 +256,12 @@ its name and description**, on `iam:operator.read` and
 The identifier is the path's and not a field, so the update moves no key
 or token.
 
-**`getAgent` and `listAgents` answer the generation garam last
-activated for each agent**, on `iam:bot.read`, beside the assignment
-that holds it; [agents.md](./agents.md) §Separated execution states what
+**`getBot` and `listBots` answer the generation garam last
+activated for each bot**, on `iam:bot.read`, beside the assignment
+that holds it; [bot-records.md](./bot-records.md) §Separated execution states what
 the field does and does not say.
 
-**No operation serves an agent definition or names an agent**: garam
+**No operation serves a bot definition or names a bot**: garam
 holds neither ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 **No operation serves a template of garam's own**: they are gone
 ([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)). `iam:bot-template.read` authorizes reading the templates the
@@ -297,13 +297,13 @@ authoritative for their forms, and
 [operators.md](./operators.md) §Delegated operation authority for what
 they decide.
 
-**An agent's execution is a versioned contract of its own on the
+**A bot's execution is a versioned contract of its own on the
 machine listener** (ADR-0078). Activation, deactivation, introspection
 and recovery each require and answer `Garam-Contract-Version:
 execution-fence.v2`, and a request naming none or another is refused
 naming it, not the operation authority's. A recovery replaces the
-agent's credential lineage, so every token minted in the one before is
-refused from the next request. An agent's own protected calls carry its
+bot's credential lineage, so every token minted in the one before is
+refused from the next request. A bot's own protected calls carry its
 activation's token, under the `executionHeader` scheme each declares.
 `platform/api/machine.yaml` is authoritative for both, and
 [machine-identity.md](./machine-identity.md) §Generation and lineage
@@ -312,21 +312,21 @@ answer that cannot be decided from current state is the listener's
 503.
 
 **Standalone enrollment is a versioned contract on both listeners**
-(ADR-0082). `approveAgentEnrollment`, `withdrawAgentEnrollment` and
-`revokeAgentSupervisor` on the browser-facing listener are each
+(ADR-0082). `approveBotEnrollment`, `withdrawBotEnrollment` and
+`revokeBotSupervisor` on the browser-facing listener are each
 decided on `iam:bot.enroll` from current state and carry no contract
 version, as an operator's registration does not, and
-`listAgentEnrollments` and `listAgentSupervisors` beside them are
+`listBotEnrollments` and `listBotSupervisors` beside them are
 decided on `iam:bot.read` the same way and answer no secret, hash, key
 fingerprint, certificate or credential; on the machine
-listener `enrollStandaloneAgent` requires and answers
+listener `enrollStandaloneBot` requires and answers
 `Garam-Contract-Version: standalone-enrollment.v2`, and an approval
 binds no key (ADR-0100, ADR-0118). A supervisor's token is admitted to
 `getIdentity`, to the three execution routes it holds authority on and
-to its agent's token mint, and refused on every other route at the
+to its bot's token mint, and refused on every other route at the
 router before a handler runs (`ConfineSupervisors`). The
 specifications are authoritative for their forms, and
-[agents.md](./agents.md) §A PC's supervisor for what they decide.
+[bot-records.md](./bot-records.md) §A PC's supervisor for what they decide.
 
 **`checkBotPermissions`** answers, on `iam:bot.read` on the organization,
 what the organization's policy decides for a bot of it taking up to fifty
@@ -336,12 +336,12 @@ answer is `allow` or `deny` and never why
 ([ADR-0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)).
 
 **Managed enrollment is a third versioned contract on the machine
-listener** (ADR-0077, ADR-0078). Creating a managed agent requires and
+listener** (ADR-0077, ADR-0078). Creating a managed bot requires and
 answers `Garam-Contract-Version: managed-enrollment.v2`, and a request
 naming none or another is refused naming it. It carries no private
-key, and no other route creates an agent. `platform/api/machine.yaml` is
+key, and no other route creates a bot. `platform/api/machine.yaml` is
 authoritative for the wire, and
-[agents.md](./agents.md) §Separated execution for what they decide.
+[bot-records.md](./bot-records.md) §Separated execution for what they decide.
 
 **Durable submission is a fourth versioned contract on the machine
 listener**
@@ -405,23 +405,23 @@ and not in the same place on every surface.
   the other side — the caller is the sender the row is matched on, so a
   message it did not send answers as one that is not there
   ([ADR-0055](./adr/0055-a-sender-reads-the-state-of-a-message-it-sent.md)).
-  An agent's protected calls are also decided per request by its
+  A bot's protected calls are also decided per request by its
   execution fence, and the lifecycle routes
   by the caller's current authority
   (`machine-identity.md` §Generation and lineage).
 - **What a machine caller may send** is the exception, and the
   recipient's organization decides which of two things answers it. A
   recipient of the caller's own organization is a policy question the
-  policy service answers, except that a recipient naming no agent garam
+  policy service answers, except that a recipient naming no bot garam
   holds is admitted unasked and stored as a routing failure
   ([ADR-0024](./adr/0024-policy-decides-what-an-agent-sends.md),
   [ADR-0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)).
-  A recipient across the organization boundary that is not an agent is
-  refused unasked, and an agent is asked of the service, whose tenant
+  A recipient across the organization boundary that is not a bot is
+  refused unasked, and a bot is asked of the service, whose tenant
   isolation holds the boundary. The refusal returns to the sender as a
   message and tells it nothing of the other organization.
   [authz.md](./authz.md) says how the service decides.
-- **Watching an agent is its own grant**, separate from reading one
+- **Watching a bot is its own grant**, separate from reading one
   ([ADR-0022](./adr/0022-watching-an-agent.md)).
 - **Delegated operation authority is decided from current state on both
   listeners**: the policy service is asked the actor, the action and the
@@ -443,10 +443,10 @@ and not in the same place on every surface.
   collection).
 - **A machine identity's credential events are read on its own
   read.** `listCredentialEvents` answers what garam issued, renewed and
-  refused of one operator's, agent's or supervisor's credentials,
+  refused of one operator's, bot's or supervisor's credentials,
   newest first and paged like any list, on `iam:operator.read` on the
-  organization for an operator, `iam:bot.read` on the agent for an
-  agent and `iam:bot.read` on the organization for a supervisor
+  organization for an operator, `iam:bot.read` on the bot for a
+  bot and `iam:bot.read` on the organization for a supervisor
   ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
   No event carries a key, token, credential or certificate
   ([machine-identity.md](./machine-identity.md) §Credential events).
@@ -509,10 +509,10 @@ and not in the same place on every surface.
   newest first
   ([ADR-0329](./adr/0329-every-list-of-the-browser-api-pages-by-pagesize-and-an-opaque-pagetoken-naming-its-last-entrys-sort-value-and-id.md)).
 - **A list answers only the objects its caller may read.**
-  `listGroups`, `listProjects` and `listAgents` are
+  `listGroups`, `listProjects` and `listBots` are
   authorized on their read action on the organization, and then drop
   each object whose own read the caller is denied: the read
-  `getGroup`, `getProject` and `getAgent` each
+  `getGroup`, `getProject` and `getBot` each
   make on the object. A Deny on one object therefore hides it from the
   list as it refuses its read. Every object of a page is asked in one
   `Evaluations` call to the policy service, as a probe, and an error of
@@ -535,15 +535,15 @@ and not in the same place on every surface.
   `listGroupMembers`', which is decided per group.
 - **A name search answers each kind as its list would.** `searchOrg`
   takes `q`, 1 to 100 characters once trimmed, and finds the
-  organization's people, agents, teams, policies and projects whose
+  organization's people, bots, teams, policies and projects whose
   name or identifier holds it, case aside. It is the console palette's
   read (ADR-0113). `%` and `_` in `q` match only themselves. Each kind
   is authorized on its list's own check on the organization, and a
-  kind the caller fails is left out of the answer. Agents, teams,
+  kind the caller fails is left out of the answer. Bots, teams,
   policies and projects then drop each object whose own read is
   denied, in one `Evaluations` call per kind, as the filtered lists
   above do (ADR-0172). A person is found by nickname or identifier, and
-  an agent
+  a bot
   by its name or identifier, answered with its name where it has one
   ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)). Each kind answers its
   first `limit` objects (1 to 20, 5 by default) in its list's order,
@@ -587,10 +587,10 @@ and not in the same place on every surface.
   - **allow or deny** for `iam:bot.enroll`. It is put to the check
     every approval, withdrawal and revoke of a standalone host runs, on
     the policy service's current decision, through the one function
-    they all call (`platform/internal/agent/standalone_service.go`,
+    they all call (`platform/internal/bot/standalone_service.go`,
     `AuthorizeEnroll`), and that check is all of their authority. A new
     host is asked on the organization, and an approval, withdrawal or
-    revoke that acts on an agent on that agent.
+    revoke that acts on a bot on that bot.
 
   So `unknown` is answered exactly where a delegation grant is left to
   decide, and nowhere else.
@@ -624,13 +624,13 @@ and not in the same place on every surface.
     does not define is answered deny as such.
 - **Who holds an action is a list read on `iam:org.member-list`.**
   `listPermissionHolders` puts one pair to the policy service for each
-  member and agent of the organization, each asked as enforcement asks
-  it: a member with its role-derived statements and groups, an agent,
+  member and bot of the organization, each asked as enforcement asks
+  it: a member with its role-derived statements and groups, a bot,
   which holds no role, with its groups alone. It is authorized on
   `iam:org.member-list`, the action `listOrgMembers` is, because the
-  answer names members; agents are asked only where the caller also
+  answer names members; bots are asked only where the caller also
   holds `iam:bot.read`. A page asks at most fifty candidates —
-  members, then agents, each in GRN order — and answers those the
+  members, then bots, each in GRN order — and answers those the
   service allows with the token of the next page, so one request costs
   the service what one `checkPermissions` request does. Its bound is
   therefore its own and not the one other lists share: 50. An action decided
@@ -664,28 +664,28 @@ an entity.
 - **What admits a caller** is a session, and nothing decides the rest:
   neither operation asks the policy service.
 
-## An agent on the browser-facing listener
+## A bot on the browser-facing listener
 
 **Unbuilt.**
 [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-admits an agent to the browser-facing listener as itself. Until it is
+admits a bot to the browser-facing listener as itself. Until it is
 built, that listener admits a session alone (§What admits a caller),
 and `platform/api/openapi.yaml` declares no scheme for anything else.
 
-- **What admits it** is an agent token whose audience is the browser
+- **What admits it** is a bot access token whose audience is the browser
   API, presented as `Authorization: Bearer` and read on every request
-  beside the agent's assignment and lineage
+  beside the bot's assignment and lineage
   ([machine-identity.md](./machine-identity.md) §Browser tokens).
-- **What decides the rest** is the policy service, on the agent's GRN
-  and its groups with no role statements ([authz.md](./authz.md) §An
-  agent on the browser-facing listener).
+- **What decides the rest** is the policy service, on the bot's GRN
+  and its groups with no role statements ([authz.md](./authz.md) §A
+  bot on the browser-facing listener).
 - **What it never reaches**, whatever a policy grants: any operation
   outside `/v1/orgs/{org}` for the organization its GRN names — sign-in,
   sessions, the device grant, `/v1/me`, the organization list and
   creation, and invitations by token — and `issueOperatorKey`,
   `createInvitation`, `mintOperationAuthority` and
-  `approveAgentEnrollment` inside it.
-- **What records it.** The request line names the agent's GRN in the
+  `approveBotEnrollment` inside it.
+- **What records it.** The request line names the bot's GRN in the
   machine principal's field, not the user's.
 
 ## The issuer's endpoints
@@ -866,8 +866,8 @@ a response set leaves as untouched as it leaves
 `platform/api/server.gen.go`.
 
 **Nor does it cover the two specifications against each other.**
-`AgentProvisioningState` and `ProvisioningState` describe one stored
-value under two names, as `AgentRuntimeState` and `RuntimeState` do. No
+`BotProvisioningState` and `ProvisioningState` describe one stored
+value under two names, as `BotRuntimeState` and `RuntimeState` do. No
 target pairs them, and ADR-0059 decides they are not held to agree in
 any case. What is held is that each file defines every member a caller
 of its own listener can meet, which is not a string relation between
@@ -987,12 +987,12 @@ document owes an update.
 - [ADR-0009](./adr/0009-web-frontend.md) — the browser reaches the API
   through a same-origin `/api/*` rewrite, so the cookie needs no CORS
   layer
-- [ADR-0012](./adr/0012-agent-operator-model.md) — garam never dials an
-  agent
+- [ADR-0012](./adr/0012-agent-operator-model.md) — garam never dials a
+  bot
 - [ADR-0013](./adr/0013-agent-messaging.md) — garam is a message API an
   adapter polls
 - [ADR-0015](./adr/0015-operator-identity.md) — an operator
-  authenticates as an agent does, on the same listener
+  authenticates as a bot does, on the same listener
 - [ADR-0017](./adr/0017-machine-process.md) — that listener is a
   process of its own, taking neither the browser API's proxy nor its
   cookie
@@ -1007,7 +1007,7 @@ document owes an update.
 - [ADR-0023](./adr/0023-web-probes.md) — the web app answers the same
   two probes
 - [ADR-0024](./adr/0024-policy-decides-what-an-agent-sends.md) — a
-  policy decides what an agent may send
+  policy decides what a bot may send
 - [ADR-0027](./adr/0027-a-watch-crosses-processes-through-postgres.md)
   — the two listeners cross through Postgres and never call each other
 - [ADR-0028](./adr/0028-oauth-state-is-a-server-side-record.md) — a
@@ -1052,7 +1052,7 @@ document owes an update.
   — every paged list takes `pageSize` and an opaque `pageToken` naming
   its last entry's sort value and id, and answers `nextPageToken`
 - [ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)
-  — an operator and an agent each report state on the machine listener,
+  — an operator and a bot each report state on the machine listener,
   on a route of its own, fenced by the assignment's epoch
 - [ADR-0055](./adr/0055-a-sender-reads-the-state-of-a-message-it-sent.md)
   — a sender reads the state of a message it sent, and garam announces
@@ -1062,7 +1062,7 @@ document owes an update.
   is not held to agree, and each defines every member its own caller
   meets
 - [ADR-0078](./adr/0078-a-lifecycle-authority-activates-a-runtime-generation-and-old-generations-and-lineages-are-fenced.md)
-  — a lifecycle authority activates an agent's generation, and its
+  — a lifecycle authority activates a bot's generation, and its
   older generations and replaced lineages are refused per request, on
   the machine listener under a contract version of its own
 - [ADR-0079](./adr/0079-interservice-contracts-keep-adjacent-releases-compatible-and-replay-by-stable-identifier.md)
@@ -1084,17 +1084,17 @@ document owes an update.
   enters by a key alone
 - [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)
   — every legacy path goes now with nothing migrated: the browser
-  surface serves no definition and names no agent, and the machine
+  surface serves no definition and names no bot, and the machine
   listener authenticates no certificate
 - [ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)
-  — a managed agent carries a name on its own record, set at creation
+  — a managed bot carries a name on its own record, set at creation
   on both machine routes and renamed on the browser surface under
-  `iam:bot.rename`, authorized on the agent itself
+  `iam:bot.rename`, authorized on the bot itself
 - [ADR-0120](./adr/0120-a-person-signs-the-cli-in-by-the-device-grant-and-holds-a-server-side-session-as-a-bearer.md)
   — the CLI signs in by the device grant, and the browser API accepts
   its session as a bearer wherever it accepts the cookie
 - [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-  — an agent calls the browser API with an agent token of the browser
+  — a bot calls the browser API with a bot access token of the browser
   audience, authorized by the policies reaching its GRN, inside a
   floor no policy lifts; unbuilt
 - [ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)

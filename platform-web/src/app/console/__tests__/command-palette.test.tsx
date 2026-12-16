@@ -294,7 +294,7 @@ describe("command palette", () => {
         HttpResponse.json({
           found: [
             {
-              kind: "agent",
+              kind: "bot",
               objects: [
                 {
                   grn: "grn:acme/iam/bot/1c3d5e7f90a2b4c6",

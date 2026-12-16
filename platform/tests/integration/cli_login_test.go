@@ -19,7 +19,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 )
 
 // The client binary the user commands are in, built once for the run
@@ -97,7 +97,7 @@ func TestCLI_LogsInByTheDeviceGrantAndReadsTheOrgsObjects(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", config)
 	t.Setenv("GARAM_ENDPOINT", s.url)
 	operatorGRN := registerOperator(t, s.pool, grn.New("acme", "operator", "hosted"))
-	agentGRN := seedAgent(t, agentpg.New(s.pool), s.acme)
+	botGRN := seedBot(t, botpg.NewExecutionStore(s.pool), s.acme)
 
 	_, err := runCLI(t, io.Discard, "whoami")
 	require.Error(t, err)
@@ -145,7 +145,7 @@ func TestCLI_LogsInByTheDeviceGrantAndReadsTheOrgsObjects(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, tokenIn(t, raw), "no command prints the session's token")
 
-	_, err = runCLI(t, io.Discard, "agents", "list")
+	_, err = runCLI(t, io.Discard, "bots", "list")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no organization", "with no --org and nothing saved, no org is guessed")
 
@@ -157,21 +157,21 @@ func TestCLI_LogsInByTheDeviceGrantAndReadsTheOrgsObjects(t *testing.T) {
 	_, err = runCLI(t, io.Discard, "orgs", "use", "acme")
 	require.NoError(t, err)
 
-	out, err = runCLI(t, io.Discard, "agents", "list")
+	out, err = runCLI(t, io.Discard, "bots", "list")
 	require.NoError(t, err)
-	assert.Contains(t, out, agentGRN.Identifier, "the saved org is the one listed")
-	out, err = runCLI(t, io.Discard, "agents", "get", agentGRN.Identifier, "-o", "json")
+	assert.Contains(t, out, botGRN.Identifier, "the saved org is the one listed")
+	out, err = runCLI(t, io.Discard, "bots", "get", botGRN.Identifier, "-o", "json")
 	require.NoError(t, err)
-	var got apigen.Agent
+	var got apigen.Bot
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
-	assert.Equal(t, agentGRN.String(), got.Grn)
-	out, err = runCLI(t, io.Discard, "agents", "rename", agentGRN.Identifier, "Watson")
+	assert.Equal(t, botGRN.String(), got.Grn)
+	out, err = runCLI(t, io.Discard, "bots", "rename", botGRN.Identifier, "Watson")
 	require.NoError(t, err)
-	assert.Regexp(t, `(?m)^`+agentGRN.Identifier+`\s+Watson\s`, out)
-	out, err = runCLI(t, io.Discard, "agents", "list")
+	assert.Regexp(t, `(?m)^`+botGRN.Identifier+`\s+Watson\s`, out)
+	out, err = runCLI(t, io.Discard, "bots", "list")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Watson", "the list shows the name the rename set")
-	out, err = runCLI(t, io.Discard, "agents", "rename", agentGRN.Identifier, "--clear")
+	out, err = runCLI(t, io.Discard, "bots", "rename", botGRN.Identifier, "--clear")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "Watson", "and --clear clears it")
 	out, err = runCLI(t, io.Discard, "operators", "list")
@@ -207,7 +207,7 @@ func TestCLI_LogsInByTheDeviceGrantAndReadsTheOrgsObjects(t *testing.T) {
 	_, err = runCLI(t, io.Discard, "whoami")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not signed in")
-	out, err = runCLI(t, io.Discard, "agents", "list", "--org", "acme")
+	out, err = runCLI(t, io.Discard, "bots", "list", "--org", "acme")
 	require.Error(t, err, "nor does anything else run: %s", out)
 	left, err := os.ReadFile(path)
 	require.NoError(t, err)

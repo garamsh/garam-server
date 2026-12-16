@@ -268,16 +268,16 @@ func TestDelegatedAuthorityPolicy_TheMemberHalfIsTheServicesDecision(t *testing.
 	rp.deliver(t)
 	rp.deliverWhileRunning(t)
 	d := s.grant(t, "g-1", nil, "iam:bot.create", "iam:bot.configure")
-	agentGRN := s.provisionAgent(t)
+	botGRN := s.provisionBot(t)
 	require.Eventually(t, func() bool { return len(outboxMarks(t, p)) == 0 }, 10*time.Second, 50*time.Millisecond,
-		"the service holds the organization, its members, the grant and the agent")
+		"the service holds the organization, its members, the grant and the bot")
 
 	before := len(rp.asked.questions())
 	status, body := s.mint(t, s.member, "iam:bot.create", s.controller.String(), "req-1")
 	assert.Equal(t, http.StatusCreated, status, "a member's role carries bot.create: %s", body)
-	status, body = s.mint(t, s.member, "iam:bot.configure", agentGRN, "req-2")
+	status, body = s.mint(t, s.member, "iam:bot.configure", botGRN, "req-2")
 	assert.Equal(t, http.StatusForbidden, status, "a member's role does not carry bot.configure: %s", body)
-	status, body = s.mint(t, s.owner, "iam:bot.configure", agentGRN, "req-2")
+	status, body = s.mint(t, s.owner, "iam:bot.configure", botGRN, "req-2")
 	assert.Equal(t, http.StatusCreated, status, "the owner's does: %s", body)
 
 	asked := rp.asked.questions()[before:]
@@ -325,16 +325,16 @@ func TestDelegatedAuthorityPolicy_TheOperatorHalfIsTheServicesDecision(t *testin
 	asked := rp.asked.questions()
 	require.Len(t, asked, 1)
 	assert.Equal(t, policydecision.Question{
-		Subject: s.hosted, Action: string(operator.OperationAgentActivate), Resource: s.acme, Current: true,
+		Subject: s.hosted, Action: string(operator.OperationBotActivate), Resource: s.acme, Current: true,
 	}, asked[0], "the actor, the action and the object, read current, and nothing else")
 
 	holding, err := rp.asked.Evaluate(ctx, policydecision.Question{
-		Subject: s.hosted, Action: string(operator.OperationAgentActivate), Resource: s.acme, Current: true})
+		Subject: s.hosted, Action: string(operator.OperationBotActivate), Resource: s.acme, Current: true})
 	require.NoError(t, err)
 	assert.True(t, holding.Allowed, "an operator whose fed operations hold the action")
 	for _, lacking := range []grn.GRN{s.controller, s.other} {
 		d, err := rp.asked.Evaluate(ctx, policydecision.Question{
-			Subject: lacking, Action: string(operator.OperationAgentActivate), Resource: s.acme, Current: true})
+			Subject: lacking, Action: string(operator.OperationBotActivate), Resource: s.acme, Current: true})
 		require.NoError(t, err)
 		assert.False(t, d.Allowed, "%s is fed no operations", lacking)
 	}

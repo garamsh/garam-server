@@ -5,19 +5,19 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 )
 
 // WithSendPolicy makes the policy service the decision of every send
-// inside the sender's organization, and reads the agents garam holds
-// through held: inside, to tell a recipient that names no agent from
+// inside the sender's organization, and reads the bots garam holds
+// through held: inside, to tell a recipient that names no bot from
 // one the service can decide, and across the boundary, to read whether
 // the recipient's contact is public (ADR-0321). Without them a send is
 // answered as unavailable rather than admitted: nothing else decides
 // one.
-func (s *Server) WithSendPolicy(decisions policydecision.Service, held AgentReader) *Server {
+func (s *Server) WithSendPolicy(decisions policydecision.Service, held BotReader) *Server {
 	s.decisions = decisions
 	s.held = held
 	return s
@@ -55,11 +55,11 @@ func crossingRefusal(sender, recipient grn.GRN, key string) (from, to grn.GRN, r
 // to the queue (ADR-0321). Being of one organization admits nothing by
 // itself:
 //
-//   - inside the sender's organization, a recipient that names no agent
+//   - inside the sender's organization, a recipient that names no bot
 //     garam holds is admitted unasked and stored as a routing failure
 //     (ADR-0013), and every other recipient is the policy service's
 //     decision;
-//   - across the boundary, a recipient is admitted where it is an agent
+//   - across the boundary, a recipient is admitted where it is a bot
 //     garam holds whose contact is public, and refused otherwise. The
 //     service is not asked, since tenant isolation denies every
 //     question across it; the recipient reads the mark the message is
@@ -80,7 +80,7 @@ func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, f
 	if sender.Organization != recipient.Organization {
 		return s.publicContact(ctx, recipient)
 	}
-	held, err := s.heldAgent(ctx, recipient)
+	held, err := s.heldBot(ctx, recipient)
 	if err != nil {
 		return false, err
 	}
@@ -100,21 +100,21 @@ func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, f
 	return false, errSendDenied
 }
 
-// publicContact reports whether recipient names an agent garam holds
-// whose contact its organization made public. An agent that is not
+// publicContact reports whether recipient names a bot garam holds
+// whose contact its organization made public. A bot that is not
 // there and one whose contact is private answer alike.
 func (s *Server) publicContact(ctx context.Context, recipient grn.GRN) (bool, error) {
-	held, err := s.heldAgent(ctx, recipient)
+	held, err := s.heldBot(ctx, recipient)
 	if err != nil || held == nil {
 		return false, err
 	}
 	return held.ContactPublic, nil
 }
 
-// heldAgent answers the agent recipient names, or nil where garam holds
+// heldBot answers the bot recipient names, or nil where garam holds
 // none. A recipient of another type names none, whatever its id.
-func (s *Server) heldAgent(ctx context.Context, recipient grn.GRN) (*agent.Agent, error) {
-	if recipient.ServiceType != agent.ServiceType {
+func (s *Server) heldBot(ctx context.Context, recipient grn.GRN) (*bot.Bot, error) {
+	if recipient.ServiceType != bot.ServiceType {
 		return nil, nil
 	}
 	if s.held == nil {

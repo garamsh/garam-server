@@ -52,20 +52,20 @@ func NewRelay(pool *pgxpool.Pool) *Relay {
 	return &Relay{pool: pool}
 }
 
-// announcement is one event on the wire, with the agent it belongs to.
+// announcement is one event on the wire, with the bot it belongs to.
 type announcement struct {
-	Agent string `json:"agent"`
-	Kind  string `json:"kind"`
-	Body  string `json:"body"`
+	Bot  string `json:"bot"`
+	Kind string `json:"kind"`
+	Body string `json:"body"`
 }
 
 // Announce publishes the event to every listening process, or refuses
 // one larger than a notification carries. It is refused rather than
-// truncated: a shortened turn would put words in the agent's mouth,
+// truncated: a shortened turn would put words in the bot's mouth,
 // where a refused event is a gap, and a gap is what this stream is
 // already permitted (ADR-0022).
-func (r *Relay) Announce(ctx context.Context, agent grn.GRN, e watch.Event, fence *watch.Fence) error {
-	payload, err := json.Marshal(announcement{Agent: agent.String(), Kind: e.Kind(), Body: e.Body()})
+func (r *Relay) Announce(ctx context.Context, bot grn.GRN, e watch.Event, fence *watch.Fence) error {
+	payload, err := json.Marshal(announcement{Bot: bot.String(), Kind: e.Kind(), Body: e.Body()})
 	if err != nil {
 		return errorx.Wrap(err, "watch relay: encode", errorx.KindInvalidArgument)
 	}
@@ -86,7 +86,7 @@ func (r *Relay) Announce(ctx context.Context, agent grn.GRN, e watch.Event, fenc
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	answer, err := db.New(tx).AdmitExecution(ctx, db.AdmitExecutionParams{
-		AgentGrn:  fence.Agent.String(),
+		BotGrn:    fence.Bot.String(),
 		TokenHash: fence.TokenHash,
 		Serial:    fence.Serial,
 		NotBefore: pgxtype.Timestamptz(fence.NotBefore),
@@ -113,7 +113,7 @@ func (r *Relay) Announce(ctx context.Context, agent grn.GRN, e watch.Event, fenc
 // — is answered by reconnecting, so only ctx ends this. Reconnecting
 // carries no resynchronisation: an event announced while no connection
 // was open is gone, which ADR-0022 already accepts.
-func (r *Relay) Receive(ctx context.Context, deliver func(agent grn.GRN, e watch.Event)) error {
+func (r *Relay) Receive(ctx context.Context, deliver func(bot grn.GRN, e watch.Event)) error {
 	delay := relayReconnectMin
 	for {
 		connected, err := r.receive(ctx, deliver)
@@ -143,7 +143,7 @@ func (r *Relay) Receive(ctx context.Context, deliver func(agent grn.GRN, e watch
 // encoded, so a payload that does not parse is a defect in this package
 // rather than input. It is still answered with a reconnect: the answer
 // to every failure is the same one, here as in the policy listener.
-func (r *Relay) receive(ctx context.Context, deliver func(agent grn.GRN, e watch.Event)) (bool, error) {
+func (r *Relay) receive(ctx context.Context, deliver func(bot grn.GRN, e watch.Event)) (bool, error) {
 	conn, err := r.pool.Acquire(ctx)
 	if err != nil {
 		return false, errorx.Wrap(err, "watch relay: acquire", errorx.KindUnavailable)
@@ -161,27 +161,27 @@ func (r *Relay) receive(ctx context.Context, deliver func(agent grn.GRN, e watch
 		if err := json.Unmarshal([]byte(n.Payload), &a); err != nil {
 			return true, errorx.Wrap(err, "watch relay: payload", errorx.KindInternal)
 		}
-		agent, err := grn.Parse(a.Agent)
+		bot, err := grn.Parse(a.Bot)
 		if err != nil {
-			return true, errorx.Wrap(err, "watch relay: agent", errorx.KindInternal)
+			return true, errorx.Wrap(err, "watch relay: bot", errorx.KindInternal)
 		}
 		e, err := watch.NewEvent(a.Kind, a.Body)
 		if err != nil {
 			return true, errorx.Wrap(err, "watch relay: event", errorx.KindInternal)
 		}
-		deliver(agent, e)
+		deliver(bot, e)
 	}
 }
 
-// refusalOf reads the answer of agent_execution_admit, the agent
+// refusalOf reads the answer of bot_execution_admit, the bot
 // execution fence's declared surface (ADR-0080): nil for an admitted
 // write, and the refusal it names otherwise.
 func refusalOf(answer string) error {
 	switch answer {
 	case "admitted":
 		return nil
-	case "unknown_agent":
-		return errorx.New(errorx.KindNotFound, "agent not found")
+	case "unknown_bot":
+		return errorx.New(errorx.KindNotFound, "bot not found")
 	case "token_required":
 		return errorx.New(errorx.KindUnauthenticated, "execution token required")
 	case "token_stale":

@@ -50,7 +50,7 @@ func configureBinding(audience grn.GRN) operator.Binding {
 	return operator.Binding{
 		Ref: "ref-1", Grant: "grant-1", Org: grn.New("root", "org", "acme"),
 		Actor: grn.New("root", "user", "member"), Audience: audience,
-		Operation: operator.OperationAgentConfigure, Target: agentGRN("acme", "0a1b2c3d4e5f6071"),
+		Operation: operator.OperationBotConfigure, Target: botGRN("acme", "0a1b2c3d4e5f6071"),
 		Assignment: &operator.Assignment{Assignee: grn.New("acme", "operator", "controller"), Epoch: "7"},
 		RequestID:  "req-1", Digest: operator.BodyDigest(strings.Repeat("0", 64)),
 	}

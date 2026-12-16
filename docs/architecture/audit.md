@@ -48,7 +48,7 @@ credential events through `listCredentialEvents`
   interface and no test substitutes it.
 - **Credential events are recorded by the route that answered, after
   the outcome** (ADR-0114). The issuing stores are the operator and
-  agent domains', and a refusal writes nothing to join, so the machine
+  bot domains', and a refusal writes nothing to join, so the machine
   and browser listeners' handlers write the event through a port each
   declares, which `postgres.CredentialStore` implements. A write that
   fails is logged and the answer stands, so an issuance can go
@@ -73,20 +73,20 @@ credential events through `listCredentialEvents`
   paged like every list. The policy service decides the action,
   current, as for the audit records.
 
-## An agent acting on the browser-facing listener
+## A bot acting on the browser-facing listener
 
 **Unbuilt.**
 [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-lets an agent call the browser-facing listener as itself, and decides
-that every record of it names the agent's GRN and never a person's:
+lets a bot call the browser-facing listener as itself, and decides
+that every record of it names the bot's GRN and never a person's:
 
 - **Its token's mint is a credential event of its own kind**, beside
-  `agent_token`, with the agent as subject and read on `iam:bot.read`
-  like the agent's other events.
+  `bot_access_token`, with the bot as subject and read on `iam:bot.read`
+  like the bot's other events.
 - **Every event the browser-facing listener writes names the
-  authenticated principal as its actor**, so an agent's act is never
+  authenticated principal as its actor**, so a bot's act is never
   recorded as a person's. A change event names no actor (ADR-0201),
-  so an agent's act there is recorded by the request line, which names
+  so a bot's act there is recorded by the request line, which names
   its GRN, and by its tokens' credential events.
 
 ## The policy service's record
@@ -143,7 +143,7 @@ decides it. The platform's database holds none of it, and
 
 [ADR-0106](./adr/0106-every-message-send-is-recorded-as-an-audit-event-in-the-transaction-of-its-outcome-and-garam-stays-the-only-route.md)
 records why garam stays the route every message takes rather than
-handing delivery to the agents, why the event shares its outcome's
+handing delivery to the bots, why the event shares its outcome's
 transaction and is the one write a domain makes in another's, and why
 the record is kept until its tenant goes rather than for a window.
 ADR-0148 records why decisions and policy changes are the policy

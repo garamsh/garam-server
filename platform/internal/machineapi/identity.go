@@ -7,14 +7,14 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // GetIdentity answers with the GRN the request's token authenticated
 // as. It is what tells a token that works from one that was never
-// tried, and a freshly provisioned agent has nothing else to call.
+// tried, and a freshly provisioned bot has nothing else to call.
 func (s *Server) GetIdentity(w http.ResponseWriter, r *http.Request) {
 	identity, ok := caller(w, r)
 	if !ok {
@@ -51,7 +51,7 @@ func (s *Server) ExchangeToken(w http.ResponseWriter, r *http.Request, params ma
 		return
 	}
 	if body.Audience != nil {
-		writeError(w, agent.ErrSupervisorAudience)
+		writeError(w, bot.ErrSupervisorAudience)
 		return
 	}
 	token, err := s.supervisors.Exchange(r.Context(), credential)

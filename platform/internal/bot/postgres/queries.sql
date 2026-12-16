@@ -155,10 +155,10 @@ DELETE FROM bot_tokens WHERE declaration_id = $1;
 DELETE FROM bot_tokens t USING instances i
 WHERE t.instance_grn = i.grn AND i.installation_grn = $1;
 
--- Whether the organization holds an agent record under the GRN
+-- Whether the organization holds a bot record under the GRN
 -- ADR-0179 renames into the identifier space a declaration takes.
--- name: AgentRecordExists :one
-SELECT EXISTS (SELECT 1 FROM agents WHERE grn = $1) AS held;
+-- name: BotRecordExists :one
+SELECT EXISTS (SELECT 1 FROM bots WHERE grn = $1) AS held;
 
 -- Availability (ADR-0197). Every write runs inside HoldInstance.
 

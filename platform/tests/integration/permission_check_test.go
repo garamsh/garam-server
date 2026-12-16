@@ -207,7 +207,7 @@ func TestCheckPermissions_LeavesGrantActionsUnknown(t *testing.T) {
 	s := newCheckStack(t)
 
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionUnknown, apigen.DecisionAllow},
-		s.check(t, s.owner, org.ActionAgentCreate, org.ActionOperatorRegister))
+		s.check(t, s.owner, org.ActionBotCreate, org.ActionOperatorRegister))
 }
 
 // TestCheckPermissions_AnswersDelegationAsItsWritesDecide holds the
@@ -231,7 +231,7 @@ func TestCheckPermissions_AnswersDelegationAsItsWritesDecide(t *testing.T) {
 
 	status, got := call(t, http.DefaultClient, http.MethodPut, s.delegationPath(), s.member, grantBody)
 	assert.Equal(t, http.StatusForbidden, status, "the member writes no grant: %s", got)
-	d := s.grant(t, "g-1", nil, org.ActionAgentCreate)
+	d := s.grant(t, "g-1", nil, org.ActionBotCreate)
 
 	status, got = call(t, http.DefaultClient, http.MethodPut, endpointPath, s.member, `{"url":"https://control.example.com/garam"}`)
 	assert.Equal(t, http.StatusForbidden, status, "the member sets no endpoint: %s", got)
@@ -258,7 +258,7 @@ func TestCheckPermissions_AnswersDelegationOnOperatorDelegateAlone(t *testing.T)
 		return call(t, http.DefaultClient, http.MethodPut, endpointPath, s.owner, `{"url":"https://control.example.com/garam"}`)
 	}
 
-	s.decisions.forbid(s.ownerGRN, org.ActionAgentCreate)
+	s.decisions.forbid(s.ownerGRN, org.ActionBotCreate)
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionAllow},
 		permissionDecisions(t, s.browser, s.owner, org.ActionOperatorDelegate))
 	status, got := put()
@@ -274,39 +274,39 @@ func TestCheckPermissions_AnswersDelegationOnOperatorDelegateAlone(t *testing.T)
 	assert.Equal(t, http.StatusForbidden, status, "the denial refuses the write: %s", got)
 }
 
-// TestCheckPermissions_AsksAnAgentActionOnTheAgentNamed holds that an
-// agent-targeted action is asked on the agent the pair names, as its
-// mint decides it. The owner's check on each of two agents of one
+// TestCheckPermissions_AsksABotActionOnTheBotNamed holds that a
+// bot-targeted action is asked on the bot the pair names, as its
+// mint decides it. The owner's check on each of two bots of one
 // controller is answered unknown and each is minted, the control; the
-// policy service asked about each agent by name. Denying the owner
+// policy service asked about each bot by name. Denying the owner
 // iam:bot.configure then answers both deny and refuses both mints.
-func TestCheckPermissions_AsksAnAgentActionOnTheAgentNamed(t *testing.T) {
+func TestCheckPermissions_AsksABotActionOnTheBotNamed(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	s.grant(t, "g-1", nil, org.ActionAgentConfigure)
-	allowed, other := s.provisionAgent(t), s.provisionAgent(t)
-	on := func(agent string) apigen.PermissionCheck {
-		g, err := grn.Parse(agent)
+	s.grant(t, "g-1", nil, org.ActionBotConfigure)
+	allowed, other := s.provisionBot(t), s.provisionBot(t)
+	on := func(bot string) apigen.PermissionCheck {
+		g, err := grn.Parse(bot)
 		require.NoError(t, err)
-		return apigen.PermissionCheck{Action: org.ActionAgentConfigure,
-			Resource: &apigen.PermissionResource{Type: apigen.PermissionResourceTypeAgent, Id: g.Identifier}}
+		return apigen.PermissionCheck{Action: org.ActionBotConfigure,
+			Resource: &apigen.PermissionResource{Type: apigen.PermissionResourceTypeBot, Id: g.Identifier}}
 	}
 
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionUnknown, apigen.DecisionUnknown},
 		checkedDecisions(t, s.browser, s.owner, on(allowed), on(other)))
-	status, got := s.mint(t, s.owner, org.ActionAgentConfigure, allowed, "configure-allowed")
-	assert.Equal(t, http.StatusCreated, status, "the first agent: %s", got)
+	status, got := s.mint(t, s.owner, org.ActionBotConfigure, allowed, "configure-allowed")
+	assert.Equal(t, http.StatusCreated, status, "the first bot: %s", got)
 	var asked []string
 	for _, q := range s.decisions.currentQuestions() {
 		asked = append(asked, q.Resource.String())
 	}
-	assert.Contains(t, asked, allowed, "the service was asked about the agent named")
-	assert.Contains(t, asked, other, "and about the other agent")
+	assert.Contains(t, asked, allowed, "the service was asked about the bot named")
+	assert.Contains(t, asked, other, "and about the other bot")
 
-	s.decisions.forbid(s.ownerGRN, org.ActionAgentConfigure)
+	s.decisions.forbid(s.ownerGRN, org.ActionBotConfigure)
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionDeny, apigen.DecisionDeny},
 		checkedDecisions(t, s.browser, s.owner, on(allowed), on(other)))
-	status, got = s.mint(t, s.owner, org.ActionAgentConfigure, other, "configure-other")
+	status, got = s.mint(t, s.owner, org.ActionBotConfigure, other, "configure-other")
 	assert.Equal(t, http.StatusForbidden, status, "the denial refuses the mint: %s", got)
 }
 
@@ -321,23 +321,23 @@ func TestCheckPermissions_AsksAnAgentActionOnTheAgentNamed(t *testing.T) {
 func TestCheckPermissions_DeniesAGrantActionItsMintDenies(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
-	s.grant(t, "g-1", nil, org.ActionAgentTemplatePublish, org.ActionAgentCreate)
+	s.grant(t, "g-1", nil, org.ActionBotTemplatePublish, org.ActionBotCreate)
 	publish := func(cookie *http.Cookie, requestID string) int {
 		status, _ := call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie,
 			`{"audience":"`+s.hosted.String()+`","operation":"iam:bot-template.publish","target":"`+s.acme.String()+
 				`","requestId":"`+requestID+`","bodySha256":"`+strings.Repeat("c", 64)+
-				`","requestTarget":"/agent-templates/web/versions"}`)
+				`","requestTarget":"/bot-templates/web/versions"}`)
 		return status
 	}
 
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionDeny, apigen.DecisionUnknown},
-		permissionDecisions(t, s.browser, s.member, org.ActionAgentTemplatePublish, org.ActionAgentCreate))
+		permissionDecisions(t, s.browser, s.member, org.ActionBotTemplatePublish, org.ActionBotCreate))
 	assert.Equal(t, http.StatusForbidden, publish(s.member, "pub-member"), "the mint refuses what the check denied")
-	status, got := s.mint(t, s.member, org.ActionAgentCreate, s.controller.String(), "create-member")
+	status, got := s.mint(t, s.member, org.ActionBotCreate, s.controller.String(), "create-member")
 	assert.Equal(t, http.StatusCreated, status, "the mint the check left to the grant: %s", got)
 
 	assert.Equal(t, []apigen.PermissionDecision{apigen.DecisionUnknown},
-		permissionDecisions(t, s.browser, s.owner, org.ActionAgentTemplatePublish))
+		permissionDecisions(t, s.browser, s.owner, org.ActionBotTemplatePublish))
 	assert.Equal(t, http.StatusCreated, publish(s.owner, "pub-owner"), "the grant the check did not read allows the owner")
 }
 
@@ -365,16 +365,16 @@ func TestCheckPermissions_AsksTheServiceAsAProbeAndAnActionDoesNot(t *testing.T)
 	assert.Equal(t, 1, probes, "the delegation check asks as a probe")
 	assert.Zero(t, actions, "and asks nothing as an action")
 
-	s.grant(t, "g-1", nil, org.ActionAgentCreate)
+	s.grant(t, "g-1", nil, org.ActionBotCreate)
 	_, written := counts()
 	assert.Positive(t, written, "writing the grant asks as an action")
 
-	permissionDecisions(t, s.browser, s.member, org.ActionAgentCreate)
+	permissionDecisions(t, s.browser, s.member, org.ActionBotCreate)
 	probes, actions = counts()
 	assert.Equal(t, 2, probes, "the mint check asks as a probe")
 	assert.Equal(t, written, actions, "and adds no action")
 
-	status, got := s.mint(t, s.member, org.ActionAgentCreate, s.controller.String(), "create-member")
+	status, got := s.mint(t, s.member, org.ActionBotCreate, s.controller.String(), "create-member")
 	require.Equal(t, http.StatusCreated, status, got)
 	probes, actions = counts()
 	assert.Equal(t, 2, probes, "the mint adds no probe")

@@ -193,8 +193,8 @@ connector is `garamsh/garam-bot-operator`'s interface
   reason changed (`platform/migrations/000094_bot_availability.up.sql`).
   `getBotAvailability` is a long poll over that row's version, woken
   through the Postgres channel `garam_bot_availability`. A person with
-  `iam:bot.read` on the organization reads it on `serve api`, and an
-  agent of the organization on `serve machine`; a bot as caller is not
+  `iam:bot.read` on the organization reads it on `serve api`, and a
+  bot of the organization on `serve machine`; a bot as caller is not
   built (#2137).
 - **A workspace the place stopped on its own runs again on a word in
   the Bot's spec.** `startBotWorkspace` (`POST
@@ -221,7 +221,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   §instance_key_withdrawn
   ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
   decision 2, [machine-identity.md](./machine-identity.md) §A declared
-  bot's token, [agents.md](./agents.md) §A bot garam declares).
+  bot's token, [bot-records.md](./bot-records.md) §A bot garam declares).
 - **A bot's token is bound to its process's key.** The exchange's
   transport verifies the DPoP proof the bot's process signed and hands
   the domain its key's thumbprint, which `MintBotToken` refuses to be
@@ -236,15 +236,15 @@ connector is `garamsh/garam-bot-operator`'s interface
   [machine-identity.md](./machine-identity.md) §A declared bot's
   token).
 
-- **A declared bot and the agent records are to become one resource**
-  in this domain, under one identifier space and one `iam:bot.read`
-  (not built; [ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
+- **A declared bot and a bot record are one resource** in this
+  domain, under one identifier space and one `iam:bot.read`
+  ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
 
 - **The console reads, and declares nothing.** An instance's page
   lists the bots declared on it, each with one state from
   `getBotAvailability` and the report's outcome for it
   ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
-  CLI's. These are not merged with the agent records the Bots pages
+  CLI's. These are not merged with the bot records the Bots pages
   show.
 - **The default bot cluster is metered at the bot-token exchange.**
   An exchange that places a bot on an instance flagged `metered` counts
@@ -324,7 +324,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 - Why one report per instance, and why a tombstoned declaration's
   identifier still counts as placed: ADR-0188.
 - Why availability is read from the report and aged by garam's clock,
-  and why only a person and an agent read it so far: ADR-0197.
+  and why only a person and a bot read it so far: ADR-0197.
 - Why a start of a workspace the place stopped is a word in the Bot's
   spec, rather than a counter or a call of its own to the connector:
   bot ADR 0093.

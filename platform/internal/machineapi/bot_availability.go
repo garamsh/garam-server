@@ -8,7 +8,6 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/org"
 )
@@ -28,7 +27,7 @@ var errBotNotVisible = bot.ErrBotNotFound
 
 // GetBotAvailability answers whether a bot of the caller's own
 // organization can take a message, holding up to wait for a change of
-// the version the caller holds (ADR-0197). Only an agent reads, under
+// the version the caller holds (ADR-0197). Only a bot reads, under
 // policy as `iam:bot.read` on its organization; a bot is not yet a
 // principal this route admits.
 func (s *Server) GetBotAvailability(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.GetBotAvailabilityParams) {
@@ -45,7 +44,7 @@ func (s *Server) GetBotAvailability(w http.ResponseWriter, r *http.Request, botG
 		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return
 	}
-	if reader.ServiceType != agent.ServiceType || target != bot.BotGRN(target.Organization, target.Identifier) ||
+	if reader.ServiceType != bot.ServiceType || target != bot.BotGRN(target.Organization, target.Identifier) ||
 		reader.Organization != target.Organization {
 		writeError(w, errBotNotVisible)
 		return

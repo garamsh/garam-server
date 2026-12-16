@@ -16,7 +16,7 @@ import (
 const TokenPrefix = "garam_ot_"
 
 // TokenContractVersion is the contract a supervisor's credential
-// exchange and an agent token's mint serve under (ADR-0100): the value
+// exchange and a bot access token's mint serve under (ADR-0100): the value
 // a request carries and its answer echoes. An operator exchanges a key
 // under machine-token.v2 instead (ADR-0102, ADR-0117).
 const TokenContractVersion = "machine-token.v1"

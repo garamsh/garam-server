@@ -36,12 +36,12 @@ export async function revokeAgentSupervisor(
   const { org, supervisor } = parsed.data;
   try {
     await garamFetchAuthenticated(
-      `/orgs/${encodeURIComponent(org)}/agent-supervisors/${encodeURIComponent(supervisor)}`,
+      `/orgs/${encodeURIComponent(org)}/bot-supervisors/${encodeURIComponent(supervisor)}`,
       z.unknown(),
       { method: "DELETE" },
     );
   } catch (error) {
-    return refusal(error, "revokeAgentSupervisor");
+    return refusal(error, "revokeBotSupervisor");
   }
 
   revalidatePath(`/console/orgs/${org}/places`);

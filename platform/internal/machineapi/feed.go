@@ -7,7 +7,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
-// WithFeed makes a route that creates an agent answer once the policy
+// WithFeed makes a route that creates a bot answer once the policy
 // service has applied the entity it marked (ADR-0165 item 6). The gate
 // belongs to a process that runs no delivery loop: it reads the outbox
 // and waits for the loop of `serve api` to empty it. Without it
@@ -32,10 +32,10 @@ func (s *Server) awaitMarks(ctx context.Context, marks ...policyfeed.Entity) err
 	return s.feed.AwaitMarks(ctx, marks)
 }
 
-// agentMark is the mark of an agent's entity, and supervisorMark the
+// botMark is the mark of a bot's entity, and supervisorMark the
 // mark of a supervisor's (ADR-0164).
-func agentMark(g grn.GRN) policyfeed.Entity {
-	return policyfeed.Entity{Type: policyfeed.AgentType, ID: g.String()}
+func botMark(g grn.GRN) policyfeed.Entity {
+	return policyfeed.Entity{Type: policyfeed.BotType, ID: g.String()}
 }
 
 func supervisorMark(g grn.GRN) policyfeed.Entity {

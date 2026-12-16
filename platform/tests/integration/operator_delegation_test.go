@@ -43,24 +43,24 @@ func (a *currentAuthority) Authorize(context.Context, grn.GRN, grn.GRN, grn.GRN,
 	return a.err
 }
 
-// placements answers where each agent runs now.
+// placements answers where each bot runs now.
 type placements struct {
 	mu sync.Mutex
 	at map[grn.GRN]operator.Assignment
 }
 
-func (p *placements) move(agent grn.GRN, a operator.Assignment) {
+func (p *placements) move(bot grn.GRN, a operator.Assignment) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.at[agent] = a
+	p.at[bot] = a
 }
 
-func (p *placements) CurrentAssignment(_ context.Context, agent grn.GRN) (operator.Assignment, error) {
+func (p *placements) CurrentAssignment(_ context.Context, bot grn.GRN) (operator.Assignment, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	a, ok := p.at[agent]
+	a, ok := p.at[bot]
 	if !ok {
-		return operator.Assignment{}, errorx.New(errorx.KindNotFound, "agent not found")
+		return operator.Assignment{}, errorx.New(errorx.KindNotFound, "bot not found")
 	}
 	return a, nil
 }
@@ -95,7 +95,7 @@ type delegationFixture struct {
 	hosted     grn.GRN
 	controller grn.GRN
 	other      grn.GRN
-	agent      grn.GRN
+	bot        grn.GRN
 }
 
 // newDelegationFixture registers a hosted operator and two controllers
@@ -116,9 +116,9 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		placements: &placements{at: map[grn.GRN]operator.Assignment{}},
 		clock:      &clock{now: time.Now().UTC()},
 		org:        orgRootGRN("acme"), actor: actor, hosted: hosted, controller: controller, other: other,
-		agent: scopedGRN("acme", "bot", "0a1b2c3d4e5f6071"),
+		bot: scopedGRN("acme", "bot", "0a1b2c3d4e5f6071"),
 	}
-	f.placements.move(f.agent, operator.Assignment{Assignee: controller, Epoch: "1"})
+	f.placements.move(f.bot, operator.Assignment{Assignee: controller, Epoch: "1"})
 	delegations := operatorpg.New(p)
 	f.service = operator.NewAuthorityService(delegations, delegations, store, f.placements, f.authority,
 		operator.Config{Now: f.clock.Now})
@@ -152,7 +152,7 @@ func (f *delegationFixture) write(requestID string, expected *operator.GrantID, 
 func (f *delegationFixture) grant(t *testing.T) *operator.Grant {
 	t.Helper()
 	g, created, err := f.write("grant-1", nil, f.terms(t, []grn.GRN{f.controller},
-		operator.OperationAgentCreate, operator.OperationAgentConfigure))
+		operator.OperationBotCreate, operator.OperationBotConfigure))
 	require.NoError(t, err)
 	require.True(t, created)
 	return g
@@ -177,14 +177,14 @@ func TestGrantWrite_ReplayAfterWithdrawalIsRefused(t *testing.T) {
 	first := f.grant(t)
 
 	replayed, created, err := f.write("grant-1", nil, f.terms(t, []grn.GRN{f.controller},
-		operator.OperationAgentCreate, operator.OperationAgentConfigure))
+		operator.OperationBotCreate, operator.OperationBotConfigure))
 	require.NoError(t, err)
 	assert.False(t, created)
 	assert.Equal(t, first.ID, replayed.ID)
 
 	require.NoError(t, f.service.EndGrant(context.Background(), f.actor, f.org, f.hosted, first.ID))
 	_, _, err = f.write("grant-1", nil, f.terms(t, []grn.GRN{f.controller},
-		operator.OperationAgentCreate, operator.OperationAgentConfigure))
+		operator.OperationBotCreate, operator.OperationBotConfigure))
 	require.ErrorIs(t, err, operator.ErrGrantEnded)
 	_, err = f.service.CurrentGrant(context.Background(), f.org, f.hosted)
 	require.ErrorIs(t, err, operator.ErrGrantNotFound, "the replay recreated nothing")
@@ -200,7 +200,7 @@ func TestGrantEnd_RetriedWithdrawalNeverEndsAReplacement(t *testing.T) {
 	f := newDelegationFixture(t)
 	first := f.grant(t)
 	require.NoError(t, f.service.EndGrant(ctx, f.actor, f.org, f.hosted, first.ID))
-	second, created, err := f.write("grant-2", nil, f.terms(t, []grn.GRN{f.other}, operator.OperationAgentCreate))
+	second, created, err := f.write("grant-2", nil, f.terms(t, []grn.GRN{f.other}, operator.OperationBotCreate))
 	require.NoError(t, err)
 	require.True(t, created)
 
@@ -227,7 +227,7 @@ func TestGrantWrite_ReplayBindsTheWholeWrite(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	first := f.grant(t)
-	terms := f.terms(t, []grn.GRN{f.other}, operator.OperationAgentCreate)
+	terms := f.terms(t, []grn.GRN{f.other}, operator.OperationBotCreate)
 	second, _, err := f.write("grant-2", grantRef(first.ID), terms)
 	require.NoError(t, err)
 
@@ -256,7 +256,7 @@ func TestGrantWrite_ReplayMatchesAtStoredPrecision(t *testing.T) {
 	f.clock.now = expiresAt.Add(-time.Hour)
 	termsAt := func(e time.Time) operator.GrantTerms {
 		terms, err := operator.ParseGrantTerms(f.org, f.hosted, []string{f.controller.String()},
-			[]string{string(operator.OperationAgentCreate)}, e, f.clock.Now())
+			[]string{string(operator.OperationBotCreate)}, e, f.clock.Now())
 		require.NoError(t, err)
 		return terms
 	}
@@ -284,7 +284,7 @@ func TestGrantWrite_ReplayMatchesAtStoredPrecision(t *testing.T) {
 func TestGrantWrite_RefusesAStaleViewAndAReusedRequest(t *testing.T) {
 	f := newDelegationFixture(t)
 	first := f.grant(t)
-	wider := f.terms(t, []grn.GRN{f.controller, f.other}, operator.OperationAgentCreate)
+	wider := f.terms(t, []grn.GRN{f.controller, f.other}, operator.OperationBotCreate)
 
 	_, _, err := f.write("grant-2", nil, wider)
 	require.ErrorIs(t, err, operator.ErrGrantStale, "a view that saw no grant")
@@ -297,7 +297,7 @@ func TestGrantWrite_RefusesAStaleViewAndAReusedRequest(t *testing.T) {
 	_, _, err = f.write("grant-3", grantRef(first.ID), wider)
 	require.ErrorIs(t, err, operator.ErrGrantStale, "a view of the replaced grant")
 
-	_, _, err = f.write("grant-2", grantRef(first.ID), f.terms(t, []grn.GRN{f.other}, operator.OperationAgentCreate))
+	_, _, err = f.write("grant-2", grantRef(first.ID), f.terms(t, []grn.GRN{f.other}, operator.OperationBotCreate))
 	require.ErrorIs(t, err, operator.ErrGrantRequestConflict)
 }
 
@@ -307,7 +307,7 @@ func TestGrantWrite_RefusesAStaleViewAndAReusedRequest(t *testing.T) {
 func TestGrantWrite_ConcurrentReplacementsLeaveOneWinner(t *testing.T) {
 	f := newDelegationFixture(t)
 	first := f.grant(t)
-	terms := f.terms(t, []grn.GRN{f.other}, operator.OperationAgentCreate)
+	terms := f.terms(t, []grn.GRN{f.other}, operator.OperationBotCreate)
 
 	const writers = 8
 	results := make(chan error, writers)
@@ -342,9 +342,9 @@ func TestGrantWrite_ConcurrentReplacementsLeaveOneWinner(t *testing.T) {
 func TestMint_RemintKeepsTheReferenceAndReplacesTheToken(t *testing.T) {
 	f := newDelegationFixture(t)
 	f.grant(t)
-	first, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	first, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
-	second, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	second, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 	assert.Equal(t, first.Ref, second.Ref)
 	assert.NotEqual(t, first.Authority, second.Authority)
@@ -373,7 +373,7 @@ func TestMint_ConcurrentRemintsLeaveOneReference(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			m, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+			m, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 			if assert.NoError(t, err) {
 				refs <- m.Ref
 			}
@@ -394,10 +394,10 @@ func TestMint_ConcurrentRemintsLeaveOneReference(t *testing.T) {
 func TestMint_ChangedDigestUnderARequestConflicts(t *testing.T) {
 	f := newDelegationFixture(t)
 	f.grant(t)
-	_, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	_, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 	_, err = f.service.Mint(context.Background(), operator.MintRequest{
-		Actor: f.actor, Org: f.org, Audience: f.hosted, Operation: operator.OperationAgentCreate,
+		Actor: f.actor, Org: f.org, Audience: f.hosted, Operation: operator.OperationBotCreate,
 		Target: f.controller, RequestID: "req-1", Digest: operator.BodyDigest(strings.Repeat("b", 64)),
 	})
 	require.ErrorIs(t, err, operator.ErrAuthorityRequestConflict)
@@ -412,21 +412,21 @@ func TestReference_ReplacedOrWithdrawnGrantIsFinal(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	first := f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 	_, err = f.service.Reference(ctx, f.hosted, minted.Ref)
 	require.NoError(t, err)
 
-	wider := f.terms(t, []grn.GRN{f.controller, f.other}, operator.OperationAgentCreate, operator.OperationAgentConfigure)
+	wider := f.terms(t, []grn.GRN{f.controller, f.other}, operator.OperationBotCreate, operator.OperationBotConfigure)
 	second, _, err := f.write("grant-2", grantRef(first.ID), wider)
 	require.NoError(t, err)
 	_, err = f.service.Reference(ctx, f.hosted, minted.Ref)
 	require.ErrorIs(t, err, operator.ErrAuthorityRevoked, "widened")
 	_, err = f.service.Introspect(ctx, f.hosted, minted.Authority)
 	require.ErrorIs(t, err, operator.ErrAuthorityRevoked)
-	_, err = f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	_, err = f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.ErrorIs(t, err, operator.ErrAuthorityRequestConflict)
-	fresh, err := f.mint(operator.OperationAgentCreate, f.controller, "req-2")
+	fresh, err := f.mint(operator.OperationBotCreate, f.controller, "req-2")
 	require.NoError(t, err)
 	assert.Equal(t, second.ID, fresh.Grant)
 
@@ -446,7 +446,7 @@ func TestReference_OutlivesTheShortToken(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 	assert.True(t, minted.ExpiresAt.Equal(f.clock.Now().Truncate(time.Microsecond).Add(operator.AuthorityTTL)))
 
@@ -462,11 +462,11 @@ func TestReference_OutlivesTheShortToken(t *testing.T) {
 func TestMint_TokenNeverOutlivesItsGrant(t *testing.T) {
 	f := newDelegationFixture(t)
 	terms, err := operator.ParseGrantTerms(f.org, f.hosted, []string{f.controller.String()},
-		[]string{string(operator.OperationAgentCreate)}, f.clock.Now().Add(2*time.Minute), f.clock.Now())
+		[]string{string(operator.OperationBotCreate)}, f.clock.Now().Add(2*time.Minute), f.clock.Now())
 	require.NoError(t, err)
 	g, _, err := f.write("grant-1", nil, terms)
 	require.NoError(t, err)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 	assert.True(t, minted.ExpiresAt.Equal(g.ExpiresAt), "%v != %v", minted.ExpiresAt, g.ExpiresAt)
 }
@@ -478,7 +478,7 @@ func TestIntrospect_AnswersItsAudienceOnly(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 
 	_, err = f.service.Introspect(ctx, f.controller, minted.Authority)
@@ -495,41 +495,41 @@ func TestIntrospect_AnswersItsAudienceOnly(t *testing.T) {
 func TestMint_RefusesWhatTheGrantDoesNotCover(t *testing.T) {
 	f := newDelegationFixture(t)
 	f.grant(t)
-	_, err := f.mint(operator.OperationAgentCreate, f.other, "req-1")
+	_, err := f.mint(operator.OperationBotCreate, f.other, "req-1")
 	require.ErrorIs(t, err, operator.ErrNotDelegated, "controller outside the grant")
-	_, err = f.mint(operator.OperationAgentActivate, f.controller, "req-2")
+	_, err = f.mint(operator.OperationBotActivate, f.controller, "req-2")
 	require.ErrorIs(t, err, operator.ErrOperationNotMintable)
 	_, err = f.service.Mint(context.Background(), operator.MintRequest{
 		Actor: f.actor, Org: f.org, Audience: scopedGRN("globex", "operator", "hosted"),
-		Operation: operator.OperationAgentCreate, Target: f.controller, RequestID: "req-3",
+		Operation: operator.OperationBotCreate, Target: f.controller, RequestID: "req-3",
 		Digest: operator.BodyDigest(strings.Repeat("a", 64)),
 	})
 	require.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "cross-organization audience: %v", err)
-	_, err = f.mint(operator.OperationAgentCreate, f.controller, "req-4")
+	_, err = f.mint(operator.OperationBotCreate, f.controller, "req-4")
 	require.NoError(t, err)
 }
 
 // TestReference_ConfigurationIsBoundToItsPlacement holds that a
 // configuration change authorized for one placement is refused once the
-// agent moves, including back to the same controller at a later epoch,
+// bot moves, including back to the same controller at a later epoch,
 // and that its request identifier cannot be reminted for the new one.
 func TestReference_ConfigurationIsBoundToItsPlacement(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentConfigure, f.agent, "req-1")
+	minted, err := f.mint(operator.OperationBotConfigure, f.bot, "req-1")
 	require.NoError(t, err)
 	got, err := f.service.Reference(ctx, f.hosted, minted.Ref)
 	require.NoError(t, err)
 	require.NotNil(t, got.Assignment)
 	assert.Equal(t, operator.Assignment{Assignee: f.controller, Epoch: "1"}, *got.Assignment)
 
-	f.placements.move(f.agent, operator.Assignment{Assignee: f.controller, Epoch: "3"})
+	f.placements.move(f.bot, operator.Assignment{Assignee: f.controller, Epoch: "3"})
 	_, err = f.service.Reference(ctx, f.hosted, minted.Ref)
 	require.ErrorIs(t, err, operator.ErrAuthorityRevoked)
-	_, err = f.mint(operator.OperationAgentConfigure, f.agent, "req-1")
+	_, err = f.mint(operator.OperationBotConfigure, f.bot, "req-1")
 	require.ErrorIs(t, err, operator.ErrAuthorityRequestConflict)
-	_, err = f.mint(operator.OperationAgentConfigure, f.agent, "req-2")
+	_, err = f.mint(operator.OperationBotConfigure, f.bot, "req-2")
 	require.NoError(t, err)
 }
 
@@ -541,13 +541,13 @@ func TestReference_RechecksTheActorEveryTime(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 
 	f.authority.set(errorx.New(errorx.KindPermissionDenied, "insufficient role"))
 	_, err = f.service.Introspect(ctx, f.hosted, minted.Authority)
 	require.ErrorIs(t, err, operator.ErrAuthorityRevoked)
-	_, err = f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	_, err = f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.True(t, errorx.IsKind(err, errorx.KindPermissionDenied), "a fresh mint cannot bypass the revocation: %v", err)
 
 	f.authority.set(errorx.New(errorx.KindUnavailable, "the policy service is not answering"))
@@ -567,7 +567,7 @@ func TestReference_DeletionLeavesNoTransferableAuthority(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 
 	require.NoError(t, f.store.Delete(ctx, f.controller))
@@ -590,9 +590,9 @@ func TestReference_ActorDeletionKeepsTheReplayRecord(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
-	_, err = f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	_, err = f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 
 	_, err = f.pool.Exec(ctx, `DELETE FROM users WHERE grn = $1`, f.actor.String())
@@ -602,7 +602,7 @@ func TestReference_ActorDeletionKeepsTheReplayRecord(t *testing.T) {
 	grace := grn.New(grn.RootOwner, user.ServiceType, "grace")
 	require.NoError(t, userpg.New(f.pool).Create(ctx, user.New(grace, "Grace")))
 	_, err = f.service.Mint(ctx, operator.MintRequest{
-		Actor: grace, Org: f.org, Audience: f.hosted, Operation: operator.OperationAgentCreate,
+		Actor: grace, Org: f.org, Audience: f.hosted, Operation: operator.OperationBotCreate,
 		Target: f.controller, RequestID: "req-1", Digest: operator.BodyDigest(strings.Repeat("a", 64)),
 	})
 	require.ErrorIs(t, err, operator.ErrAuthorityRequestConflict)
@@ -617,12 +617,12 @@ func TestReference_ActorDeletionKeepsTheReplayRecord(t *testing.T) {
 func TestAuthority_UnavailableStorageRefuses(t *testing.T) {
 	f := newDelegationFixture(t)
 	f.grant(t)
-	minted, err := f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	minted, err := f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.NoError(t, err)
 
 	f.pool.Close()
 	_, err = f.service.Reference(context.Background(), f.hosted, minted.Ref)
 	require.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
-	_, err = f.mint(operator.OperationAgentCreate, f.controller, "req-1")
+	_, err = f.mint(operator.OperationBotCreate, f.controller, "req-1")
 	require.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
 }

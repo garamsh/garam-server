@@ -8,8 +8,8 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/policydecision"
@@ -18,12 +18,12 @@ import (
 // NewAuthorityService composes delegated operation authority (ADR-0078)
 // over the database and the policy service: grants and authorities in
 // Postgres, a user's authority decided by the service from current
-// state, and where an agent runs read from its assignment. Both
+// state, and where a bot runs read from its assignment. Both
 // listeners serve it, so it is composed here once.
 func NewAuthorityService(pool *pgxpool.Pool, decisions policydecision.Service) operator.AuthorityService {
 	delegations := operatorpg.New(pool)
 	return operator.NewAuthorityService(delegations, delegations, operatorpg.New(pool),
-		agentPlacements{store: agentpg.New(pool)},
+		botPlacements{store: botpg.NewExecutionStore(pool)},
 		currentDecision{decisions: decisions},
 		operator.Config{})
 }
@@ -65,12 +65,12 @@ func (d currentDecision) Authorize(ctx context.Context, subject, _, object grn.G
 	return nil
 }
 
-// agentPlacements answers where an agent runs
+// botPlacements answers where a bot runs
 // (operator.AssignmentReader) from its assignment. The epoch is handed
 // on as an opaque string.
-type agentPlacements struct{ store agent.Store }
+type botPlacements struct{ store bot.Store }
 
-func (p agentPlacements) CurrentAssignment(ctx context.Context, g grn.GRN) (operator.Assignment, error) {
+func (p botPlacements) CurrentAssignment(ctx context.Context, g grn.GRN) (operator.Assignment, error) {
 	a, err := p.store.GetAssignment(ctx, g)
 	if err != nil {
 		return operator.Assignment{}, err

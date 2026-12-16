@@ -40,7 +40,7 @@ no revision holds for the one of the repository it concerns.
   operation that lists the agents assigned to a caller. The desired
   values of a managed agent are the Operator control service's, which
   the cluster controller pulls
-  ([agents.md](../agents.md) §Separated execution). In
+  ([agents.md](../bot-records.md) §Separated execution). In
   `garamsh/garam-agent-operator` that pull is contract C2:
   `GET /v1/operators/self/desired` answers the whole releasable set of
   the proved controller, level-triggered, under a cursor that only
@@ -67,7 +67,7 @@ no revision holds for the one of the repository it concerns.
   garam's own standalone runner keeps the same three-process shape on
   rootless Docker as three containers in one network namespace, user
   65532, two volumes, a SIGTERM drain that never forces, and the
-  adapter stopped last ([agents.md](../agents.md) §The host's runner).
+  adapter stopped last ([agents.md](../bot-records.md) §The host's runner).
   The adapter runs beside exactly one agent because the agent's
   gateway binds loopback and because it must outlive the agent while
   it shuts down ([adapter.md](../adapter.md) §What it is).
@@ -132,7 +132,7 @@ no revision holds for the one of the repository it concerns.
   MicroVM runs" (`…:lib/api/microvm_process.go`). garam's agent tokens
   live an hour by default and are replaced by the assignee, and the
   adapter reads each token file before every call and never holds it
-  ([agents.md](../agents.md) §Tokens in place of certificates,
+  ([agents.md](../bot-records.md) §Tokens in place of certificates,
   [adapter.md](../adapter.md) §Token mode).
 - **garam's side names no Kubernetes API.** The words are prose: "pod"
   at `platform/api/machine.yaml` lines 463, 467, 474, 534, 1925, 1928,
@@ -226,7 +226,7 @@ listed with the reason.
   the gateway on the guest's loopback, started in that order and
   drained in the reverse order, without force, with the adapter last.
   It is the standalone runner's contract
-  ([agents.md](../agents.md) §The host's runner) moved inside the
+  ([agents.md](../bot-records.md) §The host's runner) moved inside the
   guest: gaon's MicroVM carries one process, and a guest is a machine
   where several processes under one parent are the ordinary shape.
 - **What the feed carries for images.** Contract C2 at

@@ -15,12 +15,12 @@ info:
 
     An operator obtains a token from `exchangeClientAssertion` under
     `machine-token.v2`, authenticated by a client assertion the private
-    key issued to it signed (ADR-0102, ADR-0117), and mints one for an
-    agent it holds from `mintAgentToken`; a standalone host's
+    key issued to it signed (ADR-0102, ADR-0117), and mints one for a
+    bot it holds from `mintBotAccessToken`; a standalone host's
     supervisor obtains one from `exchangeToken`, presenting the
     credential its enrollment answered. The listener reads a token's
     row beside what it rests on, on every request: a deleted operator,
-    a withdrawn key, a reassigned agent or a recovered lineage is
+    a withdrawn key, a reassigned bot or a recovered lineage is
     refused from the next request on a connection already open too.
 
     `Authorization: Bearer <token>` is the same token under the OAuth
@@ -32,7 +32,7 @@ info:
 
     Five operations are reached without a token, and each carries
     `security: []` or a credential of its own.
-    `enrollStandaloneAgent` is authenticated by the bootstrap secret
+    `enrollStandaloneBot` is authenticated by the bootstrap secret
     whose hash an administrator approved (ADR-0082).
     `getMessageSigningKeys` publishes the public keys a verifier checks
     garam's signature on a message with (ADR-0101), which anyone may
@@ -75,12 +75,12 @@ tags:
     description: >-
       The identity a request's token authenticated as, and the
       exchanges that obtain a token.
-  - name: agent
+  - name: bot
     description: >-
-      The agents an operator creates and holds, and what the two
+      The bots an operator creates and holds, and what the two
       parties report about them. What an operator may obtain is exactly
-      the agents assigned to it at the current epoch (ADR-0015), and
-      what it may report about is bounded the same way. An agent
+      the bots assigned to it at the current epoch (ADR-0015), and
+      what it may report about is bounded the same way. A bot
       reaches one route of its own here: it reports its own runtime
       state. Provisioning state and
       runtime state are separate facts reported by different parties,
@@ -88,11 +88,11 @@ tags:
       epoch (ADR-0012).
   - name: message
     description: >-
-      The queue a message reaches an agent through (ADR-0013). A caller
+      The queue a message reaches a bot through (ADR-0013). A caller
       posts inside its own organization to the recipients its policies
       reach (ADR-0024), and outside it only to a bot whose contact is
       public, and every message it hands out is marked with where its
-      sender stands (ADR-0321). It acts on messages for the agent it
+      sender stands (ADR-0321). It acts on messages for the bot it
       authenticates as and no other, and it reads back the state of the
       messages it sent and of no others (ADR-0055). garam announces
       none of that: a sender that wants to know asks.
@@ -104,36 +104,36 @@ tags:
       decision, each decided from current state when it is asked.
   - name: execution
     description: >-
-      Which process of an agent may act, and with which credentials
+      Which process of a bot may act, and with which credentials
       (ADR-0078). The hosted Operator control service activates a
       runtime generation, deactivates it, recovers a lost credential
-      lineage and asks whether an agent's token and a generation are
+      lineage and asks whether a bot's token and a generation are
       current; a standalone host's supervisor activates, deactivates
-      and inspects the one agent it is registered for, and recovers
-      nothing (ADR-0082); an agent's own token can do none of it. Once
-      an agent is activated, its own protected calls carry the token the
+      and inspects the one bot it is registered for, and recovers
+      nothing (ADR-0082); a bot's own token can do none of it. Once
+      a bot is activated, its own protected calls carry the token the
       activation issued, and every one of them is admitted against the
       current activation and lineage when it writes, on a connection
       already open too (ADR-0080).
   - name: enrollment
     description: >-
-      How the hosted Operator control service creates a managed agent
+      How the hosted Operator control service creates a managed bot
       (ADR-0077, ADR-0078). Creation is authorized by a member's
       `iam:bot.create` reference alone and registers the identity, its
       first assignment, an execution fenced from birth and the
-      agent's first credential lineage in one transaction, and a retry
+      bot's first credential lineage in one transaction, and a retry
       under the same request identifier answers what the first request
       did rather than creating again.
-  - name: agent-enrollment
+  - name: bot-enrollment
     description: >-
       `agent-enrollment.v1`, the one admission contract both placements
-      share (ADR-0102 §Common agent enrollment): prepare an approval,
-      admit the identity it binds, deliver the agent's tokens with
-      `mintAgentToken`, then activate with `activateAgent`. Admission
-      starts the agent fenced with no active generation and creates no
+      share (ADR-0102 §Common bot enrollment): prepare an approval,
+      admit the identity it binds, deliver the bot's access tokens with
+      `mintBotAccessToken`, then activate with `activateBot`. Admission
+      starts the bot fenced with no active generation and creates no
       workload, and a retry under the same request identifier answers
       what the first request did. Only `managed` placement admits
-      today, a new agent under an `iam:bot.create` reference and a
+      today, a new bot under an `iam:bot.create` reference and a
       replacement under an `iam:bot.replace` one (ADR-0107). Every refusal the contract names carries `reason` in its
       Error body.
   - name: standalone
@@ -142,15 +142,15 @@ tags:
       spending an administrator's approval of the host's bootstrap
       secret (ADR-0082, ADR-0100). A retry of the same request answers
       what the first did. A supervisor's token reaches `getIdentity`,
-      `activateAgent`, `deactivateAgent`, `introspectAgentExecution`
-      and its own agent's `mintAgentToken` alone; every other operation
+      `activateBot`, `deactivateBot`, `introspectBotExecution`
+      and its own bot's `mintBotAccessToken` alone; every other operation
       answers it 403.
   - name: watch
     description: >-
-      What an agent is saying now, on its way to the people watching it
+      What a bot is saying now, on its way to the people watching it
       (ADR-0022). A caller forwards it while the watcher count on its
       claim says someone is there, and forwards nothing otherwise:
-      garam keeps none of it, so an agent nobody watches costs nothing
+      garam keeps none of it, so a bot nobody watches costs nothing
       here.
 security:
   - machineToken: []
@@ -181,7 +181,7 @@ paths:
       description: >-
         Answers a token for the standalone host's supervisor the
         presented credential belongs to (ADR-0100), under
-        `machine-token.v1`: the credential `enrollStandaloneAgent`
+        `machine-token.v1`: the credential `enrollStandaloneBot`
         answered it under `standalone-enrollment.v2`. The token is
         prefixed `garam_st_`, is accepted for an hour on the operations
         that list `machineToken`, and is refreshed by exchanging again
@@ -522,42 +522,42 @@ paths:
           $ref: '#/components/responses/IntrospectionError'
         '503':
           $ref: '#/components/responses/IntrospectionError'
-  /agents/{agent}/tokens:
+  /bots/{bot}/tokens:
     post:
-      operationId: mintAgentToken
-      tags: [agent]
+      operationId: mintBotAccessToken
+      tags: [bot]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Mint the token an agent authenticates with.
+      summary: Mint the token a bot authenticates with.
       description: >-
-        Answers a short-lived token for an agent the calling operator
-        holds at the current epoch, or for the one agent a standalone
+        Answers a short-lived token for a bot the calling operator
+        holds at the current epoch, or for the one bot a standalone
         host's supervisor holds, which presents its own token to mint
         (ADR-0100), under `machine-token.v1`. The assignee hands it to
-        the agent's adapter, which presents it as `Authorization:
+        the bot's adapter, which presents it as `Authorization:
         Garam-Token <token>`. It is accepted for an hour unless the
         deployment configures another lifetime, and the assignee mints
         the next before it runs out; minting a new one voids nothing,
-        and an agent keeps its newest five per audience.
+        and a bot keeps its newest five per audience.
 
         The token is minted at the assignment's epoch and in the
-        lineage the agent's execution holds, and every request
+        lineage the bot's execution holds, and every request
         presenting it is read against both as they stand then: a
         reassignment or a recovery refuses it from the next request,
-        on a connection already open too. It is admitted for an agent
+        on a connection already open too. It is admitted for a bot
         whose lifecycle authority opened a lineage, inside it. A fenced
-        agent's protected
+        bot's protected
         calls still carry their activation's token, in the
         `Garam-Execution` header.
 
-        With an `audience` naming another operator of the agent's
+        With an `audience` naming another operator of the bot's
         organization, the token is minted to be shown to that hosted
         operator, and garam accepts it on no operation here. A
         supervisor mints for garam alone, and an `audience` from it is
         400.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
         - $ref: '#/components/parameters/tokenContractVersion'
       requestBody:
         required: true
@@ -574,41 +574,41 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentToken'
+                $ref: '#/components/schemas/BotAccessToken'
         '400':
           $ref: '#/components/responses/TokenContractError'
         '401':
           $ref: '#/components/responses/TokenContractError'
         '403':
           $ref: '#/components/responses/TokenContractError'
-  /agents/{agent}/provisioning-state:
+  /bots/{bot}/provisioning-state:
     post:
       operationId: reportProvisioningState
-      tags: [agent]
+      tags: [bot]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Report what the operator sees of an agent's pod.
+      summary: Report what the operator sees of a bot's pod.
       description: >-
-        What the calling operator says about the agent it provisioned
+        What the calling operator says about the bot it provisioned
         outside garam (ADR-0012). garam learns this from the operator
         and from nowhere else: it dials no cluster and reads no pod, so
-        an agent nobody reports on stays at `pending` and cannot be
+        a bot nobody reports on stays at `pending` and cannot be
         told from one that never started.
 
-        The report carries the epoch the operator holds the agent at,
+        The report carries the epoch the operator holds the bot at,
         and garam accepts it only at the epoch the assignment is
         currently on. A stale one is refused under
         `failed_precondition`, which is what stops the pod a replaced
         operator left running from writing over its successor's report;
-        an agent with no assignment has no current epoch, so every
+        a bot with no assignment has no current epoch, so every
         report about it is stale. The epoch to send is the one the
-        agent's creation or admission answered with.
+        bot's creation or admission answered with.
 
-        An operator the agent is not assigned to is refused, and an
-        agent that does not exist is refused the same way, so a caller
-        learns nothing about the agents it does not hold. This route
-        never moves the runtime state: that is the agent's own fact and
+        An operator the bot is not assigned to is refused, and a
+        bot that does not exist is refused the same way, so a caller
+        learns nothing about the bots it does not hold. This route
+        never moves the runtime state: that is the bot's own fact and
         `reportRuntimeState` is where it is reported.
 
         garam keeps the last report and nothing before it. It expires
@@ -616,7 +616,7 @@ paths:
         again — a report is evidence of what the operator saw, never
         evidence that the operator is still there.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -634,51 +634,51 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /agents/{agent}/runtime-state:
+  /bots/{bot}/runtime-state:
     post:
       operationId: reportRuntimeState
-      tags: [agent]
+      tags: [bot]
       security:
         - machineToken: []
         - machineBearer: []
           executionHeader: []
         - machineToken: []
         - machineBearer: []
-      summary: Report what an agent says about itself.
+      summary: Report what a bot says about itself.
       description: >-
-        The agent's own account of whether it is running (ADR-0012).
-        The caller reports for the agent it authenticates as and is
+        The bot's own account of whether it is running (ADR-0012).
+        The caller reports for the bot it authenticates as and is
         refused every other one, as it is on its own queue and its own
         turn events.
 
         The report carries the epoch, and garam accepts it only at the
-        epoch the agent's assignment is currently on; a stale one is
-        refused under `failed_precondition`. The agent is told its
+        epoch the bot's assignment is currently on; a stale one is
+        refused under `failed_precondition`. The bot is told its
         epoch by the operator that constructed it — garam answers the
-        operator with it on `createManagedAgent` and serves it to the
-        agent nowhere.
+        operator with it on `createManagedBot` and serves it to the
+        bot nowhere.
 
         This route never moves the provisioning state: that is what the
         operator sees of the pod, and `reportProvisioningState` is
         where it is reported. The two facts are kept apart and neither
         substitutes for the other.
 
-        garam keeps the last report and expires none, so an agent that
+        garam keeps the last report and expires none, so a bot that
         stops reporting stays in the state it last claimed. Silence is
         not `disconnected`, and nothing here turns one into the other.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -698,43 +698,43 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /agents/{agent}/presence:
+  /bots/{bot}/presence:
     put:
-      operationId: reportAgentPresence
-      tags: [agent]
+      operationId: reportBotPresence
+      tags: [bot]
       security:
         - machineToken: []
         - machineBearer: []
           executionHeader: []
         - machineToken: []
         - machineBearer: []
-      summary: Report whether an agent is online, away or offline.
+      summary: Report whether a bot is online, away or offline.
       description: >-
-        The agent's own report that it is here (ADR-0280), as a member
+        The bot's own report that it is here (ADR-0280), as a member
         reports for themselves and a registered bot for itself: the same
         store the organization's People reads, the same 90 seconds a
         report holds and the same write floor (ADR-0278 decision 1). A
         report that comes sooner than the floor is accepted and changes
-        nothing, and an agent that stops reporting reads offline once
+        nothing, and a bot that stops reporting reads offline once
         90 seconds pass, which is the difference from `reportRuntimeState`
         whose last report stands until another replaces it.
 
-        The caller reports for the agent it authenticates as and is
+        The caller reports for the bot it authenticates as and is
         refused every other one. The report carries the epoch and is
         admitted against the current activation and credential lineage in
         the transaction of its own write, with the refusals
         `reportRuntimeState` states: a stale epoch is
         `failed_precondition`, a missing execution token 401, one that is
-        not current 403, and an agent token outside the agent's lineage,
+        not current 403, and a bot access token outside the bot's lineage,
         epoch or dates 409.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentPresenceReport'
+              $ref: '#/components/schemas/BotPresenceReport'
       responses:
         '204':
           description: Recorded, or turned away by the write floor.
@@ -792,16 +792,16 @@ paths:
         derives from the sender's so a retried post is answered with
         the one refusal already stored.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       requestBody:
         required: true
         content:
@@ -876,8 +876,8 @@ paths:
         attempt changes. 409 `already_exists` is a key that stores a
         message to another recipient, or with another body while it
         still holds one. A missing token is 401, one that is not current
-        403, as is one presented for an agent never activated, and an
-        agent token outside the agent's lineage, epoch or dates 409
+        403, as is one presented for a bot never activated, and a
+        bot access token outside the bot's lineage, epoch or dates 409
         `failed_precondition` (ADR-0080). A garam that predates this route answers 404, as it
         does any path it does not serve, and has stored nothing.
       parameters:
@@ -952,16 +952,16 @@ paths:
         one this route answers, and there is nothing to track: the
         refusal arrives on the caller's own queue.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       parameters:
         - $ref: '#/components/parameters/message'
       responses:
@@ -1012,7 +1012,7 @@ paths:
             application/jwk-set+json:
               schema:
                 $ref: '#/components/schemas/MessageSigningKeySet'
-  /agents/{agent}/claims:
+  /bots/{bot}/claims:
     post:
       operationId: claimMessage
       tags: [message]
@@ -1022,28 +1022,28 @@ paths:
           executionHeader: []
         - machineToken: []
         - machineBearer: []
-      summary: Claim the next message addressed to an agent.
+      summary: Claim the next message addressed to a bot.
       description: >-
         A long poll: the call waits for a message rather than answering
         an empty queue at once, and answers 204 when none arrives in
-        that time. The caller claims for the agent it authenticates as
+        that time. The caller claims for the bot it authenticates as
         and is refused every other one. Exactly one caller holds a
         given message, under a lease that garam measures; a claim
         nobody completes lapses and the message is handed on, up to a
         bounded number of attempts (ADR-0018).
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       responses:
         '200':
           description: A message, and the hold the caller now has on it.
@@ -1061,7 +1061,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /agents/{agent}/claims/{claim}/renewal:
+  /bots/{bot}/claims/{claim}/renewal:
     post:
       operationId: renewClaim
       tags: [message]
@@ -1081,18 +1081,18 @@ paths:
         away (ADR-0018). A claim already lapsed, handed on, or
         completed is refused.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
         - $ref: '#/components/parameters/claim'
       responses:
         '200':
@@ -1109,7 +1109,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /agents/{agent}/turn-events:
+  /bots/{bot}/turn-events:
     post:
       operationId: forwardTurnEvent
       tags: [watch]
@@ -1119,10 +1119,10 @@ paths:
           executionHeader: []
         - machineToken: []
         - machineBearer: []
-      summary: Forward one turn event to whoever is watching the agent.
+      summary: Forward one turn event to whoever is watching the bot.
       description: >-
-        What the agent is saying now, on its way to the browsers
-        watching it. The caller forwards for the agent it authenticates
+        What the bot is saying now, on its way to the browsers
+        watching it. The caller forwards for the bot it authenticates
         as and is refused every other one.
 
         Nothing is stored and nobody acknowledges. garam announces the
@@ -1130,30 +1130,30 @@ paths:
         while nobody watches reaches no one — so a success here says the
         event was announced and never that a person saw it (ADR-0022).
         The watcher count on `claimMessage` and `renewClaim` is what
-        says whether to forward at all, and forwarding to an agent
+        says whether to forward at all, and forwarding to a bot
         nobody watches is the cost that decision exists to avoid.
 
         An event larger than one announcement carries is refused rather
-        than shortened: a shortened turn would put words in the agent's
+        than shortened: a shortened turn would put words in the bot's
         mouth, where a refused event is the gap this stream already
         permits.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
 
         An event admitted before a replacement is announced before that
         replacement commits; when a watcher receives it is not part of
         that order.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -1173,7 +1173,7 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /agents/{agent}/claims/{claim}/completion:
+  /bots/{bot}/claims/{claim}/completion:
     post:
       operationId: completeClaim
       tags: [message]
@@ -1190,18 +1190,18 @@ paths:
         Completing twice reports the same delivery, because a caller
         that could not read the answer retries.
 
-        An agent presents its execution token here, which it holds once
+        A bot presents its execution token here, which it holds once
         its execution has been activated (ADR-0118), and the call is
         admitted against the current activation and credential lineage
         in the transaction
         of its own write: after a replacement, a reassignment, a
-        recovery or its agent token's expiry it is refused, on a
+        recovery or its bot access token's expiry it is refused, on a
         connection already open too (ADR-0080). A missing execution
-        token is 401, one that is not current, or one presented for an
-        agent never activated, 403, and an agent token outside the
-        agent's lineage, epoch or dates 409.
+        token is 401, one that is not current, or one presented for a
+        bot never activated, 403, and a bot access token outside the
+        bot's lineage, epoch or dates 409.
       parameters:
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
         - $ref: '#/components/parameters/claim'
       responses:
         '204':
@@ -1491,10 +1491,10 @@ paths:
         it differs, or the current state when `wait` seconds pass; a
         caller whose `after` is behind is answered at once.
 
-        An agent reads the bots of its own organization under policy
+        A bot reads the bots of its own organization under policy
         (ADR-0189) and no others: a bot of another organization, one
         that does not exist, and one the policy does not let the caller
-        see are all `404`. An agent presents its execution token as on
+        see are all `404`. A bot presents its execution token as on
         `getMessageStatus`.
       parameters:
         - $ref: '#/components/parameters/bot'
@@ -1625,7 +1625,7 @@ paths:
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Prove a controller's current authority, and an agent's placement on it, for one decision.
+      summary: Prove a controller's current authority, and a bot's placement on it, for one decision.
       description: >-
         The calling operator is the hosted control audience, presents
         its own token, and forwards `token`: the token the controller
@@ -1639,19 +1639,19 @@ paths:
         caller's current grant covers `iam:bot.activate` for that
         controller; and current policy for the caller and its current
         groups, beside an Allow of `iam:bot.activate` on the organization
-        (or, with `agent`, on that agent) that the grant contributes,
-        does not deny it. With `agent`, the agent must currently be
+        (or, with `bot`, on that bot) that the grant contributes,
+        does not deny it. With `bot`, the bot must currently be
         assigned to `controller`, and the answer carries that
         assignment's epoch, which the caller compares with the epoch it
-        expects. A session admitted without an agent is not permission
-        to release any agent's desired content, status or placement:
-        obtain the agent-bound proof before each such decision, again
+        expects. A session admitted without a bot is not permission
+        to release any bot's desired content, status or placement:
+        obtain the bot-bound proof before each such decision, again
         after a long wait, and never reuse one across decisions.
         Malformed input is 400; a token that does not prove
-        `controller` is 422; a controller or agent that is unknown, of
+        `controller` is 422; a controller or bot that is unknown, of
         another organization, or no longer registered is 404; any other
         current-authority refusal — the caller's withdrawn registration,
-        an ended or out-of-scope grant, a Deny, or an agent assigned
+        an ended or out-of-scope grant, a Deny, or a bot assigned
         elsewhere — is 403; and authority garam cannot read as current
         is 503. This proves current authority as of its reads and is
         not a transaction with the caller's store.
@@ -1684,33 +1684,33 @@ paths:
           $ref: '#/components/responses/ContractError'
         '422':
           $ref: '#/components/responses/ContractError'
-  /agents/{agent}/activations:
+  /bots/{bot}/activations:
     post:
-      operationId: activateAgent
+      operationId: activateBot
       tags: [execution]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Admit a runtime generation of an agent, and issue the token its calls carry.
+      summary: Admit a runtime generation of a bot, and issue the token its calls carry.
       description: >-
         The caller is the hosted Operator control service, which has
         proven the placement and that the previous writer stopped
         before it calls. Per request, garam reads the caller's
         registration, its current grant, which must cover
-        `iam:bot.activate` for the agent's current assignee, and current
-        policy on the agent, where an explicit Deny wins. The caller
-        presents its own token and forwards `token`: the agent's token
+        `iam:bot.activate` for the bot's current assignee, and current
+        policy on the bot, where an explicit Deny wins. The caller
+        presents its own token and forwards `token`: the bot's token
         its assignee minted to be shown to the caller, or, where the
         caller is the assignee itself — a standalone host's supervisor —
         the token it minted for garam (ADR-0100, ADR-0118). A token that
-        is neither, for this agent, is 422. Then, under the agent's
+        is neither, for this bot, is 422. Then, under the bot's
         execution lock, garam rechecks the assignment, the epoch, the
         grant's expiry, and whether that token is current: inside its
-        dates, minted at the agent's current assignee and epoch, and in
-        its current lineage. An agent's own token cannot activate.
+        dates, minted at the bot's current assignee and epoch, and in
+        its current lineage. A bot's own token cannot activate.
 
 
-        `replacesActivationId` names the agent's most recent
+        `replacesActivationId` names the bot's most recent
         activation, current or ended, and is null only before the
         first. Another value is 409, so a stale placement's replay never
         wins, and a generation already activated in the current lineage
@@ -1721,13 +1721,13 @@ paths:
         `operationRef` is null for the revision the runtime last
         reported as effective, and is a durable `iam:bot.configure`
         reference for a pending revision. garam rechecks that reference
-        as current and requires it to bind this caller, this agent and
+        as current and requires it to bind this caller, this bot and
         its current assignment. Whether one is needed is the caller's to
-        decide: garam keeps no revision. The one exception is an agent
-        `createManagedAgent` made: until an activation of it has
+        decide: garam keeps no revision. The one exception is a bot
+        `createManagedBot` made: until an activation of it has
         succeeded, a null `operationRef` is 403, and the reference is
         either such an `iam:bot.configure` reference or the
-        `iam:bot.create` reference of that agent's own creation, while it
+        `iam:bot.create` reference of that bot's own creation, while it
         is still assigned where that creation put it. An `iam:bot.create`
         reference is accepted for that first activation alone, with a
         null `replacesActivationId`, and for its identical retry; any
@@ -1743,7 +1743,7 @@ paths:
         activation committed: retry it under the same `requestId`.
       parameters:
         - $ref: '#/components/parameters/executionContractVersion'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -1781,28 +1781,28 @@ paths:
           $ref: '#/components/responses/ExecutionContractError'
         '422':
           $ref: '#/components/responses/ExecutionContractError'
-  /agents/{agent}/activations/{activation}/deactivation:
+  /bots/{bot}/activations/{activation}/deactivation:
     post:
-      operationId: deactivateAgent
+      operationId: deactivateBot
       tags: [execution]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: End an activation of an agent, if it is still the current one.
+      summary: End an activation of a bot, if it is still the current one.
       description: >-
-        Authorized as `activateAgent` is, on every call. Ending the
+        Authorized as `activateBot` is, on every call. Ending the
         current activation refuses its token from the next call on, on
         a connection already open too. An activation that already ended
         is answered the same and nothing changes, so a replayed request
         never reaches its successor. Deactivation never moves the anchor
         `replacesActivationId` names: the next activation names the
-        agent's most recent activation, which is this one only if
+        bot's most recent activation, which is this one only if
         nothing replaced it. This fences collaboration only: it does not
         stop the runtime's writer. Past garam's ten-second deadline the
         answer is 503; repeating the request is safe.
       parameters:
         - $ref: '#/components/parameters/executionContractVersion'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
         - $ref: '#/components/parameters/activation'
       responses:
         '200':
@@ -1818,31 +1818,31 @@ paths:
           $ref: '#/components/responses/ExecutionContractError'
         '404':
           $ref: '#/components/responses/ExecutionContractError'
-  /agents/{agent}/execution/introspection:
+  /bots/{bot}/execution/introspection:
     post:
-      operationId: introspectAgentExecution
+      operationId: introspectBotExecution
       tags: [execution]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Ask whether an agent token and a generation are current, together.
+      summary: Ask whether a bot access token and a generation are current, together.
       description: >-
-        Authorized as `activateAgent` is, on every call, and `token` is
-        what `activateAgent` forwards. A token that is neither the one
+        Authorized as `activateBot` is, on every call, and `token` is
+        what `activateBot` forwards. A token that is neither the one
         the assignee minted to be shown to the caller nor the
-        assignee's own for garam, for this agent, is 422. One that is
+        assignee's own for garam, for this bot, is 422. One that is
         is answered `current` only if it is inside its dates, minted at
-        the agent's current assignee and epoch, and in its current
+        the bot's current assignee and epoch, and in its current
         lineage, and `fenced` otherwise: a token of an earlier epoch or
         lineage, or one that has expired, is answered `fenced` while
         garam still holds its row, and 422 once the row is gone, since a
-        mint deletes the agent's expired tokens and keeps its newest
+        mint deletes the bot's expired tokens and keeps its newest
         five per audience. Either answer means the token may not act
         (ADR-0100). The answer is read from one snapshot, so its parts
         were current together. Ask per decision, never per connection.
       parameters:
         - $ref: '#/components/parameters/executionContractVersion'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -1869,22 +1869,22 @@ paths:
           $ref: '#/components/responses/ExecutionContractError'
         '422':
           $ref: '#/components/responses/ExecutionContractError'
-  /agents/{agent}/credential-recovery:
+  /bots/{bot}/credential-recovery:
     post:
-      operationId: recoverAgentCredential
+      operationId: recoverBotCredential
       tags: [execution]
       security:
         - machineToken: []
         - machineBearer: []
           operationHeader: []
-      summary: Replace an agent's credential lineage under an administrator's handoff.
+      summary: Replace a bot's credential lineage under an administrator's handoff.
       description: >-
-        For an agent whose credential is lost or compromised. The
-        agent keeps its GRN and everything bound to it. Authorized as
-        `activateAgent` is, with `iam:bot.recover` in place of
+        For a bot whose credential is lost or compromised. The
+        bot keeps its GRN and everything bound to it. Authorized as
+        `activateBot` is, with `iam:bot.recover` in place of
         `iam:bot.activate`, and with an `iam:bot.recover` handoff an
         administrator minted for exactly this request body: the handoff
-        must bind this caller, this agent and its current assignment,
+        must bind this caller, this bot and its current assignment,
         and the SHA-256 of the received body must equal its digest, or
         the request is refused with 409 and the handoff is not spent.
         The caller presents its own token, and the handoff travels in a
@@ -1894,9 +1894,9 @@ paths:
 
 
         The recovery ends the current activation and starts a new
-        lineage: every agent token minted before it is refused from the
+        lineage: every bot access token minted before it is refused from the
         next request, on connections already open too, and the assignee
-        mints the agent's tokens in the new lineage. The runtime is then
+        mints the bot's access tokens in the new lineage. The runtime is then
         activated again, and may keep its generation. The same
         `requestId` with the same body and handoff reference answers the
         recovery it recorded; any other request under that `requestId`,
@@ -1906,7 +1906,7 @@ paths:
         `requestId`.
       parameters:
         - $ref: '#/components/parameters/executionContractVersion'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
@@ -1933,14 +1933,14 @@ paths:
           $ref: '#/components/responses/ExecutionContractError'
         '409':
           $ref: '#/components/responses/ExecutionContractError'
-  /operators/{controller}/managed-agents:
+  /operators/{controller}/managed-bots:
     post:
-      operationId: createManagedAgent
+      operationId: createManagedBot
       tags: [enrollment]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Create an agent assigned to a controller, under a member's iam:bot.create reference.
+      summary: Create a bot assigned to a controller, under a member's iam:bot.create reference.
       description: >-
         The caller is the hosted Operator control service, the
         reference's audience. Before anything is created or an earlier
@@ -1954,18 +1954,18 @@ paths:
         inactive identity is not activating one.
 
 
-        garam mints the GRN and writes the agent, its first assignment
+        garam mints the GRN and writes the bot, its first assignment
         to `controller` and its execution in one transaction, so a
-        failure leaves no agent behind. The execution is fenced from
-        birth with no active generation, and creation opens the agent's
+        failure leaves no bot behind. The execution is fenced from
+        birth with no active generation, and creation opens the bot's
         credential lineage, in which the controller then mints the
-        agent's tokens with `mintAgentToken` (ADR-0100, ADR-0118).
+        bot's access tokens with `mintBotAccessToken` (ADR-0100, ADR-0118).
 
 
         The first answer is 201. The same `operationRef` and
         `requestId` for the same `controller` answer the same `grn` and
         `epoch` with 200, however many times and from however many
-        concurrent requests, while the agent is still assigned where
+        concurrent requests, while the bot is still assigned where
         its creation put it; once it has moved, the retry is 409. A
         reference bound to another controller or request identifier,
         or a `requestId` an earlier creation holds under another
@@ -1977,9 +1977,9 @@ paths:
 
 
         The answer, either status, waits until the policy service holds
-        the agent (ADR-0165). A 503 on that wait means the agent is
+        the bot (ADR-0165). A 503 on that wait means the bot is
         stored and not yet applied: repeat the request under the same
-        `requestId`, which answers the same agent.
+        `requestId`, which answers the same bot.
       parameters:
         - $ref: '#/components/parameters/enrollmentContractVersion'
         - $ref: '#/components/parameters/controller'
@@ -1988,26 +1988,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ManagedAgentRequest'
+              $ref: '#/components/schemas/ManagedBotRequest'
       responses:
         '200':
-          description: The agent an identical earlier request created.
+          description: The bot an identical earlier request created.
           headers:
             Garam-Contract-Version:
               $ref: '#/components/headers/EnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManagedAgent'
+                $ref: '#/components/schemas/ManagedBot'
         '201':
-          description: The agent, created and assigned to the controller.
+          description: The bot, created and assigned to the controller.
           headers:
             Garam-Contract-Version:
               $ref: '#/components/headers/EnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManagedAgent'
+                $ref: '#/components/schemas/ManagedBot'
         '400':
           $ref: '#/components/responses/EnrollmentContractError'
         '401':
@@ -2020,15 +2020,15 @@ paths:
           $ref: '#/components/responses/EnrollmentContractError'
         '503':
           $ref: '#/components/responses/EnrollmentContractError'
-  /agent-enrollments:
+  /bot-enrollments:
     post:
-      operationId: enrollStandaloneAgent
+      operationId: enrollStandaloneBot
       tags: [standalone]
       summary: Spend an administrator's approval and obtain a supervisor's credential.
       description: >-
         Authenticated by `Authorization: Garam-Bootstrap <secret>`,
         whose SHA-256 an administrator approved with
-        `approveAgentEnrollment` together with the `requestId` this body
+        `approveBotEnrollment` together with the `requestId` this body
         carries. An unknown, withdrawn or expired secret, and one of
         another organization's approval, are one 401. The approving
         administrator's `iam:bot.enroll` is read again from current state
@@ -2043,34 +2043,34 @@ paths:
         else holds it.
 
 
-        A new agent is created with an execution fenced from birth,
+        A new bot is created with an execution fenced from birth,
         assigned to the supervisor at epoch 1, in a new credential
-        lineage. A replacement moves the agent from exactly the
+        lineage. A replacement moves the bot from exactly the
         supervisor and epoch the approval named to the new supervisor at
-        the next epoch, ends the replaced registration and the agent's
+        the next epoch, ends the replaced registration and the bot's
         activation, and starts a new lineage, so every earlier token of
-        the agent is fenced; the agent's GRN is unchanged and garam
+        the bot is fenced; the bot's GRN is unchanged and garam
         holds none of its memory. Where the assignment has moved since
         the approval, the call is 409 and writes nothing.
 
 
         Nothing is signed. The supervisor is registered, and the answer
         names `credential`, the supervisor's credential, beside the
-        agent, the supervisor, the epoch, the lineage and the garam
+        bot, the supervisor, the epoch, the lineage and the garam
         server root (ADR-0100, ADR-0118). garam stores the credential's
         hash alone, so an identical retry while the registration still
-        holds the agent re-issues it: the credential answered before,
+        holds the bot re-issues it: the credential answered before,
         and every token it was exchanged for, is refused from then on.
         The supervisor exchanges the credential for hour-long tokens
-        with `exchangeToken`, mints its agent's tokens with
-        `mintAgentToken`, and presents its token on the execution routes
+        with `exchangeToken`, mints its bot's access tokens with
+        `mintBotAccessToken`, and presents its token on the execution routes
         it holds authority on.
 
 
         The first answer is 201. The same secret and the same exact
         body answer the stored public result with 200 while the
         approval is unexpired and its registration still holds the
-        agent at the recorded epoch; once a later replacement or a
+        bot at the recorded epoch; once a later replacement or a
         revocation has ended it, the replay is 409 and discloses
         nothing. Any other body once the approval is spent is 409.
 
@@ -2083,9 +2083,9 @@ paths:
         places, registers and fences both alike.
 
 
-        An answer that creates an agent, or replays its creation, waits
-        until the policy service holds the agent (ADR-0165); a 503 on
-        that wait means the agent is stored and not yet applied, and an
+        An answer that creates a bot, or replays its creation, waits
+        until the policy service holds the bot (ADR-0165); a 503 on
+        that wait means the bot is stored and not yet applied, and an
         identical retry answers it. A replacement raises nothing and is
         answered at once.
       security: []
@@ -2128,24 +2128,24 @@ paths:
           $ref: '#/components/responses/StandaloneContractError'
         '503':
           $ref: '#/components/responses/StandaloneContractError'
-  /agent-enrollment-approvals:
+  /bot-enrollment-approvals:
     post:
-      operationId: prepareAgentEnrollment
-      tags: [agent-enrollment]
+      operationId: prepareBotEnrollment
+      tags: [bot-enrollment]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Prepare the approval agent-enrollment.v1 admits one agent under.
+      summary: Prepare the approval agent-enrollment.v1 admits one bot under.
       description: >-
         The first of the contract's three stages (ADR-0102). The caller
         is the hosted Operator control service and presents its own
         token. It binds one approval to its
         organization, `requestId`, `placement`, `assignee` and the
         member's `iam:bot.create` reference, rechecked from current state
-        as `createManagedAgent` rechecks it: an `iam:bot.create`
+        as `createManagedBot` rechecks it: an `iam:bot.create`
         reference handed to this caller in its own organization, minted
         under this `requestId` for this `assignee`. Nothing is admitted
-        and no agent exists yet.
+        and no bot exists yet.
 
 
         The first answer is 201. The same binding under the same
@@ -2160,79 +2160,79 @@ paths:
 
 
         A body naming `replaces` binds a replacement, which moves
-        `replaces.agent` to `assignee` under its GRN (ADR-0107). Its
+        `replaces.bot` to `assignee` under its GRN (ADR-0107). Its
         `operationRef` is an owner's or administrator's `iam:bot.replace`
         reference instead, handed to this caller in its own
         organization and minted under this `requestId` for
-        `replaces.agent`, at `replaces.expectedAssignee` and
+        `replaces.bot`, at `replaces.expectedAssignee` and
         `replaces.expectedEpoch`, with `assignee` as its destination;
         the caller's current grant covers `iam:bot.replace` for both
-        controllers. One minted for another agent, assignment,
+        controllers. One minted for another bot, assignment,
         destination or request identifier is 409 with reason
-        `binding_conflict`, and one the agent has moved away from is
+        `binding_conflict`, and one the bot has moved away from is
         403, as any reference current state no longer authorizes.
 
 
         `placement: direct` is 409 with reason `direct_placement_gated`
         whatever else the body says. The name is the one this contract
         shipped with, and the refusal is permanent: `agent-enrollment.v1`
-        never admits direct placement. A direct agent's authority is an
+        never admits direct placement. A direct bot's authority is an
         administrator's `iam:bot.enroll` approval and a supervisor
-        registered for that one agent, never an operator (ADR-0111). The
-        browser surface's `approveAgentEnrollment` with
+        registered for that one bot, never an operator (ADR-0111). The
+        browser surface's `approveBotEnrollment` with
         `placement: direct` is that approval, and the host spends it
-        with `enrollStandaloneAgent` under `standalone-enrollment.v2`.
+        with `enrollStandaloneBot` under `standalone-enrollment.v2`.
       parameters:
-        - $ref: '#/components/parameters/agentEnrollmentContractVersion'
+        - $ref: '#/components/parameters/botEnrollmentContractVersion'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentEnrollmentBinding'
+              $ref: '#/components/schemas/BotEnrollmentBinding'
       responses:
         '200':
           description: The approval an identical earlier request prepared.
           headers:
             Garam-Contract-Version:
-              $ref: '#/components/headers/AgentEnrollmentContractVersion'
+              $ref: '#/components/headers/BotEnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEnrollmentApproval'
+                $ref: '#/components/schemas/BotEnrollmentApproval'
         '201':
           description: The approval.
           headers:
             Garam-Contract-Version:
-              $ref: '#/components/headers/AgentEnrollmentContractVersion'
+              $ref: '#/components/headers/BotEnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEnrollmentApproval'
+                $ref: '#/components/schemas/BotEnrollmentApproval'
         '400':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '401':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '403':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '404':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '409':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
-  /agent-enrollment-approvals/{approval}/admission:
+          $ref: '#/components/responses/BotEnrollmentContractError'
+  /bot-enrollment-approvals/{approval}/admission:
     post:
-      operationId: admitAgentEnrollment
-      tags: [agent-enrollment]
+      operationId: admitBotEnrollment
+      tags: [bot-enrollment]
       security:
         - machineToken: []
         - machineBearer: []
-      summary: Admit the agent an approval binds, fenced and with no active generation.
+      summary: Admit the bot an approval binds, fenced and with no active generation.
       description: >-
         The second stage. The caller is the approval's own audience and
         repeats the binding it prepared, and an approval of another organization or another audience is 404.
         garam rechecks the reference from current state as
-        `prepareAgentEnrollment` does, mints the agent's GRN and writes
-        the agent, its first assignment to `assignee` and its execution
+        `prepareBotEnrollment` does, mints the bot's GRN and writes
+        the bot, its first assignment to `assignee` and its execution
         in one transaction, which also spends the approval. The
         execution is fenced from birth, in a credential lineage of its
         own and with no active generation. Admission creates no
@@ -2242,99 +2242,99 @@ paths:
 
         The first answer is 201. The same binding answers the same
         `grn`, `epoch` and `lineage` with 200, however many times and
-        from however many concurrent requests, while the agent is still
+        from however many concurrent requests, while the bot is still
         assigned where admission put it; once it has moved, the retry is
         409 with reason `superseded`. A body binding other than the
         approval's is 409 with reason `binding_conflict` before the
         approval is spent and `approval_spent` after; so is an approval
-        whose reference a `createManagedAgent` creation already spent.
+        whose reference a `createManagedBot` creation already spent.
         Refusals by placement and current authority are
-        `prepareAgentEnrollment`'s.
+        `prepareBotEnrollment`'s.
 
 
-        A replacement writes no agent. Under the agent's execution lock
+        A replacement writes no bot. Under the bot's execution lock
         it moves the assignment from exactly `replaces.expectedAssignee`
         at `replaces.expectedEpoch` to `assignee`, raises the epoch,
-        ends the current activation and moves the agent into a new
-        lineage, which spends the approval; `grn` is `replaces.agent`.
+        ends the current activation and moves the bot into a new
+        lineage, which spends the approval; `grn` is `replaces.bot`.
         Every token of the earlier lineage is refused from the next
-        request. An agent that has left the expected assignment before
+        request. A bot that has left the expected assignment before
         the approval is spent is 409 with reason `superseded`, and a
-        retry is answered as a new agent's is.
+        retry is answered as a new bot's is.
 
 
-        The third stage, credential delivery, is `mintAgentToken`:
-        `assignee` mints the agent's garam token, and one whose
+        The third stage, credential delivery, is `mintBotAccessToken`:
+        `assignee` mints the bot's garam token, and one whose
         `audience` names the hosted control service, in the epoch and
         lineage admission answered. The fourth, activation, is
-        `activateAgent` under `execution-fence.v2`, whose first
+        `activateBot` under `execution-fence.v2`, whose first
         activation carries this reference as `operationRef`; after a
-        replacement, an agent that was active names the activation the
+        replacement, a bot that was active names the activation the
         replacement ended in `replaces` instead. Neither delivery nor
         admission activates anything by itself.
 
 
-        An admission of a new agent waits until the policy service holds
-        the agent (ADR-0165); a 503 on that wait means the agent is
+        An admission of a new bot waits until the policy service holds
+        the bot (ADR-0165); a 503 on that wait means the bot is
         stored and not yet applied, and an identical retry answers it. A
         replacement raises nothing and is answered at once.
       parameters:
-        - $ref: '#/components/parameters/agentEnrollmentContractVersion'
+        - $ref: '#/components/parameters/botEnrollmentContractVersion'
         - $ref: '#/components/parameters/approval'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentEnrollmentBinding'
+              $ref: '#/components/schemas/BotEnrollmentBinding'
       responses:
         '200':
-          description: The agent an identical earlier admission admitted.
+          description: The bot an identical earlier admission admitted.
           headers:
             Garam-Contract-Version:
-              $ref: '#/components/headers/AgentEnrollmentContractVersion'
+              $ref: '#/components/headers/BotEnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentAdmission'
+                $ref: '#/components/schemas/BotAdmission'
         '201':
-          description: The admitted agent.
+          description: The admitted bot.
           headers:
             Garam-Contract-Version:
-              $ref: '#/components/headers/AgentEnrollmentContractVersion'
+              $ref: '#/components/headers/BotEnrollmentContractVersion'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentAdmission'
+                $ref: '#/components/schemas/BotAdmission'
         '400':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '401':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '403':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '404':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '409':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
         '503':
-          $ref: '#/components/responses/AgentEnrollmentContractError'
+          $ref: '#/components/responses/BotEnrollmentContractError'
 components:
   parameters:
-    agentEnrollmentContractVersion:
+    botEnrollmentContractVersion:
       name: Garam-Contract-Version
       in: header
       required: true
       description: >-
         `agent-enrollment.v1`, presented beside a token (ADR-0102); any
         other value is refused with 400 naming it.
-      x-go-name: AgentEnrollmentContractVersion
+      x-go-name: BotEnrollmentContractVersion
       schema:
         type: string
     approval:
       name: approval
       in: path
       required: true
-      description: Approval identifier, as `prepareAgentEnrollment` returned it.
+      description: Approval identifier, as `prepareBotEnrollment` returned it.
       x-go-name: ApprovalId
       schema:
         type: string
@@ -2390,7 +2390,7 @@ components:
       name: activation
       in: path
       required: true
-      description: Activation identifier, as `activateAgent` returned it.
+      description: Activation identifier, as `activateBot` returned it.
       x-go-name: ActivationId
       schema:
         type: string
@@ -2426,16 +2426,6 @@ components:
       required: true
       description: Claim identifier, as `claimMessage` returned it.
       x-go-name: ClaimId
-      schema:
-        type: string
-    agent:
-      name: agent
-      in: path
-      required: true
-      description: >-
-        Agent GRN, as its creation or admission answered it,
-        percent-encoded as one path segment, its `/` as `%2F`.
-      x-go-name: AgentGrn
       schema:
         type: string
     defaultClusterInstance:
@@ -2477,13 +2467,13 @@ components:
     ProvisioningState:
       type: string
       description: >-
-        What the operator reports about the agent's pod. `pending` is
-        an agent no operator has reported on yet. `provisioned` is an
-        agent whose workload an operator built and which reports no
+        What the operator reports about the bot's pod. `pending` is
+        a bot no operator has reported on yet. `provisioned` is a
+        bot whose workload an operator built and which reports no
         ready replica: it says the pod was built and nothing about its
-        health. `ready` is an agent whose workload reports a ready
+        health. `ready` is a bot whose workload reports a ready
         replica, so its containers are running; it says nothing about
-        whether the agent inside them works. `failed` is reserved —
+        whether the bot inside them works. `failed` is reserved —
         report it only from an observation that separates a workload
         that cannot start from one that is still starting, which a
         ready replica count does not, so a reporter reading that count
@@ -2492,15 +2482,15 @@ components:
     RuntimeState:
       type: string
       description: >-
-        What the agent reports about itself. `unknown` is an agent that
+        What the bot reports about itself. `unknown` is a bot that
         has not reported since it was created.
       enum: [unknown, connected, disconnected]
     ProvisioningStateReport:
       type: object
       description: >-
-        One operator's account of an agent's pod, at the epoch it holds
-        the agent. It carries no runtime state: what the agent says
-        about itself is the agent's to report.
+        One operator's account of a bot's pod, at the epoch it holds
+        the bot. It carries no runtime state: what the bot says
+        about itself is the bot's to report.
       required: [epoch, state]
       properties:
         epoch:
@@ -2508,7 +2498,7 @@ components:
           minimum: 1
           description: >-
             The epoch the reporter believes the assignment is on, as
-            the agent's creation or admission answered it. garam
+            the bot's creation or admission answered it. garam
             accepts the report only at the epoch the assignment is
             currently on.
         state:
@@ -2516,7 +2506,7 @@ components:
     RuntimeStateReport:
       type: object
       description: >-
-        One agent's account of itself, at the epoch its assignment is
+        One bot's account of itself, at the epoch its assignment is
         on. It carries no provisioning state: what the pod looks like
         from outside is the operator's to report.
       required: [epoch, state]
@@ -2525,15 +2515,15 @@ components:
           type: integer
           minimum: 1
           description: >-
-            The epoch the reporter believes the assignment is on. An
-            agent is told it by the operator that constructed it; garam
-            serves it to the agent on no route.
+            The epoch the reporter believes the assignment is on. A
+            bot is told it by the operator that constructed it; garam
+            serves it to the bot on no route.
         state:
           $ref: '#/components/schemas/RuntimeState'
-    AgentPresenceReport:
+    BotPresenceReport:
       type: object
       description: >-
-        One agent's account of whether it is here, at the epoch its
+        One bot's account of whether it is here, at the epoch its
         assignment is on.
       required: [epoch, status]
       properties:
@@ -2771,7 +2761,7 @@ components:
           type: string
           format: date-time
           description: When garam stops accepting the token.
-    AgentToken:
+    BotAccessToken:
       type: object
       required: [token, grn, epoch, expiresAt, serverRootPem]
       properties:
@@ -2782,7 +2772,7 @@ components:
             stores only its hash.
         grn:
           type: string
-          description: The agent the token authenticates as.
+          description: The bot the token authenticates as.
           example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         epoch:
           type: integer
@@ -2806,7 +2796,7 @@ components:
           type: string
           description: >-
             GRN of the identity the message is addressed to. It does
-            not have to name an agent garam knows.
+            not have to name a bot garam knows.
           example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         idempotencyKey:
           type: string
@@ -2820,7 +2810,7 @@ components:
             The message itself. The queue carries it and never reads
             it, so it may be empty. It is bounded (ADR-0034):
             `maxLength` counts characters, so the bound is 65536 of
-            them — well past any plausible agent turn — and UTF-8
+            them — well past any plausible bot turn — and UTF-8
             spends up to four bytes on each, so a body weighs up to 256
             KiB. The bound is what keeps the table's worst case
             arithmetic, and 256 KiB is the figure that arithmetic runs
@@ -2837,7 +2827,7 @@ components:
           type: string
           description: >-
             GRN of the identity the message is addressed to. It does
-            not have to name an agent garam knows.
+            not have to name a bot garam knows.
           example: grn:acme/iam/bot/0a1b2c3d4e5f6071
         idempotencyKey:
           type: string
@@ -3058,10 +3048,10 @@ components:
           type: integer
           minimum: 0
           description: >-
-            How many streams garam was holding for this agent when it
+            How many streams garam was holding for this bot when it
             answered, which is what says whether to forward the turn's
             events (ADR-0022). Zero is the ordinary answer and the field
-            is always here: garam stores nothing for an agent nobody
+            is always here: garam stores nothing for a bot nobody
             watches, so it is answered in the same shape as one somebody
             watches. Every renewal carries the count again, so a person
             who opened the view mid-turn is seen without a call of their
@@ -3080,7 +3070,7 @@ components:
           type: string
           description: >-
             garam's signature over this hand-out, a compact JWS signed
-            with ES256 and typed `agent-message+jwt` (ADR-0101). Its
+            with ES256 and typed `bot-message+jwt` (ADR-0101). Its
             claims name the issuer, the sender garam vouches for, the
             recipient as audience and its organization, the message's
             identifier, the content's digest, and an expiry the lease
@@ -3155,7 +3145,7 @@ components:
     TurnEvent:
       type: object
       description: >-
-        One event from the agent's monitoring stream, as the agent
+        One event from the bot's monitoring stream, as the bot
         platform emitted it. garam carries it and never reads it, so
         what a kind means and what a body holds are the platform's to
         say.
@@ -3204,7 +3194,7 @@ components:
         targetGrn:
           type: string
           description: >-
-            The controller for `iam:bot.create`; the agent for
+            The controller for `iam:bot.create`; the bot for
             `iam:bot.configure`, `iam:bot.recover`,
             `iam:bot.execution-read` and `iam:bot.replace`; the
             organization
@@ -3217,8 +3207,8 @@ components:
           type: string
           description: >-
             Present for `iam:bot.replace` alone: the controller the
-            replacement moves the agent to, which
-            `admitAgentEnrollment` compares with the binding's assignee
+            replacement moves the bot to, which
+            `admitBotEnrollment` compares with the binding's assignee
             (ADR-0107).
         requestId:
           type: string
@@ -3246,7 +3236,7 @@ components:
       type: object
       required: [operatorGrn, epoch]
       description: >-
-        Where the agent ran when an operation on it was authorized.
+        Where the bot ran when an operation on it was authorized.
         Present for `iam:bot.configure`, `iam:bot.recover`,
         `iam:bot.execution-read` and `iam:bot.replace` only.
       properties:
@@ -3266,14 +3256,14 @@ components:
             The token the controller exchanged its credential for to be
             shown to the caller, exactly as the controller presented it
             (ADR-0100).
-        agent:
+        bot:
           type: [string, 'null']
           description: >-
-            An agent GRN, to prove that agent's placement on the
+            A bot GRN, to prove that bot's placement on the
             controller. Absent or null proves the controller alone.
     ControllerProof:
       type: object
-      required: [operator, org, agent]
+      required: [operator, org, bot]
       properties:
         operator:
           type: string
@@ -3281,12 +3271,12 @@ components:
         org:
           type: string
           description: The organization's GRN.
-        agent:
-          description: The agent's current placement, null where no agent was supplied.
+        bot:
+          description: The bot's current placement, null where no bot was supplied.
           oneOf:
-            - $ref: '#/components/schemas/ProvenAgent'
+            - $ref: '#/components/schemas/ProvenBot'
             - type: 'null'
-    ProvenAgent:
+    ProvenBot:
       type: object
       required: [grn, epoch]
       properties:
@@ -3311,21 +3301,21 @@ components:
           description: The runtime's start nonce for this process.
         replacesActivationId:
           type: [string, 'null']
-          description: The agent's most recent activation, null only before the first.
+          description: The bot's most recent activation, null only before the first.
         operationRef:
           type: [string, 'null']
           description: >-
             A durable `iam:bot.configure` reference for a pending
-            revision, or a managed agent's own `iam:bot.create` reference
+            revision, or a managed bot's own `iam:bot.create` reference
             for its first activation; null otherwise.
         token:
           type: string
           pattern: '^garam_at_[0-9a-f]{64}$'
           description: >-
-            The agent's token its assignee minted to be shown to the
+            The bot's token its assignee minted to be shown to the
             caller, or, where the caller is the assignee itself — a
             standalone host's supervisor — the token it minted for garam,
-            exactly as the agent presented it (ADR-0100).
+            exactly as the bot presented it (ADR-0100).
     Activation:
       type: object
       required: [activationId, token, tokenVersion, grn, epoch, generation, lineage]
@@ -3359,10 +3349,10 @@ components:
           type: string
           pattern: '^garam_at_[0-9a-f]{64}$'
           description: >-
-            The agent's token its assignee minted to be shown to the
+            The bot's token its assignee minted to be shown to the
             caller, or, where the caller is the assignee itself — a
             standalone host's supervisor — the token it minted for garam,
-            exactly as the agent presented it (ADR-0100).
+            exactly as the bot presented it (ADR-0100).
         generation:
           type: [string, 'null']
           description: A generation to compare with the active one.
@@ -3376,7 +3366,7 @@ components:
           type: string
         assignee:
           type: string
-          description: What the agent is assigned to, an operator or a supervisor.
+          description: What the bot is assigned to, an operator or a supervisor.
         epoch:
           type: string
           description: Opaque.
@@ -3406,7 +3396,7 @@ components:
     RecoveredCredential:
       type: object
       description: >-
-        The agent and its new lineage; the assignee mints the agent's
+        The bot and its new lineage; the assignee mints the bot's
         tokens in it (ADR-0100).
       required: [grn, lineage]
       properties:
@@ -3414,7 +3404,7 @@ components:
           type: string
         lineage:
           type: string
-    AgentEnrollmentBinding:
+    BotEnrollmentBinding:
       type: object
       required: [requestId, placement, assignee, operationRef]
       properties:
@@ -3431,37 +3421,37 @@ components:
             refused until #1355 decides its writer proof.
         assignee:
           type: string
-          description: The operator GRN the agent is assigned to, its controller.
+          description: The operator GRN the bot is assigned to, its controller.
         operationRef:
           type: string
           description: >-
             The member's durable `iam:bot.create` reference, or for a
             replacement its `iam:bot.replace` reference.
         replaces:
-          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+          $ref: '#/components/schemas/BotEnrollmentReplacement'
         name:
           type: string
           minLength: 1
           maxLength: 100
           description: >-
-            What the organization calls the new agent, trimmed, 1 to 100
+            What the organization calls the new bot, trimmed, 1 to 100
             characters (ADR-0119). Optional; it is part of what a retry
             repeats, so a retry asking for another name is a conflict.
-            A replacement keeps the agent's name and carries none.
-    AgentEnrollmentReplacement:
+            A replacement keeps the bot's name and carries none.
+    BotEnrollmentReplacement:
       type: object
-      required: [agent, expectedAssignee, expectedEpoch]
+      required: [bot, expectedAssignee, expectedEpoch]
       description: >-
-        The agent a replacement moves and the assignment it expects to
+        The bot a replacement moves and the assignment it expects to
         move it from (ADR-0107).
       properties:
-        agent:
+        bot:
           type: string
         expectedAssignee:
           type: string
         expectedEpoch:
           type: string
-    AgentEnrollmentApproval:
+    BotEnrollmentApproval:
       type: object
       required: [approvalId, requestId, placement, assignee, operationRef]
       properties:
@@ -3478,11 +3468,11 @@ components:
         operationRef:
           type: string
         replaces:
-          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+          $ref: '#/components/schemas/BotEnrollmentReplacement'
         name:
           type: string
           description: The name the approval binds, absent where it binds none.
-    AgentAdmission:
+    BotAdmission:
       type: object
       required: [grn, placement, assignee, epoch, lineage, mode, credentialDelivery]
       properties:
@@ -3497,12 +3487,12 @@ components:
         epoch:
           type: string
           description: >-
-            The epoch admission assigned: a new agent's first, or the
+            The epoch admission assigned: a new bot's first, or the
             one a replacement raised. Opaque.
         lineage:
           type: string
           format: uuid
-          description: The credential lineage the agent's tokens are minted in.
+          description: The credential lineage the bot's access tokens are minted in.
         mode:
           type: string
           enum: [fenced]
@@ -3511,9 +3501,9 @@ components:
             generation.
         credentialDelivery:
           type: string
-          enum: [mintAgentToken]
-          description: The operation `assignee` delivers the agent's tokens with.
-    ManagedAgentRequest:
+          enum: [mintBotAccessToken]
+          description: The operation `assignee` delivers the bot's access tokens with.
+    ManagedBotRequest:
       type: object
       required: [requestId, operationRef]
       properties:
@@ -3529,10 +3519,10 @@ components:
           minLength: 1
           maxLength: 100
           description: >-
-            What the organization calls the new agent, trimmed, 1 to 100
+            What the organization calls the new bot, trimmed, 1 to 100
             characters (ADR-0119). Optional; it is part of what a retry
             repeats, so a retry asking for another name is a conflict.
-    ManagedAgent:
+    ManagedBot:
       type: object
       required: [grn, epoch]
       properties:
@@ -3558,12 +3548,12 @@ components:
       properties:
         grn:
           type: string
-          description: The agent's GRN.
+          description: The bot's GRN.
         supervisorGrn:
           type: string
         epoch:
           type: string
-          description: Opaque. The assignment epoch the supervisor holds the agent at.
+          description: Opaque. The assignment epoch the supervisor holds the bot at.
         lineage:
           type: string
           format: uuid
@@ -3580,21 +3570,21 @@ components:
           type: string
           enum: [standalone, direct]
           description: >-
-            Where the host runs its agent's runtime, as the approval
+            Where the host runs its bot's runtime, as the approval
             named it: started by the supervisor, or attached to
             (ADR-0111).
         replacesActivationId:
           type: string
           format: uuid
           description: >-
-            Under a replacement alone: the agent's most recent
+            Under a replacement alone: the bot's most recent
             activation as the replacement found it, current or ended,
             read under the execution lock the move held. The new
-            supervisor's first `activateAgent` names it as
+            supervisor's first `activateBot` names it as
             `replacesActivationId`, which garam requires, and a host
             whose supervisor has never activated has no other way to
             learn it. A replay answers the same one. Absent for a new
-            agent and for an agent never activated.
+            bot and for a bot never activated.
     Error:
       type: object
       required: [kind, message]
@@ -3652,7 +3642,7 @@ components:
       description: The contract version this answer follows, `machine-token.v1`.
       schema:
         type: string
-    AgentEnrollmentContractVersion:
+    BotEnrollmentContractVersion:
       description: The contract version this answer follows, `agent-enrollment.v1`.
       schema:
         type: string
@@ -3723,11 +3713,11 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-    AgentEnrollmentContractError:
+    BotEnrollmentContractError:
       description: Error response of an agent-enrollment.v1 route.
       headers:
         Garam-Contract-Version:
-          $ref: '#/components/headers/AgentEnrollmentContractVersion'
+          $ref: '#/components/headers/BotEnrollmentContractVersion'
       content:
         application/json:
           schema:
@@ -3783,12 +3773,12 @@ components:
       scheme: Garam-Token
       description: >-
         A token `exchangeToken`, `exchangeClientAssertion` or
-        `mintAgentToken` answered, as
+        `mintBotAccessToken` answered, as
         `Authorization: Garam-Token <token>` (ADR-0100). The listener reads the token's row joined
         to what it rests on for every request — an operator's
-        registration, an agent's assignment and lineage — so a token
+        registration, a bot's assignment and lineage — so a token
         whose operator was deleted or whose credential was re-issued,
-        and an agent's after a reassignment or a recovery, is refused
+        and a bot's after a reassignment or a recovery, is refused
         from the next request. A token minted for another audience is
         refused on every operation that lists this scheme. garam stores
         only its hash.
@@ -3806,8 +3796,8 @@ components:
       name: Garam-Execution
       description: >-
         The token an activation issued, in a header of its own, on a
-        request whose `Authorization` carries an agent token
-        (`machineToken`), which takes that header (ADR-0100). An agent
+        request whose `Authorization` carries a bot access token
+        (`machineToken`), which takes that header (ADR-0100). A bot
         whose execution has been activated presents it on every call
         that offers this scheme, and is refused without it; one never
         activated is refused on every such call (ADR-0118). garam stores

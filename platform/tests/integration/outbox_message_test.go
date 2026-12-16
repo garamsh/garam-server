@@ -16,7 +16,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/message"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
@@ -78,27 +78,27 @@ func (o outbox) age(t *testing.T, id message.ID, d time.Duration) {
 // key that answers whatever it is sent.
 func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
+	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 
 	before := o.clock(t)
 	created := before.Add(-time.Minute)
-	first, err := o.submit(t, bot, ada, "entry-1", "hello", created, nil)
+	first, err := o.submit(t, subject, ada, "entry-1", "hello", created, nil)
 	require.NoError(t, err)
 	assert.WithinRange(t, first.CreatedAt, before, o.clock(t), "the receipt is the decision instant, not createdAt")
-	assert.Equal(t, bot, first.Sender)
+	assert.Equal(t, subject, first.Sender)
 	assert.Equal(t, ada, first.Recipient)
 	assert.Equal(t, "entry-1", first.IdempotencyKey)
 
-	retried, err := o.submit(t, bot, ada, "entry-1", "hello", created, nil)
+	retried, err := o.submit(t, subject, ada, "entry-1", "hello", created, nil)
 	require.NoError(t, err)
 	assert.Equal(t, first.ID, retried.ID, "the retry is answered with the message the first attempt stored")
 	assert.True(t, first.CreatedAt.Equal(retried.CreatedAt))
 
-	_, err = o.submit(t, bot, eve, "entry-1", "hello", created, nil)
+	_, err = o.submit(t, subject, eve, "entry-1", "hello", created, nil)
 	assert.ErrorIs(t, err, message.ErrKeyHoldsAnotherMessage, "another recipient under the key")
-	_, err = o.submit(t, bot, ada, "entry-1", "hello again", created, nil)
+	_, err = o.submit(t, subject, ada, "entry-1", "hello again", created, nil)
 	assert.ErrorIs(t, err, message.ErrKeyHoldsAnotherMessage, "another body under the key")
-	assert.Equal(t, 1, o.stored(t, bot, "entry-1"))
+	assert.Equal(t, 1, o.stored(t, subject, "entry-1"))
 }
 
 // TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed
@@ -110,22 +110,22 @@ func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(
 // entry inside the budget is the control for both refusals.
 func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 
 	now := o.clock(t)
-	_, err := o.submit(t, bot, ada, "ahead", "hello", now.Add(time.Minute), nil)
+	_, err := o.submit(t, subject, ada, "ahead", "hello", now.Add(time.Minute), nil)
 	assert.ErrorIs(t, err, message.ErrCreatedLater)
 
-	inside, err := o.submit(t, bot, ada, "behind-inside", "hello", now.Add(-message.SubmissionBudget+time.Minute), nil)
+	inside, err := o.submit(t, subject, ada, "behind-inside", "hello", now.Add(-message.SubmissionBudget+time.Minute), nil)
 	require.NoError(t, err, "control: a host behind by less than the budget is stored")
 	assert.False(t, inside.CreatedAt.Before(now), "the receipt is the database's clock, not the host's")
 
-	_, err = o.submit(t, bot, ada, "behind-past", "hello", now.Add(-message.SubmissionBudget-time.Second), nil)
+	_, err = o.submit(t, subject, ada, "behind-past", "hello", now.Add(-message.SubmissionBudget-time.Second), nil)
 	assert.ErrorIs(t, err, message.ErrSubmissionExpired)
 
-	assert.Equal(t, 0, o.stored(t, bot, "ahead"))
-	assert.Equal(t, 1, o.stored(t, bot, "behind-inside"))
-	assert.Equal(t, 0, o.stored(t, bot, "behind-past"))
+	assert.Equal(t, 0, o.stored(t, subject, "ahead"))
+	assert.Equal(t, 1, o.stored(t, subject, "behind-inside"))
+	assert.Equal(t, 0, o.stored(t, subject, "behind-past"))
 }
 
 // TestOutbox_AStoredResultIsAnsweredAfterTheBudget covers a sender
@@ -140,42 +140,42 @@ func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t
 func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 	ctx := context.Background()
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
+	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	const elapsed = message.SubmissionBudget + time.Hour
 
 	created := o.clock(t).Add(-time.Minute)
-	delivered, err := o.submit(t, bot, ada, "delivered", "hello", created, nil)
+	delivered, err := o.submit(t, subject, ada, "delivered", "hello", created, nil)
 	require.NoError(t, err)
 	claim, err := o.s.Claim(ctx, ada, time.Minute, 3, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, delivered.ID, claim.Message.ID)
 	require.NoError(t, o.s.Complete(ctx, ada, claim.ID, nil))
-	waiting, err := o.submit(t, bot, ada, "waiting", "hello", created, nil)
+	waiting, err := o.submit(t, subject, ada, "waiting", "hello", created, nil)
 	require.NoError(t, err)
 
 	o.age(t, waiting.ID, elapsed)
 	o.age(t, delivered.ID, elapsed)
 	created = created.Add(-elapsed)
 
-	_, err = o.submit(t, bot, ada, "never-stored", "hello", created, nil)
+	_, err = o.submit(t, subject, ada, "never-stored", "hello", created, nil)
 	require.ErrorIs(t, err, message.ErrSubmissionExpired, "control: the budget has run out for a key that stores nothing")
 
-	answered, err := o.submit(t, bot, ada, "waiting", "hello", created, nil)
+	answered, err := o.submit(t, subject, ada, "waiting", "hello", created, nil)
 	require.NoError(t, err)
 	assert.Equal(t, waiting.ID, answered.ID)
 	assert.Equal(t, "hello", answered.Body)
 
-	answered, err = o.submit(t, bot, ada, "delivered", "hello", created, nil)
+	answered, err = o.submit(t, subject, ada, "delivered", "hello", created, nil)
 	require.NoError(t, err)
 	assert.Equal(t, delivered.ID, answered.ID)
 	assert.Empty(t, answered.Body, "a completed message has dropped its body")
-	answered, err = o.submit(t, bot, ada, "delivered", "a body the completed message no longer holds", created, nil)
+	answered, err = o.submit(t, subject, ada, "delivered", "a body the completed message no longer holds", created, nil)
 	require.NoError(t, err, "a cleared body binds the retry by key and recipient")
 	assert.Equal(t, delivered.ID, answered.ID)
-	_, err = o.submit(t, bot, eve, "delivered", "hello", created, nil)
+	_, err = o.submit(t, subject, eve, "delivered", "hello", created, nil)
 	assert.ErrorIs(t, err, message.ErrKeyHoldsAnotherMessage)
 
-	assert.Equal(t, 0, o.stored(t, bot, "never-stored"))
+	assert.Equal(t, 0, o.stored(t, subject, "never-stored"))
 }
 
 // TestOutbox_AKeyTheSweepEmptiedStoresNothingAgain carries an entry
@@ -186,27 +186,27 @@ func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 // fresh entry stored by a retry in the same state is the control.
 func TestOutbox_AKeyTheSweepEmptiedStoresNothingAgain(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
+	subject, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 	const elapsed = message.RetentionWindow + time.Hour
 
 	created := o.clock(t).Add(-time.Minute)
-	first, err := o.submit(t, bot, ada, "entry-1", "hello", created, nil)
+	first, err := o.submit(t, subject, ada, "entry-1", "hello", created, nil)
 	require.NoError(t, err)
 	o.age(t, first.ID, elapsed)
 	created = created.Add(-elapsed)
-	require.Equal(t, 1, o.stored(t, bot, "entry-1"))
+	require.Equal(t, 1, o.stored(t, subject, "entry-1"))
 
-	_, err = o.submit(t, bot, ada, "entry-1", "hello", created, nil)
+	_, err = o.submit(t, subject, ada, "entry-1", "hello", created, nil)
 	assert.ErrorIs(t, err, message.ErrSubmissionExpired)
-	assert.Equal(t, 0, o.stored(t, bot, "entry-1"), "the sweep removed the message and nothing replaced it")
+	assert.Equal(t, 0, o.stored(t, subject, "entry-1"), "the sweep removed the message and nothing replaced it")
 
-	_, err = o.submit(t, bot, ada, "entry-2", "hello", o.clock(t).Add(-time.Minute), nil)
+	_, err = o.submit(t, subject, ada, "entry-2", "hello", o.clock(t).Add(-time.Minute), nil)
 	require.NoError(t, err, "control: an entry inside its budget is stored after the sweep")
-	assert.Equal(t, 1, o.stored(t, bot, "entry-2"))
+	assert.Equal(t, 1, o.stored(t, subject, "entry-2"))
 }
 
 // TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites
-// holds the agent's execution row, which a fenced write waits on
+// holds the bot's execution row, which a fenced write waits on
 // first (ADR-0080), while the entry's budget runs out. The write is
 // judged when it inserts and not when its transaction began, so it is
 // refused; the same wait for an entry with time to spare is stored
@@ -217,7 +217,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 	_, token := f.activate(t, "r1", generation(1), nil, f.valid(t, "1"))
 	c := f.valid(t, "1")
 	hash := token.Hash()
-	fence := &message.Fence{Agent: f.agent, Serial: c.Serial, NotBefore: c.NotBefore, NotAfter: c.NotAfter, TokenHash: hash[:]}
+	fence := &message.Fence{Bot: f.bot, Serial: c.Serial, NotBefore: c.NotBefore, NotAfter: c.NotAfter, TokenHash: hash[:]}
 	o := newOutbox(t, f.p)
 	ada := scopedGRN("acme", "bot", "ada")
 	const delay = 900 * time.Millisecond
@@ -235,7 +235,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 			hold, err := f.p.Begin(ctx)
 			require.NoError(t, err)
 			defer func() { _ = hold.Rollback(ctx) }()
-			_, err = hold.Exec(ctx, `SELECT 1 FROM agent_executions WHERE agent_grn = $1 FOR UPDATE`, f.agent.String())
+			_, err = hold.Exec(ctx, `SELECT 1 FROM bot_executions WHERE bot_grn = $1 FOR UPDATE`, f.bot.String())
 			require.NoError(t, err)
 
 			start := o.clock(t)
@@ -246,7 +246,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 			}
 			done := make(chan answer, 1)
 			go func() {
-				m, err := message.New(ada, f.agent, "entry-"+tc.name, "hello")
+				m, err := message.New(ada, f.bot, "entry-"+tc.name, "hello")
 				if err == nil {
 					m, err = o.s.EnqueueWithinBudget(ctx, m, created, fence)
 				}
@@ -260,7 +260,7 @@ func TestOutbox_ARequestDelayedAtTheWriteBoundaryIsJudgedWhenItWrites(t *testing
 			got := <-done
 			if tc.want != nil {
 				assert.ErrorIs(t, got.err, tc.want)
-				assert.Equal(t, 0, o.stored(t, f.agent, "entry-"+tc.name))
+				assert.Equal(t, 0, o.stored(t, f.bot, "entry-"+tc.name))
 				return
 			}
 			require.NoError(t, got.err)
@@ -294,7 +294,7 @@ func entryTo(recipient grn.GRN, key, createdAt string) string {
 }
 
 // TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite
-// drives the listener an agent posts on. A queue holding a message
+// drives the listener a bot posts on. A queue holding a message
 // past its retention is the witness: the sweep rides every write, so
 // a refusal that left it standing and stored nothing performed no
 // mutation at all. The entry under the contract with its creation
@@ -313,7 +313,7 @@ func TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite
 	sealer, err := ca.NewAESGCMSealer(key)
 	require.NoError(t, err)
 	url := machineListener(t, p, sealer)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	senderGRN, sender := provisioned(t, url, operator)
 	recipientGRN, _ := provisioned(t, url, operator)
 	o := newOutbox(t, p)
@@ -363,7 +363,7 @@ func TestOutbox_TheRouteRefusesWithoutItsContractOrCreationInstantBeforeAnyWrite
 	require.NoError(t, json.Unmarshal(body, &replayed))
 	assert.Equal(t, stored.Id, replayed.Id, "a retry is answered with the stored message")
 
-	foreign := scopedGRN("globex", agent.ServiceType, "0a1b2c3d4e5f6071")
+	foreign := scopedGRN("globex", bot.ServiceType, "0a1b2c3d4e5f6071")
 	status, _, body = outboxPost(t, sender, url, served, entryTo(foreign, "entry-2", created))
 	require.Equal(t, http.StatusCreated, status, string(body))
 	var refusal machinegen.Message

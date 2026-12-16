@@ -172,7 +172,7 @@ export async function seedSignedInOrg(): Promise<Seed> {
     // listener, and both states are reported there too (ADR-0053) —
     // neither route a browser can reach — so the row is seeded.
     await client.query(
-      `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
+      `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
        VALUES ($1, $2, $3, $4, now(), now())`,
       [
         formatGrn(seed.orgSlug, "iam", "bot", seed.agentIdentifier),
@@ -302,7 +302,7 @@ export async function seedHostedOperator(
       );
     }
     await client.query(
-      `INSERT INTO agent_assignments (agent_grn, assignee_grn, epoch, created_at, updated_at)
+      `INSERT INTO bot_assignments (bot_grn, assignee_grn, epoch, created_at, updated_at)
        VALUES ($1, $2, 1, now(), now())`,
       [formatGrn(seed.orgSlug, "iam", "bot", seed.agentIdentifier), controller],
     );
@@ -515,8 +515,8 @@ export async function seedHosts(seed: Seed): Promise<SeededHosts> {
     formatGrn(seed.orgSlug, "iam", type, randomBytes(8).toString("hex"));
   const approve = (client: Client, host: string, agentGrn: string) =>
     client.query<{ id: string; supervisor_grn: string }>(
-      `INSERT INTO agent_enrollments
-         (id, org_grn, agent_grn, supervisor_grn, host_name, request_id,
+      `INSERT INTO bot_enrollments
+         (id, org_grn, bot_grn, supervisor_grn, host_name, request_id,
           approved_by, secret_sha256, expires_at, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + interval '1 hour', now())
        RETURNING id, supervisor_grn`,
@@ -539,29 +539,29 @@ export async function seedHosts(seed: Seed): Promise<SeededHosts> {
 
     const agentGrn = grnOf("bot");
     await client.query(
-      `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
+      `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
        VALUES ($1, $2, 'ready', 'connected', now(), now())`,
       [agentGrn, orgGrn],
     );
     await client.query(
-      `INSERT INTO agent_executions (agent_grn, updated_at) VALUES ($1, now())`,
+      `INSERT INTO bot_executions (bot_grn, updated_at) VALUES ($1, now())`,
       [agentGrn],
     );
     const {
       rows: [spent],
     } = await approve(client, hosts.active, agentGrn);
     await client.query(
-      `UPDATE agent_enrollments
+      `UPDATE bot_enrollments
           SET consumed_at = now(), request_sha256 = $2, epoch = 1, lineage = $3
         WHERE id = $1`,
       [spent!.id, randomBytes(32), randomUUID()],
     );
     await client.query(
-      `INSERT INTO agent_assignments VALUES ($1, $2, 1, now(), now())`,
+      `INSERT INTO bot_assignments VALUES ($1, $2, 1, now(), now())`,
       [agentGrn, spent!.supervisor_grn],
     );
     await client.query(
-      `INSERT INTO agent_supervisors (grn, agent_grn, enrollment_id, host_name, registered_at)
+      `INSERT INTO bot_supervisors (grn, bot_grn, enrollment_id, host_name, registered_at)
        VALUES ($1, $2, $3, $4, now())`,
       [spent!.supervisor_grn, agentGrn, spent!.id, hosts.active],
     );

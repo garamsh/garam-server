@@ -35,12 +35,12 @@ const queueWords = "queue refused the write"
 // The accepted send sits with them as the control, because a 403 beside
 // a 503 holds as readily for a surface that refuses everything.
 func TestServer_TellsAServiceThatIsNotThereFromAPolicyThatRefused(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	refused := agentGRN("acme", "deadbeefdeadbeef")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	refused := botGRN("acme", "deadbeefdeadbeef")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
 	policies := allowing([2]grn.GRN{sender, sibling})
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), policies, holding(refused, sibling), sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), policies, holding(refused, sibling), sender)
 
 	status, body := send(t, client, http.MethodPost, url+"/messages", submission(sibling, "key-1"))
 	require.Equal(t, http.StatusCreated, status, body)
@@ -73,10 +73,10 @@ func TestServer_TellsAServiceThatIsNotThereFromAPolicyThatRefused(t *testing.T) 
 // 5xx body whatever the kind, and every status below one carries the
 // error the queue produced.
 func TestServer_AnswersEachErrorKindWithItsOwnStatus(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
 	queue := &messageService{}
-	url, client := listener(t, &agentService{}, nil, queue, unwatched(t), allowing([2]grn.GRN{sender, sibling}), holding(sibling), sender)
+	url, client := listener(t, &botService{}, nil, queue, unwatched(t), allowing([2]grn.GRN{sender, sibling}), holding(sibling), sender)
 
 	tests := []struct {
 		kind    errorx.Kind
@@ -116,10 +116,10 @@ func TestServer_AnswersEachErrorKindWithItsOwnStatus(t *testing.T) {
 // wrote every part of it. Here the chain reaches Postgres instead, and
 // what the caller reads must name nothing of the schema.
 func TestServer_AConflictCarriesNoneOfTheDriversText(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
 	queue := &messageService{}
-	url, client := listener(t, &agentService{}, nil, queue, unwatched(t), allowing([2]grn.GRN{sender, sibling}), holding(sibling), sender)
+	url, client := listener(t, &botService{}, nil, queue, unwatched(t), allowing([2]grn.GRN{sender, sibling}), holding(sibling), sender)
 
 	queue.err = pgxerr.Classify(&pgconn.PgError{
 		Severity:       "ERROR",
@@ -179,9 +179,9 @@ func TestBindingError_AnswersTheErrorTheSpecificationDeclares(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	machineapi.BindingError(recorder,
-		httptest.NewRequest(http.MethodPost, "/agents/x/claims", nil),
+		httptest.NewRequest(http.MethodPost, "/bots/x/claims", nil),
 		&machinegen.InvalidParamFormatError{
-			ParamName: "agent",
+			ParamName: "bot",
 			Err:       errors.New("parsing " + submitted + ": invalid syntax"),
 		})
 

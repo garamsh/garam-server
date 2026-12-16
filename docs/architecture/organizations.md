@@ -32,7 +32,7 @@ Project member another org owns is refused stays in the domain as
 | Type | Responsibility |
 |------|----------------|
 | `Organization` | top-level tenant |
-| `Group` | bundle of members addressed by GRN — a user or an agent (ADR-0014); the console calls it a team (ADR-0072) |
+| `Group` | bundle of members addressed by GRN — a user or a bot (ADR-0014); the console calls it a team (ADR-0072) |
 | `Project` | container for a unit of work |
 | `Membership` | user in an org; carries a `Role` (`owner`, `admin`, `member`) |
 | `Invitation` | single-use, expiring bearer token that admits a user into an org with a fixed role |
@@ -50,7 +50,7 @@ acceptance, not open signup.
 by a handshake, and nothing else of it crosses**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
 `platform/internal/registration` keeps it as a record of its own: not
-an agent, which an operator provisions and ADR-0014 keeps out of the
+a bot, which an operator provisions and ADR-0014 keeps out of the
 members, and not a declaration. The record holds a name, its owner, a
 state (`requested`, `invited`, `active`, `ended`), who started it, where
 it runs (`member_pc` or `cluster`), its isolation (`isolated` or
@@ -82,7 +82,7 @@ The desktop writes each time the owner or their personal bot opened the
 bot's mailbox or chat (`recordRegisteredBotAccess`, with that
 credential) and an administrator reads it (`listRegisteredBotAccess`,
 `iam:bot.register`); the desktop's side is #2781. A bot the organization asks a
-person to create is not in this table: it is an agent of the organization
+person to create is not in this table: it is a bot of the organization
 created by an acceptance
 ([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md);
 `requestBotCreation`, `listBotCreationRequests`,
@@ -182,14 +182,14 @@ what performs it.** `DeleteOrg` issues one statement against `orgs`;
 every row that goes does so through a foreign key declared `ON DELETE
 CASCADE`, so what is taken is fixed by the migrations rather than by any
 code path. Directly: this domain's groups, projects, memberships and
-invitations, the agents
-`platform/internal/agent` owns, and the operators
+invitations, the bots
+`platform/internal/bot` owns, and the operators
 `platform/internal/operator` registers. Through those:
 a group's and a project's members, a policy's versions and attachments,
-an agent's assignment, and an operator's keys and the tokens exchanged
+a bot's assignment, and an operator's keys and the tokens exchanged
 under them. Before the cascade, `platform/migrations/000047`'s trigger
-on `orgs` holds the agents' execution rows and then the operators'
-registrations, in the orders [agents.md](./agents.md) and
+on `orgs` holds the bots' execution rows and then the operators'
+registrations, in the orders [bot-records.md](./bot-records.md) and
 [machine-identity.md](./machine-identity.md) state.
 
 One of those reaches further than one organization. A consent
@@ -212,12 +212,12 @@ including the policy management actions, which the api server enforces
 before it relays the write to the policy service, the consent
 management actions (ADR-0035), which it enforces over the relation
 `platform/internal/message` stores, and reading an organization's
-agents, which it enforces without `platform/internal/agent` importing
+bots, which it enforces without `platform/internal/bot` importing
 this package back — and `Role.Actions` maps each role to the action
 patterns it grants; `ActionsFor` does the same for the role names a
 `Group` or `Project` carries as data. No role holds a wildcard over
-agents, and none holds one over operators: ADR-0012 keeps provisioning
-outside garam, so each agent action a role grants is granted by name and
+bots, and none holds one over operators: ADR-0012 keeps provisioning
+outside garam, so each bot action a role grants is granted by name and
 a later one is a decision rather than an increment, and an operator's
 three are named the same way — a wildcard would have granted deleting an
 operator before anybody decided it (ADR-0045, ADR-0070).
@@ -260,7 +260,7 @@ that are open, waiting or done, and a promotion the Store shows.
 Members and bots of an organization talk in its chat
 ([ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)).
 
-- A message goes to a participant (a member, an agent, an active
+- A message goes to a participant (a member, a bot record, an active
   registered bot or a bot placed on one of its clusters, a live
   declaration of kind `Bot` on an instance of the organization) or to
   one of its groups, and is kept with the organization. A recipient of
@@ -377,14 +377,14 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 Members and bots show whether they are online and what each was given
 to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)).
 
-- A participant (a member, an agent or an active registered bot) reports
+- A participant (a member, a bot or an active registered bot) reports
   `online`, `away` or `offline`; a report holds 90 seconds, then the
   participant is offline. A member reports for themselves and for the
   active registered bots they own, and for no one else. An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
-  which the desktop does every 30 seconds while it runs the bot. An
-  agent reports itself on the machine listener under its execution
+  which the desktop does every 30 seconds while it runs the bot. A
+  bot reports itself on the machine listener under its execution
   fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
   and is shown its dot as a person is.
 - Every member reads the organization's presence and the work items of

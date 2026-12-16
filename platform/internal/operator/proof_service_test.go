@@ -38,14 +38,14 @@ type placements struct {
 	read int
 }
 
-func (p *placements) CurrentAssignment(_ context.Context, agent grn.GRN) (operator.Assignment, error) {
+func (p *placements) CurrentAssignment(_ context.Context, bot grn.GRN) (operator.Assignment, error) {
 	p.read++
 	if p.err != nil {
 		return operator.Assignment{}, p.err
 	}
-	a, ok := p.at[agent]
+	a, ok := p.at[bot]
 	if !ok {
-		return operator.Assignment{}, errorx.New(errorx.KindNotFound, "agent not found")
+		return operator.Assignment{}, errorx.New(errorx.KindNotFound, "bot not found")
 	}
 	return a, nil
 }
@@ -64,13 +64,13 @@ func (p *policy) Authorize(_ context.Context, _, _, object grn.GRN, action strin
 }
 
 // proofFixture is one organization's hosted operator, the controller
-// its grant covers for iam:bot.activate, and an agent placed on it.
+// its grant covers for iam:bot.activate, and a bot placed on it.
 type proofFixture struct {
 	now        time.Time
 	org        grn.GRN
 	hosted     grn.GRN
 	controller grn.GRN
-	agent      grn.GRN
+	bot        grn.GRN
 	grant      operator.Grant
 	placements *placements
 	policy     *policy
@@ -79,28 +79,28 @@ type proofFixture struct {
 func newProofFixture() *proofFixture {
 	now := time.Date(2026, time.October, 4, 12, 0, 0, 0, time.UTC)
 	controller := operatorGRN("acme", "controller")
-	agent := agentGRN("acme", "bot")
+	bot := botGRN("acme", "bot")
 	return &proofFixture{
 		now:        now,
 		org:        grn.New(grn.RootOwner, "org", "acme"),
 		hosted:     operatorGRN("acme", "hosted"),
 		controller: controller,
-		agent:      agent,
+		bot:        bot,
 		grant: operator.Grant{Controllers: []grn.GRN{controller}, ExpiresAt: now.Add(time.Hour),
-			Operations: []operator.Operation{operator.OperationAgentActivate}},
-		placements: &placements{at: map[grn.GRN]operator.Assignment{agent: {Assignee: controller, Epoch: "7"}}},
+			Operations: []operator.Operation{operator.OperationBotActivate}},
+		placements: &placements{at: map[grn.GRN]operator.Assignment{bot: {Assignee: controller, Epoch: "7"}}},
 		policy:     &policy{},
 	}
 }
 
-func (f *proofFixture) prove(store operator.GrantStore, agent *grn.GRN) (*operator.ControllerProof, error) {
+func (f *proofFixture) prove(store operator.GrantStore, bot *grn.GRN) (*operator.ControllerProof, error) {
 	svc := operator.NewProofService(store, f.placements, f.policy,
 		operator.Config{Now: func() time.Time { return f.now }})
-	return svc.Prove(context.Background(), f.hosted, f.controller, agent)
+	return svc.Prove(context.Background(), f.hosted, f.controller, bot)
 }
 
 // TestProofService_ProvesAControllerItsGrantCovers holds the session
-// proof, which names no agent. The covering grant is the control; each
+// proof, which names no bot. The covering grant is the control; each
 // refusal differs from it in one thing.
 func TestProofService_ProvesAControllerItsGrantCovers(t *testing.T) {
 	f := newProofFixture()
@@ -125,7 +125,7 @@ func TestProofService_ProvesAControllerItsGrantCovers(t *testing.T) {
 			return currentGrant{grant: &g}
 		}, kind: errorx.KindPermissionDenied},
 		"a grant without iam:bot.activate": {store: func(g operator.Grant) operator.GrantStore {
-			g.Operations = []operator.Operation{operator.OperationAgentCreate, operator.OperationAgentConfigure}
+			g.Operations = []operator.Operation{operator.OperationBotCreate, operator.OperationBotConfigure}
 			return currentGrant{grant: &g}
 		}, kind: errorx.KindPermissionDenied},
 		"a grant for another controller": {store: func(g operator.Grant) operator.GrantStore {
@@ -152,33 +152,33 @@ func TestProofService_ProvesAControllerItsGrantCovers(t *testing.T) {
 	}
 }
 
-// TestProofService_BindsAnAgentToItsCurrentPlacement holds the
-// agent-bound proof. The agent placed on the controller is the control:
-// it answers the assignment's epoch and is decided on the agent itself.
-func TestProofService_BindsAnAgentToItsCurrentPlacement(t *testing.T) {
+// TestProofService_BindsABotToItsCurrentPlacement holds the
+// bot-bound proof. The bot placed on the controller is the control:
+// it answers the assignment's epoch and is decided on the bot itself.
+func TestProofService_BindsABotToItsCurrentPlacement(t *testing.T) {
 	f := newProofFixture()
-	proof, err := f.prove(currentGrant{grant: &f.grant}, &f.agent)
+	proof, err := f.prove(currentGrant{grant: &f.grant}, &f.bot)
 	require.NoError(t, err)
-	assert.Equal(t, &operator.ProvenAgent{Agent: f.agent, Epoch: "7"}, proof.Agent)
-	assert.Equal(t, f.agent, f.policy.object, "an agent's lifecycle is decided on the agent")
+	assert.Equal(t, &operator.ProvenBot{Bot: f.bot, Epoch: "7"}, proof.Bot)
+	assert.Equal(t, f.bot, f.policy.object, "a bot's lifecycle is decided on the bot")
 
-	other := agentGRN("globex", "bot")
-	unplaced := agentGRN("acme", "unplaced")
+	other := botGRN("globex", "bot")
+	unplaced := botGRN("acme", "unplaced")
 	tests := map[string]struct {
-		agent grn.GRN
+		bot   grn.GRN
 		place func(p *placements)
 		kind  errorx.Kind
 	}{
-		"another organization's agent": {agent: other, place: func(p *placements) {
+		"another organization's bot": {bot: other, place: func(p *placements) {
 			p.at[other] = operator.Assignment{Assignee: operatorGRN("acme", "controller"), Epoch: "1"}
 		}, kind: errorx.KindNotFound},
-		"an operator named as the agent": {agent: operatorGRN("acme", "controller"), place: func(*placements) {},
+		"an operator named as the bot": {bot: operatorGRN("acme", "controller"), place: func(*placements) {},
 			kind: errorx.KindNotFound},
-		"an agent assigned nowhere": {agent: unplaced, place: func(*placements) {}, kind: errorx.KindNotFound},
-		"an agent assigned elsewhere": {agent: agentGRN("acme", "bot"), place: func(p *placements) {
-			p.at[agentGRN("acme", "bot")] = operator.Assignment{Assignee: operatorGRN("acme", "other"), Epoch: "8"}
+		"a bot assigned nowhere": {bot: unplaced, place: func(*placements) {}, kind: errorx.KindNotFound},
+		"a bot assigned elsewhere": {bot: botGRN("acme", "bot"), place: func(p *placements) {
+			p.at[botGRN("acme", "bot")] = operator.Assignment{Assignee: operatorGRN("acme", "other"), Epoch: "8"}
 		}, kind: errorx.KindPermissionDenied},
-		"an assignment that could not be read": {agent: agentGRN("acme", "bot"), place: func(p *placements) {
+		"an assignment that could not be read": {bot: botGRN("acme", "bot"), place: func(p *placements) {
 			p.err = errorx.New(errorx.KindInternal, "connection refused")
 		}, kind: errorx.KindUnavailable},
 	}
@@ -186,14 +186,14 @@ func TestProofService_BindsAnAgentToItsCurrentPlacement(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newProofFixture()
 			tt.place(f.placements)
-			proof, err := f.prove(currentGrant{grant: &f.grant}, &tt.agent)
+			proof, err := f.prove(currentGrant{grant: &f.grant}, &tt.bot)
 			require.Error(t, err)
 			assert.Nil(t, proof)
 			assert.Equal(t, tt.kind, errorx.KindOf(err), "%v", err)
 		})
 	}
 
-	t.Run("another organization's agent is refused unread", func(t *testing.T) {
+	t.Run("another organization's bot is refused unread", func(t *testing.T) {
 		f := newProofFixture()
 		_, err := f.prove(currentGrant{grant: &f.grant}, &other)
 		require.Error(t, err)

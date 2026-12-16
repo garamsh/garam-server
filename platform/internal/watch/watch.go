@@ -1,8 +1,8 @@
-// Package watch carries what an agent is doing now to the people
+// Package watch carries what a bot is doing now to the people
 // watching it (ADR-0022), and keeps nothing of it.
 //
 // A watch is a subscription a browser opens and closes, not a setting:
-// an agent nobody is looking at has no row here, no event carried and no
+// a bot nobody is looking at has no row here, no event carried and no
 // entry in any process's memory. What is carried is best effort and
 // never a record — the platform the events come from drops them for a
 // subscriber that falls behind and marks no gap, so anything that has to
@@ -38,19 +38,19 @@ const (
 
 // Sentinels this package answers with.
 var (
-	// ErrNotAgent refuses a caller acting on the events of an agent
+	// ErrNotBot refuses a caller acting on the events of a bot
 	// other than the one it authenticates as.
-	ErrNotAgent = errorx.New(errorx.KindPermissionDenied, "caller is not the agent")
+	ErrNotBot = errorx.New(errorx.KindPermissionDenied, "caller is not the bot")
 	// ErrWatchLapsed reports a watch that is no longer counted, because
 	// its lease ran out or it was closed. The holder of the stream ends
 	// it: an open response nobody forwards to shows silence that reads
-	// as an agent saying nothing.
+	// as a bot saying nothing.
 	ErrWatchLapsed = errorx.New(errorx.KindFailedPrecondition, "watch has lapsed")
 )
 
 // Event is one turn event as an adapter forwarded it. garam carries it
 // and never reads it, so what a kind means and what a body holds are the
-// agent platform's to say.
+// bot platform's to say.
 type Event struct {
 	kind string
 	body string
@@ -83,12 +83,12 @@ func (e Event) Kind() string { return e.kind }
 // may span lines.
 func (e Event) Body() string { return e.body }
 
-// Fence is what an agent's event presents to the agent execution fence
-// (ADR-0080), as the transport authenticated it: the agent, the
+// Fence is what a bot's event presents to the bot execution fence
+// (ADR-0080), as the transport authenticated it: the bot, the
 // certificate its connection verified, and the hash of the execution
 // token its request carries, nil where it carries none.
 type Fence struct {
-	Agent     grn.GRN
+	Bot       grn.GRN
 	Serial    string
 	NotBefore time.Time
 	NotAfter  time.Time

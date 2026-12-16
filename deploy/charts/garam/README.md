@@ -333,13 +333,16 @@ it as `apple-signin`, the way it copies the policy signing key, into
 own account, and `APPLE_PRIVATE_KEY_FILE` names that copy, since garam
 reads a key file only its own account can reach (ADR-0015).
 
-`machine.agentTokenLifetime` defaults to the binary's own `1h` and
-bounds every agent token garam mints (ADR-0100): the binary refuses to
-start outside twenty minutes and twenty-four hours. The agent's
-operator mints the next token once two thirds to three quarters of the
-lifetime has passed, so a quarter of it is the margin its propagation
-into the agent's Pod has to fit in; a deployment whose propagation
-does not fit raises the lifetime rather than refreshing later.
+`machine.botAccessTokenLifetime` defaults to the binary's own `1h` and
+bounds every bot access token garam mints (ADR-0100): the binary
+refuses to start outside twenty minutes and twenty-four hours. The
+bot's operator mints the next token once two thirds to three quarters
+of the lifetime has passed, so a quarter of it is the margin its
+propagation into the bot's Pod has to fit in; a deployment whose
+propagation does not fit raises the lifetime rather than refreshing
+later. Until chart 0.27.0 the setting was `machine.agentTokenLifetime`
+and the variable `GARAM_AGENT_TOKEN_LIFETIME`; neither is read now
+(ADR-0330).
 
 `botUsage.defaultHours` defaults to `100` bot-hours a calendar month
 and `botUsage.warnPercent` to `80`: what each organization may use of

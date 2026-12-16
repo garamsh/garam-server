@@ -96,7 +96,7 @@ func TestSigner_TheHeaderHoldsAlgKidAndTypAndNothingElse(t *testing.T) {
 	header := signedBy(t, newRing(t, keys), keys)
 
 	require.Len(t, keys.keys, 1)
-	assert.Equal(t, map[string]string{"alg": "ES256", "kid": string(keys.keys[0].ID), "typ": "agent-message+jwt"}, header)
+	assert.Equal(t, map[string]string{"alg": "ES256", "kid": string(keys.keys[0].ID), "typ": "bot-message+jwt"}, header)
 }
 
 // TestSigner_SignsUnderTheKeyThatHasBegunAcrossARotation holds which key

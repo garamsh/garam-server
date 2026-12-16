@@ -17,7 +17,7 @@ import (
 // decision (ADR-0078). Every check is read on this request: the
 // caller's own token and registration, then the controller's token
 // exactly as the caller forwarded it, minted for the caller (ADR-0100)
-// and never a GRN the caller asserts, then the grant, a named agent's
+// and never a GRN the caller asserts, then the grant, a named bot's
 // placement and current policy.
 func (s *Server) IntrospectController(w http.ResponseWriter, r *http.Request, controller machinegen.ControllerGrn, params machinegen.IntrospectControllerParams) {
 	if !served(w, params.ContractVersion, authorityValues) {
@@ -42,14 +42,14 @@ func (s *Server) IntrospectController(w http.ResponseWriter, r *http.Request, co
 		return
 	}
 	prove := s.controllerCredential(subject, identity.GRN(), body)
-	var agent *grn.GRN
-	if body.Agent != nil {
-		parsed, err := grn.Parse(*body.Agent)
+	var bot *grn.GRN
+	if body.Bot != nil {
+		parsed, err := grn.Parse(*body.Bot)
 		if err != nil {
-			writeError(w, errorx.Wrap(err, "agent", errorx.KindInvalidArgument))
+			writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 			return
 		}
-		agent = &parsed
+		bot = &parsed
 	}
 	ctx := r.Context()
 	if err := s.rechecker.Recheck(ctx, identity); err != nil {
@@ -73,14 +73,14 @@ func (s *Server) IntrospectController(w http.ResponseWriter, r *http.Request, co
 		writeErrorStatus(w, status, err)
 		return
 	}
-	proof, err := s.proofs.Prove(ctx, identity.GRN(), subject, agent)
+	proof, err := s.proofs.Prove(ctx, identity.GRN(), subject, bot)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	out := machinegen.ControllerProof{Operator: proof.Controller.String(), Org: proof.Org.String()}
-	if proof.Agent != nil {
-		out.Agent = &machinegen.ProvenAgent{Grn: proof.Agent.Agent.String(), Epoch: proof.Agent.Epoch}
+	if proof.Bot != nil {
+		out.Bot = &machinegen.ProvenBot{Grn: proof.Bot.Bot.String(), Epoch: proof.Bot.Epoch}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -376,12 +376,12 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	require.Equal(t, 0, code, "%v", before)
 	assert.Equal(t, map[string]any{"cluster": record, "lastContactAt": nil, "report": nil}, before)
 
-	bot := `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"%s"},
+	subject := `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"%s"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`
 	for _, d := range []struct{ on, id, name string }{{record, "e2e-ours", "reviewer"}, {other["cluster"].(string), "e2e-theirs", "theirs"}} {
 		file := filepath.Join(t.TempDir(), "declare.json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+d.on+`","id":"`+d.id+`","object":`+
-			fmt.Sprintf(bot, d.name)+`}`), 0o600))
+			fmt.Sprintf(subject, d.name)+`}`), 0o600))
 		code, placed := clusterFixture(t, bin, env, "declare", file)
 		require.Equal(t, 0, code, "%v", placed)
 	}
@@ -440,7 +440,7 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, status, "the control: a report past the listener's 1 MiB is read: %v", answered)
 
 	file := filepath.Join(t.TempDir(), "held.json")
-	require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","object":`+fmt.Sprintf(bot, "mira")+`}`), 0o600))
+	require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","object":`+fmt.Sprintf(subject, "mira")+`}`), 0o600))
 	code, held := clusterFixture(t, bin, env, "declare", file)
 	assert.Equal(t, 1, code, "%v", held)
 	assert.Contains(t, held["message"], "cluster-owned", "the latest report shows mira held by the cluster")
@@ -472,11 +472,11 @@ func (c *connector) botProof(tokenURL string) string {
 // decoded body. It carries the bot's process's DPoP proof, and retries
 // once with the nonce a use_dpop_nonce answer carries, as RFC 9449 §8
 // has a client do (ADR-0191).
-func (c *connector) exchangeBot(tokenURL, actor, bot, audience string) (int, map[string]any) {
+func (c *connector) exchangeBot(tokenURL, actor, subject, audience string) (int, map[string]any) {
 	c.t.Helper()
 	form := url.Values{
 		"grant_type":         {"urn:ietf:params:oauth:grant-type:token-exchange"},
-		"subject_token":      {bot},
+		"subject_token":      {subject},
 		"subject_token_type": {"urn:garam:params:oauth:token-type:bot"},
 		"actor_token":        {actor},
 		"actor_token_type":   {"urn:ietf:params:oauth:token-type:access_token"},
@@ -540,10 +540,10 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 		code, placed := clusterFixture(t, bin, env, "declare", file)
 		require.Equal(t, 0, code, "%v", placed)
 	}
-	bot := "grn:" + slug + "/iam/bot/e2e-bot"
+	subject := "grn:" + slug + "/iam/bot/e2e-bot"
 
 	for _, audience := range []string{"", tokenURL} {
-		status, token := c.exchangeBot(tokenURL, actor, bot, audience)
+		status, token := c.exchangeBot(tokenURL, actor, subject, audience)
 		require.Equal(t, http.StatusOK, status, "audience %q: %v", audience, token)
 		assert.Equal(t, "DPoP", token["token_type"], "bound to the bot's process's key")
 		assert.Equal(t, float64(3600), token["expires_in"])
@@ -553,7 +553,7 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 		status, refused, _ := c.poll(value, "", 0)
 		assert.Equal(t, http.StatusUnauthorized, status, "a bot's token is no cluster's: %v", refused)
 	}
-	status, other := c.exchangeBot(tokenURL, actor, bot, "https://ai.garam.sh")
+	status, other := c.exchangeBot(tokenURL, actor, subject, "https://ai.garam.sh")
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "invalid_target", other["error"], "another audience")
 
@@ -568,7 +568,7 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 
 	code, tombstoned := clusterFixture(t, bin, env, "tombstone", "e2e-bot")
 	require.Equal(t, 0, code, "%v", tombstoned)
-	status, gone := c.exchangeBot(tokenURL, actor, bot, "")
+	status, gone := c.exchangeBot(tokenURL, actor, subject, "")
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "invalid_request", gone["error"], "the bot of a tombstoned declaration")
 }

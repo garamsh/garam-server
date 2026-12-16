@@ -113,7 +113,7 @@ func TestPolicyOutbox_AFeedThatIsOffMarksNoInstallation(t *testing.T) {
 
 // TestPolicyEntityState_AnInstanceSitsInItsInstallation holds the
 // state of each: an installation in its organization and among its
-// members, as an agent is, and an instance in its installation alone,
+// members, as a bot is, and an instance in its installation alone,
 // each with its organization; another organization's sit under their
 // own. A record the tables do not hold has no state.
 func TestPolicyEntityState_AnInstanceSitsInItsInstallation(t *testing.T) {

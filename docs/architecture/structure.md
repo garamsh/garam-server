@@ -167,7 +167,7 @@ on are boundaries inside a service.
   reports no `jackc/pgx`. `user` and `org` carry exported fields on what
   their stores persist; `watch`'s `Store` persists no aggregate, so it
   exported none. `platform/internal/machine` had no driver import to
-  move. The other five — `agent`, `message`, `authz`, `operator` and
+  move. The other five — `bot`, `message`, `authz`, `operator` and
   `authn` — still import the driver into the domain package and keep
   their accessors until each follows in its own pull request (#1083), so
   the tree reads in two shapes meanwhile and the rule above is what both

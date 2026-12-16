@@ -12,7 +12,7 @@ import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-const ONE = `${API_URL}/v1/orgs/acme/agents/1c3d5e7f90a2b4c6`;
+const ONE = `${API_URL}/v1/orgs/acme/bots/1c3d5e7f90a2b4c6`;
 
 /** Renders the bot's menu and opens its rename dialog. */
 async function openRename(user: ReturnType<typeof userEvent.setup>) {

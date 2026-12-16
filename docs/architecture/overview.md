@@ -1,10 +1,10 @@
 # Architecture Overview
 
 garam is the core of a workflow management product: identity,
-organization, and authorization for people and autonomous agents that
+organization, and authorization for people and autonomous bots that
 collaborate on a shared plan.
 
-Legacy execution mode, the staged cut-over, every agent definition and
+Legacy execution mode, the staged cut-over, every bot definition and
 the certificate path are gone
 ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)),
 as are the operator enrollment token and shared-secret credential,
@@ -21,9 +21,9 @@ garam's retired templates and the browser's `operatorGrn`
 
 ## In scope
 
-- Identities for users, including organization membership. Agent
-  identity and the operator an agent is assigned to are persisted
-  (ADR-0012); an agent is never an org member (ADR-0014).
+- Identities for users, including organization membership. Bot
+  identity and the operator a bot is assigned to are persisted
+  (ADR-0012); a bot is never an org member (ADR-0014).
 - A listener machine identities authenticate on, `garam serve machine` —
   a process of its own, the third from the one image (ADR-0017). It
   terminates TLS itself, asks for no client certificate, and reads the
@@ -34,7 +34,7 @@ garam's retired templates and the browser's `operatorGrn`
   enrollment, a connected cluster's registration and the token
   exchanges reachable to a caller that holds none, and costs nothing
   elsewhere, because every other operation refuses a request carrying
-  no identity. An agent, an operator, a supervisor and a connected
+  no identity. A bot, an operator, a supervisor and a connected
   cluster authenticate the same way, and none authenticates through a
   user row, a session or a membership.
   What that listener serves has a specification of its own (ADR-0019),
@@ -48,20 +48,20 @@ garam's retired templates and the browser's `operatorGrn`
   handshake so a replaced one is served without a restart (ADR-0040).
   The process holds the key-encryption key its message signing keys are
   sealed under and does not start without it (ADR-0016, ADR-0101).
-- An operator reporting what it sees of an agent's pod, and an agent
+- An operator reporting what it sees of a bot's pod, and a bot
   reporting what it says about itself, each on a route of its own on
   the machine listener (ADR-0053). They are the two facts ADR-0012 puts
-  on an agent and neither route reaches the other's. A report carries
+  on a bot and neither route reaches the other's. A report carries
   the epoch its assignment is on and is accepted only at the current
   one, so the pod a replaced operator left running writes nothing; the
   operator route is bounded by the assignment besides, exactly as the
   token mint is.
-- An organization's members reading the agents it holds, over the
-  browser API under `/v1/orgs/{org}/agents`. An agent is answered with the
+- An organization's members reading the bots it holds, over the
+  browser API under `/v1/orgs/{org}/bots`. A bot is answered with the
   state its operator reports and the state it reports itself, kept as
   the separate facts ADR-0012 makes them, and with the operator or
   standalone supervisor holding it at which epoch. That surface reads
-  only: it assigns no agent and issues no credential.
+  only: it assigns no bot and issues no credential.
 - An organization **registering** an operator, under
   `/v1/orgs/{org}/operators`, and its members reading the list (ADR-0045).
   A record is a GRN, who registered it and when, and it reports
@@ -79,7 +79,7 @@ garam's retired templates and the browser's `operatorGrn`
   by `iam:operator.read`, renaming and describing by
   `iam:operator.update`, replacing or withdrawing a key by
   `iam:operator.reissue` and deleting by `iam:operator.delete`, each
-  named action by action for the reason the agent actions are —
+  named action by action for the reason the bot actions are —
   re-keying and deleting separately from registering, because each
   withdraws what an operator runs on.
 - An organization **delegating** bounded execution authority to a
@@ -88,45 +88,45 @@ garam's retired templates and the browser's `operatorGrn`
   `/v1/orgs/{org}/operation-authorities`, which the operator reads back on
   the machine listener (ADR-0078), where it also proves a controller's
   current authority before each lifecycle decision, creates a managed
-  agent under a member's `iam:bot.create` reference (ADR-0077), and
+  bot under a member's `iam:bot.create` reference (ADR-0077), and
   activates, inspects,
-  deactivates and recovers an agent's execution. A grant is
+  deactivates and recovers a bot's execution. A grant is
   immutable and a replacement or withdrawal is final for what was
   minted under it; every mint, read back and proof is decided from
   current state. Delegating is `iam:operator.delegate`, creating
   `iam:bot.create`, configuring `iam:bot.configure`, recovering
   `iam:bot.recover` and moving one to another controller
   `iam:bot.replace` (ADR-0107). Reading the operator's published
-  templates and profiles, publishing a template version and reading an
-  agent's execution are each an operation of their own, bound to the
+  templates and profiles, publishing a template version and reading a
+  bot's execution are each an operation of their own, bound to the
   exact request target, and the console sends every one only to the
   control endpoint an administrator registered under
   `iam:operator.delegate` (#1170); [operators.md](./operators.md)
   §Delegated operation authority holds the rest.
-- **Approving a PC as a bot's host** for one agent: a member by
+- **Approving a PC as a bot's host** for one bot: a member by
   accepting the organization's bot request (ADR-0315), or an
-  administrator under `/v1/orgs/{org}/agent-enrollments`, by the hash of
+  administrator under `/v1/orgs/{org}/bot-enrollments`, by the hash of
   the host's bootstrap secret and the placement it names, and revoking
   the supervisor that approval registered under
-  `/v1/orgs/{org}/agent-supervisors` (ADR-0082). The host spends the
+  `/v1/orgs/{org}/bot-supervisors` (ADR-0082). The host spends the
   approval on the machine listener for its supervisor's credential,
-  which the supervisor exchanges for tokens, mints its agent's tokens
-  with, and activates that one agent on the execution routes with
+  which the supervisor exchanges for tokens, mints its bot's access tokens
+  with, and activates that one bot on the execution routes with
   (ADR-0100).
   No operator, grant or hosted service is involved. An administrator's
   approving, withdrawing and revoking are `iam:bot.enroll`;
-  [agents.md](./agents.md) §A PC's supervisor holds the rest. The
+  [bot-records.md](./bot-records.md) §A PC's supervisor holds the rest. The
   desktop's `internal/hostedbot` is the host; garam ships no host
   runner (ADR-0328).
-- Messages addressed to an agent are held in a queue one reader at a
+- Messages addressed to a bot are held in a queue one reader at a
   time claims from, stored once per sender key and claimable again when
   a reader dies holding one (ADR-0013). A message is bounded by an
   attempt count and a claim is renewable under a ceiling, which is what
   ADR-0018 rests completion on.
 - Posting, claiming, renewing and completing a message, on the machine
-  listener. A caller acts on messages for the agent it authenticates as
-  and no other; a claim is a long poll, and a message addressed to an
-  agent that does not exist is stored and answered with success rather
+  listener. A caller acts on messages for the bot it authenticates as
+  and no other; a claim is a long poll, and a message addressed to a
+  bot that does not exist is stored and answered with success rather
   than refused (ADR-0013).
 - A sender reading how far a message it sent has got, on the same
   listener (ADR-0055). It reads its own messages and no others, and the
@@ -134,9 +134,9 @@ garam's retired templates and the browser's `operatorGrn`
   no further — are derived from columns the queue already wrote.
   Absence is the answer for a message the thirty-day sweep deleted, and
   the read carries no body: a completed message has none (ADR-0034).
-- **The adapter's delivery loop**, run beside one agent as `garam
+- **The adapter's delivery loop**, run beside one bot as `garam
   adapter` ([adapter.md](./adapter.md)): it claims a message for that
-  agent, posts it into the agent platform's gateway over loopback under
+  bot, posts it into the bot platform's gateway over loopback under
   garam's message identifier with the sender garam verified, and
   completes the claim when the platform says a turn that consumed it
   committed. A turn that fails is an attempt and every completion that
@@ -150,7 +150,7 @@ garam's retired templates and the browser's `operatorGrn`
   (see Out of scope).
 - Whom a caller may post to, decided by policy on that listener
   (ADR-0024). A recipient of another organization is refused before a
-  policy is read, unless it is an agent whose contact its organization
+  policy is read, unless it is a bot whose contact its organization
   made public: the boundary is a precondition rather than a policy
   question, and every message handed out says whether its sender is in
   the recipient's organization, outside it, or unknown
@@ -160,28 +160,28 @@ garam's retired templates and the browser's `operatorGrn`
   grants it every recipient and a policy attached to it narrows that
   with a Deny; what is refused is answered 403 and never stored, which
   is the one refusal on this path that ADR-0013 does not shape.
-- Watching an agent work, while somebody is (ADR-0022). A member of the
+- Watching a bot work, while somebody is (ADR-0022). A member of the
   organization a policy allows opens a server-sent stream under
-  `/v1/orgs/{org}/agents/{agent}/watch` and reads what the agent is saying
+  `/v1/orgs/{org}/bots/{bot}/watch` and reads what the bot is saying
   now; the machine listener takes the turn events an adapter forwards
   and answers every claim and renewal with how many streams garam holds
-  for that agent, which is what says whether to forward at all. Watching
+  for that bot, which is what says whether to forward at all. Watching
   is granted by an action of its own, separate from reading one, and no
   role carries it: a grant arriving with membership is one nobody
   decided, so an organization that wants its members to watch says so in
-  a policy and nobody watches until it does. Nothing accumulates for an
-  agent nobody watches — no row, no event carried, no entry in either
+  a policy and nobody watches until it does. Nothing accumulates for a
+  bot nobody watches — no row, no event carried, no entry in either
   process's memory — and a stream starts where it was opened, because
   there was nothing to replay. The view is best effort and never a
-  record: a gap in it cannot be told from an agent that said nothing, so
+  record: a gap in it cannot be told from a bot that said nothing, so
   what has to be true afterwards comes from the queue.
 - Org / group / project structure; groups and projects are created,
   read, updated, deleted, and populated with members over the HTTP API
   under their organization's paths.
   The web console creates, renames and deletes them and edits their
   members.
-- An agent's contact made public or private over the browser API
-  (`setAgentContact`, `iam:bot.configure`), which lets messages from
+- A bot's contact made public or private over the browser API
+  (`setBotContact`, `iam:bot.configure`), which lets messages from
   other organizations reach it (ADR-0321).
 - Sign-in through a provider abstraction — Google OIDC; server-side
   sessions.
@@ -205,7 +205,7 @@ garam's retired templates and the browser's `operatorGrn`
   organizations are listed and created, members are invited by link and
   the invitation accepted, groups and projects are read, an operator is
   registered and the organization's operators read (ADR-0045), the
-  organization's agents are read — each with the two states its
+  organization's bots are read — each with the two states its
   operator and it report (ADR-0053) (ADR-0009).
   Its shell is a collapsible sidebar over
   `Organizations → organization → section`, and it addresses resources
@@ -261,16 +261,16 @@ garam's retired templates and the browser's `operatorGrn`
   owner decided on 2026-11-27 that it waits, and it stays out of v1
   ([decision on #2102](https://github.com/garamsh/garam/issues/2102#issuecomment-7220047876)).
 - Notifications. Not built now, by the same decision.
-- The rest of the agent surface. An operator creates an agent, mints
-  its tokens and reports what it sees of the pod, the agent reports
+- The rest of the bot surface. An operator creates a bot, mints
+  its tokens and reports what it sees of the pod, the bot reports
   itself, and a message is posted, claimed, renewed and completed (see
-  In scope); what the listener does not serve is deprovisioning an
-  agent. A state is reported and never expired, so nothing tells an
-  agent that has gone quiet from one that is running (ADR-0053). The
+  In scope); what the listener does not serve is deprovisioning a
+  bot. A state is reported and never expired, so nothing tells a
+  bot that has gone quiet from one that is running (ADR-0053). The
   adapter carries messages and forwards nothing (see the watching entry
   below).
 - Telling a sender that its message exhausted its attempts. ADR-0018
-  makes that garam's obligation because the agent platform notifies no
+  makes that garam's obligation because the bot platform notifies no
   sender (Sherlock at
   [`40ef7acd02d134037132b8179380f54c7286d9a8`](https://github.com/garamsh/sherlock/tree/40ef7acd02d134037132b8179380f54c7286d9a8),
   read when the repository was named `gagent`); the queue stops
@@ -279,7 +279,7 @@ garam's retired templates and the browser's `operatorGrn`
   sender can do is ask (see In scope), which answers the question
   without discharging the obligation: ADR-0018 says garam tells, and a
   sender that never asks is still told nothing.
-- The two ends of watching an agent work. garam's half is built (see In
+- The two ends of watching a bot work. garam's half is built (see In
   scope): the stream a browser reads, the watcher count on the poll, and
   the fan-out between the two listeners. Neither end of it is — no
   console route opens the stream, and the adapter forwards nothing: its
@@ -307,7 +307,7 @@ garam's retired templates and the browser's `operatorGrn`
   supervisor serves (ADR-0085) and the Operator control service does not
   yet, acceptance with its peers is unverified (#1157), and the rest is
   unbuilt.
-  [agents.md](./agents.md) §Separated execution carries the target.
+  [bot-records.md](./bot-records.md) §Separated execution carries the target.
 - Chat channels. ADR-0013 makes garam a message API and leaves Slack,
   LINE and the rest to consumers of it; none is built, and whether any
   ships first-party is undecided. Slack and LINE are not built now
@@ -362,7 +362,7 @@ list below is today's tree
   the platform's API both web apps call it through.
 - `garam-cli/` — the one client CLI, the `garam` a person signs in
   with (ADR-0120, ADR-0133, [cli.md](./cli.md)): `login` | `logout` |
-  `whoami` | `orgs` | `operators` | `agents`, the commands derived from
+  `whoami` | `orgs` | `operators` | `bots`, the commands derived from
   the browser API. It reaches the platform through
   `lib/platform-sdk-go/`, the Go client generated from its
   specification, and never imports a service's `internal/`.
@@ -416,7 +416,7 @@ list below is today's tree
 - `platform/internal/operator/` — the record that an organization has an
   operator (ADR-0045), which holds no reported state; the operator's
   keys and the tokens it exchanges them for (ADR-0102).
-- `platform/internal/agent/` — agent identities and the operator each is
+- `platform/internal/bot/` — bot identities and the operator each is
   assigned to.
 - `platform/internal/ca/` — the sealer key material is sealed under
   against a database dump, opened by the key-encryption key (ADR-0016).
@@ -426,8 +426,8 @@ list below is today's tree
   (ADR-0109).
 - `platform/internal/machineapi/` — handlers implementing the
   ServerInterface generated from the machine listener's spec.
-- `platform/internal/message/` — the durable queue a message reaches an
-  agent through; one reader claims a message at a time, whose queue a
+- `platform/internal/message/` — the durable queue a message reaches a
+  bot through; one reader claims a message at a time, whose queue a
   caller may act on is decided here, and every hand-out is signed under
   keys kept here (ADR-0101) or, where the deployment configures one, in
   an OpenBao Transit key `platform/internal/message/transit` reaches
@@ -436,13 +436,13 @@ list below is today's tree
   decides, written with the send's outcome and never with its body
   (ADR-0106).
 - `platform/internal/delivery/` — the adapter's delivery loop: it claims
-  a message for one agent, posts it into that agent's gateway under
+  a message for one bot, posts it into that bot's gateway under
   garam's identifier, completes the claim the platform says committed,
   forwards the platform's outbox, and holds its generation's activation
   ([adapter.md](./adapter.md), ADR-0018, ADR-0079, ADR-0084). It runs
-  beside the agent rather than inside garam, and holds what it is
+  beside the bot rather than inside garam, and holds what it is
   carrying in memory alone.
-- `platform/internal/watch/` — who is watching an agent work, and the
+- `platform/internal/watch/` — who is watching a bot work, and the
   turn events carried to them while they are (ADR-0022). It stores no
   event.
 - `platform/internal/api/` — handlers implementing the generated
@@ -471,11 +471,11 @@ service through a seam of its own to decide what a caller may send, and
 it and `platform/internal/api` never import each other. The earlier
 engine and its wire contract are removed
 ([ADR-0177](./adr/0177-the-earlier-policy-engine-its-serve-command-its-protobuf-module-and-its-tables-are-removed.md)).
-Both surfaces compose four boundaries — the `agent`, `message` and
+Both surfaces compose four boundaries — the `bot`, `message` and
 `operator` domains, and `watch`, which is not a domain (`domains.md`
 §Sub-responsibilities in a boundary of their own). `watch` is extracted
 rather than held by either of them because a watch has a lifecycle
-neither `message` nor `agent` contains, and its two ends fall on
+neither `message` nor `bot` contains, and its two ends fall on
 different listeners — opened on the browser one, fed on the machine one
 — which may not reach each other (ADR-0017, ADR-0022). `delivery` is the
 one package that runs outside garam: it is a client of the machine
@@ -491,9 +491,9 @@ request surface and no domain.
 | `errorx.Error` | `lib/errorx` | typed error with kind |
 | `user.User` | `platform/internal/user` | human identity |
 | `operator.Operator` | `platform/internal/operator` | an organization's record that it has an operator |
-| `agent.Agent` | `platform/internal/agent` | autonomous actor an operator provisions |
-| `agent.Assignment` | `platform/internal/agent` | agent-to-operator binding, fenced by an epoch |
-| `agent.Service` | `platform/internal/agent` | records the state each party reports, and mints an agent's tokens for the operator or supervisor holding it |
+| `bot.Bot` | `platform/internal/bot` | autonomous actor an operator provisions |
+| `bot.Assignment` | `platform/internal/bot` | bot-to-operator binding, fenced by an epoch |
+| `bot.Service` | `platform/internal/bot` | records the state each party reports, and mints a bot's access tokens for the operator or supervisor holding it |
 | `ca.Sealer` | `platform/internal/ca` | seals key material against a database dump |
 | `operator.Service` | `platform/internal/operator` | exchanges a key's signed assertion for a token, and proves an operator by a token shown to another |
 | `machine.Identity` | `platform/internal/machine` | the GRN a token names, with the token's serial and dates |
@@ -507,10 +507,10 @@ request surface and no domain.
 | `audit.Send` | `platform/internal/audit` | one message send as garam decided it: the parties, the decision and the message it stored, never a body (ADR-0106) |
 | `watch.Event` | `platform/internal/watch` | one forwarded turn event, carried and never stored |
 | `watch.Subscription` | `platform/internal/watch` | one open watch: the stream its holder reads |
-| `watch.Service` | `platform/internal/watch` | opens a watch, carries a forwarded event to the watchers of that agent, counts them |
-| `delivery.Service` | `platform/internal/delivery` | the loop beside one agent: claims a message, posts it into the agent's gateway, completes the claim a turn named |
+| `watch.Service` | `platform/internal/watch` | opens a watch, carries a forwarded event to the watchers of that bot, counts them |
+| `delivery.Service` | `platform/internal/delivery` | the loop beside one bot: claims a message, posts it into the bot's gateway, completes the claim a turn named |
 | `org.Organization` | `platform/internal/org` | top-level tenant |
-| `org.Group` | `platform/internal/org` | user/agent bundle |
+| `org.Group` | `platform/internal/org` | user/bot bundle |
 | `org.Project` | `platform/internal/org` | unit of work |
 | `org.Membership` | `platform/internal/org` | user in an org, carries a `Role` |
 | `org.Invitation` | `platform/internal/org` | single-use token into an org |
@@ -534,26 +534,26 @@ request surface and no domain.
 | A password is garam's own credential, not a provider | Argon2id verifies it and the verifier carries its parameters, so they can be raised later; an invitation is what mints the account. | [adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md) |
 | Invitations are token-keyed, not GRN-addressed | The bearer token is the identifier; no new GRN service_type. | [adr/0006-invitation-tokens.md](./adr/0006-invitation-tokens.md) |
 | The console is a sidebar shell over org sections | One structure for switching orgs, moving between sections, and knowing where you are. | [adr/0011-console-shell.md](./adr/0011-console-shell.md) |
-| Agents are provisioned by operators garam never dials | An operator is a peer, so a user can supply their own; garam is never the side that connects. | [adr/0012-agent-operator-model.md](./adr/0012-agent-operator-model.md) |
-| Messages reach an agent by polling, not by push | A queue in Postgres has no connection to route to, so any instance answers any poll. | [adr/0013-agent-messaging.md](./adr/0013-agent-messaging.md) |
-| garam signs every message it hands out | An agent judges a message by a signature that travels with it, not by the path it arrived on, so it can verify garam without trusting garam's transport. | [adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md](./adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md) |
+| Bots are provisioned by operators garam never dials | An operator is a peer, so a user can supply their own; garam is never the side that connects. | [adr/0012-agent-operator-model.md](./adr/0012-agent-operator-model.md) |
+| Messages reach a bot by polling, not by push | A queue in Postgres has no connection to route to, so any instance answers any poll. | [adr/0013-agent-messaging.md](./adr/0013-agent-messaging.md) |
+| garam signs every message it hands out | A bot judges a message by a signature that travels with it, not by the path it arrived on, so it can verify garam without trusting garam's transport. | [adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md](./adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md) |
 | A deployment may hold message signing keys in OpenBao Transit; the file key-encryption key stays the default | Transit signs, so no private half reaches the database or garam's memory, and an optional provider a deployment hosts itself is no vendor every deployment must reach. | [adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md](./adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md) |
 | Every machine caller authenticates with a garam-issued credential and short-lived tokens over server TLS | A token read on every request is withdrawn on the next one, where a certificate stays valid until it expires; a separate listener needs no trusted proxy header. | [adr/0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md](./adr/0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md) |
 | Every legacy path goes now, and the certificate path with them | The owner directed it, and aurora's evidence showed no caller on the certificate path; the sealed authority rows stay until the owner decides their drop. | [adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md) |
 | garam presents one pinned server certificate that rotates without a restart | A server picks its certificate before the client sends one, so per-organization selection is unreachable; every caller pins one root, and a replaced pair is served on the next handshake. | [adr/0040-a-pinned-garam-server-certificate-that-rotates-without-a-restart.md](./adr/0040-a-pinned-garam-server-certificate-that-rotates-without-a-restart.md) |
 | An organization registers an operator | The registration is the record the console lists and the machine listener admits an operator on, so an identity nobody registered is one nothing reports. | [adr/0045-an-organization-registers-an-operator.md](./adr/0045-an-organization-registers-an-operator.md) |
 | An organization deletes an operator, and the record it withdraws is what that operator authenticated on | A route that removed a record and left the credential working was what ADR-0045 refused; the record is what admits the operator's token on every request. | [adr/0070-an-organization-deletes-an-operator-and-the-record-it-withdraws-is-what-that-operator-authenticated-on.md](./adr/0070-an-organization-deletes-an-operator-and-the-record-it-withdraws-is-what-that-operator-authenticated-on.md) |
-| An operator is a machine identity of the same kind as an agent | One mechanism to secure and rotate; the assignment row already bounds what an operator may fetch. | [adr/0015-operator-identity.md](./adr/0015-operator-identity.md) |
+| An operator is a machine identity of the same kind as a bot | One mechanism to secure and rotate; the assignment row already bounds what an operator may fetch. | [adr/0015-operator-identity.md](./adr/0015-operator-identity.md) |
 | Key material garam stores is sealed by a key the process holds, not by a KMS | A database dump opens nothing, and sealing depends on no hosted service. | [adr/0016-ca-key-custody.md](./adr/0016-ca-key-custody.md) |
 | Machine identities are served by a process of their own | The surface that signs messages holds the key-encryption key, and the process serving browsers must not. | [adr/0017-machine-process.md](./adr/0017-machine-process.md) |
-| An agent is watched only while someone is watching | garam cannot dial an adapter, so the poll it already holds carries the watcher count; an unwatched agent costs nothing. | [adr/0022-watching-an-agent.md](./adr/0022-watching-an-agent.md) |
+| A bot is watched only while someone is watching | garam cannot dial an adapter, so the poll it already holds carries the watcher count; an unwatched bot costs nothing. | [adr/0022-watching-an-agent.md](./adr/0022-watching-an-agent.md) |
 | garam publishes a chart that describes its deployment | An executable artefact is checked against the source, and prose was falsified three times in one night; cluster state stays in one place because the consumer holds a values file rather than manifests. | [adr/0042-a-chart-is-the-description-of-a-garam-deployment.md](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md) |
 | A message is completed by the turn-end event naming it | It is the only signal that pairs deterministically; a lost one redelivers, so delivery is at-least-once rather than exactly-once. | [adr/0018-delivery-acknowledgement.md](./adr/0018-delivery-acknowledgement.md) |
 | The machine listener has a specification of its own | One contract per listener: the browser client generates no types for a surface it cannot call, and whoever writes an operator has something to build against. | [adr/0019-machine-openapi-spec.md](./adr/0019-machine-openapi-spec.md) |
 | Liveness and readiness answer on a credential-free port | Restarting is the expensive answer, so only readiness reads a dependency; the machine listener serves its specification's operations alone, so that process gets a port for them. | [adr/0021-liveness-and-readiness.md](./adr/0021-liveness-and-readiness.md) |
 | The web app answers the same two probes | A fourth surface configured differently is configured wrong silently; probing page routes makes navigation a deployment interface, and a readiness that reads the API darkens the console during the outage it should report. | [adr/0023-web-probes.md](./adr/0023-web-probes.md) |
 | Readiness reports what a replica cannot serve without | A probe gated on a dependency every replica shares fails on all of them at once, so it withdraws the fleet instead of degrading it; a replica reloading its policy cache can still answer, and staleness that ever needs refusing is refused by the check. | [adr/0029-readiness-reports-what-a-replica-cannot-serve-without.md](./adr/0029-readiness-reports-what-a-replica-cannot-serve-without.md) |
-| A policy decides what an agent may send | An attachment nothing reads is a control that is not there; the identity's own GRN grants its organization, so closing the gap breaks no working agent, and the boundary out of it is a precondition because no statement could hold it. | [adr/0024-policy-decides-what-an-agent-sends.md](./adr/0024-policy-decides-what-an-agent-sends.md) |
+| A policy decides what a bot may send | An attachment nothing reads is a control that is not there; the identity's own GRN grants its organization, so closing the gap breaks no working bot, and the boundary out of it is a precondition because no statement could hold it. | [adr/0024-policy-decides-what-an-agent-sends.md](./adr/0024-policy-decides-what-an-agent-sends.md) |
 | A cross-organization message needs both organizations' consent | No policy can hold that boundary — a statement names no principal and an attachment cannot name a foreign subject — so what opens it is a relation row both organizations hold and either withdraws. | [adr/0035-a-cross-organization-message-needs-both-organizations-consent.md](./adr/0035-a-cross-organization-message-needs-both-organizations-consent.md) |
 
 ## Non-functional goals

@@ -19,7 +19,7 @@ const KIND: Record<keyof Counts, [one: string, many: string]> = {
   members: ["membership", "memberships"],
   groups: ["team", "teams"],
   projects: ["project", "projects"],
-  agents: ["agent", "agents"],
+  bots: ["agent", "agents"],
   operators: ["operator", "operators"],
   policies: ["policy", "policies"],
   invitations: ["invitation", "invitations"],

@@ -8,6 +8,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Bot struct {
+	Grn               string
+	OrgGrn            string
+	ProvisioningState string
+	RuntimeState      string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	Name              pgtype.Text
+	ProvisioningSince pgtype.Timestamptz
+	RuntimeSince      pgtype.Timestamptz
+	ContactPublic     bool
+}
+
+type BotActivation struct {
+	ID                   pgtype.UUID
+	BotGrn               string
+	RequestID            string
+	Generation           string
+	Epoch                int32
+	Lineage              pgtype.UUID
+	AudienceGrn          string
+	GrantID              string
+	OperationRef         pgtype.Text
+	ReplacesActivationID pgtype.UUID
+	TokenVersion         int64
+	EndedReason          pgtype.Text
+	CreatedAt            pgtype.Timestamptz
+	EndedAt              pgtype.Timestamptz
+}
+
+type BotAssignment struct {
+	BotGrn      string
+	AssigneeGrn string
+	Epoch       int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type BotDeclaration struct {
 	ID          string
 	InstanceGrn string
@@ -30,4 +68,95 @@ type BotDeclarationChange struct {
 	Generation    int64
 	Object        []byte
 	WrittenAt     pgtype.Timestamptz
+}
+
+type BotEnrollment struct {
+	ID                   pgtype.UUID
+	OrgGrn               string
+	BotGrn               string
+	SupervisorGrn        string
+	HostName             string
+	ExpectedAssigneeGrn  pgtype.Text
+	ExpectedEpoch        pgtype.Int4
+	RequestID            string
+	ApprovedBy           string
+	SecretSha256         []byte
+	ExpiresAt            pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	WithdrawnAt          pgtype.Timestamptz
+	ConsumedAt           pgtype.Timestamptz
+	RequestSha256        []byte
+	Epoch                pgtype.Int4
+	Lineage              pgtype.UUID
+	Placement            string
+	ReplacedActivationID pgtype.UUID
+	BotRequestID         pgtype.UUID
+}
+
+type BotEnrollmentApproval struct {
+	ID                  pgtype.UUID
+	OrgGrn              string
+	RequestID           string
+	Placement           string
+	AudienceGrn         string
+	AssigneeGrn         string
+	OperationRef        string
+	CreatedAt           pgtype.Timestamptz
+	BotGrn              pgtype.Text
+	AdmittedAt          pgtype.Timestamptz
+	ReplacedBotGrn      pgtype.Text
+	ExpectedAssigneeGrn pgtype.Text
+	ExpectedEpoch       pgtype.Int4
+	AdmittedEpoch       pgtype.Int4
+	AdmittedLineage     pgtype.UUID
+	Name                pgtype.Text
+}
+
+type BotEvent struct {
+	ID       int64
+	BotGrn   string
+	At       pgtype.Timestamptz
+	Kind     string
+	State    string
+	Previous string
+}
+
+type BotExecution struct {
+	BotGrn             string
+	Lineage            pgtype.UUID
+	ActivationID       pgtype.UUID
+	TokenHash          []byte
+	LatestActivationID pgtype.UUID
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type BotManagedCreation struct {
+	BotGrn        string
+	AudienceGrn   string
+	ControllerGrn string
+	RequestID     string
+	OperationRef  string
+	Epoch         int32
+	Lineage       pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	Name          pgtype.Text
+}
+
+type BotRecovery struct {
+	BotGrn       string
+	RequestID    string
+	OperationRef string
+	BodySha256   []byte
+	Lineage      pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+}
+
+type BotSupervisor struct {
+	Grn          string
+	BotGrn       string
+	EnrollmentID pgtype.UUID
+	HostName     string
+	RegisteredAt pgtype.Timestamptz
+	EndedAt      pgtype.Timestamptz
+	Isolation    string
 }

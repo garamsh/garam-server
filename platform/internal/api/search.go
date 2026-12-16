@@ -8,7 +8,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
@@ -35,13 +35,13 @@ type searchKind struct {
 // them.
 var searchKinds = []searchKind{
 	{apigen.FoundPerson, org.ActionOrgMemberList, (*Server).searchPeople},
-	{apigen.FoundAgent, org.ActionAgentRead, (*Server).searchAgents},
+	{apigen.FoundBot, org.ActionBotRead, (*Server).searchBots},
 	{apigen.FoundTeam, org.ActionGroupRead, (*Server).searchTeams},
 	{apigen.FoundPolicy, org.ActionPolicyRead, (*Server).searchPolicies},
 	{apigen.FoundProject, org.ActionProjectRead, (*Server).searchProjects},
 }
 
-// SearchOrg finds the org's people, agents, teams, policies and
+// SearchOrg finds the org's people, bots, teams, policies and
 // projects whose name or identifier holds q, for the console's palette
 // (#1583). Each kind is authorized as its list is, and a kind the
 // caller may not list is left out.
@@ -126,20 +126,20 @@ func (s *Server) searchPeople(r *http.Request, c *caller, n listfilter.Needle) (
 	return out, nil
 }
 
-// searchAgents finds the org's agents by their identifier or name,
-// leaving out each one whose iam:bot.read c is denied, as listAgents
+// searchBots finds the org's bots by their identifier or name,
+// leaving out each one whose iam:bot.read c is denied, as listBots
 // does.
-func (s *Server) searchAgents(r *http.Request, c *caller, n listfilter.Needle) ([]apigen.FoundObject, error) {
-	agents, err := s.agents.SearchByOrg(r.Context(), c.org, n)
+func (s *Server) searchBots(r *http.Request, c *caller, n listfilter.Needle) ([]apigen.FoundObject, error) {
+	bots, err := s.bots.SearchByOrg(r.Context(), c.org, n)
 	if err != nil {
 		return nil, err
 	}
-	agents, err = visible(s, r, c, org.ActionAgentRead, agents, func(a *agent.Agent) grn.GRN { return a.GRN })
+	bots, err = visible(s, r, c, org.ActionBotRead, bots, func(a *bot.Bot) grn.GRN { return a.GRN })
 	if err != nil {
 		return nil, err
 	}
-	out := make([]apigen.FoundObject, 0, len(agents))
-	for _, a := range agents {
+	out := make([]apigen.FoundObject, 0, len(bots))
+	for _, a := range bots {
 		found := apigen.FoundObject{Grn: a.GRN.String()}
 		if name := a.Name; name != "" {
 			n := string(name)

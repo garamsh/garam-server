@@ -104,9 +104,9 @@ func (q *queue) Status(_ context.Context, sender grn.GRN, id message.ID, maxAtte
 }
 
 // reads is how many times the service went to the queue, by any method.
-// fenceOf is the fence an agent's own request presents. The queue
+// fenceOf is the fence a bot's own request presents. The queue
 // here admits it unread; the fence itself is the store's (ADR-0080).
-func fenceOf(g grn.GRN) *message.Fence { return &message.Fence{Agent: g} }
+func fenceOf(g grn.GRN) *message.Fence { return &message.Fence{Bot: g} }
 
 func (q *queue) reads() int {
 	q.mu.Lock()
@@ -153,13 +153,13 @@ func TestNewService_RefusesAConfigurationThatDeliversNothing(t *testing.T) {
 
 // TestService_ActsOnlyOnTheQueueTheCallerIsAddressedBy is the whole of
 // the authorization on this domain. Each refusal sits beside the same
-// call made by the agent the message is addressed to, so a refusal that
+// call made by the bot the message is addressed to, so a refusal that
 // held for every caller would fail here: what discriminates is the one
 // comparison, and the queue is not reached at all when it refuses.
 func TestService_ActsOnlyOnTheQueueTheCallerIsAddressedBy(t *testing.T) {
 	ctx := context.Background()
 	bot, stranger := recipientGRN(), grn.New("acme", "bot", "other")
-	// A GRN carries its organization, so an agent of another
+	// A GRN carries its organization, so a bot of another
 	// organization is refused by the same comparison.
 	foreign := grn.New("globex", "bot", "bot")
 
@@ -299,7 +299,7 @@ func TestService_ClaimStopsWaitingWhenTheCallerDoes(t *testing.T) {
 
 // TestService_PostsToARecipientNothingKnowsAbout keeps ADR-0013's rule
 // at the service: the recipient is an address rather than a row that
-// has to exist, so a message to an agent garam has never heard of is
+// has to exist, so a message to a bot garam has never heard of is
 // stored like any other. What is refused is a message nothing could be
 // done with at all.
 func TestService_PostsToARecipientNothingKnowsAbout(t *testing.T) {

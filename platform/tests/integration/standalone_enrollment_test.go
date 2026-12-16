@@ -19,7 +19,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
 
@@ -41,7 +41,7 @@ func newStandaloneHost(t *testing.T) standaloneHost {
 }
 
 // approval is the body an administrator approves h with. replaces is
-// nil for a new agent.
+// nil for a new bot.
 func (h standaloneHost) approval(t *testing.T, expiresAt time.Time, replaces map[string]any) string {
 	t.Helper()
 	secret := sha256.Sum256([]byte(h.secret))
@@ -80,24 +80,24 @@ func (s *executionStack) browse(t *testing.T, method, path string, cookie *http.
 
 func (s *executionStack) approve(t *testing.T, cookie *http.Cookie, org, body string) (int, string) {
 	t.Helper()
-	return s.browse(t, http.MethodPost, "/v1/orgs/"+org+"/agent-enrollments", cookie, body)
+	return s.browse(t, http.MethodPost, "/v1/orgs/"+org+"/bot-enrollments", cookie, body)
 }
 
 // approved approves h as acme's owner and answers the approval.
-func (s *executionStack) approved(t *testing.T, h standaloneHost, replaces map[string]any) machinegenAgentEnrollment {
+func (s *executionStack) approved(t *testing.T, h standaloneHost, replaces map[string]any) machinegenBotEnrollment {
 	t.Helper()
 	status, body := s.approve(t, s.owner, "acme", h.approval(t, time.Now().Add(time.Hour), replaces))
 	require.Equal(t, http.StatusCreated, status, body)
-	var e machinegenAgentEnrollment
+	var e machinegenBotEnrollment
 	require.NoError(t, json.Unmarshal([]byte(body), &e))
 	return e
 }
 
-// machinegenAgentEnrollment is the browser surface's answer to an
+// machinegenBotEnrollment is the browser surface's answer to an
 // approval, read here without importing that surface's package twice.
-type machinegenAgentEnrollment struct {
+type machinegenBotEnrollment struct {
 	ID            string `json:"id"`
-	AgentGrn      string `json:"agentGrn"`
+	BotGrn        string `json:"botGrn"`
 	SupervisorGrn string `json:"supervisorGrn"`
 	Spent         bool   `json:"spent"`
 }
@@ -107,29 +107,29 @@ type machinegenAgentEnrollment struct {
 // holding no credential yet has.
 func (s *executionStack) spend(t *testing.T, secret, body string) reply {
 	t.Helper()
-	got, err := s.exchange(anonymousMachineClient(t), http.MethodPost, "/agent-enrollments",
-		agent.CredentialStandaloneContractVersion, "Garam-Bootstrap "+secret, body)
+	got, err := s.exchange(anonymousMachineClient(t), http.MethodPost, "/bot-enrollments",
+		bot.CredentialStandaloneContractVersion, "Garam-Bootstrap "+secret, body)
 	require.NoError(t, err)
-	assert.Equal(t, agent.CredentialStandaloneContractVersion, got.version, "every standalone answer names its contract")
+	assert.Equal(t, bot.CredentialStandaloneContractVersion, got.version, "every standalone answer names its contract")
 	return got
 }
 
-// standaloneAgent is a host after its enrollment: its agent and
+// standaloneBot is a host after its enrollment: its bot and
 // supervisor, the supervisor's credential, a client presenting the
-// token the supervisor exchanged it for, and the agent's token for
+// token the supervisor exchanged it for, and the bot's token for
 // garam, which the supervisor minted and forwards on activation, with
 // a client presenting it.
-type standaloneAgent struct {
-	agent         grn.GRN
-	supervisor    grn.GRN
-	epoch         int
-	credential    string
-	supervisorTLS *http.Client
-	agentTLS      *http.Client
-	agentToken    string
+type standaloneBot struct {
+	bot            grn.GRN
+	supervisor     grn.GRN
+	epoch          int
+	credential     string
+	supervisorTLS  *http.Client
+	botTLS         *http.Client
+	botAccessToken string
 }
 
-func (s *executionStack) enrolled(t *testing.T, _ standaloneHost, got reply) standaloneAgent {
+func (s *executionStack) enrolled(t *testing.T, _ standaloneHost, got reply) standaloneBot {
 	t.Helper()
 	c := credentialOf(t, got)
 	var e machinegen.StandaloneEnrollment
@@ -137,14 +137,14 @@ func (s *executionStack) enrolled(t *testing.T, _ standaloneHost, got reply) sta
 	epoch, err := strconv.Atoi(e.Epoch)
 	require.NoError(t, err)
 	supervisor := s.supervisorToken(t, c.credential)
-	minted := s.send(t, tokenPresenting(t, supervisor), http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens",
+	minted := s.send(t, tokenPresenting(t, supervisor), http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens",
 		operator.TokenContractVersion, "", `{}`)
 	require.Equal(t, http.StatusCreated, minted.status, minted.body)
-	var own machinegen.AgentToken
+	var own machinegen.BotAccessToken
 	require.NoError(t, json.Unmarshal([]byte(minted.body), &own))
-	return standaloneAgent{
-		agent: c.agent, supervisor: c.supervisor, epoch: epoch, credential: c.credential,
-		supervisorTLS: tokenPresenting(t, supervisor), agentTLS: tokenPresenting(t, own.Token), agentToken: own.Token,
+	return standaloneBot{
+		bot: c.bot, supervisor: c.supervisor, epoch: epoch, credential: c.credential,
+		supervisorTLS: tokenPresenting(t, supervisor), botTLS: tokenPresenting(t, own.Token), botAccessToken: own.Token,
 	}
 }
 
@@ -159,20 +159,20 @@ func (s *executionStack) supervisorToken(t *testing.T, credential string) string
 }
 
 // standaloneOf enrolls a new standalone host and points the stack's
-// agent at its agent, so the protected-call helpers act on it.
-func (s *executionStack) standaloneOf(t *testing.T) (standaloneHost, standaloneAgent) {
+// bot at its bot, so the protected-call helpers act on it.
+func (s *executionStack) standaloneOf(t *testing.T) (standaloneHost, standaloneBot) {
 	t.Helper()
 	h := newStandaloneHost(t)
 	s.approved(t, h, nil)
 	e := s.enrolled(t, h, s.spend(t, h.secret, h.enrollment(t)))
-	s.agent, s.epoch = e.agent, e.epoch
+	s.bot, s.epoch = e.bot, e.epoch
 	return h, e
 }
 
 // TestStandalone_AnApprovedHostEnrollsWithoutAnOperator covers the
 // approval and its spending end to end: only an administrator approves,
-// only the approved request spends it, a retry answers the agent the
-// first did, and what it writes is an agent fenced from birth held by
+// only the approved request spends it, a retry answers the bot the
+// first did, and what it writes is a bot fenced from birth held by
 // its supervisor, with no operator record, grant or managed creation.
 func TestStandalone_AnApprovedHostEnrollsWithoutAnOperator(t *testing.T) {
 	p := pool(t)
@@ -189,7 +189,7 @@ func TestStandalone_AnApprovedHostEnrollsWithoutAnOperator(t *testing.T) {
 	request := h.approval(t, time.Now().Add(time.Hour), nil)
 	status, body = s.approve(t, s.owner, "acme", request)
 	require.Equal(t, http.StatusCreated, status, body)
-	var approval machinegenAgentEnrollment
+	var approval machinegenBotEnrollment
 	require.NoError(t, json.Unmarshal([]byte(body), &approval))
 	assert.False(t, approval.Spent)
 
@@ -207,14 +207,14 @@ func TestStandalone_AnApprovedHostEnrollsWithoutAnOperator(t *testing.T) {
 	first := s.spend(t, h.secret, h.enrollment(t))
 	require.Equal(t, http.StatusCreated, first.status, first.body)
 	e := s.enrolled(t, h, first)
-	assert.Equal(t, approval.AgentGrn, e.agent.String(), "the GRN was bound at approval")
+	assert.Equal(t, approval.BotGrn, e.bot.String(), "the GRN was bound at approval")
 	assert.Equal(t, approval.SupervisorGrn, e.supervisor.String())
 	assert.Equal(t, 1, e.epoch)
 
 	retry := s.spend(t, h.secret, h.enrollment(t))
 	assert.Equal(t, http.StatusOK, retry.status, retry.body)
 	retried := credentialOf(t, retry)
-	assert.Equal(t, e.agent, retried.agent, "a retry answers the recorded agent")
+	assert.Equal(t, e.bot, retried.bot, "a retry answers the recorded bot")
 	assert.Equal(t, e.supervisor, retried.supervisor)
 	other := h
 	other.requestID = "another-request"
@@ -225,75 +225,75 @@ func TestStandalone_AnApprovedHostEnrollsWithoutAnOperator(t *testing.T) {
 	var assignee string
 	var epoch int
 	require.NoError(t, s.pool.QueryRow(ctx,
-		`SELECT a.assignee_grn, a.epoch FROM agent_assignments a JOIN agent_executions x USING (agent_grn) WHERE agent_grn = $1`,
-		e.agent.String()).Scan(&assignee, &epoch))
+		`SELECT a.assignee_grn, a.epoch FROM bot_assignments a JOIN bot_executions x USING (bot_grn) WHERE bot_grn = $1`,
+		e.bot.String()).Scan(&assignee, &epoch))
 	assert.Equal(t, e.supervisor.String(), assignee)
 	assert.Equal(t, 1, epoch)
 	assert.Equal(t, operatorsBefore, countRows(t, s.pool, `SELECT count(*) FROM operators`), "no operator is registered for it")
-	assert.Zero(t, countRows(t, s.pool, `SELECT count(*) FROM agent_managed_creations WHERE agent_grn = $1`, e.agent.String()))
-	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM agents WHERE grn = $1`, e.agent.String()),
+	assert.Zero(t, countRows(t, s.pool, `SELECT count(*) FROM bot_managed_creations WHERE bot_grn = $1`, e.bot.String()))
+	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM bots WHERE grn = $1`, e.bot.String()),
 		"a retry wrote no second identity")
 }
 
-// TestStandalone_TheSupervisorActivatesItsOwnAgentAndNothingElse covers
+// TestStandalone_TheSupervisorActivatesItsOwnBotAndNothingElse covers
 // the supervisor's lifecycle authority on the existing execution
-// routes: it activates, inspects and deactivates its agent's
+// routes: it activates, inspects and deactivates its bot's
 // generation, and nothing else holds that authority for it — not the
-// agent's own token, not the hosted operator, and not the
-// supervisor over another agent or for a recovery.
-func TestStandalone_TheSupervisorActivatesItsOwnAgentAndNothingElse(t *testing.T) {
+// bot's own token, not the hosted operator, and not the
+// supervisor over another bot or for a recovery.
+func TestStandalone_TheSupervisorActivatesItsOwnBotAndNothingElse(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	legacy := s.agent
+	legacy := s.bot
 	_, e := s.standaloneOf(t)
 
-	// Before any activation the agent's protected calls are refused:
+	// Before any activation the bot's protected calls are refused:
 	// fenced from birth, a call with no token has nothing to match.
-	s.open(t, e.agentTLS)
-	allRefused(t, s.protectedCalls(t, e.agentTLS, ""), http.StatusUnauthorized, "no activation yet")
+	s.open(t, e.botTLS)
+	allRefused(t, s.protectedCalls(t, e.botTLS, ""), http.StatusUnauthorized, "no activation yet")
 
-	byRuntime := s.activate(t, e.agentTLS, "a-runtime", generationOf(1), nil, e.agentToken)
-	assert.Equal(t, http.StatusForbidden, byRuntime.status, "the agent's own token activates nothing: %s", byRuntime.body)
-	byHosted := s.activate(t, s.hostedTLS, "a-hosted", generationOf(1), nil, e.agentToken)
-	assert.Equal(t, http.StatusForbidden, byHosted.status, "no grant covers a supervisor's agent: %s", byHosted.body)
+	byRuntime := s.activate(t, e.botTLS, "a-runtime", generationOf(1), nil, e.botAccessToken)
+	assert.Equal(t, http.StatusForbidden, byRuntime.status, "the bot's own token activates nothing: %s", byRuntime.body)
+	byHosted := s.activate(t, s.hostedTLS, "a-hosted", generationOf(1), nil, e.botAccessToken)
+	assert.Equal(t, http.StatusForbidden, byHosted.status, "no grant covers a supervisor's bot: %s", byHosted.body)
 
-	got := s.activate(t, e.supervisorTLS, "a-1", generationOf(1), nil, e.agentToken)
+	got := s.activate(t, e.supervisorTLS, "a-1", generationOf(1), nil, e.botAccessToken)
 	require.Equal(t, http.StatusCreated, got.status, "the first activation rests on the approval: %s", got.body)
 	var a machinegen.Activation
 	require.NoError(t, json.Unmarshal([]byte(got.body), &a))
-	assert.Equal(t, e.agent.String(), a.Grn)
-	allAdmitted(t, s.protectedCalls(t, e.agentTLS, a.Token), "the activation's token")
+	assert.Equal(t, e.bot.String(), a.Grn)
+	allAdmitted(t, s.protectedCalls(t, e.botTLS, a.Token), "the activation's token")
 
 	// The supervisor's token reaches no collaboration or operator route;
-	// an agent of the organization posting is the control.
-	posted := s.send(t, s.peerTLS, http.MethodPost, "/messages", "", "", submissionTo(e.agent, s.key()))
+	// a bot of the organization posting is the control.
+	posted := s.send(t, s.peerTLS, http.MethodPost, "/messages", "", "", submissionTo(e.bot, s.key()))
 	assert.Equal(t, http.StatusCreated, posted.status, "the control: an ordinary sender posts: %s", posted.body)
 	for _, route := range []struct{ method, path, body string }{
-		{http.MethodPost, "/messages", submissionTo(e.agent, s.key())},
-		{http.MethodPost, s.agentPath("/claims"), ""},
+		{http.MethodPost, "/messages", submissionTo(e.bot, s.key())},
+		{http.MethodPost, s.botPath("/claims"), ""},
 	} {
 		got := s.send(t, e.supervisorTLS, route.method, route.path, "", "", route.body)
 		assert.Equal(t, http.StatusForbidden, got.status, "%s %s: %s", route.method, route.path, got.body)
 		assert.Contains(t, got.body, "lifecycle routes alone", "%s %s", route.method, route.path)
 	}
 
-	in := s.introspect(t, e.supervisorTLS, e.agentToken, &[]agent.Generation{generationOf(1)}[0])
+	in := s.introspect(t, e.supervisorTLS, e.botAccessToken, &[]bot.Generation{generationOf(1)}[0])
 	require.Equal(t, http.StatusOK, in.status, in.body)
 	assert.Contains(t, in.body, `"assignee":"`+e.supervisor.String()+`"`)
 
-	s.agent = legacy
+	s.bot = legacy
 	elsewhere := s.activate(t, e.supervisorTLS, "a-other", generationOf(2), nil, s.forwarded)
-	assert.Equal(t, http.StatusForbidden, elsewhere.status, "a supervisor holds one agent: %s", elsewhere.body)
-	s.agent = e.agent
+	assert.Equal(t, http.StatusForbidden, elsewhere.status, "a supervisor holds one bot: %s", elsewhere.body)
+	s.bot = e.bot
 	raw, err := json.Marshal(map[string]string{"requestId": "x", "epoch": strconv.Itoa(e.epoch)})
 	require.NoError(t, err)
-	recovery := s.send(t, e.supervisorTLS, http.MethodPost, s.agentPath("/credential-recovery"), agent.TokenExecutionContractVersion,
+	recovery := s.send(t, e.supervisorTLS, http.MethodPost, s.botPath("/credential-recovery"), bot.TokenExecutionContractVersion,
 		"Garam-Operation anything", string(raw))
 	assert.Equal(t, http.StatusForbidden, recovery.status, "recovery is an administrator's new approval: %s", recovery.body)
 
-	ended := s.lifecycle(t, e.supervisorTLS, s.agentPath("/activations/"+a.ActivationId+"/deactivation"), "", "")
+	ended := s.lifecycle(t, e.supervisorTLS, s.botPath("/activations/"+a.ActivationId+"/deactivation"), "", "")
 	require.Equal(t, http.StatusOK, ended.status, ended.body)
-	allRefused(t, s.protectedCalls(t, e.agentTLS, a.Token), http.StatusForbidden, "a deactivated token")
+	allRefused(t, s.protectedCalls(t, e.botTLS, a.Token), http.StatusForbidden, "a deactivated token")
 }
 
 // TestStandalone_BootstrapRefusals covers each way an approval stops
@@ -306,7 +306,7 @@ func TestStandalone_BootstrapRefusals(t *testing.T) {
 
 	expired := newStandaloneHost(t)
 	s.approved(t, expired, nil)
-	_, err := s.pool.Exec(ctx, `UPDATE agent_enrollments SET expires_at = now() - interval '1 second' WHERE request_id = $1`, expired.requestID)
+	_, err := s.pool.Exec(ctx, `UPDATE bot_enrollments SET expires_at = now() - interval '1 second' WHERE request_id = $1`, expired.requestID)
 	require.NoError(t, err)
 	got := s.spend(t, expired.secret, expired.enrollment(t))
 	assert.Equal(t, http.StatusUnauthorized, got.status, "expired: %s", got.body)
@@ -315,9 +315,9 @@ func TestStandalone_BootstrapRefusals(t *testing.T) {
 
 	withdrawn := newStandaloneHost(t)
 	w := s.approved(t, withdrawn, nil)
-	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+w.ID, s.member, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+w.ID, s.member, "")
 	assert.Equal(t, http.StatusForbidden, status, "a member withdraws nothing: %s", body)
-	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+w.ID, s.owner, "")
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+w.ID, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 	got = s.spend(t, withdrawn.secret, withdrawn.enrollment(t))
 	assert.Equal(t, http.StatusUnauthorized, got.status, "withdrawn: %s", got.body)
@@ -335,38 +335,38 @@ func TestStandalone_BootstrapRefusals(t *testing.T) {
 	// the action again, and a spent approval is not withdrawn.
 	got = s.spend(t, demoted.secret, demoted.enrollment(t))
 	require.Equal(t, http.StatusCreated, got.status, got.body)
-	var spent machinegenAgentEnrollment
+	var spent machinegenBotEnrollment
 	status, body = s.approve(t, s.owner, "acme", demoted.approval(t, time.Now().Add(time.Hour), nil))
 	assert.Equal(t, http.StatusConflict, status, "another expiry is another request: %s", body)
-	require.NoError(t, s.pool.QueryRow(ctx, `SELECT id::text FROM agent_enrollments WHERE request_id = $1`, demoted.requestID).Scan(&spent.ID))
-	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+spent.ID, s.owner, "")
+	require.NoError(t, s.pool.QueryRow(ctx, `SELECT id::text FROM bot_enrollments WHERE request_id = $1`, demoted.requestID).Scan(&spent.ID))
+	status, body = s.browse(t, http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+spent.ID, s.owner, "")
 	assert.Equal(t, http.StatusConflict, status, "a spent approval is revoked, not withdrawn: %s", body)
 }
 
 // TestStandalone_ReplacementFencesTheFormerHolderAndLineage covers an
-// administrator replacing a supervisor for the same GRN: the agent
+// administrator replacing a supervisor for the same GRN: the bot
 // moves to the next epoch and a new lineage, the former supervisor and
-// every earlier agent token stop acting on connections already open, an
+// every earlier bot access token stop acting on connections already open, an
 // approval of the same assignment made earlier cannot spend over the
 // newer one, and the first enrollment no longer replays.
 func TestStandalone_ReplacementFencesTheFormerHolderAndLineage(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	h, e := s.standaloneOf(t)
-	got := s.activate(t, e.supervisorTLS, "r-1", generationOf(1), nil, e.agentToken)
+	got := s.activate(t, e.supervisorTLS, "r-1", generationOf(1), nil, e.botAccessToken)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	var a machinegen.Activation
 	require.NoError(t, json.Unmarshal([]byte(got.body), &a))
-	s.open(t, e.agentTLS)
+	s.open(t, e.botTLS)
 	s.open(t, e.supervisorTLS)
 
-	replaces := map[string]any{"agentGrn": e.agent.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch}
+	replaces := map[string]any{"botGrn": e.bot.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch}
 	stale, next := newStandaloneHost(t), newStandaloneHost(t)
 	s.approved(t, stale, replaces)
 	s.approved(t, next, replaces)
 
 	r := s.enrolled(t, next, s.spend(t, next.secret, next.enrollment(t)))
-	assert.Equal(t, e.agent, r.agent, "a replacement keeps the GRN")
+	assert.Equal(t, e.bot, r.bot, "a replacement keeps the GRN")
 	assert.Equal(t, e.epoch+1, r.epoch)
 	assert.NotEqual(t, e.supervisor, r.supervisor)
 
@@ -377,57 +377,57 @@ func TestStandalone_ReplacementFencesTheFormerHolderAndLineage(t *testing.T) {
 	assert.NotContains(t, replay.body, "credential")
 
 	// The former lineage's token is refused on the next request.
-	allRefused(t, s.protectedCalls(t, e.agentTLS, a.Token), http.StatusUnauthorized, "the former lineage")
-	former := s.activate(t, e.supervisorTLS, "r-2", generationOf(2), nil, r.agentToken)
+	allRefused(t, s.protectedCalls(t, e.botTLS, a.Token), http.StatusUnauthorized, "the former lineage")
+	former := s.activate(t, e.supervisorTLS, "r-2", generationOf(2), nil, r.botAccessToken)
 	assert.Equal(t, http.StatusUnauthorized, former.status, "the former supervisor on its open connection: %s", former.body)
 	assert.True(t, former.reused)
 
 	s.epoch = r.epoch
-	before := s.introspect(t, r.supervisorTLS, e.agentToken, nil)
+	before := s.introspect(t, r.supervisorTLS, e.botAccessToken, nil)
 	assert.Equal(t, http.StatusUnprocessableEntity, before.status,
-		"the former supervisor's agent token proves nothing to its successor: %s", before.body)
-	now := s.introspect(t, r.supervisorTLS, r.agentToken, nil)
+		"the former supervisor's bot access token proves nothing to its successor: %s", before.body)
+	now := s.introspect(t, r.supervisorTLS, r.botAccessToken, nil)
 	require.Equal(t, http.StatusOK, now.status, now.body)
 	assert.Contains(t, now.body, `"credential":"current"`, "the control: the enrolled one is current")
-	got = s.activate(t, r.supervisorTLS, "r-3", generationOf(3), &a.ActivationId, r.agentToken)
+	got = s.activate(t, r.supervisorTLS, "r-3", generationOf(3), &a.ActivationId, r.botAccessToken)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	var b machinegen.Activation
 	require.NoError(t, json.Unmarshal([]byte(got.body), &b))
-	s.open(t, r.agentTLS)
-	allAdmitted(t, s.protectedCalls(t, r.agentTLS, b.Token), "the replacement's lineage and activation")
+	s.open(t, r.botTLS)
+	allAdmitted(t, s.protectedCalls(t, r.botTLS, b.Token), "the replacement's lineage and activation")
 }
 
 // TestStandalone_RevocationEndsTheSupervisorAndItsActivation covers an
-// administrator revoking a supervisor: its agent's activation ends and
+// administrator revoking a supervisor: its bot's activation ends and
 // its pending approvals are withdrawn in the same transaction, on
 // connections already open.
 func TestStandalone_RevocationEndsTheSupervisorAndItsActivation(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	_, e := s.standaloneOf(t)
-	got := s.activate(t, e.supervisorTLS, "v-1", generationOf(1), nil, e.agentToken)
+	got := s.activate(t, e.supervisorTLS, "v-1", generationOf(1), nil, e.botAccessToken)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	var a machinegen.Activation
 	require.NoError(t, json.Unmarshal([]byte(got.body), &a))
 	pending := newStandaloneHost(t)
-	s.approved(t, pending, map[string]any{"agentGrn": e.agent.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch})
-	s.open(t, e.agentTLS)
+	s.approved(t, pending, map[string]any{"botGrn": e.bot.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch})
+	s.open(t, e.botTLS)
 	s.open(t, e.supervisorTLS)
 
-	path := "/v1/orgs/acme/agent-supervisors/" + e.supervisor.Identifier
+	path := "/v1/orgs/acme/bot-supervisors/" + e.supervisor.Identifier
 	fresh := func() *http.Client { return anonymousMachineClient(t) }
 	identity := s.send(t, fresh(), http.MethodPost, "/tokens", operator.TokenContractVersion, "Garam-Credential "+e.credential, `{}`)
 	assert.Equal(t, http.StatusCreated, identity.status, "the control: a current supervisor exchanges its credential: %s", identity.body)
 	status, body := s.browse(t, http.MethodDelete, path, s.member, "")
 	assert.Equal(t, http.StatusForbidden, status, "a member revokes nothing: %s", body)
-	allAdmitted(t, s.protectedCalls(t, e.agentTLS, a.Token), "the control: still admitted before the revocation")
+	allAdmitted(t, s.protectedCalls(t, e.botTLS, a.Token), "the control: still admitted before the revocation")
 
 	status, body = s.browse(t, http.MethodDelete, path, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 	identity = s.send(t, fresh(), http.MethodPost, "/tokens", operator.TokenContractVersion, "Garam-Credential "+e.credential, `{}`)
 	assert.Equal(t, http.StatusUnauthorized, identity.status, "a revoked supervisor's credential exchanges nothing: %s", identity.body)
-	allRefused(t, s.protectedCalls(t, e.agentTLS, a.Token), http.StatusForbidden, "the revoked supervisor's activation")
-	lifecycle := s.activate(t, e.supervisorTLS, "v-2", generationOf(2), &a.ActivationId, e.agentToken)
+	allRefused(t, s.protectedCalls(t, e.botTLS, a.Token), http.StatusForbidden, "the revoked supervisor's activation")
+	lifecycle := s.activate(t, e.supervisorTLS, "v-2", generationOf(2), &a.ActivationId, e.botAccessToken)
 	assert.Equal(t, http.StatusUnauthorized, lifecycle.status, "a revoked supervisor on its open connection: %s", lifecycle.body)
 	withdrawn := s.spend(t, pending.secret, pending.enrollment(t))
 	assert.Equal(t, http.StatusUnauthorized, withdrawn.status, "a pending approval cannot undo the revocation: %s", withdrawn.body)
@@ -438,7 +438,7 @@ func TestStandalone_RevocationEndsTheSupervisorAndItsActivation(t *testing.T) {
 // spending is spend for a goroutine, which cannot fail the test.
 func (s *executionStack) spending(client *http.Client, h standaloneHost, body string) func() (reply, error) {
 	return func() (reply, error) {
-		return s.exchange(client, http.MethodPost, "/agent-enrollments", agent.CredentialStandaloneContractVersion, "Garam-Bootstrap "+h.secret, body)
+		return s.exchange(client, http.MethodPost, "/bot-enrollments", bot.CredentialStandaloneContractVersion, "Garam-Bootstrap "+h.secret, body)
 	}
 }
 
@@ -468,29 +468,29 @@ func TestStandalone_AWithdrawalAndASpendingNeverBothTakeEffect(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	anonymous := anonymousMachineClient(t)
-	lock := `SELECT 1 FROM agent_enrollments WHERE id = $1 FOR UPDATE`
+	lock := `SELECT 1 FROM bot_enrollments WHERE id = $1 FOR UPDATE`
 
 	h := newStandaloneHost(t)
 	e := s.approved(t, h, nil)
 	spent, withdrawn := s.queuedBehind(t, lock, e.ID,
 		s.spending(anonymous, h, h.enrollment(t)),
-		s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+e.ID, s.owner))
+		s.browsing(http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+e.ID, s.owner))
 	assert.Equal(t, http.StatusCreated, spent.status, spent.body)
 	assert.Equal(t, http.StatusConflict, withdrawn.status, "a spent approval is not withdrawn: %s", withdrawn.body)
 
 	h = newStandaloneHost(t)
 	e = s.approved(t, h, nil)
 	withdrawn, spent = s.queuedBehind(t, lock, e.ID,
-		s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-enrollments/"+e.ID, s.owner),
+		s.browsing(http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+e.ID, s.owner),
 		s.spending(anonymous, h, h.enrollment(t)))
 	assert.Equal(t, http.StatusNoContent, withdrawn.status, withdrawn.body)
 	assert.Equal(t, http.StatusUnauthorized, spent.status, "read before the withdrawal, refused after it: %s", spent.body)
-	assert.Zero(t, countRows(t, s.pool, `SELECT count(*) FROM agents WHERE grn = $1`, e.AgentGrn))
+	assert.Zero(t, countRows(t, s.pool, `SELECT count(*) FROM bots WHERE grn = $1`, e.BotGrn))
 }
 
 // TestStandalone_ARevocationAndAReplacementLeaveOneOutcome queues a
 // revocation and a pending replacement of the same supervisor behind
-// the agent's execution row, in both orders: the revocation withdraws
+// the bot's execution row, in both orders: the revocation withdraws
 // the replacement, or the replacement ends the registration the
 // revocation names. Either way exactly one registration, or none, is
 // current.
@@ -502,26 +502,26 @@ func TestStandalone_ARevocationAndAReplacementLeaveOneOutcome(t *testing.T) {
 	for _, revokeFirst := range []bool{true, false} {
 		_, e := s.standaloneOf(t)
 		next := newStandaloneHost(t)
-		s.approved(t, next, map[string]any{"agentGrn": e.agent.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch})
-		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
+		s.approved(t, next, map[string]any{"botGrn": e.bot.String(), "assigneeGrn": e.supervisor.String(), "epoch": e.epoch})
+		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/bot-supervisors/"+e.supervisor.Identifier, s.owner)
 		replace := s.spending(anonymous, next, next.enrollment(t))
-		current := `SELECT count(*) FROM agent_supervisors WHERE agent_grn = $1 AND ended_at IS NULL`
+		current := `SELECT count(*) FROM bot_supervisors WHERE bot_grn = $1 AND ended_at IS NULL`
 		if revokeFirst {
 			revoked, replaced := s.queued(t, revoke, replace)
 			assert.Equal(t, http.StatusNoContent, revoked.status, revoked.body)
 			assert.Equal(t, http.StatusUnauthorized, replaced.status, "the revocation withdrew it: %s", replaced.body)
-			assert.Zero(t, countRows(t, s.pool, current, e.agent.String()))
+			assert.Zero(t, countRows(t, s.pool, current, e.bot.String()))
 			continue
 		}
 		replaced, revoked := s.queued(t, replace, revoke)
 		assert.Equal(t, http.StatusCreated, replaced.status, replaced.body)
 		assert.Equal(t, http.StatusNotFound, revoked.status, "the replacement ended what it names: %s", revoked.body)
-		assert.Equal(t, 1, countRows(t, s.pool, current, e.agent.String()))
+		assert.Equal(t, 1, countRows(t, s.pool, current, e.bot.String()))
 	}
 }
 
 // TestStandalone_ARevocationLeavesNoActivationInEitherOrder queues a
-// revocation and a first activation of the same agent behind its
+// revocation and a first activation of the same bot behind its
 // execution row, each having read its authority before it waits, in
 // both orders. Revoked first, the activation is refused under the lock
 // rather than installing a token; activated first, the revocation ends
@@ -529,14 +529,14 @@ func TestStandalone_ARevocationAndAReplacementLeaveOneOutcome(t *testing.T) {
 func TestStandalone_ARevocationLeavesNoActivationInEitherOrder(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	current := `SELECT count(*) FROM agent_executions WHERE agent_grn = $1 AND activation_id IS NOT NULL`
+	current := `SELECT count(*) FROM bot_executions WHERE bot_grn = $1 AND activation_id IS NOT NULL`
 
 	for _, revokeFirst := range []bool{true, false} {
 		_, e := s.standaloneOf(t)
-		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/agent-supervisors/"+e.supervisor.Identifier, s.owner)
+		revoke := s.browsing(http.MethodDelete, "/v1/orgs/acme/bot-supervisors/"+e.supervisor.Identifier, s.owner)
 		activate := func() (reply, error) {
-			return s.exchange(e.supervisorTLS, http.MethodPost, s.agentPath("/activations"), agent.TokenExecutionContractVersion, "",
-				activationBodyOf("q-1", e.epoch, generationOf(1), nil, e.agentToken))
+			return s.exchange(e.supervisorTLS, http.MethodPost, s.botPath("/activations"), bot.TokenExecutionContractVersion, "",
+				activationBodyOf("q-1", e.epoch, generationOf(1), nil, e.botAccessToken))
 		}
 		var activated reply
 		if revokeFirst {
@@ -550,36 +550,36 @@ func TestStandalone_ARevocationLeavesNoActivationInEitherOrder(t *testing.T) {
 			assert.Equal(t, http.StatusNoContent, revoked.status, revoked.body)
 			activated = got
 		}
-		assert.Zero(t, countRows(t, s.pool, current, e.agent.String()), "no activation survives the revocation")
+		assert.Zero(t, countRows(t, s.pool, current, e.bot.String()), "no activation survives the revocation")
 		if activated.status == http.StatusCreated {
 			var a machinegen.Activation
 			require.NoError(t, json.Unmarshal([]byte(activated.body), &a))
-			s.open(t, e.agentTLS)
-			allRefused(t, s.protectedCalls(t, e.agentTLS, a.Token), http.StatusForbidden, "the revoked supervisor's activation")
+			s.open(t, e.botTLS)
+			allRefused(t, s.protectedCalls(t, e.botTLS, a.Token), http.StatusForbidden, "the revoked supervisor's activation")
 		}
 	}
 }
 
-// TestStandalone_IdenticalFirstSpendingsCreateOneAgent queues two
+// TestStandalone_IdenticalFirstSpendingsCreateOneBot queues two
 // identical first spendings of one approval behind its row, each having
-// found no agent before it waits. One creates the agent and the other
-// answers the same agent rather than a supersession. A changed request
+// found no bot before it waits. One creates the bot and the other
+// answers the same bot rather than a supersession. A changed request
 // is refused before it waits, and spends nothing, which the approval
 // then spent is the control on.
-func TestStandalone_IdenticalFirstSpendingsCreateOneAgent(t *testing.T) {
+func TestStandalone_IdenticalFirstSpendingsCreateOneBot(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	anonymous := anonymousMachineClient(t)
-	lock := `SELECT 1 FROM agent_enrollments WHERE id = $1 FOR UPDATE`
+	lock := `SELECT 1 FROM bot_enrollments WHERE id = $1 FOR UPDATE`
 
 	h := newStandaloneHost(t)
 	e := s.approved(t, h, nil)
 	first, second := s.queuedBehind(t, lock, e.ID, s.spending(anonymous, h, h.enrollment(t)), s.spending(anonymous, h, h.enrollment(t)))
 	assert.Equal(t, http.StatusCreated, first.status, first.body)
-	assert.Equal(t, http.StatusOK, second.status, "an identical spending answers the recorded agent: %s", second.body)
-	assert.Equal(t, credentialOf(t, first).agent, credentialOf(t, second).agent)
-	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM agents WHERE grn = $1`, e.AgentGrn))
-	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM agent_supervisors WHERE agent_grn = $1`, e.AgentGrn))
+	assert.Equal(t, http.StatusOK, second.status, "an identical spending answers the recorded bot: %s", second.body)
+	assert.Equal(t, credentialOf(t, first).bot, credentialOf(t, second).bot)
+	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM bots WHERE grn = $1`, e.BotGrn))
+	assert.Equal(t, 1, countRows(t, s.pool, `SELECT count(*) FROM bot_supervisors WHERE bot_grn = $1`, e.BotGrn))
 
 	other := newStandaloneHost(t)
 	s.approved(t, other, nil)

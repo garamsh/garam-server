@@ -141,7 +141,7 @@ func (s *service) offer(ctx context.Context, f *forwarding, name string) bool {
 	stored, err := s.ends.Queue.Post(callCtx, outbound)
 	cancel()
 	switch {
-	case err == nil && stored.Acknowledges(s.ends.Agent, outbound):
+	case err == nil && stored.Acknowledges(s.ends.Bot, outbound):
 		delete(f.later, name)
 		s.acknowledged(ctx, entry)
 		return true
@@ -186,8 +186,8 @@ func (s *service) later(f *forwarding, name string) {
 // offered: nothing here can supply the instant it was created.
 func (s *service) outboundOf(e *Entry) (Outbound, string) {
 	switch {
-	case e.Agent != s.ends.Agent.String():
-		return Outbound{}, "the entry is another agent's"
+	case e.Bot != s.ends.Bot.String():
+		return Outbound{}, "the entry is another bot's"
 	case e.Channel != replyChannel:
 		return Outbound{}, "the entry names another channel"
 	case e.CreatedAt.IsZero():

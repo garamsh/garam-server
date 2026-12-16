@@ -98,7 +98,7 @@ describe("the places list's PCs", () => {
     const withdrawn: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/v1/orgs/acme/agent-enrollments/:id`,
+        `${API_URL}/v1/orgs/acme/bot-enrollments/:id`,
         ({ params }) => {
           withdrawn.push(String(params.id));
           return new HttpResponse(null, { status: 204 });
@@ -143,7 +143,7 @@ describe("the places list's PCs", () => {
 
   it("says a refused list rather than none", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bot-supervisors`, () =>
         problem(403, "permission_denied", "no"),
       ),
     );

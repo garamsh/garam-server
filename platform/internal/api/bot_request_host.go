@@ -8,7 +8,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
@@ -29,12 +29,12 @@ func (s *Server) HostBotCreationRequest(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	requestID, err := agent.ParseRequestID(body.RequestId)
+	requestID, err := bot.ParseRequestID(body.RequestId)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	hostName, err := agent.ParseName(body.HostName)
+	hostName, err := bot.ParseName(body.HostName)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -49,7 +49,7 @@ func (s *Server) HostBotCreationRequest(w http.ResponseWriter, r *http.Request, 
 		writeError(w, errorx.New(errorx.KindUnavailable, "this deployment names no machine listener to enroll with"))
 		return
 	}
-	e, created, err := s.standalone.Host(r.Context(), agent.HostInput{
+	e, created, err := s.standalone.Host(r.Context(), bot.HostInput{
 		Actor: u.GRN, BotRequest: id, RequestID: requestID, HostName: hostName,
 		ExpiresAt: body.ExpiresAt, SecretSHA256: secret,
 	})
@@ -62,16 +62,16 @@ func (s *Server) HostBotCreationRequest(w http.ResponseWriter, r *http.Request, 
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, apigen.BotCreationHostEnrollment{
-		Id: openapi_types.UUID(e.ID), AgentGrn: e.Agent.String(), SupervisorGrn: e.Supervisor.String(),
+		Id: openapi_types.UUID(e.ID), BotGrn: e.Bot.String(), SupervisorGrn: e.Supervisor.String(),
 		HostName: string(e.HostName), ExpiresAt: e.ExpiresAt.UTC(), Spent: e.Spent != nil,
-		EnrollmentUrl: enrollmentURL + "/agent-enrollments",
+		EnrollmentUrl: enrollmentURL + "/bot-enrollments",
 	})
 }
 
 // UnhostBotCreationRequest gives the bot back: the supervisor the
 // person's approval registered is revoked and the bot stays the
 // organization's, held by no host. It waits for the supervisor's delete
-// in the policy service, as revokeAgentSupervisor does (ADR-0164).
+// in the policy service, as revokeBotSupervisor does (ADR-0164).
 func (s *Server) UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request, id apigen.BotCreationRequestID) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Server) SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *ht
 		writeError(w, err)
 		return
 	}
-	isolation, err := agent.ParseIsolation(string(body.Isolation))
+	isolation, err := bot.ParseIsolation(string(body.Isolation))
 	if err != nil {
 		writeError(w, err)
 		return

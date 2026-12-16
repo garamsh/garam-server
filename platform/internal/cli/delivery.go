@@ -14,7 +14,7 @@ import (
 	"github.com/garamsh/garam/platform/internal/delivery"
 )
 
-// defaultGatewayURL is where the agent platform's gateway answers when
+// defaultGatewayURL is where the bot platform's gateway answers when
 // nothing says otherwise: the loopback address it binds unless mTLS is
 // configured for it (ADR-0012, ADR-0013).
 const defaultGatewayURL = "http://127.0.0.1:8080"
@@ -26,8 +26,8 @@ const defaultGatewayURL = "http://127.0.0.1:8080"
 const gatewayHeaderTimeout = 30 * time.Second
 
 // newAdapterCommand constructs `garam adapter`: the delivery loop of
-// docs/architecture/adapter.md, running beside one agent. It claims a
-// message for that agent, posts it into the platform's gateway over
+// docs/architecture/adapter.md, running beside one bot. It claims a
+// message for that bot, posts it into the platform's gateway over
 // loopback, completes the claim when the platform says its turn
 // committed, and forwards the platform's outbox; with control settings
 // it does so under its generation's activation (ADR-0084). It serves
@@ -36,7 +36,7 @@ const gatewayHeaderTimeout = 30 * time.Second
 func newAdapterCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "adapter",
-		Short: "Carry messages between garam and the agent beside it",
+		Short: "Carry messages between garam and the bot beside it",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return adapt(cmd)
 		},
@@ -57,7 +57,7 @@ func adapt(cmd *cobra.Command) error {
 		return err
 	}
 	loop, err := adapterLoop(adapterSettings{
-		agent:          envOr(envAdapterAgent, ""),
+		bot:            envOr(envAdapterBot, ""),
 		machineURL:     envOr(envAdapterMachineURL, ""),
 		gatewayURL:     envOr(envAdapterGatewayURL, defaultGatewayURL),
 		tokenFile:      envOr(envAdapterTokenFile, ""),
@@ -83,10 +83,10 @@ func adapt(cmd *cobra.Command) error {
 
 // adapterSettings is what the environment names the adapter.
 type adapterSettings struct {
-	agent, machineURL, gatewayURL string
-	serverRootFile                string
+	bot, machineURL, gatewayURL string
+	serverRootFile              string
 	// tokenFile and controlToken are the adapter's credential files:
-	// the agent token garam accepts and the one its lifecycle authority
+	// the bot access token garam accepts and the one its lifecycle authority
 	// accepts (ADR-0100). Each is read before every call to its peer.
 	tokenFile, controlToken   string
 	controlURL, controlRoot   string
@@ -97,7 +97,7 @@ type adapterSettings struct {
 }
 
 // controlled refuses settings that do not name the adapter's lifecycle
-// authority. Every agent's writes are fenced by an activation, which
+// authority. Every bot's writes are fenced by an activation, which
 // the authority answers, so the three control settings are required
 // together, and the outbox beside them (ADR-0084, ADR-0118).
 func (s adapterSettings) controlled() error {
@@ -129,17 +129,17 @@ func (s adapterSettings) credentials() (garam, control delivery.Credential, err 
 }
 
 // adapterLoop builds the loop from what the environment named, or
-// refuses what it cannot run on. One GRN names the agent to garam and
-// to the runtime beside it, which serves the agent under that GRN. The
+// refuses what it cannot run on. One GRN names the bot to garam and
+// to the runtime beside it, which serves the bot under that GRN. The
 // control settings name its lifecycle authority, the token files are
 // what it presents, and the outbox is forwarded from where it is named.
 func adapterLoop(s adapterSettings) (delivery.Service, error) {
-	if s.agent == "" {
+	if s.bot == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, "GARAM_ADAPTER_AGENT is required")
 	}
-	agent, err := grn.Parse(s.agent)
+	bot, err := grn.Parse(s.bot)
 	if err != nil {
-		return nil, errorx.Wrap(err, string(envAdapterAgent), errorx.KindInvalidArgument)
+		return nil, errorx.Wrap(err, string(envAdapterBot), errorx.KindInvalidArgument)
 	}
 	if s.machineURL == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, "GARAM_ADAPTER_MACHINE_URL is required")
@@ -156,7 +156,7 @@ func adapterLoop(s adapterSettings) (delivery.Service, error) {
 		return nil, err
 	}
 	ends := delivery.Ends{
-		Agent:       agent,
+		Bot:         bot,
 		Execution:   delivery.NewFencedExecution(),
 		Credentials: delivery.NewFileCredentials(s.placementToken, garam, control),
 	}
@@ -164,20 +164,20 @@ func adapterLoop(s adapterSettings) (delivery.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if ends.Authority, err = delivery.NewHTTPAuthority(controlClient, s.controlURL, agent, control); err != nil {
+	if ends.Authority, err = delivery.NewHTTPAuthority(controlClient, s.controlURL, bot, control); err != nil {
 		return nil, err
 	}
 	if ends.Outbox, err = delivery.NewOutbox(s.outboxDir); err != nil {
 		return nil, err
 	}
-	if ends.Queue, err = delivery.NewHTTPQueue(client, s.machineURL, agent, ends.Execution, garam); err != nil {
+	if ends.Queue, err = delivery.NewHTTPQueue(client, s.machineURL, bot, ends.Execution, garam); err != nil {
 		return nil, err
 	}
 	// The hop to the gateway is loopback inside one pod and carries no
 	// certificate. What it buys is that the platform stays a separable
 	// product rather than a library, which is the boundary ADR-0013
 	// pays for.
-	if ends.Gateway, err = delivery.NewHTTPGateway(gatewayClient(), s.gatewayURL, agent); err != nil {
+	if ends.Gateway, err = delivery.NewHTTPGateway(gatewayClient(), s.gatewayURL, bot); err != nil {
 		return nil, err
 	}
 	return delivery.NewService(ends, delivery.Config{ForwardSignature: s.sign})
@@ -186,7 +186,7 @@ func adapterLoop(s adapterSettings) (delivery.Service, error) {
 // gatewayClient reaches the platform beside this adapter. It carries no
 // Timeout for the reason adapterClient carries none, and bounds opening
 // a response instead: ResponseHeaderTimeout runs until the headers
-// arrive and stops there, so a stream held open for the agent's life is
+// arrive and stops there, so a stream held open for the bot's life is
 // untouched while a peer that accepts and never answers is not.
 func gatewayClient() *http.Client {
 	transport, ok := http.DefaultTransport.(*http.Transport)
@@ -206,7 +206,7 @@ func gatewayClient() *http.Client {
 //
 // The client carries no timeout, and one added here breaks the adapter:
 // a claim is a long poll and the event stream is held open for as long
-// as the agent runs. Each call carries its own deadline instead
+// as the bot runs. Each call carries its own deadline instead
 // (delivery.Config's ClaimTimeout and CallTimeout).
 func adapterClient(rootFile, what string) (*http.Client, error) {
 	if rootFile == "" {

@@ -202,7 +202,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       identifier: slugFromGrn(supervisor.grn),
       hostName: supervisor.hostName,
       active: supervisor.state === "active",
-      agent: agentOf(supervisor.agentGrn),
+      agent: agentOf(supervisor.botGrn),
       lastActivatedAt: supervisor.lastActivatedAt ?? null,
       hostedBy: supervisor.hostedBy
         ? t("botRequests.hostedBy", { name: supervisor.hostedBy.name })
@@ -215,7 +215,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         kind: "join",
         id: listing.id,
         hostName: listing.hostName,
-        agent: agentOf(listing.agentGrn),
+        agent: agentOf(listing.botGrn),
         expiresAt: listing.expiresAt,
       })),
     ...apps.places,

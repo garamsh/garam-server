@@ -16,10 +16,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	auditpg "github.com/garamsh/garam/platform/internal/audit/postgres"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -34,7 +34,7 @@ import (
 // `garam serve api` composes it. The stack's sessions sign in here too.
 func auditBrowser(t *testing.T, s *executionStack, decisions policydecision.Service) string {
 	t.Helper()
-	srv := api.NewServer(userpg.New(s.pool), orgpg.New(s.pool), agentpg.New(s.pool), operatorpg.New(s.pool),
+	srv := api.NewServer(userpg.New(s.pool), orgpg.New(s.pool), botpg.NewExecutionStore(s.pool), operatorpg.New(s.pool),
 		nil, authnpg.NewSessionStore(s.pool), nil, nil, nil, nil, decisions, nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithCredentialAudit(auditpg.NewCredentialStore(s.pool))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
@@ -83,24 +83,24 @@ func supervisedHost(t *testing.T, s *tokenStack) (credentialed, string) {
 	return c, token
 }
 
-// TestCredentialAudit_RecordsASupervisorsCredentialAndItsAgentsTokens
+// TestCredentialAudit_RecordsASupervisorsCredentialAndItsBotsTokens
 // carries a standalone host through the listener `serve machine`
 // composes: its credential is recorded issued, and its supervisor's
-// mint of the agent's token recorded issued with the token's expiry,
+// mint of the bot's token recorded issued with the token's expiry,
 // beside a mint naming an audience recorded refused. A member reads
 // each subject's events newest first, and no body carries a
 // credential or a token.
-func TestCredentialAudit_RecordsASupervisorsCredentialAndItsAgentsTokens(t *testing.T) {
+func TestCredentialAudit_RecordsASupervisorsCredentialAndItsBotsTokens(t *testing.T) {
 	p := pool(t)
 	s := &tokenStack{executionStack: newExecutionStack(t, p)}
 	browser := auditBrowser(t, s.executionStack, newCurrentDecisions(p))
 
 	c, token := supervisedHost(t, s)
-	minted := s.v2(t, http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens", operator.TokenContractVersion, token, "", `{}`)
+	minted := s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens", operator.TokenContractVersion, token, "", `{}`)
 	require.Equal(t, http.StatusCreated, minted.status, minted.body)
-	var own machinegen.AgentToken
+	var own machinegen.BotAccessToken
 	require.NoError(t, json.Unmarshal([]byte(minted.body), &own))
-	shown := s.v2(t, http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens", operator.TokenContractVersion, token, "",
+	shown := s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens", operator.TokenContractVersion, token, "",
 		`{"audience":"`+s.hosted.String()+`"}`)
 	require.Equal(t, http.StatusBadRequest, shown.status, shown.body)
 
@@ -110,9 +110,9 @@ func TestCredentialAudit_RecordsASupervisorsCredentialAndItsAgentsTokens(t *test
 	assert.Equal(t, apigen.EventIssued, events[0].Outcome)
 	assert.NotContains(t, raw, c.credential)
 
-	events, raw = credentialEvents(t, browser, s.member, c.agent)
+	events, raw = credentialEvents(t, browser, s.member, c.bot)
 	require.Len(t, events, 2)
-	assert.Equal(t, apigen.EventAgentToken, events[0].Credential)
+	assert.Equal(t, apigen.EventBotAccessToken, events[0].Credential)
 	assert.Equal(t, apigen.EventRefused, events[0].Outcome, "the mint naming an audience")
 	require.NotNil(t, events[0].RefusalKind)
 	assert.Equal(t, "invalid_argument", *events[0].RefusalKind)
@@ -138,9 +138,9 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	decisions := newCurrentDecisions(p)
 	browser := auditBrowser(t, s.executionStack, decisions)
 	c, token := supervisedHost(t, s)
-	require.Equal(t, http.StatusCreated, s.v2(t, http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens",
+	require.Equal(t, http.StatusCreated, s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens",
 		operator.TokenContractVersion, token, "", `{}`).status)
-	require.Equal(t, http.StatusBadRequest, s.v2(t, http.MethodPost, "/agents/"+pathEscape(c.agent.String())+"/tokens",
+	require.Equal(t, http.StatusBadRequest, s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens",
 		operator.TokenContractVersion, token, "", `{"audience":"`+s.hosted.String()+`"}`).status)
 	status, body := browserDo(t, http.MethodPost, browser+"/v1/orgs/acme/operators", s.owner,
 		jsonReader(t, map[string]string{"identifier": "field-read"}))
@@ -153,12 +153,12 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	}
 	status, body = read(operatorGRN, "")
 	require.Equal(t, http.StatusOK, status, "control, before the forbid: %s", body)
-	status, body = read(c.agent, "&pageSize=1")
+	status, body = read(c.bot, "&pageSize=1")
 	require.Equal(t, http.StatusOK, status, body)
 	var page apigen.CredentialEventPage
 	require.NoError(t, json.Unmarshal([]byte(body), &page))
 	require.NotNil(t, page.NextPageToken)
-	status, body = read(c.agent, "&pageSize=1&pageToken="+url.QueryEscape(*page.NextPageToken))
+	status, body = read(c.bot, "&pageSize=1&pageToken="+url.QueryEscape(*page.NextPageToken))
 	require.Equal(t, http.StatusOK, status, body)
 	page = apigen.CredentialEventPage{}
 	require.NoError(t, json.Unmarshal([]byte(body), &page))

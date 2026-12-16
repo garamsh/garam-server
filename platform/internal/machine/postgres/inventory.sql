@@ -17,9 +17,9 @@ WITH callers AS (
            CASE WHEN control_endpoint IS NULL THEN 'operator' ELSE 'hosted_service' END AS cohort
     FROM operators
     UNION ALL
-    SELECT grn, 'supervisor' FROM agent_supervisors WHERE ended_at IS NULL
+    SELECT grn, 'supervisor' FROM bot_supervisors WHERE ended_at IS NULL
     UNION ALL
-    SELECT grn, 'agent' FROM agents
+    SELECT grn, 'bot' FROM bots
 ),
 evidence AS (
     SELECT caller_grn,
@@ -27,7 +27,7 @@ evidence AS (
            max(last_at) FILTER (WHERE path = 'token')                    AS last_token,
            max(last_at) FILTER (WHERE path = 'exchange_shared_secret')   AS last_shared_secret_exchange,
            max(last_at) FILTER (WHERE path = 'exchange_private_key_jwt') AS last_private_key_jwt_exchange,
-           max(last_at) FILTER (WHERE path = 'agent_mint')               AS last_agent_mint,
+           max(last_at) FILTER (WHERE path = 'bot_mint')               AS last_bot_mint,
            max(last_at) FILTER (WHERE path = 'audience_token')           AS last_audience_token,
            max(last_refresh_at)                                          AS last_refresh
     FROM machine_authentication_evidence
@@ -40,7 +40,7 @@ SELECT COALESCE(c.cohort, 'unregistered')                     AS cohort,
        ev.last_token,
        ev.last_shared_secret_exchange,
        ev.last_private_key_jwt_exchange,
-       ev.last_agent_mint,
+       ev.last_bot_mint,
        ev.last_audience_token,
        ev.last_refresh
 FROM callers c

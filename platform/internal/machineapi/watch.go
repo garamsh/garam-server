@@ -12,17 +12,17 @@ import (
 	"github.com/garamsh/garam/platform/internal/watch"
 )
 
-// ForwardTurnEvent hands one event from the agent's monitoring stream to
+// ForwardTurnEvent hands one event from the bot's monitoring stream to
 // whoever is watching it, and to nobody when no one is. A caller
-// forwards for the agent it authenticates as and is refused every other
+// forwards for the bot it authenticates as and is refused every other
 // one, which `internal/watch` decides as `internal/message` decides
 // whose queue a caller may act on.
 //
 // The answer says the event was announced and never that a person saw
 // it: nothing is stored, so there is nothing that could report a
 // delivery (ADR-0022).
-func (s *Server) ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) {
-	caller, agent, fence, ok := fencedParties(w, r, agentGRN)
+func (s *Server) ForwardTurnEvent(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) {
+	caller, bot, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -36,7 +36,7 @@ func (s *Server) ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentG
 		writeError(w, err)
 		return
 	}
-	if err := s.watches.Publish(r.Context(), caller, agent, event, watchFence(fence)); err != nil {
+	if err := s.watches.Publish(r.Context(), caller, bot, event, watchFence(fence)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -44,7 +44,7 @@ func (s *Server) ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentG
 }
 
 // watchers is what the poll response tells the adapter: how many streams
-// garam is holding for the agent, so an agent nobody watches is answered
+// garam is holding for the bot, so a bot nobody watches is answered
 // with zero rather than with a different shape (ADR-0022).
 //
 // A count that cannot be read answers zero and is logged rather than
@@ -52,11 +52,11 @@ func (s *Server) ForwardTurnEvent(w http.ResponseWriter, r *http.Request, agentG
 // poll would spend one of the message's delivery attempts (ADR-0018) on
 // the live view, which is the direction ADR-0022 refuses — a watcher
 // must not degrade what another decision rests on.
-func (s *Server) watchers(ctx context.Context, caller, agent grn.GRN) int {
-	count, err := s.watches.Watchers(ctx, caller, agent)
+func (s *Server) watchers(ctx context.Context, caller, bot grn.GRN) int {
+	count, err := s.watches.Watchers(ctx, caller, bot)
 	if err != nil {
 		slog.WarnContext(ctx, "watcher count unread",
-			slog.String("agent", agent.String()),
+			slog.String("bot", bot.String()),
 			slog.String("error", err.Error()))
 		return 0
 	}

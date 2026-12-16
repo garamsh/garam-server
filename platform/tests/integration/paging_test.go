@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/audit"
 	auditpg "github.com/garamsh/garam/platform/internal/audit/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -102,20 +102,20 @@ func TestPaging_NewestFirstListsCrossOneInstantByTheirID(t *testing.T) {
 			})
 	})
 
-	t.Run("an agent's changes of state", func(t *testing.T) {
-		store := agentpg.New(p)
-		g, err := agent.NewGRN(acme)
+	t.Run("a bot's changes of state", func(t *testing.T) {
+		store := botpg.NewExecutionStore(p)
+		g, err := bot.NewGRN(acme)
 		require.NoError(t, err)
-		a, err := agent.New(g, acme)
+		a, err := bot.New(g, acme)
 		require.NoError(t, err)
 		require.NoError(t, store.Create(ctx, a))
 		for _, state := range []string{"connected", "disconnected", "connected", "disconnected", "connected"} {
-			_, err := p.Exec(ctx, `UPDATE agents SET runtime_state = $2 WHERE grn = $1`, g.String(), state)
+			_, err := p.Exec(ctx, `UPDATE bots SET runtime_state = $2 WHERE grn = $1`, g.String(), state)
 			require.NoError(t, err)
 		}
-		_, err = p.Exec(ctx, `UPDATE agent_events SET at = $2 WHERE agent_grn = $1`, g.String(), instant)
+		_, err = p.Exec(ctx, `UPDATE bot_events SET at = $2 WHERE bot_grn = $1`, g.String(), instant)
 		require.NoError(t, err)
-		samePage(t, 2, func(f listfilter.Filter) ([]agent.Event, error) { return store.ListEvents(ctx, g, f) },
-			func(e agent.Event) listfilter.Cursor { return listfilter.At(e.At, strconv.FormatInt(e.ID, 10)) })
+		samePage(t, 2, func(f listfilter.Filter) ([]bot.Event, error) { return store.ListEvents(ctx, g, f) },
+			func(e bot.Event) listfilter.Cursor { return listfilter.At(e.At, strconv.FormatInt(e.ID, 10)) })
 	})
 }

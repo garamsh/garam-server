@@ -69,7 +69,7 @@ func TestConsoleAuthority_ReadsAndPublicationBindTheirRequestTarget(t *testing.T
 	s := newAuthorityStack(t, p)
 	s.grant(t, "g-1", nil, consoleOperations...)
 	orgTarget := s.acme.String()
-	const templates = "/prefix/v1/orgs/acme/templates?after=web%20agent"
+	const templates = "/prefix/v1/orgs/acme/templates?after=web%20bot"
 
 	status, got := s.mintTarget(t, s.member, "iam:bot-template.read", orgTarget, "read-1", templates)
 	require.Equal(t, http.StatusCreated, status, got)
@@ -110,16 +110,16 @@ func TestConsoleAuthority_ReadsAndPublicationBindTheirRequestTarget(t *testing.T
 	status, got = s.mintTarget(t, s.owner, "iam:bot-template.publish", orgTarget, "publish-1", publish)
 	assert.Equal(t, http.StatusCreated, status, "the owner publishes: %s", got)
 
-	agentGRN := s.provisionAgent(t)
-	execution := "/v1/orgs/acme/agents/" + agentGRN + "/execution"
-	status, got = s.mintTarget(t, s.member, "iam:bot.execution-read", agentGRN, "execution-1", execution)
+	botGRN := s.provisionBot(t)
+	execution := "/v1/orgs/acme/bots/" + botGRN + "/execution"
+	status, got = s.mintTarget(t, s.member, "iam:bot.execution-read", botGRN, "execution-1", execution)
 	assert.Equal(t, http.StatusForbidden, status, "iam:bot.read is identity access, not execution: %s", got)
-	status, got = s.mintTarget(t, s.owner, "iam:bot.execution-read", agentGRN, "execution-1", execution)
+	status, got = s.mintTarget(t, s.owner, "iam:bot.execution-read", botGRN, "execution-1", execution)
 	require.Equal(t, http.StatusCreated, status, got)
 	status, got = s.introspect(t, s.hostedTLS, authorityOf(t, got).Authority)
 	require.Equal(t, http.StatusOK, status, got)
 	b = bindingOf(t, got)
-	require.NotNil(t, b.Assignment, "an execution read binds where the agent runs")
+	require.NotNil(t, b.Assignment, "an execution read binds where the bot runs")
 	assert.Equal(t, s.controller.String(), b.Assignment.OperatorGrn)
 	assert.Equal(t, execution, *b.RequestTarget)
 }
@@ -152,8 +152,8 @@ func TestConsoleAuthority_OperatorReadBindsTheOrganization(t *testing.T) {
 
 	status, got = s.mintTarget(t, s.member, "iam:operator.read", s.controller.String(), "operators-2", operators)
 	assert.Equal(t, http.StatusBadRequest, status, "a controller is not this organization: %s", got)
-	status, got = s.mintTarget(t, s.member, "iam:operator.read", s.provisionAgent(t), "operators-3", operators)
-	assert.Equal(t, http.StatusBadRequest, status, "an agent is not this organization: %s", got)
+	status, got = s.mintTarget(t, s.member, "iam:operator.read", s.provisionBot(t), "operators-3", operators)
+	assert.Equal(t, http.StatusBadRequest, status, "a bot is not this organization: %s", got)
 	status, got = s.mintTarget(t, s.member, "iam:operator.read", orgTarget, "operators-4", "")
 	assert.Equal(t, http.StatusBadRequest, status, "the read binds its request target: %s", got)
 
@@ -177,17 +177,17 @@ func TestConsoleAuthority_RefusesWhatAnOperationDoesNotBind(t *testing.T) {
 	p := pool(t)
 	s := newAuthorityStack(t, p)
 	s.grant(t, "g-1", nil, append([]string{"iam:bot.configure", "iam:bot.recover"}, consoleOperations...)...)
-	agentGRN := s.provisionAgent(t)
-	const target = "/v1/orgs/acme/agents/x/revisions"
+	botGRN := s.provisionBot(t)
+	const target = "/v1/orgs/acme/bots/x/revisions"
 
 	// A request identifier takes no colon, so each is the operation's
 	// name with its colon replaced.
 	id := func(prefix, operation string) string { return prefix + strings.ReplaceAll(operation, ":", "-") }
 	for _, operation := range []string{"iam:bot.configure", "iam:bot.recover"} {
-		status, got := s.mintTarget(t, s.owner, operation, agentGRN, id("", operation), target)
+		status, got := s.mintTarget(t, s.owner, operation, botGRN, id("", operation), target)
 		assert.Equal(t, http.StatusBadRequest, status, "%s binds no request target: %s", operation, got)
 		assert.Contains(t, got, "binds no request_target", "refused for the target and not another field")
-		status, got = s.mintTarget(t, s.owner, operation, agentGRN, id("", operation), "")
+		status, got = s.mintTarget(t, s.owner, operation, botGRN, id("", operation), "")
 		assert.Equal(t, http.StatusCreated, status, "the %s control: %s", operation, got)
 	}
 
@@ -199,7 +199,7 @@ func TestConsoleAuthority_RefusesWhatAnOperationDoesNotBind(t *testing.T) {
 		status, got = s.mintBound(t, s.owner, s.hosted.String(), operation, s.acme.String(), id("tenant-", operation), emptyBodySHA256, "/v1/orgs/acme/templates")
 		assert.Equal(t, http.StatusCreated, status, "the %s control: %s", operation, got)
 	}
-	status, got := s.mintBound(t, s.owner, globex, "iam:bot.execution-read", agentGRN, "tenant-execution", emptyBodySHA256, "/v1/orgs/acme/agents/x/execution")
+	status, got := s.mintBound(t, s.owner, globex, "iam:bot.execution-read", botGRN, "tenant-execution", emptyBodySHA256, "/v1/orgs/acme/bots/x/execution")
 	assert.Equal(t, http.StatusBadRequest, status, "execution read for another organization's audience: %s", got)
 	assert.Contains(t, got, "another organization")
 

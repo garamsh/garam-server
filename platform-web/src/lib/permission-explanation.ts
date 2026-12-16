@@ -26,7 +26,7 @@ const ResourceParser = z.object({
   type: z.enum([
     "group",
     "project",
-    "agent",
+    "bot",
     "policy",
     "installation",
     "instance",
@@ -67,7 +67,7 @@ const HoldersParser = parserFor<components["schemas"]["PermissionHolders"]>()(
   z.object({
     holders: z.array(
       z.object({
-        type: z.enum(["user", "agent"]),
+        type: z.enum(["user", "bot"]),
         grn: z.string(),
         nickname: z.string().optional(),
       }),

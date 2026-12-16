@@ -1,4 +1,4 @@
-//! A standalone host's supervisor activates the agent it holds and
+//! A standalone host's supervisor activates the bot it holds and
 //! nothing else (ADR-0164): one system policy, the supervisor a
 //! principal of that one action, and no organization `permit` reaching
 //! it.
@@ -25,7 +25,7 @@ fn reason(id: &str) -> Reason {
 }
 
 #[test]
-fn a_supervisor_activates_the_agent_it_holds_and_no_other_agent_of_its_organization() {
+fn a_supervisor_activates_the_bot_it_holds_and_no_other_bot_of_its_organization() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
@@ -33,7 +33,7 @@ fn a_supervisor_activates_the_agent_it_holds_and_no_other_agent_of_its_organizat
     assert_eq!(held.outcome, Outcome::Allow, "{held:?}");
     assert_eq!(held.reasons, vec![reason("supervisor-bot-activate")]);
 
-    // Same organization, the same system tier, an agent it does not
+    // Same organization, the same system tier, a bot it does not
     // hold: only the policy's own condition refuses it.
     let other = world.ask(&policies, SUPERVISOR, ACTIVATE, PEER);
     assert_eq!(other.outcome, Outcome::Deny);
@@ -41,25 +41,25 @@ fn a_supervisor_activates_the_agent_it_holds_and_no_other_agent_of_its_organizat
 }
 
 #[test]
-fn a_supervisor_is_denied_an_agent_of_another_organization() {
+fn a_supervisor_is_denied_an_bot_of_another_organization() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
     let foreign = world.ask(&policies, SUPERVISOR, ACTIVATE, RIVAL);
     assert_eq!(foreign.outcome, Outcome::Deny);
 
-    // Fed holding a globex agent, acme's supervisor meets the policy's
+    // Fed holding a globex bot, acme's supervisor meets the policy's
     // condition, so the refusal is tenant isolation's alone.
     let misfed = world.ask(&policies, MISFED_SUPERVISOR, ACTIVATE, RIVAL);
     assert_eq!(misfed.outcome, Outcome::Deny);
     assert_eq!(misfed.reasons, vec![reason("tenant-isolation")]);
-    // The control: globex's own supervisor, the same agent.
+    // The control: globex's own supervisor, the same bot.
     let control = world.ask(&policies, GLOBEX_SUPERVISOR, ACTIVATE, RIVAL);
     assert_eq!(control.outcome, Outcome::Allow, "{control:?}");
 }
 
 #[test]
-fn a_supervisor_fed_with_no_agent_is_denied_and_the_one_holding_an_agent_is_not() {
+fn a_supervisor_fed_with_no_bot_is_denied_and_the_one_holding_an_bot_is_not() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
@@ -100,7 +100,7 @@ fn no_organization_permit_reaches_a_supervisor() {
     assert_eq!(idle.outcome, Outcome::Deny);
 
     // The controls: the permit allows a user of the organization, and
-    // the supervisor keeps the agent it holds.
+    // the supervisor keeps the bot it holds.
     let for_user = world.compose_as(KIM, &[], &own);
     assert_eq!(
         world.ask(&for_user, KIM, ACTIVATE, PEER).outcome,
@@ -187,12 +187,12 @@ fn errored_in(reasons: &[Reason], id: &str) -> bool {
 }
 
 #[test]
-fn a_supervisor_holding_an_agent_the_store_lacks_is_denied_and_one_holding_a_stored_agent_is_not() {
+fn a_supervisor_holding_an_bot_the_store_lacks_is_denied_and_one_holding_a_stored_bot_is_not() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
-    // The policy's condition holds for the agent it names, and the
-    // agent is in no slice: tenant isolation errors reading its
+    // The policy's condition holds for the bot it names, and the
+    // bot is in no slice: tenant isolation errors reading its
     // organization, and a request that errors is denied.
     let missing = world.ask(&policies, GHOST_HOLDER, ACTIVATE, GHOST);
     assert_eq!(missing.outcome, Outcome::Deny);
@@ -200,22 +200,22 @@ fn a_supervisor_holding_an_agent_the_store_lacks_is_denied_and_one_holding_a_sto
         errored_in(&missing.reasons, "tenant-isolation"),
         "{missing:?}"
     );
-    // Asked for an agent the store does hold, it matches nothing.
+    // Asked for a bot the store does hold, it matches nothing.
     let other = world.ask(&policies, GHOST_HOLDER, ACTIVATE, BOT);
     assert_eq!(other.outcome, Outcome::Deny);
     assert_eq!(other.reasons, Vec::new());
-    // The control: a supervisor holding an agent the store has.
+    // The control: a supervisor holding a bot the store has.
     let control = world.ask(&policies, SUPERVISOR, ACTIVATE, BOT);
     assert_eq!(control.outcome, Outcome::Allow);
 }
 
 #[test]
-fn a_supervisor_is_denied_the_organization_it_serves_and_allowed_the_agent_it_holds() {
+fn a_supervisor_is_denied_the_organization_it_serves_and_allowed_the_bot_it_holds() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
     // `bot.activate` admits an `Iam::Org` as its resource, and the
-    // held agent is not one.
+    // held bot is not one.
     let org = world.ask(&policies, SUPERVISOR, ACTIVATE, ACME);
     assert_eq!(org.outcome, Outcome::Deny);
     assert_eq!(org.reasons, Vec::new());

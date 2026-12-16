@@ -109,7 +109,7 @@ func fillPath(t *testing.T, path string, values map[string]string) string {
 // checks is the exemption rather than the routes that are not exempt,
 // which are whatever is left.
 const (
-	standaloneEnrollmentRoute = http.MethodPost + " /agent-enrollments"
+	standaloneEnrollmentRoute = http.MethodPost + " /bot-enrollments"
 	tokenExchangeRoute        = http.MethodPost + " /tokens"
 	assertionExchangeRoute    = http.MethodPost + " /oauth/token"
 	keySetRoute               = http.MethodGet + " /message-signing-keys"
@@ -126,7 +126,7 @@ const (
 // No route enrols an operator (ADR-0117).
 func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *testing.T) {
 	caller := operatorGRN("acme")
-	url, _ := listener(t, &agentService{}, nil, &messageService{}, unwatched(t), &decider{}, &roster{}, caller)
+	url, _ := listener(t, &botService{}, nil, &messageService{}, unwatched(t), &decider{}, &roster{}, caller)
 	client := anonymous(t)
 
 	// Every operation api/machine.yaml declares, read off the generated
@@ -135,8 +135,7 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 	// stopped making this refusal centrally, and each handler makes it
 	// now.
 	routes := machineRoutes(t, map[string]string{
-		"agent":      agentGRN("acme", "0a1b2c3d4e5f6071").String(),
-		"bot":        "grn:acme/iam/bot/decl-a",
+		"bot":        botGRN("acme", "0a1b2c3d4e5f6071").String(),
 		"instance":   "grn:acme/iam/instance/0000000000000001",
 		"claim":      "c-1",
 		"controller": operatorGRN("acme").String(),

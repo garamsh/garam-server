@@ -2356,7 +2356,7 @@ type RoomParticipantsRow struct {
 }
 
 // Who of ids is a member or an active registered bot of the
-// organization, with their name; an agent is not one (ADR-0293).
+// organization, with their name; a bot is not one (ADR-0293).
 func (q *Queries) RoomParticipants(ctx context.Context, arg RoomParticipantsParams) ([]RoomParticipantsRow, error) {
 	rows, err := q.db.Query(ctx, roomParticipants, arg.OrgGrn, arg.Ids)
 	if err != nil {

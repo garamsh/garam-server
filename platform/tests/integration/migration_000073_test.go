@@ -59,8 +59,15 @@ func TestMigration000073_GivesEachExistingOrganizationACoworkPrincipal(t *testin
 		"grn:globex/iam/service/cowork-2", "grn:root/iam/org/acme")
 	assert.Error(t, err, "a principal is named for the organization that holds it")
 
-	_, err = p.Exec(ctx, "DELETE FROM "+schema+".orgs WHERE grn = 'grn:root/iam/org/acme'")
+	// The deletion's triggers name their tables unqualified, so it runs
+	// with the schema first on the path.
+	tx, err := p.Begin(ctx)
 	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "SET LOCAL search_path TO "+schema)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "DELETE FROM orgs WHERE grn = 'grn:root/iam/org/acme'")
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM "+schema+".service_principals"),
 		"the organization's deletion takes its principal")
 

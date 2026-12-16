@@ -52,13 +52,14 @@ the Go package implementing it is in parentheses.
 - [apps.md](./apps.md) — apps, their installations in an organization
   and their instances, and what an instance authenticates with
   (`platform/internal/app`); built in part
-- [agents.md](./agents.md) — autonomous identity, provisioned outside
-  garam (`platform/internal/agent`)
+- [bot-records.md](./bot-records.md) — a bot record an operator or a
+  PC's supervisor holds, provisioned outside garam
+  (`platform/internal/bot`)
 - [machine-identity.md](./machine-identity.md) — who is calling on the
   listener a machine identity authenticates on
   (`platform/internal/machine`)
 - [messaging.md](./messaging.md) — the durable queue a message reaches
-  an agent through, the consent that lets one cross an organization
+  a bot through, the consent that lets one cross an organization
   boundary, and the signature on every message garam hands out
   (`platform/internal/message`)
 - [audit.md](./audit.md) — the record garam keeps of what it decided,
@@ -89,7 +90,7 @@ Each domain's package contains:
 `platform/internal/user`, `platform/internal/watch`,
 `platform/internal/org`, `platform/internal/operator`,
 `platform/internal/app`,
-`platform/internal/bot`, `platform/internal/agent`,
+`platform/internal/bot`, `platform/internal/bot`,
 `platform/internal/message` and `platform/internal/authn` each keep
 their store in `platform/internal/<domain>/postgres/` (#1083), and
 `platform/internal/machine` persists through
@@ -98,13 +99,13 @@ their store in `platform/internal/<domain>/postgres/` (#1083), and
 
 A store splits into `postgres_<concept>.go` files beside `postgres.go`,
 inside the same package, when one Postgres type carries the methods of
-more than one aggregate (`org`, `agent`, `authz`) or of more than one
+more than one aggregate (`org`, `bot`, `authz`) or of more than one
 `Store` interface (`operator`, `message`). What splits is a receiver's
 methods and not a package's stores: `platform/internal/authn/postgres`
 implements five `Store` interfaces on five types, each named for what
 it stores (ADR-0069), and keeps them in one `postgres.go`.
 `ls platform/internal/*/postgres_*.go` names no package now: `org`'s,
-`operator`'s, `agent`'s and `message`'s splits moved with
+`operator`'s, `bot`'s and `message`'s splits moved with
 their stores into `platform/internal/<domain>/postgres/`. A split
 stayed under the domain while its aggregates' fields were unexported,
 so whatever rehydrated one shared its package — a state the nine have
@@ -126,7 +127,7 @@ asks, the listener it builds, and the seams it reads and writes through:
 the tokens a caller presents, the registration that admits the caller
 (ADR-0070), a certificate for itself, and the recorder that evidence
 goes to. The composition root satisfies all of them, so the package
-imports neither `platform/internal/agent` nor
+imports neither `platform/internal/bot` nor
 `platform/internal/operator` and the domains cooperate through `grn.GRN`
 alone. The recorder's store is `platform/internal/machine/postgres`.
 
@@ -152,7 +153,7 @@ domain, and each is a boundary for a reason recorded below —
 domain, a feature or a bounded context, so being a feature of another
 subject and owning a folder are not in tension.
 
-### Watching an agent work
+### Watching a bot work
 
 **Both ends of this are unbuilt.** garam's half is built — the stream a
 browser reads, the watcher count on the poll, and the fan-out between
@@ -162,11 +163,11 @@ under `platform/internal/delivery/` forwards an event
 ([adapter.md](./adapter.md) §Watching).
 [overview.md](./overview.md) §Out of scope (today) records it.
 
-Who is watching an agent work, and what is carried to them while they
+Who is watching a bot work, and what is carried to them while they
 are (ADR-0022). Implemented by `platform/internal/watch`. The subject is
-the agent; the boundary is its own because a watch has a lifecycle
-neither the agents domain nor the messaging one contains — it begins
-when a person opens an agent and ends when they leave, and nothing about
+the bot; the boundary is its own because a watch has a lifecycle
+neither the bots domain nor the messaging one contains — it begins
+when a person opens a bot and ends when they leave, and nothing about
 it survives that — and because the two surfaces that need it may not
 reach each other at all (ADR-0017).
 
@@ -174,14 +175,14 @@ reach each other at all (ADR-0017).
 |------|----------------|
 | `Event` | one turn event as an adapter forwarded it; garam carries it and never reads it |
 | `Subscription` | one open watch: the stream its holder reads, and the lease that has it counted |
-| `Service` | opens a watch, carries a forwarded event to the watchers of that agent, and reports how many there are |
+| `Service` | opens a watch, carries a forwarded event to the watchers of that bot, and reports how many there are |
 | `Store` | the watches that are open |
 | `Relay` | the announcement that carries an event to the process holding a stream |
-| `Fence` | what the forwarding agent presents to the agent execution fence: the agent, the serial and dates of the token it presented, and its execution token's hash (ADR-0080) |
+| `Fence` | what the forwarding bot presents to the bot execution fence: the bot, the serial and dates of the token it presented, and its execution token's hash (ADR-0080) |
 
-Nothing accumulates for an agent nobody watches, which is what the
+Nothing accumulates for a bot nobody watches, which is what the
 boundary exists to keep true: the service holds an entry per open
-subscription and none per agent, the table holds a row per watch, and an
+subscription and none per bot, the table holds a row per watch, and an
 event announced while nobody watches reaches no one and is not kept. A
 watcher sees from when it opened, and one that falls behind loses events
 rather than holding up the rest — the platform these events come from
@@ -197,13 +198,13 @@ and the count (ADR-0027). `Relay` is the event half, as
 `LISTEN`/`NOTIFY`: it announces and writes nothing down, so an event
 crossing between processes is no more a record than one that never left.
 An event too large for one announcement is refused rather than
-shortened: a shortened turn would put words in the agent's mouth, where
-a refused one is the gap this stream already permits. An agent's
-announcement runs the agent's execution fence in the same transaction as
+shortened: a shortened turn would put words in the bot's mouth, where
+a refused one is the gap this stream already permits. A bot's
+announcement runs the bot's execution fence in the same transaction as
 its `NOTIFY`, so a superseded generation announces nothing that commits
 after its replacement; one announced before may still arrive after it,
-since arrival is not commit order. The fence is the agents domain's
-`agent_execution_admit` function, and this boundary imports no package
+since arrival is not commit order. The fence is the bots domain's
+`bot_execution_admit` function, and this boundary imports no package
 of that domain (ADR-0080).
 
 `Store` is the count half: a leased row per open watch (ADR-0027).
@@ -211,22 +212,22 @@ Postgres measures the lease, so no instance's clock decides when a watch
 lapses, and the rows nobody closed are dropped where rows are written.
 The holder of a stream carries its lease forward on the same tick it
 proves the connection alive on, and a lease it cannot carry forward ends
-the stream — a stream nothing forwards to any more shows a working agent
+the stream — a stream nothing forwards to any more shows a working bot
 as a quiet one.
 
 Which browser is admitted is decided at the browser-facing listener, by
-a grant separate from reading an agent and carried by no role, so a
+a grant separate from reading a bot and carried by no role, so a
 policy allows `iam:bot.watch` or nobody watches (ADR-0022); whose
 events a caller may forward, and whose watchers it may count, is decided
 here by one comparison against the identity the caller authenticated as.
 
 ### The adapter's delivery loop
 
-Claiming a message for one agent, posting it into that agent's gateway,
+Claiming a message for one bot, posting it into that bot's gateway,
 and completing the claim the turn that succeeded named (ADR-0018).
 Implemented by `platform/internal/delivery`. The subject is message
 delivery; the boundary is its own because it runs outside garam, beside
-the agent, as a client of the machine listener rather than a part of it
+the bot, as a client of the machine listener rather than a part of it
 — it imports no domain and no delivery surface, reading that listener's
 specification through the models generated from it.
 
@@ -263,11 +264,11 @@ admits a caller to it is [api-surface.md](./api-surface.md).
 - `platform/internal/api` — the browser-facing listener's handlers,
   implementing the ServerInterface generated from
   `platform/api/openapi.yaml` (ADR-0004). It composes the organizations,
-  users, sign-in, agents, operators and messaging domains and the watch
+  users, sign-in, bots, operators and messaging domains and the watch
   boundary.
 - `platform/internal/machineapi` — the machine listener's handlers,
   implementing the ServerInterface generated from
-  `platform/api/machine.yaml` (ADR-0019). It composes the agents,
+  `platform/api/machine.yaml` (ADR-0019). It composes the bots,
   operators, messaging and machine-identity domains and the watch
   boundary.
 - `platform/internal/cli` — the cobra commands and the composition root
@@ -297,8 +298,8 @@ a question about the caller rather than about the subject. Whom a
 machine caller may send to is decided at the machine listener: for a
 recipient of the caller's own organization the answer comes from the
 policy service, which reads the sender's memberships itself (ADR-0168).
-A recipient of another organization that is not an agent is refused
-before the service is asked; one that is an agent is asked of the
+A recipient of another organization that is not a bot is refused
+before the service is asked; one that is a bot is asked of the
 service, which holds the boundary between organizations (ADR-0168). A
 post the service does not allow is not rejected — the refusal returns to
 the sender as an ordinary inbound message (ADR-0013), written under the
@@ -306,10 +307,10 @@ intended recipient's identity because garam holds none of its own
 (ADR-0024).
 
 A claim and a renewal answer with how many streams garam is holding for
-the agent, because garam cannot dial an adapter and the poll it already
+the bot, because garam cannot dial an adapter and the poll it already
 holds is the direction that exists (ADR-0022). The field is always
 answered: zero is the ordinary answer, and a shape that changed with it
-would make the agent nobody watches the exceptional one. A count that
+would make the bot nobody watches the exceptional one. A count that
 cannot be read answers zero and is logged rather than returned — the
 live view may not cost a message one of its delivery attempts, which is
 the same reason ADR-0022 keeps watching off the subscription completion
@@ -355,9 +356,9 @@ go list -f '{{$i:=.ImportPath}}{{range .Imports}}{{if eq . "'"$pkg"'"}}{{$i}}{{e
 |---|---|---|
 | `lib/errorx` | 9 — every domain | earns its place |
 | `lib/grn` | 9 — every domain | earns its place |
-| `platform/internal/pgxerr` | 9 — `org` `user` `authz` `agent` `operator` `authn` `message` `audit` `machine` | earns its place |
-| `platform/internal/pgxtype` | 9 — `org` `user` `authz` `agent` `operator` `authn` `message` `audit` `machine` | earns its place |
-| `platform/internal/listfilter` | 5 — `org` `agent` `audit` `authz` `user` | earns its place; ADR-0052 placed it before the count did |
+| `platform/internal/pgxerr` | 9 — `org` `user` `authz` `bot` `operator` `authn` `message` `audit` `machine` | earns its place |
+| `platform/internal/pgxtype` | 9 — `org` `user` `authz` `bot` `operator` `authn` `message` `audit` `machine` | earns its place |
+| `platform/internal/listfilter` | 5 — `org` `bot` `audit` `authz` `user` | earns its place; ADR-0052 placed it before the count did |
 | `platform/internal/wire` | 1 — `authz` | permitted by the wire-format carve-out, not by the count |
 | `platform/internal/keyfile` | 1 — `message` | under the threshold; belongs with the domain that owns it |
 | `platform/internal/health` | 0 | under the threshold; belongs with the surfaces that mount it |
@@ -385,7 +386,7 @@ and a pgx dependency there would end that. Which sqlstate becomes which
 kind is the package's own doc comment; it is code, and a copy here would
 be a second thing to keep true. Every postgres-backed store answers
 through it, which is eight domains: the three that each held their own
-copy — `org`, `user`, `agent` — `operator`, which never had
+copy — `org`, `user`, `bot` — `operator`, which never had
 one, the sign-in and messaging domains, whose stores read the driver's
 error inline until they were routed through it too, and audit and
 machine identity, whose stores have answered through it from the start.
@@ -420,7 +421,7 @@ from
 ([ADR-0052](./adr/0052-a-concern-is-owned-by-the-boundary-whose-subject-matter-it-is.md)).
 `111bdd55a1bd1225d73ea0415e995ee31a6564b5` (#402) extracted the type
 out of `platform/internal/org`, where it was `org.ListFilter`, when the
-agents domain gained pagination; that is where it was born and, under
+bots domain gained pagination; that is where it was born and, under
 the decision above, not what owns it.
 
 `platform/internal/wire` holds the conversions onto the wire formats the
@@ -475,7 +476,7 @@ it; the composition root does.
 | authn.DeviceStore | yes (`device.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | authz (policies) | yes (`store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
 | operator | yes (`store.go`, `token_store.go`, `grant_store.go`, `authority_store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
-| agent | yes (`store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
+| bot | yes (`store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
 | ca | yes (`store.go`) | yes (`postgres/postgres.go`) | not planned | — |
 | message | yes (`store.go`, `consent_store.go`, `signing_key_store.go`) | yes (`postgres/postgres.go` + `postgres/postgres_<concept>.go`) | not planned | — |
 | watch | yes (`store.go`) | yes (`postgres/postgres.go`) | not planned | — |

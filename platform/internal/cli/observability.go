@@ -38,7 +38,7 @@ const (
 
 // The field a served call names its principal with: a person under
 // user_id (stack-go.md §Logging & observability), a machine identity
-// under machine_id, so one stream tells an agent from a person.
+// under machine_id, so one stream tells a bot from a person.
 const (
 	fieldUserID    = "user_id"
 	fieldMachineID = "machine_id"
@@ -288,7 +288,7 @@ func (s *statusRecorder) RequestPath() string {
 }
 
 // Flush forwards a flush to the writer under the recorder when it can
-// stream: a handler behind this middleware — WatchAgent's SSE stream is
+// stream: a handler behind this middleware — WatchBot's SSE stream is
 // one — asserts http.Flusher, which the wrapper otherwise hides (#380).
 // Unwrap serves the same handlers written against
 // http.NewResponseController.

@@ -16,7 +16,7 @@ import (
 // SignatureType is the `typ` of every signature garam makes over a
 // message, so a token of another kind from the same issuer cannot pass
 // as one (ADR-0101).
-const SignatureType = "agent-message+jwt"
+const SignatureType = "bot-message+jwt"
 
 // signatureAlgorithm is the one algorithm a message signature uses, so
 // a verifier pins it rather than negotiating one.

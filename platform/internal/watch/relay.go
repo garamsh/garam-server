@@ -13,14 +13,14 @@ import (
 // arriving at one reaches the other's watchers through this and by no
 // other route.
 type Relay interface {
-	// Announce publishes the event for agent to every process listening.
-	// A non-nil fence is the announcing agent's execution fence
+	// Announce publishes the event for bot to every process listening.
+	// A non-nil fence is the announcing bot's execution fence
 	// (ADR-0080): the event is announced only if it admits, and in the
 	// transaction it holds, so it commits before any replacement of
 	// that execution or not at all. When a listener receives it is not
 	// part of that order.
-	Announce(ctx context.Context, agent grn.GRN, e Event, fence *Fence) error
+	Announce(ctx context.Context, bot grn.GRN, e Event, fence *Fence) error
 	// Receive calls deliver for each announced event until ctx is done.
 	// deliver is called from one goroutine.
-	Receive(ctx context.Context, deliver func(agent grn.GRN, e Event)) error
+	Receive(ctx context.Context, deliver func(bot grn.GRN, e Event)) error
 }

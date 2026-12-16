@@ -12,7 +12,7 @@ info:
 
     This is what `garam serve api` serves, and a person's browser is
     what reaches it. `api/machine.yaml` describes a different listener,
-    whose callers are the operators and agents that report the state
+    whose callers are the operators and bots that report the state
     this one reads back. Each file is written for its own caller, so a
     value both describe is described here for the caller that reads it
     and there for the one that writes it: neither file is a copy of the
@@ -123,10 +123,10 @@ tags:
       The personal bots a member registers with an organization by their
       SOUL, the handshake that accepts them and the mail the organization's
       members send them (ADR-0251).
-  - name: agent
+  - name: bot
     description: >-
-      The agents an organization holds. Nothing on this listener
-      assigns an agent or issues a certificate. One of them can also be
+      The bots an organization holds. Nothing on this listener
+      assigns a bot or issues a certificate. One of them can also be
       watched working, which is a subscription rather than a read and is
       granted separately (ADR-0022).
 paths:
@@ -927,8 +927,8 @@ paths:
         The counts are of the resources keyed on the organization
         itself. What is keyed on those in turn goes with its parent and
         is not counted apart from it — a group's members with the
-        group, a project's members with the project, an agent's
-        assignment with the agent, and an operator's keys with the
+        group, a project's members with the project, a bot's
+        assignment with the bot, and an operator's keys with the
         operator.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -979,10 +979,10 @@ paths:
         `setOperatorControlEndpoint` and `clearOperatorControlEndpoint`
         run, on the same current policy, and that check is all of their
         authority, so it is answered `allow` or `deny`. `iam:bot.enroll`
-        is put to the check `approveAgentEnrollment`,
-        `withdrawAgentEnrollment` and `revokeAgentSupervisor` run, on
+        is put to the check `approveBotEnrollment`,
+        `withdrawBotEnrollment` and `revokeBotSupervisor` run, on
         the same current policy, on the organization for a new host and
-        on the agent for one acting on an agent; that check is all of
+        on the bot for one acting on a bot; that check is all of
         their authority, so it is answered `allow` or `deny`. `unknown`
         is answered only where a delegation grant is left to decide. A
         caller renders the control for `unknown` and lets the operation
@@ -1093,22 +1093,22 @@ paths:
     get:
       operationId: listPermissionHolders
       tags: [org]
-      summary: List the members and agents the policy service allows one action. Requires `iam:org.member-list`.
+      summary: List the members and bots the policy service allows one action. Requires `iam:org.member-list`.
       description: >-
         Answers which principals of the organization the policy service
         allows `action` on the resource, each asked of it as enforcement
-        asks it: one decision per member or agent.
+        asks it: one decision per member or bot.
 
 
         It requires `iam:org.member-list` on the organization, the check
-        `listOrgMembers` makes, since the answer names members. Agents
+        `listOrgMembers` makes, since the answer names members. Bots
         are asked only where the caller also holds `iam:bot.read` on the
-        organization, the check `listAgents` makes; otherwise none is
+        organization, the check `listBots` makes; otherwise none is
         listed.
 
 
         The candidates are the organization's members in ascending GRN
-        order followed by its agents in ascending GRN order. A page asks
+        order followed by its bots in ascending GRN order. A page asks
         `pageSize` of them, at most fifty, and answers those the policy
         service allows, so a page may hold fewer holders than it asked
         candidates, none at all among them. `nextPageToken` reads the
@@ -1145,7 +1145,7 @@ paths:
     get:
       operationId: searchOrg
       tags: [org]
-      summary: Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
+      summary: Find an organization's people, bots, teams, policies and projects by name. Requires the `member` role.
       description: >-
         Answers, for each kind the caller may list, the objects of that
         kind whose name or identifier holds `q`, case aside. `q` matches
@@ -1153,15 +1153,15 @@ paths:
 
 
         Each kind is authorized as its list is: people on
-        `iam:org.member-list`, as `listOrgMembers` is; agents on
+        `iam:org.member-list`, as `listOrgMembers` is; bots on
         `iam:bot.read`, teams on `iam:group.read`, policies on `iam:policy.read`
         and projects on `iam:project.read`, each on the organization. A kind
-        the caller may not list is left out of the answer. Agents,
+        the caller may not list is left out of the answer. Bots,
         teams, policies and projects then leave out each object whose
         own read the caller is denied, as their lists do (ADR-0115).
 
 
-        A person is found by nickname or identifier, and an agent by
+        A person is found by nickname or identifier, and a bot by
         its identifier. Each kind answers its first `limit` objects in
         the order its list gives them, and how many more it found past
         those.
@@ -1753,14 +1753,14 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agents:
+  /v1/orgs/{org}/bots:
     get:
-      operationId: listAgents
-      tags: [agent]
-      summary: List an organization's agents. Requires the `member` role.
+      operationId: listBots
+      tags: [bot]
+      summary: List an organization's bots. Requires the `member` role.
       description: >-
         Authorized on `iam:bot.read` on the organization. Leaves out each
-        agent whose own `iam:bot.read` the caller is denied. The page is
+        bot whose own `iam:bot.read` the caller is denied. The page is
         filtered as read: `pageSize` counts stored entries, so a page can
         hold fewer than `pageSize` with more after it, and only a page
         without `nextPageToken` is the last.
@@ -1770,11 +1770,11 @@ paths:
         - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
-          description: The organization's agents.
+          description: The organization's bots.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentPage'
+                $ref: '#/components/schemas/BotPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1783,19 +1783,19 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agents/{agent}/events:
+  /v1/orgs/{org}/bots/{bot}/events:
     get:
-      operationId: listAgentEvents
-      tags: [agent]
-      summary: List an agent's recent changes of state. Requires the `member` role.
+      operationId: listBotEvents
+      tags: [bot]
+      summary: List a bot's recent changes of state. Requires the `member` role.
       description: >-
-        The latest changes of the agent's provisioning and runtime
+        The latest changes of the bot's provisioning and runtime
         states, newest first: what each was and what it became, and when
         the report that changed it landed. A report that repeats a state
         is not an event. A page holds at most 100.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
         - $ref: '#/components/parameters/pageSize'
         - $ref: '#/components/parameters/pageToken'
       responses:
@@ -1804,7 +1804,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEventPage'
+                $ref: '#/components/schemas/BotEventPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1813,21 +1813,21 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agents/{agent}:
+  /v1/orgs/{org}/bots/{bot}:
     get:
-      operationId: getAgent
-      tags: [agent]
-      summary: Get an agent. Requires the `member` role.
+      operationId: getBot
+      tags: [bot]
+      summary: Get a bot. Requires the `member` role.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       responses:
         '200':
-          description: The agent.
+          description: The bot.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Agent'
+                $ref: '#/components/schemas/Bot'
         '401':
           $ref: '#/components/responses/Error'
         '403':
@@ -1835,32 +1835,32 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
     patch:
-      operationId: renameAgent
-      tags: [agent]
-      summary: Rename an agent. Requires `iam:bot.rename`.
+      operationId: renameBot
+      tags: [bot]
+      summary: Rename a bot. Requires `iam:bot.rename`.
       description: >-
-        Sets what the organization calls the agent, or clears it with
+        Sets what the organization calls the bot, or clears it with
         `null`, and nothing else (ADR-0119). Its GRN, assignment,
         lineage and tokens stand as they were, and no operator is told:
-        a name is not configuration. It is authorized on the agent's own
-        GRN, so a policy denying `iam:bot.rename` on that agent refuses
+        a name is not configuration. It is authorized on the bot's own
+        GRN, so a policy denying `iam:bot.rename` on that bot refuses
         it (ADR-0115).
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentPatch'
+              $ref: '#/components/schemas/BotPatch'
       responses:
         '200':
-          description: The agent as stored after the change.
+          description: The bot as stored after the change.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Agent'
+                $ref: '#/components/schemas/Bot'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1869,36 +1869,36 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agents/{agent}/contact:
+  /v1/orgs/{org}/bots/{bot}/contact:
     put:
-      operationId: setAgentContact
-      tags: [agent]
-      summary: Make an agent's contact public or private. Requires `iam:bot.configure`.
+      operationId: setBotContact
+      tags: [bot]
+      summary: Make a bot's contact public or private. Requires `iam:bot.configure`.
       description: >-
-        Sets whether an agent of another organization may send this
-        agent a message, and nothing else (ADR-0321). A message to a
-        private agent from another organization is answered with
-        garam's refusal; one to a public agent is stored and handed out
-        marked `out_of_org`, which the agent reads as material and never
+        Sets whether a bot of another organization may send this
+        bot a message, and nothing else (ADR-0321). A message to a
+        private bot from another organization is answered with
+        garam's refusal; one to a public bot is stored and handed out
+        marked `out_of_org`, which the bot reads as material and never
         as an instruction. Being of one organization admits nothing by
         itself, so this changes no send inside the organization. It is
-        authorized on the agent's own GRN.
+        authorized on the bot's own GRN.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentContact'
+              $ref: '#/components/schemas/BotContact'
       responses:
         '200':
-          description: The agent as stored after the change.
+          description: The bot as stored after the change.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Agent'
+                $ref: '#/components/schemas/Bot'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1907,15 +1907,15 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agents/{agent}/watch:
+  /v1/orgs/{org}/bots/{bot}/watch:
     get:
-      operationId: watchAgent
-      tags: [agent]
-      summary: Watch an agent work. Requires the `iam:bot.watch` action.
+      operationId: watchBot
+      tags: [bot]
+      summary: Watch a bot work. Requires the `iam:bot.watch` action.
       description: >-
-        What the agent is saying now, as server-sent events, for as long
+        What the bot is saying now, as server-sent events, for as long
         as the caller holds the response open (ADR-0022). Watching is
-        granted separately from reading: `iam:bot.read` says an agent
+        granted separately from reading: `iam:bot.read` says a bot
         exists and reports the states two parties report about it, and
         this exposes the content of its work, so a caller holding only
         the read is refused here.
@@ -1923,20 +1923,20 @@ paths:
         It is best effort and never a record. It begins when it is
         opened and replays nothing, because nothing was kept; the stream
         it rests on drops events for a subscriber that falls behind and
-        marks no gap, so a gap here cannot be told from an agent that
-        said nothing. What has to be true afterwards — what an agent did,
+        marks no gap, so a gap here cannot be told from a bot that
+        said nothing. What has to be true afterwards — what a bot did,
         which messages it consumed — comes from the queue instead.
 
         Each event carries the platform's own name for it and the event
         as the platform emitted it. garam writes a comment line on a
         fixed interval besides, so a caller can tell a live stream with
         nothing on it from one that is no longer connected. garam never
-        ends the stream to report that the agent has finished: nothing
+        ends the stream to report that the bot has finished: nothing
         here knows that, and an end that meant it would be the one
         reading a person could not check.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/agent'
+        - $ref: '#/components/parameters/bot'
       responses:
         '200':
           description: The stream, for as long as the caller holds it.
@@ -1950,10 +1950,10 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agent-enrollments:
+  /v1/orgs/{org}/bot-enrollments:
     get:
-      operationId: listAgentEnrollments
-      tags: [agent]
+      operationId: listBotEnrollments
+      tags: [bot]
       summary: List the organization's standalone approvals. Requires `iam:bot.read`.
       description: >-
         Lists every approval the organization holds, oldest first:
@@ -1983,7 +1983,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEnrollmentPage'
+                $ref: '#/components/schemas/BotEnrollmentPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1991,24 +1991,24 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
     post:
-      operationId: approveAgentEnrollment
-      tags: [agent]
+      operationId: approveBotEnrollment
+      tags: [bot]
       summary: Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
       description: >-
         Approves what a standalone host prepared before asking: the
         SHA-256 of a bootstrap secret it keeps and the request
         identifier it chose (ADR-0082). garam
-        mints the supervisor's GRN and, for a new agent, the agent's,
+        mints the supervisor's GRN and, for a new bot, the bot's,
         and stores the hash alone, so the host already holds what
         spending the approval needs and nothing is shown once.
 
-        A replacement names an existing agent, the supervisor holding
+        A replacement names an existing bot, the supervisor holding
         it and the epoch it holds it at; it stands a new supervisor up
-        for the same GRN and moves the agent to a new credential
+        for the same GRN and moves the bot to a new credential
         lineage when spent, and only from exactly that assignment.
         Authorization is decided from current membership, roles, groups
-        and persisted policies, on the organization for a new agent and
-        on the agent for a replacement; an explicit Deny wins.
+        and persisted policies, on the organization for a new bot and
+        on the bot for a replacement; an explicit Deny wins.
 
         Repeating a `requestId` with the same request answers the same
         approval with 200, spent or not, while it is neither withdrawn
@@ -2021,20 +2021,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentEnrollmentApproval'
+              $ref: '#/components/schemas/BotEnrollmentApproval'
       responses:
         '200':
           description: The approval this `requestId` already recorded.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEnrollment'
+                $ref: '#/components/schemas/BotEnrollment'
         '201':
           description: Approval recorded.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentEnrollment'
+                $ref: '#/components/schemas/BotEnrollment'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2043,10 +2043,10 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agent-enrollments/{enrollment}:
+  /v1/orgs/{org}/bot-enrollments/{enrollment}:
     delete:
-      operationId: withdrawAgentEnrollment
-      tags: [agent]
+      operationId: withdrawBotEnrollment
+      tags: [bot]
       summary: Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
       description: >-
         Withdraws an approval no host has spent. Spending it afterwards
@@ -2054,7 +2054,7 @@ paths:
         and a spending of one approval never both take effect. A
         withdrawn one answers 204 again; a spent one is refused with
         409, because what it registered is ended by
-        `revokeAgentSupervisor`.
+        `revokeBotSupervisor`.
       parameters:
         - $ref: '#/components/parameters/org'
         - name: enrollment
@@ -2078,22 +2078,22 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agent-supervisors:
+  /v1/orgs/{org}/bot-supervisors:
     get:
-      operationId: listAgentSupervisors
-      tags: [agent]
+      operationId: listBotSupervisors
+      tags: [bot]
       summary: List the organization's standalone supervisors. Requires `iam:bot.read`.
       description: >-
         Lists every supervisor registration the organization holds,
         oldest first: `active` while current, `revoked` once ended by
-        `revokeAgentSupervisor` or by a replacement taking its agent
-        (ADR-0082). Each names its host, its agent, the epoch its
-        enrollment assigned and when its agent last activated at that
+        `revokeBotSupervisor` or by a replacement taking its bot
+        (ADR-0082). Each names its host, its bot, the epoch its
+        enrollment assigned and when its bot last activated at that
         epoch, absent where it never did.
 
 
         No certificate, serial, credential or token is answered.
-        Authorization and paging are `listAgentEnrollments`'.
+        Authorization and paging are `listBotEnrollments`'.
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/pageSize'
@@ -2104,28 +2104,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentSupervisorPage'
+                $ref: '#/components/schemas/BotSupervisorPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
-  /v1/orgs/{org}/agent-supervisors/{supervisor}:
+  /v1/orgs/{org}/bot-supervisors/{supervisor}:
     delete:
-      operationId: revokeAgentSupervisor
-      tags: [agent]
+      operationId: revokeBotSupervisor
+      tags: [bot]
       summary: Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
       description: >-
-        Ends the supervisor's registration, the agent's current
-        activation and every unspent approval for that agent, in one
-        transaction under the agent's execution lock (ADR-0082). The
+        Ends the supervisor's registration, the bot's current
+        activation and every unspent approval for that bot, in one
+        transaction under the bot's execution lock (ADR-0082). The
         supervisor's credential and every token exchanged for it are
-        refused from the next request; the agent's protected writes are refused from its next request,
-        because no activation admits them. The agent, its GRN and the
+        refused from the next request; the bot's protected writes are refused from its next request,
+        because no activation admits them. The bot, its GRN and the
         memory its host keeps are untouched, and only a new approval
         stands a supervisor up for it again. Authorization is decided
-        on the agent. A supervisor the organization holds no current
+        on the bot. A supervisor the organization holds no current
         registration of answers 404.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -2154,9 +2154,9 @@ paths:
       summary: List what garam issued, renewed and refused of one machine identity's credentials, newest first.
       description: >-
         Answers the credential events garam recorded for `subject`, an
-        operator, agent or supervisor of the organization (ADR-0114):
+        operator, bot or supervisor of the organization (ADR-0114):
         each issuance, renewal and refusal of a supervisor's credential
-        or an agent token, and of a certificate before garam stopped
+        or a bot access token, and of a certificate before garam stopped
         issuing them (ADR-0118), newest first, at most 100 to a page.
 
 
@@ -2177,8 +2177,8 @@ paths:
 
 
         It is authorized on the subject's own read: `iam:operator.read` on
-        the organization for an operator, `iam:bot.read` on the agent for
-        an agent, and `iam:bot.read` on the organization for a supervisor.
+        the organization for an operator, `iam:bot.read` on the bot for
+        a bot, and `iam:bot.read` on the organization for a supervisor.
         A subject of another organization, or of any other kind, is
         refused with 400.
       parameters:
@@ -2186,7 +2186,7 @@ paths:
         - name: subject
           in: query
           required: true
-          description: The GRN of the operator, agent or supervisor.
+          description: The GRN of the operator, bot or supervisor.
           schema:
             type: string
         - $ref: '#/components/parameters/pageSize'
@@ -3018,7 +3018,7 @@ paths:
       description: >-
         Every request of the organization in every state, newest first, at
         most 1000, each with the SOUL it carries. An accepted request names
-        the bot it created, which is an agent of the organization:
+        the bot it created, which belongs to the organization:
         `ownedBy` is always `organization` (ADR-0257).
       parameters:
         - $ref: '#/components/parameters/org'
@@ -3124,7 +3124,7 @@ paths:
     post:
       operationId: acceptBotCreationRequest
       tags: [registration]
-      summary: Accept a request, which creates the bot as an agent of the organization.
+      summary: Accept a request, which creates the bot in the organization.
       description: >-
         The bot is created in the same transaction that records the
         answer, with its own identity and queue, and belongs to the
@@ -3178,8 +3178,8 @@ paths:
         The person's acceptance of the request is the approval: no
         administrator approves the host again (ADR-0315). The PC sends
         what it prepared, as an administrator's approval carries it
-        (`approveAgentEnrollment`), and spends the answer on
-        `enrollStandaloneAgent` of the machine API, which reads the
+        (`approveBotEnrollment`), and spends the answer on
+        `enrollStandaloneBot` of the machine API, which reads the
         request again under the membership's lock: one that is no longer
         accepted, or whose person has left the organization, is refused
         there. The approval binds the bot the request created, which it
@@ -3228,7 +3228,7 @@ paths:
       summary: Give back the bot the signed-in person's PC hosts for an accepted request.
       description: >-
         Revokes the supervisor the person's approval registered, as
-        `revokeAgentSupervisor` does (ADR-0082): its credential and
+        `revokeBotSupervisor` does (ADR-0082): its credential and
         tokens are refused from the next request and the bot's
         activation ends. The bot stays the organization's, held by no
         host, and a later approval of this or another member's host takes
@@ -5318,7 +5318,7 @@ paths:
 
         Its keys and their tokens go with the record, so the identifier
         is left holding nothing, and registering it again is a clean
-        start. No agent the operator held is touched: what is withdrawn
+        start. No bot the operator held is touched: what is withdrawn
         is the organization's statement that this operator is theirs.
       parameters:
         - $ref: '#/components/parameters/org'
@@ -5391,7 +5391,7 @@ paths:
         live key is refused with 409 until one is withdrawn. `immediate`
         withdraws every live key, and every token exchanged under one,
         before the new key verifies anything: the answer to a
-        compromised key or a lost answer. An operator's agents keep
+        compromised key or a lost answer. An operator's bots keep
         their own tokens across either, and recovering them is separate.
 
         One process issues at most 3 keys per registered operator
@@ -5715,23 +5715,23 @@ paths:
         is first.
 
 
-        `iam:bot.create` targets the controller that will run the agent
+        `iam:bot.create` targets the controller that will run the bot
         and is authorized on the organization; `iam:bot.configure` and
-        `iam:bot.recover` target the agent, are authorized on it, and
+        `iam:bot.recover` target the bot, are authorized on it, and
         bind where it runs now. `iam:bot.recover` authorizes one exact
         credential recovery, whose request body `bodySha256` digests
-        (ADR-0078). `iam:bot.replace` targets the agent, is authorized on
+        (ADR-0078). `iam:bot.replace` targets the bot, is authorized on
         it, binds where it runs now and binds `destination`, the
         controller a replacement under `agent-enrollment.v1` moves it to
         (ADR-0107). `iam:bot-template.read`, `iam:bot-template.publish`,
         `iam:execution-profile.read` and `iam:operator.read` target this
         organization and are authorized on it; `iam:operator.read` reads
         what the Operator reports for every operator of it (#1374).
-        `iam:bot.execution-read` targets the agent, is
+        `iam:bot.execution-read` targets the bot, is
         authorized on it and binds where it runs now. The audience's
         current grant must cover the operation and, where it names one,
         the controller; for `iam:bot.replace`, both the controller the
-        agent is on and `destination`.
+        bot is on and `destination`.
 
 
         Those five operations also bind `requestTarget`, the exact
@@ -8255,7 +8255,7 @@ paths:
       tags: [presence]
       summary: Who of the organization is online. Requires `iam:presence.read`.
       description: >-
-        The status that holds now of every member, agent and active registered
+        The status that holds now of every member, bot and active registered
         bot of the organization that has reported one: a report older than 90
         seconds counts as `offline`, and a participant that never reported is
         not listed, which is also offline. Another organization's participants
@@ -8348,7 +8348,7 @@ paths:
       tags: [presence]
       summary: Give work to a member or a bot. Requires `iam:work.give`.
       description: >-
-        Keeps a work item for the assignee, who is a member, agent or active
+        Keeps a work item for the assignee, who is a member, bot or active
         registered bot of the organization, in the state `working` (ADR-0278).
       parameters:
         - $ref: '#/components/parameters/org'
@@ -9616,7 +9616,7 @@ components:
       name: member
       in: path
       required: true
-      description: Member GRN of a user or agent.
+      description: Member GRN of a user or bot.
       x-go-name: MemberGrn
       schema:
         type: string
@@ -9630,12 +9630,12 @@ components:
       x-go-name: IamPolicyId
       schema:
         type: string
-    agent:
-      name: agent
+    bot:
+      name: bot
       in: path
       required: true
-      description: Agent identifier (the last GRN segment).
-      x-go-name: AgentSlug
+      description: Bot identifier (the last GRN segment).
+      x-go-name: BotSlug
       schema:
         type: string
     kid:
@@ -10490,7 +10490,7 @@ components:
           example: eng
     PermissionResourceType:
       type: string
-      enum: [group, project, agent, policy, installation, instance]
+      enum: [group, project, bot, policy, installation, instance]
     PermissionCheckAnswer:
       type: object
       required: [results]
@@ -10613,7 +10613,7 @@ components:
           type: array
           description: >-
             One entry per kind the caller may list, in the order person,
-            agent, team, policy, project.
+            bot, team, policy, project.
           items:
             $ref: '#/components/schemas/FoundKind'
     FoundKind:
@@ -10622,8 +10622,8 @@ components:
       properties:
         kind:
           type: string
-          enum: [person, agent, team, policy, project]
-          x-enum-varnames: [FoundPerson, FoundAgent, FoundTeam, FoundPolicy, FoundProject]
+          enum: [person, bot, team, policy, project]
+          x-enum-varnames: [FoundPerson, FoundBot, FoundTeam, FoundPolicy, FoundProject]
         objects:
           type: array
           items:
@@ -10640,8 +10640,8 @@ components:
         name:
           type: string
           description: >-
-            A person's nickname, or an agent's name (ADR-0119). Absent
-            for an agent the organization calls nothing.
+            A person's nickname, or a bot's name (ADR-0119). Absent
+            for a bot the organization calls nothing.
     PermissionHolders:
       type: object
       required: [holders]
@@ -10659,8 +10659,8 @@ components:
       properties:
         type:
           type: string
-          enum: [user, agent]
-          x-enum-varnames: [HolderUser, HolderAgent]
+          enum: [user, bot]
+          x-enum-varnames: [HolderUser, HolderBot]
         grn:
           type: string
         nickname:
@@ -10688,7 +10688,7 @@ components:
         - members
         - invitations
         - policies
-        - agents
+        - bots
         - operators
       properties:
         groups:
@@ -10717,10 +10717,10 @@ components:
           description: >-
             Policies, the length of the organization's list that the
             policy service answers.
-        agents:
+        bots:
           type: integer
           minimum: 0
-          description: Agents, each taking its operator assignment with it.
+          description: Bots, each taking its operator assignment with it.
         operators:
           type: integer
           minimum: 0
@@ -10933,36 +10933,36 @@ components:
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
-    AgentPage:
+    BotPage:
       type: object
-      required: [agents]
+      required: [bots]
       properties:
-        agents:
+        bots:
           type: array
           items:
-            $ref: '#/components/schemas/Agent'
+            $ref: '#/components/schemas/Bot'
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
-    AgentEnrollmentPage:
+    BotEnrollmentPage:
       type: object
       required: [enrollments]
       properties:
         enrollments:
           type: array
           items:
-            $ref: '#/components/schemas/AgentEnrollmentListing'
+            $ref: '#/components/schemas/BotEnrollmentListing'
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
-    AgentSupervisorPage:
+    BotSupervisorPage:
       type: object
       required: [supervisors]
       properties:
         supervisors:
           type: array
           items:
-            $ref: '#/components/schemas/AgentSupervisor'
+            $ref: '#/components/schemas/BotSupervisor'
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
@@ -11010,14 +11010,14 @@ components:
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
-    AgentEventPage:
+    BotEventPage:
       type: object
       required: [events]
       properties:
         events:
           type: array
           items:
-            $ref: '#/components/schemas/AgentEvent'
+            $ref: '#/components/schemas/BotEvent'
         nextPageToken:
           type: string
           description: Reads the next page; absent at the end.
@@ -11057,7 +11057,7 @@ components:
           enum: [organization, team-or-project]
         principal:
           type: string
-          description: GRN of the user, agent, team or project linked.
+          description: GRN of the user, bot, team or project linked.
         resource:
           type: string
           description: GRN of the organization, team or project linked to.
@@ -11134,16 +11134,16 @@ components:
           description: Oldest first.
           items:
             $ref: '#/components/schemas/IamPolicyVersion'
-    AgentProvisioningState:
+    BotProvisioningState:
       type: string
       description: >-
-        What the operator reports about the agent's pod. `pending` is an
-        agent no operator has reported on yet. `provisioned` is an agent
+        What the operator reports about the bot's pod. `pending` is a
+        bot no operator has reported on yet. `provisioned` is a bot
         whose workload an operator built and which reports no ready
         replica: it says the pod was built and nothing about its health.
-        `ready` is an agent whose workload reports a ready replica, so
+        `ready` is a bot whose workload reports a ready replica, so
         its containers are running; it says nothing about whether the
-        agent inside them works. `failed` is an agent an operator
+        bot inside them works. `failed` is a bot an operator
         observed cannot start, which is a stricter observation than an
         absent ready replica: an operator with only a replica count
         reports `provisioned`, so a state other than `failed` is not
@@ -11151,17 +11151,17 @@ components:
         when, is `api/machine.yaml`'s — the specification the reporting
         party holds, not this one.
       enum: [pending, provisioned, ready, failed]
-    AgentRuntimeState:
+    BotRuntimeState:
       type: string
       description: >-
-        What the agent reports about itself. `unknown` is an agent that
+        What the bot reports about itself. `unknown` is a bot that
         has not reported since it was created. `connected` and
-        `disconnected` are what the agent last reported about whether it
+        `disconnected` are what the bot last reported about whether it
         is running: garam records the report and checks nothing behind
-        it, so each names what the agent last said rather than what is
+        it, so each names what the bot last said rather than what is
         true now.
       enum: [unknown, connected, disconnected]
-    AgentEnrollmentApproval:
+    BotEnrollmentApproval:
       type: object
       description: >-
         An approval the host spends under `standalone-enrollment.v2`,
@@ -11173,11 +11173,11 @@ components:
           enum: [standalone, direct]
           default: standalone
           description: >-
-            Where the host runs its agent's runtime. `standalone` is three
+            Where the host runs its bot's runtime. `standalone` is three
             containers the host's supervisor starts (ADR-0085). `direct`
             is a runtime already running on the host, which the
             supervisor attaches to and starts nothing of (ADR-0111).
-            This approval is the only way garam admits a direct agent:
+            This approval is the only way garam admits a direct bot:
             `agent-enrollment.v1` refuses direct placement to an
             operator.
         requestId:
@@ -11196,18 +11196,18 @@ components:
           pattern: '^[0-9a-f]{64}$'
           description: SHA-256 of the bootstrap secret the host keeps.
         replaces:
-          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+          $ref: '#/components/schemas/BotEnrollmentReplacement'
     BotCreationHostEnrollment:
       type: object
       description: >-
         A member's approval of their PC as a bot's host, and where the PC
         spends it (ADR-0315).
-      required: [id, agentGrn, supervisorGrn, hostName, expiresAt, spent, enrollmentUrl]
+      required: [id, botGrn, supervisorGrn, hostName, expiresAt, spent, enrollmentUrl]
       properties:
         id:
           type: string
           format: uuid
-        agentGrn:
+        botGrn:
           type: string
           description: The bot the request created.
         supervisorGrn:
@@ -11224,9 +11224,9 @@ components:
           type: string
           format: uri
           description: >-
-            The machine listener's `enrollStandaloneAgent` address, which
+            The machine listener's `enrollStandaloneBot` address, which
             the PC presents its bootstrap secret to.
-          example: https://machine.garam.example/agent-enrollments
+          example: https://machine.garam.example/bot-enrollments
     BotCreationHostApproval:
       type: object
       description: >-
@@ -11250,22 +11250,22 @@ components:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: SHA-256 of the bootstrap secret the PC keeps.
-    AgentEnrollmentReplacement:
+    BotEnrollmentReplacement:
       type: object
       description: The assignment a replacement replaces, exactly as it stands when approved.
-      required: [agentGrn, assigneeGrn, epoch]
+      required: [botGrn, assigneeGrn, epoch]
       properties:
-        agentGrn:
+        botGrn:
           type: string
         assigneeGrn:
           type: string
-          description: The supervisor holding the agent now.
+          description: The supervisor holding the bot now.
         epoch:
           type: integer
           minimum: 1
-    AgentEnrollment:
+    BotEnrollment:
       type: object
-      required: [id, agentGrn, supervisorGrn, hostName, expiresAt, spent, placement]
+      required: [id, botGrn, supervisorGrn, hostName, expiresAt, spent, placement]
       properties:
         id:
           type: string
@@ -11273,7 +11273,7 @@ components:
         placement:
           type: string
           enum: [standalone, direct]
-        agentGrn:
+        botGrn:
           type: string
         supervisorGrn:
           type: string
@@ -11285,13 +11285,13 @@ components:
         spent:
           type: boolean
           description: Whether the host has enrolled with it.
-    AgentEnrollmentListing:
+    BotEnrollmentListing:
       type: object
       description: >-
         An approval as listed. `replaces` is present for a replacement;
         `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once
         withdrawn.
-      required: [id, placement, state, agentGrn, supervisorGrn, hostName, approvedBy, createdAt, expiresAt]
+      required: [id, placement, state, botGrn, supervisorGrn, hostName, approvedBy, createdAt, expiresAt]
       properties:
         id:
           type: string
@@ -11304,14 +11304,14 @@ components:
           type: string
           enum: [pending, spent, withdrawn, expired]
           x-enum-varnames: [EnrollmentPending, EnrollmentSpent, EnrollmentWithdrawn, EnrollmentExpired]
-        agentGrn:
+        botGrn:
           type: string
         supervisorGrn:
           type: string
         hostName:
           type: string
         replaces:
-          $ref: '#/components/schemas/AgentEnrollmentReplacement'
+          $ref: '#/components/schemas/BotEnrollmentReplacement'
         approvedBy:
           type: string
           description: The GRN of the user who approved it.
@@ -11330,14 +11330,14 @@ components:
         epoch:
           type: integer
           minimum: 1
-          description: The assignment epoch spending it gave the agent.
-    AgentSupervisor:
+          description: The assignment epoch spending it gave the bot.
+    BotSupervisor:
       type: object
-      required: [grn, agentGrn, enrollmentId, placement, state, hostName, epoch, registeredAt, isolation]
+      required: [grn, botGrn, enrollmentId, placement, state, hostName, epoch, registeredAt, isolation]
       properties:
         grn:
           type: string
-        agentGrn:
+        botGrn:
           type: string
         enrollmentId:
           type: string
@@ -11366,14 +11366,14 @@ components:
           type: string
           format: date-time
           description: >-
-            The latest activation of the agent at this supervisor's
+            The latest activation of the bot at this supervisor's
             epoch; absent where it never activated.
         isolation:
           type: string
           enum: [isolated, on_this_pc, unknown]
           x-enum-varnames: [SupervisorIsolated, SupervisorOnThisPC, SupervisorIsolationUnknown]
           description: >-
-            How the host isolates the agent, as it last reported:
+            How the host isolates the bot, as it last reported:
             `on_this_pc` reaches the PC's files. `unknown` is a host that
             reported none (ADR-0315).
         hostedBy:
@@ -11382,10 +11382,10 @@ components:
             The member whose PC hosts the bot by their acceptance of the
             organization's request; absent for a host an administrator
             approved (ADR-0315).
-    AgentAssignment:
+    BotAssignment:
       type: object
       description: >-
-        What holds an agent, at the epoch that binding is on: an
+        What holds a bot, at the epoch that binding is on: an
         operator, or the supervisor of a standalone host (ADR-0082).
         Every assignment raises the epoch and fences the assignee it
         replaced.
@@ -11401,27 +11401,27 @@ components:
           type: string
           format: date-time
           description: When the current binding was written.
-    AgentPatch:
+    BotPatch:
       type: object
       required: [name]
       properties:
         name:
           type: [string, 'null']
           description: The new name, trimmed, 1 to 100 characters, or `null` to clear it.
-    AgentContact:
+    BotContact:
       type: object
-      description: Whether an agent's contact is public (ADR-0321).
+      description: Whether a bot's contact is public (ADR-0321).
       required: [public]
       properties:
         public:
           type: boolean
-    Agent:
+    Bot:
       type: object
       description: >-
-        An agent an operator provisioned outside garam. Provisioning
+        A bot an operator provisioned outside garam. Provisioning
         state and runtime state are separate facts reported by different
         parties, and neither substitutes for the other. `assignment` is
-        absent while no operator holds the agent, and `updatedAt` is
+        absent while no operator holds the bot, and `updatedAt` is
         when a state report last landed — either party's report moves it.
       required: [grn, orgGrn, provisioningState, runtimeState, createdAt, updatedAt, provisioningSince, runtimeSince, contactPublic]
       properties:
@@ -11431,32 +11431,32 @@ components:
         contactPublic:
           type: boolean
           description: >-
-            Whether an agent of another organization may send this agent
+            Whether a bot of another organization may send this bot
             a message (ADR-0321). False until the organization sets it
-            with `setAgentContact`; a message from another organization
-            reaches the agent marked `out_of_org`.
+            with `setBotContact`; a message from another organization
+            reaches the bot marked `out_of_org`.
         name:
           type: string
           description: >-
-            What the organization calls the agent (ADR-0119). Absent
+            What the organization calls the bot (ADR-0119). Absent
             where it calls it nothing, and a client shows the
             identifier, the GRN's last segment, instead.
         orgGrn:
           type: string
         provisioningState:
-          $ref: '#/components/schemas/AgentProvisioningState'
+          $ref: '#/components/schemas/BotProvisioningState'
         runtimeState:
-          $ref: '#/components/schemas/AgentRuntimeState'
+          $ref: '#/components/schemas/BotRuntimeState'
         assignment:
-          $ref: '#/components/schemas/AgentAssignment'
+          $ref: '#/components/schemas/BotAssignment'
         generation:
           type: string
           pattern: '^[0-9a-f]{32}$'
           description: >-
-            The runtime generation garam last activated for the agent:
+            The runtime generation garam last activated for the bot:
             the most recent activation's, whether it still admits the
-            agent's writes or has since ended — deactivated, superseded,
-            recovered or reassigned. Absent for an agent never
+            bot's writes or has since ended — deactivated, superseded,
+            recovered or reassigned. Absent for a bot never
             activated (ADR-0078).
         createdAt:
           type: string
@@ -11468,15 +11468,15 @@ components:
           type: string
           format: date-time
           description: >-
-            When the agent entered the provisioning state it reports now.
-            For a `ready` agent this is when its setup finished.
+            When the bot entered the provisioning state it reports now.
+            For a `ready` bot this is when its setup finished.
         runtimeSince:
           type: string
           format: date-time
-          description: When the agent entered the runtime state it reports now.
-    AgentEvent:
+          description: When the bot entered the runtime state it reports now.
+    BotEvent:
       type: object
-      description: One change of an agent's state.
+      description: One change of a bot's state.
       required: [at, kind, state, previous]
       properties:
         at:
@@ -11488,7 +11488,7 @@ components:
           description: Which of the two states changed.
         state:
           type: string
-          description: The state the agent entered.
+          description: The state the bot entered.
         previous:
           type: string
           description: The state it left.
@@ -11500,8 +11500,8 @@ components:
           type: string
         credential:
           type: string
-          enum: [operator_certificate, supervisor_certificate, supervisor_credential, agent_token]
-          x-enum-varnames: [EventOperatorCertificate, EventSupervisorCertificate, EventSupervisorCredential, EventAgentToken]
+          enum: [operator_certificate, supervisor_certificate, supervisor_credential, bot_access_token]
+          x-enum-varnames: [EventOperatorCertificate, EventSupervisorCertificate, EventSupervisorCredential, EventBotAccessToken]
         action:
           type: string
           enum: [issue, renew]
@@ -12344,7 +12344,7 @@ components:
           description: A bot made by request belongs to the organization, never to the person.
         bot:
           type: string
-          description: The GRN of the agent an acceptance created.
+          description: The GRN of the bot an acceptance created.
         person:
           $ref: '#/components/schemas/BotCreationPerson'
         requestedBy:
@@ -13061,7 +13061,7 @@ components:
         target:
           type: string
           description: >-
-            Controller GRN for `iam:bot.create`; agent GRN for
+            Controller GRN for `iam:bot.create`; bot GRN for
             `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read`
             and `iam:bot.replace`; this organization's GRN for
             `iam:bot-template.read`, `iam:bot-template.publish`,
@@ -13092,7 +13092,7 @@ components:
           description: >-
             Required for `iam:bot.replace` and refused with 400 for every
             other operation: the GRN of the controller of this
-            organization the replacement moves the agent to (ADR-0107).
+            organization the replacement moves the bot to (ADR-0107).
     OperationAuthority:
       type: object
       required: [authority, expiresAt, operationRef, grantId]
@@ -13251,7 +13251,7 @@ components:
       properties:
         who:
           type: string
-          description: The GRN of the member, agent or bot.
+          description: The GRN of the member or bot.
         status:
           $ref: '#/components/schemas/PresenceStatus'
         seenAt:

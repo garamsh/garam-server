@@ -12,25 +12,25 @@ import (
 	"github.com/stretchr/testify/require"
 
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/ca"
 	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 )
 
-// TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther carries a
-// message end to end over the listener an agent authenticates on: one
-// agent posts, the addressed agent claims it, holds it while it works,
+// TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther carries a
+// message end to end over the listener a bot authenticates on: one
+// bot posts, the addressed bot claims it, holds it while it works,
 // and reports it delivered, after which the message leaves the queue.
 //
-// Every refusal sits beside the same call made by the agent the message
+// Every refusal sits beside the same call made by the bot the message
 // is addressed to. Both callers authenticate, both hold certificates
 // this listener verifies, and only one of them is the recipient — so
 // what refuses is the one comparison rather than a surface that refuses
 // whoever asks.
-func TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther(t *testing.T) {
+func TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
@@ -43,10 +43,10 @@ func TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther(t *testing.T) {
 	require.NoError(t, err)
 
 	url := machineListener(t, p, sealer)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	senderGRN, sender := provisioned(t, url, operator)
 	recipientGRN, recipient := provisioned(t, url, operator)
-	queue := url + "/agents/" + pathEscape(recipientGRN.String()) + "/claims"
+	queue := url + "/bots/" + pathEscape(recipientGRN.String()) + "/claims"
 
 	submission := `{"recipient":"` + recipientGRN.String() + `","idempotencyKey":"key-1","body":"hello"}`
 	status, body := machineSend(t, sender, http.MethodPost, url+"/messages", submission)
@@ -106,12 +106,12 @@ func TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther(t *testing.T) {
 	assert.GreaterOrEqual(t, time.Since(start), briefDelivery().Wait,
 		"the poll answered an empty queue before its wait ran out")
 
-	// A message addressed to an agent garam has never provisioned is
+	// A message addressed to a bot garam has never provisioned is
 	// stored and answered with success: rejecting it would destroy the
 	// message and tell the sender nothing (ADR-0013). It is in the queue
 	// rather than merely answered for, and storing it provisioned
 	// nothing.
-	ghost := scopedGRN("acme", agent.ServiceType, "0000000000000000")
+	ghost := scopedGRN("acme", bot.ServiceType, "0000000000000000")
 	status, body = machineSend(t, sender, http.MethodPost, url+"/messages",
 		`{"recipient":"`+ghost.String()+`","idempotencyKey":"key-2","body":"nobody is home"}`)
 	require.Equal(t, http.StatusCreated, status, string(body))
@@ -119,13 +119,13 @@ func TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther(t *testing.T) {
 	stranded, err := messagepg.New(p).Claim(ctx, ghost, time.Minute, 1, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "nobody is home", stranded.Message.Body)
-	_, err = agentpg.New(p).Get(ctx, ghost)
-	assert.ErrorIs(t, err, agent.ErrAgentNotFound, "storing the message provisioned an agent")
+	_, err = botpg.NewExecutionStore(p).Get(ctx, ghost)
+	assert.ErrorIs(t, err, bot.ErrBotNotFound, "storing the message provisioned a bot")
 }
 
-// TestMachineSurface_AnotherOrganizationsAgentReachesNothingOnThisQueue
+// TestMachineSurface_AnotherOrganizationsBotReachesNothingOnThisQueue
 // carries the same message path across an organization boundary. A
-// third agent is provisioned by another organization's operator and
+// third bot is provisioned by another organization's operator and
 // authenticates on the same listener against its own authority, then
 // makes the calls the recipient makes. Each refusal sits beside the
 // recipient's own call to that endpoint: the stranger's certificate
@@ -138,7 +138,7 @@ func TestMachineSurface_AnAgentActsOnItsOwnQueueAndNoOther(t *testing.T) {
 // message is not stored to the recipient, and the refusal comes
 // back to the sender as an ordinary inbound message (ADR-0013) rather
 // than as a status.
-func TestMachineSurface_AnotherOrganizationsAgentReachesNothingOnThisQueue(t *testing.T) {
+func TestMachineSurface_AnotherOrganizationsBotReachesNothingOnThisQueue(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
@@ -153,13 +153,13 @@ func TestMachineSurface_AnotherOrganizationsAgentReachesNothingOnThisQueue(t *te
 	require.NoError(t, err)
 
 	url := machineListener(t, p, sealer)
-	acmeOperator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
-	globexOperator := operatorClient(t, p, url, scopedGRN("globex", agent.ServiceTypeOperator, "one"))
+	acmeOperator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
+	globexOperator := operatorClient(t, p, url, scopedGRN("globex", bot.ServiceTypeOperator, "one"))
 	senderGRN, sender := provisioned(t, url, acmeOperator)
 	recipientGRN, recipient := provisioned(t, url, acmeOperator)
 	strangerGRN, stranger := provisioned(t, url, globexOperator)
 	require.Equal(t, "globex", strangerGRN.Organization, "the stranger was minted in the operator's organization")
-	queue := url + "/agents/" + pathEscape(recipientGRN.String()) + "/claims"
+	queue := url + "/bots/" + pathEscape(recipientGRN.String()) + "/claims"
 
 	status, body := machineSend(t, sender, http.MethodPost, url+"/messages",
 		`{"recipient":"`+recipientGRN.String()+`","idempotencyKey":"key-1","body":"hello"}`)
@@ -207,7 +207,7 @@ func TestMachineSurface_AnotherOrganizationsAgentReachesNothingOnThisQueue(t *te
 	assert.Equal(t, recipientGRN.String(), refusal.Sender, "written under the intended recipient's identity")
 
 	// It sits in the sender's own queue like any other message.
-	strangerQueue := url + "/agents/" + pathEscape(strangerGRN.String()) + "/claims"
+	strangerQueue := url + "/bots/" + pathEscape(strangerGRN.String()) + "/claims"
 	status, body = machineSend(t, stranger, http.MethodPost, strangerQueue, "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NoError(t, json.Unmarshal(body, &claimed))
@@ -241,7 +241,7 @@ func TestMachineSurface_AnotherOrganizationsAgentReachesNothingOnThisQueue(t *te
 //
 // Three controls sit against the refusal, because a 403 holds as
 // readily for a surface that refuses everything: the same sender
-// reaching a recipient the denial does not name, the agent beside it
+// reaching a recipient the denial does not name, the bot beside it
 // reaching the one it does, and the same call before the denial. The
 // queue is drained at the end, so what was refused is shown to be
 // absent rather than merely unanswered.
@@ -260,7 +260,7 @@ func TestMachineSurface_ADeniedSendStoresNothingForItsRecipient(t *testing.T) {
 
 	decisions := &sendsRefusing{}
 	url := machineListenerDeciding(t, p, sealer, nil, decisions)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	senderGRN, sender := provisioned(t, url, operator)
 	_, other := provisioned(t, url, operator)
 	recipientGRN, recipient := provisioned(t, url, operator)
@@ -278,11 +278,11 @@ func TestMachineSurface_ADeniedSendStoresNothingForItsRecipient(t *testing.T) {
 	assert.JSONEq(t, `{"kind":"permission_denied","message":"sender may not send to this recipient"}`, string(body))
 
 	// The denial names one recipient, so the sender still reaches the
-	// agent beside it.
+	// bot beside it.
 	status, body = machineSend(t, sender, http.MethodPost, url+"/messages", submissionTo(siblingGRN, "key-3"))
 	require.Equal(t, http.StatusCreated, status, string(body))
 
-	// The denial names one sender, so the agent beside it reaches the
+	// The denial names one sender, so the bot beside it reaches the
 	// recipient the sender may not.
 	status, body = machineSend(t, other, http.MethodPost, url+"/messages", submissionTo(recipientGRN, "key-4"))
 	require.Equal(t, http.StatusCreated, status, string(body))
@@ -290,7 +290,7 @@ func TestMachineSurface_ADeniedSendStoresNothingForItsRecipient(t *testing.T) {
 	// What the recipient's queue holds is every accepted message and no
 	// refused one: a policy refusal stores nothing, where a message
 	// garam merely cannot route is stored (ADR-0013).
-	queue := url + "/agents/" + pathEscape(recipientGRN.String()) + "/claims"
+	queue := url + "/bots/" + pathEscape(recipientGRN.String()) + "/claims"
 	var keys []string
 	for range 2 {
 		status, body = machineSend(t, recipient, http.MethodPost, queue, "")
@@ -333,8 +333,8 @@ func TestMachineSurface_AForeignSenderIsNotStoredToTheRecipient(t *testing.T) {
 	require.NoError(t, err)
 
 	url := machineListener(t, p, sealer)
-	alphaOperator := operatorClient(t, p, url, scopedGRN("alpha", agent.ServiceTypeOperator, "one"))
-	betaOperator := operatorClient(t, p, url, scopedGRN("beta", agent.ServiceTypeOperator, "one"))
+	alphaOperator := operatorClient(t, p, url, scopedGRN("alpha", bot.ServiceTypeOperator, "one"))
+	betaOperator := operatorClient(t, p, url, scopedGRN("beta", bot.ServiceTypeOperator, "one"))
 	foreignGRN, foreign := provisioned(t, url, alphaOperator)
 	recipientGRN, recipient := provisioned(t, url, betaOperator)
 	neighbourGRN, neighbour := provisioned(t, url, betaOperator)
@@ -369,7 +369,7 @@ func TestMachineSurface_AForeignSenderIsNotStoredToTheRecipient(t *testing.T) {
 	require.Equal(t, http.StatusCreated, status, string(body))
 
 	// Nothing the foreign sender posted is in the recipient's queue.
-	queue := url + "/agents/" + pathEscape(recipientGRN.String()) + "/claims"
+	queue := url + "/bots/" + pathEscape(recipientGRN.String()) + "/claims"
 	var senders []string
 	for range 2 {
 		status, body = machineSend(t, recipient, http.MethodPost, queue, "")
@@ -388,7 +388,7 @@ func TestMachineSurface_AForeignSenderIsNotStoredToTheRecipient(t *testing.T) {
 	// Every one of the foreign sender's posts is in its own queue
 	// instead: two refusals, one per post, each written under the
 	// intended recipient's identity.
-	foreignQueue := url + "/agents/" + pathEscape(foreignGRN.String()) + "/claims"
+	foreignQueue := url + "/bots/" + pathEscape(foreignGRN.String()) + "/claims"
 	var refusals []string
 	for range 2 {
 		status, body = machineSend(t, foreign, http.MethodPost, foreignQueue, "")

@@ -23,8 +23,8 @@ const (
 	// PathPrivateKeyJWT is an operator's exchange of a signed client
 	// assertion for a token (ADR-0102).
 	PathPrivateKeyJWT Path = "exchange_private_key_jwt"
-	// PathAgentMint is an agent token its assignee minted.
-	PathAgentMint Path = "agent_mint"
+	// PathBotMint is a bot access token its assignee minted.
+	PathBotMint Path = "bot_mint"
 	// PathAudienceToken is an exchange or a mint whose token names an
 	// audience, the hosted operator it is shown to.
 	PathAudienceToken Path = "audience_token"

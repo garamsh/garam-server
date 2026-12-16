@@ -15,10 +15,10 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -29,12 +29,12 @@ import (
 // explainStack is the browser-facing listener over real Postgres and a
 // real policy engine. acme holds an owner, ada, and two members, bob
 // and carol; ada and bob belong to the group eng, and acme has one
-// agent.
+// bot.
 type explainStack struct {
 	url                      string
 	acme                     grn.GRN
 	eng                      grn.GRN
-	agent                    grn.GRN
+	bot                      grn.GRN
 	orgs                     *orgpg.Store
 	ada, bob, carol          *http.Cookie
 	adaGRN, bobGRN, carolGRN grn.GRN
@@ -47,7 +47,7 @@ func newExplainStack(t *testing.T) *explainStack {
 	p := pool(t)
 	orgs := orgpg.New(p)
 	users := userpg.New(p)
-	agents := agentpg.New(p)
+	bots := botpg.NewExecutionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	session := func(id string, role org.Role) (*http.Cookie, grn.GRN) {
@@ -68,9 +68,9 @@ func newExplainStack(t *testing.T) *explainStack {
 	require.NoError(t, orgs.CreateGroup(ctx, org.NewGroup(s.eng, "eng", acme)))
 	require.NoError(t, orgs.AddGroupMember(ctx, s.eng, s.adaGRN))
 	require.NoError(t, orgs.AddGroupMember(ctx, s.eng, s.bobGRN))
-	s.agent = seedAgent(t, agents, acme)
+	s.bot = seedBot(t, bots, acme)
 
-	srv := api.NewServer(users, orgs, agents, nil, nil,
+	srv := api.NewServer(users, orgs, bots, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), cli.NewStandaloneService(p, decisions),
 		api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
@@ -142,13 +142,13 @@ func grns(holders []apigen.PermissionHolder) []string {
 func TestExplainPermission_LeavesOperationDecidedActionsToTheOperation(t *testing.T) {
 	s := newExplainStack(t)
 
-	for _, action := range []string{org.ActionAgentCreate, org.ActionAgentEnroll, org.ActionOperatorDelegate} {
+	for _, action := range []string{org.ActionBotCreate, org.ActionBotEnroll, org.ActionOperatorDelegate} {
 		got := s.explain(t, s.ada, action)
 		assert.Equal(t, apigen.BasisOperation, got.Basis, action)
 		assert.Empty(t, got.Grounds, action)
 		assert.Equal(t, permissionDecisions(t, s.url, s.ada, action), []apigen.PermissionDecision{got.Decision}, action)
 	}
-	assert.Equal(t, apigen.DecisionUnknown, s.explain(t, s.ada, org.ActionAgentCreate).Decision)
+	assert.Equal(t, apigen.DecisionUnknown, s.explain(t, s.ada, org.ActionBotCreate).Decision)
 
 	undefined := s.explain(t, s.ada, "iam:org.frobnicate")
 	assert.Equal(t, apigen.DecisionDeny, undefined.Decision)
@@ -173,13 +173,13 @@ func TestExplainPermission_RefusesAHalfNamedResource(t *testing.T) {
 
 // TestListPermissionHolders_ListsWhomTheServiceAllows asks a member who
 // holds iam:consent.read on acme, two candidates a page. The owner
-// holds it by role; the agent by a permit of the double; bob and
+// holds it by role; the bot by a permit of the double; bob and
 // carol, whose member role does not hold it, are the control on both
 // pages. The first page asks ada and bob and points at the second,
-// which asks carol and the agent and is the last.
+// which asks carol and the bot and is the last.
 func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 	s := newExplainStack(t)
-	s.decisions.permit(s.agent, org.ActionConsentRead)
+	s.decisions.permit(s.bot, org.ActionConsentRead)
 
 	status, first, body := s.holders(t, s.bob, org.ActionConsentRead, "2", "")
 	require.Equal(t, http.StatusOK, status, body)
@@ -190,23 +190,23 @@ func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 
 	status, second, body := s.holders(t, s.bob, org.ActionConsentRead, "2", *first.NextPageToken)
 	require.Equal(t, http.StatusOK, status, body)
-	assert.Equal(t, []string{s.agent.String()}, grns(second.Holders))
-	assert.Equal(t, apigen.HolderAgent, second.Holders[0].Type)
+	assert.Equal(t, []string{s.bot.String()}, grns(second.Holders))
+	assert.Equal(t, apigen.HolderBot, second.Holders[0].Type)
 	assert.Nil(t, second.NextPageToken, "the second page is the last")
 }
 
-// TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem denies
-// iam:bot.read to bob: the agent holding iam:consent.read is listed
+// TestListPermissionHolders_ListsBotsOnlyToWhoMayReadThem denies
+// iam:bot.read to bob: the bot holding iam:consent.read is listed
 // to carol, the control, and not to bob, so what leaves it out is bob's
 // read.
-func TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem(t *testing.T) {
+func TestListPermissionHolders_ListsBotsOnlyToWhoMayReadThem(t *testing.T) {
 	s := newExplainStack(t)
-	s.decisions.permit(s.agent, org.ActionConsentRead)
-	s.decisions.forbid(s.bobGRN, org.ActionAgentRead)
+	s.decisions.permit(s.bot, org.ActionConsentRead)
+	s.decisions.forbid(s.bobGRN, org.ActionBotRead)
 
 	status, toCarol, body := s.holders(t, s.carol, org.ActionConsentRead, "", "")
 	require.Equal(t, http.StatusOK, status, body)
-	assert.Equal(t, []string{s.adaGRN.String(), s.agent.String()}, grns(toCarol.Holders))
+	assert.Equal(t, []string{s.adaGRN.String(), s.bot.String()}, grns(toCarol.Holders))
 	status, toBob, body := s.holders(t, s.bob, org.ActionConsentRead, "", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.adaGRN.String()}, grns(toBob.Holders))
@@ -227,7 +227,7 @@ func TestListPermissionHolders_Refusals(t *testing.T) {
 	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "", "")
 	assert.Equal(t, http.StatusOK, status, body)
 
-	status, _, body = s.holders(t, s.bob, org.ActionAgentCreate, "", "")
+	status, _, body = s.holders(t, s.bob, org.ActionBotCreate, "", "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 
 	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "51", "")

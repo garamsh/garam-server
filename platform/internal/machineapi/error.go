@@ -11,7 +11,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/wire"
 )
@@ -69,8 +69,8 @@ func BindingError(w http.ResponseWriter, r *http.Request, err error) {
 		case standaloneRoute(r):
 			standaloneContract(w, "")
 		case admissionRoute(r):
-			w.Header().Set(operator.ContractVersionHeader, agent.AdmissionContractVersion)
-			writeError(w, agent.ErrUnsupportedAdmissionContract)
+			w.Header().Set(operator.ContractVersionHeader, bot.AdmissionContractVersion)
+			writeError(w, bot.ErrUnsupportedAdmissionContract)
 		case r.URL.Path == "/outbox-messages":
 			served(w, "", deliveryValues)
 		case tokenRoute(r):
@@ -86,10 +86,10 @@ func BindingError(w http.ResponseWriter, r *http.Request, err error) {
 
 // executionRoute reports whether r is one of the execution routes,
 // whose contract is execution-fence rather than the operation
-// authority's. Every one of them is a POST under /agents/.
+// authority's. Every one of them is a POST under /bots/.
 func executionRoute(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/agents/") && (strings.HasSuffix(p, "/activations") ||
+	return strings.HasPrefix(p, "/bots/") && (strings.HasSuffix(p, "/activations") ||
 		strings.HasSuffix(p, "/deactivation") || strings.HasSuffix(p, "/execution/introspection") ||
 		strings.HasSuffix(p, "/credential-recovery"))
 }
@@ -98,19 +98,19 @@ func executionRoute(r *http.Request) bool {
 // whose contract is managed-enrollment.
 func enrollmentRoute(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/operators/") && strings.HasSuffix(p, "/managed-agents")
+	return strings.HasPrefix(p, "/operators/") && strings.HasSuffix(p, "/managed-bots")
 }
 
 // standaloneRoute reports whether r is the standalone enrollment
 // route, whose contract is standalone-enrollment.
 func standaloneRoute(r *http.Request) bool {
-	return r.URL.Path == "/agent-enrollments"
+	return r.URL.Path == "/bot-enrollments"
 }
 
 // admissionRoute reports whether r is one of the agent-enrollment.v1
-// routes, both POSTs under /agent-enrollment-approvals.
+// routes, both POSTs under /bot-enrollment-approvals.
 func admissionRoute(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/agent-enrollment-approvals")
+	return strings.HasPrefix(r.URL.Path, "/bot-enrollment-approvals")
 }
 
 // causeRecorder is the request-logging middleware's response writer,
@@ -187,9 +187,9 @@ func writeJSONAs(w http.ResponseWriter, status int, mediaType string, v any) {
 }
 
 // tokenRoute reports whether r is one of the two routes that answer a
-// token under machine-token.v1: an operator's exchange and an agent's
+// token under machine-token.v1: an operator's exchange and a bot's
 // mint (ADR-0100).
 func tokenRoute(r *http.Request) bool {
 	return r.URL.Path == "/tokens" ||
-		(strings.HasPrefix(r.URL.Path, "/agents/") && strings.HasSuffix(r.URL.Path, "/tokens"))
+		(strings.HasPrefix(r.URL.Path, "/bots/") && strings.HasSuffix(r.URL.Path, "/tokens"))
 }

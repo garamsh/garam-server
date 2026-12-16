@@ -17,8 +17,8 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
@@ -47,21 +47,21 @@ func (liveTokens) ResolveToken(_ context.Context, hash string) (operator.TokenHo
 	return operator.TokenHolder{}, operator.ErrTokenInvalid
 }
 
-// liveAgentTokens is the agent AccessTokenStore's read half: the one
-// token it answers is liveAgentToken, for liveAgent.
-type liveAgentTokens struct{ agent.AccessTokenStore }
+// liveBotAccessTokens is the bot AccessTokenStore's read half: the one
+// token it answers is liveBotAccessToken, for liveBot.
+type liveBotAccessTokens struct{ bot.AccessTokenStore }
 
 var (
-	liveAgent       = grn.New("acme", agent.ServiceType, "0a1b2c3d4e5f6071")
-	liveAgentToken  = agent.AccessTokenPrefix + strings.Repeat("d", 64)
-	liveAgentSerial = "t" + strings.Repeat("e", 32)
+	liveBot            = grn.New("acme", bot.ServiceType, "0a1b2c3d4e5f6071")
+	liveBotAccessToken = bot.AccessTokenPrefix + strings.Repeat("d", 64)
+	liveBotSerial      = "t" + strings.Repeat("e", 32)
 )
 
-func (liveAgentTokens) ResolveAccessToken(_ context.Context, hash string) (agent.AccessTokenHolder, error) {
-	if hash != agent.HashAccessToken(liveAgentToken) {
-		return agent.AccessTokenHolder{}, agent.ErrAccessTokenInvalid
+func (liveBotAccessTokens) ResolveAccessToken(_ context.Context, hash string) (bot.AccessTokenHolder, error) {
+	if hash != bot.HashAccessToken(liveBotAccessToken) {
+		return bot.AccessTokenHolder{}, bot.ErrAccessTokenInvalid
 	}
-	return agent.AccessTokenHolder{Agent: liveAgent, Serial: liveAgentSerial,
+	return bot.AccessTokenHolder{Bot: liveBot, Serial: liveBotSerial,
 		IssuedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
@@ -90,17 +90,17 @@ func (liveInstanceTokens) ResolveToken(_ context.Context, hash string) (app.Toke
 // row stands for are each refused as unauthenticated.
 func TestIdentityTokens_AnswersAGaramTokenAndNothingElse(t *testing.T) {
 	// Internal: NewMachineServer resolves a live token in Postgres.
-	tokens := identityTokens{operators: liveTokens{}, agents: liveAgentTokens{}, instances: liveInstanceTokens{}}
+	tokens := identityTokens{operators: liveTokens{}, bots: liveBotAccessTokens{}, instances: liveInstanceTokens{}}
 
 	bearer, err := tokens.Resolve(context.Background(), liveToken)
 	require.NoError(t, err)
 	assert.Equal(t, liveOperator, bearer.Subject)
 	assert.Empty(t, bearer.Serial, "an operator's token carries no serial")
 
-	bearer, err = tokens.Resolve(context.Background(), liveAgentToken)
+	bearer, err = tokens.Resolve(context.Background(), liveBotAccessToken)
 	require.NoError(t, err)
-	assert.Equal(t, liveAgent, bearer.Subject)
-	assert.Equal(t, liveAgentSerial, bearer.Serial, "an agent's token carries the serial the fence reads")
+	assert.Equal(t, liveBot, bearer.Subject)
+	assert.Equal(t, liveBotSerial, bearer.Serial, "a bot's token carries the serial the fence reads")
 
 	assert.True(t, bearer.Reach.Allows("POST /messages"), "another kind's token is not confined")
 
@@ -113,7 +113,7 @@ func TestIdentityTokens_AnswersAGaramTokenAndNothingElse(t *testing.T) {
 	for name, token := range map[string]string{
 		"another audience":           audiencedToken,
 		"no live row":                operator.TokenPrefix + strings.Repeat("c", 64),
-		"an agent's, no live row":    agent.AccessTokenPrefix + strings.Repeat("c", 64),
+		"a bot's, no live row":       bot.AccessTokenPrefix + strings.Repeat("c", 64),
 		"an instance's, no live row": app.TokenPrefix + strings.Repeat("c", 64),
 		"a cluster's registration":   app.RegistrationTokenPrefix + strings.Repeat("f", 64),
 	} {
@@ -210,7 +210,7 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 		mux.Handle(pattern, countTokenExchanges(counter)(http.HandlerFunc(answer)))
 	}
 	operatorSecret := operator.CredentialScheme + " garam_oc_" + strings.Repeat("a", 64)
-	supervisorSecret := operator.CredentialScheme + " " + agent.SupervisorCredentialPrefix + strings.Repeat("b", 64)
+	supervisorSecret := operator.CredentialScheme + " " + bot.SupervisorCredentialPrefix + strings.Repeat("b", 64)
 	subject := ""
 	issued := func(g string, do func()) { subject = g; do(); subject = "" }
 	send := func(method, path, authorization string, answered int) {
@@ -270,7 +270,7 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 	until := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
 	operatorGRN := grn.New("acme", "operator", "manager")
 	supervisorGRN := grn.New("acme", "supervisor", "host-1")
-	agentGRN := grn.New("acme", "bot", "bot-1")
+	botGRN := grn.New("acme", "bot", "bot-1")
 	reports := map[string]*machine.Issuance{}
 	answer := func(w http.ResponseWriter, r *http.Request) {
 		if issued := reports[r.Header.Get("X-Case")]; issued != nil {
@@ -281,11 +281,11 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}
 	mux := http.NewServeMux()
-	for _, pattern := range []string{"POST /tokens", "POST /oauth/token", "POST /agents/{agent}/tokens", "GET /identity"} {
+	for _, pattern := range []string{"POST /tokens", "POST /oauth/token", "POST /bots/{bot}/tokens", "GET /identity"} {
 		mux.Handle(pattern, recordIssuances(evidence)(http.HandlerFunc(answer)))
 	}
 	operatorSecret := operator.CredentialScheme + " garam_oc_" + strings.Repeat("a", 64)
-	supervisorSecret := operator.CredentialScheme + " " + agent.SupervisorCredentialPrefix + strings.Repeat("b", 64)
+	supervisorSecret := operator.CredentialScheme + " " + bot.SupervisorCredentialPrefix + strings.Repeat("b", 64)
 	send := func(c, method, path, authorization string, issued *machine.Issuance) {
 		req := httptest.NewRequest(method, path, nil)
 		req.Header.Set("Authorization", authorization)
@@ -300,14 +300,14 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 	send("supervisor secret", http.MethodPost, "/tokens", supervisorSecret,
 		&machine.Issuance{Subject: supervisorGRN, Until: until})
 	send("assertion", http.MethodPost, "/oauth/token", "", &machine.Issuance{Subject: operatorGRN, Audience: true, Until: until})
-	send("mint", http.MethodPost, "/agents/"+url.PathEscape(agentGRN.String())+"/tokens", "Garam-Token "+liveToken,
-		&machine.Issuance{Subject: agentGRN, Until: until})
-	send("identity", http.MethodGet, "/identity", "Garam-Token "+liveToken, &machine.Issuance{Subject: agentGRN, Until: until})
+	send("mint", http.MethodPost, "/bots/"+url.PathEscape(botGRN.String())+"/tokens", "Garam-Token "+liveToken,
+		&machine.Issuance{Subject: botGRN, Until: until})
+	send("identity", http.MethodGet, "/identity", "Garam-Token "+liveToken, &machine.Issuance{Subject: botGRN, Until: until})
 
 	assert.Equal(t, []machine.Sighting{
 		{Caller: supervisorGRN, Path: machine.PathSharedSecret, IssuedUntil: until},
 		{Caller: operatorGRN, Path: machine.PathPrivateKeyJWT, IssuedUntil: until},
 		{Caller: operatorGRN, Path: machine.PathAudienceToken, IssuedUntil: until},
-		{Caller: agentGRN, Path: machine.PathAgentMint, IssuedUntil: until},
+		{Caller: botGRN, Path: machine.PathBotMint, IssuedUntil: until},
 	}, recorder.written)
 }

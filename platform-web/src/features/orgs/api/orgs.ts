@@ -36,7 +36,7 @@ export type PendingInvitation = components["schemas"]["PendingInvitation"];
  * reports about itself are separate facts, and neither substitutes for
  * the other (ADR-0053).
  */
-export type Agent = components["schemas"]["Agent"];
+export type Agent = components["schemas"]["Bot"];
 /**
  * An operator an organization has registered, as the API returns one,
  * and where it stands in obtaining a certificate. The record says garam
@@ -194,7 +194,7 @@ const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
       members: CountParser,
       invitations: CountParser,
       policies: CountParser,
-      agents: CountParser,
+      bots: CountParser,
       operators: CountParser,
     }),
   }),
@@ -346,15 +346,15 @@ export function lookupPendingInvitations(
 export function lookupAgents(org: string): Promise<RefusableRead<Agent[]>> {
   return refusableRead(
     garamFetchEveryPage(
-      `/orgs/${orgPath(org)}/agents`,
+      `/orgs/${orgPath(org)}/bots`,
       AgentPageParser,
-      (page) => page.agents,
+      (page) => page.bots,
     ),
   );
 }
 
 /** One change of an agent's state, as the API lists it (#2206). */
-export type AgentEvent = components["schemas"]["AgentEvent"];
+export type AgentEvent = components["schemas"]["BotEvent"];
 
 const AgentEventParser = parserFor<AgentEvent>()(
   z.object({
@@ -402,16 +402,14 @@ const PendingInvitationPageParser = parserFor<
   }),
 );
 
-const AgentPageParser = parserFor<components["schemas"]["AgentPage"]>()(
+const AgentPageParser = parserFor<components["schemas"]["BotPage"]>()(
   z.object({
-    agents: z.array(AgentParser),
+    bots: z.array(AgentParser),
     nextPageToken: NextPageTokenParser,
   }),
 );
 
-const AgentEventPageParser = parserFor<
-  components["schemas"]["AgentEventPage"]
->()(
+const AgentEventPageParser = parserFor<components["schemas"]["BotEventPage"]>()(
   z.object({
     events: z.array(AgentEventParser),
     nextPageToken: NextPageTokenParser,
@@ -428,7 +426,7 @@ export function lookupAgentEvents(
 ): Promise<RefusableRead<AgentEvent[]>> {
   return refusableRead(
     garamFetchEveryPage(
-      `/orgs/${orgPath(org)}/agents/${orgPath(agent)}/events`,
+      `/orgs/${orgPath(org)}/bots/${orgPath(agent)}/events`,
       AgentEventPageParser,
       (page) => page.events,
     ),
@@ -527,9 +525,9 @@ export function lookupOperators(
 export function listAgents(org: string): Promise<OrgRead<Agent[]>> {
   return orgRead(
     garamFetchEveryPage(
-      `/orgs/${orgPath(org)}/agents`,
+      `/orgs/${orgPath(org)}/bots`,
       AgentPageParser,
-      (page) => page.agents,
+      (page) => page.bots,
     ),
   );
 }

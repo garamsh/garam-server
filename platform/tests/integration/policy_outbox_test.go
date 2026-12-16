@@ -21,15 +21,15 @@ import (
 const (
 	outboxOrg      = "grn:root/iam/org/acme"
 	outboxUser     = "grn:acme/iam/user/lee"
-	outboxAgent    = "grn:acme/iam/bot/bot"
+	outboxBot      = "grn:acme/iam/bot/bot"
 	outboxOperator = "grn:acme/iam/operator/op1"
 	outboxTeam     = "grn:acme/iam/group/eng"
 	outboxTeam2    = "grn:acme/iam/group/ops"
 	outboxProject  = "grn:acme/iam/project/web"
 )
 
-// seedOutboxOrg writes one organization holding a user, an agent, an
-// operator, two teams and a project, with the user and the agent in
+// seedOutboxOrg writes one organization holding a user, a bot, an
+// operator, two teams and a project, with the user and the bot in
 // the team and the project and the user a member of the organization.
 func seedOutboxOrg(t *testing.T, p *pgxpool.Pool) {
 	t.Helper()
@@ -40,12 +40,12 @@ func seedOutboxOrg(t *testing.T, p *pgxpool.Pool) {
 		`INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ('` + outboxTeam + `', '` + outboxOrg + `', 'eng', now(), now())`,
 		`INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ('` + outboxTeam2 + `', '` + outboxOrg + `', 'ops', now(), now())`,
 		`INSERT INTO projects (grn, org_grn, name, created_at, updated_at) VALUES ('` + outboxProject + `', '` + outboxOrg + `', 'web', now(), now())`,
-		`INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at) VALUES ('` + outboxAgent + `', '` + outboxOrg + `', 'ready', 'unknown', now(), now())`,
+		`INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at) VALUES ('` + outboxBot + `', '` + outboxOrg + `', 'ready', 'unknown', now(), now())`,
 		`INSERT INTO operators (grn, org_grn, registered_by, created_at, name) VALUES ('` + outboxOperator + `', '` + outboxOrg + `', '` + outboxUser + `', now(), 'op1')`,
 		`INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam + `', '` + outboxUser + `')`,
-		`INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam + `', '` + outboxAgent + `')`,
+		`INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam + `', '` + outboxBot + `')`,
 		`INSERT INTO project_members (project_grn, member_grn) VALUES ('` + outboxProject + `', '` + outboxUser + `')`,
-		`INSERT INTO project_members (project_grn, member_grn) VALUES ('` + outboxProject + `', '` + outboxAgent + `')`,
+		`INSERT INTO project_members (project_grn, member_grn) VALUES ('` + outboxProject + `', '` + outboxBot + `')`,
 	} {
 		execSQL(t, p, q)
 	}
@@ -53,7 +53,7 @@ func seedOutboxOrg(t *testing.T, p *pgxpool.Pool) {
 
 // outboxEntities is every entity the seeded organization holds.
 var outboxEntities = []string{
-	"Iam::Bot " + outboxAgent, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
+	"Iam::Bot " + outboxBot, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
 	"Iam::OrgMembers " + outboxOrg, "Iam::Project " + outboxProject, outboxLinkMark,
 	"Iam::ScopedRoleLink " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam2,
 	"Iam::ScopedRoleLink " + outboxProject,
@@ -140,28 +140,28 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 			[]string{"Iam::Project grn:acme/iam/project/new", "Iam::ScopedRoleLink grn:acme/iam/project/new"}},
 		{"a user is added", `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ('grn:acme/iam/user/new', 'new', now(), now())`,
 			[]string{"Iam::User grn:acme/iam/user/new"}},
-		{"an agent is added", `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at) VALUES ('grn:acme/iam/bot/new', '` + outboxOrg + `', 'ready', 'unknown', now(), now())`,
+		{"a bot is added", `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at) VALUES ('grn:acme/iam/bot/new', '` + outboxOrg + `', 'ready', 'unknown', now(), now())`,
 			[]string{"Iam::Bot grn:acme/iam/bot/new"}},
 		{"an operator is added", `INSERT INTO operators (grn, org_grn, registered_by, created_at, name) VALUES ('grn:acme/iam/operator/new', '` + outboxOrg + `', 'x', now(), 'new')`,
 			[]string{"Iam::Operator grn:acme/iam/operator/new"}},
 		{"a user joins a team", `INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam2 + `', '` + outboxUser + `')`,
 			[]string{"Iam::User " + outboxUser}},
-		{"an agent joins a team", `INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam2 + `', '` + outboxAgent + `')`,
-			[]string{"Iam::Bot " + outboxAgent}},
+		{"a bot joins a team", `INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam2 + `', '` + outboxBot + `')`,
+			[]string{"Iam::Bot " + outboxBot}},
 		{"a member of another type joins a team", `INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam2 + `', '` + outboxOperator + `')`,
 			nil},
-		{"an agent leaves a project", `DELETE FROM project_members WHERE member_grn = '` + outboxAgent + `'`,
-			[]string{"Iam::Bot " + outboxAgent}},
+		{"a bot leaves a project", `DELETE FROM project_members WHERE member_grn = '` + outboxBot + `'`,
+			[]string{"Iam::Bot " + outboxBot}},
 		{"a user leaves an organization", `DELETE FROM org_members WHERE user_grn = '` + outboxUser + `'`,
 			[]string{"Iam::User " + outboxUser, outboxLinkMark}},
 		{"a team is removed", `DELETE FROM groups WHERE grn = '` + outboxTeam + `'`,
-			[]string{"Iam::Team " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam, "Iam::User " + outboxUser, "Iam::Bot " + outboxAgent}},
+			[]string{"Iam::Team " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam, "Iam::User " + outboxUser, "Iam::Bot " + outboxBot}},
 		{"a project is removed", `DELETE FROM projects WHERE grn = '` + outboxProject + `'`,
-			[]string{"Iam::Project " + outboxProject, "Iam::ScopedRoleLink " + outboxProject, "Iam::User " + outboxUser, "Iam::Bot " + outboxAgent}},
+			[]string{"Iam::Project " + outboxProject, "Iam::ScopedRoleLink " + outboxProject, "Iam::User " + outboxUser, "Iam::Bot " + outboxBot}},
 		{"a user is removed", `DELETE FROM users WHERE grn = '` + outboxUser + `'`,
 			[]string{"Iam::User " + outboxUser, outboxLinkMark}},
-		{"an agent is removed", `DELETE FROM agents WHERE grn = '` + outboxAgent + `'`,
-			[]string{"Iam::Bot " + outboxAgent}},
+		{"a bot is removed", `DELETE FROM bots WHERE grn = '` + outboxBot + `'`,
+			[]string{"Iam::Bot " + outboxBot}},
 		{"an operator is removed", `DELETE FROM operators WHERE grn = '` + outboxOperator + `'`,
 			[]string{"Iam::Operator " + outboxOperator}},
 		{"an organization is removed and its foreign keys take the rest", `DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`,
@@ -177,7 +177,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 		{"a project is renamed", `UPDATE projects SET name = 'renamed', updated_at = now()`, nil},
 		{"a project is given a role", `UPDATE projects SET roles = ARRAY['member']`,
 			[]string{"Iam::ScopedRoleLink " + outboxProject}},
-		{"an agent reports a state", `UPDATE agents SET runtime_state = 'connected', name = 'renamed', updated_at = now()`, nil},
+		{"a bot reports a state", `UPDATE bots SET runtime_state = 'connected', name = 'renamed', updated_at = now()`, nil},
 		{"an operator is renamed", `UPDATE operators SET name = 'renamed', description = 'd'`, nil},
 	}
 	for _, tt := range tests {
@@ -234,11 +234,11 @@ func TestPolicyOutbox_AWriteRaisesTheGeneration(t *testing.T) {
 
 	execSQL(t, p, `INSERT INTO group_members (group_grn, member_grn) VALUES ('`+outboxTeam2+`', '`+outboxUser+`')`)
 	execSQL(t, p, `DELETE FROM project_members WHERE member_grn = '`+outboxUser+`'`)
-	execSQL(t, p, `DELETE FROM project_members WHERE member_grn = '`+outboxAgent+`'`)
+	execSQL(t, p, `DELETE FROM project_members WHERE member_grn = '`+outboxBot+`'`)
 
 	second := outboxMarks(t, p)
 	assert.Equal(t, int64(3), second["Iam::User "+outboxUser], "each write raised the mark's generation")
-	assert.Equal(t, int64(1), second["Iam::Bot "+outboxAgent], "a mark written once stays at one")
+	assert.Equal(t, int64(1), second["Iam::Bot "+outboxBot], "a mark written once stays at one")
 }
 
 func TestPolicyFeedStart_MarksEveryLiveEntityAsTheTriggersWould(t *testing.T) {
@@ -386,7 +386,7 @@ func TestPolicyEntityState_ReturnsWhatTheOwnersTablesSay(t *testing.T) {
 			"Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg}}},
 		{"a user sits in each membership it holds", "Iam::User", outboxUser, entityState{parents: []string{
 			"Iam::OrgMembers " + outboxOrg, "Iam::Project " + outboxProject, "Iam::Team " + outboxTeam}}},
-		{"an agent is a member and a contained resource", "Iam::Bot", outboxAgent, entityState{org: ptr(outboxOrg), parents: []string{
+		{"a bot is a member and a contained resource", "Iam::Bot", outboxBot, entityState{org: ptr(outboxOrg), parents: []string{
 			"Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg, "Iam::Project " + outboxProject, "Iam::Team " + outboxTeam}}},
 	}
 	for _, tt := range tests {
@@ -408,8 +408,8 @@ func TestPolicyEntityState_ReturnsWhatTheOwnersTablesSay(t *testing.T) {
 	})
 
 	t.Run("a change to a membership reaches the next read", func(t *testing.T) {
-		execSQL(t, p, `DELETE FROM project_members WHERE member_grn = $1`, outboxAgent)
-		got := readEntityState(t, p, "Iam::Bot", outboxAgent)
+		execSQL(t, p, `DELETE FROM project_members WHERE member_grn = $1`, outboxBot)
+		got := readEntityState(t, p, "Iam::Bot", outboxBot)
 		require.NotNil(t, got)
 		assert.Equal(t, []string{"Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg, "Iam::Team " + outboxTeam}, got.parents)
 	})

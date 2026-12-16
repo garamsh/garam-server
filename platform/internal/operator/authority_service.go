@@ -15,9 +15,9 @@ import (
 // needs. internal/org owns it; see Operation for why it is repeated.
 const actionDelegate = "iam:operator.delegate"
 
-// agentServiceType is the GRN service type of an agent, which a
-// configuration change targets. internal/agent owns it.
-const agentServiceType = "bot"
+// botServiceType is the GRN service type of a bot, which a
+// configuration change targets. internal/bot owns it.
+const botServiceType = "bot"
 
 // AuthorityService is what delegated operation authority goes through
 // on both listeners (ADR-0078): an administrator's grant to a hosted
@@ -48,7 +48,7 @@ type AuthorityService interface {
 	Mint(ctx context.Context, r MintRequest) (*Minted, error)
 	// AuthorizeOperation decides the actor's half of a mint: whether the
 	// actor currently holds op on object, the resource Mint decides it
-	// on — the organization, or the agent op acts on. Mint and every
+	// on — the organization, or the bot op acts on. Mint and every
 	// recheck of its binding ask exactly this. It reads no grant, so an
 	// allow leaves the grant to decide the rest.
 	AuthorizeOperation(ctx context.Context, actor, org, object grn.GRN, op Operation) error
@@ -77,7 +77,7 @@ type authorityService struct {
 
 // NewAuthorityService constructs the service over the grants and
 // authorities it keeps, the operator records it reads registrations
-// from, where agents run, and what decides a user's current authority.
+// from, where bots run, and what decides a user's current authority.
 func NewAuthorityService(grants GrantStore, authorities AuthorityStore, operators Store, assignments AssignmentReader, authorizer Authorizer, cfg Config) AuthorityService {
 	clock := cfg.Now
 	if clock == nil {
@@ -187,10 +187,10 @@ func (s *authorityService) AuthorizeDelegation(ctx context.Context, actor, org g
 }
 
 // placement reads what b acts on. A creation targets the controller
-// that will run the new agent, and the actor's authority is decided on
-// the organization, as defining an agent is. An operation on an
-// existing agent targets the agent, records where it runs now, and is
-// decided on the agent; a replacement's destination is a controller of
+// that will run the new bot, and the actor's authority is decided on
+// the organization, as defining a bot is. An operation on an
+// existing bot targets the bot, records where it runs now, and is
+// decided on the bot; a replacement's destination is a controller of
 // the organization. A read or publication of what the Operator
 // holds for the organization targets the organization, names no
 // controller, and is decided on the organization.
@@ -201,14 +201,14 @@ func (s *authorityService) placement(ctx context.Context, b *Binding) (controlle
 			return grn.GRN{}, grn.GRN{}, errorx.New(errorx.KindInvalidArgument, "target must be this organization")
 		}
 		return grn.GRN{}, b.Org, nil
-	case b.Operation == OperationAgentCreate:
+	case b.Operation == OperationBotCreate:
 		if err := validateOwnership(b.Target, b.Org); err != nil {
 			return grn.GRN{}, grn.GRN{}, err
 		}
 		return b.Target, b.Org, nil
-	case b.Operation.TargetsAgent():
-		if b.Target.ServiceType != agentServiceType || b.Target.Organization != b.Org.Identifier {
-			return grn.GRN{}, grn.GRN{}, errorx.New(errorx.KindInvalidArgument, "target must be an agent of this organization")
+	case b.Operation.TargetsBot():
+		if b.Target.ServiceType != botServiceType || b.Target.Organization != b.Org.Identifier {
+			return grn.GRN{}, grn.GRN{}, errorx.New(errorx.KindInvalidArgument, "target must be a bot of this organization")
 		}
 		if b.Destination != nil {
 			if err := validateOwnership(*b.Destination, b.Org); err != nil {
@@ -255,8 +255,8 @@ func (s *authorityService) Reference(ctx context.Context, caller grn.GRN, ref Op
 
 // recheck decides a stored binding against current state: its own grant
 // still current and covering it, the bound controller still registered,
-// the placement of an operation on an agent unchanged or, for a
-// replacement, the one it moves the agent to, and the actor still
+// the placement of an operation on a bot unchanged or, for a
+// replacement, the one it moves the bot to, and the actor still
 // authorized. The audience's registration needs no read of its
 // own: its deletion removes the binding by cascade.
 func (s *authorityService) recheck(ctx context.Context, b Binding) error {
@@ -268,7 +268,7 @@ func (s *authorityService) recheck(ctx context.Context, b Binding) error {
 		return err
 	}
 	controller, object := b.Target, b.Org
-	if b.Operation.TargetsAgent() {
+	if b.Operation.TargetsBot() {
 		current, err := s.assignments.CurrentAssignment(ctx, b.Target)
 		if errorx.IsKind(err, errorx.KindNotFound) {
 			return ErrAuthorityRevoked
@@ -294,13 +294,13 @@ func (s *authorityService) recheck(ctx context.Context, b Binding) error {
 }
 
 // covers reports whether grant, at now, covers b for controller and,
-// where b moves an agent, for the controller it moves the agent to.
+// where b moves a bot, for the controller it moves the bot to.
 func covers(grant *Grant, b Binding, controller grn.GRN, now time.Time) bool {
 	return grant.Covers(b.Operation, controller, now) &&
 		(b.Destination == nil || grant.Covers(b.Operation, *b.Destination, now))
 }
 
-// holds reports whether an operation on an agent is current at
+// holds reports whether an operation on a bot is current at
 // current: the placement it was minted for or, for a replacement, the
 // one admitting it writes, on its destination one epoch past. garam
 // writes every epoch as a decimal.

@@ -41,7 +41,7 @@ func botForm() url.Values {
 func serveBotExchange(t *testing.T, bots *connectionClusters, operators *assertionService) string {
 	t.Helper()
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
-	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, operators, &messageService{}, unwatched(t),
+	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, operators, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs, operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	return base
 }
@@ -216,7 +216,7 @@ func TestExchangeBotToken_TranslatesTheDomainsRefusals(t *testing.T) {
 // TestExchangeBotToken_IsUnavailableWithoutTheBotService holds that
 // a listener serving no bot domain answers the exchange 503.
 func TestExchangeBotToken_IsUnavailableWithoutTheBotService(t *testing.T) {
-	base, _ := listener(t, &agentService{}, &assertionService{}, &messageService{}, unwatched(t), &decider{}, &roster{}, assertingClient)
+	base, _ := listener(t, &botService{}, &assertionService{}, &messageService{}, unwatched(t), &decider{}, &roster{}, assertingClient)
 	resp, body := exchangeForm(t, anonymous(t), base, botForm().Encode(), nil)
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode, body)
 	assert.Equal(t, "temporarily_unavailable", oauthError(t, body))
@@ -309,7 +309,7 @@ func (refusingActors) ResolveToken(context.Context, string) (app.TokenHolder, er
 func TestExchangeBotToken_AnUnauthenticatedFloodWritesNoJTI(t *testing.T) {
 	store := dpoptest.NewStore(nil)
 	bots := bot.NewService(refusingActors{}, nil, nil, nil, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(connectionTokenURL, "")})
-	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, &assertionService{}, &messageService{}, unwatched(t),
+	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, &assertionService{}, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, dpop.NewVerifier(store, nil), operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	client := anonymous(t)
@@ -332,7 +332,7 @@ func TestExchangeBotToken_TakesAProofNamingTheIssuersURL(t *testing.T) {
 	const listener = "https://machine.public.test:8443"
 	bots := &connectionClusters{}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
-	base, _ := serveTLS(t, machineapi.NewServer(&agentService{}, &assertionService{}, &messageService{}, unwatched(t),
+	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, &assertionService{}, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs,
 		operator.NewTokenEndpoint(connectionTokenURL, listener), ""), connectedGRN)
 	client, key := anonymous(t), dpoptest.NewKey(t)

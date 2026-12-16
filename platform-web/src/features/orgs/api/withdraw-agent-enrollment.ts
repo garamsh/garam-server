@@ -35,12 +35,12 @@ export async function withdrawAgentEnrollment(
   const { org, enrollment } = parsed.data;
   try {
     await garamFetchAuthenticated(
-      `/orgs/${encodeURIComponent(org)}/agent-enrollments/${encodeURIComponent(enrollment)}`,
+      `/orgs/${encodeURIComponent(org)}/bot-enrollments/${encodeURIComponent(enrollment)}`,
       z.unknown(),
       { method: "DELETE" },
     );
   } catch (error) {
-    return refusal(error, "withdrawAgentEnrollment");
+    return refusal(error, "withdrawBotEnrollment");
   }
 
   revalidatePath(`/console/orgs/${org}/places`);

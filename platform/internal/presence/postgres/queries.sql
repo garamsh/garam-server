@@ -1,7 +1,7 @@
 -- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = @org_grn AND m.user_grn = @who)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = @org_grn AND a.grn = @who)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn AND a.grn = @who)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
 )::boolean AS found;
 
@@ -21,13 +21,13 @@ WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= @same_b
    OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= @changed_before);
 
 -- name: ListPresence :many
--- Only a participant the organization still has: a member who left, an
--- agent that was deleted and a bot whose registration ended are not
+-- Only a participant the organization still has: a member who left, a
+-- bot that was deleted and a bot whose registration ended are not
 -- listed, whatever they last reported.
 SELECT p.participant_grn, p.status, p.seen_at FROM org_presence p
 WHERE p.org_grn = @org_grn AND (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = p.org_grn AND m.user_grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = p.org_grn AND b.grn = p.participant_grn AND b.state = 'active')
 )
 ORDER BY p.participant_grn;

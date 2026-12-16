@@ -14,8 +14,8 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
@@ -199,12 +199,12 @@ func feedRoutes() []feedRoute {
 				return f.do(t, "POST", "/orgs/"+slug+"/groups/"+groupIDFor(t, f, owner, slug, n)+"/members",
 					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, user.ServiceType, n)), owner)
 			}},
-		{name: "addGroupMember agent", status: http.StatusNoContent,
-			marks: one(policyfeed.AgentType, func(slug string, n int) string { return member(slug, agent.ServiceType, n).String() }),
+		{name: "addGroupMember bot", status: http.StatusNoContent,
+			marks: one(policyfeed.BotType, func(slug string, n int) string { return member(slug, bot.ServiceType, n).String() }),
 			seed:  func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) { groupFor(t, f, owner, slug, n) },
 			send: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) *httptest.ResponseRecorder {
 				return f.do(t, "POST", "/orgs/"+slug+"/groups/"+groupIDFor(t, f, owner, slug, n)+"/members",
-					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, agent.ServiceType, n)), owner)
+					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, bot.ServiceType, n)), owner)
 			}},
 		{name: "removeGroupMember", status: http.StatusNoContent,
 			marks: one(policyfeed.UserType, func(slug string, n int) string { return member(slug, user.ServiceType, n).String() }),
@@ -228,16 +228,16 @@ func feedRoutes() []feedRoute {
 					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, user.ServiceType, n)), owner)
 			}},
 		{name: "removeProjectMember", status: http.StatusNoContent,
-			marks: one(policyfeed.AgentType, func(slug string, n int) string { return member(slug, agent.ServiceType, n).String() }),
+			marks: one(policyfeed.BotType, func(slug string, n int) string { return member(slug, bot.ServiceType, n).String() }),
 			seed: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) {
 				id := projectFor(t, f, owner, slug, n)
 				rec := f.do(t, "POST", "/orgs/"+slug+"/projects/"+id+"/members",
-					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, agent.ServiceType, n)), owner)
+					fmt.Sprintf(`{"memberGrn":%q}`, member(slug, bot.ServiceType, n)), owner)
 				require.Equal(t, http.StatusNoContent, rec.Code)
 			},
 			send: func(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) *httptest.ResponseRecorder {
 				return f.do(t, "DELETE", memberPath(slug, "projects", projectIDFor(t, f, owner, slug, n),
-					member(slug, agent.ServiceType, n)), "", owner)
+					member(slug, bot.ServiceType, n)), "", owner)
 			}},
 		{name: "registerOperator", status: http.StatusCreated,
 			marks: one(policyfeed.OperatorType, func(slug string, n int) string {

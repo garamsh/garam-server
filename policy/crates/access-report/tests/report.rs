@@ -32,7 +32,7 @@ const ON_OPS_IN_CONDITION: &str = r#"forbid (principal, action, resource is Iam:
 const EVERYONE: &str = "forbid (principal, action, resource);";
 const ON_ENG_ALONE: &str =
     r#"forbid (principal == Iam::Team::"grn:acme/iam/group/eng", action, resource);"#;
-const ON_AGENTS: &str = "forbid (principal is Iam::Bot, action, resource);";
+const ON_BOTS: &str = "forbid (principal is Iam::Bot, action, resource);";
 const ON_LEE: &str =
     r#"forbid (principal == Iam::User::"grn:acme/iam/user/lee", action, resource);"#;
 const ENG_WATCHES_BOT: &str = r#"permit (
@@ -200,7 +200,7 @@ async fn a_guardrail_scoped_past_what_is_asked_is_left_out() {
         permits: vec![],
         guardrails: vec![
             guardrail("eng-alone", ON_ENG_ALONE),
-            guardrail("agents", ON_AGENTS),
+            guardrail("bots", ON_BOTS),
         ],
     });
 
@@ -217,7 +217,7 @@ async fn a_guardrail_scoped_past_what_is_asked_is_left_out() {
     assert!(entries.is_empty(), "{entries:?}");
 
     assert_eq!(ids(&subject_report(&policies, ENG).await), ["eng-alone"]);
-    assert_eq!(ids(&subject_report(&policies, BOT).await), ["agents"]);
+    assert_eq!(ids(&subject_report(&policies, BOT).await), ["bots"]);
 }
 
 #[tokio::test]

@@ -466,7 +466,7 @@ here.
 - **The responsibility documents this changes**, paired under rule 3
   in the implementation pull requests the plan names rather than here:
   [machine-identity.md](../machine-identity.md),
-  [operators.md](../operators.md), [agents.md](../agents.md),
+  [operators.md](../operators.md), [agents.md](../bot-records.md),
   [adapter.md](../adapter.md), [api-surface.md](../api-surface.md),
   [deployment-contract.md](../deployment-contract.md),
   [overview.md](../overview.md), [domains.md](../domains.md),

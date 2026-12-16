@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/botrequest"
 	botrequestpg "github.com/garamsh/garam/platform/internal/botrequest/postgres"
 	"github.com/garamsh/garam/platform/internal/listfilter"
@@ -17,19 +17,19 @@ import (
 	"github.com/garamsh/garam/platform/internal/user"
 )
 
-// TestBotRequestStore_AcceptingCreatesTheOrganizationsAgent holds ADR-0257
-// against the schema: an acceptance creates the agent of the
+// TestBotRequestStore_AcceptingCreatesTheOrganizationsBot holds ADR-0257
+// against the schema: an acceptance creates the bot of the
 // organization, with its execution, in the transaction that records it;
 // the person's leaving takes nothing of the bot; and a refusal, a
 // withdrawal and a stranger's answer create nothing.
-func TestBotRequestStore_AcceptingCreatesTheOrganizationsAgent(t *testing.T) {
+func TestBotRequestStore_AcceptingCreatesTheOrganizationsBot(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "botreq")
 	admin := grnOf("user", "botreq-admin")
 	require.NoError(t, w.users.Create(ctx, user.New(admin, "Admin")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, admin, org.RoleAdmin)))
 	store := botrequestpg.New(w.pool)
-	agents := agentpg.New(w.pool)
+	bots := botpg.NewExecutionStore(w.pool)
 
 	ask, err := store.Ask(ctx, w.org, admin, w.owner, "Release helper", "You keep the release notes.")
 	require.NoError(t, err)
@@ -37,7 +37,7 @@ func TestBotRequestStore_AcceptingCreatesTheOrganizationsAgent(t *testing.T) {
 	assert.Equal(t, "Ada", ask.PersonName)
 	assert.Equal(t, "Admin", ask.RequestedByName)
 	assert.Equal(t, grn.GRN{}, ask.Bot)
-	held, err := agents.ListByOrg(ctx, w.org, listfilter.Filter{})
+	held, err := bots.ListByOrg(ctx, w.org, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, held, "asking creates no bot")
 
@@ -53,21 +53,21 @@ func TestBotRequestStore_AcceptingCreatesTheOrganizationsAgent(t *testing.T) {
 	assert.Equal(t, botrequest.StateAccepted, done.State)
 	assert.False(t, done.DecidedAt.IsZero())
 	assert.Equal(t, w.org.Identifier, done.Bot.Organization, "the bot is an identity of the organization")
-	assert.Equal(t, agent.ServiceType, done.Bot.ServiceType)
+	assert.Equal(t, bot.ServiceType, done.Bot.ServiceType)
 
-	bot, err := agents.Get(ctx, done.Bot)
+	subject, err := bots.Get(ctx, done.Bot)
 	require.NoError(t, err)
-	assert.Equal(t, w.org, bot.Organization)
-	assert.Equal(t, agent.Name("Release helper"), bot.Name)
+	assert.Equal(t, w.org, subject.Organization)
+	assert.Equal(t, bot.Name("Release helper"), subject.Name)
 	_, err = store.Accept(ctx, w.owner, ask.ID)
 	assert.ErrorIs(t, err, botrequest.ErrNotAsked, "an answer is final")
 	_, err = store.Refuse(ctx, w.owner, ask.ID)
 	assert.ErrorIs(t, err, botrequest.ErrNotAsked)
 
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, org.RoleMember))
-	again, err := agents.Get(ctx, done.Bot)
+	again, err := bots.Get(ctx, done.Bot)
 	require.NoError(t, err)
-	assert.Equal(t, bot.GRN, again.GRN, "the bot stays when its creator leaves")
+	assert.Equal(t, subject.GRN, again.GRN, "the bot stays when its creator leaves")
 	listed, err := store.ListByOrg(ctx, w.org)
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
@@ -106,7 +106,7 @@ func TestBotRequestStore_RefusalWithdrawalAndTheBoundsCreateNothing(t *testing.T
 	_, err = store.Withdraw(ctx, w.org, withdrawn.ID)
 	assert.ErrorIs(t, err, botrequest.ErrNotAsked)
 
-	held, err := agentpg.New(w.pool).ListByOrg(ctx, w.org, listfilter.Filter{})
+	held, err := botpg.NewExecutionStore(w.pool).ListByOrg(ctx, w.org, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, held, "neither answer created a bot")
 

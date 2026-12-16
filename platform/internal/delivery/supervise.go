@@ -65,7 +65,7 @@ func (s *service) superviseFenced(ctx context.Context, sup *supervision) {
 	cancel()
 	if err != nil {
 		if !errorx.IsKind(err, errorx.KindUnavailable) {
-			// A runtime of another agent, contract or no generation
+			// A runtime of another bot, contract or no generation
 			// cannot be activated for, and what was held is not its. A
 			// paused gate and the inputs it paused on are left alone.
 			s.ends.Execution.withdraw()
@@ -80,7 +80,7 @@ func (s *service) superviseFenced(ctx context.Context, sup *supervision) {
 	}
 	credential, err := s.ends.Credentials.Fingerprint()
 	if err != nil {
-		slog.WarnContext(ctx, "agent credential not read", slog.String("error", err.Error()))
+		slog.WarnContext(ctx, "bot credential not read", slog.String("error", err.Error()))
 		return
 	}
 	fingerprint := sha256.Sum256([]byte(token))

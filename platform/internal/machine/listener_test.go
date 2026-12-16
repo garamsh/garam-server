@@ -48,7 +48,7 @@ func identityHandler() http.Handler {
 func certPath(dir string) string { return filepath.Join(dir, "tls.crt") }
 func keyPath(dir string) string  { return filepath.Join(dir, "tls.key") }
 
-func agentGRN(org, id string) grn.GRN      { return grn.New(org, "bot", id) }
+func botGRN(org, id string) grn.GRN        { return grn.New(org, "bot", id) }
 func operatorGRNOf(org, id string) grn.GRN { return grn.New(org, "operator", id) }
 
 // serverRoot is a garam server certificate authority as these tests
@@ -139,7 +139,7 @@ const presented = "the certificate garam started with"
 // liveToken is the token the listeners here know, naming liveSubject.
 const liveToken = "garam_at_live"
 
-var liveSubject = agentGRN("acme", "bot-1")
+var liveSubject = botGRN("acme", "bot-1")
 
 // serve starts the machine listener on a loopback port, presenting the
 // pair dir already holds and answering liveToken for liveSubject, and

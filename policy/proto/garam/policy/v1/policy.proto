@@ -227,11 +227,11 @@ message EntityUpsert {
   // may be the principal of, and an upsert of any other type that
   // holds one is refused. Left empty, the `Operator` holds none.
   repeated string operations = 5;
-  // agent is the bot a `Supervisor` holds (ADR-0164), stored as its
+  // bot is the bot a `Supervisor` holds (ADR-0164), stored as its
   // `bot` attribute (ADR-0203). It is a `Bot`, and an upsert of any
   // other type that names one is refused. Left unset, the `Supervisor`
   // holds none.
-  EntityRef agent = 6;
+  EntityRef bot = 6;
 }
 
 // EntityDelete says the owner no longer has the entity.

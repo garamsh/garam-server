@@ -16,7 +16,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machineapi"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -154,13 +154,13 @@ func send(t *testing.T, client *http.Client, method, url, body string) (int, str
 	version := operator.TokenAuthorityContractVersion
 	switch {
 	case executionPath(req.URL.Path):
-		version = agent.TokenExecutionContractVersion
+		version = bot.TokenExecutionContractVersion
 	case enrollmentPath(req.URL.Path):
-		version = agent.TokenEnrollmentContractVersion
+		version = bot.TokenEnrollmentContractVersion
 	case standalonePath(req.URL.Path):
-		version = agent.CredentialStandaloneContractVersion
-	case strings.HasPrefix(req.URL.Path, "/agent-enrollment-approvals"):
-		version = agent.AdmissionContractVersion
+		version = bot.CredentialStandaloneContractVersion
+	case strings.HasPrefix(req.URL.Path, "/bot-enrollment-approvals"):
+		version = bot.AdmissionContractVersion
 	case strings.HasSuffix(req.URL.Path, "/outbox-messages"):
 		version = message.TokenDeliveryContractVersion
 	case strings.HasSuffix(req.URL.Path, "/tokens"):
@@ -189,13 +189,13 @@ func executionPath(path string) bool {
 // enrollmentPath reports whether path is the managed creation route,
 // which serves managed-enrollment.v2.
 func enrollmentPath(path string) bool {
-	return strings.HasSuffix(path, "/managed-agents")
+	return strings.HasSuffix(path, "/managed-bots")
 }
 
 // standalonePath reports whether path is the standalone enrollment
 // route, whose contract is standalone-enrollment.v2.
 func standalonePath(path string) bool {
-	return path == "/agent-enrollments"
+	return path == "/bot-enrollments"
 }
 
 // TestServer_PostsUnderTheSenderTheCertificateNames covers what reaches
@@ -203,16 +203,16 @@ func standalonePath(path string) bool {
 // a caller could name anyone there, and the certificate names one
 // identity.
 func TestServer_PostsUnderTheSenderTheCertificateNames(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	recipient := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	recipient := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
 
 	status, body := send(t, client, http.MethodPost, url+"/messages", `{
 		"recipient": "`+recipient.String()+`",
 		"idempotencyKey": "key-1",
 		"body": "hello",
-		"sender": "`+agentGRN("acme", "deadbeefdeadbeef").String()+`"
+		"sender": "`+botGRN("acme", "deadbeefdeadbeef").String()+`"
 	}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	assert.Contains(t, body, `"sender":"`+sender.String()+`"`)
@@ -245,10 +245,10 @@ func TestServer_PostsUnderTheSenderTheCertificateNames(t *testing.T) {
 // internal/message's decision, so what is asserted here is that both
 // arrive and that a refusal is not rendered as an answer.
 func TestServer_ActsOnTheQueueThePathNames(t *testing.T) {
-	caller := agentGRN("acme", "0a1b2c3d4e5f6071")
+	caller := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, caller)
-	claims := url + "/agents/" + neturl.PathEscape(caller.String()) + "/claims"
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, caller)
+	claims := url + "/bots/" + neturl.PathEscape(caller.String()) + "/claims"
 
 	// A poll that found nothing is the ordinary empty answer rather
 	// than an error the caller has to tell apart.
@@ -283,7 +283,7 @@ func TestServer_ActsOnTheQueueThePathNames(t *testing.T) {
 	// A path segment that is not a GRN names no queue, and the service
 	// is never asked about one.
 	before := len(messages.calls)
-	status, body = send(t, client, http.MethodPost, url+"/agents/bot-1/claims", "")
+	status, body = send(t, client, http.MethodPost, url+"/bots/bot-1/claims", "")
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Contains(t, body, `"kind":"invalid_argument"`)
 	assert.Len(t, messages.calls, before, "an unparsed recipient reached the service")
@@ -311,21 +311,21 @@ func refused(sender, recipient grn.GRN, key string) messageCall {
 	}
 }
 
-// TestServer_AdmitsARecipientNoAgentAnswersToWithoutAskingTheService
+// TestServer_AdmitsARecipientNoBotAnswersToWithoutAskingTheService
 // covers the recipients inside the sender's organization the policy
-// service is never asked about (ADR-0321): an agent id garam holds no
+// service is never asked about (ADR-0321): a bot id garam holds no
 // row for and a GRN of another type, each stored as ADR-0013's routing
-// failure. The agent garam holds is the control: it is asked, so the
+// failure. The bot garam holds is the control: it is asked, so the
 // silence is the recipient's and not the surface's.
-func TestServer_AdmitsARecipientNoAgentAnswersToWithoutAskingTheService(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
-	ghost := agentGRN("acme", "deadbeefdeadbeef")
+func TestServer_AdmitsARecipientNoBotAnswersToWithoutAskingTheService(t *testing.T) {
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
+	ghost := botGRN("acme", "deadbeefdeadbeef")
 	group := groupGRN("acme", "engineering")
 	messages := &messageService{}
 	decisions := allowing([2]grn.GRN{sender, sibling})
 	held := holding(sibling)
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions, held, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), decisions, held, sender)
 
 	for i, recipient := range []grn.GRN{sibling, ghost, group} {
 		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "key-"+strconv.Itoa(i)))
@@ -340,28 +340,28 @@ func TestServer_AdmitsARecipientNoAgentAnswersToWithoutAskingTheService(t *testi
 	}, messages.calls)
 	assert.Equal(t, []policydecision.Question{
 		{Subject: sender, Action: message.ActionSend, Resource: sibling},
-	}, decisions.asked, "the service was asked about a recipient no agent answers to")
+	}, decisions.asked, "the service was asked about a recipient no bot answers to")
 	assert.Equal(t, []grn.GRN{sibling, ghost}, held.asked,
-		"a recipient of another type needs no read of the agents")
+		"a recipient of another type needs no read of the bots")
 }
 
 // TestServer_ReachesAcrossTheBoundaryAPublicContactAlone covers every
-// recipient of another organization (ADR-0321): an agent whose contact
-// is public is stored, and a private agent, an agent garam holds no row
+// recipient of another organization (ADR-0321): a bot whose contact
+// is public is stored, and a private bot, one garam holds no row
 // for, an organization and a group are each answered 201 with garam's
 // refusal, in the same words, so the sender learns nothing of the
 // other organization. The policy service is never asked across the
 // boundary, so its allow of every pair admits none of them.
 func TestServer_ReachesAcrossTheBoundaryAPublicContactAlone(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	public := agentGRN("globex", "0a1b2c3d4e5f6071")
-	private := agentGRN("globex", "1122334455667788")
-	ghost := agentGRN("initech", "deadbeefdeadbeef")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	public := botGRN("globex", "0a1b2c3d4e5f6071")
+	private := botGRN("globex", "1122334455667788")
+	ghost := botGRN("initech", "deadbeefdeadbeef")
 	org, group := organization("globex"), groupGRN("globex", "engineering")
 	messages := &messageService{}
 	decisions := allowing([2]grn.GRN{sender, public}, [2]grn.GRN{sender, private}, [2]grn.GRN{sender, ghost})
 	held := holding(private).publicly(public)
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions, held, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), decisions, held, sender)
 
 	for i, recipient := range []grn.GRN{public, private, ghost, org, group} {
 		status, body := send(t, client, http.MethodPost, url+"/messages", submission(recipient, "key-"+strconv.Itoa(i)))
@@ -379,7 +379,7 @@ func TestServer_ReachesAcrossTheBoundaryAPublicContactAlone(t *testing.T) {
 		"a private contact and an absent one read alike")
 	assert.Empty(t, decisions.asked, "the service was asked across the boundary")
 	assert.Equal(t, []grn.GRN{public, private, ghost}, held.asked,
-		"a recipient of another type needs no read of the agents")
+		"a recipient of another type needs no read of the bots")
 }
 
 // TestServer_MarksWhereTheSenderStands holds the mark garam puts on a
@@ -388,12 +388,12 @@ func TestServer_ReachesAcrossTheBoundaryAPublicContactAlone(t *testing.T) {
 // the refusal garam writes itself, under an identity nobody
 // authenticated, is unknown.
 func TestServer_MarksWhereTheSenderStands(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
-	public := agentGRN("globex", "0a1b2c3d4e5f6071")
-	private := agentGRN("globex", "1122334455667788")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
+	public := botGRN("globex", "0a1b2c3d4e5f6071")
+	private := botGRN("globex", "1122334455667788")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t),
 		allowing([2]grn.GRN{sender, sibling}), holding(sibling, private).publicly(public), sender)
 
 	for _, tt := range []struct {
@@ -418,11 +418,11 @@ func TestServer_MarksWhereTheSenderStands(t *testing.T) {
 // cannot be written is the answer, so no refusal goes unrecorded.
 // Being of one organization admits nothing by itself (ADR-0321).
 func TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	denied := agentGRN("acme", "deadbeefdeadbeef")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	denied := botGRN("acme", "deadbeefdeadbeef")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t),
 		allowing([2]grn.GRN{sender, sibling}), holding(denied, sibling), sender)
 
 	status, body := send(t, client, http.MethodPost, url+"/messages", submission(sibling, "key-1"))
@@ -449,12 +449,12 @@ func TestServer_RecordsASameOrganizationDenialBeforeAnsweringIt(t *testing.T) {
 // sits beside each refusal, because a surface that stored nothing at
 // all would pass the refusal alone.
 func TestServer_StoresNothingWhenThePolicyServiceCannotDecide(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
-	foreign := agentGRN("globex", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
+	foreign := botGRN("globex", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
 	decisions := allowing([2]grn.GRN{sender, sibling})
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), decisions,
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), decisions,
 		holding(sibling).publicly(foreign), sender)
 
 	status, body := send(t, client, http.MethodPost, url+"/messages", submission(sibling, "ok-acme"))
@@ -466,7 +466,7 @@ func TestServer_StoresNothingWhenThePolicyServiceCannotDecide(t *testing.T) {
 	status, body = send(t, client, http.MethodPost, url+"/messages", submission(foreign, "down-globex"))
 	require.Equal(t, http.StatusCreated, status, body)
 
-	bare, bareClient := listener(t, &agentService{}, nil, messages, unwatched(t), nil, holding(sibling), sender)
+	bare, bareClient := listener(t, &botService{}, nil, messages, unwatched(t), nil, holding(sibling), sender)
 	status, body = send(t, bareClient, http.MethodPost, bare+"/messages", submission(sibling, "bare-acme"))
 	assert.Equal(t, http.StatusServiceUnavailable, status, body)
 
@@ -476,17 +476,17 @@ func TestServer_StoresNothingWhenThePolicyServiceCannotDecide(t *testing.T) {
 	}, messages.calls, "a message nothing decided reached the queue")
 }
 
-// TestServer_StoresNothingWhenTheSendersAgentsCannotBeRead keeps the
-// surface closed on the question that chooses the question. An agent
-// that cannot be read is not an agent that is absent: absent is
+// TestServer_StoresNothingWhenTheSendersBotsCannotBeRead keeps the
+// surface closed on the question that chooses the question. A bot
+// that cannot be read is not a bot that is absent: absent is
 // admitted as a routing failure, and an unreadable one is not known to
 // be absent. The accepted message sits beside it.
-func TestServer_StoresNothingWhenTheSendersAgentsCannotBeRead(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	sibling := agentGRN("acme", "0a1b2c3d4e5f6071")
+func TestServer_StoresNothingWhenTheSendersBotsCannotBeRead(t *testing.T) {
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	sibling := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
 	held := holding(sibling)
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t),
 		allowing([2]grn.GRN{sender, sibling}), held, sender)
 
 	status, body := send(t, client, http.MethodPost, url+"/messages", submission(sibling, "key-1"))
@@ -506,9 +506,9 @@ func TestServer_StoresNothingWhenTheSendersAgentsCannotBeRead(t *testing.T) {
 // carries no body — a completed message no longer has one (ADR-0034) —
 // so the field set is asserted rather than the one field's absence.
 func TestServer_ReadsAMessageStatusUnderTheSenderTheCertificateNames(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
 
 	status, body := send(t, client, http.MethodGet, url+"/messages/0a1b2c3d", "")
 	require.Equal(t, http.StatusOK, status, body)
@@ -532,9 +532,9 @@ func TestServer_ReadsAMessageStatusUnderTheSenderTheCertificateNames(t *testing.
 // is the control beside it — the 404 is the error travelling rather
 // than a route that refuses whoever asks.
 func TestServer_AnswersAMessageItHasNoneOfAsNotFound(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
 
 	status, body := send(t, client, http.MethodGet, url+"/messages/0a1b2c3d", "")
 	require.Equal(t, http.StatusOK, status, body)
@@ -558,8 +558,8 @@ func TestServer_AnswersAMessageItHasNoneOfAsNotFound(t *testing.T) {
 // empty answer: without it a 204 would hold as readily for a surface
 // that answers every failure that way.
 func TestServer_ReadsAnEmptyPollFromTheKindNotTheSentinel(t *testing.T) {
-	caller := agentGRN("acme", "0a1b2c3d4e5f6071")
-	claims := "/agents/" + neturl.PathEscape(caller.String()) + "/claims"
+	caller := botGRN("acme", "0a1b2c3d4e5f6071")
+	claims := "/bots/" + neturl.PathEscape(caller.String()) + "/claims"
 
 	empty := &messageService{err: errorx.New(errorx.KindNotFound, "no message ready")}
 	url, client := listener(t, nil, nil, empty, nil, nil, nil, caller)
@@ -609,10 +609,10 @@ func outboxEntry(recipient grn.GRN, key, createdAt string) string {
 // route that refuses everything. Every answer names the contract it
 // follows.
 func TestServer_RefusesAnOutboxMessageBeforeTheQueueWithoutItsContractOrCreationInstant(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	recipient := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	recipient := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
 	const v2 = message.TokenDeliveryContractVersion
 
 	status, version, body := outboxSend(t, client, url, v2, outboxEntry(recipient, "entry-1", "2026-10-04T18:07:52.1Z"))
@@ -652,8 +652,8 @@ func TestServer_RefusesAnOutboxMessageBeforeTheQueueWithoutItsContractOrCreation
 // kind that is not the sentinel, which keeps the shared 504, so a
 // timeout never reads as expiry.
 func TestServer_AnswersEachBudgetRefusalWithItsOwnStatus(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	recipient := agentGRN("acme", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	recipient := botGRN("acme", "0a1b2c3d4e5f6071")
 
 	tests := []struct {
 		name   string
@@ -672,7 +672,7 @@ func TestServer_AnswersEachBudgetRefusalWithItsOwnStatus(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			messages := &messageService{err: tt.err}
-			url, client := listener(t, &agentService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
+			url, client := listener(t, &botService{}, nil, messages, unwatched(t), &decider{}, &roster{}, sender)
 			status, version, body := outboxSend(t, client, url, message.TokenDeliveryContractVersion, outboxEntry(recipient, "entry-1", "2026-10-04T18:07:52Z"))
 			assert.Equal(t, tt.status, status, body)
 			assert.Equal(t, message.TokenDeliveryContractVersion, version)
@@ -689,11 +689,11 @@ func TestServer_AnswersEachBudgetRefusalWithItsOwnStatus(t *testing.T) {
 // creation instant, so an expired entry stores no refusal either. The
 // public contact is the control: its entry is stored as submitted.
 func TestServer_RefusesAnOutboxMessageAcrossTheBoundaryUnderItsBudget(t *testing.T) {
-	sender := agentGRN("acme", "9f8e7d6c5b4a3021")
-	foreign := agentGRN("globex", "0a1b2c3d4e5f6071")
-	stranger := agentGRN("initech", "0a1b2c3d4e5f6071")
+	sender := botGRN("acme", "9f8e7d6c5b4a3021")
+	foreign := botGRN("globex", "0a1b2c3d4e5f6071")
+	stranger := botGRN("initech", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	url, client := listener(t, &agentService{}, nil, messages, unwatched(t),
+	url, client := listener(t, &botService{}, nil, messages, unwatched(t),
 		allowing(), holding().publicly(foreign), sender)
 	created := time.Date(2026, time.October, 4, 18, 7, 52, 0, time.UTC)
 
@@ -731,18 +731,18 @@ func (unopenableKeyring) Signer(context.Context) (message.Signer, error) {
 // (ADR-0101). The same request against a key that opens is the control:
 // it reaches the queue.
 func TestServer_AClaimGaramCannotSignSpendsNoAttempt(t *testing.T) {
-	caller := agentGRN("acme", "0a1b2c3d4e5f6071")
-	claims := "/agents/" + neturl.PathEscape(caller.String()) + "/claims"
+	caller := botGRN("acme", "0a1b2c3d4e5f6071")
+	claims := "/bots/" + neturl.PathEscape(caller.String()) + "/claims"
 
 	unsigned := &messageService{}
-	url, client := serveTLS(t, machineapi.NewServer(&agentService{}, nil, unsigned, unwatched(t),
+	url, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, unsigned, unwatched(t),
 		nil, nil, nil, nil, nil, nil, unopenableKeyring{}), caller)
 	status, body := send(t, client, http.MethodPost, url+claims, "")
 	assert.Equal(t, http.StatusInternalServerError, status, body)
 	assert.Empty(t, unsigned.calls, "the queue was asked for a claim garam could not sign")
 
 	signed := &messageService{}
-	url, client = serveTLS(t, machineapi.NewServer(&agentService{}, nil, signed, unwatched(t),
+	url, client = serveTLS(t, machineapi.NewServer(&botService{}, nil, signed, unwatched(t),
 		nil, nil, nil, nil, nil, nil, stubKeyring{}), caller)
 	status, body = send(t, client, http.MethodPost, url+claims, "")
 	assert.Equal(t, http.StatusNoContent, status, body)

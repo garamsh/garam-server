@@ -19,7 +19,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/delivery"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
@@ -42,15 +42,15 @@ type runtimeDouble struct {
 	looks int
 }
 
-func newRuntimeDouble(t *testing.T, agentGRN grn.GRN, epoch int, generation agent.Generation) *runtimeDouble {
+func newRuntimeDouble(t *testing.T, botGRN grn.GRN, epoch int, generation bot.Generation) *runtimeDouble {
 	t.Helper()
 	r := &runtimeDouble{t: t, completed: map[string]bool{}, status: map[string]any{
-		"contract_version": 1, "agent_id": agentGRN.String(), "assignment_epoch": strconv.Itoa(epoch),
+		"contract_version": 1, "agent_id": botGRN.String(), "assignment_epoch": strconv.Itoa(epoch),
 		"generation": string(generation), "config_revision": "1", "state": "serving",
 		"started_at": time.Now().UTC().Format(time.RFC3339),
 	}}
 	mux := http.NewServeMux()
-	served := "/agents/" + pathEscape(agentGRN.String())
+	served := "/agents/" + pathEscape(botGRN.String())
 	mux.HandleFunc("GET "+served+"/status", func(w http.ResponseWriter, _ *http.Request) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -141,11 +141,11 @@ func (r *runtimeDouble) finish(id string) {
 }
 
 // newControlStandIn is the lifecycle authority in front of the
-// stack's own agent, which its controller holds outside any managed
+// stack's own bot, which its controller holds outside any managed
 // creation, so its first activation names no reference.
 func newControlStandIn(t *testing.T, s *executionStack) *tokenControlStandIn {
 	t.Helper()
-	c := newTokenControlStandIn(t, &tokenStack{executionStack: s}, managed{agent: s.agent})
+	c := newTokenControlStandIn(t, &tokenStack{executionStack: s}, managed{bot: s.bot})
 	c.ref = nil
 	return c
 }
@@ -158,12 +158,12 @@ type adapterProcess struct {
 	stop      func()
 }
 
-// agentFiles are the stack's agent's token files: its own token for
+// botFiles are the stack's bot's token files: its own token for
 // garam, the token shown to the hosted control service as its control
 // token, and the placement token.
-func (s *executionStack) agentFiles(t *testing.T) tokenFiles {
+func (s *executionStack) botFiles(t *testing.T) tokenFiles {
 	t.Helper()
-	return newTokenFiles(t, s.agentToken(t, s.agent, nil).Token, s.forwarded)
+	return newTokenFiles(t, s.botAccessToken(t, s.bot, nil).Token, s.forwarded)
 }
 
 func startAdapter(t *testing.T, s *executionStack, c *tokenControlStandIn, rt *runtimeDouble, files tokenFiles) *adapterProcess {
@@ -174,7 +174,7 @@ func startAdapter(t *testing.T, s *executionStack, c *tokenControlStandIn, rt *r
 // startAdapterWith is startAdapter forwarding the outbox in dir.
 func startAdapterWith(t *testing.T, s *executionStack, c *tokenControlStandIn, rt *runtimeDouble, files tokenFiles, dir string) *adapterProcess {
 	t.Helper()
-	return startTokenAdapterSigning(t, s, c, rt, s.agent, files, dir, false)
+	return startTokenAdapterSigning(t, s, c, rt, s.bot, files, dir, false)
 }
 
 // placementToken writes a placement token file and answers its path.
@@ -185,11 +185,11 @@ func placementToken(t *testing.T, token string) string {
 	return path
 }
 
-// postTo has the peer post a message to the agent and answers its
+// postTo has the peer post a message to the bot and answers its
 // identifier.
 func (s *executionStack) postTo(t *testing.T, body string) string {
 	t.Helper()
-	return s.postToAgent(t, s.agent, body)
+	return s.postToBot(t, s.bot, body)
 }
 
 // stateOf is the state the peer reads for a message it sent.
@@ -202,13 +202,13 @@ func (s *executionStack) stateOf(t *testing.T, id string) string {
 	return string(status.State)
 }
 
-// activatedProcess runs a fenced adapter for the stack's agent until
+// activatedProcess runs a fenced adapter for the stack's bot until
 // its execution holds an activation, then stops its loop, so a test can
 // make calls of its own on what that activation opened.
 func activatedProcess(t *testing.T, s *executionStack) *adapterProcess {
 	t.Helper()
 	c := newControlStandIn(t, s)
-	proc := startAdapter(t, s, c, newRuntimeDouble(t, s.agent, s.epoch, generationOf(1)), s.agentFiles(t))
+	proc := startAdapter(t, s, c, newRuntimeDouble(t, s.bot, s.epoch, generationOf(1)), s.botFiles(t))
 	require.Eventually(t, func() bool {
 		_, err := proc.execution.Present()
 		return err == nil
@@ -228,7 +228,7 @@ func TestAdapter_ReadsARenewalsConflictAsALapse(t *testing.T) {
 
 	s.postTo(t, "hello")
 	claim, err := proc.queue.Claim(context.Background())
-	require.NoError(t, err, "the control: the agent's token claims under the activation")
+	require.NoError(t, err, "the control: the bot's token claims under the activation")
 	require.NoError(t, proc.queue.Complete(context.Background(), claim.ID))
 	_, err = proc.queue.Renew(context.Background(), claim.ID)
 	assert.ErrorIs(t, err, delivery.ErrClaimLapsed, "a renewal's 409 for a hold that is gone is a lapse")
@@ -237,9 +237,9 @@ func TestAdapter_ReadsARenewalsConflictAsALapse(t *testing.T) {
 }
 
 // TestAdapter_ReadsAnotherTenantsRefusalAsTheFence is an adapter
-// presenting another organization's agent token against this agent's
+// presenting another organization's bot access token against this bot's
 // queue, beside the activation's token: garam refuses it, and the
-// adapter stops rather than retrying. The agent's own token on the
+// adapter stops rather than retrying. The bot's own token on the
 // same queue under the same execution token is the control.
 func TestAdapter_ReadsAnotherTenantsRefusalAsTheFence(t *testing.T) {
 	p := pool(t)
@@ -253,7 +253,7 @@ func TestAdapter_ReadsAnotherTenantsRefusalAsTheFence(t *testing.T) {
 	_, err := proc.queue.Claim(ctx)
 	assert.ErrorIs(t, err, delivery.ErrNoMessageReady, "the control: its own token's queue answers")
 
-	wrong, err := delivery.NewHTTPQueue(serverTLSOnly(t), s.machine, s.agent, proc.execution, tokenFileOf(t, otherToken.garam))
+	wrong, err := delivery.NewHTTPQueue(serverTLSOnly(t), s.machine, s.bot, proc.execution, tokenFileOf(t, otherToken.garam))
 	require.NoError(t, err)
 	_, err = wrong.Claim(context.Background())
 	assert.True(t, errorx.IsKind(err, errorx.KindPermissionDenied), "%v", err)
@@ -273,9 +273,9 @@ func TestAdapter_CarriesAMessageAndAReplacementFencesTheGenerationBefore(t *test
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	c := newControlStandIn(t, s)
-	files := s.agentFiles(t)
+	files := s.botFiles(t)
 
-	first := newRuntimeDouble(t, s.agent, s.epoch, generationOf(1))
+	first := newRuntimeDouble(t, s.bot, s.epoch, generationOf(1))
 	one := startAdapter(t, s, c, first, files)
 	id := s.postTo(t, `{"sender":"grn:evil/iam/bot/1"}`)
 	require.Eventually(t, func() bool { return len(first.received()) == 1 }, 10*time.Second, 10*time.Millisecond,
@@ -288,7 +288,7 @@ func TestAdapter_CarriesAMessageAndAReplacementFencesTheGenerationBefore(t *test
 	require.Eventually(t, func() bool { return s.stateOf(t, id) == "completed" }, 10*time.Second, 20*time.Millisecond,
 		"the turn's end completes the message at garam")
 
-	second := newRuntimeDouble(t, s.agent, s.epoch, generationOf(2))
+	second := newRuntimeDouble(t, s.bot, s.epoch, generationOf(2))
 	startAdapter(t, s, c, second, files)
 	require.Eventually(t, func() bool {
 		_, err := one.execution.Present()
@@ -316,28 +316,28 @@ func TestAdapter_ForwardsWhatGaramSignedSoTheRuntimeCanVerifyIt(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	c := newControlStandIn(t, s)
-	files := s.agentFiles(t)
+	files := s.botFiles(t)
 
-	signing := newRuntimeDouble(t, s.agent, s.epoch, generationOf(1))
-	one := startTokenAdapterSigning(t, s, c, signing, s.agent, files, t.TempDir(), true)
+	signing := newRuntimeDouble(t, s.bot, s.epoch, generationOf(1))
+	one := startTokenAdapterSigning(t, s, c, signing, s.bot, files, t.TempDir(), true)
 	id := s.postTo(t, "café")
 	require.Eventually(t, func() bool { return len(signing.received()) == 1 }, 10*time.Second, 10*time.Millisecond,
 		"the message reaches the runtime")
 	got := signing.received()[0]
 	require.Contains(t, got, "signature", "the switch on sends the signature")
 
-	claims, err := verify(keySet(t, s.machine), string(testIssuer), s.agent.String(), got["id"], got["content"], got["signature"])
+	claims, err := verify(keySet(t, s.machine), string(testIssuer), s.bot.String(), got["id"], got["content"], got["signature"])
 	require.NoError(t, err, "the bytes the runtime received verify against garam's published set")
 	assert.Equal(t, id, claims.MessageID)
 	assert.Equal(t, s.peer.String(), claims.Sub, "garam vouches for the sender its listener authenticated")
-	_, err = verify(keySet(t, s.machine), string(testIssuer), s.agent.String(), got["id"], got["content"]+" ", got["signature"])
+	_, err = verify(keySet(t, s.machine), string(testIssuer), s.bot.String(), got["id"], got["content"]+" ", got["signature"])
 	require.Error(t, err, "the control on the verifier: one more byte of content is refused")
 	signing.finish(id)
 	require.Eventually(t, func() bool { return s.stateOf(t, id) == "completed" }, 10*time.Second, 20*time.Millisecond,
 		"the signed message completes like any other")
 	one.stop()
 
-	unsigned := newRuntimeDouble(t, s.agent, s.epoch, generationOf(2))
+	unsigned := newRuntimeDouble(t, s.bot, s.epoch, generationOf(2))
 	startAdapter(t, s, c, unsigned, files)
 	next := s.postTo(t, "café")
 	require.Eventually(t, func() bool { return len(unsigned.received()) == 1 }, 10*time.Second, 10*time.Millisecond,
@@ -348,7 +348,7 @@ func TestAdapter_ForwardsWhatGaramSignedSoTheRuntimeCanVerifyIt(t *testing.T) {
 
 // TestAdapter_ReplaysItsActivationAcrossRefreshAndRestart is the
 // consumer test #1169's 16:47 decision asks for. A restarted adapter
-// holding refreshed tokens of the agent replays the same request and
+// holding refreshed tokens of the bot replays the same request and
 // is answered the same activation at a higher token version. A control
 // token past its expiry, and the same request after the activation
 // ended, are refused, and the adapter pauses on each rather than
@@ -357,17 +357,17 @@ func TestAdapter_ReplaysItsActivationAcrossRefreshAndRestart(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	c := newControlStandIn(t, s)
-	rt := newRuntimeDouble(t, s.agent, s.epoch, generationOf(1))
+	rt := newRuntimeDouble(t, s.bot, s.epoch, generationOf(1))
 
-	one := startAdapter(t, s, c, rt, s.agentFiles(t))
+	one := startAdapter(t, s, c, rt, s.botFiles(t))
 	require.Eventually(t, func() bool { _, err := one.execution.Present(); return err == nil },
 		10*time.Second, 10*time.Millisecond, "the first process is activated")
 	first := s.standing(t, s.forwarded, ptr(generationOf(1)))
 	require.Equal(t, machinegen.ExecutionIntrospectionGenerationCurrent, first.Generation)
 
-	// The agent holds refreshed tokens its controller minted.
+	// The bot holds refreshed tokens its controller minted.
 	one.stop()
-	refreshed := newTokenFiles(t, s.agentToken(t, s.agent, nil).Token, s.agentToken(t, s.agent, &s.hosted).Token)
+	refreshed := newTokenFiles(t, s.botAccessToken(t, s.bot, nil).Token, s.botAccessToken(t, s.bot, &s.hosted).Token)
 	two := startAdapter(t, s, c, rt, refreshed)
 	require.Eventually(t, func() bool { _, err := two.execution.Present(); return err == nil },
 		10*time.Second, 10*time.Millisecond, "the restarted process is activated with the refreshed tokens")
@@ -382,11 +382,11 @@ func TestAdapter_ReplaysItsActivationAcrossRefreshAndRestart(t *testing.T) {
 
 	// A control token past its expiry: control forwards it and garam
 	// refuses it, so the adapter pauses.
-	expired := s.agentToken(t, s.agent, &s.hosted)
-	_, err = p.Exec(context.Background(), `UPDATE agent_tokens SET expires_at = now() - interval '1 second',
-		issued_at = now() - interval '1 hour' WHERE token_hash = $1`, agent.HashAccessToken(expired.Token))
+	expired := s.botAccessToken(t, s.bot, &s.hosted)
+	_, err = p.Exec(context.Background(), `UPDATE bot_access_tokens SET expires_at = now() - interval '1 second',
+		issued_at = now() - interval '1 hour' WHERE token_hash = $1`, bot.HashAccessToken(expired.Token))
 	require.NoError(t, err)
-	three := startAdapter(t, s, c, rt, newTokenFiles(t, s.agentToken(t, s.agent, nil).Token, expired.Token))
+	three := startAdapter(t, s, c, rt, newTokenFiles(t, s.botAccessToken(t, s.bot, nil).Token, expired.Token))
 	require.Eventually(t, func() bool { return len(c.requests()) == 3 }, 10*time.Second, 10*time.Millisecond)
 	time.Sleep(200 * time.Millisecond)
 	assert.Len(t, c.requests(), 3, "an expired token's refusal is not resent on a timer")

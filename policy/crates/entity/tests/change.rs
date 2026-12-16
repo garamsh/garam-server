@@ -144,7 +144,7 @@ fn an_organization_states_the_organizations_it_consents_to() {
     let silent = put(org, organization(vec![]));
     assert!(silent.is_ok(), "{silent:?}");
 
-    // A consent names an organization: an agent in its place is not
+    // A consent names an organization: a bot in its place is not
     // one the schema admits.
     let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
     let refused = put(uid("Iam::Org", ACME), organization(vec![bot]));
@@ -210,13 +210,13 @@ fn operations_belong_to_an_operator_alone() {
 }
 
 #[test]
-fn a_supervisor_states_the_agent_it_holds_and_no_other_type_does() {
+fn a_supervisor_states_the_bot_it_holds_and_no_other_type_does() {
     let host = uid("Iam::Supervisor", "grn:acme/iam/supervisor/host");
     let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
-    let with = |agent: Option<EntityUid>| Upsert {
+    let with = |bot: Option<EntityUid>| Upsert {
         org: acme(),
         parents: vec![uid("Iam::OrgMembers", ACME), uid("Iam::Org", ACME)],
-        agent,
+        bot,
         ..Upsert::default()
     };
 
@@ -225,10 +225,10 @@ fn a_supervisor_states_the_agent_it_holds_and_no_other_type_does() {
     let none = put(host, with(None));
     assert!(none.is_ok(), "{none:?}");
 
-    let on_an_agent = put(bot.clone(), with(Some(bot.clone())));
+    let on_a_bot = put(bot.clone(), with(Some(bot.clone())));
     assert!(
-        matches!(on_an_agent, Err(Error::Attribute("agent"))),
-        "{on_an_agent:?}"
+        matches!(on_a_bot, Err(Error::Attribute("bot"))),
+        "{on_a_bot:?}"
     );
     let control = put(bot, with(None));
     assert!(control.is_ok(), "{control:?}");

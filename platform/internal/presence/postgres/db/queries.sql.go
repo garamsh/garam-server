@@ -161,7 +161,7 @@ const listPresence = `-- name: ListPresence :many
 SELECT p.participant_grn, p.status, p.seen_at FROM org_presence p
 WHERE p.org_grn = $1 AND (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = p.org_grn AND m.user_grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = p.org_grn AND b.grn = p.participant_grn AND b.state = 'active')
 )
 ORDER BY p.participant_grn
@@ -173,8 +173,8 @@ type ListPresenceRow struct {
 	SeenAt         pgtype.Timestamptz
 }
 
-// Only a participant the organization still has: a member who left, an
-// agent that was deleted and a bot whose registration ended are not
+// Only a participant the organization still has: a member who left, a
+// bot that was deleted and a bot whose registration ended are not
 // listed, whatever they last reported.
 func (q *Queries) ListPresence(ctx context.Context, orgGrn string) ([]ListPresenceRow, error) {
 	rows, err := q.db.Query(ctx, listPresence, orgGrn)
@@ -286,7 +286,7 @@ func (q *Queries) ReportPresence(ctx context.Context, arg ReportPresenceParams) 
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = $1 AND a.grn = $2)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = $1 AND a.grn = $2)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active')
 )::boolean AS found
 `

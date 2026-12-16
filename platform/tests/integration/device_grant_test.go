@@ -17,10 +17,10 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -64,7 +64,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 	s.ada, s.adaGRN = session("ada")
 	s.eve, _ = session("eve")
 
-	srv := api.NewServer(users, orgs, agentpg.New(p), operatorpg.New(p), nil,
+	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)), nil,
 		api.Config{SessionTTL: time.Hour}).WithDeviceGrant(authnpg.NewDeviceStore(p))
 	for _, option := range options {
@@ -198,7 +198,7 @@ func TestDeviceGrant_AnApprovedCodeIsRedeemedOnceForASessionTheBearerPresents(t 
 	status, body = s.call(t, http.MethodGet, "/v1/me", nil, "", sessionBearer(tokens.AccessToken))
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Contains(t, body, s.adaGRN.String())
-	status, body = s.call(t, http.MethodGet, "/v1/orgs/acme/agents", nil, "", sessionBearer(tokens.AccessToken))
+	status, body = s.call(t, http.MethodGet, "/v1/orgs/acme/bots", nil, "", sessionBearer(tokens.AccessToken))
 	assert.Equal(t, http.StatusOK, status, "an org route accepts the bearer as it accepts the cookie: %s", body)
 
 	s.letIntervalPass(t)

@@ -139,7 +139,7 @@ fn role_go_is_read_rather_than_parsed_into_nothing() {
     let table = RoleTable::read();
 
     assert!(table.actions.len() > 50, "{} actions", table.actions.len());
-    assert_eq!(table.actions["ActionAgentWatch"], "iam:bot.watch");
+    assert_eq!(table.actions["ActionBotWatch"], "iam:bot.watch");
     assert_eq!(
         table.roles.keys().map(String::as_str).collect::<Vec<_>>(),
         vec!["Admin", "Member", "Owner"]
@@ -212,7 +212,7 @@ fn each_organization_role_grants_exactly_what_role_go_grants() {
 }
 
 #[test]
-fn no_role_reaches_agent_watch_and_a_grant_written_for_it_does() {
+fn no_role_reaches_bot_watch_and_a_grant_written_for_it_does() {
     let world = World::new();
     let owner = link(Role::Owner, RoleScope::Organization, LEE, ACME);
 
@@ -295,9 +295,9 @@ fn a_type_group_names_its_type_and_no_prefix_of_it() {
     assert!(grants(table.patterns("Admin"), "iam:policy.create"));
     // `iam:bot.*` is not a prefix of an `bot-template` action, and
     // the control is an action of type `bot`.
-    let agent = ["iam:bot.*".to_string()];
-    assert!(!grants(&agent, "iam:bot-template.read"));
-    assert!(grants(&agent, "iam:bot.read"));
+    let bot = ["iam:bot.*".to_string()];
+    assert!(!grants(&bot, "iam:bot-template.read"));
+    assert!(grants(&bot, "iam:bot.read"));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn every_organization_role_reaches_what_the_organization_contains() {
 }
 
 #[test]
-fn every_scoped_role_reaches_its_team_and_no_member_agent() {
+fn every_scoped_role_reaches_its_team_and_no_member_bot() {
     let world = World::new();
 
     for (name, role) in ROLES {
@@ -328,7 +328,7 @@ fn every_scoped_role_reaches_its_team_and_no_member_agent() {
         assert_eq!(control.outcome, Outcome::Allow, "{name} on its team");
 
         let refused = world.ask(&policies, LEE, "iam:bot.read", BOT);
-        assert_eq!(refused.outcome, Outcome::Deny, "{name} on a member agent");
+        assert_eq!(refused.outcome, Outcome::Deny, "{name} on a member bot");
     }
 }
 

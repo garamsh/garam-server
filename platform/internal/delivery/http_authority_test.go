@@ -23,7 +23,7 @@ func controlAnswering(t *testing.T, answer http.HandlerFunc) *delivery.HTTPAutho
 	t.Helper()
 	server := httptest.NewTLSServer(answer)
 	t.Cleanup(server.Close)
-	authority, err := delivery.NewHTTPAuthority(server.Client(), server.URL, agentGRN(), agentCredential())
+	authority, err := delivery.NewHTTPAuthority(server.Client(), server.URL, botGRN(), botCredential())
 	require.NoError(t, err)
 	return authority
 }
@@ -33,14 +33,14 @@ func controlAnswering(t *testing.T, answer http.HandlerFunc) *delivery.HTTPAutho
 func activationAnswer(b delivery.Binding) map[string]any {
 	return map[string]any{
 		"activationId": "activation-1", "tokenVersion": 2, "token": "the-token",
-		"grn": b.Agent.String(), "epoch": b.Epoch, "generation": b.Generation, "configRevision": b.Revision,
+		"grn": b.Bot.String(), "epoch": b.Epoch, "generation": b.Generation, "configRevision": b.Revision,
 	}
 }
 
 // TestHTTPAuthority_ActivateSendsTheContractAndVerifiesTheBinding
 // covers the activation call as ADR-0084 pins it — the route, the
 // version, the placement token and the body — and the answer's binding:
-// one naming another agent, epoch, generation or revision, or naming no
+// one naming another bot, epoch, generation or revision, or naming no
 // activation or token, is refused with its token unused. The answer
 // naming what was asked is the control.
 func TestHTTPAuthority_ActivateSendsTheContractAndVerifiesTheBinding(t *testing.T) {
@@ -55,9 +55,9 @@ func TestHTTPAuthority_ActivateSendsTheContractAndVerifiesTheBinding(t *testing.
 	})
 	activation, err := authority.Activate(context.Background(), "request-1", binding(), "placement-1")
 	require.NoError(t, err, "the control: an answer binding what was asked")
-	assert.Equal(t, "/v1/agents/"+agentGRN().String()+"/activations", route)
+	assert.Equal(t, "/v1/agents/"+botGRN().String()+"/activations", route)
 	assert.Equal(t, "agent-execution.v2", version)
-	assert.Equal(t, "Garam-Token "+agentTokenOf("a"), authorization)
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("a"), authorization)
 	assert.Equal(t, "placement-1", placement)
 	assert.Equal(t, map[string]any{
 		"requestId": "request-1", "epoch": "3", "generation": strings.Repeat("a", 32), "configRevision": "7",
@@ -66,7 +66,7 @@ func TestHTTPAuthority_ActivateSendsTheContractAndVerifiesTheBinding(t *testing.
 	assert.Equal(t, "[redacted]", activation.Token.String(), "a token never renders as itself")
 
 	wrong := map[string]func(m map[string]any){
-		"another agent":      func(m map[string]any) { m["grn"] = senderGRN().String() },
+		"another bot":        func(m map[string]any) { m["grn"] = senderGRN().String() },
 		"another epoch":      func(m map[string]any) { m["epoch"] = "4" },
 		"another generation": func(m map[string]any) { m["generation"] = strings.Repeat("b", 32) },
 		"another revision":   func(m map[string]any) { m["configRevision"] = "8" },
@@ -123,7 +123,7 @@ func TestHTTPAuthority_SortsControlsAnswersIntoUndecidedAndDefinite(t *testing.T
 	}
 
 	server := httptest.NewTLSServer(http.NotFoundHandler())
-	unreachable, err := delivery.NewHTTPAuthority(server.Client(), server.URL, agentGRN(), agentCredential())
+	unreachable, err := delivery.NewHTTPAuthority(server.Client(), server.URL, botGRN(), botCredential())
 	require.NoError(t, err)
 	server.Close()
 	_, err = unreachable.Activate(context.Background(), "request-1", binding(), "placement-1")
@@ -143,7 +143,7 @@ func TestHTTPAuthority_ReportCarriesTheRuntimesStatusUnderItsActivation(t *testi
 		w.WriteHeader(http.StatusNoContent)
 	})
 	status := delivery.RuntimeStatus{
-		Agent: agentGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "",
+		Bot: botGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "",
 		State: delivery.RuntimeDraining, StartedAt: time.Date(2026, 10, 5, 1, 2, 3, 0, time.UTC),
 	}
 	observed := time.Date(2026, 10, 5, 1, 3, 0, 5, time.UTC)
@@ -155,10 +155,10 @@ func TestHTTPAuthority_ReportCarriesTheRuntimesStatusUnderItsActivation(t *testi
 	})
 	err := superseded.Report(context.Background(), "activation-1", &status, observed)
 	assert.ErrorIs(t, err, delivery.ErrGenerationSuperseded, "a 409 is the generation not being current")
-	assert.Equal(t, "/v1/agents/"+agentGRN().String()+"/runtime-status", route)
+	assert.Equal(t, "/v1/agents/"+botGRN().String()+"/runtime-status", route)
 	assert.Empty(t, placement, "no placement token goes to control on a report")
 	assert.Equal(t, map[string]any{
-		"activationId": "activation-1", "grn": agentGRN().String(), "epoch": "3",
+		"activationId": "activation-1", "grn": botGRN().String(), "epoch": "3",
 		"generation": strings.Repeat("a", 32), "configRevision": "", "state": "draining",
 		"startedAt": "2026-10-05T01:02:03Z", "observedAt": "2026-10-05T01:03:00.000000005Z",
 	}, sent, "an empty revision is sent as the runtime reported it: unknown")
@@ -167,20 +167,20 @@ func TestHTTPAuthority_ReportCarriesTheRuntimesStatusUnderItsActivation(t *testi
 // TestNewHTTPAuthority_RefusesWhatItCannotCall keeps a misconfiguration
 // at the start. An https address is the control.
 func TestNewHTTPAuthority_RefusesWhatItCannotCall(t *testing.T) {
-	_, err := delivery.NewHTTPAuthority(http.DefaultClient, "https://control.example", agentGRN(), agentCredential())
-	require.NoError(t, err, "the control: an https address and an agent")
+	_, err := delivery.NewHTTPAuthority(http.DefaultClient, "https://control.example", botGRN(), botCredential())
+	require.NoError(t, err, "the control: an https address and a bot")
 	for name, args := range map[string]struct {
 		client *http.Client
 		base   string
-		agent  grn.GRN
+		bot    grn.GRN
 	}{
-		"no client":            {nil, "https://control.example", agentGRN()},
-		"a plain http address": {http.DefaultClient, "http://control.example", agentGRN()},
-		"a relative address":   {http.DefaultClient, "/v1", agentGRN()},
-		"no agent":             {http.DefaultClient, "https://control.example", grn.GRN{}},
+		"no client":            {nil, "https://control.example", botGRN()},
+		"a plain http address": {http.DefaultClient, "http://control.example", botGRN()},
+		"a relative address":   {http.DefaultClient, "/v1", botGRN()},
+		"no bot":               {http.DefaultClient, "https://control.example", grn.GRN{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := delivery.NewHTTPAuthority(args.client, args.base, args.agent, agentCredential())
+			_, err := delivery.NewHTTPAuthority(args.client, args.base, args.bot, botCredential())
 			require.Error(t, err)
 		})
 	}

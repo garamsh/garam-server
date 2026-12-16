@@ -45,14 +45,14 @@ export async function renameAgent(
   let saved: string | undefined;
   try {
     ({ name: saved } = await garamFetchAuthenticated(
-      `/orgs/${encodeURIComponent(org)}/agents/${encodeURIComponent(agent)}`,
+      `/orgs/${encodeURIComponent(org)}/bots/${encodeURIComponent(agent)}`,
       AgentParser,
       {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: name.value,
-        } satisfies components["schemas"]["AgentPatch"]),
+        } satisfies components["schemas"]["BotPatch"]),
       },
     ));
   } catch (error) {

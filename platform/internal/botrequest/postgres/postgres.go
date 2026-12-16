@@ -13,13 +13,13 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/botrequest"
 	"github.com/garamsh/garam/platform/internal/botrequest/postgres/db"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
-// Store keeps the bot requests, and the agents their acceptance
+// Store keeps the bot requests, and the bots their acceptance
 // creates.
 type Store struct {
 	pool *pgxpool.Pool
@@ -170,7 +170,7 @@ func (s *Store) Refuse(ctx context.Context, person grn.GRN, id string) (botreque
 		}, botrequest.StateRefused)
 }
 
-// Accept creates the agent and records the acceptance in one
+// Accept creates the bot and records the acceptance in one
 // transaction, so a request is accepted exactly when its bot exists.
 // The person must still be a member of the organization, held until
 // the commit.
@@ -184,21 +184,21 @@ func (s *Store) Accept(ctx context.Context, person grn.GRN, id string) (botreque
 			if err != nil {
 				return grn.GRN{}, errorx.Wrap(err, "stored organization GRN", errorx.KindInternal)
 			}
-			bot, err := agent.NewGRN(org)
+			created, err := bot.NewGRN(org)
 			if err != nil {
 				return grn.GRN{}, err
 			}
-			if err := q.CreateRequestedAgent(ctx, db.CreateRequestedAgentParams{
-				Grn: bot.String(), OrgGrn: l.OrgGrn, Name: pgtype.Text{String: l.Name, Valid: true},
+			if err := q.CreateRequestedBot(ctx, db.CreateRequestedBotParams{
+				Grn: created.String(), OrgGrn: l.OrgGrn, Name: pgtype.Text{String: l.Name, Valid: true},
 			}); err != nil {
-				return grn.GRN{}, pgxerr.Classify(err, "create bot", nil, agent.ErrAgentAlreadyExists)
+				return grn.GRN{}, pgxerr.Classify(err, "create bot", nil, bot.ErrBotAlreadyExists)
 			}
-			if err := q.CreateRequestedAgentExecution(ctx, db.CreateRequestedAgentExecutionParams{
-				AgentGrn: bot.String(), Lineage: pgtype.UUID{Bytes: uuid.New(), Valid: true},
+			if err := q.CreateRequestedBotExecution(ctx, db.CreateRequestedBotExecutionParams{
+				BotGrn: created.String(), Lineage: pgtype.UUID{Bytes: uuid.New(), Valid: true},
 			}); err != nil {
 				return grn.GRN{}, pgxerr.Classify(err, "create bot execution", nil, nil)
 			}
-			return bot, nil
+			return created, nil
 		}, botrequest.StateAccepted)
 }
 

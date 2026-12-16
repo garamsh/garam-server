@@ -131,8 +131,8 @@ async fn the_platform_alone_creates_a_teams_or_projects_link_under_the_identifie
             slug_of(Role::Admin, ENG, WEB),
             scoped(Role::Admin, ENG, WEB),
         ),
-        // What a person writes through the console: a user or an
-        // agent holds the role on a team.
+        // What a person writes through the console: a user or a
+        // bot holds the role on a team.
         (
             slug_of(Role::Admin, LEE, ENG),
             scoped(Role::Admin, LEE, ENG),

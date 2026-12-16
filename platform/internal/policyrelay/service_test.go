@@ -23,7 +23,7 @@ func TestBodyValidate(t *testing.T) {
 	user := mustGRN(t, "grn:root/iam/user/ada")
 	team := mustGRN(t, "grn:acme/iam/group/ops")
 	project := mustGRN(t, "grn:acme/iam/project/site")
-	agent := mustGRN(t, "grn:acme/iam/bot/bot")
+	bot := mustGRN(t, "grn:acme/iam/bot/bot")
 	orgGRN := mustGRN(t, "grn:root/iam/org/acme")
 
 	link := func(role org.Role, scope policyrelay.Scope, principal, resource grn.GRN) policyrelay.Body {
@@ -33,14 +33,14 @@ func TestBodyValidate(t *testing.T) {
 	}
 
 	accepted := map[string]policyrelay.Body{
-		"a guardrail":                      {Kind: policyrelay.KindGuardrail, Text: "forbid (principal, action, resource);"},
-		"a permit":                         {Kind: policyrelay.KindPermit, Text: "permit (principal, action, resource);"},
-		"an agent linked to the org":       link(org.RoleMember, policyrelay.ScopeOrganization, agent, orgGRN),
-		"a team linked to the org":         link(org.RoleAdmin, policyrelay.ScopeOrganization, team, orgGRN),
-		"a project linked to the org":      link(org.RoleMember, policyrelay.ScopeOrganization, project, orgGRN),
-		"a user linked to a team":          link(org.RoleMember, policyrelay.ScopeTeamOrProject, user, team),
-		"a user linked to a project":       link(org.RoleAdmin, policyrelay.ScopeTeamOrProject, user, project),
-		"an agent linked to a team scoped": link(org.RoleMember, policyrelay.ScopeTeamOrProject, agent, team),
+		"a guardrail":                   {Kind: policyrelay.KindGuardrail, Text: "forbid (principal, action, resource);"},
+		"a permit":                      {Kind: policyrelay.KindPermit, Text: "permit (principal, action, resource);"},
+		"a bot linked to the org":       link(org.RoleMember, policyrelay.ScopeOrganization, bot, orgGRN),
+		"a team linked to the org":      link(org.RoleAdmin, policyrelay.ScopeOrganization, team, orgGRN),
+		"a project linked to the org":   link(org.RoleMember, policyrelay.ScopeOrganization, project, orgGRN),
+		"a user linked to a team":       link(org.RoleMember, policyrelay.ScopeTeamOrProject, user, team),
+		"a user linked to a project":    link(org.RoleAdmin, policyrelay.ScopeTeamOrProject, user, project),
+		"a bot linked to a team scoped": link(org.RoleMember, policyrelay.ScopeTeamOrProject, bot, team),
 	}
 	for name, body := range accepted {
 		t.Run("control: "+name, func(t *testing.T) {
@@ -56,10 +56,10 @@ func TestBodyValidate(t *testing.T) {
 		"a permit carrying a role link":                  {Kind: policyrelay.KindPermit, Link: &policyrelay.RoleLink{}},
 		"a role link carrying no link":                   {Kind: policyrelay.KindRoleLink},
 		"a role link carrying text": {Kind: policyrelay.KindRoleLink, Text: "x", Link: &policyrelay.RoleLink{
-			Role: org.RoleMember, Scope: policyrelay.ScopeOrganization, Principal: agent, Resource: orgGRN,
+			Role: org.RoleMember, Scope: policyrelay.ScopeOrganization, Principal: bot, Resource: orgGRN,
 		}},
-		"an unknown role":  link("root", policyrelay.ScopeOrganization, agent, orgGRN),
-		"an unknown scope": link(org.RoleMember, "everywhere", agent, orgGRN),
+		"an unknown role":  link("root", policyrelay.ScopeOrganization, bot, orgGRN),
+		"an unknown scope": link(org.RoleMember, "everywhere", bot, orgGRN),
 		"an unknown kind":  {Kind: "statement", Text: "x"},
 	}
 	for name, body := range refused {

@@ -12,26 +12,26 @@ import (
 )
 
 const admitExecution = `-- name: AdmitExecution :one
-SELECT agent_execution_admit(
+SELECT bot_execution_admit(
     $1, $2::bytea, $3,
     $4::timestamptz, $5::timestamptz
 )::text
 `
 
 type AdmitExecutionParams struct {
-	AgentGrn  string
+	BotGrn    string
 	TokenHash []byte
 	Serial    string
 	NotBefore pgtype.Timestamptz
 	NotAfter  pgtype.Timestamptz
 }
 
-// AdmitExecution runs the agent execution fence (ADR-0080) as the
+// AdmitExecution runs the bot execution fence (ADR-0080) as the
 // first statement of a protected write's transaction; the row it locks
 // is held until that transaction ends.
 func (q *Queries) AdmitExecution(ctx context.Context, arg AdmitExecutionParams) (string, error) {
 	row := q.db.QueryRow(ctx, admitExecution,
-		arg.AgentGrn,
+		arg.BotGrn,
 		arg.TokenHash,
 		arg.Serial,
 		arg.NotBefore,
@@ -43,7 +43,7 @@ func (q *Queries) AdmitExecution(ctx context.Context, arg AdmitExecutionParams) 
 }
 
 const closeWatch = `-- name: CloseWatch :exec
-DELETE FROM agent_watches WHERE id = $1
+DELETE FROM bot_watches WHERE id = $1
 `
 
 // CloseWatch ends the watch. A watch already lapsed matches no row and
@@ -54,22 +54,22 @@ func (q *Queries) CloseWatch(ctx context.Context, id string) error {
 }
 
 const countLiveWatches = `-- name: CountLiveWatches :one
-SELECT count(*) FROM agent_watches
-WHERE agent_grn = $1 AND expires_at > now()
+SELECT count(*) FROM bot_watches
+WHERE bot_grn = $1 AND expires_at > now()
 `
 
 // CountLiveWatches is what a poll response carries. It counts the
-// watches on one agent rather than reading a row about the agent: there
-// is none, and an agent nobody watches counts zero from an empty table.
-func (q *Queries) CountLiveWatches(ctx context.Context, agentGrn string) (int64, error) {
-	row := q.db.QueryRow(ctx, countLiveWatches, agentGrn)
+// watches on one bot rather than reading a row about the bot: there
+// is none, and a bot nobody watches counts zero from an empty table.
+func (q *Queries) CountLiveWatches(ctx context.Context, botGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveWatches, botGrn)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const deleteLapsedWatches = `-- name: DeleteLapsedWatches :exec
-DELETE FROM agent_watches WHERE expires_at <= now()
+DELETE FROM bot_watches WHERE expires_at <= now()
 `
 
 // DeleteLapsedWatches drops the watches nobody closed, which is what a
@@ -80,26 +80,26 @@ func (q *Queries) DeleteLapsedWatches(ctx context.Context) error {
 }
 
 const openWatch = `-- name: OpenWatch :exec
-INSERT INTO agent_watches (id, agent_grn, expires_at)
+INSERT INTO bot_watches (id, bot_grn, expires_at)
 VALUES ($1, $2, now() + $3::interval)
 `
 
 type OpenWatchParams struct {
-	ID       string
-	AgentGrn string
-	Lease    pgtype.Interval
+	ID     string
+	BotGrn string
+	Lease  pgtype.Interval
 }
 
 // OpenWatch records a live watch. The lease travels as an interval, so
 // Postgres's clock decides when the watch lapses and no instance's own
 // does.
 func (q *Queries) OpenWatch(ctx context.Context, arg OpenWatchParams) error {
-	_, err := q.db.Exec(ctx, openWatch, arg.ID, arg.AgentGrn, arg.Lease)
+	_, err := q.db.Exec(ctx, openWatch, arg.ID, arg.BotGrn, arg.Lease)
 	return err
 }
 
 const refreshWatch = `-- name: RefreshWatch :execrows
-UPDATE agent_watches SET expires_at = now() + $1::interval
+UPDATE bot_watches SET expires_at = now() + $1::interval
 WHERE id = $2 AND expires_at > now()
 `
 

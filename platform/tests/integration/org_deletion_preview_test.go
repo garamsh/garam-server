@@ -10,8 +10,8 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
@@ -69,7 +69,7 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
-	agents := agentpg.New(p)
+	bots := botpg.NewExecutionStore(p)
 	operators := operatorpg.New(p)
 	users := userpg.New(p)
 
@@ -98,11 +98,11 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	_, err = operators.Register(ctx, op)
 	require.NoError(t, err)
 
-	agentGRN, err := agent.NewGRN(orgGRN)
+	botGRN, err := bot.NewGRN(orgGRN)
 	require.NoError(t, err)
-	a, err := agent.New(agentGRN, orgGRN)
+	a, err := bot.New(botGRN, orgGRN)
 	require.NoError(t, err)
-	require.NoError(t, agents.Create(ctx, a))
+	require.NoError(t, bots.Create(ctx, a))
 
 	// Before. Taken while the rows exist, because the delete below
 	// leaves nothing to compare against.
@@ -113,9 +113,9 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.Equal(t, 1, contents.Members)
 	assert.Equal(t, 1, contents.Invitations)
 
-	agentCounts, err := agents.CountByOrg(ctx, orgGRN)
+	botCounts, err := bots.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)
-	assert.Equal(t, 1, agentCounts.Agents)
+	assert.Equal(t, 1, botCounts.Bots)
 
 	operatorCount, err := operators.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)
@@ -133,8 +133,8 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "invitations go")
 	_, err = operators.Get(ctx, op.GRN)
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "operators go")
-	_, err = agents.Get(ctx, agentGRN)
-	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "agents go")
+	_, err = bots.Get(ctx, botGRN)
+	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "bots go")
 
 	// The other organization survives, so the cascade took one org's
 	// rows rather than every row.

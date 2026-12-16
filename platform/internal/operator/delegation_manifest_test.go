@@ -21,10 +21,10 @@ func TestParseOperation_NamesActionsTheManifestsDeclare(t *testing.T) {
 	}
 
 	for _, o := range []operator.Operation{
-		operator.OperationAgentCreate, operator.OperationAgentConfigure, operator.OperationAgentActivate,
-		operator.OperationAgentRecover,
+		operator.OperationBotCreate, operator.OperationBotConfigure, operator.OperationBotActivate,
+		operator.OperationBotRecover,
 		operator.OperationTemplateRead, operator.OperationTemplatePublish, operator.OperationProfileRead,
-		operator.OperationExecutionRead, operator.OperationOperatorRead, operator.OperationAgentReplace,
+		operator.OperationExecutionRead, operator.OperationOperatorRead, operator.OperationBotReplace,
 	} {
 		_, err := operator.ParseOperation(string(o))
 		assert.NoError(t, err, string(o))

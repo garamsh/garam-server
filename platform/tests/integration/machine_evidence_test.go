@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/machine"
 	machinepg "github.com/garamsh/garam/platform/internal/machine/postgres"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -167,7 +167,7 @@ func inventory(t *testing.T, p *pgxpool.Pool) map[string]inventoryRow {
 // that exchanged an assertion of its key and presented the token each
 // show the paths they took. A registered operator that did neither
 // shows as registered with every path empty — the idle caller G3 has to
-// name — and an agent with no evidence shows in the agents' cohort.
+// name — and a bot with no evidence shows in the bots' cohort.
 func TestMachineEvidence_TheInventoryNamesEveryCallerAndTheIdleOnes(t *testing.T) {
 	p := pool(t)
 	createOrgs(t, p, "acme")
@@ -190,7 +190,7 @@ func TestMachineEvidence_TheInventoryNamesEveryCallerAndTheIdleOnes(t *testing.T
 	require.Equal(t, http.StatusOK, identifiesWith(t, client, url, token))
 
 	idle := registerOperator(t, p, scopedGRN("acme", operator.ServiceType, "idle"))
-	quiet := seedAgent(t, agentpg.New(p), orgRootGRN("acme"))
+	quiet := seedBot(t, botpg.NewExecutionStore(p), orgRootGRN("acme"))
 
 	found := inventory(t, p)
 	require.Contains(t, found, certifiedGRN.String())
@@ -211,6 +211,6 @@ func TestMachineEvidence_TheInventoryNamesEveryCallerAndTheIdleOnes(t *testing.T
 		"a registered caller that never authenticated shows every path empty")
 
 	require.Contains(t, found, quiet.String())
-	assert.Equal(t, "agent", found[quiet.String()].cohort)
+	assert.Equal(t, "bot", found[quiet.String()].cohort)
 	assert.NotContains(t, found, token, "no token reaches the inventory")
 }

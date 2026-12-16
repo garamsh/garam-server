@@ -74,7 +74,7 @@ func (m *memoryBotRequests) decide(id string, ok func(botrequest.Request) bool, 
 	}
 	r.State, r.DecidedAt = to, time.Unix(1, 0).UTC()
 	if to == botrequest.StateAccepted {
-		r.Bot = grn.New(r.Organization.Identifier, "agent", "made-"+r.ID)
+		r.Bot = grn.New(r.Organization.Identifier, "bot", "made-"+r.ID)
 	}
 	return *r, nil
 }
@@ -198,7 +198,7 @@ func TestBotCreation_AServerWithoutTheStoreAnswersUnavailable(t *testing.T) {
 }
 
 // TestBotCreation_AcceptingWaitsForTheBotsMark holds that the answer to
-// an acceptance waits for the policy service to hold the new agent
+// an acceptance waits for the policy service to hold the new bot
 // (ADR-0165), and that a refusal, which creates none, waits for nothing.
 func TestBotCreation_AcceptingWaitsForTheBotsMark(t *testing.T) {
 	f := newBotRequestFixture(t)
@@ -215,5 +215,5 @@ func TestBotCreation_AcceptingWaitsForTheBotsMark(t *testing.T) {
 	bot := decodeBody[apigen.BotCreationRequest](t, rec).Bot
 	require.NotNil(t, bot)
 	require.Len(t, gate.marked, 1)
-	assert.Equal(t, []policyfeed.Entity{{Type: policyfeed.AgentType, ID: *bot}}, gate.marked[0])
+	assert.Equal(t, []policyfeed.Entity{{Type: policyfeed.BotType, ID: *bot}}, gate.marked[0])
 }

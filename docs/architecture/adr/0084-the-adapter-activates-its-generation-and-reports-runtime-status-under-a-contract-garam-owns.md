@@ -43,7 +43,7 @@ the same `requestId` with the same activation, a new token and a higher
 garam still admits an agent that was never cut over: `fenceOf` in
 `internal/machineapi/execution.go` reads a request with no
 `Authorization` as one, and the operator route creates such agents
-([agents.md](../agents.md)). An adapter that required activation would
+([agents.md](../bot-records.md)). An adapter that required activation would
 stop every one of them the moment its image moved, which ADR-0079's
 adjacent-release rule forbids.
 

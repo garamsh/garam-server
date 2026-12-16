@@ -45,7 +45,7 @@ func NewServer(tokens Tokens, evidence *Evidence, certificate ServerCertificate,
 
 // ResolveDeadline bounds the read that resolves a request's token. It
 // is the bound the lifecycle routes hold their own reads to
-// (agent.LifecycleDeadline): a read that has not answered by then is a
+// (bot.LifecycleDeadline): a read that has not answered by then is a
 // stalled store, and the request is answered unavailable rather than
 // held until the store lets it go (#1613).
 const ResolveDeadline = 10 * time.Second

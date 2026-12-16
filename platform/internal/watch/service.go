@@ -22,7 +22,7 @@ const (
 	// before a watch that is still held lapses.
 	keepAliveDivisor = 3
 	// streamBuffer is how far behind one stream may fall before its
-	// events are dropped. A browser reads a turn as fast as an agent
+	// events are dropped. A browser reads a turn as fast as a bot
 	// speaks it, so the buffer covers a scheduling delay rather than a
 	// reader that stopped.
 	streamBuffer = 32
@@ -35,29 +35,29 @@ type Config struct {
 	Lease time.Duration
 }
 
-// Service is watching an agent, from both ends: a browser opens a
-// subscription and reads it, and the adapter beside the agent forwards
+// Service is watching a bot, from both ends: a browser opens a
+// subscription and reads it, and the adapter beside the bot forwards
 // what it is saying and asks how many are watching.
 //
 // The two ends run in different processes, so no instance holds both
 // halves of one watch. Publish and Watchers take the calling identity
-// beside the agent they name and answer only where the two are the same
+// beside the bot they name and answer only where the two are the same
 // identity, which is the whole of the authorization on that side. What
 // admits a browser is a separate grant, decided where the browser is
 // served (ADR-0022).
 type Service interface {
-	// Watch opens a subscription to what the agent is saying, from now:
+	// Watch opens a subscription to what the bot is saying, from now:
 	// nothing replays, because nothing was kept. The caller reads
 	// Subscription.Events until it closes the subscription.
-	Watch(ctx context.Context, agent grn.GRN) (*Subscription, error)
+	Watch(ctx context.Context, bot grn.GRN) (*Subscription, error)
 	// Publish hands one forwarded turn event to whoever is watching the
-	// agent, and to nobody when no one is. It reports that the event was
+	// bot, and to nobody when no one is. It reports that the event was
 	// announced, never that anyone saw it. fence is the caller's
 	// execution fence, which the announcement passes (ADR-0080).
-	Publish(ctx context.Context, caller, agent grn.GRN, e Event, fence *Fence) error
-	// Watchers reports how many streams garam is holding for the agent,
+	Publish(ctx context.Context, caller, bot grn.GRN, e Event, fence *Fence) error
+	// Watchers reports how many streams garam is holding for the bot,
 	// which is what tells an adapter whether to forward anything at all.
-	Watchers(ctx context.Context, caller, agent grn.GRN) (int, error)
+	Watchers(ctx context.Context, caller, bot grn.GRN) (int, error)
 	// Receive delivers the events every process announces to the
 	// subscriptions this one holds, until ctx is done. The process
 	// serving browsers runs it; one that holds no subscription has
@@ -65,8 +65,8 @@ type Service interface {
 	Receive(ctx context.Context) error
 }
 
-// service holds one entry per open subscription and none per agent: an
-// agent nobody watches is absent from the map rather than present with
+// service holds one entry per open subscription and none per bot: a
+// bot nobody watches is absent from the map rather than present with
 // an empty set, which is the property the whole design rests on
 // (ADR-0022).
 type service struct {
@@ -90,62 +90,62 @@ func NewService(store Store, relay Relay, cfg Config) (Service, error) {
 	return &service{store: store, relay: relay, cfg: cfg, open: make(map[WatchID]*Subscription)}, nil
 }
 
-func (s *service) Watch(ctx context.Context, agent grn.GRN) (*Subscription, error) {
+func (s *service) Watch(ctx context.Context, bot grn.GRN) (*Subscription, error) {
 	id, err := newWatchID()
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.Open(ctx, id, agent, s.cfg.Lease); err != nil {
+	if err := s.store.Open(ctx, id, bot, s.cfg.Lease); err != nil {
 		return nil, err
 	}
-	sub := &Subscription{svc: s, id: id, agent: agent, events: make(chan Event, streamBuffer)}
+	sub := &Subscription{svc: s, id: id, bot: bot, events: make(chan Event, streamBuffer)}
 	s.mu.Lock()
 	s.open[id] = sub
 	s.mu.Unlock()
 	return sub, nil
 }
 
-func (s *service) Publish(ctx context.Context, caller, agent grn.GRN, e Event, fence *Fence) error {
-	if caller != agent {
-		return ErrNotAgent
+func (s *service) Publish(ctx context.Context, caller, bot grn.GRN, e Event, fence *Fence) error {
+	if caller != bot {
+		return ErrNotBot
 	}
-	if fence != nil && fence.Agent != caller {
+	if fence != nil && fence.Bot != caller {
 		return errorx.New(errorx.KindInternal, "watch: the fence does not match the caller")
 	}
-	return s.relay.Announce(ctx, agent, e, fence)
+	return s.relay.Announce(ctx, bot, e, fence)
 }
 
-func (s *service) Watchers(ctx context.Context, caller, agent grn.GRN) (int, error) {
-	if caller != agent {
-		return 0, ErrNotAgent
+func (s *service) Watchers(ctx context.Context, caller, bot grn.GRN) (int, error) {
+	if caller != bot {
+		return 0, ErrNotBot
 	}
-	return s.store.Count(ctx, agent)
+	return s.store.Count(ctx, bot)
 }
 
 func (s *service) Receive(ctx context.Context) error {
 	return s.relay.Receive(ctx, s.deliver)
 }
 
-// deliver hands the event to the subscriptions on that agent. It walks
-// the open watches rather than indexing them by agent: watching is
-// exceptional, and an index would be the per-agent state ADR-0022 says
-// an unwatched agent must not have.
-func (s *service) deliver(agent grn.GRN, e Event) {
+// deliver hands the event to the subscriptions on that bot. It walks
+// the open watches rather than indexing them by bot: watching is
+// exceptional, and an index would be the per-bot state ADR-0022 says
+// an unwatched bot must not have.
+func (s *service) deliver(bot grn.GRN, e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, sub := range s.open {
-		if sub.agent == agent {
+		if sub.bot == bot {
 			sub.offer(e)
 		}
 	}
 }
 
-// Subscription is one open watch: what the agent has said since it
+// Subscription is one open watch: what the bot has said since it
 // opened, and the lease that tells another process's poll it is there.
 type Subscription struct {
 	svc    *service
 	id     WatchID
-	agent  grn.GRN
+	bot    grn.GRN
 	events chan Event
 	once   sync.Once
 }
@@ -169,7 +169,7 @@ func (s *Subscription) Refresh(ctx context.Context) error {
 }
 
 // Close ends the watch, closes the stream and drops the lease, so
-// nothing is left for the agent the moment its last watcher leaves.
+// nothing is left for the bot the moment its last watcher leaves.
 // Closing twice ends it once.
 //
 // The context is the caller's rather than the request's: a stream ends

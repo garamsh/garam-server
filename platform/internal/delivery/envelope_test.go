@@ -51,7 +51,7 @@ func TestClaim_ContentIsTheSameBytesOnEveryClaimOfAMessage(t *testing.T) {
 				"contract": delivery.MessageContract, "sender": senderGRN().String(), "body": body,
 			}, decoded, "the body stays data and the sender stays garam's")
 
-			other, err := claimOf("lease-1", agentGRN(), body).Content()
+			other, err := claimOf("lease-1", botGRN(), body).Content()
 			require.NoError(t, err)
 			assert.NotEqual(t, first, other, "the control: another sender is other content")
 		})

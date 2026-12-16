@@ -403,7 +403,7 @@ async fn apply(
 }
 
 /// Whether mia, who holds an organization role of her own, may read
-/// the agent: what her `OrgMembers` parent alone decides.
+/// the bot: what her `OrgMembers` parent alone decides.
 async fn mia_may_read(client: &mut PolicyServiceClient<Channel>) -> bool {
     client
         .evaluate(authenticated(EvaluateRequest {

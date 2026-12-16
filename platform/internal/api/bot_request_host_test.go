@@ -14,7 +14,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
@@ -29,13 +29,13 @@ func TestHostBotCreationRequest_ThePersonsAcceptanceIsTheApproval(t *testing.T) 
 	person := f.sessionCookieFor(t, "ada-sub", "Ada")
 	ada := userGRNOf("ada-sub")
 	request := uuid.NewString()
-	bot := grn.New("acme", agent.ServiceType, "0a1b2c3d4e5f6071")
-	supervisor := grn.New("acme", agent.ServiceTypeSupervisor, "1a1b2c3d4e5f6071")
+	hosted := grn.New("acme", bot.ServiceType, "0a1b2c3d4e5f6071")
+	supervisor := grn.New("acme", bot.ServiceTypeSupervisor, "1a1b2c3d4e5f6071")
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-	f.standalone.EXPECT().Host(mock.Anything, mock.MatchedBy(func(in agent.HostInput) bool {
+	f.standalone.EXPECT().Host(mock.Anything, mock.MatchedBy(func(in bot.HostInput) bool {
 		return in.Actor == ada && in.BotRequest == request && in.RequestID == "pc-1" && in.HostName == "laptop"
-	})).Return(&agent.Enrollment{
-		ID: agent.EnrollmentID(uuid.New()), Placement: agent.PlacementDirect, Agent: bot, Supervisor: supervisor,
+	})).Return(&bot.Enrollment{
+		ID: bot.EnrollmentID(uuid.New()), Placement: bot.PlacementDirect, Bot: hosted, Supervisor: supervisor,
 		HostName: "laptop", ExpiresAt: expires,
 	}, true, nil).Once()
 
@@ -44,8 +44,8 @@ func TestHostBotCreationRequest_ThePersonsAcceptanceIsTheApproval(t *testing.T) 
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var got apigen.BotCreationHostEnrollment
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, bot.String(), got.AgentGrn)
-	assert.Equal(t, "https://machine.garam.test/agent-enrollments", got.EnrollmentUrl)
+	assert.Equal(t, hosted.String(), got.BotGrn)
+	assert.Equal(t, "https://machine.garam.test/bot-enrollments", got.EnrollmentUrl)
 
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
@@ -54,7 +54,7 @@ func TestHostBotCreationRequest_ThePersonsAcceptanceIsTheApproval(t *testing.T) 
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.Equal(t, [][]policyfeed.Entity{{{Type: policyfeed.SupervisorType, ID: supervisor.String()}}}, gate.marked)
 
-	f.standalone.EXPECT().SetHostIsolation(mock.Anything, ada, request, agent.IsolationIsolated).Return(nil).Once()
+	f.standalone.EXPECT().SetHostIsolation(mock.Anything, ada, request, bot.IsolationIsolated).Return(nil).Once()
 	rec = f.do(t, "PUT", "/me/bot-creation-requests/"+request+"/host/isolation", `{"isolation":"isolated"}`, person)
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	rec = f.do(t, "PUT", "/me/bot-creation-requests/"+request+"/host/isolation", `{"isolation":"unknown"}`, person)

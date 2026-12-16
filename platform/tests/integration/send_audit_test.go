@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -48,7 +48,7 @@ func sendEvents(t *testing.T, p *pgxpool.Pool, sender grn.GRN) []sendEvent {
 }
 
 // sendStack is a machine listener over real Postgres and the real
-// policy engine, with acme and globex created and no agent's contact
+// policy engine, with acme and globex created and no bot's contact
 // made public.
 type sendStack struct {
 	p         *pgxpool.Pool
@@ -72,7 +72,7 @@ func newSendStack(t *testing.T) sendStack {
 	require.NoError(t, err)
 	decisions := &sendsRefusing{}
 	url := machineListenerDeciding(t, p, sealer, nil, decisions)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	return sendStack{p: p, url: url, decisions: decisions, operator: operator}
 }
 
@@ -98,7 +98,7 @@ func distinctBody(t *testing.T) string {
 
 // TestSendAudit_ARefusedCrossingLeavesARefusedEventAndNoMessage covers
 // #1157 scenario 3's refusal as the record holds it (ADR-0106): the
-// post across the boundary to an agent whose contact is private leaves one refused event
+// post across the boundary to a bot whose contact is private leaves one refused event
 // naming the intended recipient and no message, and the refusal garam
 // writes back to the sender stays. The send inside the organization is
 // the control: the same sender's admitted post leaves an authorized
@@ -108,7 +108,7 @@ func TestSendAudit_ARefusedCrossingLeavesARefusedEventAndNoMessage(t *testing.T)
 	s := newSendStack(t)
 	senderGRN, sender := provisioned(t, s.url, s.operator)
 	siblingGRN, _ := provisioned(t, s.url, s.operator)
-	foreign := scopedGRN("globex", agent.ServiceType, "0a1b2c3d4e5f6071")
+	foreign := scopedGRN("globex", bot.ServiceType, "0a1b2c3d4e5f6071")
 
 	require.Equal(t, http.StatusCreated, s.post(t, sender, siblingGRN, "inside", "hello"))
 	require.Equal(t, http.StatusCreated, s.post(t, sender, foreign, "across", "hello"))
@@ -164,7 +164,7 @@ func TestSendAudit_NoEventCarriesABody(t *testing.T) {
 	senderGRN, sender := provisioned(t, s.url, s.operator)
 	siblingGRN, _ := provisioned(t, s.url, s.operator)
 	deniedGRN, _ := provisioned(t, s.url, s.operator)
-	foreign := scopedGRN("globex", agent.ServiceType, "0a1b2c3d4e5f6071")
+	foreign := scopedGRN("globex", bot.ServiceType, "0a1b2c3d4e5f6071")
 
 	s.decisions.deny(senderGRN, deniedGRN)
 
@@ -218,8 +218,8 @@ func TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt(t *testing.T) {
 	s := newSendStack(t)
 	senderGRN, sender := provisioned(t, s.url, s.operator)
 	siblingGRN, _ := provisioned(t, s.url, s.operator)
-	foreign := scopedGRN("globex", agent.ServiceType, "0a1b2c3d4e5f6071")
-	nowhere := scopedGRN("initech", agent.ServiceType, "0a1b2c3d4e5f6071")
+	foreign := scopedGRN("globex", bot.ServiceType, "0a1b2c3d4e5f6071")
+	nowhere := scopedGRN("initech", bot.ServiceType, "0a1b2c3d4e5f6071")
 
 	require.Equal(t, http.StatusCreated, s.post(t, sender, siblingGRN, "inside", "hello"))
 	require.Equal(t, http.StatusCreated, s.post(t, sender, foreign, "across", "hello"))
@@ -247,19 +247,19 @@ func TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt(t *testing.T) {
 // stores its message and records it.
 func TestSendAudit_ARefusedSubmissionWritesNoEvent(t *testing.T) {
 	o := newOutbox(t, pool(t))
-	bot, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
+	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	now := o.clock(t)
 
-	stored, err := o.submit(t, bot, ada, "inside", "hello", now.Add(-time.Minute), nil)
+	stored, err := o.submit(t, subject, ada, "inside", "hello", now.Add(-time.Minute), nil)
 	require.NoError(t, err)
-	_, err = o.submit(t, bot, ada, "expired", "hello", now.Add(-message.SubmissionBudget-time.Second), nil)
+	_, err = o.submit(t, subject, ada, "expired", "hello", now.Add(-message.SubmissionBudget-time.Second), nil)
 	require.ErrorIs(t, err, message.ErrSubmissionExpired)
-	_, err = o.submit(t, bot, ada, "later", "hello", now.Add(time.Minute), nil)
+	_, err = o.submit(t, subject, ada, "later", "hello", now.Add(time.Minute), nil)
 	require.ErrorIs(t, err, message.ErrCreatedLater)
-	_, err = o.submit(t, bot, eve, "inside", "hello", now.Add(-time.Minute), nil)
+	_, err = o.submit(t, subject, eve, "inside", "hello", now.Add(-time.Minute), nil)
 	require.ErrorIs(t, err, message.ErrKeyHoldsAnotherMessage)
 
-	events := sendEvents(t, o.p, bot)
+	events := sendEvents(t, o.p, subject)
 	require.Len(t, events, 1, "a refused submission recorded a send")
 	assert.Equal(t, "authorized", events[0].decision)
 	require.NotNil(t, events[0].messageID)

@@ -395,7 +395,7 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
     members: 1,
     invitations: 0,
     policies: 2,
-    agents: 1,
+    bots: 1,
     operators: 1,
   },
 };
@@ -405,7 +405,7 @@ export const pendingApproval: AgentEnrollmentListing = {
   id: "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f",
   placement: "standalone",
   state: "pending",
-  agentGrn: "grn:acme/iam/bot/5a6b7c8d9e0f1a2b",
+  botGrn: "grn:acme/iam/bot/5a6b7c8d9e0f1a2b",
   supervisorGrn: "grn:acme/iam/supervisor/build-08",
   hostName: "build-08",
   approvedBy: alice.grn,
@@ -416,7 +416,7 @@ export const pendingApproval: AgentEnrollmentListing = {
 /** The supervisor of a standalone host running Scout, at epoch 2. */
 export const buildHost: AgentSupervisor = {
   grn: "grn:acme/iam/supervisor/build-07",
-  agentGrn: "grn:acme/iam/bot/9f2ac1b40d8e7a35",
+  botGrn: "grn:acme/iam/bot/9f2ac1b40d8e7a35",
   enrollmentId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
   placement: "standalone",
   state: "active",
@@ -550,14 +550,14 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     body: { declarations: [] },
   },
   {
-    path: "/orgs/acme/agents",
+    path: "/orgs/acme/bots",
     guarded: true,
-    body: { agents: [reportedAgent] },
+    body: { bots: [reportedAgent] },
   },
   { path: "/orgs/acme/presence", guarded: true, body: { entries: [] } },
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   {
-    path: "/orgs/acme/agents/1c3d5e7f90a2b4c6/events",
+    path: "/orgs/acme/bots/1c3d5e7f90a2b4c6/events",
     guarded: true,
     body: {
       events: [
@@ -577,12 +577,12 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     },
   },
   {
-    path: "/orgs/acme/agent-enrollments",
+    path: "/orgs/acme/bot-enrollments",
     guarded: true,
     body: { enrollments: [pendingApproval] },
   },
   {
-    path: "/orgs/acme/agent-supervisors",
+    path: "/orgs/acme/bot-supervisors",
     guarded: true,
     body: { supervisors: [buildHost] },
   },
@@ -690,7 +690,7 @@ function searchFixtures(org: string, q: string, limit: number): OrgSearch {
       "person",
       [{ grn: aliceMembership.userGrn, name: aliceMembership.nickname }],
     ],
-    ["agent", [{ grn: reportedAgent.grn }]],
+    ["bot", [{ grn: reportedAgent.grn }]],
     ["team", [engineering]],
     ["policy", [earlierEnginePolicy]],
     ["project", [frontend]],

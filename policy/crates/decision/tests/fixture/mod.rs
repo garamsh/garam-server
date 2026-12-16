@@ -28,7 +28,7 @@ pub const MIA: Named = ("Iam::User", "grn:globex/iam/user/mia");
 pub const OUTSIDER: Named = ("Iam::User", "grn:acme/iam/user/outsider");
 /// In acme's web project and in no organization.
 pub const STRANGER: Named = ("Iam::User", "grn:acme/iam/user/stranger");
-/// Acme's agent, in the eng team.
+/// Acme's bot, in the eng team.
 pub const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 pub const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
 pub const RIVAL: Named = ("Iam::Bot", "grn:globex/iam/bot/rival");
@@ -63,11 +63,11 @@ pub const HELD: [&str; 2] = ["iam:bot.activate", "iam:bot.configure"];
 
 /// Acme's supervisor, holding `BOT`.
 pub const SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
-/// Acme's supervisor fed with no agent.
+/// Acme's supervisor fed with no bot.
 pub const IDLE_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/idle");
-/// Acme's supervisor fed holding `RIVAL`, an agent of globex.
+/// Acme's supervisor fed holding `RIVAL`, a bot of globex.
 pub const MISFED_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/misfed");
-/// An agent of acme the store holds no entity for.
+/// A bot of acme the store holds no entity for.
 pub const GHOST: Named = ("Iam::Bot", "grn:acme/iam/bot/ghost");
 /// Acme's supervisor fed holding `GHOST`.
 pub const GHOST_HOLDER: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/ghost");
@@ -234,10 +234,10 @@ fn installation_of(named: Named, org: Named, members: Named, operations: Option<
     entity(named, attrs, &[members, org])
 }
 
-fn supervisor(named: Named, org: Named, members: Named, agent: Option<Named>) -> Value {
+fn supervisor(named: Named, org: Named, members: Named, bot: Option<Named>) -> Value {
     let mut attrs = json!({"org": {"__entity": parent(org)}});
-    if let Some(agent) = agent {
-        attrs["bot"] = json!({"__entity": parent(agent)});
+    if let Some(bot) = bot {
+        attrs["bot"] = json!({"__entity": parent(bot)});
     }
     entity(named, attrs, &[members, org])
 }

@@ -38,11 +38,11 @@ func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
 }
 
-// fenced runs fn in one local transaction that the agent execution
-// fence admits first (ADR-0080): the fence holds the agent's execution
+// fenced runs fn in one local transaction that the bot execution
+// fence admits first (ADR-0080): the fence holds the bot's execution
 // row until fn's writes commit, so a replacement of that execution
 // either waits for them or is what refuses them. A nil fence is a
-// write of an identity that is not an agent, which no execution
+// write of an identity that is not a bot, which no execution
 // fences, so it runs on the pool.
 func (s *Store) fenced(ctx context.Context, op string, fence *message.Fence, fn func(q *db.Queries) error) error {
 	if fence == nil {
@@ -63,7 +63,7 @@ func (s *Store) transaction(ctx context.Context, op string, fence *message.Fence
 	q := s.q.WithTx(tx)
 	if fence != nil {
 		answer, err := q.AdmitExecution(ctx, db.AdmitExecutionParams{
-			AgentGrn:  fence.Agent.String(),
+			BotGrn:    fence.Bot.String(),
 			TokenHash: fence.TokenHash,
 			Serial:    fence.Serial,
 			NotBefore: pgxtype.Timestamptz(fence.NotBefore),
@@ -85,15 +85,15 @@ func (s *Store) transaction(ctx context.Context, op string, fence *message.Fence
 	return nil
 }
 
-// refusalOf reads the answer of agent_execution_admit, the agent
+// refusalOf reads the answer of bot_execution_admit, the bot
 // execution fence's declared surface (ADR-0080): nil for an admitted
 // write, and the refusal it names otherwise.
 func refusalOf(answer string) error {
 	switch answer {
 	case "admitted":
 		return nil
-	case "unknown_agent":
-		return errorx.New(errorx.KindNotFound, "agent not found")
+	case "unknown_bot":
+		return errorx.New(errorx.KindNotFound, "bot not found")
 	case "token_required":
 		return errorx.New(errorx.KindUnauthenticated, "execution token required")
 	case "token_stale":

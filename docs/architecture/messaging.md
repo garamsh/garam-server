@@ -1,6 +1,6 @@
 # Messaging
 
-The durable queue a message reaches an agent through (ADR-0013), the
+The durable queue a message reaches a bot through (ADR-0013), the
 mark that says where its sender stands to the recipient's organization
 and the public contact that lets one cross the boundary
 ([ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)), and the signature garam puts on every message
@@ -11,7 +11,7 @@ Implemented by `platform/internal/message`, which persists through
 **garam announces nothing to a sender, and one of the two reports it
 owes is built.** It answers a post the policy service does not allow
 across its boundary with the refusal message below, and announces
-nothing else: a message no agent claims, or one that spends its
+nothing else: a message no bot claims, or one that spends its
 attempts, sits until the thirty-day sweep deletes it and nobody is
 told. The announcement at exhaustion is garam's own obligation, taken
 because the platform makes no such report itself (ADR-0018), and it is
@@ -26,7 +26,7 @@ reads the state of a message it sent, described below (ADR-0055).
 | `Status` | how far one message has got, as the sender that posted it may observe it (ADR-0055) |
 | `Standing` | where a message's sender stands to its recipient's organization: `in_org`, `out_of_org`, or `unknown` where garam cannot vouch for the sender; worked out by `StandingOf` from the stored sender, recipient and author at each hand-out (ADR-0321) |
 | `Config` | the delivery parameters: lease, ceiling, attempts, and how long a claim waits |
-| `Fence` | what an agent's call presents to the agent execution fence: the agent, the serial and dates of the token its request presented, and its execution token's hash (ADR-0080, ADR-0100) |
+| `Fence` | what a bot's call presents to the bot execution fence: the bot, the serial and dates of the token its request presented, and its execution token's hash (ADR-0080, ADR-0100) |
 | `Service` | what a machine identity does to its own queue: post, post a durable reply within its budget, record a post a policy denied, claim, renew, complete, poll its mailbox under its process's key, and read the state of what it sent |
 | `ActionSend` | the action a policy names to decide what one identity may send to another |
 | `SubmissionBudget` | how long after its creation a durable reply may still store a message, fixed by `durable-delivery.v2` (ADR-0083) |
@@ -38,21 +38,21 @@ reads the state of a message it sent, described below (ADR-0055).
 | `SigningKeyStore` | the keys messages are signed with, read with the database's clock, rotated under one lock, withdrawn at once |
 | `Issuer` | the deployment's issuer: the machine listener's external https origin, compared byte for byte |
 
-Messages are their own domain rather than part of the agents one: a
-recipient is addressed by GRN, so nothing here depends on the agent
-aggregate, and a message has a lifecycle no agent's contains. An
-agent's post, claim, renewal, completion and status read run the
-agent's execution fence first, inside the queue's own transaction, so a
+Messages are their own domain rather than part of the bots one: a
+recipient is addressed by GRN, so nothing here depends on the bot
+aggregate, and a message has a lifecycle no bot's contains. A
+bot's post, claim, renewal, completion and status read run the
+bot's execution fence first, inside the queue's own transaction, so a
 superseded generation or lineage writes nothing even on a connection
-already open. The fence is the `agent_execution_admit` database
-function the agents domain declares; this domain calls it and reads its
+already open. The fence is the `bot_execution_admit` database
+function the bots domain declares; this domain calls it and reads its
 answer into its own refusal, and imports no package of that domain
 (ADR-0080,
 [machine-identity.md](./machine-identity.md) §Generation and lineage).
 A message
-crosses an organization boundary only to an agent whose contact is
-public (`agents.contact_public`, false by default, set by
-`setAgentContact` under `iam:bot.configure`); the refusal reaches the
+crosses an organization boundary only to a bot whose contact is
+public (`bots.contact_public`, false by default, set by
+`setBotContact` under `iam:bot.configure`); the refusal reaches the
 sender as an ordinary inbound message, never a rejection. The consent
 relation of ADR-0035 is gone: migration 000142 drops it, its routes and
 its console screen, and the policy service is not asked across the
@@ -69,21 +69,21 @@ instruction to it. Mail a member sends a registered bot carries
 `in_org`.
 
 **What the listener decides before it asks.** A recipient inside the
-sender's organization that names no agent garam holds is admitted
+sender's organization that names no bot garam holds is admitted
 without a question and stored as the routing failure ADR-0013 keeps
-storable. A recipient across the boundary that is not an agent, such as
+storable. A recipient across the boundary that is not a bot, such as
 a user, an operator or an organization, is refused without a question.
-An agent of the sender's organization that garam holds is the policy
-service's decision. An agent GRN across the boundary is admitted where
+A bot of the sender's organization that garam holds is the policy
+service's decision. A bot GRN across the boundary is admitted where
 garam holds it with a public contact, and refused otherwise, whether
 or not it exists. Of another organization garam reads only whether
-the agent named is held with a public contact, and a send answers both
+the bot named is held with a public contact, and a send answers both
 of its other cases alike, so it learns nothing more about that
 organization.
 
 **What a denial becomes.** Across the boundary a denial is the refusal
 message below, written back to the sender as a 201 and carrying one
-text that names neither a private contact nor absence, so an agent
+text that names neither a private contact nor absence, so a bot
 that is not public and one garam does not hold read alike.
 Inside the organization a denial records the refused send and answers
 403 `permission_denied` (ADR-0106). A service that cannot be reached
@@ -93,7 +93,7 @@ deciding some other way.
 
 **Mail to a registered personal bot is not in this queue**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
-No agent process claims it, so the execution fence and the per-claim
+No bot process claims it, so the execution fence and the per-claim
 signature have no one to bind. It is stored for an active registration
 only, and only the bot reads it, with a credential of its own
 ([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md));
@@ -124,7 +124,7 @@ key — garam answers a sender once the message is stored and reports a
 routing failure back as a message rather than rejecting one, so a
 message it cannot yet route has to be storable. `Service` keeps that
 rule where a caller meets it: posting checks that the recipient is a
-GRN and never that it names an agent garam knows; the listener reads
+GRN and never that it names a bot garam knows; the listener reads
 that for a recipient in the sender's own organization, only to choose
 whether to ask the policy service. A recipient that is
 not a GRN is refused, which is where the line falls: ADR-0013 rejects
@@ -180,7 +180,7 @@ submitted.
 method between posting and the read above takes the calling identity
 beside the recipient whose queue it names. One comparison decides it: a
 GRN carries its organization, so refusing a caller that is not the
-recipient refuses another organization's agent by the same line, and no
+recipient refuses another organization's bot by the same line, and no
 path reaches a message around it. The read is bounded from the other
 side by the same kind of comparison: the caller is the sender the row
 is matched on, so an identifier alone reaches nothing. Whom a sender
@@ -275,11 +275,11 @@ receives them
 ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md)).
 
 - **A message to a bot is a message of this queue** addressed to
-  `grn:<org>/iam/bot/<declaration id>`. An agent of the bot's
+  `grn:<org>/iam/bot/<declaration id>`. A bot of the bot's
   organization posts one with `postMessage`, admitted without asking
-  the policy service since it names no agent garam holds; across the
+  the policy service since it names no bot garam holds; across the
   boundary the post is the crossing refusal, as for any recipient that
-  is not an agent.
+  is not a bot.
 - **The bot's process long-polls `pollBotMailbox`** with its own token
   and for its own GRN alone, under ADR-0191 decision 6
   ([machine-identity.md](./machine-identity.md) §A declared bot's
@@ -301,7 +301,7 @@ receives them
   it lapses, so two processes overlapping in a rolling update take no
   message from each other at once. `messages.claim_holder`
   (`platform/migrations/000093_message_claim_holder.up.sql`) holds the
-  key; an agent's claim names none.
+  key; a bot's claim names none.
 - **Each replica bounds a bot's calls**: two polls held at once
   (`bot.HoldMailboxPoll`), and 300 polls and acknowledgements a minute
   together (`bot.AdmitMailboxAck`), past either answered 429.
@@ -320,7 +320,7 @@ receives them
 changes Operator API authentication and enrollment, not the queue's
 signed hand-outs or ADR-0101's issuer contract.
 
-- Agent API access proves the connector/runtime to Garam; an Operator
+- Bot API access proves the connector/runtime to Garam; an Operator
   assertion proves an operator to the exchange. Neither establishes
   the sender of incoming content at Sherlock.
 - Sherlock owns trusted issuers and authenticated `(iss, sub)`; Garam
@@ -336,7 +336,7 @@ signed hand-outs or ADR-0101's issuer contract.
   runtime-local sender/channel authorization needs a demonstrated gap
   and a new owner decision, not completion of Operator exchange. Garam
   continues deciding organization authorization and, since ADR-0321,
-  which agents a message may reach across an organization.
+  which bots a message may reach across an organization.
 - Keep stable message identifiers, fresh hand-out signatures, content
   digests and durable replay/outbox rules. An assertion's one-use
   `jti` cache is not the message redelivery record.

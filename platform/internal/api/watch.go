@@ -21,29 +21,29 @@ const watchCloseTimeout = 5 * time.Second
 
 // keepAliveComment is what a live stream with nothing on it carries. A
 // server-sent comment reaches no listener in the browser, so it says the
-// connection is there without saying the agent spoke.
+// connection is there without saying the bot spoke.
 const keepAliveComment = ": keepalive\n\n"
 
-// WatchAgent streams what the agent is saying to the caller, for as long
+// WatchBot streams what the bot is saying to the caller, for as long
 // as the caller holds the response open (ADR-0022). Requires
-// `iam:bot.watch`, which is granted separately from reading an agent.
+// `iam:bot.watch`, which is granted separately from reading a bot.
 // The stream replays nothing and is best effort, so nothing in it may
-// be read as a record of what the agent did.
-func (s *Server) WatchAgent(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, agentSlug apigen.AgentSlug) {
+// be read as a record of what the bot did.
+func (s *Server) WatchBot(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botSlug apigen.BotSlug) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	g := agentGRN(orgSlug, agentSlug)
-	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, org.ActionAgentWatch); err != nil {
+	g := botGRN(orgSlug, botSlug)
+	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, org.ActionBotWatch); err != nil {
 		writeError(w, err)
 		return
 	}
-	// An agent no operator has reported does not answer here. A stream on
+	// A bot no operator has reported does not answer here. A stream on
 	// a GRN nothing holds would be silence, and silence on this stream is
-	// what an agent that has said nothing looks like.
-	if _, err := s.agents.Get(r.Context(), g); err != nil {
+	// what a bot that has said nothing looks like.
+	if _, err := s.bots.Get(r.Context(), g); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -62,7 +62,7 @@ func (s *Server) WatchAgent(w http.ResponseWriter, r *http.Request, orgSlug apig
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	// The response reaches the caller before the agent says anything, so
+	// The response reaches the caller before the bot says anything, so
 	// a reader knows it is connected rather than waiting to find out.
 	flusher.Flush()
 
@@ -84,10 +84,10 @@ func (s *Server) WatchAgent(w http.ResponseWriter, r *http.Request, orgSlug apig
 			// One tick proves both halves: the lease that has this stream
 			// counted, and the connection that still takes bytes. A lease
 			// that cannot be carried forward ends the stream — one nothing
-			// forwards to shows a working agent as a quiet one.
+			// forwards to shows a working bot as a quiet one.
 			if err := sub.Refresh(r.Context()); err != nil {
 				slog.WarnContext(r.Context(), "watch not refreshed",
-					slog.String("agent", g.String()),
+					slog.String("bot", g.String()),
 					slog.String("error", err.Error()))
 				return
 			}
@@ -116,7 +116,7 @@ func closeWatch(r *http.Request, sub *watch.Subscription) {
 //
 // A body spanning lines is written as one data line per line, because
 // the framing is line based — a newline written into one would end the
-// event where the agent did not, and the rest of what it said would
+// event where the bot did not, and the rest of what it said would
 // arrive as a field name nothing reads.
 func writeEvent(w io.Writer, e watch.Event) error {
 	var framed strings.Builder

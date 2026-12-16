@@ -1,4 +1,4 @@
-// Package message owns the durable queue a message reaches an agent
+// Package message owns the durable queue a message reaches a bot
 // through (ADR-0013).
 //
 // A message is fire-and-forget: nothing here pairs it with a reply,
@@ -42,7 +42,7 @@ var (
 	// carrying no contract version, or one this release does not serve,
 	// and names the one it does (ADR-0083, ADR-0100).
 	ErrUnsupportedTokenDeliveryContract = errorx.New(errorx.KindInvalidArgument,
-		"unsupported Garam-Contract-Version: a request presenting an agent token is served under "+TokenDeliveryContractVersion)
+		"unsupported Garam-Contract-Version: a request presenting a bot access token is served under "+TokenDeliveryContractVersion)
 	// ErrCreatedLater refuses a durable submission created after the
 	// database's decision instant. Its sender's clock runs ahead of the
 	// database's, which time resolves, so the refusal is not final
@@ -68,7 +68,7 @@ const ActionSend = "iam:message.send"
 const (
 	// MaxBodyLength bounds a submission's body, in characters as the
 	// submission schema's maxLength counts them (ADR-0034): well past
-	// any plausible agent turn, small enough that the table's worst
+	// any plausible bot turn, small enough that the table's worst
 	// case is arithmetic.
 	MaxBodyLength = 65536
 	// RetentionWindow is how long an undelivered message is kept before
@@ -200,7 +200,7 @@ type Message struct {
 }
 
 // New builds a message from what a sender supplied. The recipient is
-// not checked against the agents garam knows: garam stores a message
+// not checked against the bots garam knows: garam stores a message
 // before it can route it and reports a routing failure back as a
 // message (ADR-0013), so an unknown recipient is not a reason to refuse
 // one.
@@ -322,12 +322,12 @@ func randomHex() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// Fence is what an agent's write presents to the agent execution fence
-// (ADR-0080), as the transport authenticated it: the agent, the
+// Fence is what a bot's write presents to the bot execution fence
+// (ADR-0080), as the transport authenticated it: the bot, the
 // certificate its connection verified, and the hash of the execution
 // token its request carries, nil where it carries none.
 type Fence struct {
-	Agent     grn.GRN
+	Bot       grn.GRN
 	Serial    string
 	NotBefore time.Time
 	NotAfter  time.Time

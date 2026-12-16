@@ -20,10 +20,10 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentmocks "github.com/garamsh/garam/platform/internal/agent/mocks"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	"github.com/garamsh/garam/platform/internal/bot"
+	botmocks "github.com/garamsh/garam/platform/internal/bot/mocks"
 	operatormocks "github.com/garamsh/garam/platform/internal/operator/mocks"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
@@ -38,7 +38,7 @@ type fixture struct {
 	server       *api.Server
 	users        *fakeUserStore
 	orgs         *fakeOrgStore
-	agents       *fakeAgentStore
+	bots         *fakeBotStore
 	operators    *fakeOperatorStore
 	leases       *fakeWatchLeases
 	relay        *fakeTurnEvents
@@ -49,7 +49,7 @@ type fixture struct {
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
 	authority    *operatormocks.MockAuthorityService
-	standalone   *agentmocks.MockStandaloneService
+	standalone   *botmocks.MockStandaloneService
 	devices      *fakeDeviceStore
 	apps         *fakeAppStore
 	instanceKeys *fakeInstanceCredentials
@@ -79,7 +79,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	f := &fixture{
 		users:       newFakeUserStore(),
 		orgs:        newFakeOrgStore(),
-		agents:      newFakeAgentStore(),
+		bots:        newFakeBotStore(),
 		operators:   newFakeOperatorStore(),
 		leases:      newFakeWatchLeases(),
 		relay:       newFakeTurnEvents(),
@@ -90,7 +90,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		provider:    &fakeProvider{name: "google"},
 		decisions:   policydecisionmocks.NewMockService(t),
 		authority:   operatormocks.NewMockAuthorityService(t),
-		standalone:  agentmocks.NewMockStandaloneService(t),
+		standalone:  botmocks.NewMockStandaloneService(t),
 		devices:     &fakeDeviceStore{},
 		apps:        newFakeAppStore(),
 		policies:    &fakePolicies{},
@@ -112,7 +112,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = watches.Receive(ctx) }()
-	srv := api.NewServer(f.users, f.orgs, f.agents, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
+	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
 		WithDeviceGrant(f.devices).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
@@ -940,14 +940,14 @@ func TestListPaging_RefusesWhatNoPageAnswered(t *testing.T) {
 	f.permit(
 		permission{userGRNOf("owner-sub"), org.ActionGroupRead},
 		permission{userGRNOf("owner-sub"), org.ActionProjectRead},
-		permission{userGRNOf("owner-sub"), org.ActionAgentRead},
+		permission{userGRNOf("owner-sub"), org.ActionBotRead},
 	)
 
 	endpoints := map[string]string{
 		"orgs":     "/orgs",
 		"groups":   "/orgs/" + slug + "/groups",
 		"projects": "/orgs/" + slug + "/projects",
-		"agents":   "/orgs/" + slug + "/agents",
+		"bots":     "/orgs/" + slug + "/bots",
 	}
 	refused := []struct{ name, kind, param, query string }{
 		{"negative size", "out_of_range", "pageSize", "pageSize=-1"},

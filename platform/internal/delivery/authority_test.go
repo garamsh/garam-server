@@ -12,7 +12,7 @@ import (
 
 // binding is the binding the fake runtime reports.
 func binding() delivery.Binding {
-	return delivery.Binding{Agent: agentGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7"}
+	return delivery.Binding{Bot: botGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7"}
 }
 
 // TestRequestID_IsOneIdentifierPerIntent pins ADR-0084's derivation: a
@@ -31,7 +31,7 @@ func TestRequestID_IsOneIdentifierPerIntent(t *testing.T) {
 		"ADR-0084's derivation over the name in ADR-0142's grammar, computed apart from this code; the ADR's own vector, 737a3319-e377-8fab-ba8c-fe01762adb62, is over the former name, and both vectors were over the agent GRN before ADR-0203")
 
 	changes := map[string]func(b *delivery.Binding, token *string){
-		"another agent":      func(b *delivery.Binding, _ *string) { b.Agent = senderGRN() },
+		"another bot":        func(b *delivery.Binding, _ *string) { b.Bot = senderGRN() },
 		"another epoch":      func(b *delivery.Binding, _ *string) { b.Epoch = "4" },
 		"another generation": func(b *delivery.Binding, _ *string) { b.Generation = strings.Repeat("b", 32) },
 		"another revision":   func(b *delivery.Binding, _ *string) { b.Revision = "8" },

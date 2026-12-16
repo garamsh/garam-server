@@ -8,7 +8,7 @@ it records
 [ADR-0195](./adr/0195-a-places-model-gateway-issues-its-own-token-and-adr-0190s-exchange-stays-the-form-at-ai-garam-sh.md),
 ADR-0126).
 
-**None of this is built.** No `ai-gateway/` folder exists, and an agent
+**None of this is built.** No `ai-gateway/` folder exists, and a bot
 today holds its own provider key and calls the provider directly
 (#1645 records `MiniMax-M2` at `https://api.minimax.io/v1`).
 Implementation is filed under #1655 now that ADR-0126 is accepted.
@@ -16,7 +16,7 @@ This document moves to `ai-gateway/docs/` with the service
 ([ADR-0125](./adr/0125-the-repository-is-a-monorepo-of-services-laid-out-by-responsibility.md)).
 
 ADR-0190 supersedes ADR-0126 in part, on the single endpoint, the
-token and the migration of the agent running then. ADR-0195 supersedes
+token and the migration of the bot running then. ADR-0195 supersedes
 ADR-0190 decision 2 in part, on the token at a gateway outside
 `ai.garam.sh`. It also decides
 [ADR-0180](./adr/0180-garam-adds-a-workspace-registry-and-how-a-workspace-reaches-models-is-open.md)'s
@@ -49,10 +49,10 @@ billing govern garam's deployment at `ai.garam.sh`.
     are garam's deployment's own and outside interface 5 at
     `v1alpha1`. Bringing an OpenAI-compatible surface into interface 5
     is a later release's, its open question "Other provider APIs".
-- **A session has one brain**, the agent harness chosen when the work
-  starts. Every other capability, another agent among them, reaches it
+- **A session has one brain**, the bot harness chosen when the work
+  starts. Every other capability, another bot among them, reaches it
   as an MCP tool (ADR-0190 decision 3).
-- **What an agent asks for at `ai.garam.sh`'s OpenAI-compatible
+- **What a bot asks for at `ai.garam.sh`'s OpenAI-compatible
   endpoint.** The model name `auto` asks the gateway to route. Any
   other name asks for that model, which is refused unless the
   organization's pool allows it.

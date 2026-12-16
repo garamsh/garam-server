@@ -212,7 +212,7 @@ connection for `LISTEN`, from which a goroutine relays turn events
 ## garam/server: serve machine
 
 `garam serve machine` is the machine listener: it terminates server
-TLS itself and answers agents and the token exchange
+TLS itself and answers bots and the token exchange
 (`machine.go:61-161`). The chart's README §Exposure is the cluster
 owner's states the rule on what may stand in front of it.
 
@@ -225,7 +225,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_MACHINE_TLS_KEY_FILE` | yes | refused at start (`machine.go:400`) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | yes | refused at start (`machine.go:404-414`) |
 | `GARAM_CA_KEY_FILE` | yes | refused at start (`platform/internal/ca/sealer.go:80-95`) |
-| `GARAM_AGENT_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/agent` |
+| `GARAM_BOT_ACCESS_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/bot` |
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
 | `GARAM_BOT_USAGE_DEFAULT_HOURS`, `GARAM_BOT_USAGE_WARN_PERCENT` | no | nothing metered (the chart sets 100 and 80); set together, a positive whole number of bot-hours a month and a share from 1 to 99, refused at start otherwise (`cli.go`, `botUsagePolicy`; ADR-0237). Also read by `serve api` |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
@@ -271,7 +271,7 @@ owner's states the rule on what may stand in front of it.
 - **Listeners.** `GARAM_MACHINE_ADDR`: HTTPS, which the process
   terminates with the pair above (`ListenAndServeTLS`,
   `machine.go:157`); no client certificate is asked for. Read timeout
-  30s, body bound 1 MiB (`machine.go:347-352`). Callers: agents;
+  30s, body bound 1 MiB (`machine.go:347-352`). Callers: bots;
   codehub at `/oauth/token` and `/oauth/introspect` (§codehub as a
   caller).
   `GARAM_MACHINE_HEALTH_ADDR`: HTTP, plaintext, `/healthz`, `/readyz`

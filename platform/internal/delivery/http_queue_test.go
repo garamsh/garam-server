@@ -28,7 +28,7 @@ func garamAnswering(t *testing.T, answer http.HandlerFunc) (*delivery.HTTPQueue,
 	server := httptest.NewServer(answer)
 	t.Cleanup(server.Close)
 	execution := delivery.HeldExecution("held-token")
-	queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), execution, agentCredential())
+	queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), execution, botCredential())
 	require.NoError(t, err)
 	return queue, execution
 }
@@ -37,7 +37,7 @@ func garamAnswering(t *testing.T, answer http.HandlerFunc) (*delivery.HTTPQueue,
 // api/machine.yaml describes it — the route it goes to, and the hold
 // the loop reads out of the answer: the claim's identifier, which the
 // lease changes, apart from the message's and its verified sender,
-// which it does not. The agent is a GRN and a GRN carries colons, so
+// which it does not. The bot is a GRN and a GRN carries colons, so
 // what the path segment survives as is part of it.
 func TestHTTPQueue_ClaimReadsTheHoldGaramAnsweredWith(t *testing.T) {
 	expires := time.Now().Add(30 * time.Second).UTC().Truncate(time.Second)
@@ -50,7 +50,7 @@ func TestHTTPQueue_ClaimReadsTheHoldGaramAnsweredWith(t *testing.T) {
 			ExpiresAt: expires,
 			Attempt:   1,
 			Message: machinegen.Message{
-				Id: "message-1", Sender: senderGRN().String(), Recipient: agentGRN().String(),
+				Id: "message-1", Sender: senderGRN().String(), Recipient: botGRN().String(),
 				Body: "what the sender said",
 			},
 		})
@@ -59,8 +59,8 @@ func TestHTTPQueue_ClaimReadsTheHoldGaramAnsweredWith(t *testing.T) {
 	claim, err := queue.Claim(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, http.MethodPost, method)
-	assert.Equal(t, "/agents/"+agentGRN().String()+"/claims", route)
-	assert.Equal(t, "Garam-Token "+agentTokenOf("a"), authorization, "the claim carries the agent's token")
+	assert.Equal(t, "/bots/"+botGRN().String()+"/claims", route)
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("a"), authorization, "the claim carries the bot's token")
 	assert.Equal(t, "held-token", execution, "and the activation's")
 	assert.Equal(t, delivery.ClaimID("claim-1"), claim.ID)
 	assert.Equal(t, delivery.MessageID("message-1"), claim.Message)
@@ -112,8 +112,8 @@ func TestHTTPQueue_RenewAndCompleteReportAHoldThatIsGone(t *testing.T) {
 	assert.Equal(t, delivery.ClaimID("claim-1"), renewed.ID)
 	require.NoError(t, standing.Complete(context.Background(), "claim-1"))
 	assert.Equal(t, []string{
-		"/agents/" + agentGRN().String() + "/claims/claim-1/renewal",
-		"/agents/" + agentGRN().String() + "/claims/claim-1/completion",
+		"/bots/" + botGRN().String() + "/claims/claim-1/renewal",
+		"/bots/" + botGRN().String() + "/claims/claim-1/completion",
 	}, routes)
 
 	gone, execution := garamAnswering(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -134,7 +134,7 @@ func TestHTTPQueue_RenewAndCompleteReportAHoldThatIsGone(t *testing.T) {
 // ADR-0083 keeps apart from a conflicting key's already_exists. Each
 // closes the execution, so nothing more reaches garam. A 503 on the
 // same call is the control: it is undecided and closes
-// nothing. A 401 is the agent token refused, which
+// nothing. A 401 is the bot access token refused, which
 // TestHTTPQueue_TokenModeReadsARefusedTokenAsUndecided holds.
 func TestHTTPQueue_ReadsTheFenceFromItsAnswers(t *testing.T) {
 	claim := func(q *delivery.HTTPQueue) error { _, err := q.Claim(context.Background()); return err }
@@ -200,7 +200,7 @@ func TestHTTPQueue_PostOffersAReplyUnderDurableDelivery(t *testing.T) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&got))
 		w.Header().Set("Garam-Contract-Version", delivery.TokenDeliveryContract)
 		writeJSON(w, http.StatusCreated, machinegen.Message{
-			Id: "stored-1", Sender: agentGRN().String(), Recipient: senderGRN().String(), IdempotencyKey: "entry-1",
+			Id: "stored-1", Sender: botGRN().String(), Recipient: senderGRN().String(), IdempotencyKey: "entry-1",
 		})
 	})
 	stored, err := queue.Post(context.Background(), outbound())
@@ -211,7 +211,7 @@ func TestHTTPQueue_PostOffersAReplyUnderDurableDelivery(t *testing.T) {
 		"recipient": senderGRN().String(), "idempotencyKey": "entry-1", "body": "reply",
 		"createdAt": "2026-10-05T01:02:03.456789Z",
 	}, got)
-	assert.True(t, stored.Acknowledges(agentGRN(), outbound()))
+	assert.True(t, stored.Acknowledges(botGRN(), outbound()))
 
 	answers := map[string]struct {
 		status  int
@@ -245,25 +245,25 @@ func TestHTTPQueue_PostOffersAReplyUnderDurableDelivery(t *testing.T) {
 
 // TestStored_AcknowledgesOnlyTheReplyItWasOfferedAs holds the check
 // #1169's 17:16 decision requires before an entry goes: a non-empty
-// identifier, this agent as sender, the entry's target as recipient and
+// identifier, this bot as sender, the entry's target as recipient and
 // its identifier as key. The stored message that matches all four is
 // the control.
 func TestStored_AcknowledgesOnlyTheReplyItWasOfferedAs(t *testing.T) {
 	o := outbound()
-	match := delivery.Stored{ID: "stored-1", Sender: agentGRN().String(), Recipient: senderGRN().String(), IdempotencyKey: "entry-1"}
-	require.True(t, match.Acknowledges(agentGRN(), o), "the control: the stored reply acknowledges it")
+	match := delivery.Stored{ID: "stored-1", Sender: botGRN().String(), Recipient: senderGRN().String(), IdempotencyKey: "entry-1"}
+	require.True(t, match.Acknowledges(botGRN(), o), "the control: the stored reply acknowledges it")
 
 	mismatches := map[string]func(s *delivery.Stored){
 		"no identifier":  func(s *delivery.Stored) { s.ID = "" },
 		"another sender": func(s *delivery.Stored) { s.Sender = senderGRN().String() },
-		"another target": func(s *delivery.Stored) { s.Recipient = agentGRN().String() },
+		"another target": func(s *delivery.Stored) { s.Recipient = botGRN().String() },
 		"another key":    func(s *delivery.Stored) { s.IdempotencyKey = "refusal:entry-1" },
 	}
 	for name, mismatch := range mismatches {
 		t.Run(name, func(t *testing.T) {
 			s := match
 			mismatch(&s)
-			assert.False(t, s.Acknowledges(agentGRN(), o))
+			assert.False(t, s.Acknowledges(botGRN(), o))
 		})
 	}
 }
@@ -276,24 +276,24 @@ func TestNewHTTPQueue_RefusesWhatItCannotCall(t *testing.T) {
 	t.Cleanup(server.Close)
 	execution := delivery.HeldExecution("held-token")
 
-	_, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), execution, agentCredential())
-	require.NoError(t, err, "an address and an agent that work")
+	_, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), execution, botCredential())
+	require.NoError(t, err, "an address and a bot that work")
 
 	tests := map[string]struct {
 		client    *http.Client
 		base      string
-		agent     grn.GRN
+		bot       grn.GRN
 		execution *delivery.Execution
 	}{
-		"no client":                  {nil, server.URL, agentGRN(), execution},
-		"no execution":               {server.Client(), server.URL, agentGRN(), nil},
-		"a relative address":         {server.Client(), "/agents", agentGRN(), execution},
-		"an address that is not one": {server.Client(), "://", agentGRN(), execution},
-		"an agent that is not a GRN": {server.Client(), server.URL, grn.GRN{}, execution},
+		"no client":                  {nil, server.URL, botGRN(), execution},
+		"no execution":               {server.Client(), server.URL, botGRN(), nil},
+		"a relative address":         {server.Client(), "/bots", botGRN(), execution},
+		"an address that is not one": {server.Client(), "://", botGRN(), execution},
+		"a bot that is not a GRN":    {server.Client(), server.URL, grn.GRN{}, execution},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := delivery.NewHTTPQueue(tt.client, tt.base, tt.agent, tt.execution, agentCredential())
+			_, err := delivery.NewHTTPQueue(tt.client, tt.base, tt.bot, tt.execution, botCredential())
 			require.Error(t, err)
 		})
 	}

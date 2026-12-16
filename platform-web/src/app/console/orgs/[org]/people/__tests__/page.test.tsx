@@ -117,7 +117,7 @@ describe("the People directory", () => {
 
   it("says where the bots could not be read, and lists the people", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         problem(403, "permission_denied", "no"),
       ),
     );
@@ -163,7 +163,7 @@ describe("the People directory", () => {
           },
         ]);
       }),
-      http.get(`${API_URL}/v1/orgs/globex/agents`, () => {
+      http.get(`${API_URL}/v1/orgs/globex/bots`, () => {
         asked.push("globex agents");
         return HttpResponse.json([]);
       }),

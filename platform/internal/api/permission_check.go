@@ -24,7 +24,7 @@ const onOrg apigen.PermissionResourceType = ""
 const (
 	kindGroup   = apigen.PermissionResourceTypeGroup
 	kindProject = apigen.PermissionResourceTypeProject
-	kindAgent   = apigen.PermissionResourceTypeAgent
+	kindBot     = apigen.PermissionResourceTypeBot
 	kindPolicy  = apigen.PermissionResourceTypePolicy
 	// kindInstallation is an app installed in the organization, which
 	// its own routes and its instances' are decided on (ADR-0192).
@@ -133,15 +133,15 @@ var actionRules = map[string]actionRule{
 	org.ActionInstanceReissue:    {on: []apigen.PermissionResourceType{kindInstallation}},
 	org.ActionInstanceDelete:     {on: []apigen.PermissionResourceType{kindInstallation}},
 	org.ActionBotPlace:           {on: []apigen.PermissionResourceType{kindInstance}},
-	org.ActionBotRegister:        {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
-	org.ActionBotRequest:         {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
+	org.ActionBotRegister:        {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotRequest:         {on: []apigen.PermissionResourceType{onOrg, kindBot}},
 	org.ActionProductRead:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductWork:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductManage:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductOrder:       {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionChatRead:           {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionChatPost:           {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionBotChat:            {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
+	org.ActionBotChat:            {on: []apigen.PermissionResourceType{onOrg, kindBot}},
 	org.ActionOrgEventRead:       {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionOrgMailSend:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionPresenceRead:       {on: []apigen.PermissionResourceType{onOrg}},
@@ -153,17 +153,17 @@ var actionRules = map[string]actionRule{
 	org.ActionDocumentWrite:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionDocumentManage:     {on: []apigen.PermissionResourceType{onOrg}},
 
-	org.ActionAgentRead:            {on: []apigen.PermissionResourceType{onOrg, kindAgent}},
-	org.ActionAgentWatch:           {on: []apigen.PermissionResourceType{kindAgent}},
-	org.ActionAgentRename:          {on: []apigen.PermissionResourceType{kindAgent}},
-	org.ActionAgentEnroll:          {on: []apigen.PermissionResourceType{onOrg, kindAgent}, decidedBy: decidedByEnroll},
-	org.ActionAgentCreate:          {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
-	org.ActionAgentConfigure:       {on: []apigen.PermissionResourceType{kindAgent}, decidedBy: decidedByGrant},
-	org.ActionAgentRecover:         {on: []apigen.PermissionResourceType{kindAgent}, decidedBy: decidedByGrant},
-	org.ActionAgentReplace:         {on: []apigen.PermissionResourceType{kindAgent}, decidedBy: decidedByGrant},
-	org.ActionAgentExecutionRead:   {on: []apigen.PermissionResourceType{kindAgent}, decidedBy: decidedByGrant},
-	org.ActionAgentTemplateRead:    {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionAgentTemplatePublish: {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
+	org.ActionBotRead:              {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotWatch:             {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotRename:            {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotEnroll:            {on: []apigen.PermissionResourceType{onOrg, kindBot}, decidedBy: decidedByEnroll},
+	org.ActionBotCreate:            {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
+	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionBotRecover:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionBotReplace:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionBotExecutionRead:     {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionBotTemplateRead:      {on: []apigen.PermissionResourceType{onOrg}},
+	org.ActionBotTemplatePublish:   {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
 	org.ActionExecutionProfileRead: {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
 }
 
@@ -314,8 +314,8 @@ func permissionTarget(orgSlug string, check apigen.PermissionCheck) (grn.GRN, er
 		g = groupGRN(orgSlug, id)
 	case kindProject:
 		g = projectGRN(orgSlug, id)
-	case kindAgent:
-		g = agentGRN(orgSlug, id)
+	case kindBot:
+		g = botGRN(orgSlug, id)
 	case kindPolicy:
 		g = policyGRN(orgSlug, id)
 	case kindInstallation:

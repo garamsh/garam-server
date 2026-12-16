@@ -27,7 +27,7 @@ const placementHeader = "Garam-Placement"
 // (ADR-0084). Who the caller is, is what the credential presents: the
 // control token read from its file before every call (ADR-0100). The
 // placement token rides activation alone, and garam's execution token
-// and garam's agent token never go here.
+// and garam's bot access token never go here.
 type HTTPAuthority struct {
 	client      *http.Client
 	credential  Credential
@@ -37,13 +37,13 @@ type HTTPAuthority struct {
 }
 
 // NewHTTPAuthority constructs the client against the authority's base
-// address, for the one agent this adapter runs beside.
-func NewHTTPAuthority(client *http.Client, base string, agent grn.GRN, credential Credential) (*HTTPAuthority, error) {
+// address, for the one bot this adapter runs beside.
+func NewHTTPAuthority(client *http.Client, base string, bot grn.GRN, credential Credential) (*HTTPAuthority, error) {
 	if client == nil || credential == nil {
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: control client and credential are required")
 	}
-	if err := agent.Validate(); err != nil {
-		return nil, errorx.Wrap(err, "delivery: agent", errorx.KindInvalidArgument)
+	if err := bot.Validate(); err != nil {
+		return nil, errorx.Wrap(err, "delivery: bot", errorx.KindInvalidArgument)
 	}
 	root, err := url.Parse(base)
 	if err != nil {
@@ -52,7 +52,7 @@ func NewHTTPAuthority(client *http.Client, base string, agent grn.GRN, credentia
 	if root.Scheme != "https" || root.Host == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: control address must be an absolute https URL")
 	}
-	served := root.JoinPath("v1", "agents", url.PathEscape(agent.String()))
+	served := root.JoinPath("v1", "agents", url.PathEscape(bot.String()))
 	return &HTTPAuthority{
 		client:      client,
 		credential:  credential,
@@ -105,7 +105,7 @@ func (a *HTTPAuthority) Activate(ctx context.Context, requestID string, b Bindin
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBody)).Decode(&answer); err != nil {
 		return nil, errorx.Wrap(err, "delivery: activation answer", errorx.KindFailedPrecondition)
 	}
-	if answer.GRN != b.Agent.String() || answer.Epoch != b.Epoch ||
+	if answer.GRN != b.Bot.String() || answer.Epoch != b.Epoch ||
 		answer.Generation != b.Generation || answer.ConfigRevision != b.Revision {
 		return nil, errorx.New(errorx.KindFailedPrecondition, "delivery: control answered an activation of another binding")
 	}
@@ -130,7 +130,7 @@ type statusReport struct {
 // Report carries the runtime's status as it reported it.
 func (a *HTTPAuthority) Report(ctx context.Context, activation string, s *RuntimeStatus, observedAt time.Time) error {
 	payload, err := json.Marshal(statusReport{
-		ActivationID: activation, GRN: s.Agent.String(), Epoch: s.Epoch, Generation: s.Generation,
+		ActivationID: activation, GRN: s.Bot.String(), Epoch: s.Epoch, Generation: s.Generation,
 		ConfigRevision: s.Revision, State: string(s.State), StartedAt: s.StartedAt.UTC(),
 		ObservedAt: observedAt.UTC(),
 	})

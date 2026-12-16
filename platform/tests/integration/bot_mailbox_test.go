@@ -132,7 +132,7 @@ func (b placedBot) poll(t *testing.T, base, cursor string) (int, machinegen.BotD
 	return status, delivery
 }
 
-// sendTo stores a message to recipient from an agent of its
+// sendTo stores a message to recipient from a bot of its
 // organization, as postMessage admits one, and answers it.
 func sendTo(t *testing.T, p *pgxpool.Pool, recipient grn.GRN, key, body string) *message.Message {
 	t.Helper()
@@ -395,7 +395,7 @@ func TestBotMailbox_HoldsTwoPollsABotAtOnce(t *testing.T) {
 }
 
 // TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims holds that a poll
-// lapses the claims of its own bot alone: an agent's and another
+// lapses the claims of its own bot alone: a bot's and another
 // bot's claim, taken under the very key the poll is held under, keep
 // their leases. The control is the polling bot's own claim under that
 // key, which the poll hands out again.

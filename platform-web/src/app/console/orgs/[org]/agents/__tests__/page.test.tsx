@@ -81,8 +81,8 @@ describe("agents", () => {
 
   it("shows an agent by its name where it has one (ADR-0119)", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json({ agents: [{ ...reportedAgent, name: "Watson" }] }),
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [{ ...reportedAgent, name: "Watson" }] }),
       ),
     );
     await renderAgents();
@@ -112,9 +112,9 @@ describe("agents", () => {
 
   it("filters by what runs an agent, read from its assignee alone", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [
+          bots: [
             {
               ...reportedAgent,
               // No legacy operatorGrn: the assignee says it is an
@@ -138,9 +138,9 @@ describe("agents", () => {
 
   it("names a PC by its host name, from a supervisor assignee", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [
+          bots: [
             {
               ...reportedAgent,
               assignment: {
@@ -165,7 +165,7 @@ describe("agents", () => {
   });
 
   it("says a refused agents list is refused, never shown as empty", async () => {
-    server.use(refuse("agents"));
+    server.use(refuse("bots"));
 
     await renderAgents();
 
@@ -204,8 +204,8 @@ describe("agents", () => {
 
   it("says no agents in one line, with the action to create one", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json({ agents: [] }),
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
       ),
     );
 

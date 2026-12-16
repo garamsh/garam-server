@@ -16,7 +16,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
@@ -49,12 +49,12 @@ func listedKinds() []listedKind {
 				require.NoError(t, s.orgs.CreateProject(context.Background(), org.NewProject(g, id, s.acme, string(org.RoleAdmin))))
 				return g
 			}},
-		{"agents", "agent", "/v1/orgs/acme/agents", "Iam::Bot", org.ActionAgentRead,
+		{"bots", "bot", "/v1/orgs/acme/bots", "Iam::Bot", org.ActionBotRead,
 			func(t *testing.T, s *enforcementStack, id string) grn.GRN {
-				g := grn.New("acme", agent.ServiceType, id)
-				a, err := agent.New(g, s.acme)
+				g := grn.New("acme", bot.ServiceType, id)
+				a, err := bot.New(g, s.acme)
 				require.NoError(t, err)
-				require.NoError(t, s.agents.Create(context.Background(), a))
+				require.NoError(t, s.bots.Create(context.Background(), a))
 				return g
 			}},
 	}

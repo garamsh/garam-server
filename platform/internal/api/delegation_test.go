@@ -79,7 +79,7 @@ func TestWriteOperatorDelegation_PassesTheParsedWrite(t *testing.T) {
 	expected := operator.GrantID("grant-0")
 
 	grant := &operator.Grant{ID: "grant-1", Org: orgG, Operator: hosted,
-		Controllers: []grn.GRN{controller}, Operations: []operator.Operation{operator.OperationAgentCreate},
+		Controllers: []grn.GRN{controller}, Operations: []operator.Operation{operator.OperationBotCreate},
 		ExpiresAt: expiresAt, GrantedBy: grn.New("root", user.ServiceType, "owner-sub")}
 	f.authority.EXPECT().WriteGrant(mock.Anything, mock.MatchedBy(func(w operator.GrantWrite) bool {
 		return w.Org == orgG && w.Operator == hosted && w.RequestID == "grant-1" &&
@@ -111,7 +111,7 @@ func TestWriteOperatorDelegation_RefusesOverbroadTermsBeforeTheService(t *testin
 		"another org's controller": grantBody(operatorGRNOf("globex", "controller"), soon),
 		"itself as controller":     grantBody(operatorGRNOf("acme", "hosted"), soon),
 		"past thirty days":         grantBody(operatorGRNOf("acme", "controller"), time.Now().Add(31*24*time.Hour)),
-		"unknown operation":        strings.Replace(grantBody(operatorGRNOf("acme", "controller"), soon), "iam:bot.create", "iam:agent-delete", 1),
+		"unknown operation":        strings.Replace(grantBody(operatorGRNOf("acme", "controller"), soon), "iam:bot.create", "iam:bot-delete", 1),
 	} {
 		rec := f.doVersioned(t, "PUT", "/orgs/acme/operators/hosted/delegation", operator.ContractVersion, body, cookie)
 		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
@@ -133,7 +133,7 @@ func TestOperatorDelegationRoutes_AnswerUnavailableWhileTheOperatorIsNotApplied(
 	hosted := operatorGRNOf("acme", "hosted")
 	controller := operatorGRNOf("acme", "controller")
 	grant := &operator.Grant{ID: "grant-1", Org: acme, Operator: hosted,
-		Controllers: []grn.GRN{controller}, Operations: []operator.Operation{operator.OperationAgentCreate},
+		Controllers: []grn.GRN{controller}, Operations: []operator.Operation{operator.OperationBotCreate},
 		ExpiresAt: time.Now().Add(time.Hour), GrantedBy: grn.New("root", user.ServiceType, "owner-sub")}
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
@@ -174,7 +174,7 @@ func TestMintOperationAuthority_AnswersTheMintedAuthority(t *testing.T) {
 
 	expiresAt := time.Now().Add(5 * time.Minute).UTC().Truncate(time.Second)
 	f.authority.EXPECT().Mint(mock.Anything, mock.MatchedBy(func(r operator.MintRequest) bool {
-		return r.Org == orgGRNOf("acme") && r.Operation == operator.OperationAgentCreate &&
+		return r.Org == orgGRNOf("acme") && r.Operation == operator.OperationBotCreate &&
 			r.Digest == operator.BodyDigest(digest) && r.RequestID == "req-1" &&
 			r.Actor == grn.New("root", user.ServiceType, "member-sub")
 	})).Return(&operator.Minted{Authority: "secret", ExpiresAt: expiresAt, Ref: "ref-1", Grant: "grant-1"}, nil).Once()

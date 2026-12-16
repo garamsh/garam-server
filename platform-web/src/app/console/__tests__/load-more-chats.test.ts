@@ -44,8 +44,8 @@ function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-      HttpResponse.json({ agents: [] }),
+    http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+      HttpResponse.json({ bots: [] }),
     ),
   );
 }

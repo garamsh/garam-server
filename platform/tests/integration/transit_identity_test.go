@@ -75,7 +75,7 @@ func newJWTAuth(t *testing.T, b *openBao, signing signingKey) jwtAuth {
 }
 
 // identityFile writes an ES256 workload identity token naming audience,
-// owner-only, as an issuer's agent would write it.
+// owner-only, as an issuer's bot would write it.
 func (a jwtAuth) identityFile(t *testing.T, audience string) string {
 	t.Helper()
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: a.key}, nil)

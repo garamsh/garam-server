@@ -43,10 +43,10 @@ func TestBounds_StalledPeerIsRefusedWithinItsBound(t *testing.T) {
 	const bound = 200 * time.Millisecond
 	base := stalled(t)
 
-	q, err := delivery.NewHTTPQueue(&http.Client{}, base, agentGRN(), delivery.HeldExecution("held-token"), agentCredential())
+	q, err := delivery.NewHTTPQueue(&http.Client{}, base, botGRN(), delivery.HeldExecution("held-token"), botCredential())
 	require.NoError(t, err)
 	streamBounded := &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: bound}}
-	g, err := delivery.NewHTTPGateway(streamBounded, base, agentGRN())
+	g, err := delivery.NewHTTPGateway(streamBounded, base, botGRN())
 	require.NoError(t, err)
 
 	deadlined := map[string]func(context.Context) error{
@@ -104,7 +104,7 @@ func TestBounds_ClaimIsNotCutShortByTheOrdinaryBound(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	q, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), delivery.HeldExecution("held-token"), agentCredential())
+	q, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), delivery.HeldExecution("held-token"), botCredential())
 	require.NoError(t, err)
 
 	// The ordinary bound is under the poll; the claim's is over it.
@@ -123,12 +123,12 @@ func TestBounds_ClaimIsNotCutShortByTheOrdinaryBound(t *testing.T) {
 // TestBounds_SubscribeOutlivesTheHeaderBound holds a stream open well
 // past the client's header bound and requires an event emitted after it
 // to still arrive. The bound is on opening a response, not on reading
-// one, which is what lets the stream run for the agent's life.
+// one, which is what lets the stream run for the bot's life.
 func TestBounds_SubscribeOutlivesTheHeaderBound(t *testing.T) {
 	const bound = 200 * time.Millisecond
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	client := &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: bound}}
-	g, err := delivery.NewHTTPGateway(client, gateway.server.URL, agentGRN())
+	g, err := delivery.NewHTTPGateway(client, gateway.server.URL, botGRN())
 	require.NoError(t, err)
 
 	stream, err := g.Subscribe(context.Background())
@@ -141,7 +141,7 @@ func TestBounds_SubscribeOutlivesTheHeaderBound(t *testing.T) {
 	gateway.endTurn(delivery.TurnFinished, "message-0")
 
 	turn, err := stream.Next()
-	require.NoError(t, err, "the stream died at the header bound; it is held open for the agent's life")
+	require.NoError(t, err, "the stream died at the header bound; it is held open for the bot's life")
 	assert.Equal(t, []delivery.MessageID{"message-0"}, turn.Messages)
 }
 
@@ -181,10 +181,10 @@ func TestBounds_ControlBothCompleteWhenNothingHangs(t *testing.T) {
 // here rather than waited out (#852). The third claim is what shuts it:
 // the loop asks for work again only once hold has taken the pairing for
 // what it last posted.
-func twoInFlight(t *testing.T, hang bool) (*garamQueue, *agentGateway) {
+func twoInFlight(t *testing.T, hang bool) (*garamQueue, *botGateway) {
 	t.Helper()
 	queue := newGaramQueue(t, 10*time.Second, "one", "two")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	if hang {
 		queue.hangFirstCompletionCall(t)
 	}

@@ -24,19 +24,6 @@ func (q *Queries) AdvanceDeclarationHead(ctx context.Context, instanceGrn string
 	return head, err
 }
 
-const agentRecordExists = `-- name: AgentRecordExists :one
-SELECT EXISTS (SELECT 1 FROM agents WHERE grn = $1) AS held
-`
-
-// Whether the organization holds an agent record under the GRN
-// ADR-0179 renames into the identifier space a declaration takes.
-func (q *Queries) AgentRecordExists(ctx context.Context, grn string) (bool, error) {
-	row := q.db.QueryRow(ctx, agentRecordExists, grn)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
-}
-
 const appendDeclarationChange = `-- name: AppendDeclarationChange :exec
 INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at)
 VALUES ($1, $2, $3, $4,
@@ -64,6 +51,19 @@ func (q *Queries) AppendDeclarationChange(ctx context.Context, arg AppendDeclara
 		arg.WrittenAt,
 	)
 	return err
+}
+
+const botRecordExists = `-- name: BotRecordExists :one
+SELECT EXISTS (SELECT 1 FROM bots WHERE grn = $1) AS held
+`
+
+// Whether the organization holds a bot record under the GRN
+// ADR-0179 renames into the identifier space a declaration takes.
+func (q *Queries) BotRecordExists(ctx context.Context, grn string) (bool, error) {
+	row := q.db.QueryRow(ctx, botRecordExists, grn)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
 }
 
 const botUsageLimitOverride = `-- name: BotUsageLimitOverride :one

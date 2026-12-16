@@ -19,12 +19,12 @@ import (
 // that nothing lapses while one runs.
 const lease = 2 * time.Second
 
-func agentGRN(id string) grn.GRN {
+func botGRN(id string) grn.GRN {
 	return grn.New("acme", "bot", id)
 }
 
 // leases is a watch.Store in memory: one entry per open watch and none
-// per agent, so an agent nobody watches is absent rather than held with
+// per bot, so a bot nobody watches is absent rather than held with
 // a count of zero.
 type leases struct {
 	mu    sync.Mutex
@@ -35,14 +35,14 @@ type leases struct {
 
 func newLeases() *leases { return &leases{byID: map[watch.WatchID]grn.GRN{}} }
 
-func (l *leases) Open(_ context.Context, id watch.WatchID, agent grn.GRN, _ time.Duration) error {
+func (l *leases) Open(_ context.Context, id watch.WatchID, bot grn.GRN, _ time.Duration) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.err != nil {
 		return l.err
 	}
 	l.opens++
-	l.byID[id] = agent
+	l.byID[id] = bot
 	return nil
 }
 
@@ -62,7 +62,7 @@ func (l *leases) Close(_ context.Context, id watch.WatchID) error {
 	return nil
 }
 
-func (l *leases) Count(_ context.Context, agent grn.GRN) (int, error) {
+func (l *leases) Count(_ context.Context, bot grn.GRN) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.err != nil {
@@ -70,7 +70,7 @@ func (l *leases) Count(_ context.Context, agent grn.GRN) (int, error) {
 	}
 	count := 0
 	for _, watched := range l.byID {
-		if watched == agent {
+		if watched == bot {
 			count++
 		}
 	}
@@ -78,7 +78,7 @@ func (l *leases) Count(_ context.Context, agent grn.GRN) (int, error) {
 }
 
 // held reports how many watches the store holds in total, which is what
-// says whether anything was left behind for an agent nobody watches.
+// says whether anything was left behind for a bot nobody watches.
 func (l *leases) held() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -101,13 +101,13 @@ func newAnnouncements() *announcements {
 	return &announcements{ready: make(chan struct{})}
 }
 
-func (a *announcements) Announce(_ context.Context, agent grn.GRN, e watch.Event, _ *watch.Fence) error {
+func (a *announcements) Announce(_ context.Context, bot grn.GRN, e watch.Event, _ *watch.Fence) error {
 	a.mu.Lock()
 	a.made = append(a.made, e)
 	deliver := a.deliver
 	a.mu.Unlock()
 	if deliver != nil {
-		deliver(agent, e)
+		deliver(bot, e)
 	}
 	return nil
 }
@@ -180,57 +180,57 @@ func assertQuiet(t *testing.T, sub *watch.Subscription, msg string) {
 	}
 }
 
-// TestService_ForwardedEventsReachTheWatchersOfThatAgentOnly walks one
-// agent from unwatched to watched and back. The unwatched case is the
+// TestService_ForwardedEventsReachTheWatchersOfThatBotOnly walks one
+// bot from unwatched to watched and back. The unwatched case is the
 // control: the same forward, over the same relay, reaching nobody —
 // without it, a stream that received every event ever announced would
 // read the same.
-func TestService_ForwardedEventsReachTheWatchersOfThatAgentOnly(t *testing.T) {
+func TestService_ForwardedEventsReachTheWatchersOfThatBotOnly(t *testing.T) {
 	ctx := context.Background()
 	store := newLeases()
 	relay := newAnnouncements()
 	svc := receiving(t, store, relay)
-	watched := agentGRN("0a1b2c3d4e5f6071")
-	other := agentGRN("9f8e7d6c5b4a3021")
+	watched := botGRN("0a1b2c3d4e5f6071")
+	other := botGRN("9f8e7d6c5b4a3021")
 
 	// Nobody is watching: the event is announced and reaches no one, and
-	// nothing is held for the agent it was about.
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.start", "before anyone looked"), &watch.Fence{Agent: watched}))
+	// nothing is held for the bot it was about.
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.start", "before anyone looked"), &watch.Fence{Bot: watched}))
 	require.Equal(t, 1, relay.count())
-	require.Zero(t, store.held(), "an agent nobody watches left state behind")
+	require.Zero(t, store.held(), "a bot nobody watches left state behind")
 	watchers, err := svc.Watchers(ctx, watched, watched)
 	require.NoError(t, err)
-	assert.Zero(t, watchers, "an agent nobody watches counted a watcher")
+	assert.Zero(t, watchers, "a bot nobody watches counted a watcher")
 
 	first, err := svc.Watch(ctx, watched)
 	require.NoError(t, err)
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "hello"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "hello"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, "turn.output", awaitEvent(t, first).Kind())
 	assertQuiet(t, first, "an event announced before the watch opened")
 
-	// A second watcher on the same agent receives what the first does,
+	// A second watcher on the same bot receives what the first does,
 	// and receives nothing that was announced before it opened.
 	second, err := svc.Watch(ctx, watched)
 	require.NoError(t, err)
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "both"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "both"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, "both", awaitEvent(t, first).Body())
 	assert.Equal(t, "both", awaitEvent(t, second).Body())
 	watchers, err = svc.Watchers(ctx, watched, watched)
 	require.NoError(t, err)
 	assert.Equal(t, 2, watchers)
 
-	// A watcher on another agent is not a watcher of this one.
+	// A watcher on another bot is not a watcher of this one.
 	elsewhere, err := svc.Watch(ctx, other)
 	require.NoError(t, err)
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "mine only"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "mine only"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, "mine only", awaitEvent(t, first).Body())
 	assert.Equal(t, "mine only", awaitEvent(t, second).Body())
-	assertQuiet(t, elsewhere, "an event about another agent")
+	assertQuiet(t, elsewhere, "an event about another bot")
 
 	// A closed stream stops being forwarded to, and the one beside it is
 	// undisturbed.
 	require.NoError(t, first.Close(ctx))
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.end", "after the first left"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.end", "after the first left"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, "turn.end", awaitEvent(t, second).Kind())
 	_, open := <-first.Events()
 	assert.False(t, open, "a closed subscription still carries a stream")
@@ -238,38 +238,38 @@ func TestService_ForwardedEventsReachTheWatchersOfThatAgentOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, watchers)
 
-	// The last watcher leaving takes the agent's last trace with it.
+	// The last watcher leaving takes the bot's last trace with it.
 	require.NoError(t, second.Close(ctx))
 	require.NoError(t, elsewhere.Close(ctx))
 	watchers, err = svc.Watchers(ctx, watched, watched)
 	require.NoError(t, err)
 	assert.Zero(t, watchers)
 	assert.Zero(t, store.held(), "a watch outlived the stream it belonged to")
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "nobody left"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "nobody left"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, 6, relay.count(), "an event was not announced")
 }
 
-// TestService_ActsOnTheEventsOfTheCallingAgentOnly pins the one
+// TestService_ActsOnTheEventsOfTheCallingBotOnly pins the one
 // comparison that decides both machine-side calls. The accepted case is
 // the control: it is what stops being answered if something other than
 // that comparison is doing the refusing.
-func TestService_ActsOnTheEventsOfTheCallingAgentOnly(t *testing.T) {
+func TestService_ActsOnTheEventsOfTheCallingBotOnly(t *testing.T) {
 	ctx := context.Background()
 	store := newLeases()
 	relay := newAnnouncements()
 	svc := receiving(t, store, relay)
-	watched := agentGRN("0a1b2c3d4e5f6071")
-	stranger := agentGRN("9f8e7d6c5b4a3021")
+	watched := botGRN("0a1b2c3d4e5f6071")
+	stranger := botGRN("9f8e7d6c5b4a3021")
 
-	err := svc.Publish(ctx, stranger, watched, event(t, "turn.output", "not mine to say"), &watch.Fence{Agent: watched})
-	require.ErrorIs(t, err, watch.ErrNotAgent)
+	err := svc.Publish(ctx, stranger, watched, event(t, "turn.output", "not mine to say"), &watch.Fence{Bot: watched})
+	require.ErrorIs(t, err, watch.ErrNotBot)
 	assert.True(t, errorx.IsKind(err, errorx.KindPermissionDenied))
 	assert.Zero(t, relay.count(), "an event nobody was allowed to forward was announced")
 
 	_, err = svc.Watchers(ctx, stranger, watched)
-	require.ErrorIs(t, err, watch.ErrNotAgent)
+	require.ErrorIs(t, err, watch.ErrNotBot)
 
-	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "mine"), &watch.Fence{Agent: watched}))
+	require.NoError(t, svc.Publish(ctx, watched, watched, event(t, "turn.output", "mine"), &watch.Fence{Bot: watched}))
 	assert.Equal(t, 1, relay.count())
 	watchers, err := svc.Watchers(ctx, watched, watched)
 	require.NoError(t, err)
@@ -279,13 +279,13 @@ func TestService_ActsOnTheEventsOfTheCallingAgentOnly(t *testing.T) {
 // TestService_WatchReportsWhatTheStoreRefused keeps a watch that was
 // never recorded from being served: the count another process reads
 // comes from the store, so a stream opened without one would be
-// forwarded to by nobody and look like a quiet agent.
+// forwarded to by nobody and look like a quiet bot.
 func TestService_WatchReportsWhatTheStoreRefused(t *testing.T) {
 	store := newLeases()
 	store.err = errorx.New(errorx.KindUnavailable, "no database")
 	svc := receiving(t, store, newAnnouncements())
 
-	_, err := svc.Watch(context.Background(), agentGRN("0a1b2c3d4e5f6071"))
+	_, err := svc.Watch(context.Background(), botGRN("0a1b2c3d4e5f6071"))
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable))
 }
@@ -298,7 +298,7 @@ func TestSubscription_RefreshFailsOnceTheWatchIsGone(t *testing.T) {
 	store := newLeases()
 	svc := receiving(t, store, newAnnouncements())
 
-	sub, err := svc.Watch(ctx, agentGRN("0a1b2c3d4e5f6071"))
+	sub, err := svc.Watch(ctx, botGRN("0a1b2c3d4e5f6071"))
 	require.NoError(t, err)
 	require.NoError(t, sub.Refresh(ctx), "a live watch could not be carried forward")
 
@@ -312,7 +312,7 @@ func TestSubscription_RefreshFailsOnceTheWatchIsGone(t *testing.T) {
 func TestSubscription_KeepAliveLeavesRoomForALostRefresh(t *testing.T) {
 	svc := receiving(t, newLeases(), newAnnouncements())
 
-	sub, err := svc.Watch(context.Background(), agentGRN("0a1b2c3d4e5f6071"))
+	sub, err := svc.Watch(context.Background(), botGRN("0a1b2c3d4e5f6071"))
 	require.NoError(t, err)
 	assert.LessOrEqual(t, 2*sub.KeepAlive(), lease)
 	assert.Positive(t, sub.KeepAlive())
@@ -326,7 +326,7 @@ func TestSubscription_CloseEndsTheWatchOnce(t *testing.T) {
 	store := newLeases()
 	svc := receiving(t, store, newAnnouncements())
 
-	sub, err := svc.Watch(ctx, agentGRN("0a1b2c3d4e5f6071"))
+	sub, err := svc.Watch(ctx, botGRN("0a1b2c3d4e5f6071"))
 	require.NoError(t, err)
 	require.NoError(t, sub.Close(ctx))
 	require.NoError(t, sub.Close(ctx))

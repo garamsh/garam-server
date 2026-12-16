@@ -26,10 +26,10 @@ func newWatchLeases() *watchLeases {
 	return &watchLeases{byID: map[watch.WatchID]grn.GRN{}}
 }
 
-func (l *watchLeases) Open(_ context.Context, id watch.WatchID, agent grn.GRN, _ time.Duration) error {
+func (l *watchLeases) Open(_ context.Context, id watch.WatchID, bot grn.GRN, _ time.Duration) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.byID[id] = agent
+	l.byID[id] = bot
 	return nil
 }
 
@@ -49,12 +49,12 @@ func (l *watchLeases) Close(_ context.Context, id watch.WatchID) error {
 	return nil
 }
 
-func (l *watchLeases) Count(_ context.Context, agent grn.GRN) (int, error) {
+func (l *watchLeases) Count(_ context.Context, bot grn.GRN) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	count := 0
 	for _, watched := range l.byID {
-		if watched == agent {
+		if watched == bot {
 			count++
 		}
 	}
@@ -104,17 +104,17 @@ func unwatched(t *testing.T) watch.Service {
 	return watching(t, &announced{})
 }
 
-// TestServer_ForwardsTheTurnEventsOfTheAgentItAuthenticatedAs covers
+// TestServer_ForwardsTheTurnEventsOfTheBotItAuthenticatedAs covers
 // what leaves this surface when an adapter forwards. The refusals sit
 // beside the accepted forward, because a 403 holds for a surface that
 // refuses everyone and a 400 for one that parses nothing.
-func TestServer_ForwardsTheTurnEventsOfTheAgentItAuthenticatedAs(t *testing.T) {
-	caller := agentGRN("acme", "0a1b2c3d4e5f6071")
-	other := agentGRN("acme", "9f8e7d6c5b4a3021")
+func TestServer_ForwardsTheTurnEventsOfTheBotItAuthenticatedAs(t *testing.T) {
+	caller := botGRN("acme", "0a1b2c3d4e5f6071")
+	other := botGRN("acme", "9f8e7d6c5b4a3021")
 	relay := &announced{}
-	url, client := listener(t, &agentService{}, nil, &messageService{}, watching(t, relay), &decider{}, &roster{}, caller)
+	url, client := listener(t, &botService{}, nil, &messageService{}, watching(t, relay), &decider{}, &roster{}, caller)
 
-	status, body := send(t, client, http.MethodPost, url+"/agents/"+neturl.PathEscape(caller.String())+"/turn-events",
+	status, body := send(t, client, http.MethodPost, url+"/bots/"+neturl.PathEscape(caller.String())+"/turn-events",
 		`{"kind":"turn.output","body":"first line\nsecond line"}`)
 	require.Equal(t, http.StatusAccepted, status, body)
 	assert.Empty(t, body, "an answer that reports something about a stream nothing kept")
@@ -124,27 +124,27 @@ func TestServer_ForwardsTheTurnEventsOfTheAgentItAuthenticatedAs(t *testing.T) {
 	assert.Equal(t, "first line\nsecond line", forwarded[0].Body(),
 		"a body spanning lines reached the relay changed")
 
-	// The events of another agent are not this caller's to forward, and
+	// The events of another bot are not this caller's to forward, and
 	// nothing about them is announced.
-	status, body = send(t, client, http.MethodPost, url+"/agents/"+neturl.PathEscape(other.String())+"/turn-events",
+	status, body = send(t, client, http.MethodPost, url+"/bots/"+neturl.PathEscape(other.String())+"/turn-events",
 		`{"kind":"turn.output","body":"not mine to say"}`)
 	assert.Equal(t, http.StatusForbidden, status, body)
-	assert.JSONEq(t, `{"kind":"permission_denied","message":"`+watch.ErrNotAgent.Error()+`"}`, body)
+	assert.JSONEq(t, `{"kind":"permission_denied","message":"`+watch.ErrNotBot.Error()+`"}`, body)
 	assert.Len(t, relay.made(), 1, "an event nobody was allowed to forward was announced")
 
 	// An event that cannot be framed is refused where it arrives rather
 	// than carried and dropped later.
-	status, body = send(t, client, http.MethodPost, url+"/agents/"+neturl.PathEscape(caller.String())+"/turn-events",
+	status, body = send(t, client, http.MethodPost, url+"/bots/"+neturl.PathEscape(caller.String())+"/turn-events",
 		`{"kind":"","body":"hello"}`)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Contains(t, body, `"kind":"invalid_argument"`)
 
-	status, body = send(t, client, http.MethodPost, url+"/agents/"+neturl.PathEscape(caller.String())+"/turn-events", `not json`)
+	status, body = send(t, client, http.MethodPost, url+"/bots/"+neturl.PathEscape(caller.String())+"/turn-events", `not json`)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Contains(t, body, `"kind":"invalid_argument"`)
 
-	// A path segment that is no GRN names no agent.
-	status, body = send(t, client, http.MethodPost, url+"/agents/bot-1/turn-events",
+	// A path segment that is no GRN names no bot.
+	status, body = send(t, client, http.MethodPost, url+"/bots/bot-1/turn-events",
 		`{"kind":"turn.output","body":"hello"}`)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Contains(t, body, `"kind":"invalid_argument"`)

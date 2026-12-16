@@ -16,7 +16,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/ca"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -25,12 +25,12 @@ import (
 )
 
 // watchRows is how many rows the watch table holds, lapsed ones
-// included. It is what says whether anything was left behind for an
-// agent nobody is watching.
+// included. It is what says whether anything was left behind for a
+// bot nobody is watching.
 func watchRows(t *testing.T, p *pgxpool.Pool) int {
 	t.Helper()
 	var rows int
-	require.NoError(t, p.QueryRow(context.Background(), "SELECT count(*) FROM agent_watches").Scan(&rows))
+	require.NoError(t, p.QueryRow(context.Background(), "SELECT count(*) FROM bot_watches").Scan(&rows))
 	return rows
 }
 
@@ -42,7 +42,7 @@ func watchRows(t *testing.T, p *pgxpool.Pool) int {
 // (ADR-0017) and share nothing but Postgres.
 //
 // Every count sits beside the same call made with nobody watching. That
-// control is what the design rests on: an agent nobody looks at costs
+// control is what the design rests on: a bot nobody looks at costs
 // nothing and is answered in the same shape as one somebody does.
 func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	ctx := context.Background()
@@ -56,7 +56,7 @@ func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	sealer, err := ca.NewAESGCMSealer(key)
 	require.NoError(t, err)
 	url := machineListener(t, p, sealer)
-	operator := operatorClient(t, p, url, scopedGRN("acme", agent.ServiceTypeOperator, "one"))
+	operator := operatorClient(t, p, url, scopedGRN("acme", bot.ServiceTypeOperator, "one"))
 	watched, adapter := provisioned(t, url, operator)
 
 	// The process serving browsers: its own watch service over the same
@@ -68,19 +68,19 @@ func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	t.Cleanup(stopReceiving)
 	go func() { _ = browser.Receive(receiving) }()
 
-	events := url + "/agents/" + pathEscape(watched.String()) + "/turn-events"
+	events := url + "/bots/" + pathEscape(watched.String()) + "/turn-events"
 
 	// Nobody is watching. The poll says so, forwarding reaches no one, and
-	// the database holds nothing about the agent.
+	// the database holds nothing about the bot.
 	first := claimOne(t, adapter, url, watched, "key-1")
-	assert.Zero(t, first.Watchers, "an agent nobody watches was answered a watcher")
+	assert.Zero(t, first.Watchers, "a bot nobody watches was answered a watcher")
 	status, body := machineSend(t, adapter, http.MethodPost, events,
 		`{"kind":"turn.start","body":"before anyone looked"}`)
 	require.Equal(t, http.StatusAccepted, status, string(body))
-	assert.Zero(t, watchRows(t, p), "an agent nobody watches left state behind")
+	assert.Zero(t, watchRows(t, p), "a bot nobody watches left state behind")
 	completeOne(t, adapter, url, watched, first)
 
-	// A person opens the agent in the console.
+	// A person opens the bot in the console.
 	sub, err := browser.Watch(ctx, watched)
 	require.NoError(t, err)
 
@@ -89,7 +89,7 @@ func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	renewed := renewOne(t, adapter, url, watched, second)
 	assert.Equal(t, 1, renewed.Watchers, "the renewal a caller makes mid-turn carried no count")
 
-	// What the agent says now reaches that stream, and what it said
+	// What the bot says now reaches that stream, and what it said
 	// before anyone looked does not: nothing was kept to replay.
 	status, body = machineSend(t, adapter, http.MethodPost, events,
 		`{"kind":"turn.output","body":"first line\nsecond line"}`)
@@ -105,7 +105,7 @@ func TestWatchSurface_AWatchInOneProcessIsCountedAndFedByAnother(t *testing.T) {
 	completeOne(t, adapter, url, watched, second)
 
 	// The person leaves. The count returns to zero and nothing is left
-	// for the agent.
+	// for the bot.
 	require.NoError(t, sub.Close(ctx))
 	assert.Zero(t, watchRows(t, p), "a watch outlived the stream it belonged to")
 	third := claimOne(t, adapter, url, watched, "key-3")
@@ -121,8 +121,8 @@ func TestWatchStore_ALapsedWatchIsNotCountedAndIsSweptOnTheNextOpen(t *testing.T
 	ctx := context.Background()
 	p := pool(t)
 	store := watchpg.New(p)
-	watched := scopedGRN("acme", agent.ServiceType, "0a1b2c3d4e5f6071")
-	other := scopedGRN("acme", agent.ServiceType, "9f8e7d6c5b4a3021")
+	watched := scopedGRN("acme", bot.ServiceType, "0a1b2c3d4e5f6071")
+	other := scopedGRN("acme", bot.ServiceType, "9f8e7d6c5b4a3021")
 
 	require.NoError(t, store.Open(ctx, "watch-1", watched, 200*time.Millisecond))
 	count, err := store.Count(ctx, watched)
@@ -148,29 +148,29 @@ func TestWatchStore_ALapsedWatchIsNotCountedAndIsSweptOnTheNextOpen(t *testing.T
 	assert.Zero(t, watchRows(t, p))
 }
 
-// TestWatchStore_ClassifiesAWatchOnSomethingThatIsNotAnAgent covers the
-// check 000011 carries: what a watch names is an agent, and no foreign
-// key says so because a watch may never be what keeps an agent's row
+// TestWatchStore_ClassifiesAWatchOnSomethingThatIsNotABot covers the
+// check 000011 carries: what a watch names is a bot, and no foreign
+// key says so because a watch may never be what keeps a bot's row
 // alive. The store answers the refusal as an invalid argument rather
 // than as the driver error's default kind.
 //
-// The watch that opens is the control: the same call on an agent GRN
+// The watch that opens is the control: the same call on a bot GRN
 // lands, so the refusal is the service type in the GRN and not the
 // call.
-func TestWatchStore_ClassifiesAWatchOnSomethingThatIsNotAnAgent(t *testing.T) {
+func TestWatchStore_ClassifiesAWatchOnSomethingThatIsNotABot(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	store := watchpg.New(p)
 
-	require.NoError(t, store.Open(ctx, "watch-on-an-agent", scopedGRN("acme", agent.ServiceType, "0a1b2c3d4e5f6071"), time.Minute),
-		"a watch on an agent opens")
-	t.Cleanup(func() { require.NoError(t, store.Close(ctx, "watch-on-an-agent")) })
+	require.NoError(t, store.Open(ctx, "watch-on-an-bot", scopedGRN("acme", bot.ServiceType, "0a1b2c3d4e5f6071"), time.Minute),
+		"a watch on a bot opens")
+	t.Cleanup(func() { require.NoError(t, store.Close(ctx, "watch-on-an-bot")) })
 
-	// 23514 on agent_watches_agent_service_type.
+	// 23514 on bot_watches_bot_service_type.
 	err := store.Open(ctx, "watch-on-a-user", scopedGRN("acme", "user", "ada"), time.Minute)
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument),
-		"a watch on something that is not an agent is the caller's mistake")
+		"a watch on something that is not a bot is the caller's mistake")
 }
 
 // TestWatchRelay_RefusesAnEventLargerThanOneAnnouncementCarries pins the
@@ -180,7 +180,7 @@ func TestWatchStore_ClassifiesAWatchOnSomethingThatIsNotAnAgent(t *testing.T) {
 func TestWatchRelay_RefusesAnEventLargerThanOneAnnouncementCarries(t *testing.T) {
 	ctx := context.Background()
 	relay := watchpg.NewRelay(pool(t))
-	watched := scopedGRN("acme", agent.ServiceType, "0a1b2c3d4e5f6071")
+	watched := scopedGRN("acme", bot.ServiceType, "0a1b2c3d4e5f6071")
 
 	ordinary, err := watch.NewEvent("turn.output", strings.Repeat("a", watch.MaxBodyLength))
 	require.NoError(t, err)
@@ -195,14 +195,14 @@ func TestWatchRelay_RefusesAnEventLargerThanOneAnnouncementCarries(t *testing.T)
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
 }
 
-// claimOne posts a message to the agent and claims it, which is the turn
+// claimOne posts a message to the bot and claims it, which is the turn
 // an adapter forwards the events of.
 func claimOne(t *testing.T, adapter *http.Client, url string, watched grn.GRN, key string) machinegen.Claim {
 	t.Helper()
 	status, body := machineSend(t, adapter, http.MethodPost, url+"/messages", submissionTo(watched, key))
 	require.Equal(t, http.StatusCreated, status, string(body))
 
-	status, body = machineSend(t, adapter, http.MethodPost, url+"/agents/"+pathEscape(watched.String())+"/claims", "")
+	status, body = machineSend(t, adapter, http.MethodPost, url+"/bots/"+pathEscape(watched.String())+"/claims", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	var claimed machinegen.Claim
 	require.NoError(t, json.Unmarshal(body, &claimed))
@@ -214,7 +214,7 @@ func claimOne(t *testing.T, adapter *http.Client, url string, watched grn.GRN, k
 func renewOne(t *testing.T, adapter *http.Client, url string, watched grn.GRN, claim machinegen.Claim) machinegen.Claim {
 	t.Helper()
 	status, body := machineSend(t, adapter, http.MethodPost,
-		url+"/agents/"+pathEscape(watched.String())+"/claims/"+claim.Id+"/renewal", "")
+		url+"/bots/"+pathEscape(watched.String())+"/claims/"+claim.Id+"/renewal", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	var renewed machinegen.Claim
 	require.NoError(t, json.Unmarshal(body, &renewed))
@@ -226,6 +226,6 @@ func renewOne(t *testing.T, adapter *http.Client, url string, watched grn.GRN, c
 func completeOne(t *testing.T, adapter *http.Client, url string, watched grn.GRN, claim machinegen.Claim) {
 	t.Helper()
 	status, body := machineSend(t, adapter, http.MethodPost,
-		url+"/agents/"+pathEscape(watched.String())+"/claims/"+claim.Id+"/completion", "")
+		url+"/bots/"+pathEscape(watched.String())+"/claims/"+claim.Id+"/completion", "")
 	require.Equal(t, http.StatusNoContent, status, string(body))
 }

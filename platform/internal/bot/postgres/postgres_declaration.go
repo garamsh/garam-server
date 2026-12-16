@@ -43,15 +43,15 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 			generation = current.Generation + 1
 		case errors.Is(err, pgx.ErrNoRows):
 			// An identifier no declaration holds was placed on a record
-			// since deleted, or is new. It may still name an agent
+			// since deleted, or is new. It may still name a bot
 			// record of the organization, whose identifier space a
 			// declared bot shares (ADR-0189 decision 1).
-			agent, err := q.AgentRecordExists(ctx, bot.BotGRN(g.Organization, id).String())
+			held, err := q.BotRecordExists(ctx, bot.BotGRN(g.Organization, id).String())
 			if err != nil {
-				return pgxerr.Classify(err, "read agent record", nil, nil)
+				return pgxerr.Classify(err, "read bot record", nil, nil)
 			}
-			if agent {
-				return bot.ErrDeclarationIDHeldByAgent
+			if held {
+				return bot.ErrDeclarationIDHeldByBot
 			}
 			reserved, err := q.ReserveDeclarationID(ctx, id)
 			if err != nil {

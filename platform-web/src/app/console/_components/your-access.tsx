@@ -81,7 +81,7 @@ function HoldersLine({ holders }: { holders: Holders }) {
                 name={name}
                 className="size-5"
               />
-              <span className={holder.type === "agent" ? "font-mono" : ""}>
+              <span className={holder.type === "bot" ? "font-mono" : ""}>
                 {name}
               </span>
             </li>

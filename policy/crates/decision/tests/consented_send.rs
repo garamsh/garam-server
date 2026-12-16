@@ -1,4 +1,4 @@
-//! The one exception to tenant isolation: a send between two agents
+//! The one exception to tenant isolation: a send between two bots
 //! of two organizations that each consent to the other (ADR-0147).
 
 #![cfg(test)]
@@ -78,14 +78,14 @@ fn both_halves_lift_isolation_for_a_send_and_for_no_other_action() {
 }
 
 #[test]
-fn a_user_does_not_send_across_organizations_on_an_agents_consent() {
+fn a_user_does_not_send_across_organizations_on_an_bots_consent() {
     let world = World::consenting(&[GLOBEX], &[ACME]);
     let everything = policy("everything", "permit (principal, action, resource);");
     let policies = world.compose(&[], &[everything]);
     let request = world
         .engine
         .request(&evaluation(LEE, "iam:message.send", RIVAL));
-    // `message.send` asks of an agent, so a user cannot even be asked.
+    // `message.send` asks of a bot, so a user cannot even be asked.
     assert!(request.is_err(), "a user was admitted as a sender");
     let control = world.ask(&policies, BOT, "iam:message.send", RIVAL);
     assert_eq!(control.outcome, Outcome::Allow);

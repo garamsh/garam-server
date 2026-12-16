@@ -28,7 +28,7 @@ type Execution struct {
 	changed    chan struct{}
 }
 
-// NewFencedExecution is the execution of an agent whose protected calls
+// NewFencedExecution is the execution of a bot whose protected calls
 // carry an activation's token, closed until one is held.
 func NewFencedExecution() *Execution {
 	return &Execution{gate: gateClosed, changed: make(chan struct{})}

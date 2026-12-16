@@ -142,9 +142,9 @@ describe("Home", () => {
 
   it("says nothing it can read is failing when nothing is", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [
+          bots: [
             {
               ...reportedAgent,
               provisioningState: "ready",
@@ -163,7 +163,7 @@ describe("Home", () => {
   });
 
   it("says it could not read the agents rather than that nothing is failing", async () => {
-    server.use(refuse("agents"));
+    server.use(refuse("bots"));
 
     await renderServerComponent(HomePage(params("acme")));
 
@@ -173,7 +173,7 @@ describe("Home", () => {
   });
 
   it("claims nothing for a reader who can see little", async () => {
-    server.use(refuse("groups"), refuse("agents"));
+    server.use(refuse("groups"), refuse("bots"));
 
     await renderServerComponent(HomePage(params("acme")));
 

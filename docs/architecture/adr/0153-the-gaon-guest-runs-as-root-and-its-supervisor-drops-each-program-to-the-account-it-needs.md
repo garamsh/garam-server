@@ -16,7 +16,7 @@ Secret-sourced file.
 
 ADR-0151 item 3 says the supervisor runs the three programs "as one
 user", and the build issue read that as "user 65532 as in the runner".
-That is not the runner's shape. [agents.md](../agents.md) §The host's
+That is not the runner's shape. [agents.md](../bot-records.md) §The host's
 runner starts the runtime and the adapter as 65532 with no capability,
 and the workspace as root with five capabilities (`SETUID`, `SETGID`,
 `CHOWN`, `SYS_ADMIN`, `KILL`) and `SHERLOCK_EXEC_UID` 10001, so an

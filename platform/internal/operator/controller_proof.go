@@ -13,15 +13,15 @@ import (
 type ControllerProof struct {
 	Controller grn.GRN
 	Org        grn.GRN
-	// Agent is the named agent's current placement on the controller,
-	// nil where no agent was named.
-	Agent *ProvenAgent
+	// Bot is the named bot's current placement on the controller,
+	// nil where no bot was named.
+	Bot *ProvenBot
 }
 
-// ProvenAgent is an agent currently assigned to the proven controller,
+// ProvenBot is a bot currently assigned to the proven controller,
 // and that assignment's epoch, which is opaque.
-type ProvenAgent struct {
-	Agent grn.GRN
+type ProvenBot struct {
+	Bot   grn.GRN
 	Epoch string
 }
 
@@ -35,11 +35,11 @@ var (
 	// current grant does not cover for iam:bot.activate.
 	ErrControllerNotDelegated = errorx.New(errorx.KindPermissionDenied,
 		"the delegation does not cover iam:bot.activate for this controller")
-	// ErrAgentNotFound is one answer for an agent that is not an agent
+	// ErrBotNotFound is one answer for a bot that is not a bot
 	// of the caller's organization or is assigned nowhere.
-	ErrAgentNotFound = errorx.New(errorx.KindNotFound, "agent not found")
-	// ErrAgentElsewhere refuses an agent assigned to another controller.
-	ErrAgentElsewhere = errorx.New(errorx.KindPermissionDenied, "the agent is not assigned to this controller")
+	ErrBotNotFound = errorx.New(errorx.KindNotFound, "bot not found")
+	// ErrBotElsewhere refuses a bot assigned to another controller.
+	ErrBotElsewhere = errorx.New(errorx.KindPermissionDenied, "the bot is not assigned to this controller")
 )
 
 // ParseController parses the controller a hosted operator names. One

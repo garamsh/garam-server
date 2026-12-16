@@ -17,10 +17,10 @@ import (
 // checkPermissions does, and the bound is the same.
 const maxHolderCandidates = maxPermissionChecks
 
-// ListPermissionHolders answers which members and agents of the org
+// ListPermissionHolders answers which members and bots of the org
 // the policy service allows the action on the resource, a page of
 // candidates at a time, each asked as enforcement asks it, as a probe.
-// Requires iam:org.member-list; agents are asked only where the caller
+// Requires iam:org.member-list; bots are asked only where the caller
 // also holds iam:bot.read.
 func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListPermissionHoldersParams) {
 	u, err := s.currentUser(r)
@@ -97,16 +97,16 @@ func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, o
 // come.
 const (
 	holderKindMember = "member"
-	holderKindAgent  = "agent"
+	holderKindBot    = "bot"
 )
 
 // cursor names a candidate by its kind, which orders the members
-// before the agents, and its GRN, which orders each kind.
+// before the bots, and its GRN, which orders each kind.
 func (c holderCandidate) cursor() listfilter.Cursor {
 	if c.member != nil {
 		return listfilter.Cursor{Key: holderKindMember, ID: c.grn.String()}
 	}
-	return listfilter.Cursor{Key: holderKindAgent, ID: c.grn.String()}
+	return listfilter.Cursor{Key: holderKindBot, ID: c.grn.String()}
 }
 
 // candidatesAfter answers the candidates that come after the one after
@@ -117,7 +117,7 @@ func candidatesAfter(candidates []holderCandidate, after listfilter.Cursor) ([]h
 	if after.IsZero() {
 		return candidates, nil
 	}
-	rank := map[string]int{holderKindMember: 0, holderKindAgent: 1}
+	rank := map[string]int{holderKindMember: 0, holderKindBot: 1}
 	at, ok := rank[after.Key]
 	if !ok {
 		return nil, listfilter.ErrToken
@@ -137,14 +137,14 @@ func candidatesAfter(candidates []holderCandidate, after listfilter.Cursor) ([]h
 }
 
 // holderCandidate is one principal a page may ask about: a member, or
-// an agent where member is nil.
+// a bot where member is nil.
 type holderCandidate struct {
 	grn    grn.GRN
 	member *org.Membership
 }
 
 // holderCandidates is the org's members in ascending GRN order, then,
-// where c may read agents, its agents in the same order.
+// where c may read bots, its bots in the same order.
 func (s *Server) holderCandidates(r *http.Request, c *caller) ([]holderCandidate, error) {
 	members, err := s.orgs.ListMembers(r.Context(), c.org)
 	if err != nil {
@@ -154,15 +154,15 @@ func (s *Server) holderCandidates(r *http.Request, c *caller) ([]holderCandidate
 	for _, m := range members {
 		candidates = append(candidates, holderCandidate{grn: m.User, member: m})
 	}
-	readsAgents, err := s.allows(r, c, c.org, org.ActionAgentRead)
-	if err != nil || !readsAgents {
+	readsBots, err := s.allows(r, c, c.org, org.ActionBotRead)
+	if err != nil || !readsBots {
 		return candidates, err
 	}
-	agents, err := s.agents.ListByOrg(r.Context(), c.org, listfilter.Filter{})
+	bots, err := s.bots.ListByOrg(r.Context(), c.org, listfilter.Filter{})
 	if err != nil {
 		return nil, err
 	}
-	for _, a := range agents {
+	for _, a := range bots {
 		candidates = append(candidates, holderCandidate{grn: a.GRN})
 	}
 	return candidates, nil
@@ -188,7 +188,7 @@ func (s *Server) holdersAmong(r *http.Request, candidates []holderCandidate, tar
 	}
 	holders := []apigen.PermissionHolder{}
 	for _, cand := range candidates {
-		holder := apigen.PermissionHolder{Type: apigen.HolderAgent, Grn: cand.grn.String()}
+		holder := apigen.PermissionHolder{Type: apigen.HolderBot, Grn: cand.grn.String()}
 		if cand.member != nil {
 			u, ok := byGRN[cand.grn]
 			if !ok {

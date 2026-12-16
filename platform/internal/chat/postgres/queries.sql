@@ -1,7 +1,7 @@
 -- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = @org_grn AND m.user_grn = @who)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = @org_grn AND a.grn = @who)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn AND a.grn = @who)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
  OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
             WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned

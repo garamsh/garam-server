@@ -3,7 +3,7 @@ package machineapi
 import (
 	"net/http"
 
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
 )
@@ -18,8 +18,8 @@ type contractValue struct {
 
 var (
 	authorityValues  = contractValue{operator.TokenAuthorityContractVersion, operator.ErrUnsupportedTokenAuthorityContract}
-	executionValues  = contractValue{agent.TokenExecutionContractVersion, agent.ErrUnsupportedTokenExecutionContract}
-	enrollmentValues = contractValue{agent.TokenEnrollmentContractVersion, agent.ErrUnsupportedTokenEnrollmentContract}
+	executionValues  = contractValue{bot.TokenExecutionContractVersion, bot.ErrUnsupportedTokenExecutionContract}
+	enrollmentValues = contractValue{bot.TokenEnrollmentContractVersion, bot.ErrUnsupportedTokenEnrollmentContract}
 	deliveryValues   = contractValue{message.TokenDeliveryContractVersion, message.ErrUnsupportedTokenDeliveryContract}
 )
 

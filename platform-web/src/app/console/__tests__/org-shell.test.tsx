@@ -252,7 +252,7 @@ describe("what the shell reads", () => {
     expect([...asked].sort()).toEqual([
       "GET /v1/me",
       "GET /v1/orgs",
-      "GET /v1/orgs/acme/agents",
+      "GET /v1/orgs/acme/bots",
       "GET /v1/orgs/acme/chat",
       "GET /v1/orgs/acme/groups",
       "GET /v1/orgs/acme/members",
@@ -292,8 +292,8 @@ function answerChats(
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-      HttpResponse.json({ agents: [] }),
+    http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+      HttpResponse.json({ bots: [] }),
     ),
   );
 }

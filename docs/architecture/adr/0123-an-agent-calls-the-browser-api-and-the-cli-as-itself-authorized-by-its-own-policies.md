@@ -213,7 +213,7 @@ its assignee keeps current.**
 - The responsibility documents this changes are paired in this pull
   request: [machine-identity.md](../machine-identity.md),
   [authz.md](../authz.md), [api-surface.md](../api-surface.md),
-  [cli.md](../cli.md), [agents.md](../agents.md) and
+  [cli.md](../cli.md), [agents.md](../bot-records.md) and
   [audit.md](../audit.md).
 
 ## Signs the decision was wrong

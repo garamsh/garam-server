@@ -15,7 +15,7 @@ import {
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
-const AGENT = { type: "agent", id: "9f2ac1b40d8e7a35" } as const;
+const AGENT = { type: "bot", id: "9f2ac1b40d8e7a35" } as const;
 
 const ACTIONS: AccessAction[] = [
   {

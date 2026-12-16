@@ -8,16 +8,16 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 )
 
-// CreateManagedAgent creates an agent assigned to a controller for the
+// CreateManagedBot creates a bot assigned to a controller for the
 // hosted control service calling, under a member's iam:bot.create
 // reference (ADR-0077). The caller's own credential and registration
 // are read again first, as on every lifecycle decision. Creation opens
-// the agent's lineage under managed-enrollment.v1 and v2 alike; under
-// v2 its assignee then mints the agent's tokens in it (ADR-0100).
-func (s *Server) CreateManagedAgent(w http.ResponseWriter, r *http.Request, controllerGRN machinegen.ControllerGrn, params machinegen.CreateManagedAgentParams) {
+// the bot's lineage under managed-enrollment.v1 and v2 alike; under
+// v2 its assignee then mints the bot's access tokens in it (ADR-0100).
+func (s *Server) CreateManagedBot(w http.ResponseWriter, r *http.Request, controllerGRN machinegen.ControllerGrn, params machinegen.CreateManagedBotParams) {
 	if !served(w, params.EnrollmentContractVersion, enrollmentValues) {
 		return
 	}
@@ -33,12 +33,12 @@ func (s *Server) CreateManagedAgent(w http.ResponseWriter, r *http.Request, cont
 		writeError(w, errorx.Wrap(err, "controller", errorx.KindInvalidArgument))
 		return
 	}
-	var body machinegen.ManagedAgentRequest
+	var body machinegen.ManagedBotRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, errorx.Wrap(err, "managed agent", errorx.KindInvalidArgument))
+		writeError(w, errorx.Wrap(err, "managed bot", errorx.KindInvalidArgument))
 		return
 	}
-	requestID, err := agent.ParseRequestID(body.RequestId)
+	requestID, err := bot.ParseRequestID(body.RequestId)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -48,29 +48,29 @@ func (s *Server) CreateManagedAgent(w http.ResponseWriter, r *http.Request, cont
 		writeError(w, err)
 		return
 	}
-	creation, created, err := s.executions.CreateManaged(r.Context(), caller, agent.ManagedCreationInput{
+	creation, created, err := s.executions.CreateManaged(r.Context(), caller, bot.ManagedCreationInput{
 		Controller: controller, RequestID: requestID, OperationRef: body.OperationRef, Name: name,
 	})
 	if err != nil {
 		writeError(w, withinBudget(r, err))
 		return
 	}
-	if err := s.awaitMarks(r.Context(), agentMark(creation.Agent)); err != nil {
+	if err := s.awaitMarks(r.Context(), botMark(creation.Bot)); err != nil {
 		writeError(w, withinBudget(r, err))
 		return
 	}
-	writeJSON(w, createdOrReplayed(created), machinegen.ManagedAgent{
-		Grn: creation.Agent.String(), Epoch: strconv.Itoa(creation.Epoch),
+	writeJSON(w, createdOrReplayed(created), machinegen.ManagedBot{
+		Grn: creation.Bot.String(), Epoch: strconv.Itoa(creation.Epoch),
 	})
 }
 
 // optionalName parses a name a body may carry, nil where it carries
 // none (ADR-0119).
-func optionalName(sent *string) (*agent.Name, error) {
+func optionalName(sent *string) (*bot.Name, error) {
 	if sent == nil {
 		return nil, nil
 	}
-	n, err := agent.ParseName(*sent)
+	n, err := bot.ParseName(*sent)
 	if err != nil {
 		return nil, err
 	}

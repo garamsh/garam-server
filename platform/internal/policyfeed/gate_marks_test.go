@@ -38,9 +38,9 @@ func TestGate_AwaitMarksReadsEachKindByItsOwnRead(t *testing.T) {
 			}},
 		{"scoped link", policyfeed.Entity{Type: policyfeed.ScopedRoleLinkType, ID: "grn:acme/iam/group/g"},
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/group/g", s.owner) }},
-		{"entity", policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/bot/a"},
+		{"entity", policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"},
 			func(t *testing.T, s *pendingStore) {
-				assert.Equal(t, policyfeed.Entity{Type: policyfeed.AgentType, ID: "grn:acme/iam/bot/a"}, s.entity)
+				assert.Equal(t, policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"}, s.entity)
 			}},
 	}
 	for _, c := range cases {
@@ -122,7 +122,7 @@ func TestGate_AwaitMarksReadsOnlyTheMarksStillPending(t *testing.T) {
 
 	err := policyfeed.NewGate(store, &wakeCounter{}, time.Second).
 		AwaitMarks(context.Background(), []policyfeed.Entity{
-			{Type: policyfeed.AgentType, ID: "settled"}, {Type: policyfeed.AgentType, ID: "held"}})
+			{Type: policyfeed.BotType, ID: "settled"}, {Type: policyfeed.BotType, ID: "held"}})
 
 	require.NoError(t, err)
 	assert.Equal(t, 3, store.reads["held"], "read until delivered")

@@ -6,7 +6,7 @@
 //
 // `adapter` is the one command that serves nothing and connects
 // outward: the delivery loop docs/architecture/adapter.md specifies,
-// run beside one agent by whoever deploys that agent.
+// run beside one bot by whoever deploys that bot.
 //
 // Every serve command answers the two probes internal/health mounts —
 // liveness and readiness — on a listener that asks for no credential:
@@ -55,7 +55,7 @@
 //	                       the client address, and any other peer must
 //	                       not send one (default: none, ADR-0200)
 //	GARAM_MACHINE_SERVER_ROOT_FILE  the garam server root that signed the
-//	                       pair above, PEM, answered beside every agent
+//	                       pair above, PEM, answered beside every bot
 //	                       token and supervisor credential garam issues
 //	                       (required for serve machine)
 //	GARAM_CA_KEY_FILE      hex-encoded key-encryption key the message
@@ -94,17 +94,17 @@
 //	                       optional for serve api and serve machine —
 //	                       unset, no key is issued and the exchange
 //	                       answers 503)
-//	GARAM_AGENT_TOKEN_LIFETIME  how long an agent token garam mints is
-//	                       accepted (default "1h"; internal/agent bounds
+//	GARAM_BOT_ACCESS_TOKEN_LIFETIME  how long a bot access token garam mints is
+//	                       accepted (default "1h"; internal/bot bounds
 //	                       it to 20m-24h)
-//	GARAM_ADAPTER_AGENT    GRN of the agent the adapter carries messages
+//	GARAM_ADAPTER_AGENT    GRN of the bot the adapter carries messages
 //	                       for, which the gateway serves it under too
 //	                       (required for adapter)
 //	GARAM_ADAPTER_MACHINE_URL  base URL of the machine listener it claims
 //	                       from (required for adapter)
-//	GARAM_ADAPTER_GATEWAY_URL  base URL of the agent platform's gateway
+//	GARAM_ADAPTER_GATEWAY_URL  base URL of the bot platform's gateway
 //	                       (default "http://127.0.0.1:8080")
-//	GARAM_ADAPTER_TOKEN_FILE  the agent token garam accepts, read before
+//	GARAM_ADAPTER_TOKEN_FILE  the bot access token garam accepts, read before
 //	                       every call to garam (required for adapter)
 //	GARAM_ADAPTER_CONTROL_TOKEN_FILE  the token the lifecycle authority
 //	                       accepts, read before every call to it
@@ -245,7 +245,7 @@ const (
 	envApplePrivateKeyFile       envName = "APPLE_PRIVATE_KEY_FILE"
 	envAppleRedirectURL          envName = "APPLE_REDIRECT_URL"
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
-	envAgentTokenLifetime        envName = "GARAM_AGENT_TOKEN_LIFETIME"
+	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envBotUsageDefaultHours      envName = "GARAM_BOT_USAGE_DEFAULT_HOURS"
 	envBotUsageWarnPercent       envName = "GARAM_BOT_USAGE_WARN_PERCENT"
@@ -266,7 +266,7 @@ const (
 	envTransitIdentityFile       envName = "GARAM_TRANSIT_IDENTITY_FILE"
 	envTransitAuthMount          envName = "GARAM_TRANSIT_AUTH_MOUNT"
 	envTransitAuthRole           envName = "GARAM_TRANSIT_AUTH_ROLE"
-	envAdapterAgent              envName = "GARAM_ADAPTER_AGENT"
+	envAdapterBot                envName = "GARAM_ADAPTER_AGENT"
 	envAdapterMachineURL         envName = "GARAM_ADAPTER_MACHINE_URL"
 	envAdapterGatewayURL         envName = "GARAM_ADAPTER_GATEWAY_URL"
 	envAdapterTokenFile          envName = "GARAM_ADAPTER_TOKEN_FILE"
@@ -359,16 +359,16 @@ func botUsagePolicy() (bot.UsagePolicy, error) {
 	return p, nil
 }
 
-// agentTokenLifetime reads how long an agent token is accepted; unset
-// is zero, which agent.NewService takes as its default.
-func agentTokenLifetime() (time.Duration, error) {
-	raw := envOr(envAgentTokenLifetime, "")
+// botAccessTokenLifetime reads how long a bot access token is accepted; unset
+// is zero, which bot.NewRecordService takes as its default.
+func botAccessTokenLifetime() (time.Duration, error) {
+	raw := envOr(envBotAccessTokenLifetime, "")
 	if raw == "" {
 		return 0, nil
 	}
 	lifetime, err := time.ParseDuration(raw)
 	if err != nil {
-		return 0, errorx.Wrap(err, string(envAgentTokenLifetime), errorx.KindInvalidArgument)
+		return 0, errorx.Wrap(err, string(envBotAccessTokenLifetime), errorx.KindInvalidArgument)
 	}
 	return lifetime, nil
 }

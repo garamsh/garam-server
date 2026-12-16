@@ -50,50 +50,50 @@ const (
 type Operation string
 
 const (
-	// OperationAgentCreate registers an agent from an immutable template
+	// OperationBotCreate registers a bot from an immutable template
 	// or profile the Operator already allows.
-	OperationAgentCreate Operation = "iam:bot.create"
-	// OperationAgentConfigure changes an agent's execution settings: a
+	OperationBotCreate Operation = "iam:bot.create"
+	// OperationBotConfigure changes a bot's execution settings: a
 	// high-trust action no member role grants.
-	OperationAgentConfigure Operation = "iam:bot.configure"
-	// OperationAgentActivate bounds the hosted operator's own lifecycle
+	OperationBotConfigure Operation = "iam:bot.configure"
+	// OperationBotActivate bounds the hosted operator's own lifecycle
 	// authority (ADR-0078). No member mints it.
-	OperationAgentActivate Operation = "iam:bot.activate"
-	// OperationAgentRecover replaces an agent's credential lineage: a
+	OperationBotActivate Operation = "iam:bot.activate"
+	// OperationBotRecover replaces a bot's credential lineage: a
 	// high-trust action no member role grants, minted for one exact
 	// recovery request (ADR-0078).
-	OperationAgentRecover Operation = "iam:bot.recover"
-	// OperationTemplateRead reads the Operator's published agent
+	OperationBotRecover Operation = "iam:bot.recover"
+	// OperationTemplateRead reads the Operator's published bot
 	// templates (#1170).
 	OperationTemplateRead Operation = "iam:bot-template.read"
 	// OperationTemplatePublish publishes the next immutable version of an
-	// Operator template. It edits no agent created from an earlier one.
+	// Operator template. It edits no bot created from an earlier one.
 	OperationTemplatePublish Operation = "iam:bot-template.publish"
 	// OperationProfileRead reads the Operator's published execution
 	// profiles. Publishing one stays with the deployment.
 	OperationProfileRead Operation = "iam:execution-profile.read"
-	// OperationExecutionRead reads an agent's pending, rendered and
-	// runtime-reported execution. Reading the agent's identity, which
+	// OperationExecutionRead reads a bot's pending, rendered and
+	// runtime-reported execution. Reading the bot's identity, which
 	// iam:bot.read is, grants none of it.
 	OperationExecutionRead Operation = "iam:bot.execution-read"
 	// OperationOperatorRead reads what the Operator reports for every
 	// operator of the organization: its images and its last contact
 	// (#1374). It is the action a member already holds to list them.
 	OperationOperatorRead Operation = "iam:operator.read"
-	// OperationAgentReplace moves an existing agent to another
+	// OperationBotReplace moves an existing bot to another
 	// controller under its GRN, in a new lineage: a high-trust action
 	// no member role grants. Its authority binds the controller the
-	// agent moves to, which the grant covers beside the one it is on
+	// bot moves to, which the grant covers beside the one it is on
 	// (ADR-0107).
-	OperationAgentReplace Operation = "iam:bot.replace"
+	OperationBotReplace Operation = "iam:bot.replace"
 )
 
 // ParseOperation parses an operation a grant may carry.
 func ParseOperation(s string) (Operation, error) {
 	switch o := Operation(s); o {
-	case OperationAgentCreate, OperationAgentConfigure, OperationAgentActivate, OperationAgentRecover,
+	case OperationBotCreate, OperationBotConfigure, OperationBotActivate, OperationBotRecover,
 		OperationTemplateRead, OperationTemplatePublish, OperationProfileRead, OperationExecutionRead,
-		OperationOperatorRead, OperationAgentReplace:
+		OperationOperatorRead, OperationBotReplace:
 		return o, nil
 	}
 	return "", errorx.New(errorx.KindInvalidArgument, "unknown operation "+s)
@@ -102,21 +102,21 @@ func ParseOperation(s string) (Operation, error) {
 // IsMintable reports whether a member can hand the operation to an
 // operator request by request.
 func (o Operation) IsMintable() bool {
-	return o == OperationAgentCreate || o.TargetsAgent() || o.TargetsOrg()
+	return o == OperationBotCreate || o.TargetsBot() || o.TargetsOrg()
 }
 
-// TargetsAgent reports whether the operation acts on an existing agent:
-// it is authorized on that agent and bound to where the agent runs when
+// TargetsBot reports whether the operation acts on an existing bot:
+// it is authorized on that bot and bound to where the bot runs when
 // it is minted.
-func (o Operation) TargetsAgent() bool {
-	return o == OperationAgentConfigure || o == OperationAgentRecover || o == OperationExecutionRead ||
-		o == OperationAgentReplace
+func (o Operation) TargetsBot() bool {
+	return o == OperationBotConfigure || o == OperationBotRecover || o == OperationExecutionRead ||
+		o == OperationBotReplace
 }
 
 // BindsDestination reports whether an authority for the operation
-// binds the controller it moves the agent to.
+// binds the controller it moves the bot to.
 func (o Operation) BindsDestination() bool {
-	return o == OperationAgentReplace
+	return o == OperationBotReplace
 }
 
 // TargetsOrg reports whether the operation acts on what the Operator

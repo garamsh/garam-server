@@ -18,7 +18,7 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machineapi"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/operator"
@@ -45,21 +45,21 @@ func exchange(t *testing.T, client *http.Client, url, header, version, body stri
 	return resp.StatusCode, resp.Header.Get("Garam-Contract-Version"), string(answered)
 }
 
-// supervisorService is an agent.SupervisorService answering a token
+// supervisorService is a bot.SupervisorService answering a token
 // for the one credential it was given. Approving, enrolling and
 // revoking reach it through the embedded interface and panic: no test
 // here drives them.
 type supervisorService struct {
-	agent.SupervisorService
+	bot.SupervisorService
 	supervisor grn.GRN
 	credential string
 }
 
-func (s *supervisorService) Exchange(_ context.Context, credential string) (*agent.SupervisorToken, error) {
+func (s *supervisorService) Exchange(_ context.Context, credential string) (*bot.SupervisorToken, error) {
 	if credential != s.credential {
-		return nil, agent.ErrSupervisorCredentialInvalid
+		return nil, bot.ErrSupervisorCredentialInvalid
 	}
-	return &agent.SupervisorToken{Value: "garam_st_answered", Supervisor: s.supervisor,
+	return &bot.SupervisorToken{Value: "garam_st_answered", Supervisor: s.supervisor,
 		ExpiresAt: time.Date(2026, time.October, 9, 13, 0, 0, 0, time.UTC)}, nil
 }
 
@@ -72,9 +72,9 @@ func (s *supervisorService) Exchange(_ context.Context, credential string) (*age
 // supervisor does not hold, and is refused as any other (ADR-0117).
 func TestServer_ExchangesASupervisorsCredentialForAToken(t *testing.T) {
 	subject := operatorGRN("acme")
-	supervisor := grn.New("acme", agent.ServiceTypeSupervisor, "host-1")
+	supervisor := grn.New("acme", bot.ServiceTypeSupervisor, "host-1")
 	supervisors := &supervisorService{supervisor: supervisor, credential: "garam_sc_held"}
-	url, _ := serveTLS(t, machineapi.NewServer(&agentService{}, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, supervisors, nil, stubKeyring{}), subject)
+	url, _ := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, supervisors, nil, stubKeyring{}), subject)
 	client := anonymous(t)
 
 	status, version, body := exchange(t, client, url, "Garam-Credential garam_sc_held", operator.TokenContractVersion, `{}`)
@@ -180,20 +180,20 @@ func tokenRequest(t *testing.T, client *http.Client, method, url, token string, 
 	return resp.StatusCode, resp.Header.Get("Garam-Contract-Version"), string(answered)
 }
 
-// TestServer_MintsAnAgentTokenForTheCallingOperator is the mint seen
+// TestServer_MintsABotAccessTokenForTheCallingOperator is the mint seen
 // from the wire: the operator's token reaches the route, what it passes
-// on is the caller, the agent and the audience, and the answer carries
+// on is the caller, the bot and the audience, and the answer carries
 // the token, its epoch and the server root. A request missing its
 // contract value is refused naming machine-token.v1, and one naming
 // another is refused too, so what admitted the first is the value.
-func TestServer_MintsAnAgentTokenForTheCallingOperator(t *testing.T) {
+func TestServer_MintsABotAccessTokenForTheCallingOperator(t *testing.T) {
 	controller := operatorGRN("acme")
-	bot := agentGRN("acme", "0a1b2c3d4e5f6071")
-	agents := &agentService{}
-	srv := machineapi.NewServer(agents, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
+	subject := botGRN("acme", "0a1b2c3d4e5f6071")
+	bots := &botService{}
+	srv := machineapi.NewServer(bots, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
 	url, _ := serveTLSTokens(t, srv, controller, presentedTokens{"garam_ot_live": controller})
 	client := anonymous(t)
-	path := url + "/agents/" + neturl.PathEscape(bot.String()) + "/tokens"
+	path := url + "/bots/" + neturl.PathEscape(subject.String()) + "/tokens"
 	contract := map[string]string{"Garam-Contract-Version": operator.TokenContractVersion}
 
 	hosted := grn.New("acme", operator.ServiceType, "control")
@@ -201,17 +201,17 @@ func TestServer_MintsAnAgentTokenForTheCallingOperator(t *testing.T) {
 		`{"audience":"`+hosted.String()+`"}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	assert.Equal(t, operator.TokenContractVersion, version)
-	var token machinegen.AgentToken
+	var token machinegen.BotAccessToken
 	require.NoError(t, json.Unmarshal([]byte(body), &token))
-	assert.True(t, strings.HasPrefix(token.Token, agent.AccessTokenPrefix))
-	assert.Equal(t, bot.String(), token.Grn)
+	assert.True(t, strings.HasPrefix(token.Token, bot.AccessTokenPrefix))
+	assert.Equal(t, subject.String(), token.Grn)
 	assert.Equal(t, 3, token.Epoch)
 	assert.Equal(t, "server root", token.ServerRootPem)
 	require.NotNil(t, token.Audience)
 	assert.Equal(t, hosted.String(), *token.Audience)
-	require.Len(t, agents.calls, 1)
-	assert.Equal(t, call{operator: controller, subject: bot}, agents.calls[0])
-	assert.Equal(t, &hosted, agents.audiences[0])
+	require.Len(t, bots.calls, 1)
+	assert.Equal(t, call{operator: controller, subject: subject}, bots.calls[0])
+	assert.Equal(t, &hosted, bots.audiences[0])
 
 	status, version, _ = tokenRequest(t, client, http.MethodPost, path, "garam_ot_live", nil, `{}`)
 	assert.Equal(t, http.StatusBadRequest, status)
@@ -219,26 +219,48 @@ func TestServer_MintsAnAgentTokenForTheCallingOperator(t *testing.T) {
 	status, _, _ = tokenRequest(t, client, http.MethodPost, path, "garam_ot_live",
 		map[string]string{"Garam-Contract-Version": "machine-token.v0"}, `{}`)
 	assert.Equal(t, http.StatusBadRequest, status)
-	assert.Len(t, agents.calls, 1, "neither refusal reached the domain")
+	assert.Len(t, bots.calls, 1, "neither refusal reached the domain")
 }
 
-// TestServer_AnAgentTokenCarriesItsExecutionTokenInAHeaderOfItsOwn
-// holds the fence an agent token presents (ADR-0100): the token's
+// TestServer_AnswersTheFormerAgentRouteNotFound holds ADR-0330 decision
+// 1: the mint is served at its bot route alone, and the route it had
+// before the rename answers 404 without reaching the domain, beside a
+// call the bot route admits.
+func TestServer_AnswersTheFormerAgentRouteNotFound(t *testing.T) {
+	controller := operatorGRN("acme")
+	subject := neturl.PathEscape(botGRN("acme", "0a1b2c3d4e5f6071").String())
+	bots := &botService{}
+	srv := machineapi.NewServer(bots, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
+	url, _ := serveTLSTokens(t, srv, controller, presentedTokens{"garam_ot_live": controller})
+	client := anonymous(t)
+	contract := map[string]string{"Garam-Contract-Version": operator.TokenContractVersion}
+
+	status, _, body := tokenRequest(t, client, http.MethodPost, url+"/bots/"+subject+"/tokens", "garam_ot_live", contract, `{}`)
+	require.Equal(t, http.StatusCreated, status, body)
+	for _, path := range []string{"/agents/" + subject + "/tokens", "/agent-enrollments", "/operators/" + neturl.PathEscape(controller.String()) + "/managed-agents"} {
+		status, _, _ = tokenRequest(t, client, http.MethodPost, url+path, "garam_ot_live", contract, `{}`)
+		assert.Equal(t, http.StatusNotFound, status, path)
+	}
+	assert.Len(t, bots.calls, 1, "no former route reached the domain")
+}
+
+// TestServer_ABotAccessTokenCarriesItsExecutionTokenInAHeaderOfItsOwn
+// holds the fence a bot access token presents (ADR-0100): the token's
 // serial and dates are what the fence reads, and the execution token
-// travels in Garam-Execution because the agent token takes
+// travels in Garam-Execution because the bot access token takes
 // Authorization. An operator's token on the same route is refused, as
 // it carries no serial for the fence to read — so what admitted the
-// agent's is its credential and not the route admitting every token.
-func TestServer_AnAgentTokenCarriesItsExecutionTokenInAHeaderOfItsOwn(t *testing.T) {
-	bot := agentGRN("acme", "0a1b2c3d4e5f6071")
+// bot's is its credential and not the route admitting every token.
+func TestServer_ABotAccessTokenCarriesItsExecutionTokenInAHeaderOfItsOwn(t *testing.T) {
+	subject := botGRN("acme", "0a1b2c3d4e5f6071")
 	controller := operatorGRN("acme")
 	messages := &messageService{}
-	srv := machineapi.NewServer(&agentService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
-	url, _ := serveTLSTokens(t, srv, bot, presentedTokens{"garam_at_live": bot, "garam_ot_live": controller})
+	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
+	url, _ := serveTLSTokens(t, srv, subject, presentedTokens{"garam_at_live": subject, "garam_ot_live": controller})
 	client := anonymous(t)
-	execution, err := agent.NewToken()
+	execution, err := bot.NewToken()
 	require.NoError(t, err)
-	claims := url + "/agents/" + neturl.PathEscape(bot.String()) + "/claims"
+	claims := url + "/bots/" + neturl.PathEscape(subject.String()) + "/claims"
 
 	status, _, body := tokenRequest(t, client, http.MethodPost, claims, "garam_at_live",
 		map[string]string{"Garam-Execution": execution.String()}, "")
@@ -261,9 +283,9 @@ func TestServer_AnAgentTokenCarriesItsExecutionTokenInAHeaderOfItsOwn(t *testing
 // durable-delivery.v2 (ADR-0100, ADR-0118): a durable submission is
 // served under v2 and refused under the retired v1, naming v2.
 func TestServer_ADurableSubmissionIsServedUnderV2Alone(t *testing.T) {
-	bot := agentGRN("acme", "0a1b2c3d4e5f6071")
-	srv := machineapi.NewServer(&agentService{}, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
-	url, _ := serveTLSTokens(t, srv, bot, presentedTokens{"garam_at_live": bot})
+	subject := botGRN("acme", "0a1b2c3d4e5f6071")
+	srv := machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
+	url, _ := serveTLSTokens(t, srv, subject, presentedTokens{"garam_at_live": subject})
 	client := anonymous(t)
 
 	status, version, body := tokenRequest(t, client, http.MethodPost, url+"/outbox-messages", "garam_at_live",
@@ -281,18 +303,18 @@ func TestServer_ADurableSubmissionIsServedUnderV2Alone(t *testing.T) {
 }
 
 // TestServer_ABearerTokenTakesWhatAGaramTokenTakes holds the alias at
-// the routes (ADR-0102): the same agent token under Bearer is served
+// the routes (ADR-0102): the same bot access token under Bearer is served
 // under the v2 contract value and refused under v1 naming v2, and
 // carries its execution token in Garam-Execution. Each assertion is
 // made beside the same request under Garam-Token, which is what the
 // alias must equal.
 func TestServer_ABearerTokenTakesWhatAGaramTokenTakes(t *testing.T) {
-	bot := agentGRN("acme", "0a1b2c3d4e5f6071")
+	subject := botGRN("acme", "0a1b2c3d4e5f6071")
 	messages := &messageService{}
-	srv := machineapi.NewServer(&agentService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
-	url, _ := serveTLSTokens(t, srv, bot, presentedTokens{"garam_at_live": bot})
+	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, nil, stubKeyring{})
+	url, _ := serveTLSTokens(t, srv, subject, presentedTokens{"garam_at_live": subject})
 	client := anonymous(t)
-	execution, err := agent.NewToken()
+	execution, err := bot.NewToken()
 	require.NoError(t, err)
 
 	for _, scheme := range []string{"Garam-Token", "Bearer"} {
@@ -312,7 +334,7 @@ func TestServer_ABearerTokenTakesWhatAGaramTokenTakes(t *testing.T) {
 		assert.Contains(t, body, message.TokenDeliveryContractVersion, scheme)
 
 		before := len(messages.fences)
-		status, _, body = tokenRequest(t, client, http.MethodPost, url+"/agents/"+neturl.PathEscape(bot.String())+"/claims", "",
+		status, _, body = tokenRequest(t, client, http.MethodPost, url+"/bots/"+neturl.PathEscape(subject.String())+"/claims", "",
 			with(map[string]string{"Garam-Execution": execution.String()}), "")
 		require.Equal(t, http.StatusNoContent, status, "%s: %s", scheme, body)
 		require.Len(t, messages.fences, before+1, scheme)

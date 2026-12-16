@@ -1,6 +1,7 @@
 # ADR 0203: The agent-to-bot rename rewrites stored GRNs and keeps old names only where another repository reads them
 
-> Status: accepted
+> Status: accepted; decision 5 superseded by
+> [ADR-0330](./0330-the-machine-api-and-the-chart-setting-say-bot-with-no-alias.md)
 > Date: 2026-12-05
 
 Append-only: once merged, the body below is not rewritten. A fact later

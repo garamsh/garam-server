@@ -24,7 +24,7 @@ func gatewayAnswering(t *testing.T, answer http.HandlerFunc) *delivery.HTTPGatew
 	t.Helper()
 	server := httptest.NewServer(answer)
 	t.Cleanup(server.Close)
-	gateway, err := delivery.NewHTTPGateway(server.Client(), server.URL, agentGRN())
+	gateway, err := delivery.NewHTTPGateway(server.Client(), server.URL, botGRN())
 	require.NoError(t, err)
 	return gateway
 }
@@ -42,13 +42,13 @@ func TestHTTPGateway_PostCarriesGaramsIdentifierAndReadsTheRuntimesProgress(t *t
 	gateway := gatewayAnswering(t, func(w http.ResponseWriter, r *http.Request) {
 		route = r.URL.Path
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&sent))
-		writeJSON(w, status, map[string]string{"id": "message-1", "agent_id": agentGRN().String(), "status": wire})
+		writeJSON(w, status, map[string]string{"id": "message-1", "agent_id": botGRN().String(), "status": wire})
 	})
 
 	progress, err := gateway.Post(context.Background(), "message-1", `{"contract":"garam-message.v1"}`, "")
 	require.NoError(t, err)
 	assert.Equal(t, delivery.ProgressPending, progress)
-	assert.Equal(t, "/agents/"+agentGRN().String()+"/messages", route)
+	assert.Equal(t, "/agents/"+botGRN().String()+"/messages", route)
 	assert.Equal(t, map[string]any{"id": "message-1", "content": `{"contract":"garam-message.v1"}`}, sent)
 
 	status, wire = http.StatusOK, "completed"
@@ -154,13 +154,13 @@ func TestHTTPGateway_LookupReadsWhetherTheRuntimeCompletedAMessage(t *testing.T)
 	progress, err := gateway.Lookup(context.Background(), "message-1")
 	require.NoError(t, err)
 	assert.Equal(t, delivery.ProgressCompleted, progress)
-	assert.Equal(t, "/agents/"+agentGRN().String()+"/messages/message-1", route)
+	assert.Equal(t, "/agents/"+botGRN().String()+"/messages/message-1", route)
 }
 
 // runtimeStatus is the status body the runtime serves at v0.1.0.
 func runtimeStatus() map[string]any {
 	return map[string]any{
-		"contract_version": 1, "agent_id": agentGRN().String(), "assignment_epoch": "3",
+		"contract_version": 1, "agent_id": botGRN().String(), "assignment_epoch": "3",
 		"generation": strings.Repeat("a", 32), "config_revision": "7", "state": "serving",
 		"started_at": "2026-10-05T01:02:03Z",
 	}
@@ -168,7 +168,7 @@ func runtimeStatus() map[string]any {
 
 // TestHTTPGateway_StatusReadsOnlyARuntimeItCanActivateFor holds the
 // status read to what an activation can be asked for: another status
-// version, another agent, no generation and an undefined state are each
+// version, another bot, no generation and an undefined state are each
 // refused. The status as the runtime serves it is the control.
 func TestHTTPGateway_StatusReadsOnlyARuntimeItCanActivateFor(t *testing.T) {
 	var route string
@@ -178,15 +178,15 @@ func TestHTTPGateway_StatusReadsOnlyARuntimeItCanActivateFor(t *testing.T) {
 	})
 	status, err := gateway.Status(context.Background())
 	require.NoError(t, err, "the control: the status the runtime serves")
-	assert.Equal(t, "/agents/"+agentGRN().String()+"/status", route)
+	assert.Equal(t, "/agents/"+botGRN().String()+"/status", route)
 	assert.Equal(t, delivery.RuntimeStatus{
-		Agent: agentGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
+		Bot: botGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
 		State: delivery.RuntimeServing, StartedAt: time.Date(2026, 10, 5, 1, 2, 3, 0, time.UTC),
 	}, *status)
 
 	changes := map[string]func(m map[string]any){
 		"another status version": func(m map[string]any) { m["contract_version"] = 2 },
-		"another agent":          func(m map[string]any) { m["agent_id"] = senderGRN().String() },
+		"another bot":            func(m map[string]any) { m["agent_id"] = senderGRN().String() },
 		"no generation":          func(m map[string]any) { m["generation"] = "" },
 		"an undefined state":     func(m map[string]any) { m["state"] = "napping" },
 	}
@@ -368,22 +368,22 @@ func TestNewHTTPGateway_RefusesWhatItCannotCall(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
 
-	_, err := delivery.NewHTTPGateway(server.Client(), server.URL, agentGRN())
-	require.NoError(t, err, "an address and an agent that work")
+	_, err := delivery.NewHTTPGateway(server.Client(), server.URL, botGRN())
+	require.NoError(t, err, "an address and a bot that work")
 
 	tests := map[string]struct {
 		client *http.Client
 		base   string
-		agent  grn.GRN
+		bot    grn.GRN
 	}{
-		"no client":                  {nil, server.URL, agentGRN()},
-		"a relative address":         {server.Client(), "/agents", agentGRN()},
-		"an address that is not one": {server.Client(), "://", agentGRN()},
-		"an agent that is not a GRN": {server.Client(), server.URL, grn.GRN{}},
+		"no client":                  {nil, server.URL, botGRN()},
+		"a relative address":         {server.Client(), "/agents", botGRN()},
+		"an address that is not one": {server.Client(), "://", botGRN()},
+		"a bot that is not a GRN":    {server.Client(), server.URL, grn.GRN{}},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := delivery.NewHTTPGateway(tt.client, tt.base, tt.agent)
+			_, err := delivery.NewHTTPGateway(tt.client, tt.base, tt.bot)
 			require.Error(t, err)
 		})
 	}

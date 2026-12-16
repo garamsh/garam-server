@@ -104,7 +104,7 @@ func TestEvidence_AFailedWriteIsTriedAgainOnlyOnceTheWindowPasses(t *testing.T) 
 	recorder.failWith(errorx.New(errorx.KindUnavailable, "database down"))
 	at := &clock{now: time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC)}
 	evidence := machine.NewEvidence(recorder, time.Minute, at.read)
-	one := agentGRN("acme", "bot-1")
+	one := botGRN("acme", "bot-1")
 	ctx := context.Background()
 
 	evidence.Note(ctx, machine.Sighting{Caller: one, Path: machine.PathToken})
@@ -122,7 +122,7 @@ func TestEvidence_AFailedWriteIsTriedAgainOnlyOnceTheWindowPasses(t *testing.T) 
 func TestEvidence_NilRecordsNothing(t *testing.T) {
 	var evidence *machine.Evidence
 	assert.NotPanics(t, func() {
-		evidence.Note(context.Background(), machine.Sighting{Caller: agentGRN("acme", "bot-1"), Path: machine.PathToken})
+		evidence.Note(context.Background(), machine.Sighting{Caller: botGRN("acme", "bot-1"), Path: machine.PathToken})
 	})
 }
 

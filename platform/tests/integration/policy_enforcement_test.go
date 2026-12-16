@@ -18,10 +18,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -52,7 +52,7 @@ type enforcementStack struct {
 	ownerGRN, memberGRN grn.GRN
 	acme                grn.GRN
 	orgs                *orgpg.Store
-	agents              *agentpg.Store
+	bots                *botpg.ExecutionStore
 }
 
 // newEnforcementStack composes the listener with decisions as the
@@ -75,7 +75,7 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 		require.NoError(t, authnpg.NewSessionStore(p).Create(ctx, token, authn.NewSession(g, time.Hour)))
 		return &http.Cookie{Name: "garam_session", Value: token}, g
 	}
-	s := &enforcementStack{rp: rp, acme: acme, orgs: orgs, agents: agentpg.New(p)}
+	s := &enforcementStack{rp: rp, acme: acme, orgs: orgs, bots: botpg.NewExecutionStore(p)}
 	s.owner, s.ownerGRN = session("ada", org.RoleOwner)
 	s.admin, _ = session("bea", org.RoleAdmin)
 	s.member, s.memberGRN = session("bob", org.RoleMember)
@@ -98,7 +98,7 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 	dropGuardrails()
 	t.Cleanup(dropGuardrails)
 
-	srv := api.NewServer(users, orgs, s.agents, operatorpg.New(p), nil, authnpg.NewSessionStore(p),
+	srv := api.NewServer(users, orgs, s.bots, operatorpg.New(p), nil, authnpg.NewSessionStore(p),
 		nil, nil, nil, nil, decide(rp), nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithPolicyRelay(relaygrpc.New(rp.client))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))

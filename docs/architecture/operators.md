@@ -35,16 +35,16 @@ tokens, grants and authorities.
 | `VerifiedAssertion` | an assertion whose signature and identity held, admitted under its time bounds and jti |
 | `Limiter` | bounds how often one client or operator exchanges or is issued a key in one process |
 | `Grant` | an immutable delegation to a hosted operator: its controllers, operations and expiry, and whether a replacement or withdrawal ended it |
-| `Binding` | what one operation authority binds: actor, organization, audience, operation, target, grant, request identifier, body digest, for an operation on an existing agent the placement, and for a read or publication the request target |
+| `Binding` | what one operation authority binds: actor, organization, audience, operation, target, grant, request identifier, body digest, for an operation on an existing bot the placement, and for a read or publication the request target |
 | `RequestTarget` | a parsed origin-form request target: the escaped path and raw query the Operator receives |
 | `GrantStore` | writes a grant under a request identifier and an expected current grant, ends one, and answers the current one or one by identifier |
 | `AuthorityStore` | records an operation under its request identifier with a short token, replaces that token for the same binding, and answers a binding by token or by reference |
 | `Authorizer` | decides from current state whether a user may perform an action, refusing whatever it cannot decide |
-| `AssignmentReader` | answers where an agent runs now |
+| `AssignmentReader` | answers where a bot runs now |
 | `AuthorityService` | grants and withdraws delegations, sets and clears a hosted operator's control endpoint, mints operation authorities, and introspects and rechecks them for their audience |
-| `ControllerProof` | a positive proof for one decision: the controller, its organization and, where an agent was named, a `ProvenAgent` — that agent and its current assignment's opaque epoch |
+| `ControllerProof` | a positive proof for one decision: the controller, its organization and, where a bot was named, a `ProvenBot` — that bot and its current assignment's opaque epoch |
 | `AudienceAuthorizer` | decides from current state whether a hosted operator may perform an action, from the policy service's decision read current once the platform has found its grant covers the operation, refusing whatever it cannot decide |
-| `ProofService` | proves a controller's current authority to its hosted operator from the current grant, a named agent's current placement and current policy |
+| `ProofService` | proves a controller's current authority to its hosted operator from the current grant, a named bot's current placement and current policy |
 
 The identifier is the caller's rather than garam's, which is what makes
 this domain unlike every other org resource. An operator is configured
@@ -202,7 +202,7 @@ ADR-0068).
 - **A key proves identity and grants no organization permission.**
   Tokens it obtains are ordinary operator tokens: delegated authority,
   controller proof and assignment checks apply to them. Replacing a
-  key recovers no agent lineage.
+  key recovers no bot lineage.
 - **One process issues at most 3 keys per registered operator identity
   and 30 in all per minute** (`platform/internal/operator`
   `KeyIssuancesPerOperator`), and answers 429 with `Retry-After` past
@@ -294,17 +294,17 @@ exact body the Operator will receive; garam never sees that body. It
 answers the token once, stores only its hash, and lets it live five
 minutes or until the grant expires. Creation targets the controller
 and is decided on `iam:bot.create` against the organization, and its
-reference is what creates a managed agent and may start its first
+reference is what creates a managed bot and may start its first
 generation
-([agents.md](./agents.md) §Separated execution); configuration
-targets the agent, is decided on `iam:bot.configure` against it, and
-records where the agent runs now.
-Recovery targets the agent, is decided on `iam:bot.recover` against
-it, and records where the agent runs now; the recovery it authorizes is
+([bot-records.md](./bot-records.md) §Separated execution); configuration
+targets the bot, is decided on `iam:bot.configure` against it, and
+records where the bot runs now.
+Recovery targets the bot, is decided on `iam:bot.recover` against
+it, and records where the bot runs now; the recovery it authorizes is
 answered once, and a second recovery under it is refused
-([agents.md](./agents.md) §Separated execution). Replacement
-targets the agent, is decided on `iam:bot.replace` against it, records
-where the agent runs now and binds the controller a managed
+([bot-records.md](./bot-records.md) §Separated execution). Replacement
+targets the bot, is decided on `iam:bot.replace` against it, records
+where the bot runs now and binds the controller a managed
 replacement moves it to; the grant must cover both controllers at the
 mint and at every read, and the reference stays current at the
 assignment the replacement writes
@@ -312,8 +312,8 @@ assignment the replacement writes
 Every role holds `iam:bot.create`; only owner and admin hold
 `iam:bot.configure`, `iam:bot.recover` and `iam:bot.replace`,
 because execution settings choose what runs on a host, a recovery fences
-every token the agent held, and a replacement
-moves the agent to another controller and fences its lineage.
+every token the bot held, and a replacement
+moves the bot to another controller and fences its lineage.
 `iam:bot.activate` is a grant operation only, bounding the hosted
 operator's own lifecycle authority; no member mints it.
 
@@ -323,9 +323,9 @@ its exact request target** (#1170). Reading published templates is
 `iam:execution-profile.read`; both target the organization, name no
 controller and are held by every role. Publishing the next immutable
 template version is `iam:bot-template.publish`, also on the
-organization, held by owner and admin. Reading an agent's pending,
+organization, held by owner and admin. Reading a bot's pending,
 rendered and runtime-reported execution is `iam:bot.execution-read`,
-which targets the agent, records where it runs now as configuration
+which targets the bot, records where it runs now as configuration
 does, and is held by owner and admin; `iam:bot.read` stays identity
 access and grants none of it. Each is minted only under a grant that
 lists it, so a create or configure grant authorizes no read, and a
@@ -385,7 +385,7 @@ recovery control.
 The same binding under the same grant mints a fresh token for the same
 reference, which is how a handoff that expired or whose answer was lost
 is retried. Anything else under that request identifier — another
-digest, a replaced grant, a moved agent — is refused, and a newly
+digest, a replaced grant, a moved bot — is refused, and a newly
 authorized operation takes a new one.
 
 **The policy service decides whether the member may, read current.**
@@ -408,7 +408,7 @@ alone, and an unknown, expired or other audience's token is one
 not-found. It, and the reference check an Operator makes before
 activating a new desired revision, refuse once the grant has ended or
 stopped covering the operation, the bound controller is no longer
-registered, a configuration change's agent has moved, or the member is
+registered, a configuration change's bot has moved, or the member is
 no longer authorized; neither consumes anything. A decision that cannot
 be read from current state is unavailable and never an answer. A
 reference is not a restart capability: restarting an applied revision
@@ -445,11 +445,11 @@ on the request:
   the token's read against the registration already decides;
 - the caller's current grant covers `iam:bot.activate` for that
   controller;
-- a named agent belongs to the organization and is currently assigned
+- a named bot belongs to the organization and is currently assigned
   to that controller, and the proof carries the assignment's epoch;
 - the policy service, asked read current whether the caller may take
   `iam:bot.activate` — on the organization for a session, on the
-  agent for that agent's lifecycle — allows it: the caller holds the
+  bot for that bot's lifecycle — allows it: the caller holds the
   operation among those fed from its grants, and a guardrail of the
   organization that forbids it denies it. The service being
   unreachable is unavailable, never an allowance.
@@ -462,10 +462,10 @@ cannot be made is unavailable, never an answer from something older. The
 proof holds as of its reads and is no transaction with the caller's
 store.
 
-**A session proof releases no agent.** Before releasing an agent's
+**A session proof releases no bot.** Before releasing a bot's
 desired content or deciding its placement — the calls a controller
 originates — the caller obtains that
-agent's proof, compares the epoch with the one it expects, and asks
+bot's proof, compares the epoch with the one it expects, and asks
 again after a long wait; it never reuses a proof across decisions. The
 route, its fields and its refusal statuses are
 `platform/api/machine.yaml` `introspectController`, which is
@@ -484,7 +484,7 @@ are built.
   controller for the same current placement replaces the kept token,
   and a replacement neither revives a superseded placement nor stands
   for its writer having stopped.
-- **An agent's token** — what the adapter presents with a runtime
+- **A bot's token** — what the adapter presents with a runtime
   status report or an activation request — is proven by execution
   introspection (`machine-identity.md` §Generation and lineage), never
   relayed through the controller to obtain a controller's token. Its

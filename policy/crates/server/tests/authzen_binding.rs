@@ -46,7 +46,7 @@ fn ask(action: &str, resource_type: &str, resource: &str) -> Value {
     })
 }
 
-fn agent_read() -> Value {
+fn bot_read() -> Value {
     ask("iam:bot.read", "Iam::Bot", "grn:acme/iam/bot/bot")
 }
 
@@ -79,10 +79,10 @@ async fn a_request_id_is_echoed_on_an_answer_and_on_a_refusal() {
         .call("GET", "/.well-known/authzen-configuration", None, &id, None)
         .await;
     let refused = service
-        .call("POST", EVALUATION, None, &id, Some(&agent_read()))
+        .call("POST", EVALUATION, None, &id, Some(&bot_read()))
         .await;
     let unsent = service
-        .call("POST", EVALUATION, None, &[], Some(&agent_read()))
+        .call("POST", EVALUATION, None, &[], Some(&bot_read()))
         .await;
 
     assert_eq!(refused.status, 401);
@@ -103,7 +103,7 @@ async fn no_token_and_a_token_of_another_audience_are_refused() {
     for path in [EVALUATION, EVALUATIONS, CHANGES] {
         let body = match path {
             CHANGES => json!({"changes": []}),
-            _ => agent_read(),
+            _ => bot_read(),
         };
         let none = service.call("POST", path, None, &[], Some(&body)).await;
         let wrong = service
@@ -116,7 +116,7 @@ async fn no_token_and_a_token_of_another_audience_are_refused() {
     // Control: the right audience is past the check, and reaches the
     // store that is out of reach.
     let reached = service
-        .call("POST", EVALUATION, Some(&right), &[], Some(&agent_read()))
+        .call("POST", EVALUATION, Some(&right), &[], Some(&bot_read()))
         .await;
     assert_eq!(reached.status, 503, "{}", reached.body);
 }
@@ -230,7 +230,7 @@ async fn an_evaluations_semantic_other_than_execute_all_is_a_bad_request() {
     let service = serving().await;
     let token = token_of("platform");
     let with = |semantic: Option<&str>| {
-        let mut body = agent_read();
+        let mut body = bot_read();
         if let Some(semantic) = semantic {
             body["options"] = json!({"evaluations_semantic": semantic});
         }
@@ -270,9 +270,9 @@ async fn an_evaluations_semantic_other_than_execute_all_is_a_bad_request() {
 async fn a_body_that_is_not_a_request_is_a_bad_request() {
     let service = serving().await;
     let token = token_of("platform");
-    let mut grounds = agent_read();
+    let mut grounds = bot_read();
     grounds["subject"]["properties"] = json!({"role": "owner"});
-    let mut unknown = agent_read();
+    let mut unknown = bot_read();
     unknown["unrecognised"] = json!(true);
 
     for body in [json!([]), json!({"subject": "lee"}), grounds] {
@@ -362,7 +362,7 @@ async fn an_unreadable_store_is_service_unavailable() {
             EVALUATION,
             Some(&token_of("platform")),
             &[],
-            Some(&agent_read()),
+            Some(&bot_read()),
         )
         .await;
 

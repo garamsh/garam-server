@@ -16,8 +16,6 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	connectiongen "github.com/garamsh/garam/platform/api/cluster-connection/v1alpha1"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/app"
 	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam/platform/internal/audit/postgres"
@@ -47,7 +45,7 @@ import (
 )
 
 // newServeMachineCommand constructs `garam serve machine`: the
-// listener an agent, an operator or a supervisor authenticates on with
+// listener a bot, an operator or a supervisor authenticates on with
 // a token (ADR-0100, ADR-0118). It terminates TLS itself and takes
 // neither the browser API's proxy nor its cookie, and it runs as a
 // process of its own so the browser-facing one never holds the key
@@ -96,7 +94,7 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	tokenLifetime, err := agentTokenLifetime()
+	tokenLifetime, err := botAccessTokenLifetime()
 	if err != nil {
 		return err
 	}
@@ -136,7 +134,7 @@ func serveMachine(cmd *cobra.Command) error {
 		return err
 	}
 
-	// Whom an agent may send to inside its organization is decided by
+	// Whom a bot may send to inside its organization is decided by
 	// the policy service, and a process with none to ask serves no send
 	// (ADR-0321).
 	decisions, closeDecisions, err := dialPolicyDecisions()
@@ -177,7 +175,7 @@ func serveMachine(cmd *cobra.Command) error {
 		// defaults are what this process runs on until something asks
 		// for another value.
 		Delivery:                  message.Config{},
-		AgentTokenLifetime:        tokenLifetime,
+		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
 		BotUsagePolicy:            usagePolicy,
 		DeclarationWakes:          wakes,
@@ -199,7 +197,7 @@ func serveMachine(cmd *cobra.Command) error {
 	// listener, and losing this one must not take that one down.
 	healthAddr := envOr(envMachineHealthAddr, ":8444")
 	go func() {
-		// The tokens and the agents this surface answers for are rows.
+		// The tokens and the bots this surface answers for are rows.
 		if err := http.ListenAndServe(healthAddr,
 			obs.machineProbeHandler(health.Database(pool))); err != nil {
 			obs.logger.Error("health listener stopped", slog.String("error", err.Error()))
@@ -238,7 +236,7 @@ type MachineConfig struct {
 	Issuer message.Issuer
 	// Certificate is what the listener presents (ADR-0040).
 	Certificate machine.ServerCertificate
-	// ServerRoot is the garam root answered beside every agent token and
+	// ServerRoot is the garam root answered beside every bot access token and
 	// supervisor credential issued here, for its holder to pin garam by
 	// (ADR-0040).
 	ServerRoot []byte
@@ -253,9 +251,9 @@ type MachineConfig struct {
 	// Logger takes one line per served request and every recovered
 	// panic.
 	Logger *slog.Logger
-	// AgentTokenLifetime is how long an agent token is accepted
-	// (ADR-0100); zero is the default, and agent.NewService bounds it.
-	AgentTokenLifetime time.Duration
+	// BotAccessTokenLifetime is how long a bot access token is accepted
+	// (ADR-0100); zero is the default, and bot.NewRecordService bounds it.
+	BotAccessTokenLifetime time.Duration
 	// InstanceRegistrationLimit bounds an app's instances'
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
@@ -285,7 +283,7 @@ type MachineConfig struct {
 	// Deployments are where the platform's apps run (ADR-0207). The
 	// zero value registers none.
 	Deployments app.Deployments
-	// Feed holds the answer of a route that creates an agent until the
+	// Feed holds the answer of a route that creates a bot until the
 	// policy service holds its entity (ADR-0165). This process runs no
 	// delivery loop, so the gate only reads the outbox that the loop of
 	// `serve api` empties. Nil waits for nothing.
@@ -320,11 +318,11 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// An operator exchanges its key for tokens here (ADR-0102).
 	operatorStore := operatorpg.New(pool)
 	operators := operator.NewService(operatorStore, operator.Config{TokenEndpoint: endpoint})
-	// An agent token's start is backdated by tokenBackdate, and its
+	// A bot access token's start is backdated by tokenBackdate, and its
 	// audience is an operator the organization registered (ADR-0100).
-	agentStore := agentpg.New(pool)
-	agents, err := agent.NewService(agentStore, agentStore, registeredOperators{operators: operatorStore},
-		agent.Config{TokenLifetime: cfg.AgentTokenLifetime, Backdate: tokenBackdate, ServerRootPEM: cfg.ServerRoot, Now: cfg.Now})
+	recordStore := botpg.NewExecutionStore(pool)
+	records, err := bot.NewRecordService(recordStore, recordStore, registeredOperators{operators: operatorStore},
+		bot.RecordConfig{TokenLifetime: cfg.BotAccessTokenLifetime, Backdate: tokenBackdate, ServerRootPEM: cfg.ServerRoot, Now: cfg.Now})
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +359,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// again, on the same clock.
 	appStore := apppg.New(pool)
 	botStore := botpg.New(pool)
-	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, supervisors: agentpg.New(pool),
+	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, supervisors: botpg.NewExecutionStore(pool),
 		instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).
@@ -414,13 +412,13 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// with its own error body (ADR-0186).
 	mux := http.NewServeMux()
 	machinegen.HandlerWithOptions(
-		machineapi.NewServer(agents, operators, messages, watches,
+		machineapi.NewServer(records, operators, messages, watches,
 			authority, recheck, newProofService(pool, cfg.Decisions, cfg.Now),
 			newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
 			newSupervisorService(pool, cfg.Decisions, cfg.ServerRoot, cfg.Now),
 			newAdmissionService(pool, authority, cfg.Now), keyring).
 			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
-			WithSendPolicy(cfg.Decisions, agentStore).
+			WithSendPolicy(cfg.Decisions, recordStore).
 			WithBotAvailability(cfg.Availability).
 			WithDefaultCluster(app.NewDefaultCluster(appStore, appStore)).
 			WithFeed(cfg.Feed).
@@ -444,7 +442,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			ErrorHandlerFunc: machineapi.ConnectionBindingError,
 		})
 	handler := http.Handler(mux)
-	return obs.machineServer(identityTokens{operators: operatorStore, agents: agentStore, supervisors: agentpg.New(pool),
+	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, supervisors: botpg.NewExecutionStore(pool),
 		instances: appStore}, evidence, cfg.Certificate, handler), nil
 }
 
@@ -534,7 +532,7 @@ func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (ma
 	}
 	if serverRootFile == "" {
 		return machineKeys{}, errorx.New(errorx.KindInvalidArgument,
-			"GARAM_MACHINE_SERVER_ROOT_FILE is required: an agent pins the root that signed this listener (ADR-0040)")
+			"GARAM_MACHINE_SERVER_ROOT_FILE is required: a bot pins the root that signed this listener (ADR-0040)")
 	}
 	sealer, err := ca.NewSealerFromKeyFile(caKeyFile)
 	if err != nil {
@@ -548,7 +546,7 @@ func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (ma
 	if err != nil {
 		return machineKeys{}, errorx.Wrap(err, string(envMachineServerRootFile), errorx.KindInvalidArgument)
 	}
-	// A root an agent cannot verify garam against reaches every agent
+	// A root a bot cannot verify garam against reaches every bot
 	// and works for none, so it is parsed here rather than handed on as
 	// whatever the file held.
 	if !x509.NewCertPool().AppendCertsFromPEM(serverRoot) {
@@ -604,7 +602,7 @@ func transitCustodian() (message.Custodian, error) {
 	return custodian, nil
 }
 
-// tokenBackdate is how far garam backdates an agent token's issue
+// tokenBackdate is how far garam backdates a bot access token's issue
 // time, so a token is usable at once on a peer or a database whose
 // clock trails this process's. It moves the start alone.
 const tokenBackdate = time.Minute

@@ -7,8 +7,8 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
@@ -222,7 +222,7 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	agents, err := s.agents.CountByOrg(ctx, g)
+	bots, err := s.bots.CountByOrg(ctx, g)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -251,7 +251,7 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Members:     contents.Members,
 			Invitations: contents.Invitations,
 			Policies:    len(policies),
-			Agents:      agents.Agents,
+			Bots:        bots.Bots,
 			Operators:   operators,
 		},
 	})
@@ -387,8 +387,8 @@ func (s *Server) resourceExists(ctx context.Context, orgGRN, target grn.GRN) (bo
 		_, err = s.orgs.GetGroup(ctx, target)
 	case org.ServiceTypeProject:
 		_, err = s.orgs.GetProject(ctx, target)
-	case agent.ServiceType:
-		_, err = s.agents.Get(ctx, target)
+	case bot.ServiceType:
+		_, err = s.bots.Get(ctx, target)
 	case serviceTypePolicy:
 		return true, nil
 	case app.InstallationType:

@@ -11,8 +11,8 @@ import (
 )
 
 // CredentialPrefix is what a registered bot's credential carries, so a
-// scanner recognises one and a reader tells it from a session or an
-// agent token (ADR-0255).
+// scanner recognises one and a reader tells it from a session or a
+// bot access token (ADR-0255).
 const CredentialPrefix = "garam_rbt_"
 
 // credentialBytes sizes the secret: 256 bits.

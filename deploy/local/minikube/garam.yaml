@@ -398,7 +398,7 @@ spec:
               value: /run/garam/throwaway/tls.crt
             - name: GARAM_MACHINE_TLS_KEY_FILE
               value: /run/garam/throwaway/tls.key
-            # The root every agent pins garam by, which signed the pair
+            # The root every bot pins garam by, which signed the pair
             # above and nothing else.
             - name: GARAM_MACHINE_SERVER_ROOT_FILE
               value: /run/garam/throwaway/server-root.pem

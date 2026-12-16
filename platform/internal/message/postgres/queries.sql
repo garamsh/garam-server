@@ -163,12 +163,12 @@ SELECT
 FROM messages
 WHERE id = sqlc.arg('id') AND sender_grn = sqlc.arg('sender_grn');
 
--- AdmitExecution runs the agent execution fence (ADR-0080) as the
+-- AdmitExecution runs the bot execution fence (ADR-0080) as the
 -- first statement of a protected write's transaction; the row it locks
 -- is held until that transaction ends.
 -- name: AdmitExecution :one
-SELECT agent_execution_admit(
-    sqlc.arg('agent_grn'), sqlc.narg('token_hash')::bytea, sqlc.arg('serial'),
+SELECT bot_execution_admit(
+    sqlc.arg('bot_grn'), sqlc.narg('token_hash')::bytea, sqlc.arg('serial'),
     sqlc.arg('not_before')::timestamptz, sqlc.arg('not_after')::timestamptz
 )::text;
 

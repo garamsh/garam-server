@@ -12,7 +12,7 @@ import (
 // deleteRecording runs a delete that cascades in a transaction of its
 // own, and records the marks that transaction raised before it commits
 // for a request that asked (policyfeed.WithRaised). The cascade marks
-// each group, project, agent, operator and member it takes with the
+// each group, project, bot, operator and member it takes with the
 // row, which no handler can name before it runs (ADR-0165 item 3). A
 // caller that asked for no collection gets the same single DELETE,
 // which was one transaction before and is one now; the extra round

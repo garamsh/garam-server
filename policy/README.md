@@ -21,11 +21,11 @@ it through `garam policy-feed` (#1689, #1888).
   an audience of the platform names no manifest service and is not
   `policy`.
 - `system-policies/` — the system tier: tenant isolation and its one
-  exception, an agent's sending, the sending of an installation whose
+  exception, a bot's sending, the sending of an installation whose
   app holds it (`installation-message-send`), the hosting of bots by an
   installation whose app holds it (`installation-bot-host`), a hosted
   operator's ten delegated operations (`operator-<type>-<verb>`), a
-  supervisor's activation of the agent it holds
+  supervisor's activation of the bot it holds
   (`supervisor-bot-activate`), and the role templates. One policy per file, and the file's stem is the
   id a decision's reasons name. Their tests sit in
   `crates/decision/tests/`.
@@ -160,8 +160,8 @@ it through `garam policy-feed` (#1689, #1888).
   wire-form names, `iam:bot.activate` (ADR-0146). An entity of another
   type carrying either, and an operation no manifest declares with
   `Iam::Operator` as a principal, refuse that entry, and each holds at
-  most 1000. An `Iam::Supervisor` may name `agent`, the `Iam::Bot`
-  it holds; no other type may, and an `agent` of another type refuses
+  most 1000. An `Iam::Supervisor` may name `bot`, the `Iam::Bot`
+  it holds; no other type may, and an `bot` of another type refuses
   the entry (ADR-0164). `Iam::Org`, `Iam::Operator` and
   `Iam::Supervisor` are the platform's, so a scoped caller writing any
   refuses its whole request, and no attribute can be written by a
@@ -169,17 +169,17 @@ it through `garam policy-feed` (#1689, #1888).
   operator is written in its organization's `Iam::OrgMembers` and
   `Iam::Org`, as a user is, and the platform's feed does not yet write
   that parent or either attribute.
-- **A supervisor activates the agent it holds and nothing else.**
+- **A supervisor activates the bot it holds and nothing else.**
   `Iam::Supervisor` is a principal of `iam:bot.activate` alone and
   sits in its organization's `Iam::OrgMembers` and `Iam::Org`, as an
   operator does. Its optional `bot` is the `Iam::Bot` it holds, and
   `supervisor-bot-activate` permits it where the resource is that
-  agent: a supervisor fed no `agent` is denied, so is one asking for
-  another agent of its organization, and tenant isolation denies an
-  agent of another organization (ADR-0164). The platform feeds the
+  bot: a supervisor fed no `bot` is denied, so is one asking for
+  another bot of its organization, and tenant isolation denies a
+  bot of another organization (ADR-0164). The platform feeds the
   attribute and asks the question in a later round.
 - **Tenant isolation has one exception, a message both sides consent
-  to.** A `message.send` from an agent to an agent lifts the
+  to.** A `message.send` from a bot to a bot lifts the
   isolation `forbid` when each of their organizations lists the other
   in `consents`, and no other action, principal or resource type does.
   The send still needs the `permit` of `bot-message-send`, and the
@@ -329,11 +329,11 @@ solver and fetches it under `target/`. They hold that:
 - no system policy and no link can error on a request the schema
   admits;
 - with every link and a `permit` on everything, a request reaches a
-  resource only for a member of its organization, or as an agent's
-  `message.send` to an agent of an organization that consents to each
+  resource only for a member of its organization, or as a bot's
+  `message.send` to a bot of an organization that consents to each
   other, and a second proof names that send as the only request
   members alone do not cover;
-- the tier alone allows an agent's sending, an installation's sending
+- the tier alone allows a bot's sending, an installation's sending
   where its app holds it, an operator's ten delegable operations and a
   supervisor's activation, and denies every other request.
 

@@ -73,12 +73,12 @@ func TestNew_CallsAnOperatorItsIdentifierUntilItIsNamed(t *testing.T) {
 	assert.Equal(t, "field-one", unnamed.Name)
 	assert.Empty(t, unnamed.Description)
 
-	details, err := operator.NewDetailsPatch(ptr("Field cluster one"), ptr("Runs the batch agents."))
+	details, err := operator.NewDetailsPatch(ptr("Field cluster one"), ptr("Runs the batch bots."))
 	require.NoError(t, err)
 	named, err := operator.New(acmeGRN(), "field-one", aliceGRN(), details)
 	require.NoError(t, err)
 	assert.Equal(t, "Field cluster one", named.Name)
-	assert.Equal(t, "Runs the batch agents.", named.Description)
+	assert.Equal(t, "Runs the batch bots.", named.Description)
 	assert.Equal(t, unnamed.GRN, named.GRN, "a name is not part of the identity")
 }
 
@@ -144,12 +144,12 @@ func TestNewDetailsPatch_TrimsAndKeepsWhatItWasNotGiven(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
-// TestNewDetailsPatch_RefusesInTheOrderAndWordsAnAgentsNameIs pins the
+// TestNewDetailsPatch_RefusesInTheOrderAndWordsABotsNameIs pins the
 // one shape both name bounds share (#1152): text a column cannot hold
 // is refused before the length, so a 101-character name holding NUL is
 // refused for its NUL. The same name without the NUL is refused for its
 // length, which is the control that the length check still runs.
-func TestNewDetailsPatch_RefusesInTheOrderAndWordsAnAgentsNameIs(t *testing.T) {
+func TestNewDetailsPatch_RefusesInTheOrderAndWordsABotsNameIs(t *testing.T) {
 	long := strings.Repeat("가", operator.NameMaxLength)
 	for in, want := range map[string]string{
 		long + "\x00": "an operator's name must be UTF-8 text without NUL characters",
@@ -174,7 +174,7 @@ func TestServeManager_NamesAnotherOperatorOfTheOrganization(t *testing.T) {
 	}{
 		{"not a grn", "field-one"},
 		{"another organization's operator", operatorGRN("globex", "field-one").String()},
-		{"not an operator", agentGRN("acme", "field-one").String()},
+		{"not an operator", botGRN("acme", "field-one").String()},
 		{"the record itself", operatorGRN("acme", "field-one-control").String()},
 	}
 	for _, tt := range tests {

@@ -10,7 +10,7 @@ import (
 )
 
 // Delivery parameters. They default narrow, and the reason is dated: a
-// repeated turn is unmeasured on the agent platform, so a redelivery
+// repeated turn is unmeasured on the bot platform, so a redelivery
 // costs more than a late one until that changes (ADR-0018).
 const (
 	// DefaultLease is what a claim holds a message for when [Config]
@@ -69,9 +69,9 @@ type Config struct {
 // is bounded the same way from the other side: it reads under the
 // caller as the sender (ADR-0055).
 //
-// An agent's call carries the execution fence its request presents
+// A bot's call carries the execution fence its request presents
 // (ADR-0080), and the store runs it with the write. A sender that is
-// not an agent carries none.
+// not a bot carries none.
 type Service interface {
 	// Post stores a message from sender to recipient, written by
 	// author, and answers with what is stored. Posting the same
@@ -158,11 +158,11 @@ func withDefaults(cfg Config) Config {
 }
 
 // Post stores the message. The recipient is not checked against the
-// agents garam knows: garam answers a sender once the message is
+// bots garam knows: garam answers a sender once the message is
 // stored, and reports a routing failure back as a message of its own
 // rather than as a refusal (ADR-0013).
 //
-// fence is the requesting agent's, which is not always sender: a
+// fence is the requesting bot's, which is not always sender: a
 // refusal garam stores in reply is sent under the intended recipient's
 // identity, and it is still the requester's write that is fenced. Its
 // author is garam (ADR-0101).
@@ -310,7 +310,7 @@ func addressesFenced(caller, recipient grn.GRN, fence *Fence) error {
 	if err := addresses(caller, recipient); err != nil {
 		return err
 	}
-	if fence != nil && fence.Agent != caller {
+	if fence != nil && fence.Bot != caller {
 		return errorx.New(errorx.KindInternal, "message: the fence does not match the caller")
 	}
 	return nil

@@ -13,8 +13,8 @@ type Registration interface {
 	// Holds returns nil where the organization still holds a record of
 	// subject, and a KindNotFound error where it holds none.
 	//
-	// An identity garam records no registration for, an agent, is held
-	// rather than refused: an agent is admitted by its assignment and
+	// An identity garam records no registration for, a bot, is held
+	// rather than refused: a bot is admitted by its assignment and
 	// its token's lineage, which its token's read already joined.
 	Holds(ctx context.Context, subject grn.GRN) error
 }

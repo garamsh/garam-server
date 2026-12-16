@@ -17,10 +17,10 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -52,7 +52,7 @@ func signedInCLI(t *testing.T) string {
 	sessions := authnpg.NewSessionStore(p)
 	require.NoError(t, sessions.Create(ctx, token, authn.NewSession(ada, time.Hour)))
 
-	srv := api.NewServer(users, orgs, agentpg.New(p), operatorpg.New(p), nil,
+	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, newCurrentDecisions(p),
 		cli.NewAuthorityService(p, newCurrentDecisions(p)), nil,
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
@@ -88,12 +88,12 @@ func TestCLIOperators_RegisterIssueAKeyListRevokeAndDelete(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &op))
 	assert.Equal(t, "grn:acme/iam/operator/hosted", op.Grn)
 
-	out, err = runCLI(t, io.Discard, "operators", "update", "hosted", "--description", "runs the agents")
+	out, err = runCLI(t, io.Discard, "operators", "update", "hosted", "--description", "runs the bots")
 	require.NoError(t, err)
-	assert.Regexp(t, `(?m)^DESCRIPTION\s+runs the agents$`, out, "one answer is shown as field and value")
+	assert.Regexp(t, `(?m)^DESCRIPTION\s+runs the bots$`, out, "one answer is shown as field and value")
 	out, err = runCLI(t, io.Discard, "operators", "list")
 	require.NoError(t, err)
-	assert.Regexp(t, `(?m)^grn:acme/iam/operator/hosted\s+Hosted\s+runs the agents`, out)
+	assert.Regexp(t, `(?m)^grn:acme/iam/operator/hosted\s+Hosted\s+runs the bots`, out)
 
 	keyFile := filepath.Join(t.TempDir(), "hosted-key.json")
 	stderr := &lockedBuffer{}

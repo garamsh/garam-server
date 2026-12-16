@@ -47,7 +47,7 @@ const PermissionResourceParser = z.object({
   type: z.enum([
     "group",
     "project",
-    "agent",
+    "bot",
     "policy",
     "installation",
     "instance",

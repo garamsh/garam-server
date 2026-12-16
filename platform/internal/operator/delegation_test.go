@@ -30,7 +30,7 @@ func TestParseGrantTerms_BoundsWhatAGrantCanReach(t *testing.T) {
 	controllers, operations, expiresAt := valid()
 	terms, err := operator.ParseGrantTerms(acme, hosted, controllers, operations, expiresAt, now)
 	require.NoError(t, err)
-	assert.Equal(t, []operator.Operation{operator.OperationAgentConfigure, operator.OperationAgentCreate}, terms.Operations)
+	assert.Equal(t, []operator.Operation{operator.OperationBotConfigure, operator.OperationBotCreate}, terms.Operations)
 
 	many := make([]string, 33)
 	for i := range many {
@@ -73,14 +73,14 @@ func TestParseGrantTerms_BoundsWhatAGrantCanReach(t *testing.T) {
 func TestGrantCovers_RequiresEveryBound(t *testing.T) {
 	now := time.Date(2026, time.October, 4, 12, 0, 0, 0, time.UTC)
 	g := &operator.Grant{Controllers: []grn.GRN{controller}, ExpiresAt: now.Add(time.Hour),
-		Operations: []operator.Operation{operator.OperationAgentCreate}}
-	assert.True(t, g.Covers(operator.OperationAgentCreate, controller, now))
-	assert.False(t, g.Covers(operator.OperationAgentConfigure, controller, now))
-	assert.False(t, g.Covers(operator.OperationAgentCreate, hosted, now))
-	assert.False(t, g.Covers(operator.OperationAgentCreate, controller, now.Add(time.Hour)))
+		Operations: []operator.Operation{operator.OperationBotCreate}}
+	assert.True(t, g.Covers(operator.OperationBotCreate, controller, now))
+	assert.False(t, g.Covers(operator.OperationBotConfigure, controller, now))
+	assert.False(t, g.Covers(operator.OperationBotCreate, hosted, now))
+	assert.False(t, g.Covers(operator.OperationBotCreate, controller, now.Add(time.Hour)))
 	ended := now
 	g.EndedAt = &ended
-	assert.False(t, g.Covers(operator.OperationAgentCreate, controller, now))
+	assert.False(t, g.Covers(operator.OperationBotCreate, controller, now))
 }
 
 // TestParseBodyDigestAndRequestID_AcceptOnlyTheirExactForms holds the
@@ -92,7 +92,7 @@ func TestParseBodyDigestAndRequestID_AcceptOnlyTheirExactForms(t *testing.T) {
 		_, err := operator.ParseBodyDigest(bad)
 		assert.Error(t, err, bad)
 	}
-	_, err = operator.ParseRequestID("create.agent-1~retry_2")
+	_, err = operator.ParseRequestID("create.bot-1~retry_2")
 	require.NoError(t, err)
 	for _, bad := range []string{"", strings.Repeat("a", 129), "has space", "slash/es"} {
 		_, err := operator.ParseRequestID(bad)
@@ -103,15 +103,15 @@ func TestParseBodyDigestAndRequestID_AcceptOnlyTheirExactForms(t *testing.T) {
 // TestOperationIsMintable_ExcludesActivation holds that a member can
 // hand over creation and configuration and never activation.
 func TestOperationIsMintable_ExcludesActivation(t *testing.T) {
-	assert.True(t, operator.OperationAgentCreate.IsMintable())
-	assert.True(t, operator.OperationAgentConfigure.IsMintable())
-	assert.False(t, operator.OperationAgentActivate.IsMintable())
+	assert.True(t, operator.OperationBotCreate.IsMintable())
+	assert.True(t, operator.OperationBotConfigure.IsMintable())
+	assert.False(t, operator.OperationBotActivate.IsMintable())
 }
 
 // TestGrantCovers_ReadsNoControllerForAnOrganizationOperation holds
 // that an operation on what the Operator holds for the organization
-// is covered whatever controllers the grant lists. An operation on an
-// agent, under the same grant and the same controller argument, is the
+// is covered whatever controllers the grant lists. An operation on a
+// bot, under the same grant and the same controller argument, is the
 // control: it still needs the controller named.
 func TestGrantCovers_ReadsNoControllerForAnOrganizationOperation(t *testing.T) {
 	now := time.Date(2026, time.October, 5, 12, 0, 0, 0, time.UTC)
@@ -136,8 +136,8 @@ func TestOperation_BindsRequestTargetExactlyForTheReadsAndPublication(t *testing
 		require.NoError(t, err)
 		assert.Equal(t, op, parsed)
 	}
-	for _, op := range []operator.Operation{operator.OperationAgentCreate, operator.OperationAgentConfigure,
-		operator.OperationAgentRecover, operator.OperationAgentActivate} {
+	for _, op := range []operator.Operation{operator.OperationBotCreate, operator.OperationBotConfigure,
+		operator.OperationBotRecover, operator.OperationBotActivate} {
 		assert.False(t, op.BindsRequestTarget(), op)
 	}
 }
@@ -148,8 +148,8 @@ func TestOperation_BindsRequestTargetExactlyForTheReadsAndPublication(t *testing
 func TestParseRequestTarget_AcceptsOnlyOriginForm(t *testing.T) {
 	for _, ok := range []string{
 		"/v1/orgs/acme/templates",
-		"/prefix/v1/orgs/acme/templates/web%20agent/versions/3",
-		"/v1/orgs/acme/agents/grn:acme/iam/bot/9f2a/execution",
+		"/prefix/v1/orgs/acme/templates/web%20bot/versions/3",
+		"/v1/orgs/acme/bots/grn:acme/iam/bot/9f2a/execution",
 		"/v1/orgs/acme/templates?after=b&after=a",
 		"/v1/orgs/acme/templates?next=../a",
 		"/v1/orgs/acme/templates/v1.2",

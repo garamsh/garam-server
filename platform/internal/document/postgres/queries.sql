@@ -260,7 +260,7 @@ LIMIT @max;
 
 -- name: RoomParticipants :many
 -- Who of ids is a member or an active registered bot of the
--- organization, with their name; an agent is not one (ADR-0293).
+-- organization, with their name; a bot is not one (ADR-0293).
 SELECT u.grn::text AS id, u.nickname::text AS name, false::boolean AS bot
 FROM org_members m JOIN users u ON u.grn = m.user_grn
 WHERE m.org_grn = @org_grn AND m.user_grn = ANY(@ids::text[])

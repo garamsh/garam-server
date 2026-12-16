@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/watch"
 	watchpg "github.com/garamsh/garam/platform/internal/watch/postgres"
 )
@@ -19,10 +19,10 @@ import (
 // holds.
 const watchRelayAppName = "garam-watch-relay-integration"
 
-// delivered is one event the relay handed to deliver, with the agent it
+// delivered is one event the relay handed to deliver, with the bot it
 // named.
 type delivered struct {
-	agent grn.GRN
+	bot   grn.GRN
 	event watch.Event
 }
 
@@ -48,14 +48,14 @@ func TestPostgresRelay_ReopensItsConnectionAfterADrop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p := pool(t)
-	watched := scopedGRN("acme", agent.ServiceType, "0a1b2c3d4e5f6071")
+	watched := scopedGRN("acme", bot.ServiceType, "0a1b2c3d4e5f6071")
 
 	proxy := newPGProxy(t, databaseAddr(t))
 	relay := watchpg.NewRelay(listenerPool(t, proxy, watchRelayAppName))
 	events := make(chan delivered, 8)
 	go func() {
-		_ = relay.Receive(ctx, func(agent grn.GRN, e watch.Event) {
-			events <- delivered{agent: agent, event: e}
+		_ = relay.Receive(ctx, func(bot grn.GRN, e watch.Event) {
+			events <- delivered{bot: bot, event: e}
 		})
 	}()
 	requireListenerSessions(t, p, watchRelayAppName, watchpg.TurnEventChannel, 1)
@@ -73,7 +73,7 @@ func TestPostgresRelay_ReopensItsConnectionAfterADrop(t *testing.T) {
 	announce("before the drop")
 	select {
 	case d := <-events:
-		require.Equal(t, watched, d.agent)
+		require.Equal(t, watched, d.bot)
 		require.Equal(t, "before the drop", d.event.Body())
 	case <-time.After(10 * time.Second):
 		t.Fatal("nothing reached the relay before the drop")
@@ -91,7 +91,7 @@ func TestPostgresRelay_ReopensItsConnectionAfterADrop(t *testing.T) {
 	announce("after the drop")
 	select {
 	case d := <-events:
-		assert.Equal(t, watched, d.agent)
+		assert.Equal(t, watched, d.bot)
 		assert.Equal(t, "after the drop", d.event.Body(),
 			"the announcement made while nothing listened was replayed")
 	case <-time.After(10 * time.Second):

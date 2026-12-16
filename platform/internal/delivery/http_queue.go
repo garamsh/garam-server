@@ -27,15 +27,15 @@ const maxAnswerBody = 4 << 10
 const TokenDeliveryContract = "durable-delivery.v2"
 
 // executionHeader carries the adapter's execution token, since its
-// agent token takes Authorization (ADR-0100).
+// bot access token takes Authorization (ADR-0100).
 const executionHeader = "Garam-Execution"
 
 // HTTPQueue is garam's queue over the machine API (api/machine.yaml):
-// the claim, its renewal and its completion, for the one agent this
-// adapter runs beside, and the outbox reply it posts for that agent.
+// the claim, its renewal and its completion, for the one bot this
+// adapter runs beside, and the outbox reply it posts for that bot.
 //
 // Who garam takes the caller to be is what the credential presents: the
-// agent token read from its file before every call (ADR-0100). The GRN
+// bot access token read from its file before every call (ADR-0100). The GRN
 // here is only the queue this adapter reads. Every call presents what
 // the execution holds, and a refusal of it is recorded there before it
 // is answered.
@@ -58,12 +58,12 @@ type HTTPQueue struct {
 // [Config.ClaimTimeout] for the poll and [Config.CallTimeout] for the
 // rest — so a peer that accepts and never answers is bounded without
 // the poll being cut short.
-func NewHTTPQueue(client *http.Client, base string, agent grn.GRN, execution *Execution, credential Credential) (*HTTPQueue, error) {
+func NewHTTPQueue(client *http.Client, base string, bot grn.GRN, execution *Execution, credential Credential) (*HTTPQueue, error) {
 	if client == nil || execution == nil || credential == nil {
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: queue client, execution and credential are required")
 	}
-	if err := agent.Validate(); err != nil {
-		return nil, errorx.Wrap(err, "delivery: agent", errorx.KindInvalidArgument)
+	if err := bot.Validate(); err != nil {
+		return nil, errorx.Wrap(err, "delivery: bot", errorx.KindInvalidArgument)
 	}
 	root, err := url.Parse(base)
 	if err != nil {
@@ -77,12 +77,12 @@ func NewHTTPQueue(client *http.Client, base string, agent grn.GRN, execution *Ex
 		execution:  execution,
 		credential: credential,
 		contract:   TokenDeliveryContract,
-		claims:     root.JoinPath("agents", url.PathEscape(agent.String()), "claims"),
+		claims:     root.JoinPath("bots", url.PathEscape(bot.String()), "claims"),
 		outbox:     root.JoinPath("outbox-messages"),
 	}, nil
 }
 
-// Claim waits on garam for a message addressed to the agent. A 409
+// Claim waits on garam for a message addressed to the bot. A 409
 // here is the execution fence and nothing else: no hold exists yet to
 // have lapsed (ADR-0084).
 func (q *HTTPQueue) Claim(ctx context.Context) (*Claim, error) {
@@ -266,7 +266,7 @@ func (q *HTTPQueue) fenced(resp *http.Response, presented Token) error {
 }
 
 // answered renders a refusal as an error carrying what garam said. A
-// refused agent token is undecided, since its assignee replaces it
+// refused bot access token is undecided, since its assignee replaces it
 // before it expires and the next call reads the file again; any other
 // refused token or credential is the fence, recorded on the execution;
 // a 5xx is undecided; every other refusal carries garam's kind, which

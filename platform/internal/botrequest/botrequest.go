@@ -3,7 +3,7 @@
 //
 // The organization writes the SOUL it wants and names the person. The
 // person reads it and accepts or refuses. Accepting creates the bot as
-// an agent of the organization, which owns it and keeps it when the
+// a bot of the organization, which owns it and keeps it when the
 // person leaves; it is not a registered bot, which a member hands over
 // and takes back (ADR-0251).
 package botrequest
@@ -16,12 +16,12 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 )
 
 // Bounds on what an administrator writes and on what waits.
 const (
-	MaxName = agent.NameMaxLength
+	MaxName = bot.NameMaxLength
 	MaxSoul = 65536
 	// MaxAsked is how many requests one person holds unanswered from one
 	// organization, so an administrator cannot bury a member in asks.
@@ -80,7 +80,7 @@ type Request struct {
 	Name  string
 	Soul  string
 	State State
-	// Bot is the agent the acceptance created, the zero GRN until then.
+	// Bot is the bot the acceptance created, the zero GRN until then.
 	Bot       grn.GRN
 	CreatedAt time.Time
 	// ExpiresAt is when an unanswered request lapses.
@@ -114,10 +114,10 @@ type Store interface {
 	Refuse(ctx context.Context, person grn.GRN, id string) (Request, error)
 }
 
-// ValidateName refuses a name that is not a valid agent name, which is
+// ValidateName refuses a name that is not a valid bot name, which is
 // what the bot is called.
 func ValidateName(name string) error {
-	_, err := agent.ParseName(name)
+	_, err := bot.ParseName(name)
 	return err
 }
 

@@ -11,7 +11,7 @@ func operatorGRN(org, id string) grn.GRN {
 	return grn.New(org, operator.ServiceType, id)
 }
 
-func agentGRN(org, id string) grn.GRN {
+func botGRN(org, id string) grn.GRN {
 	return grn.New(org, "bot", id)
 }
 

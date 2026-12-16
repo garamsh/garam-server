@@ -26,11 +26,11 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	"github.com/garamsh/garam/platform/internal/bot"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
@@ -45,9 +45,9 @@ import (
 // on the machine surface the hosted control service, whose grant
 // covers iam:bot.activate, iam:bot.recover and iam:bot.configure
 // for the controller, the controller itself, each presenting the token
-// its key was exchanged for, and an agent assigned to the controller in
+// its key was exchanged for, and a bot assigned to the controller in
 // a lineage its tokens are minted in, with no activation yet. A second
-// agent of the controller, activated and holding its token, posts to
+// bot of the controller, activated and holding its token, posts to
 // the first.
 type executionStack struct {
 	pool    *pgxpool.Pool
@@ -74,17 +74,17 @@ type executionStack struct {
 	// and the controller's token on every request.
 	hostedTLS  *http.Client
 	controlTLS *http.Client
-	agent      grn.GRN
+	bot        grn.GRN
 	epoch      int
-	// forwarded is the agent's token the controller minted to be shown
+	// forwarded is the bot's token the controller minted to be shown
 	// to the hosted control service, which an activation and an
 	// introspection forward (ADR-0100).
 	forwarded string
-	// agentTLS presents the agent's own token, minted for garam.
-	agentTLS *http.Client
-	peer     grn.GRN
-	peerTLS  *http.Client
-	keys     atomic.Int64
+	// botTLS presents the bot's own token, minted for garam.
+	botTLS  *http.Client
+	peer    grn.GRN
+	peerTLS *http.Client
+	keys    atomic.Int64
 	// grant is the hosted control service's current grant, which the
 	// next delegation replaces.
 	grant *string
@@ -93,7 +93,7 @@ type executionStack struct {
 	decisions *currentDecisions
 }
 
-// newExecutionStack is the stack before any activation of its agent.
+// newExecutionStack is the stack before any activation of its bot.
 func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	t.Helper()
 	ctx := context.Background()
@@ -143,16 +143,16 @@ func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	s.controlTLS = tokenPresenting(t, s.controllerToken)
 	s.delegate(t, "iam:bot.activate", "iam:bot.recover", "iam:bot.configure")
 
-	// The agent is the controller's, in a lineage of its own and with no
+	// The bot is the controller's, in a lineage of its own and with no
 	// activation yet.
-	agents := agentpg.New(p)
-	s.agent = seedAgent(t, agents, acme)
-	assignment, err := agents.Assign(ctx, s.agent, s.controller)
+	bots := botpg.NewExecutionStore(p)
+	s.bot = seedBot(t, bots, acme)
+	assignment, err := bots.Assign(ctx, s.bot, s.controller)
 	require.NoError(t, err)
 	s.epoch = assignment.Epoch
-	openedLineage(t, p, s.agent)
-	s.forwarded = s.agentToken(t, s.agent, &s.hosted).Token
-	s.agentTLS = tokenPresenting(t, s.agentToken(t, s.agent, nil).Token)
+	openedLineage(t, p, s.bot)
+	s.forwarded = s.botAccessToken(t, s.bot, &s.hosted).Token
+	s.botTLS = tokenPresenting(t, s.botAccessToken(t, s.bot, nil).Token)
 	s.peer, s.peerTLS = provisioned(t, s.machine, s.controlTLS)
 	return s
 }
@@ -165,17 +165,17 @@ func (s *executionStack) keyedToken(t *testing.T, subject grn.GRN) string {
 	return exchangeKey(t, s.client, s.machine, subject, private, nil)
 }
 
-// agentToken is the controller's mint of g's token: garam's where
+// botAccessToken is the controller's mint of g's token: garam's where
 // audience is nil, and one shown to audience otherwise.
-func (s *executionStack) agentToken(t *testing.T, g grn.GRN, audience *grn.GRN) machinegen.AgentToken {
+func (s *executionStack) botAccessToken(t *testing.T, g grn.GRN, audience *grn.GRN) machinegen.BotAccessToken {
 	t.Helper()
 	body := `{}`
 	if audience != nil {
 		body = `{"audience":"` + audience.String() + `"}`
 	}
-	got := s.send(t, s.controlTLS, http.MethodPost, "/agents/"+pathEscape(g.String())+"/tokens", operator.TokenContractVersion, "", body)
+	got := s.send(t, s.controlTLS, http.MethodPost, "/bots/"+pathEscape(g.String())+"/tokens", operator.TokenContractVersion, "", body)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
-	var minted machinegen.AgentToken
+	var minted machinegen.BotAccessToken
 	require.NoError(t, json.Unmarshal([]byte(got.body), &minted))
 	return minted
 }
@@ -288,23 +288,23 @@ func (s *executionStack) send(t *testing.T, client *http.Client, method, path, v
 // names that version.
 func (s *executionStack) lifecycle(t *testing.T, client *http.Client, path, credential, body string) reply {
 	t.Helper()
-	got := s.send(t, client, http.MethodPost, path, agent.TokenExecutionContractVersion, credential, body)
-	assert.Equal(t, agent.TokenExecutionContractVersion, got.version, "every execution answer names its contract")
+	got := s.send(t, client, http.MethodPost, path, bot.TokenExecutionContractVersion, credential, body)
+	assert.Equal(t, bot.TokenExecutionContractVersion, got.version, "every execution answer names its contract")
 	return got
 }
 
-func (s *executionStack) agentPath(suffix string) string {
-	return "/agents/" + pathEscape(s.agent.String()) + suffix
+func (s *executionStack) botPath(suffix string) string {
+	return "/bots/" + pathEscape(s.bot.String()) + suffix
 }
 
-func activationBody(t *testing.T, requestID string, epoch int, generation agent.Generation, replaces *string, forwarded string) string {
+func activationBody(t *testing.T, requestID string, epoch int, generation bot.Generation, replaces *string, forwarded string) string {
 	t.Helper()
 	return activationBodyOf(requestID, epoch, generation, replaces, forwarded)
 }
 
 // activationBodyOf is activationBody for a goroutine, which cannot fail
 // the test; a map of strings always marshals.
-func activationBodyOf(requestID string, epoch int, generation agent.Generation, replaces *string, forwarded string) string {
+func activationBodyOf(requestID string, epoch int, generation bot.Generation, replaces *string, forwarded string) string {
 	raw, _ := json.Marshal(map[string]any{
 		"requestId": requestID, "epoch": strconv.Itoa(epoch), "generation": string(generation),
 		"replacesActivationId": replaces, "operationRef": nil, "token": forwarded,
@@ -312,13 +312,13 @@ func activationBodyOf(requestID string, epoch int, generation agent.Generation, 
 	return string(raw)
 }
 
-func (s *executionStack) activate(t *testing.T, client *http.Client, requestID string, g agent.Generation, replaces *string, forwarded string) reply {
+func (s *executionStack) activate(t *testing.T, client *http.Client, requestID string, g bot.Generation, replaces *string, forwarded string) reply {
 	t.Helper()
-	return s.lifecycle(t, client, s.agentPath("/activations"), "", activationBody(t, requestID, s.epoch, g, replaces, forwarded))
+	return s.lifecycle(t, client, s.botPath("/activations"), "", activationBody(t, requestID, s.epoch, g, replaces, forwarded))
 }
 
-// activated activates g for the agent and answers the activation.
-func (s *executionStack) activated(t *testing.T, requestID string, g agent.Generation, replaces *string, forwarded string) machinegen.Activation {
+// activated activates g for the bot and answers the activation.
+func (s *executionStack) activated(t *testing.T, requestID string, g bot.Generation, replaces *string, forwarded string) machinegen.Activation {
 	t.Helper()
 	got := s.activate(t, s.hostedTLS, requestID, g, replaces, forwarded)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
@@ -327,16 +327,16 @@ func (s *executionStack) activated(t *testing.T, requestID string, g agent.Gener
 	return a
 }
 
-func (s *executionStack) introspect(t *testing.T, client *http.Client, forwarded string, g *agent.Generation) reply {
+func (s *executionStack) introspect(t *testing.T, client *http.Client, forwarded string, g *bot.Generation) reply {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{"token": forwarded, "generation": g})
 	require.NoError(t, err)
-	return s.lifecycle(t, client, s.agentPath("/execution/introspection"), "", string(raw))
+	return s.lifecycle(t, client, s.botPath("/execution/introspection"), "", string(raw))
 }
 
 // standing answers what introspection says of the forwarded token and
 // g.
-func (s *executionStack) standing(t *testing.T, forwarded string, g *agent.Generation) machinegen.ExecutionIntrospection {
+func (s *executionStack) standing(t *testing.T, forwarded string, g *bot.Generation) machinegen.ExecutionIntrospection {
 	t.Helper()
 	got := s.introspect(t, s.hostedTLS, forwarded, g)
 	require.Equal(t, http.StatusOK, got.status, got.body)
@@ -347,7 +347,7 @@ func (s *executionStack) standing(t *testing.T, forwarded string, g *agent.Gener
 
 func (s *executionStack) deactivate(t *testing.T, id string) reply {
 	t.Helper()
-	return s.lifecycle(t, s.hostedTLS, s.agentPath("/activations/"+id+"/deactivation"), "", "")
+	return s.lifecycle(t, s.hostedTLS, s.botPath("/activations/"+id+"/deactivation"), "", "")
 }
 
 // recovery is a credential recovery prepared as the Operator prepares
@@ -369,28 +369,28 @@ func (s *executionStack) prepareRecovery(t *testing.T, requestID string) recover
 	return recovery{body: string(raw), authority: authorityOf(t, got).Authority}
 }
 
-// mintHandoff asks for an iam:bot.recover handoff of the agent as the
+// mintHandoff asks for an iam:bot.recover handoff of the bot as the
 // user cookie names, bound to digest.
 func (s *executionStack) mintHandoff(t *testing.T, cookie *http.Cookie, digest, requestID string) (int, string) {
 	t.Helper()
-	body := `{"audience":"` + s.hosted.String() + `","operation":"iam:bot.recover","target":"` + s.agent.String() +
+	body := `{"audience":"` + s.hosted.String() + `","operation":"iam:bot.recover","target":"` + s.bot.String() +
 		`","requestId":"` + requestID + `","bodySha256":"` + digest + `"}`
 	return call(t, http.DefaultClient, http.MethodPost, s.browser+"/v1/orgs/acme/operation-authorities", cookie, body)
 }
 
 func (s *executionStack) recover(t *testing.T, r recovery, body string) reply {
 	t.Helper()
-	return s.lifecycle(t, s.hostedTLS, s.agentPath("/credential-recovery"), "Garam-Operation "+r.authority, body)
+	return s.lifecycle(t, s.hostedTLS, s.botPath("/credential-recovery"), "Garam-Operation "+r.authority, body)
 }
 
-// recovered answers the agent's own client and the token forwarded for
+// recovered answers the bot's own client and the token forwarded for
 // it in the lineage a recovery opened, once the recovery answered: a
-// recovery signs nothing, so what the agent holds next is a token the
+// recovery signs nothing, so what the bot holds next is a token the
 // controller mints in that lineage.
 func (s *executionStack) recovered(t *testing.T, got reply) (*http.Client, string) {
 	t.Helper()
 	require.Equal(t, http.StatusCreated, got.status, got.body)
-	return tokenPresenting(t, s.agentToken(t, s.agent, nil).Token), s.agentToken(t, s.agent, &s.hosted).Token
+	return tokenPresenting(t, s.botAccessToken(t, s.bot, nil).Token), s.botAccessToken(t, s.bot, &s.hosted).Token
 }
 
 func bearer(token string) string {
@@ -410,20 +410,20 @@ const absentClaim = "00000000-0000-0000-0000-000000000000"
 // that claim when it was taken, and on absentClaim when it was not.
 func (s *executionStack) protectedCalls(t *testing.T, client *http.Client, token string) map[string]reply {
 	t.Helper()
-	got := s.send(t, s.peerTLS, http.MethodPost, "/messages", "", "", submissionTo(s.agent, s.key()))
+	got := s.send(t, s.peerTLS, http.MethodPost, "/messages", "", "", submissionTo(s.bot, s.key()))
 	require.Equal(t, http.StatusCreated, got.status, got.body)
 	auth := bearer(token)
 
 	out := map[string]reply{}
-	out["claim"] = s.send(t, client, http.MethodPost, s.agentPath("/claims"), "", auth, "")
+	out["claim"] = s.send(t, client, http.MethodPost, s.botPath("/claims"), "", auth, "")
 	claim := absentClaim
 	if out["claim"].status == http.StatusOK {
 		var c machinegen.Claim
 		require.NoError(t, json.Unmarshal([]byte(out["claim"].body), &c))
 		claim = c.Id
 	}
-	out["renewal"] = s.send(t, client, http.MethodPost, s.agentPath("/claims/"+claim+"/renewal"), "", auth, "")
-	out["completion"] = s.send(t, client, http.MethodPost, s.agentPath("/claims/"+claim+"/completion"), "", auth, "")
+	out["renewal"] = s.send(t, client, http.MethodPost, s.botPath("/claims/"+claim+"/renewal"), "", auth, "")
+	out["completion"] = s.send(t, client, http.MethodPost, s.botPath("/claims/"+claim+"/completion"), "", auth, "")
 	out["post"] = s.send(t, client, http.MethodPost, "/messages", "", auth, submissionTo(s.peer, s.key()))
 	posted := absentClaim
 	if out["post"].status == http.StatusCreated {
@@ -432,8 +432,8 @@ func (s *executionStack) protectedCalls(t *testing.T, client *http.Client, token
 		posted = m.Id
 	}
 	out["status"] = s.send(t, client, http.MethodGet, "/messages/"+posted, "", auth, "")
-	out["runtime-state"] = s.send(t, client, http.MethodPost, s.agentPath("/runtime-state"), "", auth, reportBody(s.epoch, "connected"))
-	out["turn-event"] = s.send(t, client, http.MethodPost, s.agentPath("/turn-events"), "", auth, `{"kind":"turn.start","body":"b"}`)
+	out["runtime-state"] = s.send(t, client, http.MethodPost, s.botPath("/runtime-state"), "", auth, reportBody(s.epoch, "connected"))
+	out["turn-event"] = s.send(t, client, http.MethodPost, s.botPath("/turn-events"), "", auth, `{"kind":"turn.start","body":"b"}`)
 	return out
 }
 
@@ -476,44 +476,44 @@ func (s *executionStack) open(t *testing.T, client *http.Client) {
 	require.Equal(t, http.StatusOK, got.status, got.body)
 }
 
-func generationOf(n int) agent.Generation {
-	return agent.Generation(strings.Repeat("0", 31) + strconv.Itoa(n))
+func generationOf(n int) bot.Generation {
+	return bot.Generation(strings.Repeat("0", 31) + strconv.Itoa(n))
 }
 
 // TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection
 // carries a GRN from before any activation through its first, a
-// retried activation, a replacement and a deactivation, with the agent on one
+// retried activation, a replacement and a deactivation, with the bot on one
 // TLS connection throughout. Every protected route is refused the
 // token each step supersedes and admits the one it issues.
 func TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	s.open(t, s.agentTLS)
+	s.open(t, s.botTLS)
 
-	// An agent never activated writes nothing: not without a token, and
+	// A bot never activated writes nothing: not without a token, and
 	// not with one it was never activated with (ADR-0118).
-	allRefused(t, s.protectedCalls(t, s.agentTLS, ""), http.StatusUnauthorized, "no token before any activation")
-	allRefused(t, s.protectedCalls(t, s.agentTLS, strings.Repeat("A", 43)), http.StatusForbidden, "a token never activated")
+	allRefused(t, s.protectedCalls(t, s.botTLS, ""), http.StatusUnauthorized, "no token before any activation")
+	allRefused(t, s.protectedCalls(t, s.botTLS, strings.Repeat("A", 43)), http.StatusForbidden, "a token never activated")
 	in := s.standing(t, s.forwarded, nil)
 	assert.Equal(t, machinegen.ExecutionIntrospectionCredentialCurrent, in.Credential)
 	assert.Equal(t, machinegen.ExecutionIntrospectionGenerationNone, in.Generation)
 	assert.Nil(t, in.ActivationId)
 
-	// Only the hosted control service activates: not the agent's own
+	// Only the hosted control service activates: not the bot's own
 	// token, not the controller, and not another organization's
 	// operator.
 	globexTLS := operatorClient(t, p, s.machine, scopedGRN("globex", operator.ServiceType, "hosted"))
-	for name, client := range map[string]*http.Client{"agent": s.agentTLS, "controller": s.controlTLS, "globex": globexTLS} {
+	for name, client := range map[string]*http.Client{"bot": s.botTLS, "controller": s.controlTLS, "globex": globexTLS} {
 		got := s.activate(t, client, "r-1", generationOf(1), nil, s.forwarded)
 		assert.Equal(t, http.StatusForbidden, got.status, "%s: %s", name, got.body)
 	}
 
 	first := s.activated(t, "r-1", generationOf(1), nil, s.forwarded)
-	assert.Equal(t, s.agent.String(), first.Grn)
+	assert.Equal(t, s.bot.String(), first.Grn)
 	assert.Equal(t, strconv.Itoa(s.epoch), first.Epoch)
-	require.NotNil(t, first.Lineage, "the activation names the lineage the agent's token was minted in")
-	allRefused(t, s.protectedCalls(t, s.agentTLS, ""), http.StatusUnauthorized, "no token once activated")
-	allAdmitted(t, s.protectedCalls(t, s.agentTLS, first.Token), "the activation's token")
+	require.NotNil(t, first.Lineage, "the activation names the lineage the bot's token was minted in")
+	allRefused(t, s.protectedCalls(t, s.botTLS, ""), http.StatusUnauthorized, "no token once activated")
+	allAdmitted(t, s.protectedCalls(t, s.botTLS, first.Token), "the activation's token")
 
 	// A retry whose answer was lost gets the same activation and a new
 	// token; only the newest is admitted.
@@ -523,14 +523,14 @@ func TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection(
 	require.NoError(t, json.Unmarshal([]byte(retried.body), &again))
 	assert.Equal(t, first.ActivationId, again.ActivationId)
 	assert.Greater(t, again.TokenVersion, first.TokenVersion)
-	allRefused(t, s.protectedCalls(t, s.agentTLS, first.Token), http.StatusForbidden, "the retried activation's earlier token")
-	allAdmitted(t, s.protectedCalls(t, s.agentTLS, again.Token), "the retry's token")
+	allRefused(t, s.protectedCalls(t, s.botTLS, first.Token), http.StatusForbidden, "the retried activation's earlier token")
+	allAdmitted(t, s.protectedCalls(t, s.botTLS, again.Token), "the retry's token")
 
 	// A replacement fences the generation it replaces; a replay of the
 	// first activation's placement does not win.
 	second := s.activated(t, "r-2", generationOf(2), &first.ActivationId, s.forwarded)
-	allRefused(t, s.protectedCalls(t, s.agentTLS, again.Token), http.StatusForbidden, "the replaced generation's token")
-	allAdmitted(t, s.protectedCalls(t, s.agentTLS, second.Token), "the replacement's token")
+	allRefused(t, s.protectedCalls(t, s.botTLS, again.Token), http.StatusForbidden, "the replaced generation's token")
+	allAdmitted(t, s.protectedCalls(t, s.botTLS, second.Token), "the replacement's token")
 	got := s.activate(t, s.hostedTLS, "r-3", generationOf(3), nil, s.forwarded)
 	assert.Equal(t, http.StatusConflict, got.status, "a replay naming no predecessor: %s", got.body)
 	got = s.activate(t, s.hostedTLS, "r-3", generationOf(2), &second.ActivationId, s.forwarded)
@@ -547,7 +547,7 @@ func TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection(
 	// replayed; the next activation still replaces the deactivated one.
 	got = s.deactivate(t, second.ActivationId)
 	require.Equal(t, http.StatusOK, got.status, got.body)
-	allRefused(t, s.protectedCalls(t, s.agentTLS, second.Token), http.StatusForbidden, "a deactivated token")
+	allRefused(t, s.protectedCalls(t, s.botTLS, second.Token), http.StatusForbidden, "a deactivated token")
 	got = s.deactivate(t, second.ActivationId)
 	assert.Equal(t, http.StatusOK, got.status, "a replayed deactivation: %s", got.body)
 	got = s.deactivate(t, absentClaim)
@@ -555,7 +555,7 @@ func TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection(
 	third := s.activated(t, "r-4", generationOf(4), &second.ActivationId, s.forwarded)
 	got = s.deactivate(t, first.ActivationId)
 	assert.Equal(t, http.StatusOK, got.status, "an ended activation replayed after its successor: %s", got.body)
-	allAdmitted(t, s.protectedCalls(t, s.agentTLS, third.Token), "the successor survives the replay")
+	allAdmitted(t, s.protectedCalls(t, s.botTLS, third.Token), "the successor survives the replay")
 	got = s.activate(t, s.hostedTLS, "r-5", generationOf(5), &first.ActivationId, s.forwarded)
 	assert.Equal(t, http.StatusConflict, got.status, "the replayed ID is not the anchor: %s", got.body)
 	s.activated(t, "r-5", generationOf(5), &third.ActivationId, s.forwarded)
@@ -563,14 +563,14 @@ func TestExecutionFence_AnActivationFencesEveryProtectedRouteOnAnOpenConnection(
 
 // TestExecutionFence_RecoveryFencesTheOldLineageOnAnOpenConnection
 // holds that an explicit recovery replaces the credential lineage: the
-// agent's token of the old lineage, still inside its validity and on
+// bot's token of the old lineage, still inside its validity and on
 // the connection it opened, is refused even with a current execution
 // token, while one minted in the new lineage is admitted with that same
 // execution token.
 func TestExecutionFence_RecoveryFencesTheOldLineageOnAnOpenConnection(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	s.open(t, s.agentTLS)
+	s.open(t, s.botTLS)
 	first := s.activated(t, "r-1", generationOf(1), nil, s.forwarded)
 
 	status, got := s.mintHandoff(t, s.member, strings.Repeat("c", 64), "h-member")
@@ -596,7 +596,7 @@ func TestExecutionFence_RecoveryFencesTheOldLineageOnAnOpenConnection(t *testing
 	assert.Equal(t, http.StatusConflict, got2.status, "a second recovery under a spent handoff: %s", got2.body)
 
 	// The recovery ended the activation, so its token admits nothing,
-	// even beside the agent's token of the new lineage.
+	// even beside the bot's token of the new lineage.
 	s.open(t, recoveredTLS)
 	allRefused(t, s.protectedCalls(t, recoveredTLS, first.Token), http.StatusForbidden, "the token the recovery ended")
 
@@ -608,14 +608,14 @@ func TestExecutionFence_RecoveryFencesTheOldLineageOnAnOpenConnection(t *testing
 	// The same generation activates again in the new lineage.
 	next := s.activated(t, "r-3", generationOf(1), &first.ActivationId, recoveredToken)
 	require.NotNil(t, next.Lineage)
-	allRefused(t, s.protectedCalls(t, s.agentTLS, next.Token), http.StatusUnauthorized, "the old lineage's token with the current execution token")
+	allRefused(t, s.protectedCalls(t, s.botTLS, next.Token), http.StatusUnauthorized, "the old lineage's token with the current execution token")
 	s.open(t, recoveredTLS)
 	allAdmitted(t, s.protectedCalls(t, recoveredTLS, next.Token), "the new lineage's token with the same execution token")
 }
 
 // TestExecutionFence_AMutationQueuedBehindItsReplacementCannotCommit
-// pauses an agent's post after it authenticated, on its open
-// connection, waiting for the agent's execution row. Each act that
+// pauses a bot's post after it authenticated, on its open
+// connection, waiting for the bot's execution row. Each act that
 // ends what the post was admitted under is queued ahead of it and
 // commits; the post then resumes and is refused, and nothing it would
 // have written is stored. The same post queued ahead of the same act is
@@ -630,22 +630,22 @@ func TestExecutionFence_AMutationQueuedBehindItsReplacementCannotCommit(t *testi
 	acts := []act{
 		{name: "replacement", refused: http.StatusForbidden, succeeded: http.StatusCreated,
 			do: func(t *testing.T, s *executionStack, current *machinegen.Activation, _ recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/activations"), agent.TokenExecutionContractVersion, "",
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/activations"), bot.TokenExecutionContractVersion, "",
 					activationBody(t, "race", s.epoch, generationOf(9), &current.ActivationId, s.forwarded))
 			}},
 		{name: "deactivation", refused: http.StatusForbidden, succeeded: http.StatusOK,
 			do: func(_ *testing.T, s *executionStack, current *machinegen.Activation, _ recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/activations/"+current.ActivationId+"/deactivation"),
-					agent.TokenExecutionContractVersion, "", "")
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/activations/"+current.ActivationId+"/deactivation"),
+					bot.TokenExecutionContractVersion, "", "")
 			}},
 		{name: "recovery", refused: http.StatusForbidden, succeeded: http.StatusCreated,
 			do: func(_ *testing.T, s *executionStack, _ *machinegen.Activation, r recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/credential-recovery"), agent.TokenExecutionContractVersion,
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/credential-recovery"), bot.TokenExecutionContractVersion,
 					"Garam-Operation "+r.authority, r.body)
 			}},
 		{name: "reassignment", refused: http.StatusForbidden, succeeded: http.StatusOK,
 			do: func(_ *testing.T, s *executionStack, _ *machinegen.Activation, _ recovery) (reply, error) {
-				_, err := agentpg.New(s.pool).Assign(context.Background(), s.agent, scopedGRN("acme", operator.ServiceType, "other"))
+				_, err := botpg.NewExecutionStore(s.pool).Assign(context.Background(), s.bot, scopedGRN("acme", operator.ServiceType, "other"))
 				return reply{status: http.StatusOK}, err
 			}},
 	}
@@ -661,10 +661,10 @@ func TestExecutionFence_AMutationQueuedBehindItsReplacementCannotCommit(t *testi
 				activated := s.activated(t, "r-1", generationOf(1), nil, s.forwarded)
 				current, token := &activated, activated.Token
 				r := s.prepareRecovery(t, "rec-1")
-				s.open(t, s.agentTLS)
+				s.open(t, s.botTLS)
 				key := s.key()
 				post := func() (reply, error) {
-					return s.exchange(s.agentTLS, http.MethodPost, "/messages", "", bearer(token), submissionTo(s.peer, key))
+					return s.exchange(s.botTLS, http.MethodPost, "/messages", "", bearer(token), submissionTo(s.peer, key))
 				}
 				replace := func() (reply, error) { return a.do(t, s, current, r) }
 
@@ -685,12 +685,12 @@ func TestExecutionFence_AMutationQueuedBehindItsReplacementCannotCommit(t *testi
 	}
 }
 
-// queued holds the agent's execution row, queues first and then second
+// queued holds the bot's execution row, queues first and then second
 // behind it, each waiting on the row before the next starts, and
 // releases it. It answers both replies.
 func (s *executionStack) queued(t *testing.T, first, second func() (reply, error)) (reply, reply) {
 	t.Helper()
-	return s.queuedBehind(t, `SELECT 1 FROM agent_executions WHERE agent_grn = $1 FOR UPDATE`, s.agent.String(), first, second)
+	return s.queuedBehind(t, `SELECT 1 FROM bot_executions WHERE bot_grn = $1 FOR UPDATE`, s.bot.String(), first, second)
 }
 
 // queuedBehind is queued behind the row lock takes for arg.
@@ -739,12 +739,12 @@ func awaitLockWaiters(t *testing.T, p *pgxpool.Pool, n int) {
 	}, 10*time.Second, 10*time.Millisecond)
 }
 
-// stored counts the agent's messages under key.
+// stored counts the bot's messages under key.
 func (s *executionStack) stored(t *testing.T, key string) int {
 	t.Helper()
 	var n int
 	require.NoError(t, s.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM messages WHERE sender_grn = $1 AND idempotency_key = $2`, s.agent.String(), key).Scan(&n))
+		`SELECT count(*) FROM messages WHERE sender_grn = $1 AND idempotency_key = $2`, s.bot.String(), key).Scan(&n))
 	return n
 }
 
@@ -763,10 +763,10 @@ func TestExecutionFence_EachContractFamilyAnswersItsOwnVersion(t *testing.T) {
 		path, body, version, other string
 		admitted                   int
 	}{
-		{s.agentPath("/execution/introspection"), string(introspection), agent.TokenExecutionContractVersion, operator.TokenAuthorityContractVersion, http.StatusOK},
-		{"/operation-authorities/introspection", `{"authority":"absent"}`, operator.TokenAuthorityContractVersion, agent.TokenExecutionContractVersion, http.StatusNotFound},
-		{"/operators/" + pathEscape(s.controller.String()) + "/managed-agents", `{"requestId":"r-1","operationRef":"absent"}`,
-			agent.TokenEnrollmentContractVersion, agent.TokenExecutionContractVersion, http.StatusNotFound},
+		{s.botPath("/execution/introspection"), string(introspection), bot.TokenExecutionContractVersion, operator.TokenAuthorityContractVersion, http.StatusOK},
+		{"/operation-authorities/introspection", `{"authority":"absent"}`, operator.TokenAuthorityContractVersion, bot.TokenExecutionContractVersion, http.StatusNotFound},
+		{"/operators/" + pathEscape(s.controller.String()) + "/managed-bots", `{"requestId":"r-1","operationRef":"absent"}`,
+			bot.TokenEnrollmentContractVersion, bot.TokenExecutionContractVersion, http.StatusNotFound},
 	}
 	for _, f := range families {
 		for _, sent := range []string{"", f.other, "execution-fence.v1", "not a version"} {
@@ -779,9 +779,9 @@ func TestExecutionFence_EachContractFamilyAnswersItsOwnVersion(t *testing.T) {
 		assert.Equal(t, f.version, got.version)
 	}
 	for path, version := range map[string]string{
-		s.agentPath("/activations"):                                  agent.TokenExecutionContractVersion,
-		s.agentPath("/activations/" + absentClaim + "/deactivation"): agent.TokenExecutionContractVersion,
-		s.agentPath("/credential-recovery"):                          agent.TokenExecutionContractVersion,
+		s.botPath("/activations"):                                  bot.TokenExecutionContractVersion,
+		s.botPath("/activations/" + absentClaim + "/deactivation"): bot.TokenExecutionContractVersion,
+		s.botPath("/credential-recovery"):                          bot.TokenExecutionContractVersion,
 	} {
 		got := s.send(t, s.hostedTLS, http.MethodPost, path, "", "", "{}")
 		assert.Equal(t, http.StatusBadRequest, got.status, "%s without a version: %s", path, got.body)
@@ -811,7 +811,7 @@ func TestExecutionFence_UnknownFreshnessRefusesAsUnavailable(t *testing.T) {
 }
 
 // TestExecutionFence_ALifecycleWriteIsBoundedByTheServersDeadline holds
-// the agent's execution row past agent.LifecycleDeadline while a
+// the bot's execution row past bot.LifecycleDeadline while a
 // client that would wait longer asks for an activation, a deactivation
 // and a recovery. Each is answered unavailable at the server's
 // deadline, writes nothing once the row is released, and the same
@@ -826,7 +826,7 @@ func TestExecutionFence_ALifecycleWriteIsBoundedByTheServersDeadline(t *testing.
 	}{
 		{name: "activation", succeeded: http.StatusCreated,
 			do: func(s *executionStack, _ *machinegen.Activation, _ recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/activations"), agent.TokenExecutionContractVersion, "",
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/activations"), bot.TokenExecutionContractVersion, "",
 					activationBodyOf("r-1", s.epoch, generationOf(1), nil, s.forwarded))
 			},
 			unwritten: func(t *testing.T, s *executionStack, _ *machinegen.Activation) {
@@ -834,15 +834,15 @@ func TestExecutionFence_ALifecycleWriteIsBoundedByTheServersDeadline(t *testing.
 			}},
 		{name: "deactivation", activated: true, succeeded: http.StatusOK,
 			do: func(s *executionStack, current *machinegen.Activation, _ recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/activations/"+current.ActivationId+"/deactivation"),
-					agent.TokenExecutionContractVersion, "", "")
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/activations/"+current.ActivationId+"/deactivation"),
+					bot.TokenExecutionContractVersion, "", "")
 			},
 			unwritten: func(t *testing.T, s *executionStack, current *machinegen.Activation) {
 				assert.Equal(t, machinegen.ExecutionIntrospectionGenerationCurrent, s.standing(t, s.forwarded, ptr(generationOf(1))).Generation)
 			}},
 		{name: "recovery", activated: true, succeeded: http.StatusCreated,
 			do: func(s *executionStack, _ *machinegen.Activation, r recovery) (reply, error) {
-				return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/credential-recovery"), agent.TokenExecutionContractVersion,
+				return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/credential-recovery"), bot.TokenExecutionContractVersion,
 					"Garam-Operation "+r.authority, r.body)
 			},
 			unwritten: func(t *testing.T, s *executionStack, _ *machinegen.Activation) {
@@ -864,13 +864,13 @@ func TestExecutionFence_ALifecycleWriteIsBoundedByTheServersDeadline(t *testing.
 			tx, err := p.Begin(ctx)
 			require.NoError(t, err)
 			defer func() { _ = tx.Rollback(ctx) }()
-			_, err = tx.Exec(ctx, `SELECT 1 FROM agent_executions WHERE agent_grn = $1 FOR UPDATE`, s.agent.String())
+			_, err = tx.Exec(ctx, `SELECT 1 FROM bot_executions WHERE bot_grn = $1 FOR UPDATE`, s.bot.String())
 			require.NoError(t, err)
 
 			got, elapsed := s.boundedBy(t, func() (reply, error) { return a.do(s, current, r) }, func() { _ = tx.Rollback(ctx) })
 			assert.Equal(t, http.StatusServiceUnavailable, got.status, "the %s waited on the held row: %s", a.name, got.body)
-			assert.GreaterOrEqual(t, elapsed, agent.LifecycleDeadline)
-			assert.Less(t, elapsed, agent.LifecycleDeadline+5*time.Second, "answered at the server's deadline")
+			assert.GreaterOrEqual(t, elapsed, bot.LifecycleDeadline)
+			assert.Less(t, elapsed, bot.LifecycleDeadline+5*time.Second, "answered at the server's deadline")
 			a.unwritten(t, s, current)
 
 			again, err := a.do(s, current, r)
@@ -890,12 +890,12 @@ func TestExecutionFence_AnAuthorityThatDoesNotAnswerIsBoundedByTheServersDeadlin
 
 	release := s.decisions.stall()
 	got, elapsed := s.boundedBy(t, func() (reply, error) {
-		return s.exchange(s.hostedTLS, http.MethodPost, s.agentPath("/activations"), agent.TokenExecutionContractVersion, "",
+		return s.exchange(s.hostedTLS, http.MethodPost, s.botPath("/activations"), bot.TokenExecutionContractVersion, "",
 			activationBodyOf("r-1", s.epoch, generationOf(1), nil, s.forwarded))
 	}, release)
 	assert.Equal(t, http.StatusServiceUnavailable, got.status, got.body)
-	assert.GreaterOrEqual(t, elapsed, agent.LifecycleDeadline)
-	assert.Less(t, elapsed, agent.LifecycleDeadline+5*time.Second, "answered at the server's deadline")
+	assert.GreaterOrEqual(t, elapsed, bot.LifecycleDeadline)
+	assert.Less(t, elapsed, bot.LifecycleDeadline+5*time.Second, "answered at the server's deadline")
 
 	s.activated(t, "r-1", generationOf(1), nil, s.forwarded)
 }
@@ -920,7 +920,7 @@ func (s *executionStack) boundedBy(t *testing.T, send func() (reply, error), rel
 	select {
 	case got = <-done:
 		release()
-	case <-time.After(agent.LifecycleDeadline + 10*time.Second):
+	case <-time.After(bot.LifecycleDeadline + 10*time.Second):
 		release()
 		got = <-done
 	}

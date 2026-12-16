@@ -21,8 +21,8 @@ const (
 	// CredentialSupervisorCredential is the credential a supervisor
 	// enrolled under standalone-enrollment.v2 exchanges for tokens.
 	CredentialSupervisorCredential CredentialKind = "supervisor_credential"
-	// CredentialAgentToken is a token an agent's assignee minted for it.
-	CredentialAgentToken CredentialKind = "agent_token"
+	// CredentialBotAccessToken is a token a bot's assignee minted for it.
+	CredentialBotAccessToken CredentialKind = "bot_access_token"
 	// CredentialInstanceRegistrationToken is the one-time token the
 	// default cluster's operator obtained for an instance of the
 	// instance's organization (ADR-0246 decision 3).

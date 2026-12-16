@@ -7,12 +7,12 @@ import { GrnParser, orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /** A standalone or direct approval, as the API lists one (ADR-0082). */
 export type AgentEnrollmentListing =
-  components["schemas"]["AgentEnrollmentListing"];
+  components["schemas"]["BotEnrollmentListing"];
 /** A PC's supervisor registration, as the API lists one (ADR-0315). */
-export type AgentSupervisor = components["schemas"]["AgentSupervisor"];
+export type AgentSupervisor = components["schemas"]["BotSupervisor"];
 
 const ReplacementParser = z.object({
-  agentGrn: GrnParser,
+  botGrn: GrnParser,
   assigneeGrn: GrnParser,
   epoch: z.number().int().min(1),
 });
@@ -22,7 +22,7 @@ const EnrollmentListingParser = parserFor<AgentEnrollmentListing>()(
     id: z.string(),
     placement: z.enum(["standalone", "direct"]),
     state: z.enum(["pending", "spent", "withdrawn", "expired"]),
-    agentGrn: GrnParser,
+    botGrn: GrnParser,
     supervisorGrn: GrnParser,
     hostName: z.string(),
     replaces: ReplacementParser.optional(),
@@ -38,7 +38,7 @@ const EnrollmentListingParser = parserFor<AgentEnrollmentListing>()(
 const SupervisorParser = parserFor<AgentSupervisor>()(
   z.object({
     grn: GrnParser,
-    agentGrn: GrnParser,
+    botGrn: GrnParser,
     enrollmentId: z.string(),
     placement: z.enum(["standalone", "direct"]),
     state: z.enum(["active", "revoked"]),
@@ -53,7 +53,7 @@ const SupervisorParser = parserFor<AgentSupervisor>()(
 );
 
 const EnrollmentPageParser = parserFor<
-  components["schemas"]["AgentEnrollmentPage"]
+  components["schemas"]["BotEnrollmentPage"]
 >()(
   z.object({
     enrollments: z.array(EnrollmentListingParser),
@@ -62,7 +62,7 @@ const EnrollmentPageParser = parserFor<
 );
 
 const SupervisorPageParser = parserFor<
-  components["schemas"]["AgentSupervisorPage"]
+  components["schemas"]["BotSupervisorPage"]
 >()(
   z.object({
     supervisors: z.array(SupervisorParser),
@@ -76,7 +76,7 @@ export function lookupAgentEnrollments(
 ): Promise<RefusableRead<AgentEnrollmentListing[]>> {
   return refusableRead(
     garamFetchEveryPage(
-      `/orgs/${orgPath(org)}/agent-enrollments`,
+      `/orgs/${orgPath(org)}/bot-enrollments`,
       EnrollmentPageParser,
       (page) => page.enrollments,
     ),
@@ -89,7 +89,7 @@ export function lookupAgentSupervisors(
 ): Promise<RefusableRead<AgentSupervisor[]>> {
   return refusableRead(
     garamFetchEveryPage(
-      `/orgs/${orgPath(org)}/agent-supervisors`,
+      `/orgs/${orgPath(org)}/bot-supervisors`,
       SupervisorPageParser,
       (page) => page.supervisors,
     ),

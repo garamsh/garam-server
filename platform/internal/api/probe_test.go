@@ -155,7 +155,7 @@ func TestCheckPermissions_AsksEachPairAsAProbe(t *testing.T) {
 // TestListPermissionHolders_AsksTheCheckAsAnAttemptAndTheCandidatesAsProbes
 // holds which of the questions the holders page puts are probes: the
 // caller's right to list is a decision the handler acts on, and each
-// candidate and the agent read that admits agents are questions nobody
+// candidate and the bot read that admits bots are questions nobody
 // acts on. The first is the control for the rest.
 func TestListPermissionHolders_AsksTheCheckAsAnAttemptAndTheCandidatesAsProbes(t *testing.T) {
 	f := newFixture(t)
@@ -164,7 +164,7 @@ func TestListPermissionHolders_AsksTheCheckAsAnAttemptAndTheCandidatesAsProbes(t
 	f.sessionCookieFor(t, "member-sub", "Member")
 	memberGRN := userGRNOf("member-sub")
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRNOf(slug), memberGRN, org.RoleMember)))
-	held := seedAgent(t, f, slug)
+	held := seedBot(t, f, slug)
 	ownerGRN := userGRNOf("owner-sub")
 	a := f.record(func(q policydecision.Question) bool {
 		return q.Subject == ownerGRN || q.Subject == memberGRN && q.Action == org.ActionOrgRead
@@ -176,11 +176,11 @@ func TestListPermissionHolders_AsksTheCheckAsAnAttemptAndTheCandidatesAsProbes(t
 	lists := a.about(org.ActionOrgMemberList)
 	require.Len(t, lists, 1)
 	assert.False(t, lists[0].Probe, "the right to list is acted on")
-	reads := a.about(org.ActionAgentRead)
+	reads := a.about(org.ActionBotRead)
 	require.Len(t, reads, 1)
-	assert.True(t, reads[0].Probe, "the agent read only decides whom to ask about")
+	assert.True(t, reads[0].Probe, "the bot read only decides whom to ask about")
 	asked := a.about(org.ActionOrgRead)
-	require.Len(t, asked, 3, "the owner, the member and the agent")
+	require.Len(t, asked, 3, "the owner, the member and the bot")
 	for _, q := range asked {
 		assert.True(t, q.Probe, "candidate %s", q.Subject)
 		assert.Equal(t, orgGRNOf(slug), q.Resource)
@@ -191,7 +191,7 @@ func TestListPermissionHolders_AsksTheCheckAsAnAttemptAndTheCandidatesAsProbes(t
 		got = append(got, h.Grn)
 	}
 	assert.ElementsMatch(t, []string{ownerGRN.String(), memberGRN.String()}, got)
-	assert.NotContains(t, got, held.String(), "the agent the service denies is not a holder")
+	assert.NotContains(t, got, held.String(), "the bot the service denies is not a holder")
 }
 
 // TestListPermissionHolders_AsksPermitWriteWithoutThePermits holds that

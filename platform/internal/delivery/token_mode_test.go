@@ -19,8 +19,8 @@ import (
 	"github.com/garamsh/garam/platform/internal/delivery"
 )
 
-// agentTokenOf is an agent token as garam spells one, made of c.
-func agentTokenOf(c string) string { return "garam_at_" + strings.Repeat(c, 64) }
+// botAccessTokenOf is a bot access token as garam spells one, made of c.
+func botAccessTokenOf(c string) string { return "garam_at_" + strings.Repeat(c, 64) }
 
 // writeToken replaces the file at path with content in one rename, as
 // an assignee does.
@@ -47,7 +47,7 @@ func tokenFile(t *testing.T, token string) (*delivery.TokenFile, string) {
 // written or anything but one token is undecided. The whole token read
 // before each is the control.
 func TestTokenFile_ReadsTheTokenTheFileHoldsAtEachRead(t *testing.T) {
-	first, second := agentTokenOf("a"), agentTokenOf("b")
+	first, second := botAccessTokenOf("a"), botAccessTokenOf("b")
 	f, path := tokenFile(t, first+"\n")
 
 	got, err := f.Read()
@@ -130,7 +130,7 @@ func (g *recordingGaram) received() []http.Header {
 }
 
 // TestHTTPQueue_TokenModePresentsTheTokenFileOnEveryCall covers a
-// token-mode adapter's calls to garam as ADR-0100 has them: the agent
+// token-mode adapter's calls to garam as ADR-0100 has them: the bot
 // token in Authorization, read from its file for each call, and an
 // outbox reply under durable-delivery.v2. A file that holds no whole
 // token makes no call at all.
@@ -138,13 +138,13 @@ func TestHTTPQueue_TokenModePresentsTheTokenFileOnEveryCall(t *testing.T) {
 	g := &recordingGaram{contract: delivery.TokenDeliveryContract}
 	server := httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(server.Close)
-	f, path := tokenFile(t, agentTokenOf("a"))
-	queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), delivery.HeldExecution("held-token"), f)
+	f, path := tokenFile(t, botAccessTokenOf("a"))
+	queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), delivery.HeldExecution("held-token"), f)
 	require.NoError(t, err)
 
 	_, err = queue.Claim(context.Background())
 	require.ErrorIs(t, err, delivery.ErrNoMessageReady)
-	writeToken(t, path, agentTokenOf("b"))
+	writeToken(t, path, botAccessTokenOf("b"))
 	_, err = queue.Claim(context.Background())
 	require.ErrorIs(t, err, delivery.ErrNoMessageReady)
 	_, err = queue.Post(context.Background(), delivery.Outbound{
@@ -154,9 +154,9 @@ func TestHTTPQueue_TokenModePresentsTheTokenFileOnEveryCall(t *testing.T) {
 
 	calls := g.received()
 	require.Len(t, calls, 3)
-	assert.Equal(t, "Garam-Token "+agentTokenOf("a"), calls[0].Get("Authorization"))
-	assert.Equal(t, "Garam-Token "+agentTokenOf("b"), calls[1].Get("Authorization"), "the rewritten file is the next call's")
-	assert.Equal(t, "Garam-Token "+agentTokenOf("b"), calls[2].Get("Authorization"))
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("a"), calls[0].Get("Authorization"))
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("b"), calls[1].Get("Authorization"), "the rewritten file is the next call's")
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("b"), calls[2].Get("Authorization"))
 	assert.Equal(t, delivery.TokenDeliveryContract, calls[2].Get("Garam-Contract-Version"))
 	assert.Equal(t, "held-token", calls[0].Get("Garam-Execution"), "beside the activation's token")
 
@@ -175,9 +175,9 @@ func TestHTTPQueue_TokenModeReadsARefusedTokenAsUndecided(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(server.Close)
 
-	f, _ := tokenFile(t, agentTokenOf("a"))
+	f, _ := tokenFile(t, botAccessTokenOf("a"))
 	tokenExecution := delivery.HeldExecution("held-token")
-	tokens, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), tokenExecution, f)
+	tokens, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), tokenExecution, f)
 	require.NoError(t, err)
 	_, err = tokens.Claim(context.Background())
 	require.ErrorIs(t, err, delivery.ErrTokenRefused)
@@ -192,13 +192,13 @@ func TestHTTPQueue_TokenModeReadsARefusedTokenAsUndecided(t *testing.T) {
 // fence, and closes the execution. A 401 on
 // the same queue, which leaves the execution open, is the control.
 func TestHTTPQueue_TokenModeReadsAForbiddenCallAsTheFence(t *testing.T) {
-	f, _ := tokenFile(t, agentTokenOf("a"))
+	f, _ := tokenFile(t, botAccessTokenOf("a"))
 	for status, fenced := range map[int]bool{http.StatusForbidden: true, http.StatusUnauthorized: false} {
 		g := &recordingGaram{answer: status}
 		server := httptest.NewServer(http.HandlerFunc(g.serve))
 		t.Cleanup(server.Close)
 		execution := delivery.HeldExecution("held-token")
-		queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, agentGRN(), execution, f)
+		queue, err := delivery.NewHTTPQueue(server.Client(), server.URL, botGRN(), execution, f)
 		require.NoError(t, err)
 		_, err = queue.Claim(context.Background())
 		_, presentErr := execution.Present()
@@ -212,13 +212,13 @@ func TestHTTPQueue_TokenModeReadsAForbiddenCallAsTheFence(t *testing.T) {
 	}
 }
 
-// TestHTTPAuthority_TokenModeCallsUnderAgentExecutionV2 covers the
+// TestHTTPAuthority_TokenModeCallsUnderBotExecutionV2 covers the
 // control path's token mode as ADR-0100 pins it: agent-execution.v2,
 // the control token in Authorization read for each call, the placement
 // token on activation alone in a header of its own, and a refused
 // control token undecided. A 403 is the control on the last: it is a
 // definite refusal.
-func TestHTTPAuthority_TokenModeCallsUnderAgentExecutionV2(t *testing.T) {
+func TestHTTPAuthority_TokenModeCallsUnderBotExecutionV2(t *testing.T) {
 	var mu sync.Mutex
 	var calls []http.Header
 	refuse := 0
@@ -238,25 +238,25 @@ func TestHTTPAuthority_TokenModeCallsUnderAgentExecutionV2(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	f, path := tokenFile(t, agentTokenOf("c"))
-	authority, err := delivery.NewHTTPAuthority(server.Client(), server.URL, agentGRN(), f)
+	f, path := tokenFile(t, botAccessTokenOf("c"))
+	authority, err := delivery.NewHTTPAuthority(server.Client(), server.URL, botGRN(), f)
 	require.NoError(t, err)
 	assert.Equal(t, delivery.TokenExecutionContract, authority.Contract())
 
 	activation, err := authority.Activate(context.Background(), "request-1", binding(), "placement-1")
 	require.NoError(t, err)
-	writeToken(t, path, agentTokenOf("d"))
+	writeToken(t, path, botAccessTokenOf("d"))
 	status := &delivery.RuntimeStatus{
-		Agent: agentGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
+		Bot: botGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
 		State: delivery.RuntimeServing, StartedAt: time.Now(),
 	}
 	require.NoError(t, authority.Report(context.Background(), activation.ID, status, time.Now()))
 
 	require.Len(t, calls, 2)
 	assert.Equal(t, "agent-execution.v2", calls[0].Get("Garam-Contract-Version"))
-	assert.Equal(t, "Garam-Token "+agentTokenOf("c"), calls[0].Get("Authorization"))
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("c"), calls[0].Get("Authorization"))
 	assert.Equal(t, "placement-1", calls[0].Get("Garam-Placement"))
-	assert.Equal(t, "Garam-Token "+agentTokenOf("d"), calls[1].Get("Authorization"), "the rewritten file is the next call's")
+	assert.Equal(t, "Garam-Token "+botAccessTokenOf("d"), calls[1].Get("Authorization"), "the rewritten file is the next call's")
 	assert.Empty(t, calls[1].Get("Garam-Placement"), "a report carries no placement")
 
 	mu.Lock()
@@ -284,7 +284,7 @@ type tokenLoop struct {
 // startTokenMode starts a token-mode loop over the fakes and c, its
 // garam token file holding garamToken at the start, and answers where
 // its files are.
-func startTokenMode(t *testing.T, queue *garamQueue, gateway *agentGateway, c *control, outbox *delivery.Outbox, garamToken string) tokenLoop {
+func startTokenMode(t *testing.T, queue *garamQueue, gateway *botGateway, c *control, outbox *delivery.Outbox, garamToken string) tokenLoop {
 	t.Helper()
 	dir := t.TempDir()
 	files := tokenLoop{garam: filepath.Join(dir, "garam-token")}
@@ -292,7 +292,7 @@ func startTokenMode(t *testing.T, queue *garamQueue, gateway *agentGateway, c *c
 	garam, err := delivery.NewTokenFile(files.garam)
 	require.NoError(t, err)
 	files.control = filepath.Join(dir, "control-token")
-	writeToken(t, files.control, agentTokenOf("c"))
+	writeToken(t, files.control, botAccessTokenOf("c"))
 	files.placement = filepath.Join(dir, "placement-token")
 	writeToken(t, files.placement, "placement-1")
 	control, err := delivery.NewTokenFile(files.control)
@@ -303,12 +303,12 @@ func startTokenMode(t *testing.T, queue *garamQueue, gateway *agentGateway, c *c
 		outbox, err = delivery.NewOutbox(t.TempDir())
 		require.NoError(t, err)
 	}
-	q, err := delivery.NewHTTPQueue(queue.server.Client(), queue.server.URL, agentGRN(), execution, garam)
+	q, err := delivery.NewHTTPQueue(queue.server.Client(), queue.server.URL, botGRN(), execution, garam)
 	require.NoError(t, err)
-	ingress, err := delivery.NewHTTPGateway(gateway.server.Client(), gateway.server.URL, agentGRN())
+	ingress, err := delivery.NewHTTPGateway(gateway.server.Client(), gateway.server.URL, botGRN())
 	require.NoError(t, err)
 	start(t, delivery.Ends{
-		Agent: agentGRN(), Queue: q, Gateway: ingress, Execution: execution,
+		Bot: botGRN(), Queue: q, Gateway: ingress, Execution: execution,
 		Credentials: credentials, Authority: c, Outbox: outbox,
 	}, brief())
 	return files
@@ -317,7 +317,7 @@ func startTokenMode(t *testing.T, queue *garamQueue, gateway *agentGateway, c *c
 // carry waits for the first message to be posted and held, ends its
 // turn, and waits for its completion: a claim, a renewal and a
 // completion, each a protected call.
-func carry(t *testing.T, queue *garamQueue, gateway *agentGateway) {
+func carry(t *testing.T, queue *garamQueue, gateway *botGateway) {
 	t.Helper()
 	eventually(t, func() bool { return len(gateway.posted()) == 1 }, "the message reaches the gateway")
 	holding(t, queue, 0, 0)
@@ -333,13 +333,13 @@ func carry(t *testing.T, queue *garamQueue, gateway *agentGateway) {
 // A rewritten file is presented from the next call.
 func TestRun_TokenModeRetriesARefusedTokenAndKeepsTheOutbox(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	queue.accept(agentTokenOf("z"))
-	gateway := newAgentGateway(t)
+	queue.accept(botAccessTokenOf("z"))
+	gateway := newBotGateway(t)
 	dir := t.TempDir()
 	outbox, err := delivery.NewOutbox(dir)
 	require.NoError(t, err)
 	writeEntry(t, dir, entryFor("entry-1", "the reply"))
-	files := startTokenMode(t, queue, gateway, newControl(queue), outbox, agentTokenOf("a"))
+	files := startTokenMode(t, queue, gateway, newControl(queue), outbox, botAccessTokenOf("a"))
 
 	eventually(t, func() bool { return queue.claimsAttempted() >= 3 }, "a refused token is retried, not paused")
 	retried := queue.claimsAttempted()
@@ -349,15 +349,15 @@ func TestRun_TokenModeRetriesARefusedTokenAndKeepsTheOutbox(t *testing.T) {
 	assert.Empty(t, queue.submissions(), "nothing is accepted on a refused token")
 	assert.FileExists(t, filepath.Join(dir, "entry-1.json"), "the outbox is kept")
 
-	queue.accept(agentTokenOf("a"))
+	queue.accept(botAccessTokenOf("a"))
 	eventually(t, func() bool { return len(queue.submissions()) == 1 }, "the unchanged file is read again and accepted")
 
-	queue.accept(agentTokenOf("b"))
-	writeToken(t, files.garam, agentTokenOf("b"))
+	queue.accept(botAccessTokenOf("b"))
+	writeToken(t, files.garam, botAccessTokenOf("b"))
 	refusedAt := len(queue.claimsPresenting())
 	eventually(t, func() bool {
 		presented := queue.claimsPresenting()
-		return len(presented) > refusedAt+1 && presented[len(presented)-1] == "Garam-Token "+agentTokenOf("b")
+		return len(presented) > refusedAt+1 && presented[len(presented)-1] == "Garam-Token "+botAccessTokenOf("b")
 	}, "the rewritten token is presented")
 }
 
@@ -366,13 +366,13 @@ func TestRun_TokenModeRetriesARefusedTokenAndKeepsTheOutbox(t *testing.T) {
 // with it, and the loop goes on reading until the file is whole.
 func TestRun_TokenModeWaitsOutATokenFileThatIsNotWhole(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "what the sender said")
-	queue.accept(agentTokenOf("a"))
-	gateway := newAgentGateway(t)
+	queue.accept(botAccessTokenOf("a"))
+	gateway := newBotGateway(t)
 	files := startTokenMode(t, queue, gateway, newControl(queue), nil, "garam_at_aaaa")
 
 	quietFor()
 	assert.Zero(t, queue.claimsAttempted(), "nothing is presented from a file that is not whole")
-	writeToken(t, files.garam, agentTokenOf("a"))
+	writeToken(t, files.garam, botAccessTokenOf("a"))
 	eventually(t, func() bool { return len(gateway.posted()) == 1 }, "the control: the whole token carries the message")
 }
 
@@ -383,10 +383,10 @@ func TestRun_TokenModeWaitsOutATokenFileThatIsNotWhole(t *testing.T) {
 // token.
 func TestRun_FencedTokenModeKeepsItsTwoTokensApart(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "what the sender said")
-	queue.accept(agentTokenOf("a"))
-	gateway := newAgentGateway(t)
+	queue.accept(botAccessTokenOf("a"))
+	gateway := newBotGateway(t)
 	c := newControl(queue)
-	startTokenMode(t, queue, gateway, c, nil, agentTokenOf("a"))
+	startTokenMode(t, queue, gateway, c, nil, botAccessTokenOf("a"))
 
 	carry(t, queue, gateway)
 	require.NotEmpty(t, c.requests())
@@ -394,7 +394,7 @@ func TestRun_FencedTokenModeKeepsItsTwoTokensApart(t *testing.T) {
 	queue.mu.Lock()
 	defer queue.mu.Unlock()
 	for i, presented := range queue.presented {
-		assert.Equal(t, "Garam-Token "+agentTokenOf("a"), presented, "garam is shown the garam token alone")
+		assert.Equal(t, "Garam-Token "+botAccessTokenOf("a"), presented, "garam is shown the garam token alone")
 		assert.Equal(t, "token-activation-1-1", queue.executions[i])
 	}
 }
@@ -419,18 +419,18 @@ func TestRun_ARewrittenTokenReasksAPausedActivation(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			queue := newGaramQueue(t, time.Second, "what the sender said")
-			queue.accept(agentTokenOf("a"), agentTokenOf("b"))
-			gateway := newAgentGateway(t)
+			queue.accept(botAccessTokenOf("a"), botAccessTokenOf("b"))
+			gateway := newBotGateway(t)
 			c := newControl(queue)
 			c.answer(errorx.New(errorx.KindFailedPrecondition, "control refused 409 epoch_superseded"))
-			files := startTokenMode(t, queue, gateway, c, nil, agentTokenOf("a"))
+			files := startTokenMode(t, queue, gateway, c, nil, botAccessTokenOf("a"))
 
 			eventually(t, func() bool { return len(c.requests()) == 1 }, "the activation is asked and refused")
 			quietFor()
 			require.Len(t, c.requests(), 1, "the control: no timer asks again")
 
 			c.answer(after.answer)
-			writeToken(t, files.garam, agentTokenOf("b"))
+			writeToken(t, files.garam, botAccessTokenOf("b"))
 			eventually(t, func() bool { return len(c.requests()) == 2 }, "the rewritten token asks again")
 			asked := c.requests()
 			assert.Equal(t, asked[0], asked[1], "a token is not intent: the same request")

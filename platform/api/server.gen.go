@@ -16,204 +16,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AgentEnrollmentPlacement.
-const (
-	AgentEnrollmentPlacementDirect     AgentEnrollmentPlacement = "direct"
-	AgentEnrollmentPlacementStandalone AgentEnrollmentPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentPlacement enum.
-func (e AgentEnrollmentPlacement) Valid() bool {
-	switch e {
-	case AgentEnrollmentPlacementDirect:
-		return true
-	case AgentEnrollmentPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEnrollmentApprovalPlacement.
-const (
-	AgentEnrollmentApprovalPlacementDirect     AgentEnrollmentApprovalPlacement = "direct"
-	AgentEnrollmentApprovalPlacementStandalone AgentEnrollmentApprovalPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentApprovalPlacement enum.
-func (e AgentEnrollmentApprovalPlacement) Valid() bool {
-	switch e {
-	case AgentEnrollmentApprovalPlacementDirect:
-		return true
-	case AgentEnrollmentApprovalPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEnrollmentListingPlacement.
-const (
-	ListingPlacementDirect     AgentEnrollmentListingPlacement = "direct"
-	ListingPlacementStandalone AgentEnrollmentListingPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentListingPlacement enum.
-func (e AgentEnrollmentListingPlacement) Valid() bool {
-	switch e {
-	case ListingPlacementDirect:
-		return true
-	case ListingPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEnrollmentListingState.
-const (
-	EnrollmentExpired   AgentEnrollmentListingState = "expired"
-	EnrollmentPending   AgentEnrollmentListingState = "pending"
-	EnrollmentSpent     AgentEnrollmentListingState = "spent"
-	EnrollmentWithdrawn AgentEnrollmentListingState = "withdrawn"
-)
-
-// Valid indicates whether the value is a known member of the AgentEnrollmentListingState enum.
-func (e AgentEnrollmentListingState) Valid() bool {
-	switch e {
-	case EnrollmentExpired:
-		return true
-	case EnrollmentPending:
-		return true
-	case EnrollmentSpent:
-		return true
-	case EnrollmentWithdrawn:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentEventKind.
-const (
-	Provisioning AgentEventKind = "provisioning"
-	Runtime      AgentEventKind = "runtime"
-)
-
-// Valid indicates whether the value is a known member of the AgentEventKind enum.
-func (e AgentEventKind) Valid() bool {
-	switch e {
-	case Provisioning:
-		return true
-	case Runtime:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentProvisioningState.
-const (
-	AgentProvisioningStateFailed      AgentProvisioningState = "failed"
-	AgentProvisioningStatePending     AgentProvisioningState = "pending"
-	AgentProvisioningStateProvisioned AgentProvisioningState = "provisioned"
-	AgentProvisioningStateReady       AgentProvisioningState = "ready"
-)
-
-// Valid indicates whether the value is a known member of the AgentProvisioningState enum.
-func (e AgentProvisioningState) Valid() bool {
-	switch e {
-	case AgentProvisioningStateFailed:
-		return true
-	case AgentProvisioningStatePending:
-		return true
-	case AgentProvisioningStateProvisioned:
-		return true
-	case AgentProvisioningStateReady:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentRuntimeState.
-const (
-	AgentRuntimeStateConnected    AgentRuntimeState = "connected"
-	AgentRuntimeStateDisconnected AgentRuntimeState = "disconnected"
-	AgentRuntimeStateUnknown      AgentRuntimeState = "unknown"
-)
-
-// Valid indicates whether the value is a known member of the AgentRuntimeState enum.
-func (e AgentRuntimeState) Valid() bool {
-	switch e {
-	case AgentRuntimeStateConnected:
-		return true
-	case AgentRuntimeStateDisconnected:
-		return true
-	case AgentRuntimeStateUnknown:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentSupervisorIsolation.
-const (
-	SupervisorIsolated         AgentSupervisorIsolation = "isolated"
-	SupervisorIsolationUnknown AgentSupervisorIsolation = "unknown"
-	SupervisorOnThisPC         AgentSupervisorIsolation = "on_this_pc"
-)
-
-// Valid indicates whether the value is a known member of the AgentSupervisorIsolation enum.
-func (e AgentSupervisorIsolation) Valid() bool {
-	switch e {
-	case SupervisorIsolated:
-		return true
-	case SupervisorIsolationUnknown:
-		return true
-	case SupervisorOnThisPC:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentSupervisorPlacement.
-const (
-	SupervisorPlacementDirect     AgentSupervisorPlacement = "direct"
-	SupervisorPlacementStandalone AgentSupervisorPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the AgentSupervisorPlacement enum.
-func (e AgentSupervisorPlacement) Valid() bool {
-	switch e {
-	case SupervisorPlacementDirect:
-		return true
-	case SupervisorPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AgentSupervisorState.
-const (
-	SupervisorActive  AgentSupervisorState = "active"
-	SupervisorRevoked AgentSupervisorState = "revoked"
-)
-
-// Valid indicates whether the value is a known member of the AgentSupervisorState enum.
-func (e AgentSupervisorState) Valid() bool {
-	switch e {
-	case SupervisorActive:
-		return true
-	case SupervisorRevoked:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AppDelivery.
 const (
 	AppDeliveryPull AppDelivery = "pull"
@@ -487,6 +289,102 @@ func (e BotCreationRequestState) Valid() bool {
 	}
 }
 
+// Defines values for BotEnrollmentPlacement.
+const (
+	BotEnrollmentPlacementDirect     BotEnrollmentPlacement = "direct"
+	BotEnrollmentPlacementStandalone BotEnrollmentPlacement = "standalone"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentPlacement enum.
+func (e BotEnrollmentPlacement) Valid() bool {
+	switch e {
+	case BotEnrollmentPlacementDirect:
+		return true
+	case BotEnrollmentPlacementStandalone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEnrollmentApprovalPlacement.
+const (
+	BotEnrollmentApprovalPlacementDirect     BotEnrollmentApprovalPlacement = "direct"
+	BotEnrollmentApprovalPlacementStandalone BotEnrollmentApprovalPlacement = "standalone"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentApprovalPlacement enum.
+func (e BotEnrollmentApprovalPlacement) Valid() bool {
+	switch e {
+	case BotEnrollmentApprovalPlacementDirect:
+		return true
+	case BotEnrollmentApprovalPlacementStandalone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEnrollmentListingPlacement.
+const (
+	ListingPlacementDirect     BotEnrollmentListingPlacement = "direct"
+	ListingPlacementStandalone BotEnrollmentListingPlacement = "standalone"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentListingPlacement enum.
+func (e BotEnrollmentListingPlacement) Valid() bool {
+	switch e {
+	case ListingPlacementDirect:
+		return true
+	case ListingPlacementStandalone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEnrollmentListingState.
+const (
+	EnrollmentExpired   BotEnrollmentListingState = "expired"
+	EnrollmentPending   BotEnrollmentListingState = "pending"
+	EnrollmentSpent     BotEnrollmentListingState = "spent"
+	EnrollmentWithdrawn BotEnrollmentListingState = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the BotEnrollmentListingState enum.
+func (e BotEnrollmentListingState) Valid() bool {
+	switch e {
+	case EnrollmentExpired:
+		return true
+	case EnrollmentPending:
+		return true
+	case EnrollmentSpent:
+		return true
+	case EnrollmentWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotEventKind.
+const (
+	Provisioning BotEventKind = "provisioning"
+	Runtime      BotEventKind = "runtime"
+)
+
+// Valid indicates whether the value is a known member of the BotEventKind enum.
+func (e BotEventKind) Valid() bool {
+	switch e {
+	case Provisioning:
+		return true
+	case Runtime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotIsolation.
 const (
 	Isolated BotIsolation = "isolated"
@@ -583,6 +481,30 @@ func (e BotPermissionCheckResultDecision) Valid() bool {
 	}
 }
 
+// Defines values for BotProvisioningState.
+const (
+	BotProvisioningStateFailed      BotProvisioningState = "failed"
+	BotProvisioningStatePending     BotProvisioningState = "pending"
+	BotProvisioningStateProvisioned BotProvisioningState = "provisioned"
+	BotProvisioningStateReady       BotProvisioningState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the BotProvisioningState enum.
+func (e BotProvisioningState) Valid() bool {
+	switch e {
+	case BotProvisioningStateFailed:
+		return true
+	case BotProvisioningStatePending:
+		return true
+	case BotProvisioningStateProvisioned:
+		return true
+	case BotProvisioningStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotRunsOn.
 const (
 	BotRunsOnCluster  BotRunsOn = "cluster"
@@ -595,6 +517,84 @@ func (e BotRunsOn) Valid() bool {
 	case BotRunsOnCluster:
 		return true
 	case BotRunsOnMemberPc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotRuntimeState.
+const (
+	BotRuntimeStateConnected    BotRuntimeState = "connected"
+	BotRuntimeStateDisconnected BotRuntimeState = "disconnected"
+	BotRuntimeStateUnknown      BotRuntimeState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the BotRuntimeState enum.
+func (e BotRuntimeState) Valid() bool {
+	switch e {
+	case BotRuntimeStateConnected:
+		return true
+	case BotRuntimeStateDisconnected:
+		return true
+	case BotRuntimeStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotSupervisorIsolation.
+const (
+	SupervisorIsolated         BotSupervisorIsolation = "isolated"
+	SupervisorIsolationUnknown BotSupervisorIsolation = "unknown"
+	SupervisorOnThisPC         BotSupervisorIsolation = "on_this_pc"
+)
+
+// Valid indicates whether the value is a known member of the BotSupervisorIsolation enum.
+func (e BotSupervisorIsolation) Valid() bool {
+	switch e {
+	case SupervisorIsolated:
+		return true
+	case SupervisorIsolationUnknown:
+		return true
+	case SupervisorOnThisPC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotSupervisorPlacement.
+const (
+	SupervisorPlacementDirect     BotSupervisorPlacement = "direct"
+	SupervisorPlacementStandalone BotSupervisorPlacement = "standalone"
+)
+
+// Valid indicates whether the value is a known member of the BotSupervisorPlacement enum.
+func (e BotSupervisorPlacement) Valid() bool {
+	switch e {
+	case SupervisorPlacementDirect:
+		return true
+	case SupervisorPlacementStandalone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotSupervisorState.
+const (
+	SupervisorActive  BotSupervisorState = "active"
+	SupervisorRevoked BotSupervisorState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the BotSupervisorState enum.
+func (e BotSupervisorState) Valid() bool {
+	switch e {
+	case SupervisorActive:
+		return true
+	case SupervisorRevoked:
 		return true
 	default:
 		return false
@@ -963,7 +963,7 @@ func (e CredentialEventAction) Valid() bool {
 
 // Defines values for CredentialEventCredential.
 const (
-	EventAgentToken            CredentialEventCredential = "agent_token"
+	EventBotAccessToken        CredentialEventCredential = "bot_access_token"
 	EventOperatorCertificate   CredentialEventCredential = "operator_certificate"
 	EventSupervisorCertificate CredentialEventCredential = "supervisor_certificate"
 	EventSupervisorCredential  CredentialEventCredential = "supervisor_credential"
@@ -972,7 +972,7 @@ const (
 // Valid indicates whether the value is a known member of the CredentialEventCredential enum.
 func (e CredentialEventCredential) Valid() bool {
 	switch e {
-	case EventAgentToken:
+	case EventBotAccessToken:
 		return true
 	case EventOperatorCertificate:
 		return true
@@ -1173,7 +1173,7 @@ func (e ExplainedGroundPath) Valid() bool {
 
 // Defines values for FoundKindKind.
 const (
-	FoundAgent   FoundKindKind = "agent"
+	FoundBot     FoundKindKind = "bot"
 	FoundPerson  FoundKindKind = "person"
 	FoundPolicy  FoundKindKind = "policy"
 	FoundProject FoundKindKind = "project"
@@ -1183,7 +1183,7 @@ const (
 // Valid indicates whether the value is a known member of the FoundKindKind enum.
 func (e FoundKindKind) Valid() bool {
 	switch e {
-	case FoundAgent:
+	case FoundBot:
 		return true
 	case FoundPerson:
 		return true
@@ -1824,14 +1824,14 @@ func (e PermissionDecision) Valid() bool {
 
 // Defines values for PermissionHolderType.
 const (
-	HolderAgent PermissionHolderType = "agent"
-	HolderUser  PermissionHolderType = "user"
+	HolderBot  PermissionHolderType = "bot"
+	HolderUser PermissionHolderType = "user"
 )
 
 // Valid indicates whether the value is a known member of the PermissionHolderType enum.
 func (e PermissionHolderType) Valid() bool {
 	switch e {
-	case HolderAgent:
+	case HolderBot:
 		return true
 	case HolderUser:
 		return true
@@ -1842,7 +1842,7 @@ func (e PermissionHolderType) Valid() bool {
 
 // Defines values for PermissionResourceType.
 const (
-	PermissionResourceTypeAgent        PermissionResourceType = "agent"
+	PermissionResourceTypeBot          PermissionResourceType = "bot"
 	PermissionResourceTypeGroup        PermissionResourceType = "group"
 	PermissionResourceTypeInstallation PermissionResourceType = "installation"
 	PermissionResourceTypeInstance     PermissionResourceType = "instance"
@@ -1853,7 +1853,7 @@ const (
 // Valid indicates whether the value is a known member of the PermissionResourceType enum.
 func (e PermissionResourceType) Valid() bool {
 	switch e {
-	case PermissionResourceTypeAgent:
+	case PermissionResourceTypeBot:
 		return true
 	case PermissionResourceTypeGroup:
 		return true
@@ -2245,225 +2245,6 @@ func (e ListGroupsParamsMember) Valid() bool {
 	}
 }
 
-// Agent An agent an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the agent, and `updatedAt` is when a state report last landed — either party's report moves it.
-type Agent struct {
-	// Assignment What holds an agent, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
-	Assignment *AgentAssignment `json:"assignment,omitempty"`
-
-	// ContactPublic Whether an agent of another organization may send this agent a message (ADR-0321). False until the organization sets it with `setAgentContact`; a message from another organization reaches the agent marked `out_of_org`.
-	ContactPublic bool      `json:"contactPublic"`
-	CreatedAt     time.Time `json:"createdAt"`
-
-	// Generation The runtime generation garam last activated for the agent: the most recent activation's, whether it still admits the agent's writes or has since ended — deactivated, superseded, recovered or reassigned. Absent for an agent never activated (ADR-0078).
-	Generation *string `json:"generation,omitempty"`
-
-	// Grn Example: grn:acme/iam/bot/9f2ac1b40d8e7a35
-	Grn string `json:"grn"`
-
-	// Name What the organization calls the agent (ADR-0119). Absent where it calls it nothing, and a client shows the identifier, the GRN's last segment, instead.
-	Name   *string `json:"name,omitempty"`
-	OrgGrn string  `json:"orgGrn"`
-
-	// ProvisioningSince When the agent entered the provisioning state it reports now. For a `ready` agent this is when its setup finished.
-	ProvisioningSince time.Time `json:"provisioningSince"`
-
-	// ProvisioningState What the operator reports about the agent's pod. `pending` is an agent no operator has reported on yet. `provisioned` is an agent whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is an agent whose workload reports a ready replica, so its containers are running; it says nothing about whether the agent inside them works. `failed` is an agent an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
-	ProvisioningState AgentProvisioningState `json:"provisioningState"`
-
-	// RuntimeSince When the agent entered the runtime state it reports now.
-	RuntimeSince time.Time `json:"runtimeSince"`
-
-	// RuntimeState What the agent reports about itself. `unknown` is an agent that has not reported since it was created. `connected` and `disconnected` are what the agent last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the agent last said rather than what is true now.
-	RuntimeState AgentRuntimeState `json:"runtimeState"`
-	UpdatedAt    time.Time         `json:"updatedAt"`
-}
-
-// AgentAssignment What holds an agent, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
-type AgentAssignment struct {
-	// AssigneeGrn Example: grn:acme/iam/operator/field-one
-	AssigneeGrn string `json:"assigneeGrn"`
-	Epoch       int    `json:"epoch"`
-
-	// Since When the current binding was written.
-	Since time.Time `json:"since"`
-}
-
-// AgentContact Whether an agent's contact is public (ADR-0321).
-type AgentContact struct {
-	Public bool `json:"public"`
-}
-
-// AgentEnrollment defines model for AgentEnrollment.
-type AgentEnrollment struct {
-	AgentGrn  string                   `json:"agentGrn"`
-	ExpiresAt time.Time                `json:"expiresAt"`
-	HostName  string                   `json:"hostName"`
-	Id        openapi_types.UUID       `json:"id"`
-	Placement AgentEnrollmentPlacement `json:"placement"`
-
-	// Spent Whether the host has enrolled with it.
-	Spent         bool   `json:"spent"`
-	SupervisorGrn string `json:"supervisorGrn"`
-}
-
-// AgentEnrollmentPlacement defines model for AgentEnrollment.Placement.
-type AgentEnrollmentPlacement string
-
-// AgentEnrollmentApproval An approval the host spends under `standalone-enrollment.v2`, answered a supervisor credential (ADR-0100, ADR-0118).
-type AgentEnrollmentApproval struct {
-	// ExpiresAt When the approval stops being spendable; within the next 24 hours.
-	ExpiresAt time.Time `json:"expiresAt"`
-
-	// HostName What the organization calls the host; trimmed, 1 to 100 characters.
-	HostName string `json:"hostName"`
-
-	// Placement Where the host runs its agent's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct agent: `agent-enrollment.v1` refuses direct placement to an operator.
-	Placement *AgentEnrollmentApprovalPlacement `json:"placement,omitempty"`
-
-	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
-	Replaces *AgentEnrollmentReplacement `json:"replaces,omitempty"`
-
-	// RequestId The host's own identifier for this request.
-	RequestId string `json:"requestId"`
-
-	// SecretSha256 SHA-256 of the bootstrap secret the host keeps.
-	SecretSha256 string `json:"secretSha256"`
-}
-
-// AgentEnrollmentApprovalPlacement Where the host runs its agent's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct agent: `agent-enrollment.v1` refuses direct placement to an operator.
-type AgentEnrollmentApprovalPlacement string
-
-// AgentEnrollmentListing An approval as listed. `replaces` is present for a replacement; `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once withdrawn.
-type AgentEnrollmentListing struct {
-	AgentGrn string `json:"agentGrn"`
-
-	// ApprovedBy The GRN of the user who approved it.
-	ApprovedBy string    `json:"approvedBy"`
-	CreatedAt  time.Time `json:"createdAt"`
-
-	// Epoch The assignment epoch spending it gave the agent.
-	Epoch     *int                            `json:"epoch,omitempty"`
-	ExpiresAt time.Time                       `json:"expiresAt"`
-	HostName  string                          `json:"hostName"`
-	Id        openapi_types.UUID              `json:"id"`
-	Placement AgentEnrollmentListingPlacement `json:"placement"`
-
-	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
-	Replaces      *AgentEnrollmentReplacement `json:"replaces,omitempty"`
-	SpentAt       *time.Time                  `json:"spentAt,omitempty"`
-	State         AgentEnrollmentListingState `json:"state"`
-	SupervisorGrn string                      `json:"supervisorGrn"`
-	WithdrawnAt   *time.Time                  `json:"withdrawnAt,omitempty"`
-}
-
-// AgentEnrollmentListingPlacement defines model for AgentEnrollmentListing.Placement.
-type AgentEnrollmentListingPlacement string
-
-// AgentEnrollmentListingState defines model for AgentEnrollmentListing.State.
-type AgentEnrollmentListingState string
-
-// AgentEnrollmentPage defines model for AgentEnrollmentPage.
-type AgentEnrollmentPage struct {
-	Enrollments []AgentEnrollmentListing `json:"enrollments"`
-
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-}
-
-// AgentEnrollmentReplacement The assignment a replacement replaces, exactly as it stands when approved.
-type AgentEnrollmentReplacement struct {
-	AgentGrn string `json:"agentGrn"`
-
-	// AssigneeGrn The supervisor holding the agent now.
-	AssigneeGrn string `json:"assigneeGrn"`
-	Epoch       int    `json:"epoch"`
-}
-
-// AgentEvent One change of an agent's state.
-type AgentEvent struct {
-	At time.Time `json:"at"`
-
-	// Kind Which of the two states changed.
-	Kind AgentEventKind `json:"kind"`
-
-	// Previous The state it left.
-	Previous string `json:"previous"`
-
-	// State The state the agent entered.
-	State string `json:"state"`
-}
-
-// AgentEventKind Which of the two states changed.
-type AgentEventKind string
-
-// AgentEventPage defines model for AgentEventPage.
-type AgentEventPage struct {
-	Events []AgentEvent `json:"events"`
-
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-}
-
-// AgentPage defines model for AgentPage.
-type AgentPage struct {
-	Agents []Agent `json:"agents"`
-
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-}
-
-// AgentPatch defines model for AgentPatch.
-type AgentPatch struct {
-	// Name The new name, trimmed, 1 to 100 characters, or `null` to clear it.
-	Name *string `json:"name"`
-}
-
-// AgentProvisioningState What the operator reports about the agent's pod. `pending` is an agent no operator has reported on yet. `provisioned` is an agent whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is an agent whose workload reports a ready replica, so its containers are running; it says nothing about whether the agent inside them works. `failed` is an agent an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
-type AgentProvisioningState string
-
-// AgentRuntimeState What the agent reports about itself. `unknown` is an agent that has not reported since it was created. `connected` and `disconnected` are what the agent last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the agent last said rather than what is true now.
-type AgentRuntimeState string
-
-// AgentSupervisor defines model for AgentSupervisor.
-type AgentSupervisor struct {
-	AgentGrn string `json:"agentGrn"`
-
-	// EndedAt When the registration ended; absent while active.
-	EndedAt      *time.Time         `json:"endedAt,omitempty"`
-	EnrollmentId openapi_types.UUID `json:"enrollmentId"`
-	Epoch        int                `json:"epoch"`
-	Grn          string             `json:"grn"`
-	HostName     string             `json:"hostName"`
-
-	// HostedBy The member whose PC hosts the bot by their acceptance of the organization's request; absent for a host an administrator approved (ADR-0315).
-	HostedBy *BotCreationPerson `json:"hostedBy,omitempty"`
-
-	// Isolation How the host isolates the agent, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
-	Isolation AgentSupervisorIsolation `json:"isolation"`
-
-	// LastActivatedAt The latest activation of the agent at this supervisor's epoch; absent where it never activated.
-	LastActivatedAt *time.Time               `json:"lastActivatedAt,omitempty"`
-	Placement       AgentSupervisorPlacement `json:"placement"`
-	RegisteredAt    time.Time                `json:"registeredAt"`
-	State           AgentSupervisorState     `json:"state"`
-}
-
-// AgentSupervisorIsolation How the host isolates the agent, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
-type AgentSupervisorIsolation string
-
-// AgentSupervisorPlacement defines model for AgentSupervisor.Placement.
-type AgentSupervisorPlacement string
-
-// AgentSupervisorState defines model for AgentSupervisor.State.
-type AgentSupervisorState string
-
-// AgentSupervisorPage defines model for AgentSupervisorPage.
-type AgentSupervisorPage struct {
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string           `json:"nextPageToken,omitempty"`
-	Supervisors   []AgentSupervisor `json:"supervisors"`
-}
-
 // App An app's record (ADR-0192 decision 2). Every difference between apps is one of these settings.
 type App struct {
 	// Delivery How events reach it.
@@ -2613,6 +2394,39 @@ type AuditRecordPage struct {
 	Records       []AuditRecord `json:"records"`
 }
 
+// Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
+type Bot struct {
+	// Assignment What holds a bot, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
+	Assignment *BotAssignment `json:"assignment,omitempty"`
+
+	// ContactPublic Whether a bot of another organization may send this bot a message (ADR-0321). False until the organization sets it with `setBotContact`; a message from another organization reaches the bot marked `out_of_org`.
+	ContactPublic bool      `json:"contactPublic"`
+	CreatedAt     time.Time `json:"createdAt"`
+
+	// Generation The runtime generation garam last activated for the bot: the most recent activation's, whether it still admits the bot's writes or has since ended — deactivated, superseded, recovered or reassigned. Absent for a bot never activated (ADR-0078).
+	Generation *string `json:"generation,omitempty"`
+
+	// Grn Example: grn:acme/iam/bot/9f2ac1b40d8e7a35
+	Grn string `json:"grn"`
+
+	// Name What the organization calls the bot (ADR-0119). Absent where it calls it nothing, and a client shows the identifier, the GRN's last segment, instead.
+	Name   *string `json:"name,omitempty"`
+	OrgGrn string  `json:"orgGrn"`
+
+	// ProvisioningSince When the bot entered the provisioning state it reports now. For a `ready` bot this is when its setup finished.
+	ProvisioningSince time.Time `json:"provisioningSince"`
+
+	// ProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is a bot an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
+	ProvisioningState BotProvisioningState `json:"provisioningState"`
+
+	// RuntimeSince When the bot entered the runtime state it reports now.
+	RuntimeSince time.Time `json:"runtimeSince"`
+
+	// RuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
+	RuntimeState BotRuntimeState `json:"runtimeState"`
+	UpdatedAt    time.Time       `json:"updatedAt"`
+}
+
 // BotAccess defines model for BotAccess.
 type BotAccess struct {
 	Actor      BotAccessActor  `json:"actor"`
@@ -2658,6 +2472,16 @@ type BotApproval struct {
 	SoulVersion int `json:"soulVersion"`
 }
 
+// BotAssignment What holds a bot, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
+type BotAssignment struct {
+	// AssigneeGrn Example: grn:acme/iam/operator/field-one
+	AssigneeGrn string `json:"assigneeGrn"`
+	Epoch       int    `json:"epoch"`
+
+	// Since When the current binding was written.
+	Since time.Time `json:"since"`
+}
+
 // BotAvailability Whether a bot can take a message, as garam judges it from what its place reported and by garam's own clock (ADR-0197).
 type BotAvailability struct {
 	// Bot The bot's GRN.
@@ -2694,6 +2518,11 @@ type BotAvailability struct {
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
 
+// BotContact Whether a bot's contact is public (ADR-0321).
+type BotContact struct {
+	Public bool `json:"public"`
+}
+
 // BotCreationAsk defines model for BotCreationAsk.
 type BotCreationAsk struct {
 	Name string `json:"name"`
@@ -2720,12 +2549,12 @@ type BotCreationHostApproval struct {
 
 // BotCreationHostEnrollment A member's approval of their PC as a bot's host, and where the PC spends it (ADR-0315).
 type BotCreationHostEnrollment struct {
-	// AgentGrn The bot the request created.
-	AgentGrn string `json:"agentGrn"`
+	// BotGrn The bot the request created.
+	BotGrn string `json:"botGrn"`
 
-	// EnrollmentUrl The machine listener's `enrollStandaloneAgent` address, which the PC presents its bootstrap secret to.
+	// EnrollmentUrl The machine listener's `enrollStandaloneBot` address, which the PC presents its bootstrap secret to.
 	//
-	// Example: https://machine.garam.example/agent-enrollments
+	// Example: https://machine.garam.example/bot-enrollments
 	EnrollmentUrl string             `json:"enrollmentUrl"`
 	ExpiresAt     time.Time          `json:"expiresAt"`
 	HostName      string             `json:"hostName"`
@@ -2744,7 +2573,7 @@ type BotCreationPerson struct {
 
 // BotCreationRequest defines model for BotCreationRequest.
 type BotCreationRequest struct {
-	// Bot The GRN of the agent an acceptance created.
+	// Bot The GRN of the bot an acceptance created.
 	Bot       *string    `json:"bot,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
@@ -2778,6 +2607,115 @@ type BotCreationRequestState string
 // BotCreationRequestList defines model for BotCreationRequestList.
 type BotCreationRequestList struct {
 	Requests []BotCreationRequest `json:"requests"`
+}
+
+// BotEnrollment defines model for BotEnrollment.
+type BotEnrollment struct {
+	BotGrn    string                 `json:"botGrn"`
+	ExpiresAt time.Time              `json:"expiresAt"`
+	HostName  string                 `json:"hostName"`
+	Id        openapi_types.UUID     `json:"id"`
+	Placement BotEnrollmentPlacement `json:"placement"`
+
+	// Spent Whether the host has enrolled with it.
+	Spent         bool   `json:"spent"`
+	SupervisorGrn string `json:"supervisorGrn"`
+}
+
+// BotEnrollmentPlacement defines model for BotEnrollment.Placement.
+type BotEnrollmentPlacement string
+
+// BotEnrollmentApproval An approval the host spends under `standalone-enrollment.v2`, answered a supervisor credential (ADR-0100, ADR-0118).
+type BotEnrollmentApproval struct {
+	// ExpiresAt When the approval stops being spendable; within the next 24 hours.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// HostName What the organization calls the host; trimmed, 1 to 100 characters.
+	HostName string `json:"hostName"`
+
+	// Placement Where the host runs its bot's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct bot: `agent-enrollment.v1` refuses direct placement to an operator.
+	Placement *BotEnrollmentApprovalPlacement `json:"placement,omitempty"`
+
+	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
+	Replaces *BotEnrollmentReplacement `json:"replaces,omitempty"`
+
+	// RequestId The host's own identifier for this request.
+	RequestId string `json:"requestId"`
+
+	// SecretSha256 SHA-256 of the bootstrap secret the host keeps.
+	SecretSha256 string `json:"secretSha256"`
+}
+
+// BotEnrollmentApprovalPlacement Where the host runs its bot's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct bot: `agent-enrollment.v1` refuses direct placement to an operator.
+type BotEnrollmentApprovalPlacement string
+
+// BotEnrollmentListing An approval as listed. `replaces` is present for a replacement; `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once withdrawn.
+type BotEnrollmentListing struct {
+	// ApprovedBy The GRN of the user who approved it.
+	ApprovedBy string    `json:"approvedBy"`
+	BotGrn     string    `json:"botGrn"`
+	CreatedAt  time.Time `json:"createdAt"`
+
+	// Epoch The assignment epoch spending it gave the bot.
+	Epoch     *int                          `json:"epoch,omitempty"`
+	ExpiresAt time.Time                     `json:"expiresAt"`
+	HostName  string                        `json:"hostName"`
+	Id        openapi_types.UUID            `json:"id"`
+	Placement BotEnrollmentListingPlacement `json:"placement"`
+
+	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
+	Replaces      *BotEnrollmentReplacement `json:"replaces,omitempty"`
+	SpentAt       *time.Time                `json:"spentAt,omitempty"`
+	State         BotEnrollmentListingState `json:"state"`
+	SupervisorGrn string                    `json:"supervisorGrn"`
+	WithdrawnAt   *time.Time                `json:"withdrawnAt,omitempty"`
+}
+
+// BotEnrollmentListingPlacement defines model for BotEnrollmentListing.Placement.
+type BotEnrollmentListingPlacement string
+
+// BotEnrollmentListingState defines model for BotEnrollmentListing.State.
+type BotEnrollmentListingState string
+
+// BotEnrollmentPage defines model for BotEnrollmentPage.
+type BotEnrollmentPage struct {
+	Enrollments []BotEnrollmentListing `json:"enrollments"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// BotEnrollmentReplacement The assignment a replacement replaces, exactly as it stands when approved.
+type BotEnrollmentReplacement struct {
+	// AssigneeGrn The supervisor holding the bot now.
+	AssigneeGrn string `json:"assigneeGrn"`
+	BotGrn      string `json:"botGrn"`
+	Epoch       int    `json:"epoch"`
+}
+
+// BotEvent One change of a bot's state.
+type BotEvent struct {
+	At time.Time `json:"at"`
+
+	// Kind Which of the two states changed.
+	Kind BotEventKind `json:"kind"`
+
+	// Previous The state it left.
+	Previous string `json:"previous"`
+
+	// State The state the bot entered.
+	State string `json:"state"`
+}
+
+// BotEventKind Which of the two states changed.
+type BotEventKind string
+
+// BotEventPage defines model for BotEventPage.
+type BotEventPage struct {
+	Events []BotEvent `json:"events"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
 // BotInvitation defines model for BotInvitation.
@@ -2841,6 +2779,20 @@ type BotOffer struct {
 	Soul      string       `json:"soul"`
 }
 
+// BotPage defines model for BotPage.
+type BotPage struct {
+	Bots []Bot `json:"bots"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// BotPatch defines model for BotPatch.
+type BotPatch struct {
+	// Name The new name, trimmed, 1 to 100 characters, or `null` to clear it.
+	Name *string `json:"name"`
+}
+
 // BotPermissionAction defines model for BotPermissionAction.
 type BotPermissionAction string
 
@@ -2879,6 +2831,9 @@ type BotPresenceReport struct {
 	Status PresenceStatus `json:"status"`
 }
 
+// BotProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is a bot an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
+type BotProvisioningState string
+
 // BotRunsOn defines model for BotRunsOn.
 type BotRunsOn string
 
@@ -2887,9 +2842,52 @@ type BotRunsOnBody struct {
 	RunsOn BotRunsOn `json:"runsOn"`
 }
 
+// BotRuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
+type BotRuntimeState string
+
 // BotSoul defines model for BotSoul.
 type BotSoul struct {
 	Soul string `json:"soul"`
+}
+
+// BotSupervisor defines model for BotSupervisor.
+type BotSupervisor struct {
+	BotGrn string `json:"botGrn"`
+
+	// EndedAt When the registration ended; absent while active.
+	EndedAt      *time.Time         `json:"endedAt,omitempty"`
+	EnrollmentId openapi_types.UUID `json:"enrollmentId"`
+	Epoch        int                `json:"epoch"`
+	Grn          string             `json:"grn"`
+	HostName     string             `json:"hostName"`
+
+	// HostedBy The member whose PC hosts the bot by their acceptance of the organization's request; absent for a host an administrator approved (ADR-0315).
+	HostedBy *BotCreationPerson `json:"hostedBy,omitempty"`
+
+	// Isolation How the host isolates the bot, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
+	Isolation BotSupervisorIsolation `json:"isolation"`
+
+	// LastActivatedAt The latest activation of the bot at this supervisor's epoch; absent where it never activated.
+	LastActivatedAt *time.Time             `json:"lastActivatedAt,omitempty"`
+	Placement       BotSupervisorPlacement `json:"placement"`
+	RegisteredAt    time.Time              `json:"registeredAt"`
+	State           BotSupervisorState     `json:"state"`
+}
+
+// BotSupervisorIsolation How the host isolates the bot, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
+type BotSupervisorIsolation string
+
+// BotSupervisorPlacement defines model for BotSupervisor.Placement.
+type BotSupervisorPlacement string
+
+// BotSupervisorState defines model for BotSupervisor.State.
+type BotSupervisorState string
+
+// BotSupervisorPage defines model for BotSupervisorPage.
+type BotSupervisorPage struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string         `json:"nextPageToken,omitempty"`
+	Supervisors   []BotSupervisor `json:"supervisors"`
 }
 
 // BotUsage An organization's month of the default bot cluster (ADR-0237).
@@ -3863,7 +3861,7 @@ type FoundKindKind string
 type FoundObject struct {
 	Grn string `json:"grn"`
 
-	// Name A person's nickname, or an agent's name (ADR-0119). Absent for an agent the organization calls nothing.
+	// Name A person's nickname, or a bot's name (ADR-0119). Absent for a bot the organization calls nothing.
 	Name *string `json:"name,omitempty"`
 }
 
@@ -3992,7 +3990,7 @@ type IamPolicyVersionNumber struct {
 
 // IamRoleLink defines model for IamRoleLink.
 type IamRoleLink struct {
-	// Principal GRN of the user, agent, team or project linked.
+	// Principal GRN of the user, bot, team or project linked.
 	Principal string `json:"principal"`
 
 	// Resource GRN of the organization, team or project linked to.
@@ -4460,7 +4458,7 @@ type OperationAuthorityRequest struct {
 	// BodySha256 Lowercase hexadecimal SHA-256 of the exact request body the Operator receives; for a GET, that of the empty body.
 	BodySha256 string `json:"bodySha256"`
 
-	// Destination Required for `iam:bot.replace` and refused with 400 for every other operation: the GRN of the controller of this organization the replacement moves the agent to (ADR-0107).
+	// Destination Required for `iam:bot.replace` and refused with 400 for every other operation: the GRN of the controller of this organization the replacement moves the bot to (ADR-0107).
 	Destination *string                            `json:"destination,omitempty"`
 	Operation   OperationAuthorityRequestOperation `json:"operation"`
 	RequestId   RequestId                          `json:"requestId"`
@@ -4468,7 +4466,7 @@ type OperationAuthorityRequest struct {
 	// RequestTarget Required for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read`, `iam:bot.execution-read` and `iam:operator.read`, and refused with 400 for every other operation. The exact origin-form request target the route will receive: the escaped path and raw query, with no scheme or authority and no empty, `.` or `..` path segment, taken from the same URL the request is sent to. garam binds it as given and decodes nothing.
 	RequestTarget *string `json:"requestTarget,omitempty"`
 
-	// Target Controller GRN for `iam:bot.create`; agent GRN for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace`; this organization's GRN for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
+	// Target Controller GRN for `iam:bot.create`; bot GRN for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace`; this organization's GRN for `iam:bot-template.read`, `iam:bot-template.publish`, `iam:execution-profile.read` and `iam:operator.read`.
 	Target string `json:"target"`
 }
 
@@ -4746,8 +4744,8 @@ type OrgBotAccessList struct {
 //
 // A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 type OrgDeletionCounts struct {
-	// Agents Agents, each taking its operator assignment with it.
-	Agents int `json:"agents"`
+	// Bots Bots, each taking its operator assignment with it.
+	Bots int `json:"bots"`
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
@@ -4839,7 +4837,7 @@ type OrgMailSent struct {
 
 // OrgSearch defines model for OrgSearch.
 type OrgSearch struct {
-	// Found One entry per kind the caller may list, in the order person, agent, team, policy, project.
+	// Found One entry per kind the caller may list, in the order person, bot, team, policy, project.
 	Found []FoundKind `json:"found"`
 }
 
@@ -5033,7 +5031,7 @@ type PresenceEntry struct {
 	SeenAt time.Time      `json:"seenAt"`
 	Status PresenceStatus `json:"status"`
 
-	// Who The GRN of the member, agent or bot.
+	// Who The GRN of the member or bot.
 	Who string `json:"who"`
 }
 
@@ -5621,9 +5619,6 @@ type WorkItemList struct {
 // WorkState defines model for WorkState.
 type WorkState string
 
-// AgentSlug defines model for agent.
-type AgentSlug = string
-
 // AppSlug defines model for app.
 type AppSlug = string
 
@@ -5632,6 +5627,9 @@ type AvailabilityAfter = int64
 
 // AvailabilityWait defines model for availabilityWait.
 type AvailabilityWait = int
+
+// BotSlug defines model for bot.
+type BotSlug = string
 
 // BotCreationRequestID defines model for botCreationRequest.
 type BotCreationRequestID = string
@@ -5774,44 +5772,35 @@ type ListOrgsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
-// ListAgentEnrollmentsParams defines parameters for ListAgentEnrollments.
-type ListAgentEnrollmentsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListAgentSupervisorsParams defines parameters for ListAgentSupervisors.
-type ListAgentSupervisorsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListAgentsParams defines parameters for ListAgents.
-type ListAgentsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListAgentEventsParams defines parameters for ListAgentEvents.
-type ListAgentEventsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
 // ListAuditRecordsParams defines parameters for ListAuditRecords.
 type ListAuditRecordsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListBotEnrollmentsParams defines parameters for ListBotEnrollments.
+type ListBotEnrollmentsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListBotSupervisorsParams defines parameters for ListBotSupervisors.
+type ListBotSupervisorsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListBotsParams defines parameters for ListBots.
+type ListBotsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -5826,6 +5815,15 @@ type GetBotAvailabilityParams struct {
 
 	// Wait Seconds to hold for a change, 0 to 50; 0 where absent.
 	Wait *AvailabilityWait `form:"wait,omitempty" json:"wait,omitempty"`
+}
+
+// ListBotEventsParams defines parameters for ListBotEvents.
+type ListBotEventsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
 // ListChangeEventsParams defines parameters for ListChangeEvents.
@@ -5911,7 +5909,7 @@ type SearchCoworkParams struct {
 
 // ListCredentialEventsParams defines parameters for ListCredentialEvents.
 type ListCredentialEventsParams struct {
-	// Subject The GRN of the operator, agent or supervisor.
+	// Subject The GRN of the operator, bot or supervisor.
 	Subject string `form:"subject" json:"subject"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -6218,15 +6216,6 @@ type CreateOrgJSONRequestBody = OrganizationCreate
 // UpdateOrgJSONRequestBody defines body for UpdateOrg for application/json ContentType.
 type UpdateOrgJSONRequestBody = OrganizationPatch
 
-// ApproveAgentEnrollmentJSONRequestBody defines body for ApproveAgentEnrollment for application/json ContentType.
-type ApproveAgentEnrollmentJSONRequestBody = AgentEnrollmentApproval
-
-// RenameAgentJSONRequestBody defines body for RenameAgent for application/json ContentType.
-type RenameAgentJSONRequestBody = AgentPatch
-
-// SetAgentContactJSONRequestBody defines body for SetAgentContact for application/json ContentType.
-type SetAgentContactJSONRequestBody = AgentContact
-
 // CreateAppJSONRequestBody defines body for CreateApp for application/json ContentType.
 type CreateAppJSONRequestBody = AppRegistration
 
@@ -6239,8 +6228,17 @@ type AddAppKeyJSONRequestBody = AppKeyCreation
 // RequestBotCreationJSONRequestBody defines body for RequestBotCreation for application/json ContentType.
 type RequestBotCreationJSONRequestBody = BotCreationAsk
 
+// ApproveBotEnrollmentJSONRequestBody defines body for ApproveBotEnrollment for application/json ContentType.
+type ApproveBotEnrollmentJSONRequestBody = BotEnrollmentApproval
+
 // InviteBotRegistrationJSONRequestBody defines body for InviteBotRegistration for application/json ContentType.
 type InviteBotRegistrationJSONRequestBody = BotInvitation
+
+// RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
+type RenameBotJSONRequestBody = BotPatch
+
+// SetBotContactJSONRequestBody defines body for SetBotContact for application/json ContentType.
+type SetBotContactJSONRequestBody = BotContact
 
 // CheckBotPermissionsJSONRequestBody defines body for CheckBotPermissions for application/json ContentType.
 type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
@@ -6532,7 +6530,7 @@ type ServerInterface interface {
 	// ListMyBotCreationRequests List the requests organizations made of the signed-in person.
 	// (GET /v1/me/bot-creation-requests)
 	ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request)
-	// AcceptBotCreationRequest Accept a request, which creates the bot as an agent of the organization.
+	// AcceptBotCreationRequest Accept a request, which creates the bot in the organization.
 	// (POST /v1/me/bot-creation-requests/{request}/accept)
 	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
 	// UnhostBotCreationRequest Give back the bot the signed-in person's PC hosts for an accepted request.
@@ -6673,39 +6671,6 @@ type ServerInterface interface {
 	// UpdateOrg Update an organization. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org})
 	UpdateOrg(w http.ResponseWriter, r *http.Request, org Org)
-	// ListAgentEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
-	// (GET /v1/orgs/{org}/agent-enrollments)
-	ListAgentEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListAgentEnrollmentsParams)
-	// ApproveAgentEnrollment Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
-	// (POST /v1/orgs/{org}/agent-enrollments)
-	ApproveAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org)
-	// WithdrawAgentEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
-	// (DELETE /v1/orgs/{org}/agent-enrollments/{enrollment})
-	WithdrawAgentEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
-	// ListAgentSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
-	// (GET /v1/orgs/{org}/agent-supervisors)
-	ListAgentSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListAgentSupervisorsParams)
-	// RevokeAgentSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
-	// (DELETE /v1/orgs/{org}/agent-supervisors/{supervisor})
-	RevokeAgentSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
-	// ListAgents List an organization's agents. Requires the `member` role.
-	// (GET /v1/orgs/{org}/agents)
-	ListAgents(w http.ResponseWriter, r *http.Request, org Org, params ListAgentsParams)
-	// GetAgent Get an agent. Requires the `member` role.
-	// (GET /v1/orgs/{org}/agents/{agent})
-	GetAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
-	// RenameAgent Rename an agent. Requires `iam:bot.rename`.
-	// (PATCH /v1/orgs/{org}/agents/{agent})
-	RenameAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
-	// SetAgentContact Make an agent's contact public or private. Requires `iam:bot.configure`.
-	// (PUT /v1/orgs/{org}/agents/{agent}/contact)
-	SetAgentContact(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
-	// ListAgentEvents List an agent's recent changes of state. Requires the `member` role.
-	// (GET /v1/orgs/{org}/agents/{agent}/events)
-	ListAgentEvents(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug, params ListAgentEventsParams)
-	// WatchAgent Watch an agent work. Requires the `iam:bot.watch` action.
-	// (GET /v1/orgs/{org}/agents/{agent}/watch)
-	WatchAgent(w http.ResponseWriter, r *http.Request, org Org, agentSlug AgentSlug)
 	// ListApps List the apps an organization may install. Requires the `member` role.
 	// (GET /v1/orgs/{org}/apps)
 	ListApps(w http.ResponseWriter, r *http.Request, org Org)
@@ -6742,24 +6707,57 @@ type ServerInterface interface {
 	// WithdrawBotCreationRequest Take back a request the member has not answered. Requires `iam:bot.request`.
 	// (POST /v1/orgs/{org}/bot-creation-requests/{request}/withdraw)
 	WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request, org Org, botCreationRequestID BotCreationRequestID)
+	// ListBotEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/bot-enrollments)
+	ListBotEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListBotEnrollmentsParams)
+	// ApproveBotEnrollment Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
+	// (POST /v1/orgs/{org}/bot-enrollments)
+	ApproveBotEnrollment(w http.ResponseWriter, r *http.Request, org Org)
+	// WithdrawBotEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
+	// (DELETE /v1/orgs/{org}/bot-enrollments/{enrollment})
+	WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /v1/orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
 	// InviteBotRegistration Invite a member to register a personal bot. Requires `iam:bot.register`.
 	// (POST /v1/orgs/{org}/bot-registrations)
 	InviteBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
+	// ListBotSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/bot-supervisors)
+	ListBotSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListBotSupervisorsParams)
+	// RevokeBotSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
+	// (DELETE /v1/orgs/{org}/bot-supervisors/{supervisor})
+	RevokeBotSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
 	// GetBotUsage Read the organization's use of the default bot cluster this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
+	// ListBots List an organization's bots. Requires the `member` role.
+	// (GET /v1/orgs/{org}/bots)
+	ListBots(w http.ResponseWriter, r *http.Request, org Org, params ListBotsParams)
+	// GetBot Get a bot. Requires the `member` role.
+	// (GET /v1/orgs/{org}/bots/{bot})
+	GetBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// RenameBot Rename a bot. Requires `iam:bot.rename`.
+	// (PATCH /v1/orgs/{org}/bots/{bot})
+	RenameBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// GetBotAvailability Read whether a bot can take a message, optionally holding for a change. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration, params GetBotAvailabilityParams)
+	// SetBotContact Make a bot's contact public or private. Requires `iam:bot.configure`.
+	// (PUT /v1/orgs/{org}/bots/{bot}/contact)
+	SetBotContact(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// ListBotEvents List a bot's recent changes of state. Requires the `member` role.
+	// (GET /v1/orgs/{org}/bots/{bot}/events)
+	ListBotEvents(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug, params ListBotEventsParams)
 	// CheckBotPermissions Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
 	// (POST /v1/orgs/{org}/bots/{bot}/permission-checks)
 	CheckBotPermissions(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
 	// (POST /v1/orgs/{org}/bots/{bot}/start)
 	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// WatchBot Watch a bot work. Requires the `iam:bot.watch` action.
+	// (GET /v1/orgs/{org}/bots/{bot}/watch)
+	WatchBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
@@ -7102,7 +7100,7 @@ type ServerInterface interface {
 	// ExplainPermission Explain why the signed-in caller may or may not take one action. Requires membership.
 	// (GET /v1/orgs/{org}/permission-explanation)
 	ExplainPermission(w http.ResponseWriter, r *http.Request, org Org, params ExplainPermissionParams)
-	// ListPermissionHolders List the members and agents the policy service allows one action. Requires `iam:org.member-list`.
+	// ListPermissionHolders List the members and bots the policy service allows one action. Requires `iam:org.member-list`.
 	// (GET /v1/orgs/{org}/permission-holders)
 	ListPermissionHolders(w http.ResponseWriter, r *http.Request, org Org, params ListPermissionHoldersParams)
 	// ListPresence Who of the organization is online. Requires `iam:presence.read`.
@@ -7294,7 +7292,7 @@ type ServerInterface interface {
 	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/soul)
 	ReviseBotSoul(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// SearchOrg Find an organization's people, agents, teams, policies and projects by name. Requires the `member` role.
+	// SearchOrg Find an organization's people, bots, teams, policies and projects by name. Requires the `member` role.
 	// (GET /v1/orgs/{org}/search)
 	SearchOrg(w http.ResponseWriter, r *http.Request, org Org, params SearchOrgParams)
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
@@ -9025,471 +9023,6 @@ func (siw *ServerInterfaceWrapper) UpdateOrg(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
-// ListAgentEnrollments operation middleware
-func (siw *ServerInterfaceWrapper) ListAgentEnrollments(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListAgentEnrollmentsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAgentEnrollments(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ApproveAgentEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) ApproveAgentEnrollment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ApproveAgentEnrollment(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// WithdrawAgentEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) WithdrawAgentEnrollment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "enrollment" -------------
-	var enrollmentID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "enrollment", r.PathValue("enrollment"), &enrollmentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enrollment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WithdrawAgentEnrollment(w, r, org, enrollmentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListAgentSupervisors operation middleware
-func (siw *ServerInterfaceWrapper) ListAgentSupervisors(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListAgentSupervisorsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAgentSupervisors(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RevokeAgentSupervisor operation middleware
-func (siw *ServerInterfaceWrapper) RevokeAgentSupervisor(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "supervisor" -------------
-	var supervisorSlug string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "supervisor", r.PathValue("supervisor"), &supervisorSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "supervisor", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RevokeAgentSupervisor(w, r, org, supervisorSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListAgents operation middleware
-func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListAgentsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAgents(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetAgent operation middleware
-func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "agent" -------------
-	var agentSlug AgentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetAgent(w, r, org, agentSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RenameAgent operation middleware
-func (siw *ServerInterfaceWrapper) RenameAgent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "agent" -------------
-	var agentSlug AgentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RenameAgent(w, r, org, agentSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetAgentContact operation middleware
-func (siw *ServerInterfaceWrapper) SetAgentContact(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "agent" -------------
-	var agentSlug AgentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetAgentContact(w, r, org, agentSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListAgentEvents operation middleware
-func (siw *ServerInterfaceWrapper) ListAgentEvents(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "agent" -------------
-	var agentSlug AgentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListAgentEventsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAgentEvents(w, r, org, agentSlug, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// WatchAgent operation middleware
-func (siw *ServerInterfaceWrapper) WatchAgent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "agent" -------------
-	var agentSlug AgentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agent", r.PathValue("agent"), &agentSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WatchAgent(w, r, org, agentSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListApps operation middleware
 func (siw *ServerInterfaceWrapper) ListApps(w http.ResponseWriter, r *http.Request) {
 
@@ -9903,6 +9436,122 @@ func (siw *ServerInterfaceWrapper) WithdrawBotCreationRequest(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// ListBotEnrollments operation middleware
+func (siw *ServerInterfaceWrapper) ListBotEnrollments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotEnrollmentsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotEnrollments(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveBotEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) ApproveBotEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveBotEnrollment(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawBotEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "enrollment" -------------
+	var enrollmentID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enrollment", r.PathValue("enrollment"), &enrollmentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enrollment", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawBotEnrollment(w, r, org, enrollmentID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBotRegistrations operation middleware
 func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r *http.Request) {
 
@@ -9955,6 +9604,96 @@ func (siw *ServerInterfaceWrapper) InviteBotRegistration(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListBotSupervisors operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSupervisors(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotSupervisorsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSupervisors(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeBotSupervisor operation middleware
+func (siw *ServerInterfaceWrapper) RevokeBotSupervisor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "supervisor" -------------
+	var supervisorSlug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "supervisor", r.PathValue("supervisor"), &supervisorSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "supervisor", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeBotSupervisor(w, r, org, supervisorSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBotUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetBotUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -9972,6 +9711,131 @@ func (siw *ServerInterfaceWrapper) GetBotUsage(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotUsage(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBots operation middleware
+func (siw *ServerInterfaceWrapper) ListBots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBots(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBot operation middleware
+func (siw *ServerInterfaceWrapper) GetBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBot(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameBot operation middleware
+func (siw *ServerInterfaceWrapper) RenameBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameBot(w, r, org, botSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10045,6 +9909,105 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// SetBotContact operation middleware
+func (siw *ServerInterfaceWrapper) SetBotContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotContact(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListBotEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotEventsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotEvents(w, r, org, botSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckBotPermissions operation middleware
 func (siw *ServerInterfaceWrapper) CheckBotPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -10106,6 +10069,41 @@ func (siw *ServerInterfaceWrapper) StartBotWorkspace(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartBotWorkspace(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WatchBot operation middleware
+func (siw *ServerInterfaceWrapper) WatchBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WatchBot(w, r, org, botSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17960,17 +17958,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members", wrapper.ListProjectMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members", wrapper.AddProjectMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}/members/{member}", wrapper.RemoveProjectMember)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents", wrapper.ListAgents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/events", wrapper.ListAgentEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}", wrapper.GetAgent)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}", wrapper.RenameAgent)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/contact", wrapper.SetAgentContact)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agents/{agent}/watch", wrapper.WatchAgent)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments", wrapper.ListAgentEnrollments)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments", wrapper.ApproveAgentEnrollment)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/agent-enrollments/{enrollment}", wrapper.WithdrawAgentEnrollment)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/agent-supervisors", wrapper.ListAgentSupervisors)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/agent-supervisors/{supervisor}", wrapper.RevokeAgentSupervisor)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots", wrapper.ListBots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/events", wrapper.ListBotEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}", wrapper.GetBot)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}", wrapper.RenameBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/contact", wrapper.SetBotContact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/watch", wrapper.WatchBot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments", wrapper.ListBotEnrollments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments", wrapper.ApproveBotEnrollment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments/{enrollment}", wrapper.WithdrawBotEnrollment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors", wrapper.ListBotSupervisors)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors/{supervisor}", wrapper.RevokeBotSupervisor)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)

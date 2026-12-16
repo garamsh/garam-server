@@ -210,27 +210,27 @@ func TestBotTokens_AnExpiredTokenIsSweptAndTheRecordTakesItsTokens(t *testing.T)
 	assert.Empty(t, botTokenHashes(t, p), "a deleted record takes its bots' tokens")
 }
 
-// TestBotTokens_ADeclarationIDNamingAnAgentRecordIsRefused holds
+// TestBotTokens_ADeclarationIDNamingABotRecordIsRefused holds
 // ADR-0189's shared identifier space: a declaration whose identifier
-// names an agent record of the organization is refused, and writes
+// names a bot record of the organization is refused, and writes
 // nothing, while another identifier is the control.
-func TestBotTokens_ADeclarationIDNamingAnAgentRecordIsRefused(t *testing.T) {
+func TestBotTokens_ADeclarationIDNamingABotRecordIsRefused(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := botpg.New(p)
 	g := declarationRecords(t, p, 1)[0]
-	_, err := p.Exec(ctx, `INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
+	_, err := p.Exec(ctx, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
 		VALUES ($1, $2, 'pending', 'unknown', now(), now())`,
 		bot.BotGRN(g.Organization, "mira").String(), orgRootGRN(g.Organization).String())
 	require.NoError(t, err)
 
 	_, _, err = s.Declare(ctx, g, "mira", object(t, "mira"))
-	assert.ErrorIs(t, err, bot.ErrDeclarationIDHeldByAgent)
+	assert.ErrorIs(t, err, bot.ErrDeclarationIDHeldByBot)
 	_, err = s.GetDeclaration(ctx, g, "mira")
 	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "the refused declaration wrote nothing")
 
 	_, created, err := s.Declare(ctx, g, "reviewer", object(t, "mira"))
-	require.NoError(t, err, "the control: an identifier no agent record holds")
+	require.NoError(t, err, "the control: an identifier no bot record holds")
 	assert.True(t, created)
 }
 

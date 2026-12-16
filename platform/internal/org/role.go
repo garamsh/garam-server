@@ -211,66 +211,65 @@ const (
 	ActionDocumentWrite  = "iam:document.write"
 	ActionDocumentManage = "iam:document.manage"
 
-	// Reading the agents an org holds and watching one work. The org
+	// Reading the bots an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
-	// api server enforces them, and internal/agent does not import
+	// api server enforces them, and internal/bot does not import
 	// this package — it derives an org's GRN through lib/grn
-	// rather than depend on it. Reading an agent is ActionBotRead,
-	// which `iam:agent.read` merged into (ADR-0203).
-	ActionAgentRead = ActionBotRead
-	// ActionAgentWatch is watching an agent work (ADR-0022). Reading an
-	// agent reports that it exists and what two parties say about its
+	// rather than depend on it. Reading a bot is ActionBotRead
+	// (ADR-0203).
+	// ActionBotWatch is watching a bot work (ADR-0022). Reading a
+	// bot reports that it exists and what two parties say about its
 	// state; watching exposes the content of its work, which an
 	// organization may withhold from someone it lets read. No role
 	// grants it: a policy carries it or nothing does.
-	ActionAgentWatch = "iam:bot.watch"
-	// ActionAgentRename is changing what the org calls an agent
+	ActionBotWatch = "iam:bot.watch"
+	// ActionBotRename is changing what the org calls a bot
 	// (ADR-0119). It moves no value an operator reads.
-	ActionAgentRename = "iam:bot.rename"
-	// ActionAgentCreate is asking a delegated operator to create an agent
+	ActionBotRename = "iam:bot.rename"
+	// ActionBotCreate is asking a delegated operator to create a bot
 	// from an immutable template or profile it already allows
 	// (ADR-0078). It chooses no execution setting.
-	ActionAgentCreate = "iam:bot.create"
-	// ActionAgentConfigure is asking a delegated operator to change an
-	// agent's execution settings or profile: what runs on a host, which
+	ActionBotCreate = "iam:bot.create"
+	// ActionBotConfigure is asking a delegated operator to change a
+	// bot's execution settings or profile: what runs on a host, which
 	// membership alone does not grant (ADR-0078).
-	ActionAgentConfigure = "iam:bot.configure"
-	// ActionAgentRecover is asking a delegated operator to replace an
-	// agent's credential lineage, which fences every certificate it
+	ActionBotConfigure = "iam:bot.configure"
+	// ActionBotRecover is asking a delegated operator to replace a
+	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
-	ActionAgentRecover = "iam:bot.recover"
-	// ActionAgentEnroll is approving a standalone host's keys for one
-	// agent, withdrawing that approval and revoking the supervisor it
+	ActionBotRecover = "iam:bot.recover"
+	// ActionBotEnroll is approving a standalone host's keys for one
+	// bot, withdrawing that approval and revoking the supervisor it
 	// registered (ADR-0082). It stands a machine identity up with
-	// lifecycle authority over an agent, and a replacement fences every
-	// certificate that agent held, so membership alone does not grant
+	// lifecycle authority over a bot, and a replacement fences every
+	// certificate that bot held, so membership alone does not grant
 	// it.
-	ActionAgentEnroll = "iam:bot.enroll"
-	// ActionAgentReplace is asking a delegated operator to move an
-	// existing agent to another controller under its GRN (ADR-0107).
-	// It ends the agent's activation and fences every token and
+	ActionBotEnroll = "iam:bot.enroll"
+	// ActionBotReplace is asking a delegated operator to move an
+	// existing bot to another controller under its GRN (ADR-0107).
+	// It ends the bot's activation and fences every token and
 	// certificate of its lineage, so membership alone does not grant
 	// it.
-	ActionAgentReplace = "iam:bot.replace"
+	ActionBotReplace = "iam:bot.replace"
 
-	// ActionAgentTemplateRead is reading the templates the delegated
+	// ActionBotTemplateRead is reading the templates the delegated
 	// Operator has published (#1170). garam keeps no template of its own
 	// (ADR-0117).
-	ActionAgentTemplateRead = "iam:bot-template.read"
-	// ActionAgentTemplatePublish is publishing the next immutable
+	ActionBotTemplateRead = "iam:bot-template.read"
+	// ActionBotTemplatePublish is publishing the next immutable
 	// version of a template the delegated Operator holds (#1170). It
-	// edits no agent created from an earlier version.
-	ActionAgentTemplatePublish = "iam:bot-template.publish"
+	// edits no bot created from an earlier version.
+	ActionBotTemplatePublish = "iam:bot-template.publish"
 
 	// ActionExecutionProfileRead is reading the execution profiles the
 	// delegated Operator has published. Publishing one stays with the
 	// deployment, and no action here grants it (#1170).
 	ActionExecutionProfileRead = "iam:execution-profile.read"
-	// ActionAgentExecutionRead is reading an agent's pending, rendered
+	// ActionBotExecutionRead is reading a bot's pending, rendered
 	// and runtime-reported execution from the delegated Operator
-	// (#1170). Reading an agent is reading its identity, and grants
+	// (#1170). Reading a bot is reading its identity, and grants
 	// none of this.
-	ActionAgentExecutionRead = "iam:bot.execution-read"
+	ActionBotExecutionRead = "iam:bot.execution-read"
 
 	// codehub's actions (ADR-0149). On the organization they cover
 	// listing repositories, creating one, using codehub at all and
@@ -312,10 +311,10 @@ var actions = []string{
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
 	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
-	ActionAgentWatch, ActionAgentRename, ActionAgentCreate,
-	ActionAgentConfigure, ActionAgentRecover, ActionAgentEnroll, ActionAgentReplace,
-	ActionAgentTemplateRead, ActionAgentTemplatePublish,
-	ActionExecutionProfileRead, ActionAgentExecutionRead,
+	ActionBotWatch, ActionBotRename, ActionBotCreate,
+	ActionBotConfigure, ActionBotRecover, ActionBotEnroll, ActionBotReplace,
+	ActionBotTemplateRead, ActionBotTemplatePublish,
+	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
 
 // Actions returns every action garam defines.
@@ -331,7 +330,7 @@ func IsAction(a string) bool {
 	return slices.Contains(actions, a)
 }
 
-// machineActions is every agent, operator, app system and execution
+// machineActions is every bot, operator, app system and execution
 // action a role grants but installing an app, one row each and in the
 // order Actions answers them. An owner and an admin hold every row. A
 // member holds the rows marked for it: it reads the operators, apps,
@@ -339,11 +338,11 @@ func IsAction(a string) bool {
 // standing a machine identity up for the organization is the
 // administrative act registering already looks like (ADR-0184 for an
 // instance). It may
-// create an agent from an allowed profile and read the published
-// templates and profiles it chooses from, and may not configure an
-// agent, publish a template or read an agent's execution.
+// create a bot from an allowed profile and read the published
+// templates and profiles it chooses from, and may not configure a
+// bot, publish a template or read a bot's execution.
 //
-// Agent, operator and app system actions are granted one at a time and
+// Bot, operator and app system actions are granted one at a time and
 // never as a wildcard such as `iam:operator.*`: ADR-0012 puts
 // provisioning outside garam, so a wildcard would grant in advance the
 // actions no endpoint may offer. Deleting an operator is what that
@@ -392,16 +391,16 @@ var machineActions = []struct {
 	{ActionDocumentManage, false},
 	{ActionOrgEventRead, false},
 	{ActionOrgMailSend, false},
-	{ActionAgentRename, true},
-	{ActionAgentCreate, true},
-	{ActionAgentConfigure, false},
-	{ActionAgentRecover, false},
-	{ActionAgentEnroll, false},
-	{ActionAgentTemplateRead, true},
-	{ActionAgentTemplatePublish, false},
+	{ActionBotRename, true},
+	{ActionBotCreate, true},
+	{ActionBotConfigure, false},
+	{ActionBotRecover, false},
+	{ActionBotEnroll, false},
+	{ActionBotTemplateRead, true},
+	{ActionBotTemplatePublish, false},
 	{ActionExecutionProfileRead, true},
-	{ActionAgentExecutionRead, false},
-	{ActionAgentReplace, false},
+	{ActionBotExecutionRead, false},
+	{ActionBotReplace, false},
 }
 
 // machineActionsHeld returns the machine actions an owner or admin
@@ -450,7 +449,7 @@ func codehubActionsHeld(member bool) []string {
 }
 
 // Actions returns the action patterns the role grants on an org and
-// on the groups, projects, operators, agents and the codehub
+// on the groups, projects, operators, bots and the codehub
 // repositories it contains. The
 // patterns feed IAM-style Allow statements; the evaluator resolves
 // wildcards.

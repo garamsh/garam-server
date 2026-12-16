@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policyrelay"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -87,14 +87,14 @@ func seedNamedMember(t *testing.T, s *listStack, id, nickname string) grn.GRN {
 	return g
 }
 
-// seedAgentAt creates an agent under the identifier id. garam holds no
-// name for an agent, so name is unused.
-func seedAgentAt(t *testing.T, s *listStack, id, _ string) grn.GRN {
+// seedBotAt creates a bot under the identifier id. garam holds no
+// name for a bot, so name is unused.
+func seedBotAt(t *testing.T, s *listStack, id, _ string) grn.GRN {
 	t.Helper()
-	g := grn.New("acme", agent.ServiceType, id)
-	a, err := agent.New(g, s.acme)
+	g := grn.New("acme", bot.ServiceType, id)
+	a, err := bot.New(g, s.acme)
 	require.NoError(t, err)
-	require.NoError(t, s.agents.Create(context.Background(), a))
+	require.NoError(t, s.bots.Create(context.Background(), a))
 	return g
 }
 
@@ -113,7 +113,7 @@ func seedNamedPolicy(t *testing.T, s *listStack, _, name string) grn.GRN {
 // the caller choose one, and one whose neither does. "ops" finds the
 // first two and not the third, and the third's own identifier is the
 // control that it is findable at all: what left it out was the needle.
-// An agent has no name garam holds, so it is found by its identifier
+// A bot has no name garam holds, so it is found by its identifier
 // alone and answers none.
 func TestSearch_FindsEachKindByNameOrIdentifierCaseAside(t *testing.T) {
 	kinds := []struct {
@@ -122,7 +122,7 @@ func TestSearch_FindsEachKindByNameOrIdentifierCaseAside(t *testing.T) {
 		named, choosesIDs bool
 	}{
 		{"person", seedNamedMember, true, true},
-		{"agent", seedAgentAt, false, true},
+		{"bot", seedBotAt, false, true},
 		{"team", seedNamedGroup, true, true},
 		{"policy", seedNamedPolicy, true, false},
 		{"project", seedNamedProject, true, true},
@@ -146,7 +146,7 @@ func TestSearch_FindsEachKindByNameOrIdentifierCaseAside(t *testing.T) {
 			if k.named {
 				assert.Equal(t, "DevOps One", *found[k.kind].names[byName.String()], "an object answers its name")
 			} else {
-				assert.Nil(t, found[k.kind].names[want[0]], "an agent answers no name")
+				assert.Nil(t, found[k.kind].names[want[0]], "a bot answers no name")
 			}
 			assert.Zero(t, found[k.kind].more)
 
@@ -218,7 +218,7 @@ func TestSearch_ADenyOnOneObjectHidesItFromTheSearchAndItsCount(t *testing.T) {
 		kind, action string
 		seed         searchSeed
 	}{
-		{"agent", org.ActionAgentRead, seedAgentAt},
+		{"bot", org.ActionBotRead, seedBotAt},
 		{"team", org.ActionGroupRead, seedNamedGroup},
 		{"project", org.ActionProjectRead, seedNamedProject},
 	}
@@ -252,7 +252,7 @@ func TestSearch_LeavesOutAKindTheCallerMayNotList(t *testing.T) {
 		seed         searchSeed
 	}{
 		{"person", org.ActionOrgMemberList, seedNamedMember},
-		{"agent", org.ActionAgentRead, seedAgentAt},
+		{"bot", org.ActionBotRead, seedBotAt},
 		{"team", org.ActionGroupRead, seedNamedGroup},
 		{"policy", org.ActionPolicyRead, seedNamedPolicy},
 		{"project", org.ActionProjectRead, seedNamedProject},

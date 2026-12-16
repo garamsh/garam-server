@@ -5,7 +5,7 @@
 // A handler's caller is the machine identity the request's token
 // authenticated as and nothing else — no session, no user row, no
 // organization membership (ADR-0100). What an operator may
-// reach is bounded by the assignments it holds, which `internal/agent`
+// reach is bounded by the assignments it holds, which `internal/bot`
 // decides, and whose queue a caller may act on is `internal/message`'s
 // to decide; this package reads the caller off the request, parses what
 // the path names, and renders the answer.
@@ -25,7 +25,6 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
 	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/dpop"
@@ -40,7 +39,7 @@ import (
 
 // Server implements machinegen.ServerInterface.
 type Server struct {
-	agents    agent.Service
+	records   bot.RecordService
 	operators operator.Service
 	messages  message.Service
 	watches   watch.Service
@@ -49,24 +48,24 @@ type Server struct {
 	// a decision.
 	rechecker Rechecker
 	proofs    operator.ProofService
-	// executions is what a lifecycle authority does to an agent's
+	// executions is what a lifecycle authority does to a bot's
 	// execution (ADR-0078).
-	executions agent.ExecutionService
+	executions bot.ExecutionService
 	// supervisors is how a standalone host's supervisor enrolls and
 	// exchanges its credential (ADR-0082, ADR-0100).
-	supervisors agent.SupervisorService
+	supervisors bot.SupervisorService
 	// admissions is agent-enrollment.v1's approval and admission
 	// (ADR-0102).
-	admissions agent.AdmissionService
+	admissions bot.AdmissionService
 	// keys signs each message handed out and publishes the keys it
 	// signs with (ADR-0101).
 	keys message.Keyring
 	// decisions decides every send, and held reads the sender's own
-	// organization's agents for it (ADR-0168); nil answers a send as
+	// organization's bots for it (ADR-0168); nil answers a send as
 	// unavailable.
 	decisions policydecision.Service
-	held      AgentReader
-	// feed holds the answer of a route that creates an agent until the
+	held      BotReader
+	// feed holds the answer of a route that creates a bot until the
 	// policy service holds its entity (ADR-0165); nil waits for nothing.
 	feed policyfeed.Gate
 	// credentialAudit records every credential issued, renewed or
@@ -110,18 +109,18 @@ type Rechecker interface {
 var _ machinegen.ServerInterface = (*Server)(nil)
 
 // NewServer constructs the machine API server over the services it
-// answers from: what an operator does to its agents, how an operator
+// answers from: what an operator does to its bots, how an operator
 // exchanges its key, what a machine identity does to its own queue, who
 // is watching one work and what it is saying, what a hosted operator
 // reads its delegated operations back through, what rechecks a caller
 // on a decision, what proves a controller's current authority to that
-// operator, what activates, inspects and recovers an agent's
+// operator, what activates, inspects and recovers a bot's
 // execution, how a standalone host's supervisor enrolls, what prepares
 // and admits an agent-enrollment.v1 approval, and what signs each
 // message handed out. What decides a send is attached with
 // [Server.WithSendPolicy].
-func NewServer(agents agent.Service, operators operator.Service, messages message.Service, watches watch.Service, authority operator.AuthorityService, recheck Rechecker, proofs operator.ProofService, executions agent.ExecutionService, supervisors agent.SupervisorService, admissions agent.AdmissionService, keys message.Keyring) *Server {
-	return &Server{agents: agents, operators: operators, messages: messages, watches: watches, authority: authority,
+func NewServer(records bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, authority operator.AuthorityService, recheck Rechecker, proofs operator.ProofService, executions bot.ExecutionService, supervisors bot.SupervisorService, admissions bot.AdmissionService, keys message.Keyring) *Server {
+	return &Server{records: records, operators: operators, messages: messages, watches: watches, authority: authority,
 		rechecker: recheck, proofs: proofs, executions: executions, supervisors: supervisors, admissions: admissions, keys: keys}
 }
 

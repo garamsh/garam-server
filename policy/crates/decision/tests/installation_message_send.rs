@@ -1,4 +1,4 @@
-//! An installation's `message.send`, a fixed policy of its app: agents
+//! An installation's `message.send`, a fixed policy of its app: bots
 //! of its own organization alone (ADR-0192 decision 7).
 
 #![cfg(test)]
@@ -14,7 +14,7 @@ fn reason(id: &str) -> Reason {
 }
 
 #[test]
-fn an_installation_holding_it_sends_to_an_agent_of_its_organization() {
+fn an_installation_holding_it_sends_to_an_bot_of_its_organization() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
@@ -28,7 +28,7 @@ fn an_installation_holding_it_sends_to_an_agent_of_its_organization() {
 }
 
 #[test]
-fn an_installation_sends_to_no_agent_of_another_organization() {
+fn an_installation_sends_to_no_bot_of_another_organization() {
     let world = World::new();
     let policies = world.compose(&[], &[]);
 
@@ -38,7 +38,7 @@ fn an_installation_sends_to_no_agent_of_another_organization() {
 }
 
 #[test]
-fn an_installation_sends_to_nothing_but_an_agent() {
+fn an_installation_sends_to_nothing_but_an_bot() {
     let world = World::new();
 
     let request = world

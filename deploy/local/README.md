@@ -269,7 +269,7 @@ The images are built from the checkout. Nothing is pulled from a registry.
 
 What the platform's feed writes. `garam policy-feed start` delivers
 entities (the organization, its members, its teams, projects, users,
-agents and operators) and, from the memberships, each member's role
+bots and operators) and, from the memberships, each member's role
 link on the organization (ADR-0146 item 4). It delivers no other
 policy. The run writes no link itself: the owner's and the member's
 are the platform's, written when the organization was created and the

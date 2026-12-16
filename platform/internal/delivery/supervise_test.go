@@ -106,7 +106,7 @@ func tokenOf(activation, version int) string {
 
 // runFenced starts a fenced loop against the fakes, forwarding from a
 // fresh outbox when none is named.
-func runFenced(t *testing.T, queue *garamQueue, gateway *agentGateway, c *control, m *mounted, outbox *delivery.Outbox) context.CancelFunc {
+func runFenced(t *testing.T, queue *garamQueue, gateway *botGateway, c *control, m *mounted, outbox *delivery.Outbox) context.CancelFunc {
 	t.Helper()
 	if outbox == nil {
 		var err error
@@ -129,7 +129,7 @@ func quietFor() { time.Sleep(100 * time.Millisecond) }
 // not before.
 func TestRun_ClaimsNothingUntilTheGenerationIsActivated(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	c.answer(errorx.New(errorx.KindUnavailable, "control answered 503"))
 	runFenced(t, queue, gateway, c, newMounted(), nil)
@@ -148,7 +148,7 @@ func TestRun_ClaimsNothingUntilTheGenerationIsActivated(t *testing.T) {
 	}
 	binding := c.bindings[0]
 	assert.Equal(t, delivery.Binding{
-		Agent: agentGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
+		Bot: botGRN(), Epoch: "3", Generation: strings.Repeat("a", 32), Revision: "7",
 	}, binding, "the binding asked for is what the runtime reported")
 	assert.Equal(t, "placement-1", c.placements[0], "under the mounted placement token")
 }
@@ -160,7 +160,7 @@ func TestRun_ClaimsNothingUntilTheGenerationIsActivated(t *testing.T) {
 // first process.
 func TestRun_ReplaysItsActivationAfterARestart(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	m := newMounted()
 	stop := runFenced(t, queue, gateway, c, m, nil)
@@ -187,7 +187,7 @@ func TestRun_ReplaysItsActivationAfterARestart(t *testing.T) {
 // status asks nothing, which is the control.
 func TestRun_ActivatesTheGenerationTheRuntimeNowReports(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	m := newMounted()
 	runFenced(t, queue, gateway, c, m, nil)
@@ -221,7 +221,7 @@ func TestRun_ActivatesTheGenerationTheRuntimeNowReports(t *testing.T) {
 // control.
 func TestRun_StopsProtectedWorkOnAFenceUntilTheLeafChanges(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	m := newMounted()
 	dir := t.TempDir()
@@ -262,7 +262,7 @@ func (q *garamQueue) claimsFenced() int {
 // the same one. Each re-arming is the control on the pause before it.
 func TestRun_PausesADefiniteActivationRefusalUntilAnInputChanges(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	c.answer(errorx.New(errorx.KindFailedPrecondition, "control refused 403 placement_not_current"))
 	m := newMounted()
@@ -302,7 +302,7 @@ func TestRun_StopsReportingAGenerationControlSaysIsNotCurrent(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			queue := newGaramQueue(t, time.Second)
-			gateway := newAgentGateway(t)
+			gateway := newBotGateway(t)
 			c := newControl(queue)
 			c.answerReports(tc.refusal)
 			runFenced(t, queue, gateway, c, newMounted(), nil)
@@ -324,7 +324,7 @@ func TestRun_StopsReportingAGenerationControlSaysIsNotCurrent(t *testing.T) {
 // it is the control: the pause is still one an input re-arms.
 func TestRun_KeepsADefinitePauseThroughAStatusItCannotRead(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	c.answer(errorx.New(errorx.KindFailedPrecondition, "control refused 403 placement_not_current"))
 	m := newMounted()
@@ -350,7 +350,7 @@ func TestRun_KeepsADefinitePauseThroughAStatusItCannotRead(t *testing.T) {
 // control: it is not reported again.
 func TestRun_ReportsRuntimeStatusAfterActivationAndOnChange(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	c := newControl(queue)
 	c.answer(errorx.New(errorx.KindUnavailable, "control answered 503"))
 	runFenced(t, queue, gateway, c, newMounted(), nil)
@@ -377,7 +377,7 @@ func TestRun_ReportsRuntimeStatusAfterActivationAndOnChange(t *testing.T) {
 // control.
 func TestRun_ActivatesOnlyAServingRuntime(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	gateway.report("state", "draining")
 	c := newControl(queue)
 	runFenced(t, queue, gateway, c, newMounted(), nil)

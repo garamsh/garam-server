@@ -90,13 +90,13 @@ func writeKeyEncryptionKey(t *testing.T, dir string) string {
 func machineStart(t *testing.T, certFile, keyFile, caKeyFile, rootFile string) error {
 	t.Helper()
 	for name, value := range map[string]string{
-		"GARAM_DATABASE_URL":             unreachableDatabase,
-		"GARAM_MACHINE_TLS_CERT_FILE":    certFile,
-		"GARAM_MACHINE_TLS_KEY_FILE":     keyFile,
-		"GARAM_CA_KEY_FILE":              caKeyFile,
-		"GARAM_MACHINE_SERVER_ROOT_FILE": rootFile,
-		"GARAM_AGENT_TOKEN_LIFETIME":     "",
-		"GARAM_MACHINE_ISSUER":           "",
+		"GARAM_DATABASE_URL":              unreachableDatabase,
+		"GARAM_MACHINE_TLS_CERT_FILE":     certFile,
+		"GARAM_MACHINE_TLS_KEY_FILE":      keyFile,
+		"GARAM_CA_KEY_FILE":               caKeyFile,
+		"GARAM_MACHINE_SERVER_ROOT_FILE":  rootFile,
+		"GARAM_BOT_ACCESS_TOKEN_LIFETIME": "",
+		"GARAM_MACHINE_ISSUER":            "",
 	} {
 		t.Setenv(name, value)
 	}

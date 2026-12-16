@@ -50,7 +50,7 @@ type Entry struct {
 	Name       string    `json:"-"`
 	ID         string    `json:"id"`
 	CreatedAt  time.Time `json:"created_at"`
-	Agent      string    `json:"agent_id"`
+	Bot        string    `json:"agent_id"`
 	Epoch      string    `json:"assignment_epoch"`
 	Generation string    `json:"generation"`
 	InReplyTo  []string  `json:"in_reply_to"`

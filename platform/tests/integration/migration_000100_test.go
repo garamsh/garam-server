@@ -15,6 +15,10 @@ import (
 // beforeRename is the version 000100 applies over.
 const beforeRename = 99
 
+// beforeBotTables is the last version whose tables still say agent:
+// 000143 renames them, so these tests stop short of it.
+const beforeBotTables = 142
+
 // renameSeed is what an organization holds of one agent at
 // beforeRename: the record, its execution and token, a grant naming
 // agent operations, and the policy feed's rows for it.
@@ -185,7 +189,7 @@ func TestMigration000100_RenamesEveryAgentNameToItsBotOne(t *testing.T) {
 	require.NotEmpty(t, agentNames(t, conn), "the scan finds the agent names seeded")
 	require.NotEmpty(t, agentDefinitions(t, conn), "the scan finds the checks and functions naming an agent")
 
-	require.NoError(t, m.Up())
+	require.NoError(t, m.Migrate(beforeBotTables))
 	assert.Empty(t, agentNames(t, conn))
 	assert.Empty(t, agentDefinitions(t, conn))
 	bot := "grn:mig/iam/bot/a1"
@@ -231,7 +235,7 @@ func TestMigration000100_AnIdentifierHeldTwiceRefusesTheRenameAndAfterIt(t *test
 
 	t.Run("after", func(t *testing.T) {
 		m, conn := renameSchema(t, "migrate_000100_after")
-		require.NoError(t, m.Up())
+		require.NoError(t, m.Migrate(beforeBotTables))
 
 		assert.Error(t, declareBotIn(ctx, conn, "mig", "a1"), "a declaration of the agent's identifier")
 		assert.NoError(t, declareBotIn(ctx, conn, "mig", "d1"), "the control: a declaration of a free one")

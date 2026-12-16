@@ -11,7 +11,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/watch"
@@ -24,18 +24,18 @@ const (
 	operationHeader = "Garam-Operation"
 )
 
-// ActivateAgent admits a runtime generation of an agent for the hosted
+// ActivateBot admits a runtime generation of a bot for the hosted
 // control service calling (ADR-0078, ADR-0080). The caller's own
 // credential and registration are read again first, as on every
-// lifecycle decision; the agent's token, minted for the caller
+// lifecycle decision; the bot's token, minted for the caller
 // (ADR-0100), is proven by the execution service.
-func (s *Server) ActivateAgent(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, params machinegen.ActivateAgentParams) {
+func (s *Server) ActivateBot(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.ActivateBotParams) {
 	if !served(w, params.ExecutionContractVersion, executionValues) {
 		return
 	}
 	r, cancel := lifecycleBudget(r)
 	defer cancel()
-	caller, subject, ok := s.lifecycleParties(w, r, agentGRN)
+	caller, subject, ok := s.lifecycleParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -63,7 +63,7 @@ func (s *Server) ActivateAgent(w http.ResponseWriter, r *http.Request, agentGRN 
 		ActivationId: a.ID.String(),
 		Token:        res.Token.String(),
 		TokenVersion: int(a.TokenVersion),
-		Grn:          a.Agent.String(),
+		Grn:          a.Bot.String(),
 		Epoch:        strconv.Itoa(a.Epoch),
 		Generation:   string(a.Generation),
 	}
@@ -75,46 +75,46 @@ func (s *Server) ActivateAgent(w http.ResponseWriter, r *http.Request, agentGRN 
 }
 
 // activationInput parses what an activation request carries.
-func activationInput(subject grn.GRN, body machinegen.ActivationRequest) (agent.ActivationInput, error) {
-	requestID, err := agent.ParseRequestID(body.RequestId)
+func activationInput(subject grn.GRN, body machinegen.ActivationRequest) (bot.ActivationInput, error) {
+	requestID, err := bot.ParseRequestID(body.RequestId)
 	if err != nil {
-		return agent.ActivationInput{}, err
+		return bot.ActivationInput{}, err
 	}
 	epoch, err := parseEpoch(body.Epoch)
 	if err != nil {
-		return agent.ActivationInput{}, err
+		return bot.ActivationInput{}, err
 	}
-	generation, err := agent.ParseGeneration(body.Generation)
+	generation, err := bot.ParseGeneration(body.Generation)
 	if err != nil {
-		return agent.ActivationInput{}, err
+		return bot.ActivationInput{}, err
 	}
-	in := agent.ActivationInput{
-		Agent: subject, RequestID: requestID, Epoch: epoch, Generation: generation,
-		OperationRef: body.OperationRef, Credential: agent.ForwardedToken(body.Token),
+	in := bot.ActivationInput{
+		Bot: subject, RequestID: requestID, Epoch: epoch, Generation: generation,
+		OperationRef: body.OperationRef, Credential: bot.ForwardedToken(body.Token),
 	}
 	if body.ReplacesActivationId != nil {
-		id, err := agent.ParseActivationID(*body.ReplacesActivationId)
+		id, err := bot.ParseActivationID(*body.ReplacesActivationId)
 		if err != nil {
-			return agent.ActivationInput{}, err
+			return bot.ActivationInput{}, err
 		}
 		in.Replaces = &id
 	}
 	return in, nil
 }
 
-// DeactivateAgent ends an activation if it is still the agent's current
+// DeactivateBot ends an activation if it is still the bot's current
 // one, and answers the same when it already ended.
-func (s *Server) DeactivateAgent(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, activationID machinegen.ActivationId, params machinegen.DeactivateAgentParams) {
+func (s *Server) DeactivateBot(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, activationID machinegen.ActivationId, params machinegen.DeactivateBotParams) {
 	if !served(w, params.ExecutionContractVersion, executionValues) {
 		return
 	}
 	r, cancel := lifecycleBudget(r)
 	defer cancel()
-	caller, subject, ok := s.lifecycleParties(w, r, agentGRN)
+	caller, subject, ok := s.lifecycleParties(w, r, botGRN)
 	if !ok {
 		return
 	}
-	id, err := agent.ParseActivationID(activationID)
+	id, err := bot.ParseActivationID(activationID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -126,13 +126,13 @@ func (s *Server) DeactivateAgent(w http.ResponseWriter, r *http.Request, agentGR
 	w.WriteHeader(http.StatusOK)
 }
 
-// IntrospectAgentExecution answers whether a forwarded agent token and
+// IntrospectBotExecution answers whether a forwarded bot access token and
 // a generation are current, from one snapshot.
-func (s *Server) IntrospectAgentExecution(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, params machinegen.IntrospectAgentExecutionParams) {
+func (s *Server) IntrospectBotExecution(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.IntrospectBotExecutionParams) {
 	if !served(w, params.ExecutionContractVersion, executionValues) {
 		return
 	}
-	caller, subject, ok := s.lifecycleParties(w, r, agentGRN)
+	caller, subject, ok := s.lifecycleParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -141,10 +141,10 @@ func (s *Server) IntrospectAgentExecution(w http.ResponseWriter, r *http.Request
 		writeError(w, errorx.Wrap(err, "execution introspection", errorx.KindInvalidArgument))
 		return
 	}
-	forwarded := agent.ForwardedToken(body.Token)
-	var generation *agent.Generation
+	forwarded := bot.ForwardedToken(body.Token)
+	var generation *bot.Generation
 	if body.Generation != nil {
-		g, err := agent.ParseGeneration(*body.Generation)
+		g, err := bot.ParseGeneration(*body.Generation)
 		if err != nil {
 			writeError(w, err)
 			return
@@ -157,7 +157,7 @@ func (s *Server) IntrospectAgentExecution(w http.ResponseWriter, r *http.Request
 		return
 	}
 	out := machinegen.ExecutionIntrospection{
-		Grn:        in.Agent.String(),
+		Grn:        in.Bot.String(),
 		Org:        in.Org.String(),
 		Assignee:   in.Assignee.String(),
 		Epoch:      strconv.Itoa(in.Epoch),
@@ -171,16 +171,16 @@ func (s *Server) IntrospectAgentExecution(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, out)
 }
 
-// RecoverAgentCredential moves an agent to a new credential lineage
+// RecoverBotCredential moves a bot to a new credential lineage
 // under an administrator's handoff for exactly this request body. It
 // signs nothing and answers the lineage alone (ADR-0100).
-func (s *Server) RecoverAgentCredential(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn, params machinegen.RecoverAgentCredentialParams) {
+func (s *Server) RecoverBotCredential(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.RecoverBotCredentialParams) {
 	if !served(w, params.ExecutionContractVersion, executionValues) {
 		return
 	}
 	r, cancel := lifecycleBudget(r)
 	defer cancel()
-	caller, subject, ok := s.lifecycleParties(w, r, agentGRN)
+	caller, subject, ok := s.lifecycleParties(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -202,7 +202,7 @@ func (s *Server) RecoverAgentCredential(w http.ResponseWriter, r *http.Request, 
 		writeError(w, errorx.Wrap(err, "credential recovery", errorx.KindInvalidArgument))
 		return
 	}
-	requestID, err := agent.ParseRequestID(body.RequestId)
+	requestID, err := bot.ParseRequestID(body.RequestId)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -212,8 +212,8 @@ func (s *Server) RecoverAgentCredential(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	recovered, err := s.executions.Recover(r.Context(), caller, agent.RecoveryInput{
-		Agent: subject, RequestID: requestID, Epoch: epoch, Authority: authority, Body: raw,
+	recovered, err := s.executions.Recover(r.Context(), caller, bot.RecoveryInput{
+		Bot: subject, RequestID: requestID, Epoch: epoch, Authority: authority, Body: raw,
 	})
 	if err != nil {
 		writeExecutionError(w, r, err)
@@ -225,17 +225,17 @@ func (s *Server) RecoverAgentCredential(w http.ResponseWriter, r *http.Request, 
 }
 
 // lifecycleParties answers the calling identity, read again for this
-// decision, and the agent the path names. A token's dates and record
+// decision, and the bot the path names. A token's dates and record
 // were read for this request, and the recheck holds the decision to
 // them as the decision is made (ADR-0100).
-func (s *Server) lifecycleParties(w http.ResponseWriter, r *http.Request, agentGRN machinegen.AgentGrn) (grn.GRN, grn.GRN, bool) {
+func (s *Server) lifecycleParties(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) (grn.GRN, grn.GRN, bool) {
 	identity, ok := identityOf(w, r)
 	if !ok {
 		return grn.GRN{}, grn.GRN{}, false
 	}
-	subject, err := grn.Parse(agentGRN)
+	subject, err := grn.Parse(botGRN)
 	if err != nil {
-		writeError(w, errorx.Wrap(err, "agent", errorx.KindInvalidArgument))
+		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return grn.GRN{}, grn.GRN{}, false
 	}
 	if !s.recheck(w, r, identity) {
@@ -258,18 +258,18 @@ func (s *Server) recheck(w http.ResponseWriter, r *http.Request, identity machin
 	return true
 }
 
-// fenceOf answers the execution fence a request of an agent presents
-// (ADR-0080): the agent token it authenticated with, whose serial and
+// fenceOf answers the execution fence a request of a bot presents
+// (ADR-0080): the bot access token it authenticated with, whose serial and
 // dates the fence judges (ADR-0100), and the execution token it
-// carries in a Garam-Execution header, if any. A caller that is not an
-// agent presents none, and nil is its answer.
-func fenceOf(r *http.Request, identity machine.Identity) (*agent.Fencing, error) {
-	if identity.GRN().ServiceType != agent.ServiceType {
+// carries in a Garam-Execution header, if any. A caller that is not a
+// bot presents none, and nil is its answer.
+func fenceOf(r *http.Request, identity machine.Identity) (*bot.Fencing, error) {
+	if identity.GRN().ServiceType != bot.ServiceType {
 		return nil, nil
 	}
-	fence := &agent.Fencing{
-		Agent: identity.GRN(),
-		Credential: agent.Credential{
+	fence := &bot.Fencing{
+		Bot: identity.GRN(),
+		Credential: bot.Credential{
 			Serial: identity.Serial(), NotBefore: identity.NotBefore(), NotAfter: identity.NotAfter(),
 		},
 	}
@@ -277,7 +277,7 @@ func fenceOf(r *http.Request, identity machine.Identity) (*agent.Fencing, error)
 	if raw == "" {
 		return fence, nil
 	}
-	token, err := agent.ParseToken(raw)
+	token, err := bot.ParseToken(raw)
 	if err != nil {
 		return nil, errorx.Wrap(err, "execution token", errorx.KindUnauthenticated)
 	}
@@ -287,26 +287,26 @@ func fenceOf(r *http.Request, identity machine.Identity) (*agent.Fencing, error)
 }
 
 // messageFence is the fence as the message domain declares it.
-func messageFence(f *agent.Fencing) *message.Fence {
+func messageFence(f *bot.Fencing) *message.Fence {
 	if f == nil {
 		return nil
 	}
-	return &message.Fence{Agent: f.Agent, Serial: f.Credential.Serial, NotBefore: f.Credential.NotBefore,
+	return &message.Fence{Bot: f.Bot, Serial: f.Credential.Serial, NotBefore: f.Credential.NotBefore,
 		NotAfter: f.Credential.NotAfter, TokenHash: f.TokenBytes()}
 }
 
 // watchFence is the fence as the watch domain declares it.
-func watchFence(f *agent.Fencing) *watch.Fence {
+func watchFence(f *bot.Fencing) *watch.Fence {
 	if f == nil {
 		return nil
 	}
-	return &watch.Fence{Agent: f.Agent, Serial: f.Credential.Serial, NotBefore: f.Credential.NotBefore,
+	return &watch.Fence{Bot: f.Bot, Serial: f.Credential.Serial, NotBefore: f.Credential.NotBefore,
 		NotAfter: f.Credential.NotAfter, TokenHash: f.TokenBytes()}
 }
 
 // fenced answers the caller and the fence its request presents, and
 // writes the refusal itself for a request carrying neither.
-func fenced(w http.ResponseWriter, r *http.Request) (grn.GRN, *agent.Fencing, bool) {
+func fenced(w http.ResponseWriter, r *http.Request) (grn.GRN, *bot.Fencing, bool) {
 	identity, ok := callerCredential(w, r)
 	if !ok {
 		return grn.GRN{}, nil, false
@@ -330,10 +330,10 @@ func parseEpoch(s string) (int, error) {
 }
 
 // lifecycleBudget bounds an activation, a recovery or a deactivation
-// by agent.LifecycleDeadline from before its first authority read, the
+// by bot.LifecycleDeadline from before its first authority read, the
 // caller's own recheck, to its commit.
 func lifecycleBudget(r *http.Request) (*http.Request, context.CancelFunc) {
-	ctx, cancel := context.WithTimeout(r.Context(), agent.LifecycleDeadline)
+	ctx, cancel := context.WithTimeout(r.Context(), bot.LifecycleDeadline)
 	return r.WithContext(ctx), cancel
 }
 
@@ -348,10 +348,10 @@ func withinBudget(r *http.Request, err error) error {
 
 // writeExecutionError answers 422 for the refusal of what a request
 // forwarded rather than how it was formed: a token that does not prove
-// the agent.
+// the bot.
 func writeExecutionError(w http.ResponseWriter, r *http.Request, err error) {
 	err = withinBudget(r, err)
-	if errors.Is(err, agent.ErrTokenNotProven) {
+	if errors.Is(err, bot.ErrTokenNotProven) {
 		writeErrorStatus(w, http.StatusUnprocessableEntity, err)
 		return
 	}

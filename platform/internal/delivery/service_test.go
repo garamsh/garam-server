@@ -1,4 +1,4 @@
-// Package delivery_test drives the loop against a garam, an agent
+// Package delivery_test drives the loop against a garam, a bot
 // platform and a lifecycle authority that are fakes: what garam and the
 // platform answer over HTTP is what api/machine.yaml and the platform's
 // gateway answer, so the loop is exercised through the clients it
@@ -25,8 +25,8 @@ import (
 	"github.com/garamsh/garam/platform/internal/delivery"
 )
 
-// agentGRN is the GRN garam and the runtime both know the agent by.
-func agentGRN() grn.GRN { return grn.New("acme", "bot", "0a1b2c3d4e5f6071") }
+// botGRN is the GRN garam and the runtime both know the bot by.
+func botGRN() grn.GRN { return grn.New("acme", "bot", "0a1b2c3d4e5f6071") }
 
 // senderGRN is who sent every message the fake queue holds, as garam's
 // claim verified it.
@@ -82,9 +82,9 @@ type garamQueue struct {
 	renewals            int
 	completions         int
 	// token is the one execution token garam admits, empty before the
-	// agent's first activation, when garam admits no protected call.
+	// bot's first activation, when garam admits no protected call.
 	token string
-	// live is the agent tokens garam accepts.
+	// live is the bot access tokens garam accepts.
 	live map[string]bool
 	// presented is every Authorization a claim carried, in order, and
 	// fenced how many claims the fence refused.
@@ -119,15 +119,15 @@ type outboxSubmission struct {
 
 func newGaramQueue(t *testing.T, lease time.Duration, bodies ...string) *garamQueue {
 	t.Helper()
-	q := &garamQueue{lease: lease, claims: map[string]*queued{}, live: map[string]bool{agentTokenOf("a"): true}}
+	q := &garamQueue{lease: lease, claims: map[string]*queued{}, live: map[string]bool{botAccessTokenOf("a"): true}}
 	q.outbox.stored = map[string]machinegen.Message{}
 	for i, body := range bodies {
 		q.messages = append(q.messages, &queued{id: fmt.Sprintf("message-%d", i), body: body})
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /agents/{agent}/claims", q.claim)
-	mux.HandleFunc("POST /agents/{agent}/claims/{claim}/renewal", q.renew)
-	mux.HandleFunc("POST /agents/{agent}/claims/{claim}/completion", q.complete)
+	mux.HandleFunc("POST /bots/{bot}/claims", q.claim)
+	mux.HandleFunc("POST /bots/{bot}/claims/{claim}/renewal", q.renew)
+	mux.HandleFunc("POST /bots/{bot}/claims/{claim}/completion", q.complete)
 	mux.HandleFunc("POST /outbox-messages", q.submit)
 	mux.HandleFunc("POST /messages", func(w http.ResponseWriter, _ *http.Request) {
 		q.mu.Lock()
@@ -143,9 +143,9 @@ func newGaramQueue(t *testing.T, lease time.Duration, bodies ...string) *garamQu
 // admits reports whether garam admits what a request presents, and
 // answers the refusal it would write otherwise. The caller holds mu.
 func (q *garamQueue) admits(w http.ResponseWriter, r *http.Request) bool {
-	agentToken, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Garam-Token ")
-	if !ok || !q.live[agentToken] {
-		writeJSON(w, http.StatusUnauthorized, machinegen.Error{Kind: "unauthenticated", Message: "agent token is not valid"})
+	botAccessToken, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Garam-Token ")
+	if !ok || !q.live[botAccessToken] {
+		writeJSON(w, http.StatusUnauthorized, machinegen.Error{Kind: "unauthenticated", Message: "bot access token is not valid"})
 		return false
 	}
 	switch execution := r.Header.Get("Garam-Execution"); {
@@ -159,7 +159,7 @@ func (q *garamQueue) admits(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// accept makes garam accept exactly the agent tokens named.
+// accept makes garam accept exactly the bot access tokens named.
 func (q *garamQueue) accept(tokens ...string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -177,7 +177,7 @@ func (q *garamQueue) admit(token string) {
 }
 
 func (q *garamQueue) claim(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("agent") != agentGRN().String() {
+	if r.PathValue("bot") != botGRN().String() {
 		writeJSON(w, http.StatusForbidden, machinegen.Error{Kind: "permission_denied", Message: "caller is not the recipient"})
 		return
 	}
@@ -235,7 +235,7 @@ func (q *garamQueue) claimOf(m *queued) *machinegen.Claim {
 		ExpiresAt: m.expiresAt,
 		Attempt:   m.deliveries,
 		Message: machinegen.Message{
-			Id: m.id, Sender: senderGRN().String(), Recipient: agentGRN().String(), Body: m.body,
+			Id: m.id, Sender: senderGRN().String(), Recipient: botGRN().String(), Body: m.body,
 		},
 	}
 	if m.content != "" {
@@ -339,7 +339,7 @@ func (q *garamQueue) submit(w http.ResponseWriter, r *http.Request) {
 	stored, ok := q.outbox.stored[sub.IdempotencyKey]
 	if !ok {
 		stored = machinegen.Message{
-			Id: "stored-" + sub.IdempotencyKey, Sender: agentGRN().String(), Recipient: sub.Recipient,
+			Id: "stored-" + sub.IdempotencyKey, Sender: botGRN().String(), Recipient: sub.Recipient,
 			IdempotencyKey: sub.IdempotencyKey, Body: sub.Body, CreatedAt: time.Now(),
 		}
 		q.outbox.stored[sub.IdempotencyKey] = stored
@@ -491,13 +491,13 @@ func (q *garamQueue) deliveries(message int) int {
 	return q.messages[message].deliveries
 }
 
-// agentGateway is the agent platform's gateway: it keeps every message
+// botGateway is the bot platform's gateway: it keeps every message
 // under the caller's identifier for it, answers a replay of one it
 // already completed as completed, refuses one reused with other
-// content, and streams the agent's events. A turn is ended by the test
-// rather than by a running agent, which is what makes the order of a
+// content, and streams the bot's events. A turn is ended by the test
+// rather than by a running bot, which is what makes the order of a
 // post and a turn's end something a test decides.
-type agentGateway struct {
+type botGateway struct {
 	t      *testing.T
 	server *httptest.Server
 
@@ -537,12 +537,12 @@ type posted struct {
 	signature string
 }
 
-func newAgentGateway(t *testing.T) *agentGateway {
+func newBotGateway(t *testing.T) *botGateway {
 	t.Helper()
-	g := &agentGateway{
+	g := &botGateway{
 		t: t, sources: map[string]string{}, completed: map[string]bool{},
 		status: map[string]any{
-			"contract_version": 1, "agent_id": agentGRN().String(), "assignment_epoch": "3",
+			"contract_version": 1, "agent_id": botGRN().String(), "assignment_epoch": "3",
 			"generation": strings.Repeat("a", 32), "config_revision": "7", "state": "serving",
 			"started_at": "2026-10-05T01:02:03Z",
 		},
@@ -557,8 +557,8 @@ func newAgentGateway(t *testing.T) *agentGateway {
 	return g
 }
 
-func (g *agentGateway) post(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("agent") != agentGRN().String() {
+func (g *botGateway) post(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("agent") != botGRN().String() {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown agent"})
 		return
 	}
@@ -620,7 +620,7 @@ func (g *agentGateway) post(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": submitted.ID, "status": "queued"})
 }
 
-func (g *agentGateway) lookup(w http.ResponseWriter, r *http.Request) {
+func (g *botGateway) lookup(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -634,7 +634,7 @@ func (g *agentGateway) lookup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id": id, "status": status})
 }
 
-func (g *agentGateway) statusOf(w http.ResponseWriter, _ *http.Request) {
+func (g *botGateway) statusOf(w http.ResponseWriter, _ *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.statusReads++
@@ -642,20 +642,20 @@ func (g *agentGateway) statusOf(w http.ResponseWriter, _ *http.Request) {
 }
 
 // reads is how many status reads the gateway has answered.
-func (g *agentGateway) reads() int {
+func (g *botGateway) reads() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.statusReads
 }
 
 // report sets one field of what the runtime's status answers.
-func (g *agentGateway) report(field string, value any) {
+func (g *botGateway) report(field string, value any) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.status[field] = value
 }
 
-func (g *agentGateway) events(w http.ResponseWriter, r *http.Request) {
+func (g *botGateway) events(w http.ResponseWriter, r *http.Request) {
 	events := make(chan string, 32)
 	g.mu.Lock()
 	if g.closed {
@@ -693,9 +693,9 @@ func (g *agentGateway) events(w http.ResponseWriter, r *http.Request) {
 // nothing else. A turn that finished committed its messages first, so a
 // replay of one answers completed; one that failed forgot them, so a
 // replay is taken again.
-func (g *agentGateway) endTurn(outcome delivery.TurnOutcome, messages ...string) {
+func (g *botGateway) endTurn(outcome delivery.TurnOutcome, messages ...string) {
 	event, err := json.Marshal(map[string]any{
-		"agent_id":    agentGRN().String(),
+		"agent_id":    botGRN().String(),
 		"kind":        string(outcome),
 		"turn":        1,
 		"message_ids": messages,
@@ -719,7 +719,7 @@ func (g *agentGateway) endTurn(outcome delivery.TurnOutcome, messages ...string)
 
 // dropStreams ends every open subscription the way a gateway that lost
 // the connection does, leaving whoever was reading to open another.
-func (g *agentGateway) dropStreams() {
+func (g *botGateway) dropStreams() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, subscriber := range g.subscribers {
@@ -729,7 +729,7 @@ func (g *agentGateway) dropStreams() {
 }
 
 // closeStreams refuses new subscriptions until reopenStreams.
-func (g *agentGateway) closeStreams(closed bool) {
+func (g *botGateway) closeStreams(closed bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.closed = closed
@@ -737,7 +737,7 @@ func (g *agentGateway) closeStreams(closed bool) {
 
 // subscriptions is how many streams have been opened in all. A second
 // one is the reader's answer to the first ending.
-func (g *agentGateway) subscriptions() int {
+func (g *botGateway) subscriptions() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.opened
@@ -745,7 +745,7 @@ func (g *agentGateway) subscriptions() int {
 
 // speak emits an event that is not a turn ending, which names nothing
 // and completes nothing.
-func (g *agentGateway) speak() {
+func (g *botGateway) speak() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, subscriber := range g.subscribers {
@@ -754,35 +754,35 @@ func (g *agentGateway) speak() {
 }
 
 // posted is every post the gateway took, oldest first.
-func (g *agentGateway) posted() []posted {
+func (g *botGateway) posted() []posted {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return append([]posted(nil), g.taken...)
 }
 
 // refusing makes the gateway refuse the next posts with these.
-func (g *agentGateway) refusing(refusals ...refusal) {
+func (g *botGateway) refusing(refusals ...refusal) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.refuseNext = append(g.refuseNext, refusals...)
 }
 
 // refused is every post the gateway refused.
-func (g *agentGateway) refused() []posted {
+func (g *botGateway) refused() []posted {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return append([]posted(nil), g.refusedPosts...)
 }
 
 // sourceCount is how many distinct messages the runtime holds.
-func (g *agentGateway) sourceCount() int {
+func (g *botGateway) sourceCount() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return len(g.order)
 }
 
 // loseNextAnswers makes the next n accepted posts lose their answer.
-func (g *agentGateway) loseNextAnswers(n int) {
+func (g *botGateway) loseNextAnswers(n int) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.loseAnswers = n
@@ -794,18 +794,18 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// agentCredential is the agent token garam accepts unless a test says
+// botCredential is the bot access token garam accepts unless a test says
 // otherwise.
-func agentCredential() delivery.Credential { return staticToken(agentTokenOf("a")) }
+func botCredential() delivery.Credential { return staticToken(botAccessTokenOf("a")) }
 
-// staticToken is an agent credential holding one token throughout.
+// staticToken is a bot credential holding one token throughout.
 type staticToken string
 
 func (s staticToken) Authorization() (string, error) { return "Garam-Token " + string(s), nil }
 func (s staticToken) Fingerprint() (string, error)   { return "fingerprint-" + string(s), nil }
 
 // mounted is what the deployment mounted: the placement token and the
-// fingerprint of what the agent's calls present, either replaceable
+// fingerprint of what the bot's calls present, either replaceable
 // mid-test.
 type mounted struct {
 	mu     sync.Mutex
@@ -857,7 +857,7 @@ func brief() delivery.Config {
 // fencedEnds is the loop against the two fakes and a control that
 // activates whatever generation the runtime reports, forwarding outbox,
 // or a fresh one where it is nil.
-func fencedEnds(t *testing.T, queue *garamQueue, gateway *agentGateway, outbox *delivery.Outbox) delivery.Ends {
+func fencedEnds(t *testing.T, queue *garamQueue, gateway *botGateway, outbox *delivery.Outbox) delivery.Ends {
 	t.Helper()
 	if outbox == nil {
 		var err error
@@ -869,16 +869,16 @@ func fencedEnds(t *testing.T, queue *garamQueue, gateway *agentGateway, outbox *
 
 // ends assembles the loop's ends over the fakes, through the HTTP
 // clients the adapter really uses.
-func ends(t *testing.T, queue *garamQueue, gateway *agentGateway, execution *delivery.Execution,
+func ends(t *testing.T, queue *garamQueue, gateway *botGateway, execution *delivery.Execution,
 	authority delivery.Authority, credentials delivery.Credentials, outbox *delivery.Outbox,
 ) delivery.Ends {
 	t.Helper()
-	claims, err := delivery.NewHTTPQueue(queue.server.Client(), queue.server.URL, agentGRN(), execution, agentCredential())
+	claims, err := delivery.NewHTTPQueue(queue.server.Client(), queue.server.URL, botGRN(), execution, botCredential())
 	require.NoError(t, err)
-	ingress, err := delivery.NewHTTPGateway(gateway.server.Client(), gateway.server.URL, agentGRN())
+	ingress, err := delivery.NewHTTPGateway(gateway.server.Client(), gateway.server.URL, botGRN())
 	require.NoError(t, err)
 	return delivery.Ends{
-		Agent: agentGRN(), Queue: claims, Gateway: ingress, Execution: execution,
+		Bot: botGRN(), Queue: claims, Gateway: ingress, Execution: execution,
 		Credentials: credentials, Authority: authority, Outbox: outbox,
 	}
 }
@@ -886,14 +886,14 @@ func ends(t *testing.T, queue *garamQueue, gateway *agentGateway, execution *del
 // run starts the loop against the two fakes and stops it when
 // the test ends. It answers the stop, so a test can end one process and
 // start another against the same two fakes.
-func run(t *testing.T, queue *garamQueue, gateway *agentGateway) context.CancelFunc {
+func run(t *testing.T, queue *garamQueue, gateway *botGateway) context.CancelFunc {
 	t.Helper()
 	return runWith(t, queue, gateway, brief())
 }
 
 // runWith is run with the config named, so a test can bound the calls
 // more tightly than the defaults do.
-func runWith(t *testing.T, queue *garamQueue, gateway *agentGateway, cfg delivery.Config) context.CancelFunc {
+func runWith(t *testing.T, queue *garamQueue, gateway *botGateway, cfg delivery.Config) context.CancelFunc {
 	t.Helper()
 	return start(t, fencedEnds(t, queue, gateway, nil), cfg)
 }
@@ -953,7 +953,7 @@ func holding(t *testing.T, queue *garamQueue, message, renewals int) {
 // than because nothing is accepted.
 func TestNewService_RefusesAConfigurationThatDeliversNothing(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	working := fencedEnds(t, queue, gateway, nil)
 
 	_, err := delivery.NewService(working, delivery.Config{})
@@ -985,7 +985,7 @@ func TestNewService_RefusesAConfigurationThatDeliversNothing(t *testing.T) {
 		"no queue":       func(e *delivery.Ends) { e.Queue = nil },
 		"no gateway":     func(e *delivery.Ends) { e.Gateway = nil },
 		"no credentials": func(e *delivery.Ends) { e.Credentials = nil },
-		"no agent":       func(e *delivery.Ends) { e.Agent = grn.GRN{} },
+		"no bot":         func(e *delivery.Ends) { e.Bot = grn.GRN{} },
 		"no authority":   func(e *delivery.Ends) { e.Authority = nil },
 		"no outbox":      func(e *delivery.Ends) { e.Outbox = nil },
 	}
@@ -1010,7 +1010,7 @@ func TestNewService_RefusesAConfigurationThatDeliversNothing(t *testing.T) {
 // rejected it), and neither is an event that names no message.
 func TestRun_CompletesTheClaimATurnSucceededOnAndNamedIt(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	eventually(t, func() bool { return len(gateway.posted()) == 1 }, "the message reaches the gateway")
@@ -1037,7 +1037,7 @@ func TestRun_CompletesTheClaimATurnSucceededOnAndNamedIt(t *testing.T) {
 // outcome is what decides it, not the machinery around it.
 func TestRun_LeavesAFailedTurnsMessageForRedelivery(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	eventually(t, func() bool { return len(gateway.posted()) == 1 }, "the message reaches the gateway")
@@ -1064,7 +1064,7 @@ func TestRun_LeavesAFailedTurnsMessageForRedelivery(t *testing.T) {
 // a queue that never failed one.
 func TestRun_KeepsPollingAfterAPollThatFailed(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "first")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	queue.refuseClaims(2)
 	run(t, queue, gateway)
 
@@ -1080,7 +1080,7 @@ func TestRun_KeepsPollingAfterAPollThatFailed(t *testing.T) {
 // pairing until its lease lapsed.
 func TestRun_ResubscribesAfterTheStreamDrops(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "first")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	holding(t, queue, 0, 0)
@@ -1102,7 +1102,7 @@ func TestRun_ResubscribesAfterTheStreamDrops(t *testing.T) {
 // ended, which completes nothing.
 func TestRun_CompletesATurnThatEndedWhileTheStreamWasDown(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "first", "second")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	holding(t, queue, 0, 0)
@@ -1125,7 +1125,7 @@ func TestRun_CompletesATurnThatEndedWhileTheStreamWasDown(t *testing.T) {
 // source.
 func TestRun_PostsTwoClaimsOfOneMessageAsOneSource(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, `{"sender":"grn:evil/iam/bot/1","body":"x"}`+"\né", "second")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	holding(t, queue, 0, 0)
@@ -1172,7 +1172,7 @@ func TestRun_ForwardsGaramsContentAndNoSignatureByDefault(t *testing.T) {
 	queue := newGaramQueue(t, time.Second, "café", "older")
 	queue.signs(0, garamsContent("café"))
 	require.NotEqual(t, expected("café"), garamsContent("café"), "garam's octets differ from the adapter's own encoding")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	eventually(t, func() bool { return len(gateway.posted()) == 2 }, "both messages reach the gateway")
@@ -1191,7 +1191,7 @@ func TestRun_ForwardsGaramsContentAndNoSignatureByDefault(t *testing.T) {
 func TestRun_ForwardsEachAttemptsSignatureOnceSwitchedOn(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "café", "older")
 	queue.signs(0, garamsContent("café"))
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	cfg := brief()
 	cfg.ForwardSignature = true
 	runWith(t, queue, gateway, cfg)
@@ -1243,7 +1243,7 @@ func TestRun_RedeliversAMessageWhoseSignatureTheRuntimeRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			queue := newGaramQueue(t, 200*time.Millisecond, "café")
 			queue.signs(0, garamsContent("café"))
-			gateway := newAgentGateway(t)
+			gateway := newBotGateway(t)
 			gateway.refusing(c.refused)
 			cfg := brief()
 			cfg.ForwardSignature = c.signed
@@ -1273,7 +1273,7 @@ func TestRun_RedeliversAMessageWhoseSignatureTheRuntimeRefused(t *testing.T) {
 // answers as the message it already holds rather than a second source.
 func TestRun_RecoversAPostWhoseAnswerWasLost(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "what the sender said")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	gateway.loseNextAnswers(1)
 	run(t, queue, gateway)
 
@@ -1293,7 +1293,7 @@ func TestRun_RecoversAPostWhoseAnswerWasLost(t *testing.T) {
 // message whose hold stands.
 func TestRun_DropsAClaimWhoseLeaseLapsedMidTurn(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "first", "second")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	run(t, queue, gateway)
 
 	eventually(t, func() bool { return len(gateway.posted()) >= 2 }, "both messages reach the gateway")
@@ -1323,7 +1323,7 @@ func TestRun_DropsAClaimWhoseLeaseLapsedMidTurn(t *testing.T) {
 // redelivery is posted and waits for its turn.
 func TestRun_CompletesAMessageTheRuntimeCompletedBeforeARestart(t *testing.T) {
 	queue := newGaramQueue(t, 200*time.Millisecond, "what the sender said", "second")
-	gateway := newAgentGateway(t)
+	gateway := newBotGateway(t)
 	stop := run(t, queue, gateway)
 
 	holding(t, queue, 0, 0)
@@ -1478,7 +1478,7 @@ func idleEnds(t *testing.T, queue delivery.Queue, done <-chan struct{}) delivery
 	outbox, err := delivery.NewOutbox(t.TempDir())
 	require.NoError(t, err)
 	return delivery.Ends{
-		Agent: agentGRN(), Queue: queue, Gateway: idleGateway{done: done},
+		Bot: botGRN(), Queue: queue, Gateway: idleGateway{done: done},
 		Execution: delivery.HeldExecution("held-token"), Credentials: newMounted(),
 		Authority: idleAuthority{}, Outbox: outbox,
 	}

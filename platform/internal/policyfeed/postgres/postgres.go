@@ -30,15 +30,15 @@ func New(pool *pgxpool.Pool) *Switch {
 // holds ROW EXCLUSIVE on its table from its statement's start until it
 // commits, so this waits out any writer that read the feed as it was
 // before the switch, and holds off the next until the switch commits.
-const lockSources = `LOCK TABLE agents, group_members, groups, operators,
+const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 	operator_delegations, org_members, orgs,
-	project_members, projects, users, agent_supervisors,
-	agent_assignments, installations, instances,
+	project_members, projects, users, bot_supervisors,
+	bot_assignments, installations, instances,
 	bot_declarations, registered_bots IN SHARE MODE`
 
 // backfill marks what policy_outbox_track marks for each insert into
 // the six tables that own an entity. A member's row marks its user or
-// agent, which those tables already name, each organization
+// bot, which those tables already name, each organization
 // membership marks its role link, each group and project marks its
 // scoped link, each registration, ended or not, marks its supervisor
 // (an ended one is delivered as a delete), each installation and
@@ -53,9 +53,9 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Team', grn FROM groups
 	UNION ALL SELECT 'Iam::Project', grn FROM projects
 	UNION ALL SELECT 'Iam::User', grn FROM users
-	UNION ALL SELECT 'Iam::Bot', grn FROM agents
+	UNION ALL SELECT 'Iam::Bot', grn FROM bots
 	UNION ALL SELECT 'Iam::Operator', grn FROM operators
-	UNION ALL SELECT 'Iam::Supervisor', grn FROM agent_supervisors
+	UNION ALL SELECT 'Iam::Supervisor', grn FROM bot_supervisors
 	UNION ALL SELECT 'Iam::Installation', grn FROM installations WHERE org_grn IS NOT NULL
 	UNION ALL SELECT 'Iam::Instance', grn FROM instances WHERE org_grn IS NOT NULL
 	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id

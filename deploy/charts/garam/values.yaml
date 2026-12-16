@@ -303,12 +303,12 @@ machine:
     serverRootSecretName: ""
     kekKey: ca-kek.hex
     kekSecretName: ""
-  # How long an agent token garam mints is accepted (ADR-0100). The
-  # agent's operator mints the next between two thirds and three
-  # quarters of the lifetime, so a quarter of it is the margin a
-  # Secret's propagation into the agent's Pod has to fit in. The binary
-  # refuses the start outside twenty minutes and twenty-four hours.
-  agentTokenLifetime: 1h
+  # How long a bot access token garam mints is accepted (ADR-0100). The
+  # bot's operator mints the next between two thirds and three quarters
+  # of the lifetime, so a quarter of it is the margin a Secret's
+  # propagation into the bot's Pod has to fit in. The binary refuses the
+  # start outside twenty minutes and twenty-four hours.
+  botAccessTokenLifetime: 1h
   # How many registrations an app's instances, a connected cluster's
   # connector among them, may send from one address a minute, counted
   # before the token is read, so a throttled request spends nothing

@@ -1,7 +1,7 @@
 # Machine Identity
 
 Who is calling on the listener a machine identity authenticates on
-(ADR-0100), what an agent presents to the browser-facing listener
+(ADR-0100), what a bot presents to the browser-facing listener
 (ADR-0123), how a first-party service acts in an organization
 (ADR-0129), and the evidence of how each caller authenticated
 (ADR-0109). Implemented by `platform/internal/machine`.
@@ -11,8 +11,8 @@ listener asks for no client certificate
 ([ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)):
 garam signs no certificate for a machine caller, and the table of
 `certificate_authorities` an earlier release left is dropped
-([ADR-0121](./adr/0121-garam-drops-the-retired-certificate-authorities-and-the-deletion-preview-stops-naming-one.md)). An
-agent's generation has no legacy cohort: every agent's protected call
+([ADR-0121](./adr/0121-garam-drops-the-retired-certificate-authorities-and-the-deletion-preview-stops-naming-one.md)). A
+bot's generation has no legacy cohort: every bot's protected call
 waits for an activation (ADR-0118). An operator's shared-secret
 credential, its exchange and its enrollment token are gone
 ([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md));
@@ -50,7 +50,7 @@ callers as built.
 
 | Type | Responsibility |
 |------|----------------|
-| `Identity` | the GRN a live token names, and the token's own serial and dates — which is what the execution fence judges an agent's request by (ADR-0080) |
+| `Identity` | the GRN a live token names, and the token's own serial and dates — which is what the execution fence judges a bot's request by (ADR-0080) |
 | `Recheck` | reads again, for one decision, what admitted an identity: its token's dates against the clock, and the organization's record of it |
 | `Registration` | answers whether the organization still holds its record of an identity: an operator's record (ADR-0070) or a supervisor's current registration (ADR-0082) |
 | `ServerCertificate` | supplies the certificate the listener presents, asked per handshake so a replaced one needs no restart (ADR-0040) |
@@ -58,18 +58,18 @@ callers as built.
 | `Evidence` | notes each caller's authentication by path, at most once a minute per caller and path per process, and never fails a request (ADR-0109) |
 | `Recorder` | keeps that evidence; satisfied by `platform/internal/machine/postgres` |
 
-An agent, an operator and a supervisor are the same kind of caller
+A bot, an operator and a supervisor are the same kind of caller
 here and the listener does not branch on which. It asks one question
 of each and the branch is in the seam that answers it: an operator is
 admitted while its organization still holds the record (ADR-0070), a
 supervisor while its registration is current — a revocation or a
-replacement ends it (ADR-0082) — and an agent is admitted by its
+replacement ends it (ADR-0082) — and a bot is admitted by its
 assignment and its token's lineage, which its token's read already
 joins. What the token asserts is the GRN it was issued to and nothing
 beside it: no user row, no session, no membership, so no foreign key on
 `users` is touched and no handler taking a `*user.User` changes. The
 identity carries the token's own serial and dates as well, which
-assert nothing and describe which token authenticated — an agent
+assert nothing and describe which token authenticated — a bot
 token's serial is what the execution fence judges its request by
 (§Generation and lineage).
 
@@ -79,7 +79,7 @@ beside it, `platform/internal/machine/postgres`, keeps the evidence
 `Registration` are seams the composition root satisfies
 (`platform/internal/cli/machine.go`): `Tokens` from the domain a token's
 prefix names, and `Registration` from `platform/internal/operator` for
-an operator and from `platform/internal/agent` for a supervisor. A
+an operator and from `platform/internal/bot` for a supervisor. A
 token's read joins the record it rests on, so an organization deleting
 an operator, or revoking a supervisor, refuses the next request on a
 connection already open (§Tokens) — no list, no responder, just the
@@ -93,13 +93,13 @@ Three kinds of route read them again for their decision:
   record — and the operator domain proves the controller token the
   caller forwards under `operation-authority.v2`.
 - **The execution lifecycle routes** ask `Recheck` of the caller the
-  same way, and the agent domain proves the agent token the caller
-  forwards under `execution-fence.v2`: that it names the agent and was
+  same way, and the bot domain proves the bot access token the caller
+  forwards under `execution-fence.v2`: that it names the bot and was
   minted to be shown to the caller, or by a supervisor caller for
   garam. Whether it is valid now and in the current lineage is the
   execution fence's to judge (§Generation and lineage), so an expired or
-  superseded agent token is answered as fenced rather than as unproven.
-- **An agent's protected calls** are judged by the execution fence on
+  superseded bot access token is answered as fenced rather than as unproven.
+- **A bot's protected calls** are judged by the execution fence on
   the token's serial and dates as the request's read answered them
   (§Generation and lineage).
 
@@ -108,7 +108,7 @@ every request. `ServerCertificate` is the other seam, satisfied from
 `platform/internal/keyfile`, and what it answers with is the certificate
 every machine caller verifies garam by: it chains to the one root every
 organization shares (ADR-0040), which garam answers as `serverRootPem`
-beside every agent token it mints and every supervisor credential it
+beside every bot access token it mints and every supervisor credential it
 issues.
 
 `garam serve machine` is where the listener runs — its own process and
@@ -165,8 +165,8 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   - An issuance, a withdrawal and a deletion hold it `FOR UPDATE`.
   - Deleting an organization holds every one of its operators' `FOR
     UPDATE` before its cascade deletes them, by the trigger on `orgs`
-    `platform/migrations/000047` defines, after its agents' execution
-    rows ([agents.md](./agents.md) §Tokens in place of certificates
+    `platform/migrations/000047` defines, after its bots' execution
+    rows ([bot-records.md](./bot-records.md) §Tokens in place of certificates
     states why). An audience is an operator of the client's
     organization, so the registrations an exchange holds are among them.
 
@@ -186,9 +186,9 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
 - **A transaction waits on operator tokens in one statement at most,
   which takes them in `token_hash` order and holds none before it but a
   token the transaction just wrote** (#1424). An operator's deletion
-  then waits on the agent tokens naming it too, holding its operator
-  tokens ([agents.md](./agents.md) §Tokens in place of certificates);
-  that cannot cycle, since no holder of an agent token waits on an
+  then waits on the bot access tokens naming it too, holding its operator
+  tokens ([bot-records.md](./bot-records.md) §Tokens in place of certificates);
+  that cannot cycle, since no holder of a bot access token waits on an
   operator token.
   - A withdrawal's and an immediate rotation's deletion of a key's
     tokens, and a deletion's of every token the operator holds or is
@@ -243,31 +243,31 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   inventory reads. The counter's `client_id` is the subject the issued
   token names and is empty where none was issued (ADR-0200). Neither
   carries a key, assertion or token.
-- The agent's API token, its execution fence and Sherlock's message
+- The bot's API token, its execution fence and Sherlock's message
   issuer verification remain distinct. `agent-enrollment.v1` admits
   managed placement alone, and a standalone approval admits direct
   placement,
-  [agents.md](./agents.md) §Common managed and direct enrollment;
+  [bot-records.md](./bot-records.md) §Common managed and direct enrollment;
   message verification is [messaging.md](./messaging.md).
 
 ## Tokens
 
-**Built for an operator, an agent and a PC's
+**Built for an operator, a bot and a PC's
 supervisor, and the one way a machine caller authenticates**
 (ADR-0100, ADR-0118). Each presents a short-lived token it obtained
 with a credential garam issued: an operator exchanges an assertion its
 key signed (§Asymmetric Operator exchange), a supervisor its
-credential, and an agent holds the tokens its assignee mints for it
+credential, and a bot holds the tokens its assignee mints for it
 ([adapter.md](./adapter.md) §Token mode,
-[agents.md](./agents.md) §A PC's supervisor).
+[bot-records.md](./bot-records.md) §A PC's supervisor).
 
 - **A request presents a token**, as `Authorization: Garam-Token
   <token>` or, the same token, `Authorization: Bearer <token>`
   (ADR-0102). The listener asks `Tokens` for that request, and the
-  identity it answers carries the GRN and the token's dates. An agent's
+  identity it answers carries the GRN and the token's dates. A bot's
   token carries a serial too — `t` and hex — and the execution fence
   reads it: current while the token is inside its dates, minted at the
-  agent's present assignee and epoch, and in the lineage the execution
+  bot's present assignee and epoch, and in the lineage the execution
   holds now. An operator's token carries none, so a route reading a
   credential's serial refuses it.
 - **The read is per request, not per connection.** A value that is not a
@@ -277,13 +277,13 @@ credential, and an agent holds the tokens its assignee mints for it
   `Tokens` from the domain the token's prefix names. An operator's read
   joins the token's row to the registration and its key, so deleting the
   operator or withdrawing the key refuses the next request on a
-  connection already open; an agent's joins the agent's assignment and
+  connection already open; a bot's joins the bot's assignment and
   execution, so a reassignment or a recovery does. A token minted for
   another audience — a hosted operator it is to be shown to — answers as
   no token here; that operator forwards it in a request body instead,
   for the lifecycle decision it is shown for
   ([operators.md](./operators.md) §Controller proof,
-  [agents.md](./agents.md) §Tokens in place of certificates).
+  [bot-records.md](./bot-records.md) §Tokens in place of certificates).
 - **The read is bounded.** It runs under `machine.ResolveDeadline`, the
   ten seconds the lifecycle routes hold their own reads to. A read the
   deadline ends — a store waiting on a lock, say — is answered
@@ -298,7 +298,7 @@ credential, and an agent holds the tokens its assignee mints for it
   `managed-enrollment.v2` and `durable-delivery.v2` — and a request
   under another value is refused with 400 naming the one served. A
   standalone host spends its approval under `standalone-enrollment.v2`,
-  the supervisor's exchange and an agent token's mint take
+  the supervisor's exchange and a bot access token's mint take
   `machine-token.v1` and the client assertion exchange
   `machine-token.v2`, and an approval's admission takes
   `agent-enrollment.v1`. The values that travel beside the caller's
@@ -311,8 +311,8 @@ credential, and an agent holds the tokens its assignee mints for it
   `platform/internal/machineapi` holds the specification to that. What a
   caller may do there is its identity's: a route reading a credential's
   serial refuses an operator's token, and `ConfineSupervisors` keeps a
-  supervisor to its identity, its lifecycle routes and its agent's mint
-  ([agents.md](./agents.md) §A PC's supervisor). `ConfineApps`
+  supervisor to its identity, its lifecycle routes and its bot's mint
+  ([bot-records.md](./bot-records.md) §A PC's supervisor). `ConfineApps`
   refuses an instance's token on each its app's machine operations do
   not list, and a connected cluster's app lists none of them: it
   reaches the cluster-connection routes alone, which the same listener
@@ -324,13 +324,13 @@ credential, and an agent holds the tokens its assignee mints for it
 
 **Unbuilt.**
 [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-lets an agent call the browser-facing listener as itself; today that
-listener admits a session alone. What an agent will be authorized to
-do there is [authz.md](./authz.md) §An agent on the browser-facing
+lets a bot call the browser-facing listener as itself; today that
+listener admits a session alone. What a bot will be authorized to
+do there is [authz.md](./authz.md) §A bot on the browser-facing
 listener.
 
-- **An agent token whose audience is the browser API.** The agent's
-  assignee mints it on `mintAgentToken` beside the agent's other
+- **A bot access token whose audience is the browser API.** The bot's
+  assignee mints it on `mintBotAccessToken` beside the bot's other
   tokens. A token of one audience is accepted by that audience alone:
   a browser token reaches no machine operation, and the token the
   adapter holds reaches no browser operation.
@@ -338,15 +338,15 @@ listener.
   from a session's token, and a value of either shape is looked up as
   that shape only.
 - **Read on every request, beside the record it rests on**, as §Tokens
-  reads an agent's token here: a reassignment, a recovery, deleting
-  the operator holding the agent or deleting its organization refuses
-  it from the next request. Its lifetime is the agent token's, and it
+  reads a bot's token here: a reassignment, a recovery, deleting
+  the operator holding the bot or deleting its organization refuses
+  it from the next request. Its lifetime is the bot access token's, and it
   carries no execution token.
-- **Agents alone.** The mechanism is a machine token with the browser
-  audience, resolved to a subject GRN; ADR-0123 admits agents to it,
+- **Bots alone.** The mechanism is a machine token with the browser
+  audience, resolved to a subject GRN; ADR-0123 admits bots to it,
   and an operator's or a supervisor's token takes no browser audience.
 - **Its mint is a credential event of its own kind** (§Credential
-  events), with the agent's GRN as subject.
+  events), with the bot's GRN as subject.
 
 ## A declared bot's token
 
@@ -477,7 +477,7 @@ only garam reads, and the exchange is what turns one into anything
 else.
 
 - **What is built.** Only a CLI session's access token is accepted as
-  the subject: an agent's browser token (§Browser tokens) is unbuilt,
+  the subject: a bot's browser token (§Browser tokens) is unbuilt,
   and a browser session's cookie is refused as any session that is not
   a CLI's. An installation (`grn:<org>/iam/installation/<slug>`)
   authenticates at introspection and at the exchange from the public
@@ -493,7 +493,7 @@ else.
   `GARAM_POLICY_SIGNING_KEY_FILE`, held by the machine listener too.
 
 - **An exchange, not a new credential.** A CLI session's access token
-  or an agent's browser token (§Browser tokens) is presented as an RFC
+  or a bot's browser token (§Browser tokens) is presented as an RFC
   8693 `subject_token` of the access-token type, naming one audience.
   The answer is a JWT of at most 300 seconds, never longer than the
   subject's session, that the client holds until it lapses and then
@@ -604,7 +604,7 @@ machine token, its revocation and re-issue.
   removed key or the organization's deletion refuses it from the next
   request.
 - **The machine listener alone.** Its token reaches `postMessage` to
-  an agent of its organization, `getMessageStatus` for a message it
+  a bot of its organization, `getMessageStatus` for a message it
   sent and `getIdentity`, and nothing else; it takes no browser
   audience (§Browser tokens).
 - **Revoked and re-issued by a server command**
@@ -625,7 +625,7 @@ what records it.
 
 - **One row per caller and path** in `machine_authentication_evidence`
   (`platform/migrations/000052`). The paths written are `token`,
-  `exchange_shared_secret`, `exchange_private_key_jwt`, `agent_mint` and
+  `exchange_shared_secret`, `exchange_private_key_jwt`, `bot_mint` and
   `audience_token`, and `machine.Path` names them; a `certificate` row
   an earlier release recorded stays, and the inventory reads it. A row
   holds when its
@@ -655,7 +655,7 @@ what records it.
 
 **Built**
 ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
-Every issuance and refusal of a supervisor credential or an agent token
+Every issuance and refusal of a supervisor credential or a bot access token
 is one row of `audit_credential_events` (`platform/migrations/000054`;
 `000056` dropped the operator credential and enrollment token kinds with
 them), held by the audit domain ([audit.md](./audit.md)); a row an
@@ -668,8 +668,8 @@ sampling: one row per answer, none coalesced.
   identical one, a refusal's error kind, and for a token when it was
   minted and until when it is accepted. No column holds a key, token,
   credential or certificate.
-- **Where it is written.** `EnrollStandaloneAgent` and
-  `MintAgentToken` on this listener, after the outcome and before the
+- **Where it is written.** `EnrollStandaloneBot` and
+  `MintBotAccessToken` on this listener, after the outcome and before the
   answer, through the `CredentialAudit` port it declares
   (`WithCredentialAudit`). The browser-facing listener issues no
   machine credential and records none. A
@@ -698,17 +698,17 @@ verified on #1157 and #1180; #1157 left scenario 5's managed move to
 GRN's first activation its protected calls are refused, since it holds
 no token for them to carry (ADR-0118).
 
-ADR-0078 adds two questions an agent's state-changing call answers per
+ADR-0078 adds two questions a bot's state-changing call answers per
 request rather than per connection, so an open connection loses them
 the moment they change:
 
 - **Is this the active generation?** The call carries the token of the
   activation of its current generation, in `Garam-Execution` beside its
-  agent token. A missing token is refused, and so is one an
+  bot access token. A missing token is refused, and so is one an
   activation, a deactivation, a recovery or a reassignment ended, or
-  one the agent was never activated with (ADR-0080).
-- **Is this agent token current?** It must be inside its dates by the
-  database's clock, minted at the agent's present assignee and epoch,
+  one the bot was never activated with (ADR-0080).
+- **Is this bot access token current?** It must be inside its dates by the
+  database's clock, minted at the bot's present assignee and epoch,
   and in the lineage the execution holds now. The token is the one the
   request's read resolved; nothing in a body names it.
 
@@ -722,24 +722,24 @@ The routes and their schemes are `platform/api/machine.yaml`'s, under
 the `executionHeader` scheme each declares.
 
 The hosted control service is a lifecycle caller. It activates,
-deactivates, inspects and recovers an agent's execution on the routes
+deactivates, inspects and recovers a bot's execution on the routes
 tagged `execution` in `platform/api/machine.yaml`, which is
 authoritative for their wire and their `execution-fence.v2` contract
 value. A PC's supervisor is the other: on the same routes
-it activates, deactivates and inspects the one agent it is registered
+it activates, deactivates and inspects the one bot it is registered
 for and holds, and recovers nothing; its token reaches no route but
-those, its identity and its agent's mint ([agents.md](./agents.md)
+those, its identity and its bot's mint ([bot-records.md](./bot-records.md)
 §A PC's supervisor). The hosted control service alone creates a managed
-agent, on the route tagged `enrollment`, authoritative for its wire and
+bot, on the route tagged `enrollment`, authoritative for its wire and
 `managed-enrollment.v2`, and prepares and admits one under
-`agent-enrollment.v1` on those tagged `agent-enrollment`, which take its
+`agent-enrollment.v1` on those tagged `bot-enrollment`, which take its
 token alone. Each request rereads the caller's token and registration;
 each but creation and admission rereads its grant, or a supervisor's
 registration and assignment, and current policy too, and those reread
 the member's `iam:bot.create` reference instead, or for a replacement
 the `iam:bot.replace` reference whose grant must cover both the
-controller the agent is on and the one it moves to (ADR-0107). An
-agent's own token and a controller's are refused. Activation,
+controller the bot is on and the one it moves to (ADR-0107). A
+bot's own token and a controller's are refused. Activation,
 deactivation, recovery, creation and admission are each bounded by a
 ten-second server deadline over both their authority reads and their
 write, and past it answer unavailable without saying whether the write

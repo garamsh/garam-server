@@ -96,11 +96,11 @@ func TestFloor_EveryActionAnAppCouldRequestWasReviewed(t *testing.T) {
 	}), "the control")
 }
 
-// TestFloor_HoldsTheAgentLifecycleActions holds ADR-0193's extension
+// TestFloor_HoldsTheBotLifecycleActions holds ADR-0193's extension
 // of the floor: creating, enrolling, recovering, replacing and
-// activating an agent each make or change a principal or its
+// activating a bot each make or change a principal or its
 // credentials.
-func TestFloor_HoldsTheAgentLifecycleActions(t *testing.T) {
+func TestFloor_HoldsTheBotLifecycleActions(t *testing.T) {
 	for _, action := range []string{"iam:bot.create", "iam:bot.enroll", "iam:bot.recover",
 		"iam:bot.replace", "iam:bot.activate"} {
 		assert.Contains(t, app.Floor, action)

@@ -33,9 +33,9 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/machineapi"
 	"github.com/garamsh/garam/platform/internal/message"
@@ -180,8 +180,8 @@ func TestLogRequests_OmitsAnUnknownPrincipal(t *testing.T) {
 }
 
 // TestLogRequests_ServesAStreamThroughTheRecorder exercises the seam the
-// agent watch broke on (#380): a streaming handler behind the logging
-// middleware asserts http.Flusher exactly the way WatchAgent does, and
+// bot watch broke on (#380): a streaming handler behind the logging
+// middleware asserts http.Flusher exactly the way WatchBot does, and
 // the statusRecorder the middleware writes through hid it. The request
 // runs through a real server rather than httptest.NewRecorder, because
 // the recorder is itself a Flusher — which is how the api suite, which
@@ -209,7 +209,7 @@ func TestLogRequests_ServesAStreamThroughTheRecorder(t *testing.T) {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	resp, err := server.Client().Get(server.URL + "/v1/orgs/acme/agents/bot-1/watch")
+	resp, err := server.Client().Get(server.URL + "/v1/orgs/acme/bots/bot-1/watch")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -286,7 +286,7 @@ func machineListenerAround(t *testing.T, obs *observability, subject grn.GRN, ne
 }
 
 // subjectToken is the one token subjectTokens answers.
-var subjectToken = agent.AccessTokenPrefix + strings.Repeat("f", 64)
+var subjectToken = bot.AccessTokenPrefix + strings.Repeat("f", 64)
 
 // subjectTokens resolves subjectToken to subject, live for an hour, and
 // refuses every other token.
@@ -316,7 +316,7 @@ func (p presenting) RoundTrip(r *http.Request) (*http.Response, error) {
 // listener's line against the browser API's. stack-go.md §Logging &
 // observability names user_id when the principal is known and names no
 // field for a machine one; putting both under user_id leaves an audit
-// log unable to tell an agent from a person, which is the distinction
+// log unable to tell a bot from a person, which is the distinction
 // ADR-0014 rests on.
 //
 // The person's line is asserted beside the machine's, because a machine
@@ -350,12 +350,12 @@ func TestLogServed_NamesAMachinePrincipalAsOne(t *testing.T) {
 	assert.NotContains(t, userLine, fieldMachineID)
 }
 
-// everyoneHeld is the machineapi.AgentReader of a roster that holds
-// every agent asked for, so a send reaches the policy service.
+// everyoneHeld is the machineapi.BotReader of a roster that holds
+// every bot asked for, so a send reaches the policy service.
 type everyoneHeld struct{}
 
-func (everyoneHeld) Get(context.Context, grn.GRN) (*agent.Agent, error) {
-	return &agent.Agent{}, nil
+func (everyoneHeld) Get(context.Context, grn.GRN) (*bot.Bot, error) {
+	return &bot.Bot{}, nil
 }
 
 // unreachableService is a policydecision.Service that cannot answer:
@@ -377,7 +377,7 @@ func (deniedService) Evaluate(context.Context, policydecision.Question) (policyd
 }
 
 // sendServer is a machine listener's server whose sends are decided by
-// decisions over a roster that holds every agent.
+// decisions over a roster that holds every bot.
 func sendServer(messages message.Service, decisions policydecision.Service) *machineapi.Server {
 	return machineapi.NewServer(nil, nil, messages, nil, nil, nil, nil, nil, nil, nil, nil).
 		WithSendPolicy(decisions, everyoneHeld{})
@@ -766,14 +766,14 @@ func TestNewLogger_JoinsAHandlersLineToTheRequestItRanIn(t *testing.T) {
 	slog.SetDefault(obs.logger)
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /agents/{agent}/watch", obs.logRequests(http.HandlerFunc(
+	mux.Handle("GET /bots/{bot}/watch", obs.logRequests(http.HandlerFunc(
 		func(_ http.ResponseWriter, r *http.Request) {
 			slog.WarnContext(r.Context(), "watch not refreshed")
 		})))
 	server := httptest.NewServer(otelhttp.NewHandler(mux, "garam-test"))
 	t.Cleanup(server.Close)
 
-	resp, err := server.Client().Get(server.URL + "/agents/bot-1/watch")
+	resp, err := server.Client().Get(server.URL + "/bots/bot-1/watch")
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 

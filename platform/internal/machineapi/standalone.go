@@ -11,8 +11,8 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/audit"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
@@ -21,11 +21,11 @@ import (
 // its approval with (ADR-0082).
 const bootstrapScheme = "Garam-Bootstrap "
 
-// EnrollStandaloneAgent spends an administrator's approval of a
+// EnrollStandaloneBot spends an administrator's approval of a
 // standalone host and answers its supervisor's credential (ADR-0100).
 // It is reached without a token: the bootstrap secret is what
 // authenticates it.
-func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, params machinegen.EnrollStandaloneAgentParams) {
+func (s *Server) EnrollStandaloneBot(w http.ResponseWriter, r *http.Request, params machinegen.EnrollStandaloneBotParams) {
 	if !standaloneContract(w, params.StandaloneContractVersion) {
 		return
 	}
@@ -33,7 +33,7 @@ func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, p
 	defer cancel()
 	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), bootstrapScheme)
 	if !ok || secret == "" {
-		writeError(w, agent.ErrBootstrapRefused)
+		writeError(w, bot.ErrBootstrapRefused)
 		return
 	}
 	// The digest an identical retry is matched by is of these exact
@@ -48,12 +48,12 @@ func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, p
 		writeError(w, errorx.Wrap(err, "standalone enrollment", errorx.KindInvalidArgument))
 		return
 	}
-	requestID, err := agent.ParseRequestID(body.RequestId)
+	requestID, err := bot.ParseRequestID(body.RequestId)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	result, created, err := s.supervisors.Enroll(r.Context(), agent.EnrollmentInput{
+	result, created, err := s.supervisors.Enroll(r.Context(), bot.EnrollmentInput{
 		Secret: secret, RequestID: requestID, Body: raw,
 	})
 	if err != nil {
@@ -64,16 +64,16 @@ func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, p
 	}
 	// Every enrollment writes a registration, so it waits for the
 	// supervisor's mark, a replacement's and a replay's included
-	// (ADR-0164). Only one that creates the agent raises the agent's
+	// (ADR-0164). Only one that creates the bot raises the bot's
 	// mark; the store says which this was (ReplacesActivation is nil for
-	// an agent never activated as well). The registration it ended, if
+	// a bot never activated as well). The registration it ended, if
 	// any, was marked in the same transaction, so the pass that
 	// delivers this one delivers that. The wait is before the audit
 	// line because a 503 sends no credential, and the line records one
 	// issued.
 	marks := []policyfeed.Entity{supervisorMark(result.Supervisor)}
 	if !result.Replaced {
-		marks = append(marks, agentMark(result.Agent))
+		marks = append(marks, botMark(result.Bot))
 	}
 	if err := s.awaitMarks(r.Context(), marks...); err != nil {
 		writeError(w, withinBudget(r, err))
@@ -84,7 +84,7 @@ func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, p
 	s.auditCredential(r, audit.CredentialIssued(result.Supervisor, audit.CredentialSupervisorCredential,
 		audit.ActionIssue, "", audit.Validity{}, false))
 	out := machinegen.StandaloneEnrollment{
-		Grn: result.Agent.String(), SupervisorGrn: result.Supervisor.String(),
+		Grn: result.Bot.String(), SupervisorGrn: result.Supervisor.String(),
 		Epoch: strconv.Itoa(result.Epoch), Lineage: openapi_types.UUID(result.Lineage),
 		Credential: result.Credential, ServerRootPem: result.ServerRootPEM,
 		Placement: machinegen.StandaloneEnrollmentPlacement(result.Placement),
@@ -99,9 +99,9 @@ func (s *Server) EnrollStandaloneAgent(w http.ResponseWriter, r *http.Request, p
 // standaloneContract stamps the standalone enrollment contract version
 // on the answer and refuses a request that asked for another.
 func standaloneContract(w http.ResponseWriter, version machinegen.StandaloneContractVersion) bool {
-	w.Header().Set("Garam-Contract-Version", agent.CredentialStandaloneContractVersion)
-	if version != agent.CredentialStandaloneContractVersion {
-		writeError(w, agent.ErrUnsupportedStandaloneContract)
+	w.Header().Set("Garam-Contract-Version", bot.CredentialStandaloneContractVersion)
+	if version != bot.CredentialStandaloneContractVersion {
+		writeError(w, bot.ErrUnsupportedStandaloneContract)
 		return false
 	}
 	return true
@@ -109,15 +109,15 @@ func standaloneContract(w http.ResponseWriter, version machinegen.StandaloneCont
 
 // supervisorRoutes is everything a supervisor reaches (ADR-0082,
 // ADR-0100): its own identity, the execution routes it holds lifecycle
-// authority on, and the mint of its one agent's tokens. They are the
+// authority on, and the mint of its one bot's access tokens. They are the
 // router's patterns, so a route added later is outside the set until
 // named here.
 var supervisorRoutes = map[string]bool{
-	http.MethodGet + " /identity":                                              true,
-	http.MethodPost + " /agents/{agent}/activations":                           true,
-	http.MethodPost + " /agents/{agent}/activations/{activation}/deactivation": true,
-	http.MethodPost + " /agents/{agent}/execution/introspection":               true,
-	http.MethodPost + " /agents/{agent}/tokens":                                true,
+	http.MethodGet + " /identity":                                          true,
+	http.MethodPost + " /bots/{bot}/activations":                           true,
+	http.MethodPost + " /bots/{bot}/activations/{activation}/deactivation": true,
+	http.MethodPost + " /bots/{bot}/execution/introspection":               true,
+	http.MethodPost + " /bots/{bot}/tokens":                                true,
 }
 
 // clientAssertionRoute is the router's pattern for the client
@@ -152,7 +152,7 @@ func ConfineApps(next http.Handler) http.Handler {
 func ConfineSupervisors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, ok := machine.IdentityOf(r)
-		if ok && identity.GRN().ServiceType == agent.ServiceTypeSupervisor && !supervisorRoutes[r.Pattern] &&
+		if ok && identity.GRN().ServiceType == bot.ServiceTypeSupervisor && !supervisorRoutes[r.Pattern] &&
 			r.Pattern != clientAssertionRoute {
 			writeError(w, errorx.New(errorx.KindPermissionDenied, "a supervisor reaches its lifecycle routes alone"))
 			return

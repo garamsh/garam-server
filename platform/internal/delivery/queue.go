@@ -3,12 +3,12 @@ package delivery
 import "context"
 
 // Queue is garam's side of the loop: the claim this adapter holds for
-// its agent, the renewal that keeps it, the completion that ends it,
-// and the reply it posts on the agent's behalf. Every call is for the
-// one agent the adapter runs beside, which is why none of them names
+// its bot, the renewal that keeps it, the completion that ends it,
+// and the reply it posts on the bot's behalf. Every call is for the
+// one bot the adapter runs beside, which is why none of them names
 // it.
 type Queue interface {
-	// Claim waits for a message addressed to the agent and returns the
+	// Claim waits for a message addressed to the bot and returns the
 	// hold garam gave it, or ErrNoMessageReady when the wait ran out.
 	Claim(ctx context.Context) (*Claim, error)
 	// Renew carries the hold forward and answers with it as it now

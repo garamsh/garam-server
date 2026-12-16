@@ -412,7 +412,7 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = $1 AND a.grn = $2)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = $1 AND a.grn = $2)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active')
  OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
             WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND NOT d.tombstoned

@@ -21,10 +21,10 @@ import (
 // maxEventBytes bounds what one event on the platform's stream may cost
 // this reader. Past it the event is truncated, which the reader that
 // parses it drops: the events this loop acts on are a kind and a list
-// of identifiers, and the ones that are large are the agent talking.
+// of identifiers, and the ones that are large are the bot talking.
 const maxEventBytes = 1 << 20
 
-// HTTPGateway is the agent platform's gateway over loopback: the
+// HTTPGateway is the bot platform's gateway over loopback: the
 // ingress that takes a message, the lookup of one it took, the event
 // stream a turn's end arrives on, and the runtime's status.
 //
@@ -33,21 +33,21 @@ const maxEventBytes = 1 << 20
 // there rather than run as a new message.
 type HTTPGateway struct {
 	client   *http.Client
-	agent    grn.GRN
+	bot      grn.GRN
 	messages *url.URL
 	events   *url.URL
 	status   *url.URL
 }
 
 // NewHTTPGateway constructs the gateway client. The runtime serves the
-// agent under the same GRN garam knows it by, and answers 404 for any
+// bot under the same GRN garam knows it by, and answers 404 for any
 // other.
-func NewHTTPGateway(client *http.Client, base string, agent grn.GRN) (*HTTPGateway, error) {
+func NewHTTPGateway(client *http.Client, base string, bot grn.GRN) (*HTTPGateway, error) {
 	if client == nil {
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: gateway client is required")
 	}
-	if err := agent.Validate(); err != nil {
-		return nil, errorx.Wrap(err, "delivery: agent", errorx.KindInvalidArgument)
+	if err := bot.Validate(); err != nil {
+		return nil, errorx.Wrap(err, "delivery: bot", errorx.KindInvalidArgument)
 	}
 	root, err := url.Parse(base)
 	if err != nil {
@@ -56,10 +56,10 @@ func NewHTTPGateway(client *http.Client, base string, agent grn.GRN) (*HTTPGatew
 	if !root.IsAbs() || root.Host == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, "delivery: gateway address must be an absolute URL")
 	}
-	served := root.JoinPath("agents", url.PathEscape(agent.String()))
+	served := root.JoinPath("agents", url.PathEscape(bot.String()))
 	return &HTTPGateway{
 		client:   client,
-		agent:    agent,
+		bot:      bot,
 		messages: served.JoinPath("messages"),
 		events:   served.JoinPath("events"),
 		status:   served.JoinPath("status"),
@@ -83,7 +83,7 @@ type progress struct {
 	Status string `json:"status"`
 }
 
-// Post hands one message to the agent. A 202 means it entered a
+// Post hands one message to the bot. A 202 means it entered a
 // volatile buffer rather than that it will be processed, which is why
 // nothing is completed on it; a 200 is a replay of a message whose turn
 // already committed, and runs nothing.
@@ -146,7 +146,7 @@ const runtimeStatusVersion = 1
 // runtimeStatus is the runtime's status body as it defines it.
 type runtimeStatus struct {
 	ContractVersion int       `json:"contract_version"`
-	AgentID         string    `json:"agent_id"`
+	BotID           string    `json:"agent_id"`
 	AssignmentEpoch string    `json:"assignment_epoch"`
 	Generation      string    `json:"generation"`
 	ConfigRevision  string    `json:"config_revision"`
@@ -154,8 +154,8 @@ type runtimeStatus struct {
 	StartedAt       time.Time `json:"started_at"`
 }
 
-// Status reads which process of the runtime is serving the agent. A
-// runtime serving another agent, of another status version, or that
+// Status reads which process of the runtime is serving the bot. A
+// runtime serving another bot, of another status version, or that
 // minted no generation is refused, because nothing can be activated
 // for it.
 func (g *HTTPGateway) Status(ctx context.Context) (*RuntimeStatus, error) {
@@ -172,8 +172,8 @@ func (g *HTTPGateway) Status(ctx context.Context) (*RuntimeStatus, error) {
 		return nil, errorx.New(errorx.KindFailedPrecondition,
 			"delivery: runtime status version "+strconv.Itoa(answer.ContractVersion)+" is not supported")
 	}
-	if answer.AgentID != g.agent.String() {
-		return nil, errorx.New(errorx.KindFailedPrecondition, "delivery: the runtime serves another agent")
+	if answer.BotID != g.bot.String() {
+		return nil, errorx.New(errorx.KindFailedPrecondition, "delivery: the runtime serves another bot")
 	}
 	if !generationPattern.MatchString(answer.Generation) {
 		return nil, errorx.New(errorx.KindFailedPrecondition, "delivery: the runtime reports no generation")
@@ -183,7 +183,7 @@ func (g *HTTPGateway) Status(ctx context.Context) (*RuntimeStatus, error) {
 		return nil, errorx.New(errorx.KindFailedPrecondition, "delivery: the runtime reports a state it does not define")
 	}
 	return &RuntimeStatus{
-		Agent:      g.agent,
+		Bot:        g.bot,
 		Epoch:      answer.AssignmentEpoch,
 		Generation: answer.Generation,
 		Revision:   answer.ConfigRevision,
@@ -214,7 +214,7 @@ func (g *HTTPGateway) get(ctx context.Context, target *url.URL, accept string) (
 	return resp, nil
 }
 
-// Subscribe opens one stream of the agent's events.
+// Subscribe opens one stream of the bot's events.
 func (g *HTTPGateway) Subscribe(ctx context.Context) (TurnStream, error) {
 	resp, err := g.get(ctx, g.events, "text/event-stream")
 	if err != nil {

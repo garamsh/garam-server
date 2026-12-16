@@ -15,16 +15,16 @@ import (
 // It decides on GRNs and reads no certificate: the caller's and the
 // controller's are verified on the machine listener before it is
 // asked, registrations included. What it reads on every call is the
-// caller's current grant, a named agent's current assignment, and
+// caller's current grant, a named bot's current assignment, and
 // current policy through AudienceAuthorizer, and a read it cannot make
 // refuses as unavailable rather than answering from anything older.
 type ProofService interface {
 	// Prove answers the proof when the audience's current grant covers
-	// iam:bot.activate for controller, a named agent is currently
+	// iam:bot.activate for controller, a named bot is currently
 	// assigned to controller, and current policy does not deny
-	// iam:bot.activate on the organization, or on the agent where one is
+	// iam:bot.activate on the organization, or on the bot where one is
 	// named. controller is one ParseController answered for audience.
-	Prove(ctx context.Context, audience, controller grn.GRN, agent *grn.GRN) (*ControllerProof, error)
+	Prove(ctx context.Context, audience, controller grn.GRN, bot *grn.GRN) (*ControllerProof, error)
 }
 
 type proofService struct {
@@ -35,7 +35,7 @@ type proofService struct {
 }
 
 // NewProofService constructs the service over the grants it reads,
-// where agents run, and what decides an audience's current policy.
+// where bots run, and what decides an audience's current policy.
 func NewProofService(grants GrantStore, assignments AssignmentReader, policy AudienceAuthorizer, cfg Config) ProofService {
 	now := cfg.Now
 	if now == nil {
@@ -44,7 +44,7 @@ func NewProofService(grants GrantStore, assignments AssignmentReader, policy Aud
 	return &proofService{grants: grants, assignments: assignments, policy: policy, now: now}
 }
 
-func (s *proofService) Prove(ctx context.Context, audience, controller grn.GRN, agent *grn.GRN) (*ControllerProof, error) {
+func (s *proofService) Prove(ctx context.Context, audience, controller grn.GRN, bot *grn.GRN) (*ControllerProof, error) {
 	org := grn.Org(audience.Organization)
 	grant, err := s.grants.CurrentGrant(ctx, org, audience)
 	if errorx.IsKind(err, errorx.KindNotFound) {
@@ -53,18 +53,18 @@ func (s *proofService) Prove(ctx context.Context, audience, controller grn.GRN, 
 	if err != nil {
 		return nil, errorx.Wrap(err, "current delegation", errorx.KindUnavailable)
 	}
-	if !grant.Covers(OperationAgentActivate, controller, s.now()) {
+	if !grant.Covers(OperationBotActivate, controller, s.now()) {
 		return nil, ErrControllerNotDelegated
 	}
 	proof := &ControllerProof{Controller: controller, Org: org}
 	object := org
-	if agent != nil {
-		if proof.Agent, err = s.placed(ctx, org, controller, *agent); err != nil {
+	if bot != nil {
+		if proof.Bot, err = s.placed(ctx, org, controller, *bot); err != nil {
 			return nil, err
 		}
-		object = *agent
+		object = *bot
 	}
-	err = s.policy.Authorize(ctx, audience, org, object, string(OperationAgentActivate))
+	err = s.policy.Authorize(ctx, audience, org, object, string(OperationBotActivate))
 	switch {
 	case err == nil:
 		return proof, nil
@@ -74,20 +74,20 @@ func (s *proofService) Prove(ctx context.Context, audience, controller grn.GRN, 
 	return nil, errorx.Wrap(err, "current policy", errorx.KindUnavailable)
 }
 
-// placed answers agent's current placement where it is on controller.
-func (s *proofService) placed(ctx context.Context, org, controller, agent grn.GRN) (*ProvenAgent, error) {
-	if agent.ServiceType != agentServiceType || agent.Organization != org.Identifier {
-		return nil, ErrAgentNotFound
+// placed answers bot's current placement where it is on controller.
+func (s *proofService) placed(ctx context.Context, org, controller, bot grn.GRN) (*ProvenBot, error) {
+	if bot.ServiceType != botServiceType || bot.Organization != org.Identifier {
+		return nil, ErrBotNotFound
 	}
-	a, err := s.assignments.CurrentAssignment(ctx, agent)
+	a, err := s.assignments.CurrentAssignment(ctx, bot)
 	if errorx.IsKind(err, errorx.KindNotFound) {
-		return nil, ErrAgentNotFound
+		return nil, ErrBotNotFound
 	}
 	if err != nil {
 		return nil, errorx.Wrap(err, "current assignment", errorx.KindUnavailable)
 	}
 	if a.Assignee != controller {
-		return nil, ErrAgentElsewhere
+		return nil, ErrBotElsewhere
 	}
-	return &ProvenAgent{Agent: agent, Epoch: a.Epoch}, nil
+	return &ProvenBot{Bot: bot, Epoch: a.Epoch}, nil
 }

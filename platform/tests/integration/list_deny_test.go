@@ -17,10 +17,10 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
 	"github.com/garamsh/garam/platform/internal/api"
 	"github.com/garamsh/garam/platform/internal/authn"
 	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
@@ -38,7 +38,7 @@ type listStack struct {
 	pool           *pgxpool.Pool
 	acme           grn.GRN
 	orgs           *orgpg.Store
-	agents         *agentpg.Store
+	bots           *botpg.ExecutionStore
 	ada, dan       *http.Cookie
 	adaGRN, danGRN grn.GRN
 	decisions      *currentDecisions
@@ -78,11 +78,11 @@ func newListStack(t *testing.T) *listStack {
 		return &http.Cookie{Name: "garam_session", Value: token}, g
 	}
 	decisions := newCurrentDecisions(p)
-	s := &listStack{pool: p, acme: acme, orgs: orgs, agents: agentpg.New(p), decisions: decisions, relay: &listedPolicies{}}
+	s := &listStack{pool: p, acme: acme, orgs: orgs, bots: botpg.NewExecutionStore(p), decisions: decisions, relay: &listedPolicies{}}
 	s.ada, s.adaGRN = session("ada")
 	s.dan, s.danGRN = session("dan")
 
-	srv := api.NewServer(users, orgs, s.agents, nil, nil,
+	srv := api.NewServer(users, orgs, s.bots, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), nil,
 		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay)
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
@@ -161,8 +161,8 @@ func listKinds() []listKind {
 		{name: "the caller's own groups", path: "/v1/orgs/acme/groups", query: url.Values{"member": {"me"}},
 			action: org.ActionGroupRead, seed: seedListGroup},
 		{name: "projects", path: "/v1/orgs/acme/projects", action: org.ActionProjectRead, seed: seedListProject},
-		{name: "agents", path: "/v1/orgs/acme/agents", action: org.ActionAgentRead,
-			seed: func(t *testing.T, s *listStack, _ string) grn.GRN { return seedAgent(t, s.agents, s.acme) }},
+		{name: "bots", path: "/v1/orgs/acme/bots", action: org.ActionBotRead,
+			seed: func(t *testing.T, s *listStack, _ string) grn.GRN { return seedBot(t, s.bots, s.acme) }},
 	}
 }
 

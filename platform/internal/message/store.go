@@ -15,10 +15,10 @@ import (
 // of one message's state — so what a caller may reach is decided by one
 // GRN rather than by holding an identifier nobody else guessed.
 //
-// Each method also takes the agent execution fence its caller presents
+// Each method also takes the bot execution fence its caller presents
 // (ADR-0080) and runs it first, in the transaction of its own write, so
 // a superseded generation's write is refused rather than committed. A
-// nil fence is a caller that is not an agent.
+// nil fence is a caller that is not a bot.
 type Store interface {
 	// Enqueue stores the message and returns what is stored. A sender
 	// key already used returns the message stored under it, so a sender

@@ -120,19 +120,19 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 		{org.ActionDocumentWrite, "iam:document.write"},
 		{org.ActionDocumentManage, "iam:document.manage"},
 
-		{org.ActionAgentRead, "iam:bot.read"},
-		{org.ActionAgentWatch, "iam:bot.watch"},
-		{org.ActionAgentRename, "iam:bot.rename"},
-		{org.ActionAgentCreate, "iam:bot.create"},
-		{org.ActionAgentConfigure, "iam:bot.configure"},
-		{org.ActionAgentRecover, "iam:bot.recover"},
-		{org.ActionAgentReplace, "iam:bot.replace"},
+		{org.ActionBotRead, "iam:bot.read"},
+		{org.ActionBotWatch, "iam:bot.watch"},
+		{org.ActionBotRename, "iam:bot.rename"},
+		{org.ActionBotCreate, "iam:bot.create"},
+		{org.ActionBotConfigure, "iam:bot.configure"},
+		{org.ActionBotRecover, "iam:bot.recover"},
+		{org.ActionBotReplace, "iam:bot.replace"},
 
-		{org.ActionAgentEnroll, "iam:bot.enroll"},
-		{org.ActionAgentTemplateRead, "iam:bot-template.read"},
-		{org.ActionAgentTemplatePublish, "iam:bot-template.publish"},
+		{org.ActionBotEnroll, "iam:bot.enroll"},
+		{org.ActionBotTemplateRead, "iam:bot-template.read"},
+		{org.ActionBotTemplatePublish, "iam:bot-template.publish"},
 		{org.ActionExecutionProfileRead, "iam:execution-profile.read"},
-		{org.ActionAgentExecutionRead, "iam:bot.execution-read"},
+		{org.ActionBotExecutionRead, "iam:bot.execution-read"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {
@@ -163,11 +163,11 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
 			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionBotRequest, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
-			org.ActionAgentRename, org.ActionAgentCreate,
-			org.ActionAgentConfigure, org.ActionAgentRecover, org.ActionAgentEnroll, org.ActionAgentTemplateRead,
-			org.ActionAgentTemplatePublish,
-			org.ActionExecutionProfileRead, org.ActionAgentExecutionRead,
-			org.ActionAgentReplace,
+			org.ActionBotRename, org.ActionBotCreate,
+			org.ActionBotConfigure, org.ActionBotRecover, org.ActionBotEnroll, org.ActionBotTemplateRead,
+			org.ActionBotTemplatePublish,
+			org.ActionExecutionProfileRead, org.ActionBotExecutionRead,
+			org.ActionBotReplace,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
@@ -185,11 +185,11 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
 			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionBotRequest, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
-			org.ActionAgentRename, org.ActionAgentCreate,
-			org.ActionAgentConfigure, org.ActionAgentRecover, org.ActionAgentEnroll, org.ActionAgentTemplateRead,
-			org.ActionAgentTemplatePublish,
-			org.ActionExecutionProfileRead, org.ActionAgentExecutionRead,
-			org.ActionAgentReplace,
+			org.ActionBotRename, org.ActionBotCreate,
+			org.ActionBotConfigure, org.ActionBotRecover, org.ActionBotEnroll, org.ActionBotTemplateRead,
+			org.ActionBotTemplatePublish,
+			org.ActionExecutionProfileRead, org.ActionBotExecutionRead,
+			org.ActionBotReplace,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse, org.ActionCodehubRepoWrite,
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
@@ -205,7 +205,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionBotRead, org.ActionProductRead, org.ActionProductWork,
 			org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport,
 			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite,
-			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
+			org.ActionBotRename, org.ActionBotCreate, org.ActionBotTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
 		},
@@ -213,22 +213,22 @@ func TestRoleActions_GrantSets(t *testing.T) {
 	assert.Empty(t, org.Role("").Actions())
 }
 
-// TestRoleActions_NoRoleReachesAgentWatch pins what the grant sets
+// TestRoleActions_NoRoleReachesBotWatch pins what the grant sets
 // above leave implicit: no role names `iam:bot.watch`, and none
 // carries the `iam:bot.*` that would reach it without naming it.
 // ADR-0022 separates watching from reading so an organization may give
 // one and withhold the other, and ADR-0012 keeps provisioning out of a
-// wildcard; both make an agent action a role grants a deliberate one.
+// wildcard; both make a bot action a role grants a deliberate one.
 //
 // The read and the rename are the control. Without them the two
 // refusals hold for a role that grants nothing at all, which is a
 // different state and the one most likely to arrive by accident.
-func TestRoleActions_NoRoleReachesAgentWatch(t *testing.T) {
+func TestRoleActions_NoRoleReachesBotWatch(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.NotContains(t, r.Actions(), org.ActionAgentWatch, string(r))
+		assert.NotContains(t, r.Actions(), org.ActionBotWatch, string(r))
 		assert.NotContains(t, r.Actions(), "iam:bot.*", string(r))
-		assert.Contains(t, r.Actions(), org.ActionAgentRead, string(r))
-		assert.Contains(t, r.Actions(), org.ActionAgentRename, string(r))
+		assert.Contains(t, r.Actions(), org.ActionBotRead, string(r))
+		assert.Contains(t, r.Actions(), org.ActionBotRename, string(r))
 	}
 }
 
@@ -247,20 +247,20 @@ func TestRoleActions_NoRoleHoldsServingTheDefaultCluster(t *testing.T) {
 	}
 }
 
-// TestRoleActions_NoRoleDefinesAnAgent pins ADR-0090: garam accepts no
+// TestRoleActions_NoRoleDefinesABot pins ADR-0090: garam accepts no
 // desired value, so no role grants the `iam:bot.define` a definition
 // was written under. Creating through the control service is the
-// control: every role still reaches an agent's creation.
-func TestRoleActions_NoRoleDefinesAnAgent(t *testing.T) {
+// control: every role still reaches a bot's creation.
+func TestRoleActions_NoRoleDefinesABot(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
 		assert.NotContains(t, r.Actions(), "iam:bot.define", string(r))
-		assert.Contains(t, r.Actions(), org.ActionAgentCreate, string(r))
+		assert.Contains(t, r.Actions(), org.ActionBotCreate, string(r))
 	}
 }
 
 // TestRoleActions_OnlyOwnerAndAdminRegisterAnOperator pins the split
 // ADR-0045 rests on: every role reads the operators an org registered,
-// because defining an agent needed the list to name one from, and only
+// because defining a bot needed the list to name one from, and only
 // the two administrative roles register one. Deleting one goes with
 // registering it and is named separately, because it is the action
 // that stops an operator rather than records one (ADR-0070), and so is
@@ -309,16 +309,16 @@ func TestRoleActions_OnlyTheOwnerInstallsAndOnlyOwnerAndAdminStandAnInstanceUp(t
 }
 
 // TestRoleActions_OnlyOwnerAndAdminConfigureOrDelegate pins ADR-0078's
-// split: every role may ask a delegated operator to create an agent
+// split: every role may ask a delegated operator to create a bot
 // from an allowed profile, and only the two administrative roles may
 // change execution settings or delegate to an operator. Creating is the
 // control: without it the member's refusals would also hold for a role
 // that reaches no execution action at all.
 func TestRoleActions_OnlyOwnerAndAdminConfigureOrDelegate(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionAgentCreate, string(r))
+		assert.Contains(t, r.Actions(), org.ActionBotCreate, string(r))
 	}
-	for _, action := range []string{org.ActionAgentConfigure, org.ActionOperatorDelegate} {
+	for _, action := range []string{org.ActionBotConfigure, org.ActionOperatorDelegate} {
 		assert.Contains(t, org.RoleOwner.Actions(), action)
 		assert.Contains(t, org.RoleAdmin.Actions(), action)
 		assert.NotContains(t, org.RoleMember.Actions(), action)
@@ -327,16 +327,16 @@ func TestRoleActions_OnlyOwnerAndAdminConfigureOrDelegate(t *testing.T) {
 
 // TestRoleActions_OnlyOwnerAndAdminPublishOrReadExecution pins the
 // #1170 matrix: every role reads the Operator's published templates and
-// profiles it creates an agent from, and only the two administrative
-// roles publish a template or read an agent's execution. The two reads
+// profiles it creates a bot from, and only the two administrative
+// roles publish a template or read a bot's execution. The two reads
 // are the control: without them the member's refusals would also hold
 // for a role that reaches no Operator action at all.
 func TestRoleActions_OnlyOwnerAndAdminPublishOrReadExecution(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		assert.Contains(t, r.Actions(), org.ActionAgentTemplateRead, string(r))
+		assert.Contains(t, r.Actions(), org.ActionBotTemplateRead, string(r))
 		assert.Contains(t, r.Actions(), org.ActionExecutionProfileRead, string(r))
 	}
-	for _, action := range []string{org.ActionAgentTemplatePublish, org.ActionAgentExecutionRead} {
+	for _, action := range []string{org.ActionBotTemplatePublish, org.ActionBotExecutionRead} {
 		assert.Contains(t, org.RoleOwner.Actions(), action)
 		assert.Contains(t, org.RoleAdmin.Actions(), action)
 		assert.NotContains(t, org.RoleMember.Actions(), action)
@@ -353,7 +353,7 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionBotRead, org.ActionProductRead, org.ActionProductWork,
 			org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport,
 			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite,
-			org.ActionAgentRename, org.ActionAgentCreate, org.ActionAgentTemplateRead,
+			org.ActionBotRename, org.ActionBotCreate, org.ActionBotTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
 			org.ActionOrgUpdate, org.ActionOrgInvite,
@@ -363,9 +363,9 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionOperatorReissue, org.ActionOperatorDelegate,
 			org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationDelete, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRegister, org.ActionBotRequest, org.ActionProductManage, org.ActionProductOrder, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend, org.ActionAgentConfigure, org.ActionAgentRecover, org.ActionAgentEnroll,
-			org.ActionAgentTemplatePublish, org.ActionAgentExecutionRead,
-			org.ActionAgentReplace,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRegister, org.ActionBotRequest, org.ActionProductManage, org.ActionProductOrder, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend, org.ActionBotConfigure, org.ActionBotRecover, org.ActionBotEnroll,
+			org.ActionBotTemplatePublish, org.ActionBotExecutionRead,
+			org.ActionBotReplace,
 			org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,

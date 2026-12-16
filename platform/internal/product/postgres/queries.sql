@@ -45,7 +45,7 @@ SELECT image_type, image FROM products WHERE org_grn = @org_grn AND id = @id AND
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = @org_grn AND m.user_grn = @who)
  OR EXISTS (SELECT 1 FROM groups g WHERE g.org_grn = @org_grn AND g.grn = @who)
- OR EXISTS (SELECT 1 FROM agents a WHERE a.org_grn = @org_grn AND a.grn = @who)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn AND a.grn = @who)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
 )::boolean AS found;
 
@@ -209,7 +209,7 @@ FROM (
   JOIN product_processes p ON p.id = t.pid
   WHERE o.maker_org_grn = @org_grn
     AND (p.owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.org_grn = @org_grn)
-      OR p.owner_grn IN (SELECT a.grn FROM agents a WHERE a.org_grn = @org_grn))
+      OR p.owner_grn IN (SELECT a.grn FROM bots a WHERE a.org_grn = @org_grn))
 ) l;
 
 -- name: CountPlacedSince :one

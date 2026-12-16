@@ -8,8 +8,8 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/audit"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/operator"
 	"github.com/garamsh/garam/platform/internal/org"
@@ -33,7 +33,7 @@ func (s *Server) WithCredentialAudit(a CredentialAudit) *Server {
 }
 
 // ListCredentialEvents answers the credential events recorded for one
-// operator, agent or supervisor of the org, newest first. It is
+// operator, bot or supervisor of the org, newest first. It is
 // authorized on the subject's own read (ADR-0114).
 func (s *Server) ListCredentialEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCredentialEventsParams) {
 	u, err := s.currentUser(r)
@@ -79,18 +79,18 @@ func (s *Server) ListCredentialEvents(w http.ResponseWriter, r *http.Request, or
 }
 
 // authorizeSubjectRead is the read each kind of subject already has:
-// an operator's on the org, an agent's on the agent, and a
-// supervisor's, which holds an agent, on the org.
+// an operator's on the org, a bot's on the bot, and a
+// supervisor's, which holds a bot, on the org.
 func (s *Server) authorizeSubjectRead(r *http.Request, orgSlug string, subject grn.GRN, u *user.User) error {
 	switch subject.ServiceType {
 	case operator.ServiceType:
 		return s.authorize(r, orgGRN(orgSlug), u, org.ActionOperatorRead)
-	case agent.ServiceType:
-		return s.authorizeOn(r, orgGRN(orgSlug), subject, u, org.ActionAgentRead)
-	case agent.ServiceTypeSupervisor:
-		return s.authorize(r, orgGRN(orgSlug), u, org.ActionAgentRead)
+	case bot.ServiceType:
+		return s.authorizeOn(r, orgGRN(orgSlug), subject, u, org.ActionBotRead)
+	case bot.ServiceTypeSupervisor:
+		return s.authorize(r, orgGRN(orgSlug), u, org.ActionBotRead)
 	}
-	return errorx.New(errorx.KindInvalidArgument, "subject is an operator, an agent or a supervisor")
+	return errorx.New(errorx.KindInvalidArgument, "subject is an operator, a bot or a supervisor")
 }
 
 func credentialEventToAPI(e audit.RecordedCredential) apigen.CredentialEvent {

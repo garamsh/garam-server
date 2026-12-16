@@ -87,8 +87,8 @@ describe("agent page", () => {
 
   it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json({ agents: [{ ...reportedAgent, name: "Watson" }] }),
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [{ ...reportedAgent, name: "Watson" }] }),
       ),
     );
     await renderAgent();
@@ -180,7 +180,7 @@ describe("agent page", () => {
 
   it("says the events are not shown where their read is refused, and an empty list as nothing changed", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents/1c3d5e7f90a2b4c6/events`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots/1c3d5e7f90a2b4c6/events`, () =>
         problem(403, "permission_denied", "refused"),
       ),
     );
@@ -200,7 +200,7 @@ describe("agent page", () => {
 
   it("says a refused agents list is refused rather than missing", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         problem(403, "permission_denied", "no"),
       ),
     );
@@ -298,9 +298,9 @@ describe("agent page", () => {
 
   it("folds the reports away for a working bot, and links the cluster it runs on", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [
+          bots: [
             {
               ...reportedAgent,
               provisioningState: "ready",
@@ -339,8 +339,8 @@ describe("agent page", () => {
 
     function heldBy(assignment: object | undefined) {
       server.use(
-        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-          HttpResponse.json({ agents: [{ ...reportedAgent, assignment }] }),
+        http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+          HttpResponse.json({ bots: [{ ...reportedAgent, assignment }] }),
         ),
       );
     }
@@ -362,9 +362,9 @@ describe("agent page", () => {
 
     it("shows the generation garam last activated where the read answers one (#1576)", async () => {
       server.use(
-        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+        http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
           HttpResponse.json({
-            agents: [{ ...reportedAgent, generation: "4" }],
+            bots: [{ ...reportedAgent, generation: "4" }],
           }),
         ),
       );
@@ -377,8 +377,8 @@ describe("agent page", () => {
     it("omits the generation where the read answers none", async () => {
       // The control for the case above.
       server.use(
-        http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-          HttpResponse.json({ agents: [reportedAgent] }),
+        http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+          HttpResponse.json({ bots: [reportedAgent] }),
         ),
       );
 
@@ -414,9 +414,9 @@ describe("stopping a bot on its PC", () => {
   function heldByPc(state: "active" | "revoked") {
     const assigneeGrn = buildHost.grn;
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [
+          bots: [
             {
               ...reportedAgent,
               assignment: {
@@ -428,7 +428,7 @@ describe("stopping a bot on its PC", () => {
           ],
         }),
       ),
-      http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bot-supervisors`, () =>
         HttpResponse.json({ supervisors: [{ ...buildHost, state }] }),
       ),
     );
@@ -439,7 +439,7 @@ describe("stopping a bot on its PC", () => {
     const revoked: string[] = [];
     server.use(
       http.delete(
-        `${API_URL}/v1/orgs/acme/agent-supervisors/:supervisor`,
+        `${API_URL}/v1/orgs/acme/bot-supervisors/:supervisor`,
         ({ params }) => {
           revoked.push(String(params.supervisor));
           return new HttpResponse(null, { status: 204 });

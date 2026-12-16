@@ -55,7 +55,7 @@ const OrgSearchParser = parserFor<components["schemas"]["OrgSearch"]>()(
   z.object({
     found: z.array(
       z.object({
-        kind: z.enum(["person", "agent", "team", "policy", "project"]),
+        kind: z.enum(["person", "bot", "team", "policy", "project"]),
         objects: z.array(
           z.object({ grn: GrnParser, name: z.string().optional() }),
         ),
@@ -96,7 +96,7 @@ export async function searchOrgObjects(
           // identifier (ADR-0119).
           name:
             object.name ??
-            (kind === "agent" ? slugFromGrn(object.grn) : "No name on record"),
+            (kind === "bot" ? slugFromGrn(object.grn) : "No name on record"),
           identifier: slugFromGrn(object.grn),
         })),
         more,

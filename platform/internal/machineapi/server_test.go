@@ -24,8 +24,8 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam/platform/internal/bot"
 	"github.com/garamsh/garam/platform/internal/machine"
 	"github.com/garamsh/garam/platform/internal/machineapi"
 	"github.com/garamsh/garam/platform/internal/message"
@@ -36,22 +36,22 @@ import (
 )
 
 func operatorGRN(org string) grn.GRN {
-	return grn.New(org, agent.ServiceTypeOperator, "one")
+	return grn.New(org, bot.ServiceTypeOperator, "one")
 }
 
-func agentGRN(org, id string) grn.GRN {
-	return grn.New(org, agent.ServiceType, id)
+func botGRN(org, id string) grn.GRN {
+	return grn.New(org, bot.ServiceType, id)
 }
 
 func groupGRN(org, name string) grn.GRN {
 	return grn.New(org, "group", name)
 }
 
-// call is one thing the surface asked the agent service for.
+// call is one thing the surface asked the bot service for.
 type call struct{ operator, subject grn.GRN }
 
 // stateReport is one state report the surface passed on: who reported,
-// about which agent, at what epoch, and the state it parsed. The state
+// about which bot, at what epoch, and the state it parsed. The state
 // is kept as its string so one shape serves both kinds; which kind it
 // was is the field the report was recorded in.
 type stateReport struct {
@@ -60,9 +60,9 @@ type stateReport struct {
 	state string
 }
 
-// agentService is an agent.Service recording what the surface passed
+// botService is a bot.RecordService recording what the surface passed
 // it.
-type agentService struct {
+type botService struct {
 	err          error
 	calls        []call
 	provisioning []stateReport
@@ -72,34 +72,34 @@ type agentService struct {
 	audiences []*grn.GRN
 }
 
-// MintAccessToken answers a token for the agent named, recording the
+// MintAccessToken answers a token for the bot named, recording the
 // caller and audience it was asked with.
-func (s *agentService) MintAccessToken(_ context.Context, caller, agentGRN grn.GRN, audience *grn.GRN) (*agent.AccessToken, error) {
-	s.calls = append(s.calls, call{operator: caller, subject: agentGRN})
+func (s *botService) MintAccessToken(_ context.Context, caller, botGRN grn.GRN, audience *grn.GRN) (*bot.AccessToken, error) {
+	s.calls = append(s.calls, call{operator: caller, subject: botGRN})
 	s.audiences = append(s.audiences, audience)
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &agent.AccessToken{Value: agent.AccessTokenPrefix + strings.Repeat("a", 64), Agent: agentGRN,
+	return &bot.AccessToken{Value: bot.AccessTokenPrefix + strings.Repeat("a", 64), Bot: botGRN,
 		Assignee: caller, Epoch: 3, Audience: audience, ServerRootPEM: []byte("server root"),
 		ExpiresAt: time.Date(2026, time.October, 9, 13, 0, 0, 0, time.UTC)}, nil
 }
 
-func (s *agentService) ReportProvisioningState(_ context.Context, operator, agentGRN grn.GRN, epoch int, state agent.ProvisioningState) error {
+func (s *botService) ReportProvisioningState(_ context.Context, operator, botGRN grn.GRN, epoch int, state bot.ProvisioningState) error {
 	s.provisioning = append(s.provisioning, stateReport{
-		call: call{operator: operator, subject: agentGRN}, epoch: epoch, state: string(state)})
+		call: call{operator: operator, subject: botGRN}, epoch: epoch, state: string(state)})
 	return s.err
 }
 
-func (s *agentService) ReportRuntimeState(_ context.Context, caller, agentGRN grn.GRN, epoch int, state agent.RuntimeState, _ agent.Fencing) error {
+func (s *botService) ReportRuntimeState(_ context.Context, caller, botGRN grn.GRN, epoch int, state bot.RuntimeState, _ bot.Fencing) error {
 	s.runtime = append(s.runtime, stateReport{
-		call: call{operator: caller, subject: agentGRN}, epoch: epoch, state: string(state)})
+		call: call{operator: caller, subject: botGRN}, epoch: epoch, state: string(state)})
 	return s.err
 }
 
-func (s *agentService) ReportPresence(_ context.Context, caller, agentGRN grn.GRN, epoch int, status presence.Status, _ agent.Fencing) error {
+func (s *botService) ReportPresence(_ context.Context, caller, botGRN grn.GRN, epoch int, status presence.Status, _ bot.Fencing) error {
 	s.presence = append(s.presence, stateReport{
-		call: call{operator: caller, subject: agentGRN}, epoch: epoch, state: string(status)})
+		call: call{operator: caller, subject: botGRN}, epoch: epoch, state: string(status)})
 	return s.err
 }
 
@@ -133,43 +133,43 @@ func (d *decider) Evaluate(_ context.Context, q policydecision.Question) (policy
 	return policydecision.Decision{Allowed: d.allowed[[2]grn.GRN{q.Subject, q.Resource}]}, nil
 }
 
-// roster is the machineapi.AgentReader seam in memory: the agents
+// roster is the machineapi.BotReader seam in memory: the bots
 // garam holds, and the answer a store that cannot read one gives.
 type roster struct {
 	held map[grn.GRN]bool
-	// public is the agents whose contact their organization made
+	// public is the bots whose contact their organization made
 	// public (ADR-0321).
 	public map[grn.GRN]bool
 	err    error
 	asked  []grn.GRN
 }
 
-// holding builds a roster of the agents garam holds.
-func holding(agents ...grn.GRN) *roster {
+// holding builds a roster of the bots garam holds.
+func holding(bots ...grn.GRN) *roster {
 	r := &roster{held: map[grn.GRN]bool{}, public: map[grn.GRN]bool{}}
-	for _, a := range agents {
+	for _, a := range bots {
 		r.held[a] = true
 	}
 	return r
 }
 
-// publicly adds agents to r, each with its contact public.
-func (r *roster) publicly(agents ...grn.GRN) *roster {
-	for _, a := range agents {
+// publicly adds bots to r, each with its contact public.
+func (r *roster) publicly(bots ...grn.GRN) *roster {
+	for _, a := range bots {
 		r.held[a], r.public[a] = true, true
 	}
 	return r
 }
 
-func (r *roster) Get(_ context.Context, g grn.GRN) (*agent.Agent, error) {
+func (r *roster) Get(_ context.Context, g grn.GRN) (*bot.Bot, error) {
 	r.asked = append(r.asked, g)
 	if r.err != nil {
 		return nil, r.err
 	}
 	if !r.held[g] {
-		return nil, agent.ErrAgentNotFound
+		return nil, bot.ErrBotNotFound
 	}
-	return &agent.Agent{GRN: g, ContactPublic: r.public[g]}, nil
+	return &bot.Bot{GRN: g, ContactPublic: r.public[g]}, nil
 }
 
 // organization returns the GRN of the org the identifier names. Orgs
@@ -217,9 +217,9 @@ func (c listenerCertificate) Get() (*tls.Certificate, error) {
 // below the surface is real except the services it answers from: the
 // identity a handler reads is the one the listener resolved the token
 // to.
-func listener(t *testing.T, agents agent.Service, operators operator.Service, messages message.Service, watches watch.Service, decisions policydecision.Service, held machineapi.AgentReader, caller grn.GRN) (string, *http.Client) {
+func listener(t *testing.T, bots bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, decisions policydecision.Service, held machineapi.BotReader, caller grn.GRN) (string, *http.Client) {
 	t.Helper()
-	return serveTLS(t, machineapi.NewServer(agents, operators, messages, watches, nil, nil, nil, nil, nil, nil, stubKeyring{}).
+	return serveTLS(t, machineapi.NewServer(bots, operators, messages, watches, nil, nil, nil, nil, nil, nil, stubKeyring{}).
 		WithSendPolicy(decisions, held), caller)
 }
 
@@ -259,10 +259,10 @@ func (k presentedTokens) Resolve(_ context.Context, token string) (machine.Beare
 	if !ok {
 		return machine.Bearer{}, errorx.New(errorx.KindUnauthenticated, "token not live")
 	}
-	// An agent's token carries a serial the fence reads, as the agent
+	// A bot's token carries a serial the fence reads, as the bot
 	// store answers one; an operator's carries none.
 	serial := ""
-	if subject.ServiceType == agent.ServiceType {
+	if subject.ServiceType == bot.ServiceType {
 		serial = "t" + strings.Repeat("0", 32)
 	}
 	// An instance's token reaches what its app lists, as the instance
@@ -354,11 +354,11 @@ func do(t *testing.T, client *http.Client, method, url string) (int, string) {
 // all.
 func TestServer_AnswersNothingToAConnectionThatAuthenticatedNobody(t *testing.T) {
 	operator := operatorGRN("acme")
-	agents := &agentService{}
+	bots := &botService{}
 	messages := &messageService{}
 	held := &roster{}
 	policies := &decider{}
-	url, client := listener(t, agents, nil, messages, unwatched(t), policies, held, operator)
+	url, client := listener(t, bots, nil, messages, unwatched(t), policies, held, operator)
 
 	status, body := do(t, client, http.MethodGet, url+"/identity")
 	require.Equal(t, http.StatusOK, status)
@@ -367,17 +367,17 @@ func TestServer_AnswersNothingToAConnectionThatAuthenticatedNobody(t *testing.T)
 	// The same surface served any other way carries no identity, and no
 	// handler invents one.
 	relay := &announced{}
-	plain := httptest.NewServer(machinegen.Handler(machineapi.NewServer(agents, nil, messages, watching(t, relay), nil, nil, nil, nil, nil, nil, nil).
+	plain := httptest.NewServer(machinegen.Handler(machineapi.NewServer(bots, nil, messages, watching(t, relay), nil, nil, nil, nil, nil, nil, nil).
 		WithSendPolicy(policies, held)))
 	t.Cleanup(plain.Close)
-	bot := neturl.PathEscape(agentGRN("acme", "0a1b2c3d4e5f6071").String())
+	bot := neturl.PathEscape(botGRN("acme", "0a1b2c3d4e5f6071").String())
 	routes := map[string]struct{ method, path string }{
 		"identity": {http.MethodGet, "/identity"},
 		"post":     {http.MethodPost, "/messages"},
-		"claim":    {http.MethodPost, "/agents/" + bot + "/claims"},
-		"renew":    {http.MethodPost, "/agents/" + bot + "/claims/claim-1/renewal"},
-		"complete": {http.MethodPost, "/agents/" + bot + "/claims/claim-1/completion"},
-		"forward":  {http.MethodPost, "/agents/" + bot + "/turn-events"},
+		"claim":    {http.MethodPost, "/bots/" + bot + "/claims"},
+		"renew":    {http.MethodPost, "/bots/" + bot + "/claims/claim-1/renewal"},
+		"complete": {http.MethodPost, "/bots/" + bot + "/claims/claim-1/completion"},
+		"forward":  {http.MethodPost, "/bots/" + bot + "/turn-events"},
 	}
 	for name, route := range routes {
 		t.Run(name, func(t *testing.T) {
@@ -386,9 +386,9 @@ func TestServer_AnswersNothingToAConnectionThatAuthenticatedNobody(t *testing.T)
 			assert.JSONEq(t, `{"kind":"unauthenticated","message":"no machine identity"}`, body)
 		})
 	}
-	assert.Empty(t, agents.calls, "a request that authenticated nobody reached the service")
+	assert.Empty(t, bots.calls, "a request that authenticated nobody reached the service")
 	assert.Empty(t, messages.calls, "a request that authenticated nobody reached the service")
-	assert.Empty(t, held.asked, "a request that authenticated nobody was looked up as an agent")
+	assert.Empty(t, held.asked, "a request that authenticated nobody was looked up as a bot")
 	assert.Empty(t, policies.asked, "a request that authenticated nobody was decided by policy")
 	assert.Empty(t, relay.made(), "a request that authenticated nobody forwarded a turn event")
 }

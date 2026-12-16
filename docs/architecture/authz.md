@@ -14,7 +14,7 @@ The platform's earlier engine, `garam serve authz`, is removed
 - Policy persistence
 - Managing policies over HTTP
 - Policy attachment
-- An agent on the browser-facing listener
+- A bot on the browser-facing listener
 - Components
 - Roles vs policies
 - Explain
@@ -73,8 +73,8 @@ each candidate of the holders list are one `Evaluate` of the signed-in
 user or candidate, the action and the resource, over the state the
 platform has delivered and not read current, since a writer waits for
 its marks to be delivered (ADR-0146 item 5). Which is a probe is stated:
-each `checkPermissions` pair, each holder candidate, the agent read that
-admits agents among them and each kind a search offers are asked as
+each `checkPermissions` pair, each holder candidate, the bot read that
+admits bots among them and each kind a search offers are asked as
 probes, and the handler's enforcement and the holders list's
 `iam:org.member-list` check are attempts. Any error of the service is a
 503 `unavailable`, never an allow; a forbid is a 403. Membership of the
@@ -279,16 +279,16 @@ true of the platform.
   supervisor is the second such identity
   ([ADR-0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)):
   `Iam::Supervisor` is an entity the platform feeds, carrying the
-  optional `agent` it holds, a principal of `iam:bot.activate` alone,
+  optional `bot` it holds, a principal of `iam:bot.activate` alone,
   and a system policy permits it that action where the resource is that
-  agent. The policy service holds this half (#1905), correcting row 6
+  bot. The policy service holds this half (#1905), correcting row 6
   of ADR-0146's inventory. The service also declares each of these
   names' `bot` twin (`Iam::Bot`, `iam:bot.activate`, an optional `bot`
   on the supervisor) and its system policies permit both, until the
   platform's switch rewrites what is stored
   ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
   The platform feeds the supervisor and the
-  agent it holds (#1917, §Supervisors under Delivery), and still
+  bot it holds (#1917, §Supervisors under Delivery), and still
   decides its activation itself in
   `lifecycleAuthorization.supervising`: the policy service holds the
   entity and no request asks it about it yet. Only an
@@ -325,19 +325,19 @@ true of the platform.
 - **A caller states its probes.** A question a caller asks to filter a
   list or to decide whether a connection may write carries `probe` on
   its own entry of the batch, so a denied one is not recorded; every
-  question a person or an agent made states nothing and is an attempt
+  question a person or a bot made states nothing and is an attempt
   (ADR-0148 item 2). The platform's own questions are not asked of the
   policy service yet (#1784), and the round that asks them states the
   same of its filters and controls before the record is deployed
   with them.
 
 [ADR-0147](./adr/0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
-made a message between two agents of two consenting organizations
+made a message between two bots of two consenting organizations
 tenant isolation's one exception, and
 [ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md)
 supersedes it: the consent relation is gone, the platform feeds no
 `consents`, and the machine listener admits a send across the
-boundary to an agent whose contact is public without asking the
+boundary to a bot whose contact is public without asking the
 service, so tenant isolation holds as written. The schema's
 `consents` attribute and its `unless` branch stay, unfed, until
 #2975 removes them.
@@ -635,7 +635,7 @@ policy every version of which is such a link. Every other rule of the
 paragraph above holds unchanged: a write naming a writer is refused
 for every step, each refusal is `PERMISSION_DENIED` and a writer's is
 recorded as a denial. A link in a team's or a project's scope that a
-person writes through the console, with a user, an agent or another
+person writes through the console, with a user, a bot or another
 team as principal, stays a named writer's under an identifier that
 does not open `link-scoped-`.
 
@@ -682,13 +682,13 @@ ending an operator's delegation, granting and withdrawing a
 consent, registration, accepting an invitation, the first sign-in
 that created the user, revoking a standalone host's supervisor
 (`Iam::Supervisor`), and on the machine listener creating a managed
-agent, admitting an enrollment of a new agent, admitting one that
-replaces an agent a supervisor holds (on that supervisor's mark) and
-enrolling a standalone agent, new, replaced or replayed, on the new
-supervisor's mark and also on the agent's when it is new. A request
+bot, admitting an enrollment of a new bot, admitting one that
+replaces a bot a supervisor holds (on that supervisor's mark) and
+enrolling a standalone bot, new, replaced or replayed, on the new
+supervisor's mark and also on the bot's when it is new. A request
 that raised several marks names them in one list, role links and
 scoped links included, and waits under one bound. A repeat sign-in, an
-admission that replaces an operator's agent (the store says which an
+admission that replaces an operator's bot (the store says which an
 enrollment was by `EnrollmentResult.Replaced`), a rename, a withdrawal
 of an approval no host has spent, and every other write raise no mark
 and answer at once, whatever older mark is set aside. A first sign-in
@@ -760,7 +760,7 @@ as any refused entity is (ADR-0140 item 11), and it denies.
 An operator also sits in its organization's `Iam::OrgMembers`, beside
 its `Iam::Org` parent. Tenant isolation permits a principal that is in
 the resource's `org.members`, and the Operator schema declares the
-operator in `OrgMembers` for that reason, as an agent is. No policy
+operator in `OrgMembers` for that reason, as a bot is. No policy
 grants anything by that membership, so it adds no authority.
 
 No mark kind is added, because the attribute belongs to the entity the
@@ -807,40 +807,40 @@ authority).
 
 A standalone host's supervisor is fed as ADR-0164 states (migration
 000080): one `Iam::Supervisor` per registration in
-`agent_supervisors`, with parents `Iam::OrgMembers` and `Iam::Org`,
-the `org` attribute, and `bot`, the agent it holds.
+`bot_supervisors`, with parents `Iam::OrgMembers` and `Iam::Org`,
+the `org` attribute, and `bot`, the bot it holds.
 `policy_entity_state` reads all of it back from the relations at each
-delivery, and the pass sends it as `EntityUpsert.agent`, a field name
+delivery, and the pass sends it as `EntityUpsert.bot`, a field name
 the rename leaves (ADR-0203).
 
-**What `bot` is.** The agent the registration names
-(`agent_supervisors.agent_grn`), while the registration is current
-(`ended_at` is null) and `agent_assignments` assigns that agent to this
-supervisor. A current registration whose agent is assigned elsewhere
+**What `bot` is.** The bot the registration names
+(`bot_supervisors.bot_grn`), while the registration is current
+(`ended_at` is null) and `bot_assignments` assigns that bot to this
+supervisor. A current registration whose bot is assigned elsewhere
 (an operator took it by a replacement) is fed with no `bot`, so the
 policy service allows it nothing. This is the test
 `lifecycleAuthorization.supervising` applies, which still decides: no
 request asks the policy service about a supervisor yet, and its tests
 are unchanged. A registration that has ended has no state, so its
-entity is deleted. The organization comes from the agent's row.
+entity is deleted. The organization comes from the bot's row.
 
-No mark kind is added. A trigger on `agent_supervisors` marks the
+No mark kind is added. A trigger on `bot_supervisors` marks the
 registration's supervisor on an insert, a delete and a change of
-`ended_at` or `agent_grn`: enrolling, revoking, replacing and the
-cascade that deletes registrations with an agent or an organization.
-A trigger on `agent_assignments` marks the supervisor that is the
+`ended_at` or `bot_grn`: enrolling, revoking, replacing and the
+cascade that deletes registrations with a bot or an organization.
+A trigger on `bot_assignments` marks the supervisor that is the
 assignee, the old one and the new one, on an insert, a delete and a
-change of `assignee_grn`, so an agent moved off a supervisor, or onto
+change of `assignee_grn`, so a bot moved off a supervisor, or onto
 one, is delivered. Any other column (a host's name) marks nothing, and
 neither does withdrawing an approval no host has spent, which writes
 no registration.
 
 **The routes wait on their own marks.** Revoking a supervisor waits on
-its mark, and so do enrolling a standalone agent, a replay and a
-replacement included, and an admission that replaces an agent a
+its mark, and so do enrolling a standalone bot, a replay and a
+replacement included, and an admission that replaces a bot a
 supervisor holds, as §Delivery says, with the same 503
 `change_not_applied` at 5 seconds. ADR-0165 item 5 says a replacement
-raises no mark; that held while only an agent and its memberships were
+raises no mark; that held while only a bot and its memberships were
 fed, and no longer holds for a replaced supervisor, which item 1
 covers: wait on the marks the write raised. An organization delete
 records the supervisors it takes as it records the rest.
@@ -851,12 +851,12 @@ is written, and one revoked while it was off is deleted: an ended
 registration has no state and is delivered as a delete, which the
 service takes as the removal of an entity it may not hold. What stays
 is only what has no row to enumerate, a registration deleted by the
-cascade from a deleted agent or organization while the feed was off
+cascade from a deleted bot or organization while the feed was off
 (ADR-0140's case, as for a membership): its entity stays in the
-policy service as it was when last delivered. Delete agents and
+policy service as it was when last delivered. Delete bots and
 organizations only with the feed on, and let the outbox empty.
 
-Migration 000080 takes `agent_supervisors` and `agent_assignments`
+Migration 000080 takes `bot_supervisors` and `bot_assignments`
 in share mode and marks every registration for a feed that is already
 on, raising a mark's generation if it is there. Its down
 removes the triggers and the supervisor marks and leaves the entities
@@ -871,7 +871,7 @@ instance it is placed on, with parents `Iam::OrgMembers` and
 `Iam::Org` and the `org` attribute. A tombstoned declaration's bot is
 withdrawn. It joins no team and no project.
 
-An organization grants a declared bot as it grants an agent, through its
+An organization grants a declared bot as it grants a bot, through its
 iam-policies API: a role link at organization scope, whose `member` role
 carries `codehub:repo.read`, or a permit naming the bot. The console's
 role form offers the bots declared under the installations that host
@@ -984,7 +984,7 @@ statement the machine listener collected
 system policy of the policy service, and a send is asked of the service
 about the sender and the recipient (ADR-0168) inside the sender's
 organization. Across it the listener asks nothing (ADR-0321): it
-admits an agent whose contact is public and refuses every other
+admits a bot whose contact is public and refuses every other
 recipient.
 
 ## Policy persistence
@@ -1053,7 +1053,7 @@ naming one subject.
 
 ## Policy attachment
 
-Removed. A policy attached to a user, an agent or a group, and the
+Removed. A policy attached to a user, a bot or a group, and the
 obligation that a caller establish the subject's organization before
 asking, belonged to the earlier engine (ADR-0008, ADR-0025, ADR-0038).
 In the policy service a grant names its principal, a guardrail is a
@@ -1062,27 +1062,27 @@ the resource's organization lifts, so no caller establishes it
 (ADR-0137, ADR-0146 item 7).
 
 
-## An agent on the browser-facing listener
+## A bot on the browser-facing listener
 
 **Unbuilt.** The api server admits a session alone today and refuses
 a non-member before it asks.
 [ADR-0123](./adr/0123-an-agent-calls-the-browser-api-and-the-cli-as-itself-authorized-by-its-own-policies.md)
-admits an agent presenting a browser token
+admits a bot presenting a browser token
 ([machine-identity.md](./machine-identity.md) §Browser tokens), and
 decides it in the earlier engine's terms, which the policy service
 replaces:
 
 - **Its authority is the policies that reach it**: the grants naming
-  it or a team holding it. An agent no policy reaches can do nothing
+  it or a team holding it. A bot no policy reaches can do nothing
   there.
 - **The membership check becomes an organization check.** The path's
-  org must be the one the agent's GRN names.
-- **A floor no policy lifts.** Before the service is asked, an agent
+  org must be the one the bot's GRN names.
+- **A floor no policy lifts.** Before the service is asked, a bot
   is refused every operation outside its own organization, and
   `issueOperatorKey`, `createInvitation`, `mintOperationAuthority`
-  and `approveAgentEnrollment` inside it. Policy writes, group
+  and `approveBotEnrollment` inside it. Policy writes, group
   membership and deleting the organization are left to policy, which
-  a `forbid` naming the agent bounds. The floor is a system `forbid`
+  a `forbid` naming the bot bounds. The floor is a system `forbid`
   under ADR-0130.
 
 ## Components

@@ -21,10 +21,10 @@ import (
 var createdAt = time.Date(2026, 10, 5, 1, 2, 3, 456789000, time.UTC)
 
 // entryFor is an outbox entry as the runtime's writer records one: this
-// agent's reply to the sender, from an earlier generation.
+// bot's reply to the sender, from an earlier generation.
 func entryFor(id, content string) map[string]any {
 	return map[string]any{
-		"id": id, "created_at": createdAt.Format(time.RFC3339Nano), "agent_id": agentGRN().String(),
+		"id": id, "created_at": createdAt.Format(time.RFC3339Nano), "agent_id": botGRN().String(),
 		"assignment_epoch": "2", "generation": "0123456789abcdef0123456789abcdef",
 		"in_reply_to": []string{"message-0"}, "channel": "garam", "target": senderGRN().String(),
 		"content": content,
@@ -47,7 +47,7 @@ func forwarding(t *testing.T, queue *garamQueue, dir string) func() {
 	t.Helper()
 	outbox, err := delivery.NewOutbox(dir)
 	require.NoError(t, err)
-	return start(t, fencedEnds(t, queue, newAgentGateway(t), outbox), brief())
+	return start(t, fencedEnds(t, queue, newBotGateway(t), outbox), brief())
 }
 
 func gone(path string) func() bool {
@@ -60,19 +60,19 @@ func gone(path string) func() bool {
 // TestRun_ForwardsAReplyAndRemovesItOnAnAcknowledgementOfIt is the
 // durable reply as ADR-0079 states it: offered under its own identifier
 // as the key, with its creation instant, and removed once garam answers
-// with a message stored from this agent to its target under that key. A
+// with a message stored from this bot to its target under that key. A
 // cross-organization refusal is answered 201 too, from the target back
-// to this agent: that entry is the control, kept and offered once.
+// to this bot: that entry is the control, kept and offered once.
 func TestRun_ForwardsAReplyAndRemovesItOnAnAcknowledgementOfIt(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
 	queue.answerOutbox(func(s outboxSubmission) (int, string, any) {
 		stored := machinegen.Message{
-			Id: "stored-" + s.IdempotencyKey, Sender: agentGRN().String(), Recipient: s.Recipient,
+			Id: "stored-" + s.IdempotencyKey, Sender: botGRN().String(), Recipient: s.Recipient,
 			IdempotencyKey: s.IdempotencyKey,
 		}
 		if s.IdempotencyKey == "entry-refused" {
 			stored = machinegen.Message{
-				Id: "refusal-1", Sender: s.Recipient, Recipient: agentGRN().String(),
+				Id: "refusal-1", Sender: s.Recipient, Recipient: botGRN().String(),
 				IdempotencyKey: "refusal:" + s.IdempotencyKey,
 			}
 		}
@@ -165,7 +165,7 @@ func TestRun_ForwardsAReplyOnceGaramServesItsContractWithoutARestart(t *testing.
 			return http.StatusNotFound, "", machinegen.Error{Kind: "not_found", Message: "no route"}
 		}
 		return http.StatusCreated, delivery.TokenDeliveryContract, machinegen.Message{
-			Id: "stored-1", Sender: agentGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
+			Id: "stored-1", Sender: botGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
 		}
 	})
 	dir := t.TempDir()
@@ -205,7 +205,7 @@ func TestRun_RetriesAnUnavailableGaramUnderTheSameIdentity(t *testing.T) {
 			return http.StatusServiceUnavailable, "", machinegen.Error{Kind: "unavailable", Message: "internal error"}
 		}
 		return http.StatusCreated, delivery.TokenDeliveryContract, machinegen.Message{
-			Id: "stored-1", Sender: agentGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
+			Id: "stored-1", Sender: botGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
 		}
 	})
 	dir := t.TempDir()
@@ -232,7 +232,7 @@ func TestRun_ForwardsAfterARestartAReplyWhoseAcknowledgementWasLost(t *testing.T
 		// Stored, and the answer lost on the way back. The callback
 		// runs under the queue's lock.
 		queue.outbox.stored[s.IdempotencyKey] = machinegen.Message{
-			Id: "stored-first", Sender: agentGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
+			Id: "stored-first", Sender: botGRN().String(), Recipient: s.Recipient, IdempotencyKey: s.IdempotencyKey,
 		}
 		return http.StatusServiceUnavailable, "", machinegen.Error{Kind: "unavailable", Message: "internal error"}
 	})
@@ -303,8 +303,8 @@ func TestRun_ForwardsPastMoreEntriesSetAsideThanOnePassTakes(t *testing.T) {
 
 // TestRun_NeverOffersAnEntryItCannotDateOrIsNotItsToSend holds the
 // forwarder to what it can offer: an entry with no creation time, one
-// of another agent, and one for another channel are kept and never
-// offered. The dated entry of this agent beside them is the control.
+// of another bot, and one for another channel are kept and never
+// offered. The dated entry of this bot beside them is the control.
 func TestRun_NeverOffersAnEntryItCannotDateOrIsNotItsToSend(t *testing.T) {
 	queue := newGaramQueue(t, time.Second)
 	dir := t.TempDir()
@@ -323,7 +323,7 @@ func TestRun_NeverOffersAnEntryItCannotDateOrIsNotItsToSend(t *testing.T) {
 	writeEntry(t, dir, entryFor("entry-dated", "reply"))
 	forwarding(t, queue, dir)
 
-	eventually(t, gone(filepath.Join(dir, "entry-dated.json")), "the control: a dated entry of this agent is forwarded")
+	eventually(t, gone(filepath.Join(dir, "entry-dated.json")), "the control: a dated entry of this bot is forwarded")
 	quietFor()
 	for _, id := range []string{"entry-undated", "entry-zero", "entry-another", "entry-channel"} {
 		assert.FileExists(t, filepath.Join(dir, id+".json"), "%s is kept", id)

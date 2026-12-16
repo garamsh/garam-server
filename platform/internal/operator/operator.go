@@ -4,7 +4,7 @@
 // whose signed assertions it exchanges for short-lived tokens
 // (ADR-0102, ADR-0117).
 //
-// An operator provisions agents inside a cluster garam never dials
+// An operator provisions bots inside a cluster garam never dials
 // (ADR-0012). The registration is the record that it exists, and it is
 // what its tokens authenticate on: an operator the organization no
 // longer holds a record of does not authenticate, which is what
@@ -108,7 +108,7 @@ func NewDetailsPatch(name, description *string) (DetailsPatch, error) {
 }
 
 // isStorableText reports whether a Postgres text column accepts s: it
-// takes valid utf-8 and refuses a nul byte. agent.ParseName checks a
+// takes valid utf-8 and refuses a nul byte. bot.ParseName checks a
 // name the same way, in the same order.
 func isStorableText(s string) bool {
 	return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
@@ -125,7 +125,7 @@ func (p DetailsPatch) Description() *string { return p.description }
 // this GRN.
 //
 // It carries no state the operator reports and no credential. What an
-// operator does is reported against the agents it holds (ADR-0012), and
+// operator does is reported against the bots it holds (ADR-0012), and
 // what it authenticates with is a token its key was exchanged for.
 // Every field is persisted on the row and exported: the type holds no
 // invariant over them, so it is a data carrier (ADR-0069, ADR-0074).

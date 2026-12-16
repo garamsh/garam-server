@@ -127,7 +127,7 @@ type Draft struct {
 // write is of one organization, and one organization's participant never
 // reaches another's.
 type Store interface {
-	// Participant answers whether who is a member, an agent or an active
+	// Participant answers whether who is a member, a bot or an active
 	// registered bot of the organization.
 	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)
 	// BotOwner answers the member who owns the active registered bot who

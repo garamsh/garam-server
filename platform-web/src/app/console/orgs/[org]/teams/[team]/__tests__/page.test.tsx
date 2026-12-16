@@ -143,9 +143,9 @@ describe("team page", () => {
     const removed: string[] = [];
     server.use(
       membersAre(first, second),
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
-          agents: [reportedAgent, { ...reportedAgent, grn: second }],
+          bots: [reportedAgent, { ...reportedAgent, grn: second }],
         }),
       ),
       http.delete(`${MEMBERS}/:member`, ({ params }) => {
@@ -200,7 +200,7 @@ describe("team page", () => {
     allowed.unmount();
 
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         problem(403, "denied", "no"),
       ),
     );
@@ -258,7 +258,7 @@ describe("team page", () => {
   // are looked up in. The team is not missing, and a member the list
   // was not read for is not missing either.
   it.each([
-    ["agents", "Agent", "agents"],
+    ["bots", "Agent", "agents"],
     ["members", "Member", "members"],
   ])(
     "keeps the team readable when the %s list is refused",

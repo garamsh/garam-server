@@ -1,11 +1,11 @@
-// Package machine authenticates a machine identity — an agent, an
+// Package machine authenticates a machine identity — a bot, an
 // operator or a standalone host's supervisor — by the token a request
 // presents (ADR-0100, ADR-0118).
 //
 // What the token asserts is the GRN it was issued to and nothing else:
 // no user row, no session, no organization membership. Its serial and
 // dates travel beside that GRN, which is what the execution fence
-// judges an agent's request by. The listener [NewServer] builds
+// judges a bot's request by. The listener [NewServer] builds
 // terminates TLS itself and asks for no client certificate; a request
 // presenting no token carries no [Identity] rather than being refused,
 // and what it may reach is the handler's to decide.

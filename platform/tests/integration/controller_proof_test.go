@@ -22,7 +22,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/platform/internal/cli"
 	"github.com/garamsh/garam/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
@@ -184,7 +184,7 @@ func (s *proofStack) delegate(t *testing.T, requestID string, expected *operator
 	g, _, err := s.grants.WriteGrant(context.Background(), operator.GrantWrite{
 		Org: s.acme, Operator: s.hosted, RequestID: operator.RequestID(requestID), Expected: expected,
 		Terms: operator.GrantTerms{Controllers: controllers,
-			Operations: []operator.Operation{operator.OperationAgentActivate},
+			Operations: []operator.Operation{operator.OperationBotActivate},
 			ExpiresAt:  expiresAt.UTC().Truncate(time.Microsecond)},
 		Actor: scopedGRN("root", "user", "ada"), Now: time.Now(),
 	}, id)
@@ -201,13 +201,13 @@ type proof struct {
 }
 
 // prove asks the route as client for controller under
-// operation-authority.v2, forwarding token and naming agent where it is
+// operation-authority.v2, forwarding token and naming bot where it is
 // not empty.
-func (s *proofStack) prove(t *testing.T, client *http.Client, controller grn.GRN, token, agent string) proof {
+func (s *proofStack) prove(t *testing.T, client *http.Client, controller grn.GRN, token, bot string) proof {
 	t.Helper()
 	body := map[string]any{"token": token}
-	if agent != "" {
-		body["agent"] = agent
+	if bot != "" {
+		body["bot"] = bot
 	}
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
@@ -237,7 +237,7 @@ func onOpenConnection(t *testing.T, p proof, status int, msg string) {
 	assert.True(t, p.reused, "%s: the request reused an open connection", msg)
 }
 
-// provision stands an agent up assigned to the controller client
+// provision stands a bot up assigned to the controller client
 // authenticates as, read off the listener, and answers it with its
 // epoch.
 func (s *proofStack) provision(t *testing.T, client *http.Client) (string, int) {
@@ -250,9 +250,9 @@ func (s *proofStack) provision(t *testing.T, client *http.Client) (string, int) 
 	require.NoError(t, json.Unmarshal(body, &identity))
 	controller, err := grn.Parse(identity.Grn)
 	require.NoError(t, err)
-	agents := agentpg.New(s.pool)
-	g := seedAgent(t, agents, grn.Org(controller.Organization))
-	assignment, err := agents.Assign(context.Background(), g, controller)
+	bots := botpg.NewExecutionStore(s.pool)
+	g := seedBot(t, bots, grn.Org(controller.Organization))
+	assignment, err := bots.Assign(context.Background(), g, controller)
 	require.NoError(t, err)
 	return g.String(), assignment.Epoch
 }
@@ -268,7 +268,7 @@ func TestControllerProof_ProvesTheControllerItsTokenNames(t *testing.T) {
 
 	got := s.prove(t, s.hostedTLS, s.controller, s.controllerShown, "")
 	require.Equal(t, http.StatusOK, got.status, got.body)
-	assert.JSONEq(t, `{"operator":"`+s.controller.String()+`","org":"`+s.acme.String()+`","agent":null}`, got.body)
+	assert.JSONEq(t, `{"operator":"`+s.controller.String()+`","org":"`+s.acme.String()+`","bot":null}`, got.body)
 
 	got = s.prove(t, s.hostedTLS, s.other, s.otherShown, "")
 	assert.Equal(t, http.StatusForbidden, got.status, "a controller the grant does not name: %s", got.body)
@@ -290,11 +290,11 @@ func TestControllerProof_ProvesTheControllerItsTokenNames(t *testing.T) {
 	}
 }
 
-// TestControllerProof_BindsAnAgentToItsCurrentAssignment holds the
-// agent-bound proof: the agent's current epoch for an agent placed on
-// the controller, and a refusal once it is placed elsewhere or for an
-// agent the organization does not have. The first proof is the control.
-func TestControllerProof_BindsAnAgentToItsCurrentAssignment(t *testing.T) {
+// TestControllerProof_BindsABotToItsCurrentAssignment holds the
+// bot-bound proof: the bot's current epoch for a bot placed on
+// the controller, and a refusal once it is placed elsewhere or for a
+// bot the organization does not have. The first proof is the control.
+func TestControllerProof_BindsABotToItsCurrentAssignment(t *testing.T) {
 	p := pool(t)
 	s := newProofStack(t, p)
 	controllerTLS := s.operatorTLS(t, s.controller)
@@ -303,29 +303,29 @@ func TestControllerProof_BindsAnAgentToItsCurrentAssignment(t *testing.T) {
 	got := s.prove(t, s.hostedTLS, s.controller, s.controllerShown, placed)
 	require.Equal(t, http.StatusOK, got.status, got.body)
 	assert.JSONEq(t, `{"operator":"`+s.controller.String()+`","org":"`+s.acme.String()+
-		`","agent":{"grn":"`+placed+`","epoch":"`+strconv.Itoa(epoch)+`"}}`, got.body)
+		`","bot":{"grn":"`+placed+`","epoch":"`+strconv.Itoa(epoch)+`"}}`, got.body)
 
 	elsewhere, _ := s.provision(t, s.operatorTLS(t, s.other))
 	got = s.prove(t, s.hostedTLS, s.controller, s.controllerShown, elsewhere)
-	assert.Equal(t, http.StatusForbidden, got.status, "an agent assigned to another controller: %s", got.body)
+	assert.Equal(t, http.StatusForbidden, got.status, "a bot assigned to another controller: %s", got.body)
 	got = s.prove(t, s.hostedTLS, s.controller, s.controllerShown, scopedGRN("acme", "bot", "nobody").String())
-	assert.Equal(t, http.StatusNotFound, got.status, "an agent the organization does not have: %s", got.body)
-	// globex's agent is real and placed, on globex's controller: what
+	assert.Equal(t, http.StatusNotFound, got.status, "a bot the organization does not have: %s", got.body)
+	// globex's bot is real and placed, on globex's controller: what
 	// refuses it is the organization, decided before its placement is
 	// read.
 	foreign, _ := s.provision(t, s.operatorTLS(t, s.globex))
 	got = s.prove(t, s.hostedTLS, s.controller, s.controllerShown, foreign)
-	assert.Equal(t, http.StatusNotFound, got.status, "another organization's agent: %s", got.body)
+	assert.Equal(t, http.StatusNotFound, got.status, "another organization's bot: %s", got.body)
 
-	// Moving the agent away and back raises the epoch: the proof answers
+	// Moving the bot away and back raises the epoch: the proof answers
 	// the current one, which is what the caller compares.
-	agents := agentpg.New(p)
+	bots := botpg.NewExecutionStore(p)
 	placedGRN, err := grn.Parse(placed)
 	require.NoError(t, err)
-	_, err = agents.Assign(context.Background(), placedGRN, s.other)
+	_, err = bots.Assign(context.Background(), placedGRN, s.other)
 	require.NoError(t, err)
 	onOpenConnection(t, s.prove(t, s.hostedTLS, s.controller, s.controllerShown, placed), http.StatusForbidden, "moved")
-	back, err := agents.Assign(context.Background(), placedGRN, s.controller)
+	back, err := bots.Assign(context.Background(), placedGRN, s.controller)
 	require.NoError(t, err)
 	got = s.prove(t, s.hostedTLS, s.controller, s.controllerShown, placed)
 	require.Equal(t, http.StatusOK, got.status, got.body)
@@ -395,7 +395,7 @@ func TestControllerProof_ReadsTheTimeOnEveryDecision(t *testing.T) {
 // decided by the policy service's answer read now, not by one kept from
 // an earlier proof: each proof on an open connection is a question to
 // it, and an answer that turns to a denial refuses the next, for the
-// session and for an agent. What the service decides from what it holds
+// session and for a bot. What the service decides from what it holds
 // is the policyservice suite's.
 func TestControllerProof_AsksTheServiceOnEveryProof(t *testing.T) {
 	p := pool(t)
@@ -420,7 +420,7 @@ func TestControllerProof_AsksTheServiceOnEveryProof(t *testing.T) {
 
 	decisions.forbid(s.hosted, "iam:bot.activate")
 	onOpenConnection(t, s.prove(t, s.hostedTLS, s.controller, s.controllerShown, ""), http.StatusForbidden, "the service now denies it")
-	onOpenConnection(t, s.prove(t, s.hostedTLS, s.controller, s.controllerShown, placed), http.StatusForbidden, "and denies it for an agent")
+	onOpenConnection(t, s.prove(t, s.hostedTLS, s.controller, s.controllerShown, placed), http.StatusForbidden, "and denies it for a bot")
 }
 
 // TestControllerProof_UnknownFreshnessRefusesAsUnavailable holds that

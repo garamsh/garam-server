@@ -63,7 +63,7 @@ func tokenAdapter(t *testing.T, serverRootFile string) adapterEnv {
 	return adapterEnv{
 		"GARAM_ADAPTER_AGENT":                grn.New("acme", "bot", "bot-1").String(),
 		"GARAM_ADAPTER_MACHINE_URL":          "https://garam.example:8443",
-		"GARAM_ADAPTER_TOKEN_FILE":           filepath.Join(t.TempDir(), "agent-token"),
+		"GARAM_ADAPTER_TOKEN_FILE":           filepath.Join(t.TempDir(), "bot-token"),
 		"GARAM_ADAPTER_CONTROL_TOKEN_FILE":   filepath.Join(t.TempDir(), "control-token"),
 		"GARAM_ADAPTER_SERVER_ROOT_FILE":     serverRootFile,
 		"GARAM_ADAPTER_CONTROL_URL":          "https://control.example:8443",
@@ -84,23 +84,23 @@ func TestAdapterLoop_RefusesWhatItCannotRunOn(t *testing.T) {
 	require.NoError(t, tokens.start(t), "the control: both token files beside the control settings")
 
 	tests := map[string]adapterEnv{
-		"no agent":                             tokens.with("GARAM_ADAPTER_AGENT", ""),
-		"an agent that is not a GRN":           tokens.with("GARAM_ADAPTER_AGENT", "bot-1"),
+		"no bot":                               tokens.with("GARAM_ADAPTER_AGENT", ""),
+		"a bot that is not a GRN":              tokens.with("GARAM_ADAPTER_AGENT", "bot-1"),
 		"no machine listener":                  tokens.with("GARAM_ADAPTER_MACHINE_URL", ""),
 		"a machine listener that is not a URL": tokens.with("GARAM_ADAPTER_MACHINE_URL", "garam.example"),
 		"no server root":                       tokens.with("GARAM_ADAPTER_SERVER_ROOT_FILE", ""),
 		"a server root that is not one":        tokens.with("GARAM_ADAPTER_SERVER_ROOT_FILE", notARoot),
 		"no control settings at all": tokens.with("GARAM_ADAPTER_CONTROL_URL", "").
 			with("GARAM_ADAPTER_CONTROL_ROOT_FILE", "").with("GARAM_ADAPTER_PLACEMENT_TOKEN_FILE", ""),
-		"no control address":                    tokens.with("GARAM_ADAPTER_CONTROL_URL", ""),
-		"no control root":                       tokens.with("GARAM_ADAPTER_CONTROL_ROOT_FILE", ""),
-		"no placement token":                    tokens.with("GARAM_ADAPTER_PLACEMENT_TOKEN_FILE", ""),
-		"no outbox beside the control settings": tokens.with("GARAM_ADAPTER_OUTBOX_DIR", ""),
-		"a control address that is not https":   tokens.with("GARAM_ADAPTER_CONTROL_URL", "http://control.example"),
-		"a control root that is not one":        tokens.with("GARAM_ADAPTER_CONTROL_ROOT_FILE", notARoot),
-		"no agent token beside the control one": tokens.with("GARAM_ADAPTER_TOKEN_FILE", ""),
-		"no control token beside the agent one": tokens.with("GARAM_ADAPTER_CONTROL_TOKEN_FILE", ""),
-		"no credential at all":                  tokens.with("GARAM_ADAPTER_TOKEN_FILE", "").with("GARAM_ADAPTER_CONTROL_TOKEN_FILE", ""),
+		"no control address":                         tokens.with("GARAM_ADAPTER_CONTROL_URL", ""),
+		"no control root":                            tokens.with("GARAM_ADAPTER_CONTROL_ROOT_FILE", ""),
+		"no placement token":                         tokens.with("GARAM_ADAPTER_PLACEMENT_TOKEN_FILE", ""),
+		"no outbox beside the control settings":      tokens.with("GARAM_ADAPTER_OUTBOX_DIR", ""),
+		"a control address that is not https":        tokens.with("GARAM_ADAPTER_CONTROL_URL", "http://control.example"),
+		"a control root that is not one":             tokens.with("GARAM_ADAPTER_CONTROL_ROOT_FILE", notARoot),
+		"no bot access token beside the control one": tokens.with("GARAM_ADAPTER_TOKEN_FILE", ""),
+		"no control token beside the bot one":        tokens.with("GARAM_ADAPTER_CONTROL_TOKEN_FILE", ""),
+		"no credential at all":                       tokens.with("GARAM_ADAPTER_TOKEN_FILE", "").with("GARAM_ADAPTER_CONTROL_TOKEN_FILE", ""),
 	}
 	for name, env := range tests {
 		t.Run(name, func(t *testing.T) {

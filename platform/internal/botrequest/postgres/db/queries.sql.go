@@ -28,37 +28,37 @@ func (q *Queries) CountAsked(ctx context.Context, arg CountAskedParams) (int32, 
 	return column_1, err
 }
 
-const createRequestedAgent = `-- name: CreateRequestedAgent :exec
-INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
+const createRequestedBot = `-- name: CreateRequestedBot :exec
+INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
 VALUES ($1, $2, 'pending', 'unknown', now(), now(), $3)
 `
 
-type CreateRequestedAgentParams struct {
+type CreateRequestedBotParams struct {
 	Grn    string
 	OrgGrn string
 	Name   pgtype.Text
 }
 
-// The bot an acceptance creates is an agent of the organization with an
+// The bot an acceptance creates belongs to the organization, with an
 // execution of its own in a lineage holding no credential, which is
-// how every agent garam creates is born (ADR-0080), so its keys are
+// how every bot garam creates is born (ADR-0080), so its keys are
 // issued to it alone.
-func (q *Queries) CreateRequestedAgent(ctx context.Context, arg CreateRequestedAgentParams) error {
-	_, err := q.db.Exec(ctx, createRequestedAgent, arg.Grn, arg.OrgGrn, arg.Name)
+func (q *Queries) CreateRequestedBot(ctx context.Context, arg CreateRequestedBotParams) error {
+	_, err := q.db.Exec(ctx, createRequestedBot, arg.Grn, arg.OrgGrn, arg.Name)
 	return err
 }
 
-const createRequestedAgentExecution = `-- name: CreateRequestedAgentExecution :exec
-INSERT INTO agent_executions (agent_grn, lineage, updated_at) VALUES ($1, $2, now())
+const createRequestedBotExecution = `-- name: CreateRequestedBotExecution :exec
+INSERT INTO bot_executions (bot_grn, lineage, updated_at) VALUES ($1, $2, now())
 `
 
-type CreateRequestedAgentExecutionParams struct {
-	AgentGrn string
-	Lineage  pgtype.UUID
+type CreateRequestedBotExecutionParams struct {
+	BotGrn  string
+	Lineage pgtype.UUID
 }
 
-func (q *Queries) CreateRequestedAgentExecution(ctx context.Context, arg CreateRequestedAgentExecutionParams) error {
-	_, err := q.db.Exec(ctx, createRequestedAgentExecution, arg.AgentGrn, arg.Lineage)
+func (q *Queries) CreateRequestedBotExecution(ctx context.Context, arg CreateRequestedBotExecutionParams) error {
+	_, err := q.db.Exec(ctx, createRequestedBotExecution, arg.BotGrn, arg.Lineage)
 	return err
 }
 

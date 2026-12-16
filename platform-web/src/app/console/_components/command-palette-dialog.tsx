@@ -50,7 +50,7 @@ const OBJECT_KIND: Record<
     open: (id) => `people/${id}`,
     list: "people",
   },
-  agent: {
+  bot: {
     heading: "nav.bots",
     open: (id) => `agents/${id}`,
     list: "agents",
@@ -114,7 +114,13 @@ function ObjectMark({
     case "project":
       return <FolderGit2 />;
     default:
-      return <MemberMark kind={kind} name={object.name} className="size-5" />;
+      return (
+        <MemberMark
+          kind={kind === "bot" ? "agent" : kind}
+          name={object.name}
+          className="size-5"
+        />
+      );
   }
 }
 
