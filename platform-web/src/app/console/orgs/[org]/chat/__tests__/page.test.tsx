@@ -77,7 +77,7 @@ function answer(
 
 const render = (
   withGrn?: string,
-  cursors: { before?: string; new?: string } = {},
+  cursors: { page?: string; new?: string } = {},
 ) =>
   renderServerComponent(
     ChatPage({
@@ -263,26 +263,26 @@ describe("the organization's Chat", () => {
     language.value = "en";
   });
 
-  it("asks for the page a cursor names and links to the older one", async () => {
+  it("asks for the page a token names and links to the older one", async () => {
     const seen: URL[] = [];
     answer(
       { conversations: [], unread: 0 },
       {
         messages: [message("1", BOT, ALICE, "an older word")],
-        next: "41",
+        nextPageToken: "41",
         canPost: true,
       },
       seen,
     );
-    await render(BOT, { before: "99" });
+    await render(BOT, { page: "99" });
 
     const asked = seen.find((url) => url.pathname.endsWith("/chat/messages"));
-    expect(asked?.searchParams.get("before")).toBe("99");
+    expect(asked?.searchParams.get("pageToken")).toBe("99");
     expect(
       screen.getByRole("link", { name: "Earlier messages" }),
     ).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&before=41`,
+      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&page=41`,
     );
     expect(
       screen.getByRole("link", { name: "Back to the latest" }),

@@ -159,9 +159,8 @@ export {
 } from "./api/bot-requests";
 export {
   lookupMyOrgMail,
-  OrgMailLimit,
   type OrgMail,
-  type OrgMailCursor,
+  type OrgMailList,
 } from "./api/org-mail";
 export {
   lookupOrgEvents,

@@ -65,9 +65,9 @@ func TestEventAudit_ReadsOnAuditRead(t *testing.T) {
 
 	f.permit(permission{grn.New("root", user.ServiceType, "reader-sub"), org.ActionAuditRead})
 
-	rec := f.do(t, "GET", "/orgs/"+slug+"/send-events?limit=5&offset=2", "", reader)
+	rec := f.do(t, "GET", "/orgs/"+slug+"/send-events?pageSize=5&pageToken="+listfilter.At(at, "9").Token(), "", reader)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	sends := decodeBody[[]apigen.SendEvent](t, rec)
+	sends := decodeBody[apigen.SendEventPage](t, rec).Events
 	require.Len(t, sends, 2)
 	assert.Equal(t, apigen.SendEventAuthorized, sends[0].Decision)
 	require.NotNil(t, sends[0].MessageId)
@@ -76,12 +76,17 @@ func TestEventAudit_ReadsOnAuditRead(t *testing.T) {
 	assert.True(t, stored.Equal(*sends[0].MessageCreatedAt))
 	assert.Equal(t, apigen.SendEventRefused, sends[1].Decision)
 	assert.Nil(t, sends[1].MessageId, "a refused send names no message")
-	assert.Equal(t, listfilter.Filter{Limit: 5, Offset: 2}, events.filter, "the page the caller asked for reaches the store")
+	assert.Equal(t, listfilter.Filter{Limit: 6, After: listfilter.At(at, "9")}, events.filter,
+		"the page the caller asked for reaches the store, one entry longer to tell whether another follows")
+	assert.Nil(t, decodeBody[apigen.SendEventPage](t, rec).NextPageToken, "two events fill no page of five")
+
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/orgs/"+slug+"/send-events?pageToken=nonsense", "", reader).Code,
+		"a token no page answered is refused")
 	assert.Equal(t, orgGRNOf(slug), events.org)
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/change-events", "", reader)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	changes := decodeBody[[]apigen.ChangeEvent](t, rec)
+	changes := decodeBody[apigen.ChangeEventPage](t, rec).Events
 	require.Len(t, changes, 1)
 	assert.Equal(t, apigen.ChangeEventMemberAdded, changes[0].Change)
 	assert.Equal(t, user1.String(), changes[0].SubjectGrn)

@@ -50,7 +50,9 @@ describe("projects section", () => {
 
   it("shows an empty state rather than a bare table", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/projects`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/projects`, () =>
+        HttpResponse.json({ projects: [] }),
+      ),
     );
 
     await renderServerComponent(ProjectsPage(params("acme")));

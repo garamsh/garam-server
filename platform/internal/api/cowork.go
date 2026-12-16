@@ -10,6 +10,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/document"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -203,15 +204,18 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	nodes, err := s.cowork.Children(r.Context(), c.org, parent, chatQuery(params.After))
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.ChildrenPerPage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)}
-	if len(nodes) == document.ChildrenPerPage {
-		out.Next = &nodes[len(nodes)-1].Name
+	nodes, err := s.cowork.Children(r.Context(), c.org, parent, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
 	}
+	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor { return listfilter.Cursor{ID: n.Name} })
+	out := apigen.CoworkNodeList{Nodes: nodesToAPI(nodes), NextPageToken: next}
 	writeJSON(w, http.StatusOK, out)
 }
 

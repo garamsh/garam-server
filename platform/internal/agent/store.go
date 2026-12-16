@@ -25,7 +25,7 @@ type Store interface {
 	ListByOrg(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*Agent, error)
 	// ListEvents returns the agent's latest changes of state, newest
 	// first, at most limit of them.
-	ListEvents(ctx context.Context, g grn.GRN, limit int) ([]Event, error)
+	ListEvents(ctx context.Context, g grn.GRN, f listfilter.Filter) ([]Event, error)
 	// Assign binds the agent to an assignee at the next epoch,
 	// replacing whichever assignee held it before and ending the
 	// activation its runtime held (ADR-0078).

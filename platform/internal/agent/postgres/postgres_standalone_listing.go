@@ -11,11 +11,20 @@ import (
 	"github.com/garamsh/garam/platform/internal/agent"
 	"github.com/garamsh/garam/platform/internal/agent/postgres/db"
 	"github.com/garamsh/garam/platform/internal/listfilter"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 func (s *Store) ListEnrollments(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]agent.EnrollmentSummary, error) {
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterUUID(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListEnrollments(ctx, db.ListEnrollmentsParams{
-		OrgGrn: org.String(), RowOffset: int32(f.Offset), RowLimit: rowLimit(f.Limit),
+		OrgGrn: org.String(), AfterAt: at, AfterID: id, RowLimit: rowLimit(f.Limit),
 	})
 	if err != nil {
 		return nil, storageError(err, "list enrollments", nil, nil)
@@ -32,8 +41,12 @@ func (s *Store) ListEnrollments(ctx context.Context, org grn.GRN, f listfilter.F
 }
 
 func (s *Store) ListSupervisors(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]agent.SupervisorSummary, error) {
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListSupervisors(ctx, db.ListSupervisorsParams{
-		OrgGrn: org.String(), RowOffset: int32(f.Offset), RowLimit: rowLimit(f.Limit),
+		OrgGrn: org.String(), AfterAt: at, AfterGrn: f.After.ID, RowLimit: rowLimit(f.Limit),
 	})
 	if err != nil {
 		return nil, storageError(err, "list supervisors", nil, nil)

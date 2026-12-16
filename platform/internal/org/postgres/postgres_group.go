@@ -39,9 +39,9 @@ func (s *Store) GetGroup(ctx context.Context, g grn.GRN) (*org.Group, error) {
 // ListGroups returns the Organization's Groups ordered by GRN.
 func (s *Store) ListGroups(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*org.Group, error) {
 	rows, err := s.q.ListGroups(ctx, db.ListGroupsParams{
-		OrgGrn:    orgGRN.String(),
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		OrgGrn:   orgGRN.String(),
+		AfterGrn: f.After.ID,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list groups", nil, nil)
@@ -145,7 +145,7 @@ func (s *Store) ListMemberGroups(ctx context.Context, orgGRN, memberGRN grn.GRN,
 	rows, err := s.q.ListMemberGroups(ctx, db.ListMemberGroupsParams{
 		OrgGrn:    orgGRN.String(),
 		MemberGrn: memberGRN.String(),
-		RowOffset: int32(f.Offset),
+		AfterGrn:  f.After.ID,
 		RowLimit:  limit(f.Limit),
 	})
 	if err != nil {

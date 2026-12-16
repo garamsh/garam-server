@@ -6,6 +6,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
@@ -64,7 +65,7 @@ func (s *Store) Memory(ctx context.Context, org, bot grn.GRN, parent, query stri
 		}
 		return s.search(ctx, org, at, query, reach)
 	}
-	return s.children(ctx, org, at, "", reach)
+	return s.children(ctx, org, at, listfilter.Filter{Limit: document.ChildrenPerPage}, reach)
 }
 
 // MemoryNode implements document.MemoryStore.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // An organization's Cowork is a tree of nodes (ADR-0287). Every node is
@@ -280,7 +281,7 @@ type NodeStore interface {
 	ShareStore
 	// Children answers a page of the nodes in the drawer at parent, ''
 	// for the top, by name; after is the name the page before ended at.
-	Children(ctx context.Context, org grn.GRN, parent, after string) ([]Node, error)
+	Children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter) ([]Node, error)
 	// Node answers a node with its body.
 	Node(ctx context.Context, org grn.GRN, id string) (Node, error)
 	CreateNode(ctx context.Context, org grn.GRN, author string, d NodeDraft) (Node, error)

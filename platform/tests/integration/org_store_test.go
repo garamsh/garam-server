@@ -553,9 +553,9 @@ func TestOrgStore_ListOrgsPagesEveryOrg(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []grn.GRN{acme}, grnsOf(page), "the limit takes the first page and stops")
 
-	page, err = s.ListOrgs(ctx, listfilter.Filter{Offset: 1})
-	require.NoError(t, err)
-	assert.Equal(t, []grn.GRN{globex}, grnsOf(page), "the offset skips the first org")
+	walked := pagesOf(t, 1, func(f listfilter.Filter) ([]*org.Organization, error) { return s.ListOrgs(ctx, f) },
+		func(o *org.Organization) listfilter.Cursor { return listfilter.Cursor{ID: o.GRN.String()} })
+	assert.Equal(t, grnsOf(all), grnsOf(walked), "a page at a time, each org once and none skipped")
 }
 
 // TestOrgStore_GroupQueriesStayInsideTheirGroupAndOrg runs
@@ -704,9 +704,9 @@ func TestOrgStore_ProjectQueriesStayInsideTheirProjectAndOrg(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []grn.GRN{apiAcme}, grnsOf(page), "the limit takes the first page and stops")
 
-		page, err = s.ListProjects(ctx, acme, listfilter.Filter{Offset: 1})
-		require.NoError(t, err)
-		assert.Equal(t, []grn.GRN{webAcme}, grnsOf(page), "the offset skips the first project")
+		walked := pagesOf(t, 1, func(f listfilter.Filter) ([]*org.Project, error) { return s.ListProjects(ctx, acme, f) },
+			func(p *org.Project) listfilter.Cursor { return listfilter.Cursor{ID: p.GRN.String()} })
+		assert.Equal(t, grnsOf(list), grnsOf(walked), "a page at a time, each project once and none skipped")
 	})
 
 	t.Run("a project's members are the ones inside the project asked about", func(t *testing.T) {

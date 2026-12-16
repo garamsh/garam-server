@@ -144,7 +144,9 @@ describe("team page", () => {
     server.use(
       membersAre(first, second),
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([reportedAgent, { ...reportedAgent, grn: second }]),
+        HttpResponse.json({
+          agents: [reportedAgent, { ...reportedAgent, grn: second }],
+        }),
       ),
       http.delete(`${MEMBERS}/:member`, ({ params }) => {
         removed.push(decodeURIComponent(String(params.member)));

@@ -52,7 +52,9 @@ describe("teams section", () => {
 
   it("shows an empty state rather than a bare list", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/groups`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        HttpResponse.json({ groups: [] }),
+      ),
     );
 
     await renderServerComponent(TeamsPage(params("acme")));

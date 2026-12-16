@@ -19,7 +19,7 @@ const message = (body: string) => ({
   sentAt: "2026-12-13T09:00:00Z",
 });
 
-/** The organization's chat answering what is read before a cursor. */
+/** The organization's chat answering the page a token names. */
 function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
   server.use(
     http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
@@ -30,19 +30,23 @@ function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
       HttpResponse.json([aliceMembership]),
     ),
     http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
-      HttpResponse.json([
-        {
-          grn: ENG,
-          orgGrn: "grn:root/iam/org/acme",
-          name: "Engineers",
-          roles: [],
-        },
-      ]),
+      HttpResponse.json({
+        groups: [
+          {
+            grn: ENG,
+            orgGrn: "grn:root/iam/org/acme",
+            name: "Engineers",
+            roles: [],
+          },
+        ],
+      }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
+    http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      HttpResponse.json({ agents: [] }),
+    ),
   );
 }
 
@@ -61,7 +65,7 @@ describe("moreChats", () => {
             },
             { with: OLD, group: false, unread: 0 },
           ],
-          next: "cursor-3",
+          nextPageToken: "cursor-3",
           unread: 4,
         }),
       seen,
@@ -69,8 +73,8 @@ describe("moreChats", () => {
 
     const page = await moreChats("acme", "cursor-2");
 
-    expect(seen, "the cursor goes to the server as `before`").toEqual([
-      "?before=cursor-2",
+    expect(seen, "the cursor goes to the server as `pageToken`").toEqual([
+      "?pageToken=cursor-2",
     ]);
     expect(page?.next).toBe("cursor-3");
     expect(page?.unread).toBe(4);
@@ -84,7 +88,7 @@ describe("moreChats", () => {
     expect(page?.rows[1]).toMatchObject({ name: "old", last: null });
   });
 
-  it("is the end of the list where the page has no next cursor", async () => {
+  it("is the end of the list where the page has no next page token", async () => {
     answer(() => HttpResponse.json({ conversations: [], unread: 0 }));
 
     expect(await moreChats("acme", "cursor-2")).toEqual({

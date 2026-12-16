@@ -178,10 +178,10 @@ func TestAgentStore_ListsTheOrgsOwnAgents(t *testing.T) {
 	assert.Equal(t, []grn.GRN{listed[0].GRN}, []grn.GRN{page[0].GRN}, "the limit takes the first page and stops")
 	require.Len(t, page, 1)
 
-	page, err = s.ListByOrg(ctx, acme, listfilter.Filter{Offset: 1})
-	require.NoError(t, err)
-	require.Len(t, page, 1)
-	assert.Equal(t, listed[1].GRN, page[0].GRN, "the offset skips the first agent")
+	walked := pagesOf(t, 1, func(f listfilter.Filter) ([]*agent.Agent, error) { return s.ListByOrg(ctx, acme, f) },
+		func(a *agent.Agent) listfilter.Cursor { return listfilter.Cursor{ID: a.GRN.String()} })
+	require.Len(t, walked, 2, "a page at a time, each agent once and none skipped")
+	assert.Equal(t, []grn.GRN{listed[0].GRN, listed[1].GRN}, []grn.GRN{walked[0].GRN, walked[1].GRN})
 
 	byGRN := map[grn.GRN]*agent.Agent{}
 	for _, a := range listed {

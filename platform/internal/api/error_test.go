@@ -216,16 +216,16 @@ const marker = "MARKER-abc"
 func TestBindingError_NamesTheParameterAndNotTheValue(t *testing.T) {
 	f := newFixture(t)
 
-	rec := f.do(t, "GET", "/orgs?limit="+marker, "")
+	rec := f.do(t, "GET", "/orgs?pageSize="+marker, "")
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 	assert.Equal(t, problem(http.StatusBadRequest, "invalid_argument",
-		"parameter limit is not in the required format"), decodeBody[apigen.Error](t, rec))
+		"parameter pageSize is not in the required format"), decodeBody[apigen.Error](t, rec))
 	assert.NotContains(t, rec.Body.String(), marker,
 		"the body repeats what the caller submitted")
 
-	control := f.do(t, "GET", "/orgs?limit=7", "")
+	control := f.do(t, "GET", "/orgs?pageSize=7", "")
 	assert.Equal(t, http.StatusUnauthorized, control.Code,
 		"a value that parses binds, and the request reaches the session check")
 }

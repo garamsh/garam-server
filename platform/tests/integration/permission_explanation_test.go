@@ -104,14 +104,14 @@ func (s *explainStack) explain(t *testing.T, cookie *http.Cookie, action string)
 }
 
 // holders asks one page of who holds action on acme itself, as cookie.
-func (s *explainStack) holders(t *testing.T, cookie *http.Cookie, action string, limit, offset string) (int, apigen.PermissionHolders, string) {
+func (s *explainStack) holders(t *testing.T, cookie *http.Cookie, action string, size, token string) (int, apigen.PermissionHolders, string) {
 	t.Helper()
 	q := url.Values{"action": {action}}
-	if limit != "" {
-		q.Set("limit", limit)
+	if size != "" {
+		q.Set("pageSize", size)
 	}
-	if offset != "" {
-		q.Set("offset", offset)
+	if token != "" {
+		q.Set("pageToken", token)
 	}
 	status, body := s.get(t, "/v1/orgs/acme/permission-holders", q, cookie)
 	var answer apigen.PermissionHolders
@@ -186,14 +186,13 @@ func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 	assert.Equal(t, []string{s.adaGRN.String()}, grns(first.Holders))
 	assert.Equal(t, apigen.HolderUser, first.Holders[0].Type)
 	assert.Equal(t, ptr("ada"), first.Holders[0].Nickname)
-	require.NotNil(t, first.NextOffset)
-	assert.Equal(t, 2, *first.NextOffset)
+	require.NotNil(t, first.NextPageToken)
 
-	status, second, body := s.holders(t, s.bob, org.ActionConsentRead, "2", "2")
+	status, second, body := s.holders(t, s.bob, org.ActionConsentRead, "2", *first.NextPageToken)
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.agent.String()}, grns(second.Holders))
 	assert.Equal(t, apigen.HolderAgent, second.Holders[0].Type)
-	assert.Nil(t, second.NextOffset, "the second page is the last")
+	assert.Nil(t, second.NextPageToken, "the second page is the last")
 }
 
 // TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem denies
@@ -216,8 +215,9 @@ func TestListPermissionHolders_ListsAgentsOnlyToWhoMayReadThem(t *testing.T) {
 // TestListPermissionHolders_Refusals holds each refusal beside the
 // request that differs from it in the one thing refused: a caller
 // denied iam:org.member-list beside one holding it, an action decided
-// at its operation beside one Check decides, and a page past fifty
-// beside a page of fifty.
+// at its operation beside one Check decides, and a negative page size
+// and a page token no page answered beside a size past fifty, which is
+// the bound and no refusal.
 func TestListPermissionHolders_Refusals(t *testing.T) {
 	s := newExplainStack(t)
 	s.decisions.forbid(s.carolGRN, org.ActionOrgMemberList)
@@ -231,7 +231,9 @@ func TestListPermissionHolders_Refusals(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, body)
 
 	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "51", "")
+	assert.Equal(t, http.StatusOK, status, "a page past fifty is a page of fifty: %s", body)
+	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "-1", "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
-	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "50", "")
-	assert.Equal(t, http.StatusOK, status, body)
+	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "", "bm9uc2Vuc2U")
+	assert.Equal(t, http.StatusBadRequest, status, body)
 }

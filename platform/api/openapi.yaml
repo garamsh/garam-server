@@ -37,6 +37,15 @@ info:
     members; a client branches on `kind` and `reason`, never on
     `detail` (ADR-0327).
 
+    Every list pages one way: a caller asks `pageSize` entries, at most
+    the list's bound and the bound where absent or 0, and reads the
+    next page by sending the `nextPageToken` a page answered as
+    `pageToken`. A token is opaque, names the last entry of its page
+    by the value the list is ordered by and its id, so entries that
+    share that value are neither skipped nor repeated between pages,
+    and one no page of the list answered is refused with 400. A page
+    without `nextPageToken` is the last (ADR-0329).
+
     Every path here is under `/v1` except the issuer's
     `/.well-known/openid-configuration`, `/oauth/jwks` and
     `/oauth/token`, which stay where OpenID Connect discovery puts them
@@ -828,17 +837,15 @@ paths:
       tags: [org]
       summary: List organizations the caller belongs to.
       parameters:
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The caller's organizations.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Organization'
+                $ref: '#/components/schemas/OrganizationPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1102,10 +1109,10 @@ paths:
 
         The candidates are the organization's members in ascending GRN
         order followed by its agents in ascending GRN order. A page asks
-        `limit` of them from `offset`, at most fifty, and answers those
-        the policy service allows, so a page may hold fewer holders than
-        it asked candidates, none at all among them. `nextOffset` is
-        where the next page starts, and absent on the last.
+        `pageSize` of them, at most fifty, and answers those the policy
+        service allows, so a page may hold fewer holders than it asked
+        candidates, none at all among them. `nextPageToken` reads the
+        next page, and is absent on the last.
 
 
         Only actions the policy service's decision alone decides are
@@ -1119,19 +1126,8 @@ paths:
         - $ref: '#/components/parameters/permissionAction'
         - $ref: '#/components/parameters/permissionResourceType'
         - $ref: '#/components/parameters/permissionResourceId'
-        - name: limit
-          in: query
-          description: >-
-            How many candidates to ask, from 1 to 50; 50 when absent.
-            Unlike the `limit` other lists share, 0 is refused rather
-            than read as no limit, because each candidate costs the
-            policy service a decision.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 50
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The holders among the candidates this page asked.
@@ -1384,13 +1380,13 @@ paths:
         names the caller alone: who else belongs to a group is
         `listGroupMembers`', which is authorized per group.
         Leaves out each group whose own `iam:group.read` the caller is denied. The
-        page is filtered as read: `limit` and `offset` count stored
-        entries, so a page can hold fewer than `limit` with more after
-        it, and only an empty page is the end.
+        page is filtered as read: `pageSize` counts stored entries, so a
+        page can hold fewer than `pageSize` with more after it, and only
+        a page without `nextPageToken` is the last.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
         - name: member
           in: query
           description: >-
@@ -1405,9 +1401,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Group'
+                $ref: '#/components/schemas/GroupPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1594,22 +1588,20 @@ paths:
       description: >-
         Authorized on `iam:project.read` on the organization. Leaves out each
         project whose own `iam:project.read` the caller is denied. The page is
-        filtered as read: `limit` and `offset` count stored entries, so
-        a page can hold fewer than `limit` with more after it, and only
-        an empty page is the end.
+        filtered as read: `pageSize` counts stored entries, so a page can
+        hold fewer than `pageSize` with more after it, and only a page
+        without `nextPageToken` is the last.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's projects.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Project'
+                $ref: '#/components/schemas/ProjectPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1769,22 +1761,20 @@ paths:
       description: >-
         Authorized on `iam:bot.read` on the organization. Leaves out each
         agent whose own `iam:bot.read` the caller is denied. The page is
-        filtered as read: `limit` and `offset` count stored entries, so
-        a page can hold fewer than `limit` with more after it, and only
-        an empty page is the end.
+        filtered as read: `pageSize` counts stored entries, so a page can
+        hold fewer than `pageSize` with more after it, and only a page
+        without `nextPageToken` is the last.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's agents.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Agent'
+                $ref: '#/components/schemas/AgentPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1802,20 +1792,19 @@ paths:
         The latest changes of the agent's provisioning and runtime
         states, newest first: what each was and what it became, and when
         the report that changed it landed. A report that repeats a state
-        is not an event. `limit` defaults to 20 and is at most 100.
+        is not an event. A page holds at most 100.
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/agent'
-        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The events, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AgentEvent'
+                $ref: '#/components/schemas/AgentEventPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -1982,21 +1971,19 @@ paths:
 
         Authorization is `iam:bot.read` on the organization, decided from
         current membership, roles, groups and persisted policies, as the
-        writes beside it are decided; an explicit Deny wins. Paged by
-        `limit` and `offset` like every other list.
+        writes beside it are decided; an explicit Deny wins. Oldest
+        first, at most 100 to a page.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's approvals.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AgentEnrollmentListing'
+                $ref: '#/components/schemas/AgentEnrollmentPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2109,17 +2096,15 @@ paths:
         Authorization and paging are `listAgentEnrollments`'.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's supervisors.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AgentSupervisor'
+                $ref: '#/components/schemas/AgentSupervisorPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2172,7 +2157,7 @@ paths:
         operator, agent or supervisor of the organization (ADR-0114):
         each issuance, renewal and refusal of a supervisor's credential
         or an agent token, and of a certificate before garam stopped
-        issuing them (ADR-0118), newest first, paged by `limit` and `offset` like every other list.
+        issuing them (ADR-0118), newest first, at most 100 to a page.
 
 
         An event names what was decided and, for a certificate, its
@@ -2204,17 +2189,15 @@ paths:
           description: The GRN of the operator, agent or supervisor.
           schema:
             type: string
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The subject's credential events, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CredentialEvent'
+                $ref: '#/components/schemas/CredentialEventPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2229,8 +2212,8 @@ paths:
       description: >-
         Answers the send events garam recorded in the transaction of
         each send's outcome (ADR-0106) where the organization is the
-        sender's or the recipient's, newest first, paged by `limit` and
-        `offset` like every other list. An event names the sender, the
+        sender's or the recipient's, newest first, at most 100 to a
+        page. An event names the sender, the
         recipient and whether garam authorized the send; an authorized
         one names the message it stored and when, and a refused one
         names none. No event carries a body.
@@ -2241,17 +2224,15 @@ paths:
         it refuses is answered 403.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's send events, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SendEvent'
+                $ref: '#/components/schemas/SendEventPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2267,8 +2248,8 @@ paths:
       summary: List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
       description: >-
         Answers the organization's creation and each member added,
-        removed or given another role, newest first, paged by `limit`
-        and `offset` (ADR-0201). Each is recorded in the transaction of
+        removed or given another role, newest first, at most 100 to a
+        page (ADR-0201). Each is recorded in the transaction of
         the change itself. A membership that goes because its
         organization is deleted is not an event: the events go with the
         organization.
@@ -2277,17 +2258,15 @@ paths:
         Authorized as the send events are.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The organization's change events, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ChangeEvent'
+                $ref: '#/components/schemas/ChangeEventPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -3016,17 +2995,10 @@ paths:
       tags: [registration]
       summary: List the replies registered bots sent the signed-in person.
       description: >-
-        Newest first, at most 100. A caller reaches older replies by
-        asking again with `before` set to the oldest `createdAt` it
-        holds.
+        Newest first, at most 100 to a page.
       parameters:
-        - name: before
-          in: query
-          required: false
-          description: Only replies stored before this time.
-          schema:
-            type: string
-            format: date-time
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The replies.
@@ -3761,7 +3733,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
-        - $ref: '#/components/parameters/chatBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       security:
         - registeredBotCredential: []
       responses:
@@ -3787,14 +3760,14 @@ paths:
       description: >-
         The same answer `listChatMessages` gives a member, for the bot: a
         page of 50 messages, oldest first, of its chat with a member or
-        another bot, or of a group it is in, with `before` and `next` as
-        there. A participant who has left keeps the chat readable with
+        another bot, or of a group it is in, paged as there. A participant who has left keeps the chat readable with
         `canPost` false.
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
         - $ref: '#/components/parameters/chatWith'
-        - $ref: '#/components/parameters/chatBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       security:
         - registeredBotCredential: []
       responses:
@@ -4060,21 +4033,14 @@ paths:
       tags: [registration]
       summary: Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
       description: >-
-        Newest first, at most 100; a caller reaches older entries by
-        asking again with `before` set to the oldest `openedAt` it holds.
-        Authorized as `iam:bot.register` on the organization, so the
+        Newest first, at most 100 to a page. Authorized as `iam:bot.register` on the organization, so the
         administrators who accepted the bot read it and its owner does
         not. Entries stay after the registration ends.
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
-        - name: before
-          in: query
-          required: false
-          description: Only entries opened before this time.
-          schema:
-            type: string
-            format: date-time
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The entries.
@@ -4100,16 +4066,13 @@ paths:
         or ended, newest first, with the name of the bot each opened
         (ADR-0282). It answers what `listRegisteredBotAccess` answers for
         one bot, so an administrator reads the organization's record in
-        one call. At most `limit` entries, 100 at most and by default;
-        a caller reaches older ones by asking again with `before` set to
-        the oldest `openedAt` it holds. Authorized as `iam:bot.register`
+        one call. At most 100 entries to a page. Authorized as `iam:bot.register`
         on the organization, like the per-bot read: a member who is not
         an administrator is refused with 403.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/pageBefore'
-        - $ref: '#/components/parameters/pageBeforeId'
-        - $ref: '#/components/parameters/pageLimit'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The entries.
@@ -4137,15 +4100,14 @@ paths:
         registered or ended, and mail sent to every member, newest first
         (ADR-0282). Each names who it concerns, what and when. It is read
         off the records that hold the facts, and it holds no policy write
-        or denial: those are the audit records. At most `limit` events,
-        100 at most and by default; older ones are reached with `before`.
+        or denial: those are the audit records. At most 100 events to a
+        page.
         Authorized as `iam:event.read` on the organization, which
         administrators hold: a member is refused with 403.
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/pageBefore'
-        - $ref: '#/components/parameters/pageBeforeId'
-        - $ref: '#/components/parameters/pageLimit'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The events.
@@ -4208,11 +4170,10 @@ paths:
       description: >-
         Newest first, from every organization the caller was a member of
         when it was sent, including one they have since left. At most
-        100; older ones are reached with `before`.
+        100 to a page.
       parameters:
-        - $ref: '#/components/parameters/pageBefore'
-        - $ref: '#/components/parameters/pageBeforeId'
-        - $ref: '#/components/parameters/pageLimit'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The mail.
@@ -6068,17 +6029,15 @@ paths:
         (ADR-0136).
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/limit'
-        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The pending invitations.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PendingInvitation'
+                $ref: '#/components/schemas/PendingInvitationPage'
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -6219,13 +6178,13 @@ paths:
         each with a member or bot who wrote to the caller or was written to by
         them, and each group the caller is in, with its last message and how
         many the caller has not read. A group nobody has written in has no last
-        message and comes last. `next` of a page is the `before` of the one
-        after it, and is absent on the last. `unread` counts every
+        message and comes last. `unread` counts every
         conversation, not only the page. The conversations of other members
         are not listed, whatever their role (ADR-0274).
       parameters:
         - $ref: '#/components/parameters/org'
-        - $ref: '#/components/parameters/chatBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The conversations.
@@ -6248,9 +6207,8 @@ paths:
       summary: Read one conversation. Requires `iam:chat.read`.
       description: >-
         A page of 50 messages, oldest first, of the caller's chat with a member
-        or bot, or of a group the caller is in: the latest page, or with
-        `before` the page just older than that cursor. `next` is the `before`
-        of the page older than this one, and is absent when there is none.
+        or bot, or of a group the caller is in: the latest page first, and
+        with `pageToken` the page just older than the one that answered it.
         `with` is the GRN of the other participant or of the group and is a
         query parameter because a GRN holds `/`. A member or bot who has left
         keeps the chat readable to the caller, with `canPost` false. A member
@@ -6259,7 +6217,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/chatWith'
-        - $ref: '#/components/parameters/chatBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The messages.
@@ -6389,8 +6348,7 @@ paths:
       summary: List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
       description: >-
         The nodes in the drawer at `parent`, the top where absent, by name and
-        without their bodies, 200 to a page; `next` of a page is the `after` of
-        the one after it. The top holds the reserved drawers `.trash` and
+        without their bodies, 200 to a page. The top holds the reserved drawers `.trash` and
         `.memory`; nothing under `.memory` is listed here, since a bot's memory
         is the bot's and its owner's (ADR-0287).
       parameters:
@@ -6402,13 +6360,8 @@ paths:
           schema:
             type: string
             maxLength: 1000
-        - name: after
-          in: query
-          required: false
-          description: The name the page before ended at.
-          schema:
-            type: string
-            maxLength: 200
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The nodes.
@@ -7246,13 +7199,14 @@ paths:
       tags: [cowork]
       summary: Read a chat room. Requires `iam:document.read`.
       description: >-
-        A page of 50 messages of the room, oldest first: the latest, or
-        the one before `before`, which is the `next` of the page after it
+        A page of 50 messages of the room, oldest first: the latest, and
+        with `pageToken` the one just older than the page that answered it
         (ADR-0293).
       parameters:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/coworkNode'
-        - $ref: '#/components/parameters/coworkRoomBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       responses:
         '200':
           description: The messages.
@@ -7430,7 +7384,8 @@ paths:
         - $ref: '#/components/parameters/org'
         - $ref: '#/components/parameters/registeredBotSlug'
         - $ref: '#/components/parameters/coworkNode'
-        - $ref: '#/components/parameters/coworkRoomBefore'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/pageToken'
       security:
         - registeredBotCredential: []
       responses:
@@ -9519,15 +9474,6 @@ components:
       description: The GRN of the other member or bot, or of the group.
       schema:
         type: string
-    chatBefore:
-      name: before
-      in: query
-      required: false
-      description: >-
-        The `next` of the page before, to read the page after it. Opaque.
-      schema:
-        type: string
-        maxLength: 512
     chatUpTo:
       name: upTo
       in: query
@@ -9553,14 +9499,6 @@ components:
       schema:
         type: string
         maxLength: 64
-    coworkRoomBefore:
-      name: before
-      in: query
-      required: false
-      description: The `next` of the later page; the latest page where absent.
-      schema:
-        type: string
-        maxLength: 32
     coworkCopySource:
       name: source
       in: path
@@ -9811,43 +9749,6 @@ components:
         `resourceType`.
       schema:
         type: string
-    pageBefore:
-      name: before
-      in: query
-      required: false
-      description: Only what happened before this time.
-      schema:
-        type: string
-        format: date-time
-    pageBeforeId:
-      name: beforeId
-      in: query
-      required: false
-      description: >-
-        With `before`, the id of the oldest entry held: only what is older
-        than that entry, so entries of one instant are neither skipped nor
-        repeated between pages.
-      schema:
-        type: string
-        maxLength: 200
-    pageLimit:
-      name: limit
-      in: query
-      required: false
-      description: At most this many, 1 to 100.
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 100
-    limit:
-      name: limit
-      in: query
-      schema:
-        type: integer
-        minimum: 0
-        default: 0
-      description: Maximum entries to return; 0 means no limit.
     pageSize:
       name: pageSize
       in: query
@@ -9857,21 +9758,18 @@ components:
         minimum: 0
         default: 0
       description: >-
-        Maximum records to return; 0 and anything above the policy
-        service's bound mean the bound.
+        At most this many entries; 0, and anything above the list's
+        bound, mean the bound.
     pageToken:
       name: pageToken
       in: query
       schema:
         type: string
-      description: The previous page's `nextPageToken`; absent for the first.
-    offset:
-      name: offset
-      in: query
-      schema:
-        type: integer
-        minimum: 0
-        default: 0
+        maxLength: 1024
+      description: >-
+        The previous page's `nextPageToken`, opaque; absent for the
+        first page. A token no page of this list answered is refused
+        with 400.
   schemas:
     DeviceCodeRequest:
       type: object
@@ -10752,9 +10650,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PermissionHolder'
-        nextOffset:
-          type: integer
-          description: The offset of the next page; absent on the last.
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     PermissionHolder:
       type: object
       required: [type, grn]
@@ -11002,6 +10900,127 @@ components:
           type: string
           format: date-time
           description: The first second of the UTC day an overflow record holds.
+    OrganizationPage:
+      type: object
+      required: [organizations]
+      properties:
+        organizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    GroupPage:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    ProjectPage:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    AgentPage:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    AgentEnrollmentPage:
+      type: object
+      required: [enrollments]
+      properties:
+        enrollments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentEnrollmentListing'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    AgentSupervisorPage:
+      type: object
+      required: [supervisors]
+      properties:
+        supervisors:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSupervisor'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    CredentialEventPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CredentialEvent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    SendEventPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/SendEvent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    ChangeEventPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangeEvent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    PendingInvitationPage:
+      type: object
+      required: [invitations]
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingInvitation'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
+    AgentEventPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentEvent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     AuditRecordPage:
       type: object
       required: [records]
@@ -12458,6 +12477,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BotAccess'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     OrgBotAccess:
       type: object
       required: [id, bot, botName, actor, target, openedAt, recordedAt]
@@ -12489,6 +12511,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrgBotAccess'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     OrgEvent:
       type: object
       required: [id, kind, who, whoName, detail, at]
@@ -12519,6 +12544,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrgEvent'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     OrgMailBody:
       type: object
       required: [subject, body]
@@ -12574,6 +12602,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrgMail'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     BotMailList:
       type: object
       required: [mail]
@@ -12582,6 +12613,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BotMail'
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     ModelKeyLimits:
       type: object
       description: >-
@@ -13349,15 +13383,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChatMessage'
-        next:
-          type: string
-          description: The `before` of the page of older messages, absent when there is none.
         canPost:
           type: boolean
           description: >-
             Whether the other participant is still one, or the group still the
             caller's, so that a message to them is accepted. The caller's own
             `iam:chat.post` is separate.
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     Conversation:
       type: object
       required: [with, group, unread]
@@ -13380,13 +13414,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Conversation'
-        next:
-          type: string
-          description: The `before` of the next page of conversations, absent on the last.
         unread:
           type: integer
           minimum: 0
           description: How many messages across all the caller's conversations the caller has not read.
+        nextPageToken:
+          type: string
+          description: Reads the next page; absent at the end.
     ChatBot:
       type: object
       required: [grn, name, namespace, instance, instanceName, defaultCluster]
@@ -13642,9 +13676,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CoworkNode'
-        next:
+        nextPageToken:
           type: string
-          description: The `after` of the next page, absent on the last.
+          description: Reads the next page; absent at the end.
     CoworkNodeDraft:
       type: object
       required: [name]
@@ -13791,9 +13825,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CoworkRoomMessage'
-        next:
+        nextPageToken:
           type: string
-          description: The `before` of the page of older messages, absent on the first.
+          description: Reads the next page; absent at the end.
     CoworkRoomMessageDraft:
       type: object
       required: [body]

@@ -10,8 +10,9 @@ import (
 
 // evaluationsPerCall is the most questions the policy service answers
 // in one Evaluations call (MAX_EVALUATIONS in its policy_service.rs).
-// A page longer than that, which a list asked without a limit can be,
-// is asked in as many calls as it takes.
+// A list's page is bounded well below it, but a search, which matches
+// a whole list before it shows a few, can ask more, in as many calls as
+// it takes.
 const evaluationsPerCall = 1000
 
 // visible answers the items of a page that c may take action on, each
@@ -22,7 +23,7 @@ const evaluationsPerCall = 1000
 // questions are probes: a denial that only hides an item is not
 // recorded as an attempt (ADR-0148 item 2). An error of the service is
 // unavailable, never an allow and never an empty page. The page is
-// filtered as read, so it can come back shorter than its limit with
+// filtered as read, so it can come back shorter than its size with
 // more after it.
 func visible[T any](s *Server, r *http.Request, c *caller, action string, items []T, object func(T) grn.GRN) ([]T, error) {
 	out := make([]T, 0, len(items))

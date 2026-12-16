@@ -16,7 +16,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 var _ document.NodeStore = (*Store)(nil)
@@ -285,18 +287,18 @@ func refreshSize(ctx context.Context, q *db.Queries, id pgtype.UUID) (int64, err
 }
 
 // Children implements document.NodeStore.
-func (s *Store) Children(ctx context.Context, org grn.GRN, parent, after string) ([]document.Node, error) {
-	return s.children(ctx, org, parent, after, "")
+func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter) ([]document.Node, error) {
+	return s.children(ctx, org, parent, f, "")
 }
 
-func (s *Store) children(ctx context.Context, org grn.GRN, parent, after, reach string) ([]document.Node, error) {
+func (s *Store) children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter, reach string) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "list nodes", func(q *db.Queries) error {
 		if _, err := drawerAt(ctx, q, org, parent, reach); err != nil {
 			return err
 		}
 		rows, err := q.ListNodeChildren(ctx, db.ListNodeChildrenParams{
-			OrgGrn: org.String(), Parent: parent, After: after, Max: document.ChildrenPerPage,
+			OrgGrn: org.String(), Parent: parent, After: f.After.ID, Max: pgxtype.Rows(f.Limit),
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "list nodes", nil, nil)

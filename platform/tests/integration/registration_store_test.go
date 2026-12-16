@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 	"github.com/garamsh/garam/platform/internal/registration"
@@ -100,7 +101,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	reply, err := w.store.Reply(ctx, b.GRN, m.ID, "hi back")
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, reply.InReplyTo)
-	replies, err := w.store.Replies(ctx, w.sender, time.Now().Add(time.Minute), registration.MaxMail)
+	replies, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, replies, 1)
 	require.NoError(t, w.store.Take(ctx, b.GRN, m.ID))
@@ -122,7 +123,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	assert.Empty(t, listed)
 	_, err = w.store.Send(ctx, b.GRN, w.sender, "after the end")
 	assert.ErrorIs(t, err, registration.ErrNotActive)
-	replies, err = w.store.Replies(ctx, w.sender, time.Now().Add(time.Minute), registration.MaxMail)
+	replies, err = w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, replies, "after the end nobody reads the mail, which stays with the organization")
 	_, err = w.store.Send(ctx, registration.NewBotGRN(w.org, "reg-missing"), w.sender, "x")
@@ -220,12 +221,12 @@ func TestRegistrationStore_HoldsItsLimits(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.store.Reply(ctx, mailer.GRN, firstMail.ID, "two")
 	assert.ErrorIs(t, err, registration.ErrAnswered, "mail is answered once")
-	newest, err := w.store.Replies(ctx, w.owner, time.Now().Add(time.Minute), 1)
+	newest, err := w.store.Replies(ctx, w.owner, listfilter.Filter{Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, newest, 1)
-	older, err := w.store.Replies(ctx, w.owner, newest[0].CreatedAt, registration.MaxMail)
+	older, err := w.store.Replies(ctx, w.owner, listfilter.Filter{After: listfilter.At(newest[0].CreatedAt, newest[0].ID)})
 	require.NoError(t, err)
-	assert.Empty(t, older, "a page before the oldest reply holds none")
+	assert.Empty(t, older, "a page after the oldest reply holds none")
 }
 
 // TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies holds against
@@ -266,17 +267,35 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.store.Reply(ctx, b.GRN, m.ID, "hello")
 	require.NoError(t, err)
-	got, err := w.store.Replies(ctx, w.sender, time.Now().Add(time.Minute), registration.MaxMail)
+	got, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Len(t, got, 1, "a member reads the replies of an active bot")
-	got, err = w.store.Replies(ctx, w.owner, time.Now().Add(time.Minute), registration.MaxMail)
+
+	// Replies of one instant page by their id, none twice and none
+	// left out (#2957).
+	for _, body := range []string{"a", "b", "c"} {
+		m, err := w.store.Send(ctx, b.GRN, w.sender, body)
+		require.NoError(t, err)
+		_, err = w.store.Reply(ctx, b.GRN, m.ID, body)
+		require.NoError(t, err)
+	}
+	_, err = w.pool.Exec(ctx, `UPDATE registered_bot_mail SET created_at = $2 WHERE person_grn = $1 AND direction = 'out'`,
+		w.sender.String(), got[0].CreatedAt)
+	require.NoError(t, err)
+	all, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
+	require.NoError(t, err)
+	require.Len(t, all, 4)
+	walked := pagesOf(t, 1, func(f listfilter.Filter) ([]registration.Mail, error) { return w.store.Replies(ctx, w.sender, f) },
+		func(m registration.Mail) listfilter.Cursor { return listfilter.At(m.CreatedAt, m.ID) })
+	assert.Equal(t, all, walked)
+	got, err = w.store.Replies(ctx, w.owner, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, got, "the owner reads no one else's mail")
 
 	require.NoError(t, w.store.End(ctx, b.GRN))
 	_, err = w.store.SetRunsOn(ctx, b.GRN, w.owner, registration.RunsOnMemberPC)
 	assert.ErrorIs(t, err, registration.ErrWrongState)
-	got, err = w.store.Replies(ctx, w.sender, time.Now().Add(time.Minute), registration.MaxMail)
+	got, err = w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, got, "after the end nobody reads the replies")
 }
@@ -327,13 +346,13 @@ func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *t
 	got, err := w.store.Authenticate(ctx, first.Hash)
 	require.NoError(t, err)
 	assert.Equal(t, b.GRN, got)
-	none, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	none, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, none, "the first collection writes no entry")
 	second := issue(t, w, b)
 	_, err = w.store.Authenticate(ctx, first.Hash)
 	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a rotation revokes the old at once")
-	rotations, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	rotations, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, rotations, 1, "and is written to the access record")
 	assert.Equal(t, registration.TargetCredential, rotations[0].Target)
@@ -381,7 +400,7 @@ func TestRegistrationStore_RemovalAndLeavingRevokeTheCredential(t *testing.T) {
 			require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, authorizedAs))
 			_, err = w.store.Authenticate(ctx, c.Hash)
 			assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
-			entries, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+			entries, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 			require.NoError(t, err)
 			assert.Empty(t, entries, "the registrant's registration and what hangs on it go with them")
 		})
@@ -404,19 +423,20 @@ func TestRegistrationStore_TheAccessRecordKeepsWhoOpenedTheBot(t *testing.T) {
 		{registration.ActorPersonalBot, registration.TargetChat},
 		{registration.ActorOwner, registration.TargetChat},
 	} {
-		a, err := w.store.RecordAccess(ctx, b.GRN, step.actor, step.target, base.Add(time.Duration(i)*time.Minute))
+		a, err := w.store.RecordAccess(ctx, b.GRN, step.actor, step.target, base.Add(time.Duration(i/2)*time.Minute))
 		require.NoError(t, err)
 		assert.False(t, a.RecordedAt.IsZero())
 	}
-	entries, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), 2)
+	entries, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 	require.NoError(t, err)
-	require.Len(t, entries, 2)
+	require.Len(t, entries, 3)
 	assert.Equal(t, registration.ActorOwner, entries[0].Actor)
 	assert.Equal(t, registration.TargetChat, entries[0].Target)
-	older, err := w.store.Accesses(ctx, b.GRN, entries[1].OpenedAt, 2)
-	require.NoError(t, err)
-	require.Len(t, older, 1, "asking again before the oldest reaches the rest")
-	assert.Equal(t, registration.TargetMailbox, older[0].Target)
+	// The two older entries share an instant: pages of one reach each
+	// once (#2957).
+	walked := pagesOf(t, 1, func(f listfilter.Filter) ([]registration.Access, error) { return w.store.Accesses(ctx, b.GRN, f) },
+		func(a registration.Access) listfilter.Cursor { return listfilter.At(a.OpenedAt, a.ID) })
+	assert.Equal(t, entries, walked, "asking again after the last of a page reaches the rest")
 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
@@ -428,7 +448,7 @@ func TestRegistrationStore_TheAccessRecordKeepsWhoOpenedTheBot(t *testing.T) {
 	require.NoError(t, w.store.End(ctx, b.GRN))
 	_, err = w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetChat, base)
 	assert.ErrorIs(t, err, registration.ErrNotActive)
-	kept, err := w.store.Accesses(ctx, b.GRN, time.Now().Add(time.Minute), registration.MaxTraceRead)
+	kept, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Len(t, kept, 3, "the record stays with the organization")
 }

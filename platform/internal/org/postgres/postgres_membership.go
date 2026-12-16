@@ -57,9 +57,9 @@ func (s *Store) ListMembers(ctx context.Context, orgGRN grn.GRN) ([]*org.Members
 // ordered by GRN.
 func (s *Store) ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfilter.Filter) ([]*org.Organization, error) {
 	rows, err := s.q.ListOrgsByMember(ctx, db.ListOrgsByMemberParams{
-		UserGrn:   userGRN.String(),
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		UserGrn:  userGRN.String(),
+		AfterGrn: f.After.ID,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list orgs by member", nil, nil)

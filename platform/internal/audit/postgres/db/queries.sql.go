@@ -12,20 +12,24 @@ import (
 )
 
 const listChanges = `-- name: ListChanges :many
-SELECT subject_grn, change, role_before, role_after, recorded_at
+SELECT id, subject_grn, change, role_before, role_after, recorded_at
 FROM audit_change_events
 WHERE org_grn = $1
+  AND ($2::timestamptz IS NULL
+       OR (recorded_at, id) < ($2::timestamptz, $3::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT $3 OFFSET $2
+LIMIT $4
 `
 
 type ListChangesParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterAt  pgtype.Timestamptz
+	AfterID  int64
+	RowLimit pgtype.Int4
 }
 
 type ListChangesRow struct {
+	ID         int64
 	SubjectGrn string
 	Change     string
 	RoleBefore pgtype.Text
@@ -36,7 +40,12 @@ type ListChangesRow struct {
 // ListChanges pages an organization's change events, newest first
 // (ADR-0201).
 func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]ListChangesRow, error) {
-	rows, err := q.db.Query(ctx, listChanges, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listChanges,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +54,7 @@ func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]Lis
 	for rows.Next() {
 		var i ListChangesRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.SubjectGrn,
 			&i.Change,
 			&i.RoleBefore,
@@ -62,21 +72,25 @@ func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]Lis
 }
 
 const listCredentials = `-- name: ListCredentials :many
-SELECT subject_grn, credential, action, outcome, replay, reason, serial, not_before, not_after, recorded_at
+SELECT id, subject_grn, credential, action, outcome, replay, reason, serial, not_before, not_after, recorded_at
 FROM audit_credential_events
 WHERE org_grn = $1 AND subject_grn = $2
+  AND ($3::timestamptz IS NULL
+       OR (recorded_at, id) < ($3::timestamptz, $4::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5
 `
 
 type ListCredentialsParams struct {
 	OrgGrn     string
 	SubjectGrn string
-	RowOffset  int32
+	AfterAt    pgtype.Timestamptz
+	AfterID    int64
 	RowLimit   pgtype.Int4
 }
 
 type ListCredentialsRow struct {
+	ID         int64
 	SubjectGrn string
 	Credential string
 	Action     string
@@ -94,7 +108,8 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 	rows, err := q.db.Query(ctx, listCredentials,
 		arg.OrgGrn,
 		arg.SubjectGrn,
-		arg.RowOffset,
+		arg.AfterAt,
+		arg.AfterID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -105,6 +120,7 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 	for rows.Next() {
 		var i ListCredentialsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.SubjectGrn,
 			&i.Credential,
 			&i.Action,
@@ -127,20 +143,24 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 }
 
 const listSends = `-- name: ListSends :many
-SELECT sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
+SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
 FROM audit_send_events
-WHERE sender_org = $1 OR recipient_org = $1
+WHERE (sender_org = $1 OR recipient_org = $1)
+  AND ($2::timestamptz IS NULL
+       OR (recorded_at, id) < ($2::timestamptz, $3::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT $3 OFFSET $2
+LIMIT $4
 `
 
 type ListSendsParams struct {
-	OrgGrn    pgtype.Text
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   pgtype.Text
+	AfterAt  pgtype.Timestamptz
+	AfterID  int64
+	RowLimit pgtype.Int4
 }
 
 type ListSendsRow struct {
+	ID               int64
 	SenderGrn        string
 	RecipientGrn     string
 	Decision         string
@@ -152,7 +172,12 @@ type ListSendsRow struct {
 // ListSends pages the send events naming an organization on either
 // side, newest first (ADR-0201).
 func (q *Queries) ListSends(ctx context.Context, arg ListSendsParams) ([]ListSendsRow, error) {
-	rows, err := q.db.Query(ctx, listSends, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listSends,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +186,7 @@ func (q *Queries) ListSends(ctx context.Context, arg ListSendsParams) ([]ListSen
 	for rows.Next() {
 		var i ListSendsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.SenderGrn,
 			&i.RecipientGrn,
 			&i.Decision,

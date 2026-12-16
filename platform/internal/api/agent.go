@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -25,16 +26,17 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	agents, err := s.agents.ListByOrg(r.Context(), orgGRN(orgSlug), f)
+	agents, err := s.agents.ListByOrg(r.Context(), orgGRN(orgSlug), p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	agents, next := listfilter.Cut(agents, p, func(a *agent.Agent) listfilter.Cursor { return listfilter.Cursor{ID: a.GRN.String()} })
 	agents, err = visible(s, r, c, org.ActionAgentRead, agents, func(a *agent.Agent) grn.GRN { return a.GRN })
 	if err != nil {
 		writeError(w, err)
@@ -50,13 +52,13 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.Agent, 0, len(agents))
+	out := apigen.AgentPage{Agents: make([]apigen.Agent, 0, len(agents)), NextPageToken: next}
 	for _, a := range agents {
 		var generation *agent.Generation
 		if g, ok := generations[a.GRN]; ok {
 			generation = &g
 		}
-		out = append(out, agentToAPI(a, assignments[a.GRN.String()], generation))
+		out.Agents = append(out.Agents, agentToAPI(a, assignments[a.GRN.String()], generation))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -243,10 +245,7 @@ func agentToAPI(a *agent.Agent, assignment *agent.Assignment, generation *agent.
 
 // The events a listing answers when the caller sets no limit, and the
 // most it answers.
-const (
-	defaultAgentEvents = 20
-	maxAgentEvents     = 100
-)
+const ()
 
 // ListAgentEvents answers an agent's latest changes of state, newest
 // first.
@@ -261,27 +260,26 @@ func (s *Server) ListAgentEvents(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, nil)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
-	}
-	limit := min(f.Limit, maxAgentEvents)
-	if limit == 0 {
-		limit = defaultAgentEvents
 	}
 	if _, err := s.agents.Get(r.Context(), g); err != nil {
 		writeError(w, err)
 		return
 	}
-	events, err := s.agents.ListEvents(r.Context(), g, limit)
+	events, err := s.agents.ListEvents(r.Context(), g, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.AgentEvent, 0, len(events))
+	events, next := listfilter.Cut(events, p, func(e agent.Event) listfilter.Cursor {
+		return listfilter.At(e.At, strconv.FormatInt(e.ID, 10))
+	})
+	out := apigen.AgentEventPage{Events: make([]apigen.AgentEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
-		out = append(out, apigen.AgentEvent{At: e.At, Kind: apigen.AgentEventKind(e.Kind), State: e.State, Previous: e.Previous})
+		out.Events = append(out.Events, apigen.AgentEvent{At: e.At, Kind: apigen.AgentEventKind(e.Kind), State: e.State, Previous: e.Previous})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

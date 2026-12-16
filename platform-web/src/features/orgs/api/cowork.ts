@@ -98,7 +98,7 @@ const Node = z.object({
 
 const NodeParser = parserFor<CoworkNode>()(Node);
 const ListParser = parserFor<CoworkNodeList>()(
-  z.object({ nodes: z.array(Node), next: z.string().optional() }),
+  z.object({ nodes: z.array(Node), nextPageToken: z.string().optional() }),
 );
 
 const base = (org: string) => `/orgs/${orgPath(org)}/cowork`;
@@ -125,17 +125,17 @@ export function lookupCoworkPins(
 }
 
 /**
- * What a drawer holds, by name, 200 to a page; `""` is the top and
- * `after` the name the page before ended at.
+ * What a drawer holds, by name, a page at a time; `""` is the top and
+ * `pageToken` the `nextPageToken` of the page before.
  */
 export function lookupCoworkChildren(
   org: string,
   parent: string,
-  after?: string,
+  pageToken?: string,
 ): Promise<RefusableRead<CoworkNodeList>> {
   const search = new URLSearchParams({
     ...(parent ? { parent } : {}),
-    ...(after ? { after } : {}),
+    ...(pageToken ? { pageToken } : {}),
   }).toString();
   const query = search ? `?${search}` : "";
   return refusableRead(

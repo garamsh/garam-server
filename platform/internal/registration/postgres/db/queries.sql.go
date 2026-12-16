@@ -341,19 +341,26 @@ func (q *Queries) ListOrgRegisteredBotAccesses(ctx context.Context, arg ListOrgR
 const listRegisteredBotAccesses = `-- name: ListRegisteredBotAccesses :many
 SELECT id, bot_grn, actor, target, opened_at, recorded_at
 FROM registered_bot_access_traces
-WHERE bot_grn = $1 AND opened_at < $2
+WHERE bot_grn = $1
+  AND (opened_at < $2 OR (opened_at = $2 AND id > $3::text))
 ORDER BY opened_at DESC, id
-LIMIT $3
+LIMIT $4
 `
 
 type ListRegisteredBotAccessesParams struct {
-	BotGrn string
-	Before pgtype.Timestamptz
-	Max    int32
+	BotGrn  string
+	Before  pgtype.Timestamptz
+	AfterID string
+	Max     int32
 }
 
 func (q *Queries) ListRegisteredBotAccesses(ctx context.Context, arg ListRegisteredBotAccessesParams) ([]RegisteredBotAccessTrace, error) {
-	rows, err := q.db.Query(ctx, listRegisteredBotAccesses, arg.BotGrn, arg.Before, arg.Max)
+	rows, err := q.db.Query(ctx, listRegisteredBotAccesses,
+		arg.BotGrn,
+		arg.Before,
+		arg.AfterID,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -382,17 +389,19 @@ func (q *Queries) ListRegisteredBotAccesses(ctx context.Context, arg ListRegiste
 const listRegisteredBotReplies = `-- name: ListRegisteredBotReplies :many
 SELECT id, bot_grn, person_grn, direction, body, in_reply_to, created_at
 FROM registered_bot_mail m
-WHERE m.person_grn = $1 AND m.direction = 'out' AND m.created_at < $2
+WHERE m.person_grn = $1 AND m.direction = 'out'
+  AND (m.created_at < $2 OR (m.created_at = $2 AND m.id > $3::text))
   AND EXISTS (SELECT 1 FROM registered_bots b JOIN org_members om
               ON om.org_grn = b.org_grn AND om.user_grn = m.person_grn
               WHERE b.grn = m.bot_grn AND b.state = 'active')
 ORDER BY m.created_at DESC, m.id
-LIMIT $3
+LIMIT $4
 `
 
 type ListRegisteredBotRepliesParams struct {
 	PersonGrn string
 	Before    pgtype.Timestamptz
+	AfterID   string
 	Max       int32
 }
 
@@ -407,7 +416,12 @@ type ListRegisteredBotRepliesRow struct {
 }
 
 func (q *Queries) ListRegisteredBotReplies(ctx context.Context, arg ListRegisteredBotRepliesParams) ([]ListRegisteredBotRepliesRow, error) {
-	rows, err := q.db.Query(ctx, listRegisteredBotReplies, arg.PersonGrn, arg.Before, arg.Max)
+	rows, err := q.db.Query(ctx, listRegisteredBotReplies,
+		arg.PersonGrn,
+		arg.Before,
+		arg.AfterID,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -16,7 +16,9 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/registration/postgres/db"
 )
@@ -289,9 +291,13 @@ func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (reg
 	return mail(r.ID, r.BotGrn, r.PersonGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
 }
 
-func (s *Store) Replies(ctx context.Context, person grn.GRN, before time.Time, max int) ([]registration.Mail, error) {
+func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
+	before, err := pgxtype.BeforeTime(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListRegisteredBotReplies(ctx, db.ListRegisteredBotRepliesParams{
-		PersonGrn: person.String(), Before: pgtype.Timestamptz{Time: before, Valid: true}, Max: int32(max),
+		PersonGrn: person.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list replies", nil, nil)
@@ -390,9 +396,13 @@ func (s *Store) RecordAccess(ctx context.Context, botGRN grn.GRN, actor registra
 	return access(r.ID, r.BotGrn, r.Actor, r.Target, r.OpenedAt, r.RecordedAt)
 }
 
-func (s *Store) Accesses(ctx context.Context, botGRN grn.GRN, before time.Time, max int) ([]registration.Access, error) {
+func (s *Store) Accesses(ctx context.Context, botGRN grn.GRN, f listfilter.Filter) ([]registration.Access, error) {
+	before, err := pgxtype.BeforeTime(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListRegisteredBotAccesses(ctx, db.ListRegisteredBotAccessesParams{
-		BotGrn: botGRN.String(), Before: pgtype.Timestamptz{Time: before, Valid: true}, Max: int32(max),
+		BotGrn: botGRN.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list accesses", nil, nil)
@@ -409,9 +419,13 @@ func (s *Store) Accesses(ctx context.Context, botGRN grn.GRN, before time.Time, 
 }
 
 // OrgAccesses implements registration.Store.
-func (s *Store) OrgAccesses(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]registration.OrgAccess, error) {
+func (s *Store) OrgAccesses(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]registration.OrgAccess, error) {
+	before, err := pgxtype.BeforeTime(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListOrgRegisteredBotAccesses(ctx, db.ListOrgRegisteredBotAccessesParams{
-		OrgGrn: org.String(), Before: pgtype.Timestamptz{Time: before, Valid: true}, BeforeID: beforeID, Max: int32(max),
+		OrgGrn: org.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list organization accesses", nil, nil)

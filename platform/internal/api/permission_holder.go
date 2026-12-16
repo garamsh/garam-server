@@ -38,7 +38,7 @@ func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	limit, offset, err := holderPage(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, maxHolderCandidates)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -73,38 +73,67 @@ func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	answer := apigen.PermissionHolders{Holders: []apigen.PermissionHolder{}}
-	// An action garam does not define is held by no one, as
-	// checkPermissions denies it to everyone.
-	if !org.IsAction(check.Action) || offset >= len(candidates) {
-		writeJSON(w, http.StatusOK, answer)
-		return
-	}
-	end := min(offset+limit, len(candidates))
-	if answer.Holders, err = s.holdersAmong(r, candidates[offset:end], target, check.Action); err != nil {
+	candidates, err = candidatesAfter(candidates, p.After)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if end < len(candidates) {
-		answer.NextOffset = &end
+	answer := apigen.PermissionHolders{Holders: []apigen.PermissionHolder{}}
+	// An action garam does not define is held by no one, as
+	// checkPermissions denies it to everyone.
+	if !org.IsAction(check.Action) {
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
+	candidates, answer.NextPageToken = listfilter.Cut(candidates, p, holderCandidate.cursor)
+	if answer.Holders, err = s.holdersAmong(r, candidates, target, check.Action); err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// holderPage parses a page's bounds: limit defaults to, and may not
-// exceed, maxHolderCandidates.
-func holderPage(limit, offset *int) (int, int, error) {
-	f, err := listfilter.Parse(nil, offset)
-	if err != nil {
-		return 0, 0, err
+// The kinds a candidate's cursor names, in the order the candidates
+// come.
+const (
+	holderKindMember = "member"
+	holderKindAgent  = "agent"
+)
+
+// cursor names a candidate by its kind, which orders the members
+// before the agents, and its GRN, which orders each kind.
+func (c holderCandidate) cursor() listfilter.Cursor {
+	if c.member != nil {
+		return listfilter.Cursor{Key: holderKindMember, ID: c.grn.String()}
 	}
-	if limit == nil {
-		return maxHolderCandidates, f.Offset, nil
+	return listfilter.Cursor{Key: holderKindAgent, ID: c.grn.String()}
+}
+
+// candidatesAfter answers the candidates that come after the one after
+// names, refusing a cursor that names no kind with ErrToken. The named
+// candidate is found where it still is; one gone since its page is
+// passed by comparing GRNs.
+func candidatesAfter(candidates []holderCandidate, after listfilter.Cursor) ([]holderCandidate, error) {
+	if after.IsZero() {
+		return candidates, nil
 	}
-	if *limit < 1 || *limit > maxHolderCandidates {
-		return 0, 0, errorx.New(errorx.KindOutOfRange, "limit must be between 1 and 50")
+	rank := map[string]int{holderKindMember: 0, holderKindAgent: 1}
+	at, ok := rank[after.Key]
+	if !ok {
+		return nil, listfilter.ErrToken
 	}
-	return *limit, f.Offset, nil
+	for i, c := range candidates {
+		if c.cursor() == after {
+			return candidates[i+1:], nil
+		}
+	}
+	for i, c := range candidates {
+		cur := c.cursor()
+		if rank[cur.Key] > at || (rank[cur.Key] == at && cur.ID > after.ID) {
+			return candidates[i:], nil
+		}
+	}
+	return nil, nil
 }
 
 // holderCandidate is one principal a page may ask about: a member, or

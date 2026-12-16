@@ -11,6 +11,7 @@ import (
 
 	"github.com/garamsh/garam/platform/internal/chat"
 	chatpg "github.com/garamsh/garam/platform/internal/chat/postgres"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // groupPost keeps a message to a group the way one was kept before
@@ -86,22 +87,22 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	_, err = store.Post(ctx, other, ada, false, chat.Draft{To: bot, Body: "x", RepliedTo: first.ID})
 	assert.Error(t, err, "another organization's post is none of this one's, and the organization must exist")
 
-	page, err := store.Messages(ctx, w.org, ada, helper, false, "")
+	page, err := store.Messages(ctx, w.org, ada, helper, false, firstChatPage)
 	require.NoError(t, err)
 	msgs := page.Messages
 	require.Len(t, msgs, 3)
 	assert.Equal(t, []string{"ship it", "now", "yes"}, []string{msgs[0].Body, msgs[1].Body, msgs[2].Body})
-	page, err = store.Messages(ctx, w.org, helper, ada, false, "")
+	page, err = store.Messages(ctx, w.org, helper, ada, false, firstChatPage)
 	require.NoError(t, err)
 	assert.Len(t, page.Messages, 3, "the same conversation from the other side")
-	page, err = store.Messages(ctx, w.org, helper, bot, false, "")
+	page, err = store.Messages(ctx, w.org, helper, bot, false, firstChatPage)
 	require.NoError(t, err)
 	assert.Empty(t, page.Messages, "another bot's chat is none of the helper's")
-	page, err = store.Messages(ctx, other, ada, helper, false, "")
+	page, err = store.Messages(ctx, other, ada, helper, false, firstChatPage)
 	require.NoError(t, err)
 	assert.Empty(t, page.Messages, "another organization reads none")
 
-	lp, err := store.Conversations(ctx, w.org, ada, "")
+	lp, err := store.Conversations(ctx, w.org, ada, firstChatPage)
 	require.NoError(t, err)
 	list := lp.Conversations
 	assert.Equal(t, 2, lp.Unread)
@@ -116,29 +117,29 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, 0, byWith[group].Unread, "ada wrote the only group message")
 	assert.True(t, byWith[group].IsGroup)
 
-	bp, err := store.Conversations(ctx, w.org, helper, "")
+	bp, err := store.Conversations(ctx, w.org, helper, firstChatPage)
 	require.NoError(t, err)
 	bobs := bp.Conversations
 	require.Len(t, bobs, 1, "the helper is in no group and wrote to nobody else")
 	assert.Equal(t, 1, bobs[0].Unread)
-	theirs, err := store.Conversations(ctx, other, ada, "")
+	theirs, err := store.Conversations(ctx, other, ada, firstChatPage)
 	require.NoError(t, err)
 	assert.Empty(t, theirs.Conversations)
 
 	require.NoError(t, store.Read(ctx, w.org, ada, helper, false, now.ID))
-	lp, err = store.Conversations(ctx, w.org, ada, "")
+	lp, err = store.Conversations(ctx, w.org, ada, firstChatPage)
 	require.NoError(t, err)
 	for _, c := range lp.Conversations {
 		assert.Zero(t, c.Unread, c.With)
 	}
 	again, err := store.Post(ctx, w.org, helper, false, chat.Draft{To: ada, Body: "again"})
 	require.NoError(t, err)
-	lp, err = store.Conversations(ctx, w.org, ada, "")
+	lp, err = store.Conversations(ctx, w.org, ada, firstChatPage)
 	require.NoError(t, err)
 	assert.Equal(t, 1, map[string]chat.Conversation{lp.Conversations[0].With: lp.Conversations[0]}[helper].Unread, "only what came after the mark")
 	require.NoError(t, store.Read(ctx, w.org, ada, helper, false, again.ID))
 	require.NoError(t, store.Read(ctx, w.org, ada, helper, false, now.ID), "reading an earlier message moves nothing back")
-	lp, err = store.Conversations(ctx, w.org, ada, "")
+	lp, err = store.Conversations(ctx, w.org, ada, firstChatPage)
 	require.NoError(t, err)
 	assert.Zero(t, lp.Unread)
 
@@ -147,7 +148,7 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, grnOf("group", "ops").String(), helper)
 	require.NoError(t, err)
-	bp, err = store.Conversations(ctx, w.org, helper, "")
+	bp, err = store.Conversations(ctx, w.org, helper, firstChatPage)
 	require.NoError(t, err)
 	bobs = bp.Conversations
 	require.Len(t, bobs, 2)
@@ -182,11 +183,11 @@ func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 	had, err = store.HasDirectChat(ctx, w.org, w.sender.String(), bot)
 	require.NoError(t, err)
 	assert.False(t, had, "and is no one else's")
-	page, err := store.Messages(ctx, w.org, ada, bot, false, "")
+	page, err := store.Messages(ctx, w.org, ada, bot, false, firstChatPage)
 	require.NoError(t, err)
 	require.Len(t, page.Messages, 1)
 	require.NoError(t, store.Read(ctx, w.org, ada, bot, false, said.ID))
-	lp, err := store.Conversations(ctx, w.org, ada, "")
+	lp, err := store.Conversations(ctx, w.org, ada, firstChatPage)
 	require.NoError(t, err)
 	require.Len(t, lp.Conversations, 1)
 	assert.Equal(t, bot, lp.Conversations[0].With, "the chat is still listed")
@@ -211,18 +212,18 @@ func TestChatStore_AGroupsUnreadStartsWhenTheMemberJoined(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(20 * time.Millisecond)
 
-	lp, err := store.Conversations(ctx, w.org, bob, "")
+	lp, err := store.Conversations(ctx, w.org, bob, firstChatPage)
 	require.NoError(t, err)
 	require.Len(t, lp.Conversations, 1)
 	assert.Zero(t, lp.Conversations[0].Unread, "the history is not news to a new member")
 	assert.Zero(t, lp.Unread)
 	assert.Equal(t, "before bob", lp.Conversations[0].Last.Body, "though it is there to read")
-	page, err := store.Messages(ctx, w.org, bob, group, true, "")
+	page, err := store.Messages(ctx, w.org, bob, group, true, firstChatPage)
 	require.NoError(t, err)
 	assert.Len(t, page.Messages, 1)
 
 	groupPost(t, w, ada, group, "after bob")
-	lp, err = store.Conversations(ctx, w.org, bob, "")
+	lp, err = store.Conversations(ctx, w.org, bob, firstChatPage)
 	require.NoError(t, err)
 	assert.Equal(t, 1, lp.Conversations[0].Unread, "what is said after the join is")
 	assert.Equal(t, 1, lp.Unread)
@@ -243,9 +244,9 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 	}
 
 	var bodies []string
-	before, pages := "", 0
+	at, pages := firstChatPage, 0
 	for {
-		page, err := store.Messages(ctx, w.org, ada, bob, false, before)
+		page, err := store.Messages(ctx, w.org, ada, bob, false, at)
 		require.NoError(t, err)
 		pages++
 		var these []string
@@ -253,19 +254,19 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 			these = append(these, m.Body)
 		}
 		bodies = append(these, bodies...)
-		if page.Next == "" {
+		if page.Next == nil {
 			break
 		}
 		assert.Len(t, page.Messages, chat.PageSize, "a page with an older one behind it is full")
-		before = page.Next
+		at = chatPageAt(t, page.Next)
 	}
 	assert.Equal(t, 3, pages)
 	require.Len(t, bodies, total)
 	for i, b := range bodies {
 		require.Equal(t, fmt.Sprintf("m%03d", i), b, "oldest first, none twice, none missing")
 	}
-	_, err := store.Messages(ctx, w.org, ada, bob, false, "zero")
-	assert.ErrorIs(t, err, chat.ErrCursor)
+	_, err := store.Messages(ctx, w.org, ada, bob, false, listfilter.Page{Size: chat.PageSize, After: listfilter.Cursor{Key: "zero", ID: "x"}})
+	assert.ErrorIs(t, err, listfilter.ErrToken)
 
 	// More conversations than a page: each peer says one thing to ada.
 	for i := 0; i < chat.PageSize+5; i++ {
@@ -273,10 +274,10 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 		require.NoError(t, err)
 	}
 	seen := map[string]bool{}
-	before = ""
+	at = firstChatPage
 	var order []string
 	for {
-		lp, err := store.Conversations(ctx, w.org, ada, before)
+		lp, err := store.Conversations(ctx, w.org, ada, at)
 		require.NoError(t, err)
 		assert.Equal(t, total+chat.PageSize+5, lp.Unread, "unread counts every page")
 		for _, c := range lp.Conversations {
@@ -284,16 +285,27 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 			seen[c.With] = true
 			order = append(order, c.With)
 		}
-		if lp.Next == "" {
+		if lp.Next == nil {
 			break
 		}
 		assert.Len(t, lp.Conversations, chat.PageSize)
-		before = lp.Next
+		at = chatPageAt(t, lp.Next)
 	}
 	assert.Len(t, seen, chat.PageSize+6, "the peers and bob")
 	assert.Equal(t, bob, order[len(order)-1], "bob wrote first, so its chat is the last")
-	_, err = store.Conversations(ctx, w.org, ada, "nonsense")
-	assert.ErrorIs(t, err, chat.ErrCursor)
+	_, err = store.Conversations(ctx, w.org, ada, listfilter.Page{Size: chat.PageSize, After: listfilter.Cursor{Key: "nonsense", ID: bob}})
+	assert.ErrorIs(t, err, listfilter.ErrToken)
+}
+
+// firstChatPage is the first page of either chat list at its bound.
+var firstChatPage = listfilter.Page{Size: chat.PageSize}
+
+// chatPageAt is the page a chat list's token names.
+func chatPageAt(t *testing.T, token *string) listfilter.Page {
+	t.Helper()
+	p, err := listfilter.ParsePage(nil, token, chat.PageSize)
+	require.NoError(t, err)
+	return p
 }
 
 // TestChatStore_AReadMarkStopsAtTheMessageGiven holds that a mark covers
@@ -312,7 +324,7 @@ func TestChatStore_AReadMarkStopsAtTheMessageGiven(t *testing.T) {
 	require.NoError(t, err)
 
 	unread := func() int {
-		lp, err := store.Conversations(ctx, w.org, ada, "")
+		lp, err := store.Conversations(ctx, w.org, ada, firstChatPage)
 		require.NoError(t, err)
 		return lp.Unread
 	}

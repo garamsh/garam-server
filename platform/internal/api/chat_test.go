@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/chat"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 )
@@ -102,10 +104,7 @@ func (m *memoryChat) HasDirectChat(_ context.Context, o grn.GRN, me, peer string
 	return false, nil
 }
 
-func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me, before string) (chat.ConversationPage, error) {
-	if before != "" && before != "page-2" {
-		return chat.ConversationPage{}, chat.ErrCursor
-	}
+func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me string, p listfilter.Page) (chat.ConversationPage, error) {
 	var out []chat.Conversation
 	seen := map[string]bool{}
 	unread := 0
@@ -143,45 +142,43 @@ func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me, before stri
 			add(r.Sender, false)
 		}
 	}
-	// A page holds chat.PageSize conversations; the rest is the page a
-	// cursor names, so the handler's pass-through of both is held.
-	page := chat.ConversationPage{Unread: unread}
-	if before == "page-2" {
-		if len(out) > chat.PageSize {
-			page.Conversations = out[chat.PageSize:]
+	// A page starts after the conversation its cursor names, so the
+	// handler's pass-through of the page and its token is held.
+	if !p.After.IsZero() {
+		at := slices.IndexFunc(out, func(c chat.Conversation) bool { return c.With == p.After.ID })
+		if at < 0 {
+			return chat.ConversationPage{}, listfilter.ErrToken
 		}
-		return page, nil
+		out = out[at+1:]
 	}
-	if len(out) > chat.PageSize {
-		page.Conversations, page.Next = out[:chat.PageSize], "page-2"
-	} else {
-		page.Conversations = out
-	}
+	page := chat.ConversationPage{Unread: unread}
+	page.Conversations, page.Next = listfilter.Cut(out, p, func(c chat.Conversation) listfilter.Cursor {
+		return listfilter.Cursor{ID: c.With}
+	})
 	return page, nil
 }
 
-func (m *memoryChat) Messages(_ context.Context, o grn.GRN, me, peer string, isGroup bool, before string) (chat.MessagePage, error) {
+func (m *memoryChat) Messages(_ context.Context, o grn.GRN, me, peer string, isGroup bool, p listfilter.Page) (chat.MessagePage, error) {
 	cut := len(m.messages) + 1
-	if before != "" {
-		n, err := strconv.Atoi(before)
+	if !p.After.IsZero() {
+		n, err := strconv.Atoi(p.After.Key)
 		if err != nil || n <= 0 {
-			return chat.MessagePage{}, chat.ErrCursor
+			return chat.MessagePage{}, listfilter.ErrToken
 		}
 		cut = n
 	}
-	var all []chatRow
-	for _, r := range m.messages {
-		if inConversation(r, o, me, peer, isGroup) && r.seq < cut {
-			all = append(all, r)
+	var newest []chatRow
+	for i := len(m.messages) - 1; i >= 0; i-- {
+		if r := m.messages[i]; inConversation(r, o, me, peer, isGroup) && r.seq < cut {
+			newest = append(newest, r)
 		}
 	}
 	var page chat.MessagePage
-	if len(all) > chat.PageSize {
-		all = all[len(all)-chat.PageSize:]
-		page.Next = strconv.Itoa(all[0].seq)
-	}
-	for _, r := range all {
-		page.Messages = append(page.Messages, r.Message)
+	newest, page.Next = listfilter.Cut(newest, p, func(r chatRow) listfilter.Cursor {
+		return listfilter.Cursor{Key: strconv.Itoa(r.seq), ID: r.ID}
+	})
+	for i := len(newest) - 1; i >= 0; i-- {
+		page.Messages = append(page.Messages, newest[i].Message)
 	}
 	return page, nil
 }
@@ -464,17 +461,17 @@ func TestChat_AConversationIsReadAPageAtATimeByItsCursor(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	latest := decodeBody[apigen.ChatMessageList](t, rec)
 	require.Len(t, latest.Messages, chat.PageSize)
-	require.NotNil(t, latest.Next, "older messages are reachable")
+	require.NotNil(t, latest.NextPageToken, "older messages are reachable")
 	assert.Equal(t, "m"+strconv.Itoa(chat.PageSize+4), latest.Messages[chat.PageSize-1].Body, "the latest page ends at the latest message")
 
-	rec = f.do(t, "GET", f.path("/chat/messages?with="+bot+"&before="+*latest.Next), "", f.member)
+	rec = f.do(t, "GET", f.path("/chat/messages?with="+bot+"&pageToken="+*latest.NextPageToken), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	older := decodeBody[apigen.ChatMessageList](t, rec)
 	require.Len(t, older.Messages, 5)
-	assert.Nil(t, older.Next, "the oldest page has none older")
+	assert.Nil(t, older.NextPageToken, "the oldest page has none older")
 	assert.Equal(t, "m0", older.Messages[0].Body)
 
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat/messages?with="+bot+"&before=zero"), "", f.member).Code, "a cursor nobody gave is refused")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat/messages?with="+bot+"&pageToken=zero"), "", f.member).Code, "a cursor nobody gave is refused")
 }
 
 func TestChat_TheConversationsAreListedAPageAtATimeWithTheWholeUnreadCount(t *testing.T) {
@@ -491,15 +488,15 @@ func TestChat_TheConversationsAreListedAPageAtATimeWithTheWholeUnreadCount(t *te
 
 	first := f.list(t, f.member)
 	assert.Len(t, first.Conversations, chat.PageSize)
-	require.NotNil(t, first.Next)
+	require.NotNil(t, first.NextPageToken)
 	assert.Equal(t, chat.PageSize+3, first.Unread, "unread covers the conversations of every page")
 
-	rec := f.do(t, "GET", f.path("/chat?before="+*first.Next), "", f.member)
+	rec := f.do(t, "GET", f.path("/chat?pageToken="+*first.NextPageToken), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	second := decodeBody[apigen.ChatList](t, rec)
 	assert.Len(t, second.Conversations, 4, "the group and the three that did not fit")
-	assert.Nil(t, second.Next)
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat?before=nonsense"), "", f.member).Code)
+	assert.Nil(t, second.NextPageToken)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/chat?pageToken=nonsense"), "", f.member).Code)
 }
 
 func TestChat_AReadMarkStopsAtTheMessageTheReaderWasShown(t *testing.T) {

@@ -58,7 +58,7 @@ func TestGroupFlow_RoleEnforcement(t *testing.T) {
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/groups", "", member)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Len(t, decodeBody[[]apigen.Group](t, rec), 1)
+	assert.Len(t, decodeBody[apigen.GroupPage](t, rec).Groups, 1)
 
 	rec = f.do(t, "PATCH", "/orgs/"+slug+"/groups/"+group, `{"name":"platform"}`, member)
 	assert.Equal(t, http.StatusForbidden, rec.Code)

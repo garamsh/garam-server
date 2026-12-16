@@ -109,17 +109,36 @@ func (s *listStack) get(t *testing.T, path string, query url.Values, cookie *htt
 // objects answered, in order.
 func (s *listStack) listed(t *testing.T, path string, query url.Values, cookie *http.Cookie) []string {
 	t.Helper()
+	out, _ := s.page(t, path, query, cookie)
+	return out
+}
+
+// page is one page of the list at path: the GRNs it holds, in the
+// order answered, and the next page's token. A page holds its entries
+// under the one field beside nextPageToken.
+func (s *listStack) page(t *testing.T, path string, query url.Values, cookie *http.Cookie) ([]string, *string) {
+	t.Helper()
 	status, body := s.get(t, path, query, cookie)
 	require.Equal(t, http.StatusOK, status, body)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(body), &fields))
+	var next *string
+	if raw, ok := fields["nextPageToken"]; ok {
+		require.NoError(t, json.Unmarshal(raw, &next))
+		delete(fields, "nextPageToken")
+	}
+	require.Len(t, fields, 1, "a page holds one list: %s", body)
 	var objects []struct {
 		Grn string `json:"grn"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(body), &objects))
+	for _, raw := range fields {
+		require.NoError(t, json.Unmarshal(raw, &objects))
+	}
 	out := make([]string, 0, len(objects))
 	for _, o := range objects {
 		out = append(out, o.Grn)
 	}
-	return out
+	return out, next
 }
 
 // listKind is one org-gated list of addressable objects: its path, the
@@ -207,13 +226,17 @@ func TestLists_ADenyOnOneObjectHidesThatObjectAlone(t *testing.T) {
 func TestLists_AFilteredPageCanBeShortWithMoreAfterIt(t *testing.T) {
 	s := newListStack(t)
 	first, hidden, last := seedListGroup(t, s, "a-first"), seedListGroup(t, s, "b-hidden"), seedListGroup(t, s, "c-last")
-	page := url.Values{"limit": {"2"}}
+	page := url.Values{"pageSize": {"2"}}
 	require.Equal(t, []string{first.String(), hidden.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada),
 		"control, before the Deny: a full page")
 
 	s.decisions.forbidOn(s.adaGRN, org.ActionGroupRead, hidden)
 
-	assert.Equal(t, []string{first.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada), "a short first page")
-	page.Set("offset", "2")
-	assert.Equal(t, []string{last.String()}, s.listed(t, "/v1/orgs/acme/groups", page, s.ada), "with more after it")
+	short, next := s.page(t, "/v1/orgs/acme/groups", page, s.ada)
+	assert.Equal(t, []string{first.String()}, short, "a short first page")
+	require.NotNil(t, next, "with more after it")
+	page.Set("pageToken", *next)
+	rest, next := s.page(t, "/v1/orgs/acme/groups", page, s.ada)
+	assert.Equal(t, []string{last.String()}, rest, "which the token reaches")
+	assert.Nil(t, next)
 }

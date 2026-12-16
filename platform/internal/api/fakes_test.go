@@ -444,6 +444,18 @@ func (s *fakeOrgStore) ListGroups(_ context.Context, orgGRN grn.GRN, _ listfilte
 	return out, nil
 }
 
+// SearchGroups answers the org's groups whose name holds the needle,
+// case aside, in ListGroups' order.
+func (s *fakeOrgStore) SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.Needle) ([]*org.Group, error) {
+	all, err := s.ListGroups(ctx, orgGRN, listfilter.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(gr *org.Group) bool {
+		return !strings.Contains(strings.ToLower(gr.Name), strings.ToLower(n.Text()))
+	}), nil
+}
+
 func (s *fakeOrgStore) UpdateGroup(_ context.Context, g grn.GRN, p org.GroupPatch) (*org.Group, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -862,12 +874,12 @@ type fakeAgentStore struct {
 }
 
 // ListEvents answers the events a test put in events, newest first.
-func (s *fakeAgentStore) ListEvents(_ context.Context, g grn.GRN, limit int) ([]agent.Event, error) {
+func (s *fakeAgentStore) ListEvents(_ context.Context, g grn.GRN, f listfilter.Filter) ([]agent.Event, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := s.events[g.String()]
-	if len(all) > limit {
-		all = all[:limit]
+	if len(all) > f.Limit {
+		all = all[:f.Limit]
 	}
 	return slices.Clone(all), nil
 }

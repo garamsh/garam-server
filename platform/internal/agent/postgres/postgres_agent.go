@@ -63,9 +63,9 @@ func (s *Store) Get(ctx context.Context, g grn.GRN) (*agent.Agent, error) {
 // ListByOrg returns the organization's agents ordered by GRN.
 func (s *Store) ListByOrg(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*agent.Agent, error) {
 	rows, err := s.q.ListAgentsByOrg(ctx, db.ListAgentsByOrgParams{
-		OrgGrn:    orgGRN.String(),
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		OrgGrn:   orgGRN.String(),
+		AfterGrn: f.After.ID,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list agents", nil, nil)
@@ -316,15 +316,25 @@ func limit(n int) pgtype.Int4 {
 }
 
 // ListEvents returns an agent's latest changes of state, newest first.
-func (s *Store) ListEvents(ctx context.Context, g grn.GRN, limit int) ([]agent.Event, error) {
-	rows, err := s.q.ListAgentEvents(ctx, db.ListAgentEventsParams{AgentGrn: g.String(), Limit: int32(limit)})
+func (s *Store) ListEvents(ctx context.Context, g grn.GRN, f listfilter.Filter) ([]agent.Event, error) {
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterInt64(f.After)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListAgentEvents(ctx, db.ListAgentEventsParams{
+		AgentGrn: g.String(), AfterAt: at, AfterID: id, RowLimit: pgxtype.Rows(f.Limit),
+	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list agent events", nil, nil)
 	}
 	out := make([]agent.Event, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, agent.Event{
-			At: row.At.Time, Kind: agent.EventKind(row.Kind), State: row.State, Previous: row.Previous,
+			ID: row.ID, At: row.At.Time, Kind: agent.EventKind(row.Kind), State: row.State, Previous: row.Previous,
 		})
 	}
 	return out, nil

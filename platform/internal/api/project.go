@@ -68,24 +68,25 @@ func (s *Server) ListProjects(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	projects, err := s.orgs.ListProjects(r.Context(), orgGRN(orgSlug), f)
+	projects, err := s.orgs.ListProjects(r.Context(), orgGRN(orgSlug), p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	projects, err = visible(s, r, c, org.ActionProjectRead, projects, func(p *org.Project) grn.GRN { return p.GRN })
+	projects, next := listfilter.Cut(projects, p, func(pr *org.Project) listfilter.Cursor { return listfilter.Cursor{ID: pr.GRN.String()} })
+	projects, err = visible(s, r, c, org.ActionProjectRead, projects, func(pr *org.Project) grn.GRN { return pr.GRN })
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.Project, 0, len(projects))
-	for _, p := range projects {
-		out = append(out, projectToAPI(p))
+	out := apigen.ProjectPage{Projects: make([]apigen.Project, 0, len(projects)), NextPageToken: next}
+	for _, pr := range projects {
+		out.Projects = append(out.Projects, projectToAPI(pr))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

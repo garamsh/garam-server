@@ -31,8 +31,9 @@ SELECT * FROM orgs WHERE grn = $1;
 
 -- name: ListOrgs :many
 SELECT * FROM orgs
+WHERE grn > sqlc.arg('after_grn')
 ORDER BY grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- name: UpdateOrg :one
 UPDATE orgs SET
@@ -65,9 +66,9 @@ SELECT * FROM groups WHERE grn = $1;
 
 -- name: ListGroups :many
 SELECT * FROM groups
-WHERE org_grn = sqlc.arg('org_grn')
+WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- SearchGroups answers the org's groups whose name matches pattern or
 -- whose GRN matches id_pattern, case aside, ordered by GRN. id_pattern
@@ -114,8 +115,9 @@ SELECT member_grn FROM group_members WHERE group_grn = $1 ORDER BY member_grn;
 SELECT g.* FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
 WHERE g.org_grn = sqlc.arg('org_grn') AND m.member_grn = sqlc.arg('member_grn')
+  AND g.grn > sqlc.arg('after_grn')
 ORDER BY g.grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- name: CreateProject :exec
 INSERT INTO projects (grn, org_grn, name, roles, policies, created_at, updated_at)
@@ -126,9 +128,9 @@ SELECT * FROM projects WHERE grn = $1;
 
 -- name: ListProjects :many
 SELECT * FROM projects
-WHERE org_grn = sqlc.arg('org_grn')
+WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- SearchProjects answers the org's projects as SearchGroups answers
 -- its groups.
@@ -197,9 +199,9 @@ WHERE member_grn = sqlc.arg('member_grn')
 -- name: ListOrgsByMember :many
 SELECT o.* FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
-WHERE m.user_grn = sqlc.arg('user_grn')
+WHERE m.user_grn = sqlc.arg('user_grn') AND o.grn > sqlc.arg('after_grn')
 ORDER BY o.grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- name: CreateInvitation :exec
 WITH pruned AS (
@@ -214,8 +216,10 @@ SELECT * FROM invitations WHERE token = $1;
 -- name: ListPendingInvitations :many
 SELECT * FROM invitations
 WHERE org_grn = sqlc.arg('org_grn') AND accepted_at IS NULL AND expires_at > now()
+  AND (sqlc.narg('after_at')::timestamptz IS NULL OR created_at < sqlc.narg('after_at')::timestamptz
+       OR (created_at = sqlc.narg('after_at')::timestamptz AND id > sqlc.arg('after_id')::uuid))
 ORDER BY created_at DESC, id
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- Matches only an unspent invitation, and a row an accept or a claim
 -- holds is waited on, so a revocation and a spending never both take

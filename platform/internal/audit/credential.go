@@ -122,6 +122,7 @@ func (c Credential) Validity() Validity { return c.validity }
 // recorded it.
 type RecordedCredential struct {
 	Credential
+	ID         int64
 	RecordedAt time.Time
 }
 

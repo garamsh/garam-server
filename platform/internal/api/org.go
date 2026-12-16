@@ -69,19 +69,20 @@ func (s *Server) ListOrgs(w http.ResponseWriter, r *http.Request, params apigen.
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	orgs, err := s.orgs.ListOrgsByMember(r.Context(), u.GRN, f)
+	orgs, err := s.orgs.ListOrgsByMember(r.Context(), u.GRN, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.Organization, 0, len(orgs))
+	orgs, next := listfilter.Cut(orgs, p, func(o *org.Organization) listfilter.Cursor { return listfilter.Cursor{ID: o.GRN.String()} })
+	out := apigen.OrganizationPage{Organizations: make([]apigen.Organization, 0, len(orgs)), NextPageToken: next}
 	for _, o := range orgs {
-		out = append(out, orgToAPI(o))
+		out.Organizations = append(out.Organizations, orgToAPI(o))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

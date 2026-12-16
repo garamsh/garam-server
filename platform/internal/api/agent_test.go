@@ -69,7 +69,7 @@ func TestAgentRead_MemberReadsWhereOthersAreRefused(t *testing.T) {
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/agents", "", member)
 	require.Equal(t, http.StatusOK, rec.Code)
-	listed := decodeBody[[]apigen.Agent](t, rec)
+	listed := decodeBody[apigen.AgentPage](t, rec).Agents
 	require.Len(t, listed, 1)
 	assert.Equal(t, held.String(), listed[0].Grn)
 	require.NotNil(t, listed[0].Assignment)
@@ -99,7 +99,7 @@ func TestAgentRead_MemberReadsWhereOthersAreRefused(t *testing.T) {
 	// Their own org answers, and it holds no agent of this one.
 	rec = f.do(t, "GET", "/orgs/"+otherSlug+"/agents", "", outsider)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Empty(t, decodeBody[[]apigen.Agent](t, rec))
+	assert.Empty(t, decodeBody[apigen.AgentPage](t, rec).Agents)
 
 	// A member of this org the evaluator denies is refused too, so
 	// membership alone does not admit.
@@ -127,7 +127,7 @@ func TestAgentRead_SignedOutIsRefused(t *testing.T) {
 	// refusal is the missing session and not the paths.
 	rec = f.do(t, "GET", "/orgs/"+slug+"/agents", "", member)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Len(t, decodeBody[[]apigen.Agent](t, rec), 1)
+	assert.Len(t, decodeBody[apigen.AgentPage](t, rec).Agents, 1)
 	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+held.Identifier, "", member)
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
@@ -159,7 +159,7 @@ func TestAgentRead_AssignmentIsAbsentWhileNoOperatorHolds(t *testing.T) {
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/agents", "", member)
 	require.Equal(t, http.StatusOK, rec.Code)
-	listed := decodeBody[[]apigen.Agent](t, rec)
+	listed := decodeBody[apigen.AgentPage](t, rec).Agents
 	require.Len(t, listed, 2, "the org's own agents and no other org's")
 	assigned := map[string]bool{}
 	for _, a := range listed {
@@ -224,25 +224,27 @@ func TestAgentStatus_CarriesWhenEachStateBeganAndItsEvents(t *testing.T) {
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
-	events := decodeBody[[]apigen.AgentEvent](t, rec)
+	events := decodeBody[apigen.AgentEventPage](t, rec).Events
 	require.Len(t, events, 2)
 	assert.Equal(t, apigen.AgentEventKind("runtime"), events[0].Kind)
 	assert.Equal(t, "connected", events[0].State)
 	assert.Equal(t, "unknown", events[0].Previous)
 
-	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?limit=1", "", owner)
+	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?pageSize=1", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Len(t, decodeBody[[]apigen.AgentEvent](t, rec), 1)
+	page := decodeBody[apigen.AgentEventPage](t, rec)
+	assert.Len(t, page.Events, 1)
+	assert.NotNil(t, page.NextPageToken, "the second event is on the next page")
 
 	// An agent with no change of state answers an empty list, not null.
 	quiet := seedAgent(t, f, slug)
 	rec = f.do(t, "GET", "/orgs/"+slug+"/agents/"+quiet.Identifier+"/events", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `[]`, rec.Body.String())
+	assert.JSONEq(t, `{"events":[]}`, rec.Body.String())
 
 	// Refusals: signed out, no permission, another org's agent, a bad limit.
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "").Code)
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events", "", f.sessionCookieFor(t, "stranger-sub", "Stranger")).Code)
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", "/orgs/"+otherSlug+"/agents/"+g.Identifier+"/events", "", otherOwner).Code)
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?limit=-1", "", owner).Code)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/orgs/"+slug+"/agents/"+g.Identifier+"/events?pageSize=-1", "", owner).Code)
 }

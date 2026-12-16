@@ -82,7 +82,7 @@ describe("agents", () => {
   it("shows an agent by its name where it has one (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
+        HttpResponse.json({ agents: [{ ...reportedAgent, name: "Watson" }] }),
       ),
     );
     await renderAgents();
@@ -113,18 +113,20 @@ describe("agents", () => {
   it("filters by what runs an agent, read from its assignee alone", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([
-          {
-            ...reportedAgent,
-            // No legacy operatorGrn: the assignee says it is an
-            // operator.
-            assignment: {
-              assigneeGrn: "grn:acme/iam/operator/field-one",
-              epoch: 3,
-              since: "2026-10-01T00:00:00Z",
+        HttpResponse.json({
+          agents: [
+            {
+              ...reportedAgent,
+              // No legacy operatorGrn: the assignee says it is an
+              // operator.
+              assignment: {
+                assigneeGrn: "grn:acme/iam/operator/field-one",
+                epoch: 3,
+                since: "2026-10-01T00:00:00Z",
+              },
             },
-          },
-        ]),
+          ],
+        }),
       ),
     );
 
@@ -137,16 +139,18 @@ describe("agents", () => {
   it("names a PC by its host name, from a supervisor assignee", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([
-          {
-            ...reportedAgent,
-            assignment: {
-              assigneeGrn: "grn:acme/iam/supervisor/build-07",
-              epoch: 1,
-              since: "2026-10-01T00:00:00Z",
+        HttpResponse.json({
+          agents: [
+            {
+              ...reportedAgent,
+              assignment: {
+                assigneeGrn: "grn:acme/iam/supervisor/build-07",
+                epoch: 1,
+                since: "2026-10-01T00:00:00Z",
+              },
             },
-          },
-        ]),
+          ],
+        }),
       ),
     );
 
@@ -200,7 +204,9 @@ describe("agents", () => {
 
   it("says no agents in one line, with the action to create one", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+        HttpResponse.json({ agents: [] }),
+      ),
     );
 
     await renderAgents();

@@ -34,10 +34,10 @@ const PREVIEW = 80;
 export async function readChats(
   slug: string,
   members?: Awaited<ReturnType<typeof lookupOrgMembers>> | null,
-  before?: string,
+  pageToken?: string,
 ): Promise<ShellChats | null> {
   const [chats, read, agents, bots, groups] = await Promise.all([
-    settle(lookupChats(slug, before)),
+    settle(lookupChats(slug, pageToken)),
     members === undefined ? settle(lookupOrgMembers(slug)) : members,
     settle(lookupAgents(slug)),
     settle(lookupRegisteredBots(slug)),
@@ -59,7 +59,7 @@ export async function readChats(
       unread: c.unread,
       last: c.last ? c.last.body.slice(0, PREVIEW) : null,
     })),
-    next: chats.data.next ?? null,
+    next: chats.data.nextPageToken ?? null,
     unread: chats.data.unread,
   };
 }

@@ -455,7 +455,7 @@ and not in the same place on every surface.
   answers the sends naming the organization as sender or recipient and
   `listChangeEvents` (`GET /v1/orgs/{org}/change-events`) its creation and
   each member added, removed or given another role, newest first and
-  paged by `limit` and `offset` like any list; the policy service
+  paged like any list; the policy service
   decides the action
   ([ADR-0201](./adr/0201-garam-records-a-membership-change-in-the-change-itself-and-reads-send-and-change-events-through-two-routes-on-iam-audit-read.md),
   [audit.md](./audit.md)).
@@ -475,9 +475,7 @@ and not in the same place on every surface.
 - **An organization's events, its mail to every member and its bots'
   access log are the platform's own.** `listOrgEvents`
   (`GET /v1/orgs/{org}/events`, `iam:event.read`) answers what happened beyond
-  the audit, newest first, at most `limit` (1 to 100) and older by
-  `before` with `beforeId`, the cursor being the time and id of the oldest
-  entry held; `sendOrgMail` (`POST /v1/orgs/{org}/mail`, `iam:mail.send`) keeps
+  the audit, newest first and paged like any list; `sendOrgMail` (`POST /v1/orgs/{org}/mail`, `iam:mail.send`) keeps
   one mail for each member and answers how many it reached;
   `listMyOrgMail` (`GET /v1/me/org-mail`) reads one's own;
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
@@ -500,6 +498,16 @@ and not in the same place on every surface.
   and the store and tables behind them wait for round 14 of #1796
   ([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md),
   [authz.md](./authz.md) §Managing policies over HTTP).
+- **Every list pages one way.** A paged list takes `pageSize` (absent
+  or 0 is the list's bound, 100 unless the list names its own; negative
+  is a 400) and `pageToken`, the `nextPageToken` the previous page
+  answered. A token is opaque and names the last entry of its page by
+  the value the list is ordered by and its id, so entries that share
+  that value are neither skipped nor repeated, and a token no page
+  answered is a 400 `invalid_argument`. A page without `nextPageToken`
+  is the last. Each list keeps its order, chat and the event lists
+  newest first
+  ([ADR-0329](./adr/0329-every-list-of-the-browser-api-pages-by-pagesize-and-an-opaque-pagetoken-naming-its-last-entrys-sort-value-and-id.md)).
 - **A list answers only the objects its caller may read.**
   `listGroups`, `listProjects` and `listAgents` are
   authorized on their read action on the organization, and then drop
@@ -512,9 +520,10 @@ and not in the same place on every surface.
   asked on its organization, so it is hidden only with the whole list
   ([ADR-0172](./adr/0172-the-lists-and-search-filter-through-the-policy-services-evaluations-as-probes-and-checkpermissions-answers-permit-write.md),
   [authz.md](./authz.md)). **A short page does not mean the end.** The
-  page is filtered as read, so `limit` and `offset` count the stored
-  rows, and a page can hold fewer objects than its limit with more
-  after it; a client pages until a page comes back empty. Lists gated
+  page is filtered as read, so `pageSize` counts the stored rows and
+  `nextPageToken` names the last row read, and a page can hold fewer
+  objects than its size, or none, with more after it; a client pages
+  until a page comes back without `nextPageToken`. Lists gated
   on a parent object — a group's or project's members, an operator's
   keys — are not filtered: the
   parent's read is what decides them.
@@ -622,10 +631,9 @@ and not in the same place on every surface.
   answer names members; agents are asked only where the caller also
   holds `iam:bot.read`. A page asks at most fifty candidates —
   members, then agents, each in GRN order — and answers those the
-  service allows with the offset of the next page, so one request costs
-  the service what one `checkPermissions` request does. Its `limit` is
-  therefore its own and not the one other lists share: 1 to 50, 50 when
-  absent, and 0 refused rather than read as no limit. An action decided
+  service allows with the token of the next page, so one request costs
+  the service what one `checkPermissions` request does. Its bound is
+  therefore its own and not the one other lists share: 50. An action decided
   past the service is refused with 400, since the service is not what
   decides who holds it.
 
@@ -1040,6 +1048,9 @@ document owes an update.
   — the browser API is served under `/v1`, answers a refusal as an
   RFC 9457 problem, and keeps a deprecated path answering ninety days;
   supersedes ADR-0049 for `platform/api/openapi.yaml`
+- [ADR-0329](./adr/0329-every-list-of-the-browser-api-pages-by-pagesize-and-an-opaque-pagetoken-naming-its-last-entrys-sort-value-and-id.md)
+  — every paged list takes `pageSize` and an opaque `pageToken` naming
+  its last entry's sort value and id, and answers `nextPageToken`
 - [ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)
   — an operator and an agent each report state on the machine listener,
   on a route of its own, fenced by the assignment's epoch

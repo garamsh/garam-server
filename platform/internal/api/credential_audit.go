@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -53,7 +54,7 @@ func (s *Server) ListCredentialEvents(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -62,14 +63,17 @@ func (s *Server) ListCredentialEvents(w http.ResponseWriter, r *http.Request, or
 		writeError(w, errorx.New(errorx.KindUnavailable, "credential events are not recorded by this server"))
 		return
 	}
-	events, err := s.credentialAudit.ListCredentials(r.Context(), subject, f)
+	events, err := s.credentialAudit.ListCredentials(r.Context(), subject, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.CredentialEvent, 0, len(events))
+	events, next := listfilter.Cut(events, p, func(e audit.RecordedCredential) listfilter.Cursor {
+		return listfilter.At(e.RecordedAt, strconv.FormatInt(e.ID, 10))
+	})
+	out := apigen.CredentialEventPage{Events: make([]apigen.CredentialEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
-		out = append(out, credentialEventToAPI(e))
+		out.Events = append(out.Events, credentialEventToAPI(e))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

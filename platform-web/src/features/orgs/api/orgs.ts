@@ -5,6 +5,7 @@ import {
   GaramApiError,
   GaramUnreachableError,
   garamFetchAuthenticated,
+  garamFetchEveryPage,
   parserFor,
 } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
@@ -201,7 +202,11 @@ const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
 
 /** Organizations the signed-in user belongs to. */
 export function listOrgs(): Promise<Organization[]> {
-  return garamFetchAuthenticated("/orgs", z.array(OrganizationParser));
+  return garamFetchEveryPage(
+    "/orgs",
+    OrganizationPageParser,
+    (page) => page.organizations,
+  );
 }
 
 /** One organization by slug. */
@@ -240,9 +245,10 @@ export function listOrgMembers(org: string): Promise<OrgRead<Member[]>> {
 /** The groups an organization holds. */
 export function listGroups(org: string): Promise<OrgRead<Group[]>> {
   return orgRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/groups`,
-      z.array(GroupParser),
+      GroupPageParser,
+      (page) => page.groups,
     ),
   );
 }
@@ -266,9 +272,10 @@ export function getGroup(
  */
 export function lookupGroups(org: string): Promise<RefusableRead<Group[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/groups`,
-      z.array(GroupParser),
+      GroupPageParser,
+      (page) => page.groups,
     ),
   );
 }
@@ -279,9 +286,10 @@ export function lookupGroups(org: string): Promise<RefusableRead<Group[]>> {
  */
 export function lookupMyGroups(org: string): Promise<RefusableRead<Group[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/groups?member=me`,
-      z.array(GroupParser),
+      GroupPageParser,
+      (page) => page.groups,
     ),
   );
 }
@@ -323,9 +331,10 @@ export function lookupPendingInvitations(
   org: string,
 ): Promise<RefusableRead<PendingInvitation[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/invitations`,
-      z.array(PendingInvitationParser),
+      PendingInvitationPageParser,
+      (page) => page.invitations,
     ),
   );
 }
@@ -336,9 +345,10 @@ export function lookupPendingInvitations(
  */
 export function lookupAgents(org: string): Promise<RefusableRead<Agent[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/agents`,
-      z.array(AgentParser),
+      AgentPageParser,
+      (page) => page.agents,
     ),
   );
 }
@@ -355,6 +365,59 @@ const AgentEventParser = parserFor<AgentEvent>()(
   }),
 );
 
+// Every list answers a page at a time, its entries under a field of
+// their own and the next page's token beside them (ADR-0329). The reads
+// below read each list whole, page after page.
+const NextPageTokenParser = z.string().optional();
+
+const OrganizationPageParser = parserFor<
+  components["schemas"]["OrganizationPage"]
+>()(
+  z.object({
+    organizations: z.array(OrganizationParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
+const GroupPageParser = parserFor<components["schemas"]["GroupPage"]>()(
+  z.object({
+    groups: z.array(GroupParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
+const ProjectPageParser = parserFor<components["schemas"]["ProjectPage"]>()(
+  z.object({
+    projects: z.array(ProjectParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
+const PendingInvitationPageParser = parserFor<
+  components["schemas"]["PendingInvitationPage"]
+>()(
+  z.object({
+    invitations: z.array(PendingInvitationParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
+const AgentPageParser = parserFor<components["schemas"]["AgentPage"]>()(
+  z.object({
+    agents: z.array(AgentParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
+const AgentEventPageParser = parserFor<
+  components["schemas"]["AgentEventPage"]
+>()(
+  z.object({
+    events: z.array(AgentEventParser),
+    nextPageToken: NextPageTokenParser,
+  }),
+);
+
 /**
  * An agent's recent changes of state, newest first. A refusal is
  * returned rather than answered with not-found: the card says so.
@@ -364,9 +427,10 @@ export function lookupAgentEvents(
   agent: string,
 ): Promise<RefusableRead<AgentEvent[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/agents/${orgPath(agent)}/events`,
-      z.array(AgentEventParser),
+      AgentEventPageParser,
+      (page) => page.events,
     ),
   );
 }
@@ -398,9 +462,10 @@ export function listProjectMembers(
 
 export function listProjects(org: string): Promise<OrgRead<Project[]>> {
   return orgRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/projects`,
-      z.array(ProjectParser),
+      ProjectPageParser,
+      (page) => page.projects,
     ),
   );
 }
@@ -412,9 +477,10 @@ export function listProjects(org: string): Promise<OrgRead<Project[]>> {
  */
 export function lookupProjects(org: string): Promise<RefusableRead<Project[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/projects`,
-      z.array(ProjectParser),
+      ProjectPageParser,
+      (page) => page.projects,
     ),
   );
 }
@@ -460,9 +526,10 @@ export function lookupOperators(
 /** The agents an organization holds. */
 export function listAgents(org: string): Promise<OrgRead<Agent[]>> {
   return orgRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/agents`,
-      z.array(AgentParser),
+      AgentPageParser,
+      (page) => page.agents,
     ),
   );
 }

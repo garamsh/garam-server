@@ -37,8 +37,8 @@ func (s *Store) GetOrg(ctx context.Context, g grn.GRN) (*org.Organization, error
 // ListOrgs returns Organizations ordered by GRN.
 func (s *Store) ListOrgs(ctx context.Context, f listfilter.Filter) ([]*org.Organization, error) {
 	rows, err := s.q.ListOrgs(ctx, db.ListOrgsParams{
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		AfterGrn: f.After.ID,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list orgs", nil, nil)

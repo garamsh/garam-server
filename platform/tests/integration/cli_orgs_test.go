@@ -118,14 +118,15 @@ func TestCLIOrgs_CreateAnOrgAndItsTeamsProjectsMembersAndInvitations(t *testing.
 	require.NoError(t, err)
 	var revoked struct{ Token string }
 	require.NoError(t, json.Unmarshal(raw, &revoked))
-	var pending []struct{ ID string }
+	var pending struct{ Invitations []struct{ ID string } }
 	cliJSON(t, &pending, "invitations", "list", "--org", globex)
-	require.Len(t, pending, 1)
-	assert.NotEqual(t, revoked.Token, pending[0].ID)
-	_, err = runCLI(t, io.Discard, "invitations", "revoke", pending[0].ID, "--org", globex)
+	require.Len(t, pending.Invitations, 1)
+	assert.NotEqual(t, revoked.Token, pending.Invitations[0].ID)
+	_, err = runCLI(t, io.Discard, "invitations", "revoke", pending.Invitations[0].ID, "--org", globex)
 	require.NoError(t, err)
+	pending.Invitations = nil
 	cliJSON(t, &pending, "invitations", "list", "--org", globex)
-	assert.Empty(t, pending, "revoked")
+	assert.Empty(t, pending.Invitations, "revoked")
 	_, err = runCLI(t, io.Discard, "invitations", "get", "--", revoked.Token)
 	require.Error(t, err, "a revoked token answers as an unknown one")
 

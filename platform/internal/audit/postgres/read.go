@@ -31,7 +31,15 @@ func NewEventStore(pool *pgxpool.Pool) *EventStore {
 // ListSends pages the send events naming org on either side, newest
 // first.
 func (s *EventStore) ListSends(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]audit.RecordedSend, error) {
-	params := db.ListSendsParams{OrgGrn: pgtype.Text{String: org.String(), Valid: true}, RowOffset: int32(f.Offset)}
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterInt64(f.After)
+	if err != nil {
+		return nil, err
+	}
+	params := db.ListSendsParams{OrgGrn: pgtype.Text{String: org.String(), Valid: true}, AfterAt: at, AfterID: id}
 	if f.Limit > 0 {
 		params.RowLimit = pgtype.Int4{Int32: int32(f.Limit), Valid: true}
 	}
@@ -59,6 +67,7 @@ func (s *EventStore) ListSends(ctx context.Context, org grn.GRN, f listfilter.Fi
 		if err != nil {
 			return nil, err
 		}
+		e.ID = row.ID
 		out = append(out, e)
 	}
 	return out, nil
@@ -66,7 +75,15 @@ func (s *EventStore) ListSends(ctx context.Context, org grn.GRN, f listfilter.Fi
 
 // ListChanges pages org's change events, newest first.
 func (s *EventStore) ListChanges(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]audit.RecordedChange, error) {
-	params := db.ListChangesParams{OrgGrn: org.String(), RowOffset: int32(f.Offset)}
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterInt64(f.After)
+	if err != nil {
+		return nil, err
+	}
+	params := db.ListChangesParams{OrgGrn: org.String(), AfterAt: at, AfterID: id}
 	if f.Limit > 0 {
 		params.RowLimit = pgtype.Int4{Int32: int32(f.Limit), Valid: true}
 	}
@@ -85,6 +102,7 @@ func (s *EventStore) ListChanges(ctx context.Context, org grn.GRN, f listfilter.
 		if err != nil {
 			return nil, err
 		}
+		e.ID = row.ID
 		out = append(out, e)
 	}
 	return out, nil

@@ -58,7 +58,7 @@ func TestProjectFlow_RoleEnforcement(t *testing.T) {
 
 	rec = f.do(t, "GET", "/orgs/"+slug+"/projects", "", member)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Len(t, decodeBody[[]apigen.Project](t, rec), 1)
+	assert.Len(t, decodeBody[apigen.ProjectPage](t, rec).Projects, 1)
 
 	rec = f.do(t, "PATCH", "/orgs/"+slug+"/projects/"+project, `{"name":"frontend"}`, member)
 	assert.Equal(t, http.StatusForbidden, rec.Code)

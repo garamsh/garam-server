@@ -40,9 +40,9 @@ func (s *Store) GetProject(ctx context.Context, g grn.GRN) (*org.Project, error)
 // ListProjects returns the Organization's Projects ordered by GRN.
 func (s *Store) ListProjects(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*org.Project, error) {
 	rows, err := s.q.ListProjects(ctx, db.ListProjectsParams{
-		OrgGrn:    orgGRN.String(),
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		OrgGrn:   orgGRN.String(),
+		AfterGrn: f.After.ID,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list projects", nil, nil)

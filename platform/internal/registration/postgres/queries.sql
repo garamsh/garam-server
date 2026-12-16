@@ -108,7 +108,8 @@ RETURNING id, bot_grn, person_grn, direction, body, in_reply_to, created_at;
 -- name: ListRegisteredBotReplies :many
 SELECT id, bot_grn, person_grn, direction, body, in_reply_to, created_at
 FROM registered_bot_mail m
-WHERE m.person_grn = @person_grn AND m.direction = 'out' AND m.created_at < @before
+WHERE m.person_grn = @person_grn AND m.direction = 'out'
+  AND (m.created_at < @before OR (m.created_at = @before AND m.id > @after_id::text))
   AND EXISTS (SELECT 1 FROM registered_bots b JOIN org_members om
               ON om.org_grn = b.org_grn AND om.user_grn = m.person_grn
               WHERE b.grn = m.bot_grn AND b.state = 'active')
@@ -163,7 +164,8 @@ UPDATE registered_bots SET trace_full_at = COALESCE(trace_full_at, now()) WHERE 
 -- name: ListRegisteredBotAccesses :many
 SELECT id, bot_grn, actor, target, opened_at, recorded_at
 FROM registered_bot_access_traces
-WHERE bot_grn = @bot_grn AND opened_at < @before
+WHERE bot_grn = @bot_grn
+  AND (opened_at < @before OR (opened_at = @before AND id > @after_id::text))
 ORDER BY opened_at DESC, id
 LIMIT @max;
 

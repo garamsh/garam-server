@@ -33,6 +33,7 @@ const OrgEventListParser = parserFor<OrgEventList>()(
         at: z.string(),
       }),
     ),
+    nextPageToken: z.string().optional(),
   }),
 );
 
@@ -47,7 +48,7 @@ export function lookupOrgEvents(
 ): Promise<RefusableRead<OrgEvent[]>> {
   return refusableRead(
     garamFetchAuthenticated(
-      `/orgs/${orgPath(org)}/events?limit=${limit}`,
+      `/orgs/${orgPath(org)}/events?pageSize=${limit}`,
       OrgEventListParser,
     ).then((list) => list.events),
   );

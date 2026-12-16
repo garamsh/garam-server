@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // A chat room is a node of type chat_room where the organization's
@@ -26,7 +27,8 @@ const (
 	// MaxRoomMessageBytes is the longest thing said in a room, an
 	// organization chat message's limit (ADR-0274).
 	MaxRoomMessageBytes = 32 << 10
-	// RoomMessagesPerPage is how many messages one read of a room holds.
+	// RoomMessagesPerPage bounds how many messages one page of a room
+	// holds.
 	RoomMessagesPerPage = 50
 	// RoomMeetings is how many of a room's latest meetings a read of
 	// the room lists.
@@ -40,7 +42,6 @@ var (
 	ErrRoomMember   = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.room_member", "a room holds members and active bots of the organization", nil)
 	ErrRoomMembers  = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.room_members", fmt.Sprintf("a room holds at most %d people and bots", MaxRoomMembers), map[string]string{"max": strconv.Itoa(MaxRoomMembers)})
 	ErrNotInRoom    = errorx.NewWithCode(errorx.KindNotFound, "cowork.not_in_room", "the bot is not in this room", nil)
-	ErrRoomCursor   = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.room_cursor", "the cursor is not one a page gave", nil)
 	ErrMeetingLive  = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.meeting_live", "a meeting is already on in this room", nil)
 	ErrMeetingEnded = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.meeting_ended", "the meeting has ended", nil)
 	ErrNoMeeting    = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_meeting", "no such meeting in this room", nil)
@@ -63,10 +64,10 @@ type RoomMessage struct {
 }
 
 // RoomMessagePage is one page of a room, oldest first. Next is the
-// cursor of the page of older messages, empty when there is none.
+// token of the page of older messages, nil when there is none.
 type RoomMessagePage struct {
 	Messages []RoomMessage
-	Next     string
+	Next     *string
 }
 
 // Meeting is a meeting held in a room. Page is the meeting page whose
@@ -121,8 +122,8 @@ type RoomStore interface {
 	// InRoom answers whether member is in a room.
 	InRoom(ctx context.Context, org grn.GRN, id, member string) (bool, error)
 	// RoomMessages answers a page of a room, the latest, or the one
-	// older than the cursor before.
-	RoomMessages(ctx context.Context, org grn.GRN, id, before string) (RoomMessagePage, error)
+	// older than the page p's cursor names.
+	RoomMessages(ctx context.Context, org grn.GRN, id string, p listfilter.Page) (RoomMessagePage, error)
 	// PostRoomMessage keeps what sender said in a room; join adds the
 	// sender to the room where they are not in it.
 	PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, body string, join bool) (RoomMessage, error)

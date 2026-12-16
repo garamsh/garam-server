@@ -69,7 +69,7 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -77,9 +77,9 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 	var groups []*org.Group
 	switch {
 	case params.Member == nil:
-		groups, err = s.orgs.ListGroups(r.Context(), orgGRN(orgSlug), f)
+		groups, err = s.orgs.ListGroups(r.Context(), orgGRN(orgSlug), p.Filter())
 	case *params.Member == apigen.GroupMemberMe:
-		groups, err = s.orgs.ListMemberGroups(r.Context(), orgGRN(orgSlug), u.GRN, f)
+		groups, err = s.orgs.ListMemberGroups(r.Context(), orgGRN(orgSlug), u.GRN, p.Filter())
 	default:
 		err = errorx.New(errorx.KindInvalidArgument, "member is me or absent")
 	}
@@ -87,14 +87,15 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	groups, next := listfilter.Cut(groups, p, func(gr *org.Group) listfilter.Cursor { return listfilter.Cursor{ID: gr.GRN.String()} })
 	groups, err = visible(s, r, c, org.ActionGroupRead, groups, func(gr *org.Group) grn.GRN { return gr.GRN })
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.Group, 0, len(groups))
+	out := apigen.GroupPage{Groups: make([]apigen.Group, 0, len(groups)), NextPageToken: next}
 	for _, gr := range groups {
-		out = append(out, groupToAPI(gr))
+		out.Groups = append(out.Groups, groupToAPI(gr))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

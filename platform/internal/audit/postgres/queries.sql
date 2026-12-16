@@ -31,26 +31,32 @@ VALUES (
 
 -- ListCredentials pages one subject's events, newest first.
 -- name: ListCredentials :many
-SELECT subject_grn, credential, action, outcome, replay, reason, serial, not_before, not_after, recorded_at
+SELECT id, subject_grn, credential, action, outcome, replay, reason, serial, not_before, not_after, recorded_at
 FROM audit_credential_events
 WHERE org_grn = sqlc.arg('org_grn') AND subject_grn = sqlc.arg('subject_grn')
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (recorded_at, id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- ListSends pages the send events naming an organization on either
 -- side, newest first (ADR-0201).
 -- name: ListSends :many
-SELECT sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
+SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
 FROM audit_send_events
-WHERE sender_org = sqlc.arg('org_grn') OR recipient_org = sqlc.arg('org_grn')
+WHERE (sender_org = sqlc.arg('org_grn') OR recipient_org = sqlc.arg('org_grn'))
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (recorded_at, id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- ListChanges pages an organization's change events, newest first
 -- (ADR-0201).
 -- name: ListChanges :many
-SELECT subject_grn, change, role_before, role_after, recorded_at
+SELECT id, subject_grn, change, role_before, role_after, recorded_at
 FROM audit_change_events
 WHERE org_grn = sqlc.arg('org_grn')
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (recorded_at, id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
 ORDER BY recorded_at DESC, id DESC
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');

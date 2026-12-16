@@ -17,13 +17,12 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // Limits.
 const (
-	// PageSize is how many events or mails one read answers; an older
-	// page is reached by asking again with before set to the oldest time
-	// held.
+	// PageSize bounds how many events or mails one page holds.
 	PageSize = 100
 	// MaxSubjectChars and MaxBodyBytes bound one mail.
 	MaxSubjectChars = 200
@@ -34,7 +33,6 @@ const (
 var (
 	ErrSubject  = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.subject_invalid", "a mail's subject is one line of 1 to 200 characters", nil)
 	ErrBody     = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.body_invalid", "a mail is empty or longer than 32 KiB", nil)
-	ErrPage     = errorx.NewWithCode(errorx.KindInvalidArgument, "event.limit_invalid", "a page of events is 1 to 100 long", nil)
 	ErrEncoding = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.encoding", "text is UTF-8 without control characters", nil)
 )
 
@@ -80,15 +78,15 @@ type Mail struct {
 
 // Store keeps the mail and reads the events of the organizations.
 type Store interface {
-	// Events answers at most max events of org older than before, newest
-	// first.
-	Events(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]Event, error)
+	// Events answers the events of org, newest first, after the one f
+	// names.
+	Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]Event, error)
 	// SendMail keeps one mail from sender and one delivery for each
 	// member of org at that moment, in one transaction.
 	SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (Mail, error)
-	// MailOf answers at most max mails sent to user, older than before,
-	// newest first, whichever organization sent them.
-	MailOf(ctx context.Context, user grn.GRN, before time.Time, beforeID string, max int) ([]Mail, error)
+	// MailOf answers the mails sent to user, newest first, after the one
+	// f names, whichever organization sent them.
+	MailOf(ctx context.Context, user grn.GRN, f listfilter.Filter) ([]Mail, error)
 }
 
 // Text answers s when it is UTF-8 without control characters other than,

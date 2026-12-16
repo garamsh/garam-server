@@ -44,9 +44,9 @@ RETURNING *;
 
 -- name: ListAgentsByOrg :many
 SELECT * FROM agents
-WHERE org_grn = sqlc.arg('org_grn')
+WHERE org_grn = sqlc.arg('org_grn') AND grn > sqlc.arg('after_grn')
 ORDER BY grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- AssignAgent writes onto the assignment the agent already has, so a
 -- reassignment moves the assignee and raises the epoch that fenced the
@@ -356,7 +356,12 @@ INSERT INTO agent_recoveries (
 -- ListAgentEvents answers an agent's latest changes of state, newest
 -- first (migration 000102).
 -- name: ListAgentEvents :many
-SELECT * FROM agent_events WHERE agent_grn = $1 ORDER BY at DESC, id DESC LIMIT $2;
+SELECT * FROM agent_events
+WHERE agent_grn = sqlc.arg('agent_grn')
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (at, id) < (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::bigint))
+ORDER BY at DESC, id DESC
+LIMIT sqlc.arg('row_limit');
 
 -- name: CreateManagedAgent :exec
 INSERT INTO agents (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name)
@@ -596,8 +601,10 @@ SELECT id, placement, agent_grn, supervisor_grn, host_name, expected_assignee_gr
        approved_by, expires_at, created_at, withdrawn_at, consumed_at, epoch
 FROM agent_enrollments
 WHERE org_grn = sqlc.arg('org_grn')
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (created_at, id) > (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::uuid))
 ORDER BY created_at, id
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');
 
 -- ListSupervisors pages an organization's supervisor registrations,
 -- current and ended, oldest first, with the epoch their enrollment
@@ -615,5 +622,7 @@ FROM agent_supervisors s
 JOIN agent_enrollments e ON e.id = s.enrollment_id
 LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = sqlc.arg('org_grn')
+  AND (sqlc.narg('after_at')::timestamptz IS NULL
+       OR (s.registered_at, s.grn) > (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_grn')::text))
 ORDER BY s.registered_at, s.grn
-LIMIT sqlc.narg('row_limit') OFFSET sqlc.arg('row_offset');
+LIMIT sqlc.narg('row_limit');

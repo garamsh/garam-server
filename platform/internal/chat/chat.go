@@ -23,15 +23,15 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // Limits.
 const (
 	// MaxBodyBytes is the longest message.
 	MaxBodyBytes = 32 << 10
-	// PageSize is how many messages one read of a conversation holds, and
-	// how many conversations one list holds; an older page is reached by
-	// the cursor the page carries.
+	// PageSize bounds how many messages one page of a conversation
+	// holds, and how many conversations one page of the list holds.
 	PageSize = 50
 )
 
@@ -45,7 +45,6 @@ var (
 	ErrRepliedTo  = errorx.NewWithCode(errorx.KindInvalidArgument, "message.replied_to", "a reply answers a message of the same conversation", nil)
 	ErrNotInGroup = errorx.NewWithCode(errorx.KindNotFound, "message.group_not_found", "group not found", nil)
 	ErrNoPartner  = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
-	ErrCursor     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.cursor", "the cursor is not one a page gave", nil)
 	ErrReadUpTo   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
 	ErrEnds       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
 )
@@ -78,18 +77,18 @@ type Conversation struct {
 }
 
 // MessagePage is one page of a conversation, oldest first. Next is the
-// cursor of the page of older messages, empty when there is none.
+// token of the page of older messages, nil when there is none.
 type MessagePage struct {
 	Messages []Message
-	Next     string
+	Next     *string
 }
 
 // ConversationPage is one page of a participant's conversations, the
-// latest first. Next is the cursor of the next page, empty on the last.
+// latest first. Next is the token of the next page, nil on the last.
 // Unread counts every conversation, not only the page.
 type ConversationPage struct {
 	Conversations []Conversation
-	Next          string
+	Next          *string
 	Unread        int
 }
 
@@ -144,12 +143,12 @@ type Store interface {
 	Post(ctx context.Context, org grn.GRN, sender string, toGroup bool, d Draft) (Message, error)
 	// Conversations answers a page of the chats me takes part in, the
 	// latest first: each with a participant who wrote to or was written
-	// to by me, and each group me is in. before is the Next of the page
-	// before, empty for the first; another is ErrCursor.
-	Conversations(ctx context.Context, org grn.GRN, me, before string) (ConversationPage, error)
+	// to by me, and each group me is in. p's cursor is one a page of
+	// this list answered; another is listfilter.ErrToken.
+	Conversations(ctx context.Context, org grn.GRN, me string, p listfilter.Page) (ConversationPage, error)
 	// Messages answers a page of the conversation of me with peer, the
-	// latest, or the one older than the cursor before.
-	Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, before string) (MessagePage, error)
+	// latest, or the one older than the page p's cursor names.
+	Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, p listfilter.Page) (MessagePage, error)
 	// Read marks the conversation read up to the message upTo, never
 	// back; a message that is not of the conversation is ErrReadUpTo.
 	Read(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, upTo string) error

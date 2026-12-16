@@ -514,19 +514,19 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupGrn string) ([]stri
 
 const listGroups = `-- name: ListGroups :many
 SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM groups
-WHERE org_grn = $1
+WHERE org_grn = $1 AND grn > $2
 ORDER BY grn
-LIMIT $3 OFFSET $2
+LIMIT $3
 `
 
 type ListGroupsParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListGroups(ctx context.Context, arg ListGroupsParams) ([]Group, error) {
-	rows, err := q.db.Query(ctx, listGroups, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listGroups, arg.OrgGrn, arg.AfterGrn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -557,14 +557,15 @@ const listMemberGroups = `-- name: ListMemberGroups :many
 SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
 WHERE g.org_grn = $1 AND m.member_grn = $2
+  AND g.grn > $3
 ORDER BY g.grn
-LIMIT $4 OFFSET $3
+LIMIT $4
 `
 
 type ListMemberGroupsParams struct {
 	OrgGrn    string
 	MemberGrn string
-	RowOffset int32
+	AfterGrn  string
 	RowLimit  pgtype.Int4
 }
 
@@ -574,7 +575,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 	rows, err := q.db.Query(ctx, listMemberGroups,
 		arg.OrgGrn,
 		arg.MemberGrn,
-		arg.RowOffset,
+		arg.AfterGrn,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -634,17 +635,18 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 
 const listOrgs = `-- name: ListOrgs :many
 SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs
+WHERE grn > $1
 ORDER BY grn
-LIMIT $2 OFFSET $1
+LIMIT $2
 `
 
 type ListOrgsParams struct {
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, error) {
-	rows, err := q.db.Query(ctx, listOrgs, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listOrgs, arg.AfterGrn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -674,19 +676,19 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 const listOrgsByMember = `-- name: ListOrgsByMember :many
 SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
-WHERE m.user_grn = $1
+WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
-LIMIT $3 OFFSET $2
+LIMIT $3
 `
 
 type ListOrgsByMemberParams struct {
-	UserGrn   string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	UserGrn  string
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberParams) ([]Org, error) {
-	rows, err := q.db.Query(ctx, listOrgsByMember, arg.UserGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listOrgsByMember, arg.UserGrn, arg.AfterGrn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -716,18 +718,26 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 const listPendingInvitations = `-- name: ListPendingInvitations :many
 SELECT token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id FROM invitations
 WHERE org_grn = $1 AND accepted_at IS NULL AND expires_at > now()
+  AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz
+       OR (created_at = $2::timestamptz AND id > $3::uuid))
 ORDER BY created_at DESC, id
-LIMIT $3 OFFSET $2
+LIMIT $4
 `
 
 type ListPendingInvitationsParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.UUID
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListPendingInvitations(ctx context.Context, arg ListPendingInvitationsParams) ([]Invitation, error) {
-	rows, err := q.db.Query(ctx, listPendingInvitations, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listPendingInvitations,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -782,19 +792,19 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectGrn string) ([]
 
 const listProjects = `-- name: ListProjects :many
 SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM projects
-WHERE org_grn = $1
+WHERE org_grn = $1 AND grn > $2
 ORDER BY grn
-LIMIT $3 OFFSET $2
+LIMIT $3
 `
 
 type ListProjectsParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error) {
-	rows, err := q.db.Query(ctx, listProjects, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listProjects, arg.OrgGrn, arg.AfterGrn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -31,44 +32,47 @@ func (s *Server) WithEventAudit(a EventAudit) *Server {
 // auditReader authorizes a read of the organization's events on
 // `iam:audit.read`, which the policy service decides current, and
 // answers the page the caller asked for (ADR-0201).
-func (s *Server) auditReader(w http.ResponseWriter, r *http.Request, orgSlug string, limit, offset *int) (grn.GRN, listfilter.Filter, bool) {
+func (s *Server) auditReader(w http.ResponseWriter, r *http.Request, orgSlug string, size *int32, token *string) (grn.GRN, listfilter.Page, bool) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
-		return grn.GRN{}, listfilter.Filter{}, false
+		return grn.GRN{}, listfilter.Page{}, false
 	}
 	orgG := orgGRN(orgSlug)
 	if err := s.authorize(r, orgG, u, org.ActionAuditRead); err != nil {
 		writeError(w, err)
-		return grn.GRN{}, listfilter.Filter{}, false
+		return grn.GRN{}, listfilter.Page{}, false
 	}
-	f, err := listfilter.Parse(limit, offset)
+	p, err := listfilter.ParsePage(size, token, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
-		return grn.GRN{}, listfilter.Filter{}, false
+		return grn.GRN{}, listfilter.Page{}, false
 	}
 	if s.eventAudit == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "events are not read by this server"))
-		return grn.GRN{}, listfilter.Filter{}, false
+		return grn.GRN{}, listfilter.Page{}, false
 	}
-	return orgG, f, true
+	return orgG, p, true
 }
 
 // ListSendEvents answers the send events naming the organization,
 // newest first.
 func (s *Server) ListSendEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListSendEventsParams) {
-	orgG, f, ok := s.auditReader(w, r, orgSlug, params.Limit, params.Offset)
+	orgG, p, ok := s.auditReader(w, r, orgSlug, params.PageSize, params.PageToken)
 	if !ok {
 		return
 	}
-	events, err := s.eventAudit.ListSends(r.Context(), orgG, f)
+	events, err := s.eventAudit.ListSends(r.Context(), orgG, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.SendEvent, 0, len(events))
+	events, next := listfilter.Cut(events, p, func(e audit.RecordedSend) listfilter.Cursor {
+		return listfilter.At(e.RecordedAt, strconv.FormatInt(e.ID, 10))
+	})
+	out := apigen.SendEventPage{Events: make([]apigen.SendEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
-		out = append(out, sendEventToAPI(e))
+		out.Events = append(out.Events, sendEventToAPI(e))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -76,18 +80,21 @@ func (s *Server) ListSendEvents(w http.ResponseWriter, r *http.Request, orgSlug 
 // ListChangeEvents answers the organization's change events, newest
 // first.
 func (s *Server) ListChangeEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListChangeEventsParams) {
-	orgG, f, ok := s.auditReader(w, r, orgSlug, params.Limit, params.Offset)
+	orgG, p, ok := s.auditReader(w, r, orgSlug, params.PageSize, params.PageToken)
 	if !ok {
 		return
 	}
-	events, err := s.eventAudit.ListChanges(r.Context(), orgG, f)
+	events, err := s.eventAudit.ListChanges(r.Context(), orgG, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.ChangeEvent, 0, len(events))
+	events, next := listfilter.Cut(events, p, func(e audit.RecordedChange) listfilter.Cursor {
+		return listfilter.At(e.RecordedAt, strconv.FormatInt(e.ID, 10))
+	})
+	out := apigen.ChangeEventPage{Events: make([]apigen.ChangeEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
-		out = append(out, changeEventToAPI(e))
+		out.Events = append(out.Events, changeEventToAPI(e))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

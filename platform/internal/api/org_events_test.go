@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"testing"
@@ -14,8 +13,10 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/orgevent"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 // memoryOrgEvents holds what the Postgres store holds, in the same
@@ -32,15 +33,25 @@ type memoryOrgEvents struct {
 type memoryOrgs struct{ members map[grn.GRN][]grn.GRN }
 
 // olderThan is the store's cursor: strictly older by time, and at the
-// same instant by id.
-func olderThan(at time.Time, id string, before time.Time, beforeID string) bool {
-	return at.Before(before) || (at.Equal(before) && id < beforeID)
+// same instant by id. The zero cursor is the start.
+func olderThan(at time.Time, id string, after listfilter.Cursor) bool {
+	if after.IsZero() {
+		return true
+	}
+	before, err := after.Time()
+	if err != nil {
+		return false
+	}
+	return at.Before(before) || (at.Equal(before) && id < after.ID)
 }
 
-func (m *memoryOrgEvents) Events(_ context.Context, _ grn.GRN, before time.Time, beforeID string, max int) ([]orgevent.Event, error) {
+func (m *memoryOrgEvents) Events(_ context.Context, _ grn.GRN, f listfilter.Filter) ([]orgevent.Event, error) {
+	if _, err := pgxtype.BeforeTime(f.After); err != nil {
+		return nil, err
+	}
 	var out []orgevent.Event
 	for _, e := range m.events {
-		if olderThan(e.At, e.ID, before, beforeID) {
+		if olderThan(e.At, e.ID, f.After) {
 			out = append(out, e)
 		}
 	}
@@ -50,8 +61,8 @@ func (m *memoryOrgEvents) Events(_ context.Context, _ grn.GRN, before time.Time,
 		}
 		return out[i].ID > out[j].ID
 	})
-	if len(out) > max {
-		out = out[:max]
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
 	}
 	return out, nil
 }
@@ -69,12 +80,12 @@ func (m *memoryOrgEvents) SendMail(_ context.Context, o, sender grn.GRN, subject
 	return k, nil
 }
 
-func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, before time.Time, beforeID string, max int) ([]orgevent.Mail, error) {
+func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, f listfilter.Filter) ([]orgevent.Mail, error) {
 	var out []orgevent.Mail
 	for i := len(m.mail) - 1; i >= 0; i-- {
 		k := m.mail[i]
 		for _, u := range m.orgs.members[k.Org] {
-			if u == user && olderThan(k.SentAt, k.ID, before, beforeID) && len(out) < max {
+			if u == user && olderThan(k.SentAt, k.ID, f.After) && len(out) < f.Limit {
 				out = append(out, k)
 			}
 		}
@@ -119,12 +130,16 @@ func TestOrgEvents_AnAdministratorReadsThemNewestFirstWithALimit(t *testing.T) {
 	assert.Equal(t, apigen.MemberJoined, got[3].Kind)
 	assert.Equal(t, userGRNOf("member-sub").String(), got[0].Who)
 
-	limited := decodeBody[apigen.OrgEventList](t, f.do(t, "GET", f.path("/events?limit=2"), "", f.admin)).Events
-	require.Len(t, limited, 2)
+	limited := decodeBody[apigen.OrgEventList](t, f.do(t, "GET", f.path("/events?pageSize=2"), "", f.admin))
+	require.Len(t, limited.Events, 2)
+	require.NotNil(t, limited.NextPageToken)
 	older := decodeBody[apigen.OrgEventList](t, f.do(t, "GET",
-		f.path("/events?before="+limited[1].At.Format(time.RFC3339Nano)), "", f.admin)).Events
-	assert.Equal(t, []string{"e1", "e0"}, []string{older[0].Id, older[1].Id}, "an older page follows before")
-	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/events?limit=101"), "", f.admin).Code)
+		f.path("/events?pageSize=2&pageToken="+*limited.NextPageToken), "", f.admin))
+	assert.Equal(t, []string{"e1", "e0"}, []string{older.Events[0].Id, older.Events[1].Id}, "an older page follows the token")
+	assert.Nil(t, older.NextPageToken, "the oldest page is the last")
+	assert.Len(t, decodeBody[apigen.OrgEventList](t, f.do(t, "GET", f.path("/events?pageSize=101"), "", f.admin)).Events, 4,
+		"a size past the bound is the bound")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/events?pageToken=nonsense"), "", f.admin).Code)
 }
 
 // TestOrgEvents_OnlyAnAdministratorReadsThemOrSendsMail holds the refusal
@@ -216,10 +231,11 @@ func TestOrgAccess_AnAdministratorReadsEveryRegistrationInOneCall(t *testing.T) 
 	assert.Equal(t, []string{"Writer", "Planner", "Reviewer"}, []string{got[0].BotName, got[1].BotName, got[2].BotName}, "newest first, each with its bot's name")
 	assert.Equal(t, bots[2].Grn, got[0].Bot)
 
-	limited := decodeBody[apigen.OrgBotAccessList](t, f.do(t, "GET", f.path("/registered-bot-access?limit=2"), "", f.admin)).Entries
-	assert.Len(t, limited, 2)
+	limited := decodeBody[apigen.OrgBotAccessList](t, f.do(t, "GET", f.path("/registered-bot-access?pageSize=2"), "", f.admin))
+	assert.Len(t, limited.Entries, 2)
+	require.NotNil(t, limited.NextPageToken)
 	older := decodeBody[apigen.OrgBotAccessList](t, f.do(t, "GET",
-		f.path("/registered-bot-access?before="+limited[1].OpenedAt.Format(time.RFC3339)), "", f.admin)).Entries
+		f.path("/registered-bot-access?pageSize=2&pageToken="+*limited.NextPageToken), "", f.admin)).Entries
 	require.Len(t, older, 1)
 	assert.Equal(t, "Reviewer", older[0].BotName)
 
@@ -242,17 +258,16 @@ func TestOrgEvents_EntriesOfOneInstantAreNeitherSkippedNorRepeatedBetweenPages(t
 	}
 
 	var seen []string
-	query := "?limit=2"
+	query := "?pageSize=2"
 	for range 5 {
-		page := decodeBody[apigen.OrgEventList](t, f.do(t, "GET", f.path("/events"+query), "", f.admin)).Events
-		if len(page) == 0 {
-			break
-		}
-		for _, e := range page {
+		page := decodeBody[apigen.OrgEventList](t, f.do(t, "GET", f.path("/events"+query), "", f.admin))
+		for _, e := range page.Events {
 			seen = append(seen, e.Id)
 		}
-		last := page[len(page)-1]
-		query = "?limit=2&before=" + url.QueryEscape(last.At.Format(time.RFC3339Nano)) + "&beforeId=" + url.QueryEscape(last.Id)
+		if page.NextPageToken == nil {
+			break
+		}
+		query = "?pageSize=2&pageToken=" + *page.NextPageToken
 	}
 	assert.Equal(t, []string{"e5", "e4", "e3", "e2", "e1"}, seen, "each once, newest id first")
 }

@@ -399,7 +399,7 @@ list below is today's tree
   shared primitive.
 - `platform/internal/keyfile/` — the owner-only rule every key material
   file is read under (ADR-0015); shared primitive.
-- `platform/internal/listfilter/` — the offset/limit filter a domain's
+- `platform/internal/listfilter/` — the page token and limit a domain's
   list call is scoped by, and the needle a search matches by; shared
   primitive.
 - `platform/internal/pgxerr/` — the mapping from postgres driver errors

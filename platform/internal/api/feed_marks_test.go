@@ -314,20 +314,21 @@ func feedRoutes() []feedRoute {
 // groupIDFor and projectIDFor find what a route's seed created for n.
 func groupIDFor(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) string {
 	t.Helper()
-	return idByName(t, f, owner, "/orgs/"+slug+"/groups", fmt.Sprintf("held%d", n))
+	return idByName(t, f, owner, "/orgs/"+slug+"/groups", "groups", fmt.Sprintf("held%d", n))
 }
 
 func projectIDFor(t *testing.T, f *fixture, owner *http.Cookie, slug string, n int) string {
 	t.Helper()
-	return idByName(t, f, owner, "/orgs/"+slug+"/projects", fmt.Sprintf("held%d", n))
+	return idByName(t, f, owner, "/orgs/"+slug+"/projects", "projects", fmt.Sprintf("held%d", n))
 }
 
-// idByName reads the identifier of the listed entity called name.
-func idByName(t *testing.T, f *fixture, owner *http.Cookie, path, name string) string {
+// idByName reads the identifier of the entity called name on the first
+// page of a list whose entries the page holds under field.
+func idByName(t *testing.T, f *fixture, owner *http.Cookie, path, field, name string) string {
 	t.Helper()
 	rec := f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
-	for _, e := range decodeBody[[]map[string]any](t, rec) {
+	for _, e := range decodeBody[map[string][]map[string]any](t, rec)[field] {
 		if e["name"] == name {
 			g, err := grn.Parse(e["grn"].(string))
 			require.NoError(t, err)

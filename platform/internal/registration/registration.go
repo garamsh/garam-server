@@ -18,6 +18,7 @@ import (
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // ServiceType is the GRN service type of a registered bot, the one a
@@ -232,10 +233,9 @@ type Store interface {
 	// Reply stores the bot's answer to mail it holds, once: a second is
 	// ErrAnswered.
 	Reply(ctx context.Context, bot grn.GRN, id, body string) (Mail, error)
-	// Replies answers the replies sent to person that were stored before
-	// the time given, newest first, so a caller reaches older ones by
-	// asking again before the oldest it holds.
-	Replies(ctx context.Context, person grn.GRN, before time.Time, max int) ([]Mail, error)
+	// Replies answers the replies sent to person, newest first, after
+	// the one f names.
+	Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]Mail, error)
 	// IssueCredential keeps the hash of owner's active bot's credential.
 	// The first is free; one issued while the bot holds another rotates
 	// it: the old stops at once and an entry of target credential is
@@ -250,15 +250,13 @@ type Store interface {
 	// chat. A bot that is not active is ErrNotActive, and one whose
 	// record is full ErrTraceFull.
 	RecordAccess(ctx context.Context, bot grn.GRN, actor Actor, target Target, openedAt time.Time) (Access, error)
-	// Accesses answers at most max entries opened before the time given,
-	// newest first, so a caller reaches older ones by asking again
-	// before the oldest it holds. They are kept after the registration
-	// ends.
-	Accesses(ctx context.Context, bot grn.GRN, before time.Time, max int) ([]Access, error)
-	// OrgAccesses answers at most max entries of every registered bot of
-	// org, active or ended, opened before the time given, newest first,
-	// each with its bot's name (ADR-0282).
-	OrgAccesses(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]OrgAccess, error)
+	// Accesses answers the entries of bot, newest first, after the one f
+	// names. They are kept after the registration ends.
+	Accesses(ctx context.Context, bot grn.GRN, f listfilter.Filter) ([]Access, error)
+	// OrgAccesses answers the entries of every registered bot of org,
+	// active or ended, newest first, after the one f names, each with its
+	// bot's name (ADR-0282).
+	OrgAccesses(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]OrgAccess, error)
 }
 
 // OrgAccess is one entry of the organization's access record: the entry

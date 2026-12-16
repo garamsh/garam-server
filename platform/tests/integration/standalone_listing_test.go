@@ -1,10 +1,12 @@
 package integration_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,9 +21,16 @@ import (
 // enrollmentsListed lists acme's approvals as cookie, at query.
 func (s *executionStack) enrollmentsListed(t *testing.T, cookie *http.Cookie, query string) ([]apigen.AgentEnrollmentListing, string) {
 	t.Helper()
+	page, body := s.enrollmentPage(t, cookie, query)
+	return page.Enrollments, body
+}
+
+// enrollmentPage is one page of acme's approvals as cookie, at query.
+func (s *executionStack) enrollmentPage(t *testing.T, cookie *http.Cookie, query string) (apigen.AgentEnrollmentPage, string) {
+	t.Helper()
 	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-enrollments"+query, cookie, "")
 	require.Equal(t, http.StatusOK, status, body)
-	var out []apigen.AgentEnrollmentListing
+	var out apigen.AgentEnrollmentPage
 	require.NoError(t, json.Unmarshal([]byte(body), &out))
 	return out, body
 }
@@ -29,9 +38,16 @@ func (s *executionStack) enrollmentsListed(t *testing.T, cookie *http.Cookie, qu
 // supervisorsListed lists acme's supervisors as cookie, at query.
 func (s *executionStack) supervisorsListed(t *testing.T, cookie *http.Cookie, query string) ([]apigen.AgentSupervisor, string) {
 	t.Helper()
+	page, body := s.supervisorPage(t, cookie, query)
+	return page.Supervisors, body
+}
+
+// supervisorPage is one page of acme's supervisors as cookie, at query.
+func (s *executionStack) supervisorPage(t *testing.T, cookie *http.Cookie, query string) (apigen.AgentSupervisorPage, string) {
+	t.Helper()
 	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-supervisors"+query, cookie, "")
 	require.Equal(t, http.StatusOK, status, body)
-	var out []apigen.AgentSupervisor
+	var out apigen.AgentSupervisorPage
 	require.NoError(t, json.Unmarshal([]byte(body), &out))
 	return out, body
 }
@@ -145,8 +161,10 @@ func TestStandaloneListing_IsReadOnAgentRead(t *testing.T) {
 }
 
 // TestStandaloneListing_Pages approves three hosts and enrolls two, and
-// reads each list a page at a time: the pages together are the whole
-// list in order, and a limit the paging columns cannot hold is refused.
+// reads each list a page at a time, first as approved and then with
+// every row of a list at one instant: the pages together are the whole
+// list in order, none twice (#2957), and a page token no page answered
+// is refused.
 func TestStandaloneListing_Pages(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
@@ -157,19 +175,53 @@ func TestStandaloneListing_Pages(t *testing.T) {
 	whole, _ := s.enrollmentsListed(t, s.member, "")
 	require.Len(t, whole, 3)
 	assert.Equal(t, third.ID, whole[2].Id.String())
-	page, _ := s.enrollmentsListed(t, s.member, "?limit=2")
-	assert.Equal(t, whole[:2], page)
-	page, _ = s.enrollmentsListed(t, s.member, "?limit=2&offset=2")
-	assert.Equal(t, whole[2:], page)
+	walkEnrollments := func(size string) []apigen.AgentEnrollmentListing {
+		var out []apigen.AgentEnrollmentListing
+		query := "?pageSize=" + size
+		for range 10 {
+			page, _ := s.enrollmentPage(t, s.member, query)
+			out = append(out, page.Enrollments...)
+			if page.NextPageToken == nil {
+				return out
+			}
+			query = "?pageSize=" + size + "&pageToken=" + url.QueryEscape(*page.NextPageToken)
+		}
+		t.Fatal("the approvals never ended")
+		return nil
+	}
+	walkSupervisors := func() []string {
+		var out []string
+		query := "?pageSize=1"
+		for range 10 {
+			page, _ := s.supervisorPage(t, s.member, query)
+			for _, sup := range page.Supervisors {
+				out = append(out, sup.Grn)
+			}
+			if page.NextPageToken == nil {
+				return out
+			}
+			query = "?pageSize=1&pageToken=" + url.QueryEscape(*page.NextPageToken)
+		}
+		t.Fatal("the supervisors never ended")
+		return nil
+	}
+	assert.Equal(t, whole, walkEnrollments("2"))
+	assert.Equal(t, []string{first.supervisor.String(), second.supervisor.String()}, walkSupervisors())
 
-	supervisors, _ := s.supervisorsListed(t, s.member, "?limit=1")
-	require.Len(t, supervisors, 1)
-	assert.Equal(t, first.supervisor.String(), supervisors[0].Grn)
-	supervisors, _ = s.supervisorsListed(t, s.member, "?limit=1&offset=1")
-	require.Len(t, supervisors, 1)
-	assert.Equal(t, second.supervisor.String(), supervisors[0].Grn)
+	ctx := context.Background()
+	_, err := p.Exec(ctx, `UPDATE agent_enrollments SET created_at = now() WHERE org_grn = $1`, orgRootGRN("acme").String())
+	require.NoError(t, err)
+	_, err = p.Exec(ctx, `UPDATE agent_supervisors SET registered_at = now()`)
+	require.NoError(t, err)
+	tied, _ := s.enrollmentsListed(t, s.member, "")
+	require.Len(t, tied, 3)
+	assert.Equal(t, tied, walkEnrollments("1"), "approvals of one instant page by their id")
+	tiedSupervisors, _ := s.supervisorsListed(t, s.member, "")
+	require.Len(t, tiedSupervisors, 2)
+	assert.Equal(t, []string{tiedSupervisors[0].Grn, tiedSupervisors[1].Grn}, walkSupervisors(),
+		"supervisors of one instant page by their GRN")
 
-	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-enrollments?limit=2147483648", s.member, "")
+	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/agent-enrollments?pageToken=bm9uc2Vuc2U", s.member, "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 }
 

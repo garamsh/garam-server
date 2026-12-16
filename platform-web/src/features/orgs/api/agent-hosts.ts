@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import { garamFetchEveryPage, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { GrnParser, orgPath, refusableRead, type RefusableRead } from "./orgs";
@@ -52,14 +52,33 @@ const SupervisorParser = parserFor<AgentSupervisor>()(
   }),
 );
 
+const EnrollmentPageParser = parserFor<
+  components["schemas"]["AgentEnrollmentPage"]
+>()(
+  z.object({
+    enrollments: z.array(EnrollmentListingParser),
+    nextPageToken: z.string().optional(),
+  }),
+);
+
+const SupervisorPageParser = parserFor<
+  components["schemas"]["AgentSupervisorPage"]
+>()(
+  z.object({
+    supervisors: z.array(SupervisorParser),
+    nextPageToken: z.string().optional(),
+  }),
+);
+
 /** The organization's approvals, oldest first, or why there are none. */
 export function lookupAgentEnrollments(
   org: string,
 ): Promise<RefusableRead<AgentEnrollmentListing[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/agent-enrollments`,
-      z.array(EnrollmentListingParser),
+      EnrollmentPageParser,
+      (page) => page.enrollments,
     ),
   );
 }
@@ -69,9 +88,10 @@ export function lookupAgentSupervisors(
   org: string,
 ): Promise<RefusableRead<AgentSupervisor[]>> {
   return refusableRead(
-    garamFetchAuthenticated(
+    garamFetchEveryPage(
       `/orgs/${orgPath(org)}/agent-supervisors`,
-      z.array(SupervisorParser),
+      SupervisorPageParser,
+      (page) => page.supervisors,
     ),
   );
 }

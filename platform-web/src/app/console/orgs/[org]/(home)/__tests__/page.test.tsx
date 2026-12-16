@@ -101,7 +101,7 @@ describe("Home", () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/groups`, ({ request }) => {
         asked = new URL(request.url).search;
-        return HttpResponse.json([]);
+        return HttpResponse.json({ groups: [] });
       }),
     );
 
@@ -143,13 +143,15 @@ describe("Home", () => {
   it("says nothing it can read is failing when nothing is", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([
-          {
-            ...reportedAgent,
-            provisioningState: "ready",
-            runtimeState: "connected",
-          },
-        ]),
+        HttpResponse.json({
+          agents: [
+            {
+              ...reportedAgent,
+              provisioningState: "ready",
+              runtimeState: "connected",
+            },
+          ],
+        }),
       ),
     );
 

@@ -55,23 +55,18 @@ describe("the mail an administrator sent to every member", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("pages to older mail by the oldest mail held, and back to the newest", async () => {
+  it("pages to older mail by the token the page answered, and back to the newest", async () => {
     language.value = "en";
-    const seen: string[] = [];
+    const seen: (string | null)[] = [];
     server.use(
       http.get(`${API_URL}/v1/me/org-mail`, ({ request }) => {
-        const url = new URL(request.url);
-        seen.push(
-          `${url.searchParams.get("before")}|${url.searchParams.get("beforeId")}`,
+        const token = new URL(request.url).searchParams.get("pageToken");
+        seen.push(token);
+        return HttpResponse.json(
+          token === null
+            ? { mail: [mail("n0", "acme", "Newest")], nextPageToken: "t1" }
+            : { mail: [mail("m0", "acme", "Oldest")] },
         );
-        return HttpResponse.json({
-          mail: url.searchParams.has("before")
-            ? [mail("m0", "acme", "Oldest")]
-            : Array.from({ length: 100 }, (_, i) => ({
-                ...mail(`n${i}`, "acme", `Mail ${i}`),
-                sentAt: `2026-12-13T09:${String(59 - (i % 60)).padStart(2, "0")}:00Z`,
-              })),
-        });
       }),
     );
 
@@ -79,7 +74,7 @@ describe("the mail an administrator sent to every member", () => {
     const older = screen.getByRole("link", { name: "Show older" });
     const href = new URL(older.getAttribute("href") ?? "", "http://x");
     expect(href.pathname).toBe("/console/orgs/acme/mail");
-    expect(href.searchParams.get("beforeId")).toBe("n99");
+    expect(href.searchParams.get("page")).toBe("t1");
     expect(
       screen.queryByRole("link", { name: "Back to the newest" }),
     ).toBeNull();
@@ -88,14 +83,11 @@ describe("the mail an administrator sent to every member", () => {
     await renderServerComponent(
       OrgMailPage({
         ...params,
-        searchParams: Promise.resolve({
-          before: href.searchParams.get("before") ?? "",
-          beforeId: "n99",
-        }),
+        searchParams: Promise.resolve({ page: "t1" }),
       }),
     );
     expect(screen.getByText("Oldest")).toBeInTheDocument();
-    expect(seen[1]).toBe(`${href.searchParams.get("before")}|n99`);
+    expect(seen).toEqual([null, "t1"]);
     expect(screen.queryByRole("link", { name: "Show older" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "Back to the newest" }),

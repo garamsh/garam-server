@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+	"uuid"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -155,20 +156,23 @@ func (s *Server) ListAgentEnrollments(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	enrollments, err := s.standalone.ListEnrollments(r.Context(), u.GRN, orgGRN(orgSlug), f)
+	enrollments, err := s.standalone.ListEnrollments(r.Context(), u.GRN, orgGRN(orgSlug), p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	enrollments, next := listfilter.Cut(enrollments, p, func(e agent.EnrollmentSummary) listfilter.Cursor {
+		return listfilter.At(e.CreatedAt, uuid.UUID(e.ID).String())
+	})
 	now := time.Now()
-	out := make([]apigen.AgentEnrollmentListing, 0, len(enrollments))
+	out := apigen.AgentEnrollmentPage{Enrollments: make([]apigen.AgentEnrollmentListing, 0, len(enrollments)), NextPageToken: next}
 	for _, e := range enrollments {
-		out = append(out, enrollmentListingToAPI(e, now))
+		out.Enrollments = append(out.Enrollments, enrollmentListingToAPI(e, now))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -201,17 +205,20 @@ func (s *Server) ListAgentSupervisors(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	supervisors, err := s.standalone.ListSupervisors(r.Context(), u.GRN, orgGRN(orgSlug), f)
+	supervisors, err := s.standalone.ListSupervisors(r.Context(), u.GRN, orgGRN(orgSlug), p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.AgentSupervisor, 0, len(supervisors))
+	supervisors, next := listfilter.Cut(supervisors, p, func(sv agent.SupervisorSummary) listfilter.Cursor {
+		return listfilter.At(sv.RegisteredAt, sv.GRN.String())
+	})
+	out := apigen.AgentSupervisorPage{Supervisors: make([]apigen.AgentSupervisor, 0, len(supervisors)), NextPageToken: next}
 	for _, sv := range supervisors {
 		state := apigen.SupervisorActive
 		if sv.EndedAt != nil {
@@ -226,7 +233,7 @@ func (s *Server) ListAgentSupervisors(w http.ResponseWriter, r *http.Request, or
 		if sv.HostedBy != (grn.GRN{}) {
 			listed.HostedBy = &apigen.BotCreationPerson{Grn: sv.HostedBy.String(), Name: sv.HostedByName}
 		}
-		out = append(out, listed)
+		out.Supervisors = append(out.Supervisors, listed)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

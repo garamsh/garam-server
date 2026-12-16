@@ -161,15 +161,17 @@ describe("members", () => {
     const ID = "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f";
     const pendingOne = (createdByGrn: string) =>
       http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
-        HttpResponse.json([
-          {
-            id: ID,
-            role: "admin",
-            createdByGrn,
-            createdAt: "2026-01-02T03:04:05Z",
-            expiresAt: "2026-01-09T03:04:05Z",
-          },
-        ]),
+        HttpResponse.json({
+          invitations: [
+            {
+              id: ID,
+              role: "admin",
+              createdByGrn,
+              createdAt: "2026-01-02T03:04:05Z",
+              expiresAt: "2026-01-09T03:04:05Z",
+            },
+          ],
+        }),
       );
 
     it("names who sent each one and offers revoking it (ADR-0136)", async () => {
@@ -229,7 +231,7 @@ describe("members", () => {
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;
-          return HttpResponse.json([]);
+          return HttpResponse.json({ invitations: [] });
         }),
       );
 

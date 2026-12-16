@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { LocalTime } from "@/components/local-time";
 import Link from "next/link";
 
-import { lookupMyOrgMail, OrgMailLimit, slugFromGrn } from "@/features/orgs";
+import { lookupMyOrgMail, slugFromGrn } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams?: Promise<{ before?: string; beforeId?: string }>;
+  searchParams?: Promise<{ page?: string }>;
 };
 
 /**
@@ -28,10 +28,9 @@ type Params = {
  */
 export default async function OrgMailPage({ params, searchParams }: Params) {
   const { org } = await params;
-  const { before, beforeId } = (await searchParams) ?? {};
-  // The page older than the one before it: the cursor is the time and id
-  // of the oldest mail that page held.
-  const older = before && beforeId ? { before, beforeId } : undefined;
+  // The page older than the one before it, by the token that page
+  // answered.
+  const { page: older } = (await searchParams) ?? {};
   const locale = await readLocale();
   const t = translator(locale);
   const read = await lookupMyOrgMail(older);
@@ -51,14 +50,12 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     );
   }
 
-  const mail = read.data.filter((one) => slugFromGrn(one.org) === org);
-  // A full read may have more behind it, in this organization or another.
-  const oldest = read.data[read.data.length - 1];
+  const mail = read.data.mail.filter((one) => slugFromGrn(one.org) === org);
+  // A page may have more behind it, in this organization or another.
   const base = `/console/orgs/${encodeURIComponent(org)}/mail`;
-  const olderHref =
-    read.data.length >= OrgMailLimit && oldest
-      ? `${base}?${new URLSearchParams({ before: oldest.sentAt, beforeId: oldest.id })}`
-      : undefined;
+  const olderHref = read.data.nextPageToken
+    ? `${base}?${new URLSearchParams({ page: read.data.nextPageToken })}`
+    : undefined;
   return (
     <ListPage
       title={t("orgMail.title")}

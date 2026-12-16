@@ -7,6 +7,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/chat"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 )
@@ -137,7 +138,7 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
-	s.listChats(w, r, who, params.Before)
+	s.listChats(w, r, who, params.PageSize, params.PageToken)
 }
 
 // ListBotChats lists the conversations of the bot that presents its
@@ -148,18 +149,22 @@ func (s *Server) ListBotChats(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	s.listChats(w, r, who, params.Before)
+	s.listChats(w, r, who, params.PageSize, params.PageToken)
 }
 
-func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf, before *string) {
-	page, err := s.chats.Conversations(r.Context(), who.org, who.me, chatQuery(before))
+func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf, size *int32, token *string) {
+	p, err := listfilter.ParsePage(size, token, chat.PageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.ChatList{Conversations: make([]apigen.Conversation, 0, len(page.Conversations)), Unread: page.Unread}
-	if page.Next != "" {
-		out.Next = &page.Next
+	page, err := s.chats.Conversations(r.Context(), who.org, who.me, p)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.ChatList{
+		Conversations: make([]apigen.Conversation, 0, len(page.Conversations)), Unread: page.Unread, NextPageToken: page.Next,
 	}
 	for _, v := range page.Conversations {
 		item := apigen.Conversation{With: v.With, Group: v.IsGroup, Unread: v.Unread}
@@ -179,7 +184,7 @@ func (s *Server) ListChatMessages(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.listChatMessages(w, r, who, params.With, params.Before)
+	s.listChatMessages(w, r, who, params.With, params.PageSize, params.PageToken)
 }
 
 // ListBotChatMessages reads one conversation of the bot that presents its
@@ -190,24 +195,26 @@ func (s *Server) ListBotChatMessages(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	s.listChatMessages(w, r, who, params.With, params.Before)
+	s.listChatMessages(w, r, who, params.With, params.PageSize, params.PageToken)
 }
 
-func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who chatSelf, with string, before *string) {
+func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who chatSelf, with string, size *int32, token *string) {
+	p, err := listfilter.ParsePage(size, token, chat.PageSize)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	isGroup, open, err := s.chatPeer(r, who, with, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	page, err := s.chats.Messages(r.Context(), who.org, who.me, with, isGroup, chatQuery(before))
+	page, err := s.chats.Messages(r.Context(), who.org, who.me, with, isGroup, p)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open}
-	if page.Next != "" {
-		out.Next = &page.Next
-	}
+	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open, NextPageToken: page.Next}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, chatMessageToAPI(m))
 	}

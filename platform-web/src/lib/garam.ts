@@ -11,8 +11,12 @@ import { redirectToSignIn } from "@/lib/sign-in-redirect";
  * address and its sign-in redirect. Everything a page or a Server
  * Action needs of the platform is imported from here.
  */
-export const { garamRequest, garamFetch, garamFetchAuthenticated } =
-  garamClient({ apiUrl: env.GARAM_API_URL, redirectToSignIn });
+export const {
+  garamRequest,
+  garamFetch,
+  garamFetchAuthenticated,
+  garamFetchEveryPage,
+} = garamClient({ apiUrl: env.GARAM_API_URL, redirectToSignIn });
 
 export {
   GaramApiError,

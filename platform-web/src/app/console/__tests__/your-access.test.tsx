@@ -127,7 +127,7 @@ describe("Your access", () => {
               nickname: "Minji",
             },
           ],
-          nextOffset: 50,
+          nextPageToken: "next",
         }),
       ),
     );

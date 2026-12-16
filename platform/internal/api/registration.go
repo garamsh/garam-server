@@ -3,11 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/message"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/registration"
@@ -466,16 +466,20 @@ func (s *Server) ListMyBotReplies(w http.ResponseWriter, r *http.Request, params
 		writeError(w, err)
 		return
 	}
-	before := time.Now().UTC().Add(time.Minute)
-	if params.Before != nil {
-		before = *params.Before
-	}
-	mail, err := s.registrations.Replies(r.Context(), u.GRN, before, registration.MaxMail)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, registration.MaxMail)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, mailListToAPI(mail))
+	mail, err := s.registrations.Replies(r.Context(), u.GRN, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	mail, next := listfilter.Cut(mail, p, func(m registration.Mail) listfilter.Cursor { return listfilter.At(m.CreatedAt, m.ID) })
+	out := mailListToAPI(mail)
+	out.NextPageToken = next
+	writeJSON(w, http.StatusOK, out)
 }
 
 func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot {

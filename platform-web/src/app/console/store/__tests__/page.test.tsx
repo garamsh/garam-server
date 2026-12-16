@@ -126,7 +126,9 @@ describe("the Store", () => {
       http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({ organizations: [acme] }),
+      ),
       answerPermissionChecks(() => "allow"),
       http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
@@ -170,7 +172,9 @@ describe("the Store", () => {
       http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({ organizations: [acme] }),
+      ),
       answerPermissionChecks(() => "deny"),
       http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({
@@ -197,7 +201,9 @@ describe("the Store", () => {
       http.get(`${API_URL}/v1/store/products/${PRODUCT}`, () =>
         HttpResponse.json(storeProduct),
       ),
-      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([acme])),
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({ organizations: [acme] }),
+      ),
       http.post(
         `${API_URL}/v1/orgs/acme/permission-checks`,
         () => new HttpResponse(null, { status: 503 }),
@@ -282,7 +288,9 @@ describe("the Store", () => {
           maker: { products: 3, people: 4, bots: 2 },
         }),
       ),
-      http.get(`${API_URL}/v1/orgs`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({ organizations: [] }),
+      ),
     );
     await renderServerComponent(
       StoreProductPage({ params: Promise.resolve({ product: PRODUCT }) }),

@@ -88,7 +88,7 @@ describe("agent page", () => {
   it("titles a named agent by its name, and offers that name to change from the menu (ADR-0119)", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([{ ...reportedAgent, name: "Watson" }]),
+        HttpResponse.json({ agents: [{ ...reportedAgent, name: "Watson" }] }),
       ),
     );
     await renderAgent();
@@ -299,18 +299,20 @@ describe("agent page", () => {
   it("folds the reports away for a working bot, and links the cluster it runs on", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([
-          {
-            ...reportedAgent,
-            provisioningState: "ready",
-            runtimeState: "connected",
-            assignment: {
-              assigneeGrn: "grn:acme/iam/operator/field-one",
-              epoch: 1,
-              since: "2026-10-01T00:00:00Z",
+        HttpResponse.json({
+          agents: [
+            {
+              ...reportedAgent,
+              provisioningState: "ready",
+              runtimeState: "connected",
+              assignment: {
+                assigneeGrn: "grn:acme/iam/operator/field-one",
+                epoch: 1,
+                since: "2026-10-01T00:00:00Z",
+              },
             },
-          },
-        ]),
+          ],
+        }),
       ),
     );
 
@@ -338,7 +340,7 @@ describe("agent page", () => {
     function heldBy(assignment: object | undefined) {
       server.use(
         http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-          HttpResponse.json([{ ...reportedAgent, assignment }]),
+          HttpResponse.json({ agents: [{ ...reportedAgent, assignment }] }),
         ),
       );
     }
@@ -361,7 +363,9 @@ describe("agent page", () => {
     it("shows the generation garam last activated where the read answers one (#1576)", async () => {
       server.use(
         http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-          HttpResponse.json([{ ...reportedAgent, generation: "4" }]),
+          HttpResponse.json({
+            agents: [{ ...reportedAgent, generation: "4" }],
+          }),
         ),
       );
 
@@ -374,7 +378,7 @@ describe("agent page", () => {
       // The control for the case above.
       server.use(
         http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-          HttpResponse.json([reportedAgent]),
+          HttpResponse.json({ agents: [reportedAgent] }),
         ),
       );
 
@@ -411,19 +415,21 @@ describe("stopping a bot on its PC", () => {
     const assigneeGrn = buildHost.grn;
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
-        HttpResponse.json([
-          {
-            ...reportedAgent,
-            assignment: {
-              assigneeGrn,
-              epoch: 2,
-              since: "2026-10-01T00:00:00Z",
+        HttpResponse.json({
+          agents: [
+            {
+              ...reportedAgent,
+              assignment: {
+                assigneeGrn,
+                epoch: 2,
+                since: "2026-10-01T00:00:00Z",
+              },
             },
-          },
-        ]),
+          ],
+        }),
       ),
       http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
-        HttpResponse.json([{ ...buildHost, state }]),
+        HttpResponse.json({ supervisors: [{ ...buildHost, state }] }),
       ),
     );
   }

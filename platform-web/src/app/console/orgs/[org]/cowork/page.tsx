@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ view?: string; after?: string }>;
+  searchParams: Promise<{ view?: string; page?: string }>;
 };
 
 /**
@@ -48,7 +48,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
   const [found, children, permissions, schedule, todos, people, tree] =
     await Promise.all([
       getOrg(org),
-      lookupCoworkChildren(org, "", query.after),
+      lookupCoworkChildren(org, "", query.page),
       checkPermissions(org, { write: { action: "iam:document.write" } }),
       lookupMyCoworkSchedule(org),
       lookupMyCoworkTodos(org),
@@ -76,7 +76,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
   const mayWrite = permissions.get("write") !== "denied";
   const nodes = children.data.nodes.filter((node) => !node.reserved);
   const view = viewOf(query.view);
-  const whole = !children.data.next && !query.after;
+  const whole = !children.data.nextPageToken && !query.page;
 
   return (
     <div className="flex flex-col gap-6">
@@ -123,8 +123,8 @@ export default async function CoworkHome({ params, searchParams }: Params) {
       <Pages
         href={coworkHref(org)}
         view={view}
-        next={children.data.next}
-        after={query.after}
+        next={children.data.nextPageToken}
+        pageToken={query.page}
         t={t}
       />
     </div>

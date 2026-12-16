@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam/platform/internal/document"
 	documentpg "github.com/garamsh/garam/platform/internal/document/postgres"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 func text(s string) *string { return &s }
@@ -25,12 +26,12 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 	store := documentpg.New(w.pool)
 	ada, bob := w.owner.String(), w.sender.String()
 
-	top, err := store.Children(ctx, w.org, "", "")
+	top, err := store.Children(ctx, w.org, "", listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, top, 2, "the trash and the memory are made on first use")
 	assert.Equal(t, document.ReservedMemory, top[0].Reserved)
 	assert.Equal(t, document.ReservedTrash, top[1].Reserved)
-	_, err = store.Children(ctx, w.org, document.MemoryPath, "")
+	_, err = store.Children(ctx, w.org, document.MemoryPath, listfilter.Filter{})
 	assert.Error(t, err, "the bots' memory is not open to members")
 
 	tasks, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{

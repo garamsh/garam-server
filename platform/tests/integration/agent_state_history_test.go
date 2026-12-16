@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam/platform/internal/agent"
 	agentpg "github.com/garamsh/garam/platform/internal/agent/postgres"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 )
@@ -36,7 +37,7 @@ func TestAgentStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 	require.NoError(t, err)
 	assert.WithinDuration(t, created.CreatedAt, created.ProvisioningSince, time.Microsecond)
 	assert.WithinDuration(t, created.CreatedAt, created.RuntimeSince, time.Microsecond)
-	events, err := s.ListEvents(ctx, g, 10)
+	events, err := s.ListEvents(ctx, g, listfilter.Filter{Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, events, "creating an agent is no change of state")
 
@@ -62,14 +63,14 @@ func TestAgentStateHistory_RecordsEachChangeAndWhenItBegan(t *testing.T) {
 	assert.True(t, got.RuntimeSince.After(ready.RuntimeSince))
 	assert.True(t, got.ProvisioningSince.Equal(ready.ProvisioningSince))
 
-	events, err = s.ListEvents(ctx, g, 10)
+	events, err = s.ListEvents(ctx, g, listfilter.Filter{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, events, 3, "ready once, connected, disconnected: the repeat is no event")
-	assert.Equal(t, agent.Event{At: events[0].At, Kind: agent.EventRuntime, State: "disconnected", Previous: "connected"}, events[0])
-	assert.Equal(t, agent.Event{At: events[1].At, Kind: agent.EventRuntime, State: "connected", Previous: "unknown"}, events[1])
-	assert.Equal(t, agent.Event{At: events[2].At, Kind: agent.EventProvisioning, State: "ready", Previous: "pending"}, events[2])
+	assert.Equal(t, agent.Event{ID: events[0].ID, At: events[0].At, Kind: agent.EventRuntime, State: "disconnected", Previous: "connected"}, events[0])
+	assert.Equal(t, agent.Event{ID: events[1].ID, At: events[1].At, Kind: agent.EventRuntime, State: "connected", Previous: "unknown"}, events[1])
+	assert.Equal(t, agent.Event{ID: events[2].ID, At: events[2].At, Kind: agent.EventProvisioning, State: "ready", Previous: "pending"}, events[2])
 
-	limited, err := s.ListEvents(ctx, g, 1)
+	limited, err := s.ListEvents(ctx, g, listfilter.Filter{Limit: 1})
 	require.NoError(t, err)
 	assert.Len(t, limited, 1)
 }
@@ -98,7 +99,7 @@ func TestAgentStateHistory_AWriterThatLeavesUpdatedAtAloneStillMovesTheSince(t *
 	require.NoError(t, err)
 	assert.True(t, got.UpdatedAt.Equal(before.UpdatedAt), "the writer did not move updated_at")
 	assert.True(t, got.RuntimeSince.After(before.UpdatedAt), "and the since time moved to the change")
-	events, err := s.ListEvents(ctx, g, 10)
+	events, err := s.ListEvents(ctx, g, listfilter.Filter{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 	assert.True(t, events[0].At.Equal(got.RuntimeSince))

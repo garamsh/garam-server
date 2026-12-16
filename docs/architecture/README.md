@@ -2591,3 +2591,10 @@ ADRs:
   with (0315) and direct placement's admission stay, and so do the
   machine routes #2127 named; supersedes 0085, 0087 and 0089, and 0082
   and 0111 in part; accepted (#2588)
+- [0329](./adr/0329-every-list-of-the-browser-api-pages-by-pagesize-and-an-opaque-pagetoken-naming-its-last-entrys-sort-value-and-id.md)
+  — every paged list of the browser API takes `pageSize` and an opaque
+  `pageToken` and answers `nextPageToken`; the token names the last
+  entry's sort value and id, so ties are neither skipped nor repeated,
+  and one no page answered is a 400; `offset`, `limit`, `beforeId` and
+  paging `before`/`after` go with no alias; orders stay; accepted
+  (#2957)

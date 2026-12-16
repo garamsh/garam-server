@@ -1393,12 +1393,19 @@ func (q *Queries) ListAgentAssignmentsByOrg(ctx context.Context, orgGrn string) 
 }
 
 const listAgentEvents = `-- name: ListAgentEvents :many
-SELECT id, agent_grn, at, kind, state, previous FROM agent_events WHERE agent_grn = $1 ORDER BY at DESC, id DESC LIMIT $2
+SELECT id, agent_grn, at, kind, state, previous FROM agent_events
+WHERE agent_grn = $1
+  AND ($2::timestamptz IS NULL
+       OR (at, id) < ($2::timestamptz, $3::bigint))
+ORDER BY at DESC, id DESC
+LIMIT $4
 `
 
 type ListAgentEventsParams struct {
 	AgentGrn string
-	Limit    int32
+	AfterAt  pgtype.Timestamptz
+	AfterID  int64
+	RowLimit int32
 }
 
 // A managed creation writes these four in one transaction, the
@@ -1407,7 +1414,12 @@ type ListAgentEventsParams struct {
 // ListAgentEvents answers an agent's latest changes of state, newest
 // first (migration 000102).
 func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams) ([]AgentEvent, error) {
-	rows, err := q.db.Query(ctx, listAgentEvents, arg.AgentGrn, arg.Limit)
+	rows, err := q.db.Query(ctx, listAgentEvents,
+		arg.AgentGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1435,19 +1447,19 @@ func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams
 
 const listAgentsByOrg = `-- name: ListAgentsByOrg :many
 SELECT grn, org_grn, provisioning_state, runtime_state, created_at, updated_at, name, provisioning_since, runtime_since, contact_public FROM agents
-WHERE org_grn = $1
+WHERE org_grn = $1 AND grn > $2
 ORDER BY grn
-LIMIT $3 OFFSET $2
+LIMIT $3
 `
 
 type ListAgentsByOrgParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 func (q *Queries) ListAgentsByOrg(ctx context.Context, arg ListAgentsByOrgParams) ([]Agent, error) {
-	rows, err := q.db.Query(ctx, listAgentsByOrg, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listAgentsByOrg, arg.OrgGrn, arg.AfterGrn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -1482,14 +1494,17 @@ SELECT id, placement, agent_grn, supervisor_grn, host_name, expected_assignee_gr
        approved_by, expires_at, created_at, withdrawn_at, consumed_at, epoch
 FROM agent_enrollments
 WHERE org_grn = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) > ($2::timestamptz, $3::uuid))
 ORDER BY created_at, id
-LIMIT $3 OFFSET $2
+LIMIT $4
 `
 
 type ListEnrollmentsParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterAt  pgtype.Timestamptz
+	AfterID  pgtype.UUID
+	RowLimit pgtype.Int4
 }
 
 type ListEnrollmentsRow struct {
@@ -1512,7 +1527,12 @@ type ListEnrollmentsRow struct {
 // selecting no secret hash, key fingerprint, request digest or
 // certificate: what an administrator reads of them in a list.
 func (q *Queries) ListEnrollments(ctx context.Context, arg ListEnrollmentsParams) ([]ListEnrollmentsRow, error) {
-	rows, err := q.db.Query(ctx, listEnrollments, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listEnrollments,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1591,14 +1611,17 @@ FROM agent_supervisors s
 JOIN agent_enrollments e ON e.id = s.enrollment_id
 LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = $1
+  AND ($2::timestamptz IS NULL
+       OR (s.registered_at, s.grn) > ($2::timestamptz, $3::text))
 ORDER BY s.registered_at, s.grn
-LIMIT $3 OFFSET $2
+LIMIT $4
 `
 
 type ListSupervisorsParams struct {
-	OrgGrn    string
-	RowOffset int32
-	RowLimit  pgtype.Int4
+	OrgGrn   string
+	AfterAt  pgtype.Timestamptz
+	AfterGrn string
+	RowLimit pgtype.Int4
 }
 
 type ListSupervisorsRow struct {
@@ -1622,7 +1645,12 @@ type ListSupervisorsRow struct {
 // isolation their host reported and, for a member's host, the member
 // (ADR-0315). It selects no serial or credential.
 func (q *Queries) ListSupervisors(ctx context.Context, arg ListSupervisorsParams) ([]ListSupervisorsRow, error) {
-	rows, err := q.db.Query(ctx, listSupervisors, arg.OrgGrn, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listSupervisors,
+		arg.OrgGrn,
+		arg.AfterAt,
+		arg.AfterGrn,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

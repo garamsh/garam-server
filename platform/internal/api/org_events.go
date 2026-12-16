@@ -2,10 +2,10 @@ package api
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/orgevent"
 )
@@ -39,27 +39,6 @@ func (s *Server) orgEventCall(r *http.Request, orgSlug apigen.Org, action string
 	return c, nil
 }
 
-// pageOf reads the before, its entry's id and the limit of a newest-first
-// read: the page's cursor is the (time, id) of the oldest entry held.
-func pageOf(before *time.Time, beforeID *string, limit *int) (time.Time, string, int, error) {
-	at := time.Now().UTC().Add(time.Minute)
-	if before != nil {
-		at = *before
-	}
-	id := ""
-	if beforeID != nil {
-		id = *beforeID
-	}
-	max := orgevent.PageSize
-	if limit != nil {
-		if *limit < 1 || *limit > max {
-			return at, id, 0, orgevent.ErrPage
-		}
-		max = *limit
-	}
-	return at, id, max, nil
-}
-
 // ListOrgEvents answers what happened in the organization beyond its
 // audit records, to an administrator.
 func (s *Server) ListOrgEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgEventsParams) {
@@ -68,17 +47,18 @@ func (s *Server) ListOrgEvents(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	before, beforeID, max, err := pageOf(params.Before, params.BeforeId, params.Limit)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, orgevent.PageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	events, err := s.orgEvents.Events(r.Context(), c.org, before, beforeID, max)
+	events, err := s.orgEvents.Events(r.Context(), c.org, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.OrgEventList{Events: make([]apigen.OrgEvent, 0, len(events))}
+	events, next := listfilter.Cut(events, p, func(e orgevent.Event) listfilter.Cursor { return listfilter.At(e.At, e.ID) })
+	out := apigen.OrgEventList{Events: make([]apigen.OrgEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
 		out.Events = append(out.Events, apigen.OrgEvent{
 			Id: e.ID, Kind: apigen.OrgEventKind(e.Kind), Who: e.Who.String(), WhoName: e.WhoName, Detail: e.Detail, At: e.At,
@@ -125,17 +105,18 @@ func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	before, beforeID, max, err := pageOf(params.Before, params.BeforeId, params.Limit)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, orgevent.PageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	mail, err := s.orgEvents.MailOf(r.Context(), u.GRN, before, beforeID, max)
+	mail, err := s.orgEvents.MailOf(r.Context(), u.GRN, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(mail))}
+	mail, next := listfilter.Cut(mail, p, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
+	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(mail)), NextPageToken: next}
 	for _, m := range mail {
 		out.Mail = append(out.Mail, apigen.OrgMail{
 			Id: m.ID, Org: m.Org.String(), OrgName: m.OrgName, Sender: m.Sender.String(), SenderName: m.SenderName,

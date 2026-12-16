@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam/platform/internal/document"
 	documentpg "github.com/garamsh/garam/platform/internal/document/postgres"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema
@@ -58,17 +59,25 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	}
 	said, err := store.PostRoomMessage(ctx, w.org, room.ID, reviewer, "notes are on the right", false)
 	require.NoError(t, err)
-	latest, err := store.RoomMessages(ctx, w.org, room.ID, "")
+	latest, err := store.RoomMessages(ctx, w.org, room.ID, listfilter.Page{Size: document.RoomMessagesPerPage})
 	require.NoError(t, err)
 	require.Len(t, latest.Messages, document.RoomMessagesPerPage)
 	assert.Equal(t, said.ID, latest.Messages[len(latest.Messages)-1].ID, "the latest page ends with the latest message")
-	require.NotEmpty(t, latest.Next)
-	older, err := store.RoomMessages(ctx, w.org, room.ID, latest.Next)
+	require.NotNil(t, latest.Next)
+	next, err := listfilter.ParsePage(nil, latest.Next, document.RoomMessagesPerPage)
+	require.NoError(t, err)
+	older, err := store.RoomMessages(ctx, w.org, room.ID, next)
 	require.NoError(t, err)
 	require.Len(t, older.Messages, 2)
-	assert.Empty(t, older.Next)
-	_, err = store.RoomMessages(ctx, w.org, room.ID, "nope")
-	assert.ErrorIs(t, err, document.ErrRoomCursor)
+	assert.Nil(t, older.Next)
+	seen := map[string]bool{}
+	for _, m := range append(older.Messages, latest.Messages...) {
+		assert.False(t, seen[m.ID], "no message is on both pages")
+		seen[m.ID] = true
+	}
+	assert.Len(t, seen, document.RoomMessagesPerPage+2, "and none is on neither")
+	_, err = store.RoomMessages(ctx, w.org, room.ID, listfilter.Page{Size: 1, After: listfilter.Cursor{Key: "nope", ID: "x"}})
+	assert.ErrorIs(t, err, listfilter.ErrToken)
 	joined, err := store.Room(ctx, w.org, room.ID)
 	require.NoError(t, err)
 	assert.Len(t, joined.Members, 3, "a member who writes joins the room")
@@ -113,7 +122,7 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	require.NoError(t, err)
 	_, err = store.PostRoomMessage(ctx, w.org, room.ID, ada, "late", true)
 	assert.ErrorIs(t, err, document.ErrReserved, "a room in the trash is read, not written")
-	kept, err := store.RoomMessages(ctx, w.org, room.ID, "")
+	kept, err := store.RoomMessages(ctx, w.org, room.ID, listfilter.Page{Size: document.RoomMessagesPerPage})
 	require.NoError(t, err)
 	assert.Len(t, kept.Messages, document.RoomMessagesPerPage)
 	require.NoError(t, store.PurgeNode(ctx, w.org, ada, room.ID, false))

@@ -72,7 +72,7 @@ const HoldersParser = parserFor<components["schemas"]["PermissionHolders"]>()(
         nickname: z.string().optional(),
       }),
     ),
-    nextOffset: z.number().int().optional(),
+    nextPageToken: z.string().optional(),
   }),
 );
 
@@ -143,7 +143,7 @@ export async function listPermissionHolders(
     return {
       status: "ok",
       holders: answer.holders,
-      more: answer.nextOffset !== undefined,
+      more: answer.nextPageToken !== undefined,
     };
   } catch (error) {
     if (error instanceof GaramApiError && error.status === 403) {

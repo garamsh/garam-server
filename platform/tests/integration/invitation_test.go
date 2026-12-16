@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -364,7 +365,8 @@ func TestRevokeInvitation_ItsTokenAdmitsNoOneAndAnotherOrgCannotReachIt(t *testi
 }
 
 // TestListPendingInvitations_PagesTheNewestFirst holds the order the
-// specification states, which a page's limit and offset rest on.
+// specification states, and that invitations made in one instant page
+// by their id with none repeated or skipped (#2957).
 func TestListPendingInvitations_PagesTheNewestFirst(t *testing.T) {
 	st := newInvitationStack(t)
 	ctx := context.Background()
@@ -375,15 +377,32 @@ func TestListPendingInvitations_PagesTheNewestFirst(t *testing.T) {
 	inv.CreatedAt = inv.CreatedAt.Add(time.Minute)
 	require.NoError(t, st.orgs.CreateInvitation(ctx, inv))
 
-	first, err := st.orgs.ListPendingInvitations(ctx, acme, listfilter.Filter{Limit: 1})
-	require.NoError(t, err)
-	second, err := st.orgs.ListPendingInvitations(ctx, acme, listfilter.Filter{Limit: 1, Offset: 1})
-	require.NoError(t, err)
+	read := func(f listfilter.Filter) ([]*org.Invitation, error) {
+		return st.orgs.ListPendingInvitations(ctx, acme, f)
+	}
+	cursor := func(i *org.Invitation) listfilter.Cursor {
+		return listfilter.At(i.CreatedAt, uuid.UUID(i.ID).String())
+	}
+	walked := pagesOf(t, 1, read, cursor)
+	require.Len(t, walked, 2)
+	assert.Equal(t, newest, walked[0].Token)
+	assert.Equal(t, oldest, walked[1].Token)
 
-	require.Len(t, first, 1)
-	require.Len(t, second, 1)
-	assert.Equal(t, newest, first[0].Token)
-	assert.Equal(t, oldest, second[0].Token)
+	for range 3 {
+		tied, err := org.NewInvitationToken()
+		require.NoError(t, err)
+		require.NoError(t, st.orgs.CreateInvitation(ctx, org.NewInvitation(tied, acme, org.RoleMember, st.owner, time.Now().UTC().Add(time.Hour))))
+	}
+	_, err = st.pool.Exec(ctx, `UPDATE invitations SET created_at = $2 WHERE org_grn = $1`, acme.String(), inv.CreatedAt)
+	require.NoError(t, err)
+	all, err := read(listfilter.Filter{})
+	require.NoError(t, err)
+	require.Len(t, all, 5)
+	walked = pagesOf(t, 2, read, cursor)
+	require.Len(t, walked, 5)
+	for i := range all {
+		assert.Equal(t, all[i].ID, walked[i].ID, "a page that ends inside one instant repeats and skips none")
+	}
 }
 
 // TestRevokeInvitation_WaitsOnAClaimAndFindsTheInvitationSpent holds a

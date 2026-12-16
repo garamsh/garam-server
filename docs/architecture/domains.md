@@ -403,10 +403,11 @@ through it, which is the same eight domains and the watch boundary
 (#1150). It is a wire format and chooses no behaviour, so it is a
 package of its own rather than part of `pgxerr`, which is errors.
 
-`platform/internal/listfilter` holds `Filter`, an offset and a limit
-where a limit of 0 means no limit, and `Parse`, which builds one from
-what a request carries and refuses a page the paging columns cannot
-hold. It also holds `Needle`, the text `searchOrg` matches names by, and
+`platform/internal/listfilter` holds `Filter`, a limit and the
+`Cursor` a store reads after, where a limit of 0 means no limit;
+`ParsePage`, which builds a `Page` from a request's `pageSize` and
+`pageToken` and refuses a token it never issued; and `Cut`, which trims
+the extra row a store reads and makes the next token (ADR-0329). It also holds `Needle`, the text `searchOrg` matches names by, and
 `ParseNeedle`, which refuses a blank or overlong one (#1583). It depends
 on `errorx` only.
 

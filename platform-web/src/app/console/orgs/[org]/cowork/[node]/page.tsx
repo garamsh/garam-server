@@ -53,7 +53,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; node: string }>;
-  searchParams: Promise<{ view?: string; after?: string }>;
+  searchParams: Promise<{ view?: string; page?: string }>;
 };
 
 /** A node's name as people read it: the reserved drawers in words. */
@@ -154,7 +154,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
   );
 
   if (node.type === "drawer") {
-    const children = await lookupCoworkChildren(org, node.path, query.after);
+    const children = await lookupCoworkChildren(org, node.path, query.page);
     if (children.status === "unreachable") {
       return said(<ApiUnreachable subject={t("cowork.subject")} />);
     }
@@ -162,7 +162,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
       return said(<RefusedRead subject={t("cowork.subject")} />);
     }
     const nodes = children.data.nodes;
-    const whole = !children.data.next && !query.after;
+    const whole = !children.data.nextPageToken && !query.page;
     const count = whole ? t("cowork.items", { count: nodes.length }) : null;
 
     if (node.reserved === "trash") {
@@ -183,8 +183,8 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
           <Pages
             href={href}
             view="table"
-            next={children.data.next}
-            after={query.after}
+            next={children.data.nextPageToken}
+            pageToken={query.page}
             t={t}
           />
         </div>
@@ -248,8 +248,8 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         <Pages
           href={href}
           view={view}
-          next={children.data.next}
-          after={query.after}
+          next={children.data.nextPageToken}
+          pageToken={query.page}
           t={t}
         />
       </div>

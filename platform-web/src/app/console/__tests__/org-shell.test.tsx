@@ -171,7 +171,7 @@ describe("the organization's name", () => {
   it("is read from the caller's organizations and handed to the shell", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs`, () =>
-        HttpResponse.json([{ ...acme, name: "Acme Inc" }]),
+        HttpResponse.json({ organizations: [{ ...acme, name: "Acme Inc" }] }),
       ),
     );
 
@@ -278,19 +278,23 @@ function answerChats(
         : HttpResponse.json(chats as Record<string, unknown>);
     }),
     http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
-      HttpResponse.json([
-        {
-          grn: ENG,
-          orgGrn: "grn:root/iam/org/acme",
-          name: "Engineers",
-          roles: [],
-        },
-      ]),
+      HttpResponse.json({
+        groups: [
+          {
+            grn: ENG,
+            orgGrn: "grn:root/iam/org/acme",
+            name: "Engineers",
+            roles: [],
+          },
+        ],
+      }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/agents`, () => HttpResponse.json([])),
+    http.get(`${API_URL}/v1/orgs/acme/agents`, () =>
+      HttpResponse.json({ agents: [] }),
+    ),
   );
 }
 
@@ -316,7 +320,7 @@ describe("the chats the shell reads", () => {
         },
         { with: BOT, group: false, unread: 0, last: sent },
       ],
-      next: "cursor-2",
+      nextPageToken: "cursor-2",
       unread: 7,
     });
 

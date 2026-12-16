@@ -64,9 +64,9 @@ func credentialEvents(t *testing.T, browser string, cookie *http.Cookie, subject
 	status, body := browserDo(t, http.MethodGet,
 		browser+"/v1/orgs/acme/credential-events?"+url.Values{"subject": {subject.String()}}.Encode(), cookie, nil)
 	require.Equal(t, http.StatusOK, status, body)
-	var events []apigen.CredentialEvent
-	require.NoError(t, json.Unmarshal([]byte(body), &events))
-	return events, body
+	var page apigen.CredentialEventPage
+	require.NoError(t, json.Unmarshal([]byte(body), &page))
+	return page.Events, body
 }
 
 // supervisedHost enrolls a standalone host under
@@ -153,12 +153,17 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	}
 	status, body = read(operatorGRN, "")
 	require.Equal(t, http.StatusOK, status, "control, before the forbid: %s", body)
-	status, body = read(c.agent, "&limit=1&offset=1")
+	status, body = read(c.agent, "&pageSize=1")
 	require.Equal(t, http.StatusOK, status, body)
-	var page []apigen.CredentialEvent
+	var page apigen.CredentialEventPage
 	require.NoError(t, json.Unmarshal([]byte(body), &page))
-	require.Len(t, page, 1)
-	assert.Equal(t, apigen.EventIssued, page[0].Outcome, "the second newest is the issuance")
+	require.NotNil(t, page.NextPageToken)
+	status, body = read(c.agent, "&pageSize=1&pageToken="+url.QueryEscape(*page.NextPageToken))
+	require.Equal(t, http.StatusOK, status, body)
+	page = apigen.CredentialEventPage{}
+	require.NoError(t, json.Unmarshal([]byte(body), &page))
+	require.Len(t, page.Events, 1)
+	assert.Equal(t, apigen.EventIssued, page.Events[0].Outcome, "the second newest is the issuance")
 
 	decisions.forbid(grn.New(grn.RootOwner, user.ServiceType, "bob"), org.ActionOperatorRead)
 

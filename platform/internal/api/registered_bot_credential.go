@@ -8,6 +8,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 	"github.com/garamsh/garam/platform/internal/registration"
 	"github.com/garamsh/garam/platform/internal/user"
@@ -168,16 +169,18 @@ func (s *Server) ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request,
 		writeError(w, registration.ErrBotNotFound)
 		return
 	}
-	before := time.Now().UTC().Add(time.Minute)
-	if params.Before != nil {
-		before = *params.Before
-	}
-	entries, err := s.registrations.Accesses(r.Context(), b.GRN, before, registration.MaxTraceRead)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, registration.MaxTraceRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.BotAccessList{Entries: make([]apigen.BotAccess, 0, len(entries))}
+	entries, err := s.registrations.Accesses(r.Context(), b.GRN, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	entries, next := listfilter.Cut(entries, p, func(a registration.Access) listfilter.Cursor { return listfilter.At(a.OpenedAt, a.ID) })
+	out := apigen.BotAccessList{Entries: make([]apigen.BotAccess, 0, len(entries)), NextPageToken: next}
 	for _, a := range entries {
 		out.Entries = append(out.Entries, accessToAPI(a))
 	}
@@ -246,17 +249,18 @@ func (s *Server) ListOrgRegisteredBotAccess(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
-	before, beforeID, max, err := pageOf(params.Before, params.BeforeId, params.Limit)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, registration.MaxTraceRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	entries, err := s.registrations.OrgAccesses(r.Context(), c.org, before, beforeID, max)
+	entries, err := s.registrations.OrgAccesses(r.Context(), c.org, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.OrgBotAccessList{Entries: make([]apigen.OrgBotAccess, 0, len(entries))}
+	entries, next := listfilter.Cut(entries, p, func(a registration.OrgAccess) listfilter.Cursor { return listfilter.At(a.OpenedAt, a.ID) })
+	out := apigen.OrgBotAccessList{Entries: make([]apigen.OrgBotAccess, 0, len(entries)), NextPageToken: next}
 	for _, a := range entries {
 		out.Entries = append(out.Entries, apigen.OrgBotAccess{
 			Id: a.ID, Bot: a.Bot.String(), BotName: a.BotName, Actor: apigen.OrgBotAccessActor(a.Actor),

@@ -11,6 +11,7 @@ import (
 // organization it names (ADR-0201). A refused send has no message.
 type RecordedSend struct {
 	Send
+	ID         int64
 	RecordedAt time.Time
 }
 
@@ -47,6 +48,7 @@ const (
 // where the member held no role before, RoleAfter where it holds none
 // after, and both for the organization's creation.
 type RecordedChange struct {
+	ID         int64
 	Subject    grn.GRN
 	Change     Change
 	RoleBefore string

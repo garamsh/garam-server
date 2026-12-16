@@ -30,15 +30,23 @@ func (s *explainStack) group(t *testing.T, slug string, members ...grn.GRN) grn.
 // GRNs in the order answered.
 func (s *explainStack) groupsListed(t *testing.T, cookie *http.Cookie, query url.Values) []string {
 	t.Helper()
+	out, _ := s.groupPage(t, cookie, query)
+	return out
+}
+
+// groupPage is one page of acme's groups as cookie with query: the
+// GRNs in the order answered and the next page's token.
+func (s *explainStack) groupPage(t *testing.T, cookie *http.Cookie, query url.Values) ([]string, *string) {
+	t.Helper()
 	status, body := s.get(t, "/v1/orgs/acme/groups", query, cookie)
 	require.Equal(t, http.StatusOK, status, body)
-	var groups []apigen.Group
-	require.NoError(t, json.Unmarshal([]byte(body), &groups))
-	out := make([]string, 0, len(groups))
-	for _, g := range groups {
+	var page apigen.GroupPage
+	require.NoError(t, json.Unmarshal([]byte(body), &page))
+	out := make([]string, 0, len(page.Groups))
+	for _, g := range page.Groups {
 		out = append(out, g.Grn)
 	}
-	return out
+	return out, page.NextPageToken
 }
 
 var mine = url.Values{"member": {"me"}}
@@ -69,10 +77,14 @@ func TestListGroups_MemberMePages(t *testing.T) {
 	ops := s.group(t, "ops", s.adaGRN)
 	qa := s.group(t, "qa", s.adaGRN)
 
-	page := url.Values{"member": {"me"}, "limit": {"2"}}
-	assert.Equal(t, []string{s.eng.String(), ops.String()}, s.groupsListed(t, s.ada, page))
-	page.Set("offset", "2")
-	assert.Equal(t, []string{qa.String()}, s.groupsListed(t, s.ada, page))
+	page := url.Values{"member": {"me"}, "pageSize": {"2"}}
+	first, next := s.groupPage(t, s.ada, page)
+	assert.Equal(t, []string{s.eng.String(), ops.String()}, first)
+	require.NotNil(t, next)
+	page.Set("pageToken", *next)
+	second, next := s.groupPage(t, s.ada, page)
+	assert.Equal(t, []string{qa.String()}, second)
+	assert.Nil(t, next, "the second page is the last")
 }
 
 // TestListGroups_MemberMeIsReadOnGroupRead has the policy service

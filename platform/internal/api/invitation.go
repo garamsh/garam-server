@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"time"
+	"uuid"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -84,19 +85,22 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	f, err := listfilter.Parse(params.Limit, params.Offset)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	invitations, err := s.orgs.ListPendingInvitations(r.Context(), g, f)
+	invitations, err := s.orgs.ListPendingInvitations(r.Context(), g, p.Filter())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.PendingInvitation, 0, len(invitations))
+	invitations, next := listfilter.Cut(invitations, p, func(inv *org.Invitation) listfilter.Cursor {
+		return listfilter.At(inv.CreatedAt, uuid.UUID(inv.ID).String())
+	})
+	out := apigen.PendingInvitationPage{Invitations: make([]apigen.PendingInvitation, 0, len(invitations)), NextPageToken: next}
 	for _, inv := range invitations {
-		out = append(out, apigen.PendingInvitation{
+		out.Invitations = append(out.Invitations, apigen.PendingInvitation{
 			Id:           openapi_types.UUID(inv.ID),
 			Role:         apigen.Role(inv.Role),
 			CreatedByGrn: inv.CreatedBy.String(),

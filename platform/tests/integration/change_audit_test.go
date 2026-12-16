@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,10 +63,19 @@ func TestChangeAudit_RecordsMembershipChangesInTheChange(t *testing.T) {
 	assert.Equal(t, audit.ChangeOrgCreated, got[3].Change)
 	assert.Equal(t, orgG, got[3].Subject)
 
-	page, err := events.ListChanges(ctx, orgG, listfilter.Filter{Limit: 1, Offset: 1})
+	// Rows of one instant page by their id, so a page that ends
+	// between them neither repeats nor skips one (#2957).
+	_, err = p.Exec(ctx, `UPDATE audit_change_events SET recorded_at = $2 WHERE org_grn = $1`,
+		orgG.String(), got[0].RecordedAt)
 	require.NoError(t, err)
-	require.Len(t, page, 1)
-	assert.Equal(t, audit.ChangeMemberRoleChanged, page[0].Change)
+	walked := pagesOf(t, 1, func(f listfilter.Filter) ([]audit.RecordedChange, error) { return events.ListChanges(ctx, orgG, f) },
+		func(e audit.RecordedChange) listfilter.Cursor {
+			return listfilter.At(e.RecordedAt, strconv.FormatInt(e.ID, 10))
+		})
+	require.Len(t, walked, 4)
+	for i, e := range walked {
+		assert.Equal(t, got[i].ID, e.ID, "the walk keeps the newest-first order")
+	}
 
 	// A membership that goes with its organization writes no event of
 	// its own, and the organization's events go with it.

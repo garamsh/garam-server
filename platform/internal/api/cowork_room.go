@@ -6,6 +6,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	apigen "github.com/garamsh/garam/platform/api"
 	"github.com/garamsh/garam/platform/internal/document"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
 )
 
@@ -51,12 +52,9 @@ func roomToAPI(r document.Room) apigen.CoworkRoom {
 }
 
 func roomMessagesToAPI(p document.RoomMessagePage) apigen.CoworkRoomMessageList {
-	out := apigen.CoworkRoomMessageList{Messages: make([]apigen.CoworkRoomMessage, 0, len(p.Messages))}
+	out := apigen.CoworkRoomMessageList{Messages: make([]apigen.CoworkRoomMessage, 0, len(p.Messages)), NextPageToken: p.Next}
 	for _, m := range p.Messages {
 		out.Messages = append(out.Messages, roomMessageToAPI(m))
-	}
-	if p.Next != "" {
-		out.Next = &p.Next
 	}
 	return out
 }
@@ -121,7 +119,12 @@ func (s *Server) ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	page, err := s.cowork.RoomMessages(r.Context(), c.org, id, chatQuery(params.Before))
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.RoomMessagesPerPage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	page, err := s.cowork.RoomMessages(r.Context(), c.org, id, p)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -188,7 +191,12 @@ func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	page, err := s.cowork.RoomMessages(r.Context(), who.org, id, chatQuery(params.Before))
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.RoomMessagesPerPage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	page, err := s.cowork.RoomMessages(r.Context(), who.org, id, p)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -41,11 +41,14 @@ describe("the places list's clusters", () => {
   // Clusters alone, so the count and the empty list are theirs.
   beforeEach(() => {
     server.use(
-      ...["agent-supervisors", "agent-enrollments", "installations"].map(
-        (path) =>
-          http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
-            HttpResponse.json([]),
-          ),
+      http.get(`${API_URL}/v1/orgs/acme/agent-supervisors`, () =>
+        HttpResponse.json({ supervisors: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/agent-enrollments`, () =>
+        HttpResponse.json({ enrollments: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([]),
       ),
     );
   });

@@ -5,17 +5,17 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/orgevent"
 	"github.com/garamsh/garam/platform/internal/orgevent/postgres/db"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 // Store reads the events of the organizations and keeps their mail.
@@ -29,11 +29,13 @@ var _ orgevent.Store = (*Store)(nil)
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
-func stamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-
 // Events implements orgevent.Store.
-func (s *Store) Events(ctx context.Context, org grn.GRN, before time.Time, beforeID string, max int) ([]orgevent.Event, error) {
-	rows, err := s.q.ListOrgEvents(ctx, db.ListOrgEventsParams{OrgGrn: org.String(), Before: stamp(before), BeforeID: beforeID, Max: int32(max)})
+func (s *Store) Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]orgevent.Event, error) {
+	before, err := pgxtype.BeforeTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListOrgEvents(ctx, db.ListOrgEventsParams{OrgGrn: org.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list organization events", nil, nil)
 	}
@@ -75,8 +77,12 @@ func (s *Store) SendMail(ctx context.Context, org, sender grn.GRN, subject, body
 }
 
 // MailOf implements orgevent.Store.
-func (s *Store) MailOf(ctx context.Context, user grn.GRN, before time.Time, beforeID string, max int) ([]orgevent.Mail, error) {
-	rows, err := s.q.ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), Before: stamp(before), BeforeID: beforeID, Max: int32(max)})
+func (s *Store) MailOf(ctx context.Context, user grn.GRN, f listfilter.Filter) ([]orgevent.Mail, error) {
+	before, err := pgxtype.BeforeTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list mail", nil, nil)
 	}

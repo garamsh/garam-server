@@ -14,7 +14,9 @@ import (
 
 	"github.com/garamsh/garam/lib/grn"
 	apigen "github.com/garamsh/garam/platform/api"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam/platform/internal/pgxtype"
 	"github.com/garamsh/garam/platform/internal/policydecision"
 	"github.com/garamsh/garam/platform/internal/policyfeed"
 	"github.com/garamsh/garam/platform/internal/registration"
@@ -300,29 +302,52 @@ func (m *memoryRegistrations) RecordAccess(_ context.Context, g grn.GRN, actor r
 	return a, nil
 }
 
-func (m *memoryRegistrations) Accesses(_ context.Context, g grn.GRN, before time.Time, max int) ([]registration.Access, error) {
+// openedBefore is the stores' newest-first cursor over entries: older
+// by time, and at the same instant by id in the order the store reads
+// them. The zero cursor is the start.
+func openedBefore(a registration.Access, after listfilter.Cursor, idAfter bool) bool {
+	if after.IsZero() {
+		return true
+	}
+	before, err := after.Time()
+	if err != nil {
+		return false
+	}
+	if !a.OpenedAt.Equal(before) {
+		return a.OpenedAt.Before(before)
+	}
+	return (idAfter && a.ID > after.ID) || (!idAfter && a.ID < after.ID)
+}
+
+func (m *memoryRegistrations) Accesses(_ context.Context, g grn.GRN, f listfilter.Filter) ([]registration.Access, error) {
+	if _, err := pgxtype.BeforeTime(f.After); err != nil {
+		return nil, err
+	}
 	var out []registration.Access
 	for i := len(m.accesses) - 1; i >= 0; i-- {
-		if a := m.accesses[i]; a.Bot == g && a.OpenedAt.Before(before) && len(out) < max {
+		if a := m.accesses[i]; a.Bot == g && openedBefore(a, f.After, true) && len(out) < f.Limit {
 			out = append(out, a)
 		}
 	}
 	return out, nil
 }
 
-func (m *memoryRegistrations) OrgAccesses(_ context.Context, o grn.GRN, before time.Time, beforeID string, max int) ([]registration.OrgAccess, error) {
+func (m *memoryRegistrations) OrgAccesses(_ context.Context, o grn.GRN, f listfilter.Filter) ([]registration.OrgAccess, error) {
+	if _, err := pgxtype.BeforeTime(f.After); err != nil {
+		return nil, err
+	}
 	var out []registration.OrgAccess
 	for i := len(m.accesses) - 1; i >= 0; i-- {
 		a := m.accesses[i]
 		b := m.find(a.Bot)
-		if b != nil && b.Organization == o && (a.OpenedAt.Before(before) || (a.OpenedAt.Equal(before) && a.ID < beforeID)) && len(out) < max {
+		if b != nil && b.Organization == o && openedBefore(a, f.After, false) && len(out) < f.Limit {
 			out = append(out, registration.OrgAccess{Access: a, BotName: b.Name})
 		}
 	}
 	return out, nil
 }
 
-func (m *memoryRegistrations) Replies(_ context.Context, person grn.GRN, _ time.Time, _ int) ([]registration.Mail, error) {
+func (m *memoryRegistrations) Replies(_ context.Context, person grn.GRN, _ listfilter.Filter) ([]registration.Mail, error) {
 	var out []registration.Mail
 	for _, x := range m.mail {
 		if x.Direction == registration.DirectionOut && x.Person == person {

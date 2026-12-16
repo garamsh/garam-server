@@ -387,34 +387,35 @@ export function Children({
 }
 
 /**
- * The way to the next page of a drawer past 200 nodes, and back to its
- * first; nothing where the drawer fits on one.
+ * The way to the next page of a drawer past one page of nodes, by the
+ * token the page answered, and back to its first; nothing where the
+ * drawer fits on one. `pageToken` is the token this page was read with.
  */
 export function Pages({
   href,
   view,
   next,
-  after,
+  pageToken,
   t,
 }: {
   href: string;
   view: CoworkView;
   next?: string;
-  after?: string;
+  pageToken?: string;
   t: Translate;
 }) {
-  if (!next && !after) return null;
+  if (!next && !pageToken) return null;
   return (
     <p className="flex gap-4 text-sm">
       {next && (
         <Link
-          href={`${href}?${new URLSearchParams({ view, after: next })}`}
+          href={`${href}?${new URLSearchParams({ view, page: next })}`}
           className="underline"
         >
           {t("cowork.more")}
         </Link>
       )}
-      {after && (
+      {pageToken && (
         <Link href={`${href}?view=${view}`} className="underline">
           {t("cowork.firstPage")}
         </Link>

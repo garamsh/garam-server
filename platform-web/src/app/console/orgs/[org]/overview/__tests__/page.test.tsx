@@ -94,7 +94,7 @@ function answer({
       HttpResponse.json({ requests }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
-      HttpResponse.json(invitations),
+      HttpResponse.json({ invitations: invitations }),
     ),
   );
 }

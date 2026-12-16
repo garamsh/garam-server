@@ -182,8 +182,10 @@ const (
 )
 
 // Event is one change of an agent's state: what it was and what it
-// became, and when the report that changed it landed.
+// became, and when the report that changed it landed. ID orders events
+// of one instant.
 type Event struct {
+	ID       int64
 	At       time.Time
 	Kind     EventKind
 	State    string

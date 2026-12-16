@@ -47,10 +47,19 @@ func (s *Store) GetInvitation(ctx context.Context, token string) (*org.Invitatio
 // ListPendingInvitations returns the org's Invitations that can still
 // be accepted, newest first.
 func (s *Store) ListPendingInvitations(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*org.Invitation, error) {
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterUUID(f.After)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListPendingInvitations(ctx, db.ListPendingInvitationsParams{
-		OrgGrn:    orgGRN.String(),
-		RowOffset: int32(f.Offset),
-		RowLimit:  limit(f.Limit),
+		OrgGrn:   orgGRN.String(),
+		AfterAt:  at,
+		AfterID:  id,
+		RowLimit: limit(f.Limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list pending invitations", nil, nil)

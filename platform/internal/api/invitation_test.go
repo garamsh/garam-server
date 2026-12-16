@@ -127,7 +127,7 @@ func TestListInvitations_NamesEachPendingOneAndNeverItsToken(t *testing.T) {
 	rec := f.do(t, "GET", "/orgs/"+slug+"/invitations", "", owner)
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	got := decodeBody[[]apigen.PendingInvitation](t, rec)
+	got := decodeBody[apigen.PendingInvitationPage](t, rec).Invitations
 	require.Len(t, got, 1)
 	assert.Equal(t, inv.ID.String(), got[0].Id.String())
 	assert.Equal(t, apigen.RoleAdmin, got[0].Role)

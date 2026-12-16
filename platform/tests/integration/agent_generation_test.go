@@ -50,10 +50,10 @@ func readAgents(t *testing.T, url string, s *executionStack) (apigen.Agent, map[
 	}
 	var one apigen.Agent
 	get("/v1/orgs/acme/agents/"+s.agent.Identifier, &one)
-	var all []apigen.Agent
+	var all apigen.AgentPage
 	get("/v1/orgs/acme/agents", &all)
-	byGRN := make(map[string]apigen.Agent, len(all))
-	for _, a := range all {
+	byGRN := make(map[string]apigen.Agent, len(all.Agents))
+	for _, a := range all.Agents {
 		byGRN[a.Grn] = a
 	}
 	return one, byGRN

@@ -6,7 +6,6 @@ import (
 	"context"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,6 +14,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/chat"
 	"github.com/garamsh/garam/platform/internal/chat/postgres/db"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
@@ -133,34 +133,28 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 	}, nil
 }
 
-// conversationCursor is the position after a conversation in the order
-// the list is read in: its last message's seq and its name.
-func conversationCursor(seq int64, with string) string {
-	return strconv.FormatInt(seq, 10) + "|" + with
-}
-
-// parseConversationCursor reads a cursor of conversations; the empty
-// cursor is the start, after the largest seq.
-func parseConversationCursor(c string) (int64, string, error) {
-	if c == "" {
-		return math.MaxInt64, "", nil
+// seqCursor reads the seq a cursor of this store holds: the position
+// after the entry it names in the order a list is read in. The zero
+// cursor is the start, which is start.
+func seqCursor(c listfilter.Cursor, start int64) (int64, error) {
+	if c.IsZero() {
+		return start, nil
 	}
-	seq, with, ok := strings.Cut(c, "|")
-	n, err := strconv.ParseInt(seq, 10, 64)
-	if !ok || err != nil || n < 0 || with == "" {
-		return 0, "", chat.ErrCursor
+	n, err := strconv.ParseInt(c.Key, 10, 64)
+	if err != nil || n < 0 {
+		return 0, listfilter.ErrToken
 	}
-	return n, with, nil
+	return n, nil
 }
 
 // Conversations implements chat.Store.
-func (s *Store) Conversations(ctx context.Context, org grn.GRN, me, before string) (chat.ConversationPage, error) {
-	seq, with, err := parseConversationCursor(before)
+func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p listfilter.Page) (chat.ConversationPage, error) {
+	seq, err := seqCursor(p.After, math.MaxInt64)
 	if err != nil {
 		return chat.ConversationPage{}, err
 	}
 	rows, err := s.q.ListConversations(ctx, db.ListConversationsParams{
-		OrgGrn: org.String(), Me: me, CursorSeq: seq, CursorWith: with, Max: chat.PageSize + 1,
+		OrgGrn: org.String(), Me: me, CursorSeq: seq, CursorWith: p.After.ID, Max: int32(p.Filter().Limit),
 	})
 	if err != nil {
 		return chat.ConversationPage{}, pgxerr.Classify(err, "list conversations", nil, nil)
@@ -170,11 +164,9 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me, before strin
 		return chat.ConversationPage{}, pgxerr.Classify(err, "count unread messages", nil, nil)
 	}
 	page := chat.ConversationPage{Unread: int(total)}
-	if len(rows) > chat.PageSize {
-		rows = rows[:chat.PageSize]
-		last := rows[len(rows)-1]
-		page.Next = conversationCursor(last.LastSeq, last.WithGrn)
-	}
+	rows, page.Next = listfilter.Cut(rows, p, func(r db.ListConversationsRow) listfilter.Cursor {
+		return listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn}
+	})
 	page.Conversations = make([]chat.Conversation, 0, len(rows))
 	for _, r := range rows {
 		c := chat.Conversation{With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread)}
@@ -190,26 +182,21 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me, before strin
 }
 
 // Messages implements chat.Store.
-func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, before string) (chat.MessagePage, error) {
-	var seq int64
-	if before != "" {
-		n, err := strconv.ParseInt(before, 10, 64)
-		if err != nil || n <= 0 {
-			return chat.MessagePage{}, chat.ErrCursor
-		}
-		seq = n
+func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, p listfilter.Page) (chat.MessagePage, error) {
+	seq, err := seqCursor(p.After, 0)
+	if err != nil {
+		return chat.MessagePage{}, err
 	}
 	rows, err := s.q.ConversationMessages(ctx, db.ConversationMessagesParams{
-		OrgGrn: org.String(), IsGroup: isGroup, Peer: peer, Me: me, Before: seq, Max: chat.PageSize + 1,
+		OrgGrn: org.String(), IsGroup: isGroup, Peer: peer, Me: me, Before: seq, Max: int32(p.Filter().Limit),
 	})
 	if err != nil {
 		return chat.MessagePage{}, pgxerr.Classify(err, "list messages", nil, nil)
 	}
 	var page chat.MessagePage
-	if len(rows) > chat.PageSize {
-		rows = rows[:chat.PageSize]
-		page.Next = strconv.FormatInt(rows[len(rows)-1].Seq.Int64, 10)
-	}
+	rows, page.Next = listfilter.Cut(rows, p, func(r db.ConversationMessagesRow) listfilter.Cursor {
+		return listfilter.Cursor{Key: strconv.FormatInt(r.Seq.Int64, 10), ID: uuid.UUID(r.ID.Bytes).String()}
+	})
 	page.Messages = make([]chat.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]

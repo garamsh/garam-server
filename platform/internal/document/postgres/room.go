@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/platform/internal/document"
 	"github.com/garamsh/garam/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam/platform/internal/listfilter"
 	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
@@ -171,12 +172,12 @@ func (s *Store) InRoom(ctx context.Context, org grn.GRN, id, member string) (boo
 }
 
 // RoomMessages implements document.RoomStore.
-func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id, before string) (document.RoomMessagePage, error) {
+func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id string, p listfilter.Page) (document.RoomMessagePage, error) {
 	var cursor int64
-	if before != "" {
-		c, err := strconv.ParseInt(before, 10, 64)
+	if !p.After.IsZero() {
+		c, err := strconv.ParseInt(p.After.Key, 10, 64)
 		if err != nil || c <= 0 {
-			return document.RoomMessagePage{}, document.ErrRoomCursor
+			return document.RoomMessagePage{}, listfilter.ErrToken
 		}
 		cursor = c
 	}
@@ -186,14 +187,13 @@ func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id, before string
 		if err != nil {
 			return err
 		}
-		rows, err := q.RoomMessages(ctx, db.RoomMessagesParams{RoomID: pid, Before: cursor, Max: document.RoomMessagesPerPage + 1})
+		rows, err := q.RoomMessages(ctx, db.RoomMessagesParams{RoomID: pid, Before: cursor, Max: int32(p.Filter().Limit)})
 		if err != nil {
 			return pgxerr.Classify(err, "read room", nil, nil)
 		}
-		if len(rows) > document.RoomMessagesPerPage {
-			rows = rows[:document.RoomMessagesPerPage]
-			out.Next = strconv.FormatInt(rows[len(rows)-1].Seq.Int64, 10)
-		}
+		rows, out.Next = listfilter.Cut(rows, p, func(r db.RoomMessagesRow) listfilter.Cursor {
+			return listfilter.Cursor{Key: strconv.FormatInt(r.Seq.Int64, 10), ID: uuidString(r.ID)}
+		})
 		out.Messages = make([]document.RoomMessage, len(rows))
 		for i, r := range rows {
 			out.Messages[len(rows)-1-i] = document.RoomMessage{

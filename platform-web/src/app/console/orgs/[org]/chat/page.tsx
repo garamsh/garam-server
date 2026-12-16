@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ with?: string; before?: string; new?: string }>;
+  searchParams: Promise<{ with?: string; page?: string; new?: string }>;
 };
 
 /**
@@ -66,7 +66,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
       lookupGroups(org),
       getSession(),
       open
-        ? lookupChatMessages(org, open, query.before)
+        ? lookupChatMessages(org, open, query.page)
         : Promise.resolve(undefined),
     ]);
   const permissions = await checkPermissions(org, {
@@ -164,7 +164,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
               withBot={!isGrnOf(open, "group") && !isGrnOf(open, "user")}
               unread={current?.unread ?? 1}
               page={thread.data}
-              before={query.before}
+              pageToken={query.page}
               mayPost={permissions.get("post") !== "denied"}
               nameOf={nameOf}
               me={me}
@@ -194,7 +194,7 @@ function Thread({
   withBot,
   unread,
   page,
-  before,
+  pageToken,
   mayPost,
   nameOf,
   me,
@@ -208,8 +208,8 @@ function Thread({
   withBot: boolean;
   unread: number;
   page: ChatMessages;
-  /** The cursor this page was read with, for a way back to the latest. */
-  before: string | undefined;
+  /** The token this page was read with, for a way back to the latest. */
+  pageToken: string | undefined;
   /** Whether the caller's own `iam:chat.post` is not denied. */
   mayPost: boolean;
   nameOf: (grn: string) => string;
@@ -219,10 +219,10 @@ function Thread({
 }) {
   const name = nameOf(withGrn);
   const messages = page.messages;
-  const thread = (cursor?: string) =>
+  const thread = (token?: string) =>
     `${orgHref(org, "chat")}?${new URLSearchParams({
       with: withGrn,
-      ...(cursor ? { before: cursor } : {}),
+      ...(token ? { page: token } : {}),
     })}`;
   return (
     <>
@@ -237,8 +237,8 @@ function Thread({
           )}
         </div>
       </header>
-      {page.next && (
-        <Link href={thread(page.next)} className="text-sm underline">
+      {page.nextPageToken && (
+        <Link href={thread(page.nextPageToken)} className="text-sm underline">
           {t("chat.older")}
         </Link>
       )}
@@ -270,7 +270,7 @@ function Thread({
           ))}
         </ol>
       )}
-      {before && (
+      {pageToken && (
         <Link href={thread()} className="text-sm underline">
           {t("chat.latest")}
         </Link>

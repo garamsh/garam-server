@@ -466,21 +466,29 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     guarded: false,
     body: acmeInvitation,
   },
-  { path: "/orgs", guarded: true, body: [acme] },
+  { path: "/orgs", guarded: true, body: { organizations: [acme] } },
   { path: "/orgs/acme", guarded: true, body: acme },
   {
     path: "/orgs/acme/deletion-preview",
     guarded: true,
     body: acmeDeletionPreview,
   },
-  { path: "/orgs/acme/groups", guarded: true, body: [engineering] },
+  {
+    path: "/orgs/acme/groups",
+    guarded: true,
+    body: { groups: [engineering] },
+  },
   { path: "/orgs/acme/groups/eng", guarded: true, body: engineering },
   {
     path: "/orgs/acme/groups/eng/members",
     guarded: true,
     body: engineeringMembers,
   },
-  { path: "/orgs/acme/projects", guarded: true, body: [frontend] },
+  {
+    path: "/orgs/acme/projects",
+    guarded: true,
+    body: { projects: [frontend] },
+  },
   { path: "/orgs/acme/projects/frontend", guarded: true, body: frontend },
   {
     path: "/orgs/acme/projects/frontend/members",
@@ -488,7 +496,7 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     body: [{ memberGrn: alice.grn }],
   },
   { path: "/orgs/acme/members", guarded: true, body: [aliceMembership] },
-  { path: "/orgs/acme/invitations", guarded: true, body: [] },
+  { path: "/orgs/acme/invitations", guarded: true, body: { invitations: [] } },
   { path: "/orgs/acme/operators", guarded: true, body: [fieldOne] },
   { path: "/orgs/acme/operators/field-one", guarded: true, body: fieldOne },
   {
@@ -541,33 +549,43 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     guarded: true,
     body: { declarations: [] },
   },
-  { path: "/orgs/acme/agents", guarded: true, body: [reportedAgent] },
+  {
+    path: "/orgs/acme/agents",
+    guarded: true,
+    body: { agents: [reportedAgent] },
+  },
   { path: "/orgs/acme/presence", guarded: true, body: { entries: [] } },
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   {
     path: "/orgs/acme/agents/1c3d5e7f90a2b4c6/events",
     guarded: true,
-    body: [
-      {
-        at: "2026-01-03T04:05:06Z",
-        kind: "runtime",
-        state: "disconnected",
-        previous: "connected",
-      },
-      {
-        at: "2026-01-02T03:10:00Z",
-        kind: "provisioning",
-        state: "failed",
-        previous: "provisioned",
-      },
-    ],
+    body: {
+      events: [
+        {
+          at: "2026-01-03T04:05:06Z",
+          kind: "runtime",
+          state: "disconnected",
+          previous: "connected",
+        },
+        {
+          at: "2026-01-02T03:10:00Z",
+          kind: "provisioning",
+          state: "failed",
+          previous: "provisioned",
+        },
+      ],
+    },
   },
   {
     path: "/orgs/acme/agent-enrollments",
     guarded: true,
-    body: [pendingApproval],
+    body: { enrollments: [pendingApproval] },
   },
-  { path: "/orgs/acme/agent-supervisors", guarded: true, body: [buildHost] },
+  {
+    path: "/orgs/acme/agent-supervisors",
+    guarded: true,
+    body: { supervisors: [buildHost] },
+  },
   { path: "/orgs/acme/iam-policies", guarded: true, body: acmePolicies },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
   ...[denyDeletes, engineeringAdmins].map((detail) => ({

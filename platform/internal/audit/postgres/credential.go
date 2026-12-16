@@ -52,10 +52,19 @@ func (s *CredentialStore) RecordCredential(ctx context.Context, c audit.Credenti
 // ListCredentials pages subject's events in its organization, newest
 // first.
 func (s *CredentialStore) ListCredentials(ctx context.Context, subject grn.GRN, f listfilter.Filter) ([]audit.RecordedCredential, error) {
+	at, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pgxtype.AfterInt64(f.After)
+	if err != nil {
+		return nil, err
+	}
 	params := db.ListCredentialsParams{
 		OrgGrn:     grn.Org(subject.Organization).String(),
 		SubjectGrn: subject.String(),
-		RowOffset:  int32(f.Offset),
+		AfterAt:    at,
+		AfterID:    id,
 	}
 	if f.Limit > 0 {
 		params.RowLimit = pgtype.Int4{Int32: int32(f.Limit), Valid: true}
@@ -82,6 +91,7 @@ func (s *CredentialStore) ListCredentials(ctx context.Context, subject grn.GRN, 
 		if err != nil {
 			return nil, err
 		}
+		e.ID = row.ID
 		out = append(out, e)
 	}
 	return out, nil
