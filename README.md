@@ -1,18 +1,16 @@
-# garam-client
+# garam-server
 
-Everything of garam that runs on a user's own computer or cluster.
+garam's server side: everything that runs only on our own systems.
 
-- **Owns:** the desktop app, the `garam` CLI, the bot runtime and its
-  operator, the connector, the API contracts and SDKs both sides use,
-  and the shared design package.
-- **Does not own:** garam's server, web console and site (the
-  `garamsh/garam` repository), microVMs
-  ([mvmd](https://github.com/garamsh/mvmd)) and the
-  [egress gateway](https://github.com/garamsh/egress-gateway).
-- **Dependency rule:** the server uses this repository. Nothing here
-  imports the server.
+- **Owns:** the platform API and its database, the web console, garam.sh,
+  the policy service, and the deployment of all of them.
+- **Does not own:** what runs on a user's computer or cluster. The
+  desktop app, CLI, bot runtime, operator, connector, API contracts and
+  SDKs are in [garam](https://github.com/garamsh/garam).
+- **Dependency rule:** this repository uses garam's tagged modules and
+  contracts. garam never imports this repository.
 
-The code still lives in garamsh/garam and moves here with its history.
-The issues say what is next.
+The code still lives in garamsh/garam and moves here with its history
+(garamsh/garam#3013).
 
-No license is granted yet. All rights reserved.
+Private. All rights reserved.
