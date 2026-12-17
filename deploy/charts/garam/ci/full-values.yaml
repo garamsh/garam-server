@@ -71,6 +71,10 @@ api:
     privateKey:
       secretName: garam-apple-signin
       key: AuthKey.p8
+  # The organizations' plugin registry credentials sealed under a key
+  # of their own (garam-server ADR 0335).
+  pluginRegistryCredentialKey:
+    secretName: garam-plugin-registry-key
   # The policy feed delivered, to an address of its own rather than
   # the service this chart deploys, with an injector's annotation
   # putting the signing key file in the pod (ADR-0140). The minimal

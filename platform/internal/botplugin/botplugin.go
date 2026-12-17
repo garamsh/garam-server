@@ -3,8 +3,10 @@
 // garam's default list under the registry the platform publishes it
 // to, the repositories the organization added, and each repository's
 // versions read from its registry through a short-lived cache. It also
-// resolves a chosen tag to the digest a Bot's declaration pins. It
-// pulls no layer and verifies no signature: mvmd does both.
+// resolves a chosen tag to the digest a Bot's declaration pins. Each
+// organization's reads go through its own registry client and cache,
+// with the credentials it set per registry host (ADR 0335). It pulls
+// no layer and verifies no signature: mvmd does both.
 package botplugin
 
 import (
@@ -13,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -76,23 +79,41 @@ type Config struct {
 	// CacheTTL is how long a repository's versions are answered from the
 	// cache; zero is pluginregistry.DefaultCacheTTL.
 	CacheTTL time.Duration
+	// Credentials keeps the organizations' sealed registry credentials;
+	// nil reads every registry anonymously and refuses a credential.
+	Credentials CredentialStore
+	// Sealer seals and opens registry credentials; nil refuses a
+	// credential, and a read of a host one is set for.
+	Sealer Sealer
 }
 
 // Service answers plugin lists and versions, and resolves tags.
 type Service struct {
-	store    Store
-	registry Registry
-	cache    *pluginregistry.Cache
-	prefix   string
+	store       Store
+	registries  Registries
+	credentials CredentialStore
+	sealer      Sealer
+	ttl         time.Duration
+	prefix      string
+
+	mu sync.Mutex
+	// readers holds each organization's reader by its GRN, so neither
+	// the tokens one organization's credentials earned nor what was read
+	// with them answers another's read (ADR 0335).
+	readers map[string]*reader
 }
 
-// NewService returns a Service over store and registry.
-func NewService(store Store, registry Registry, cfg Config) *Service {
+// NewService returns a Service over store, reading each organization's
+// registries through the Registry registries makes for it.
+func NewService(store Store, registries Registries, cfg Config) *Service {
 	return &Service{
-		store:    store,
-		registry: registry,
-		cache:    pluginregistry.NewCache(registry, cfg.CacheTTL),
-		prefix:   strings.TrimRight(strings.TrimSpace(cfg.DefaultPrefix), "/"),
+		store:       store,
+		registries:  registries,
+		credentials: cfg.Credentials,
+		sealer:      cfg.Sealer,
+		ttl:         cfg.CacheTTL,
+		prefix:      strings.TrimRight(strings.TrimSpace(cfg.DefaultPrefix), "/"),
+		readers:     map[string]*reader{},
 	}
 }
 
@@ -152,14 +173,19 @@ func (s *Service) PutReferences(ctx context.Context, org grn.GRN, repositories [
 }
 
 // Versions answers the versions of the repository reference names, any
-// tag or digest after it ignored. A repository whose tags hold no built
-// plugin is ErrNotPlugin, unless the read is the last one kept, stale.
-func (s *Service) Versions(ctx context.Context, reference string) (string, pluginregistry.Listing, error) {
+// tag or digest after it ignored, read as the organization reads it. A
+// repository whose tags hold no built plugin is ErrNotPlugin, unless
+// the read is the last one kept, stale.
+func (s *Service) Versions(ctx context.Context, org grn.GRN, reference string) (string, pluginregistry.Listing, error) {
 	ref, err := parse(reference)
 	if err != nil {
 		return "", pluginregistry.Listing{}, err
 	}
-	listing, err := s.cache.Versions(ctx, ref.Repository)
+	r, err := s.readerFor(ctx, org)
+	if err != nil {
+		return "", pluginregistry.Listing{}, err
+	}
+	listing, err := r.cache.Versions(ctx, ref.Repository)
 	if err != nil {
 		return "", pluginregistry.Listing{}, registryError(err, ref.Repository)
 	}
@@ -170,10 +196,14 @@ func (s *Service) Versions(ctx context.Context, reference string) (string, plugi
 }
 
 // ResolvePlugin implements bot.PluginResolver: it reads the plugin tag
-// names in repository, so a declaration pins its digest and names it by
-// its Feature's id.
-func (s *Service) ResolvePlugin(ctx context.Context, repository, tag string) (bot.ResolvedPlugin, error) {
-	v, err := s.registry.Resolve(ctx, repository, tag)
+// names in repository as the organization reads it, so a declaration
+// pins its digest and names it by its Feature's id.
+func (s *Service) ResolvePlugin(ctx context.Context, org grn.GRN, repository, tag string) (bot.ResolvedPlugin, error) {
+	r, err := s.readerFor(ctx, org)
+	if err != nil {
+		return bot.ResolvedPlugin{}, err
+	}
+	v, err := r.registry.Resolve(ctx, repository, tag)
 	if err != nil {
 		return bot.ResolvedPlugin{}, registryError(err, repository+":"+tag)
 	}

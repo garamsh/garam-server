@@ -19,6 +19,24 @@ func (q *Queries) DeletePluginReferences(ctx context.Context, orgGrn string) err
 	return err
 }
 
+const deletePluginRegistryCredential = `-- name: DeletePluginRegistryCredential :execrows
+DELETE FROM plugin_registry_credentials
+WHERE org_grn = $1 AND host = $2
+`
+
+type DeletePluginRegistryCredentialParams struct {
+	OrgGrn string
+	Host   string
+}
+
+func (q *Queries) DeletePluginRegistryCredential(ctx context.Context, arg DeletePluginRegistryCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePluginRegistryCredential, arg.OrgGrn, arg.Host)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertPluginReference = `-- name: InsertPluginReference :exec
 INSERT INTO plugin_references (org_grn, repository, position)
 VALUES ($1, $2, $3)
@@ -60,4 +78,59 @@ func (q *Queries) ListPluginReferences(ctx context.Context, orgGrn string) ([]st
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPluginRegistryCredentials = `-- name: ListPluginRegistryCredentials :many
+SELECT host, sealed
+FROM plugin_registry_credentials
+WHERE org_grn = $1
+ORDER BY host
+`
+
+type ListPluginRegistryCredentialsRow struct {
+	Host   string
+	Sealed []byte
+}
+
+func (q *Queries) ListPluginRegistryCredentials(ctx context.Context, orgGrn string) ([]ListPluginRegistryCredentialsRow, error) {
+	rows, err := q.db.Query(ctx, listPluginRegistryCredentials, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPluginRegistryCredentialsRow
+	for rows.Next() {
+		var i ListPluginRegistryCredentialsRow
+		if err := rows.Scan(&i.Host, &i.Sealed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putPluginRegistryCredential = `-- name: PutPluginRegistryCredential :one
+INSERT INTO plugin_registry_credentials (org_grn, host, sealed)
+VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, host) DO UPDATE
+SET sealed = EXCLUDED.sealed, updated_at = now()
+RETURNING (xmax = 0) AS created
+`
+
+type PutPluginRegistryCredentialParams struct {
+	OrgGrn string
+	Host   string
+	Sealed []byte
+}
+
+// The host's credential, written or replaced; created is true when
+// this wrote it.
+func (q *Queries) PutPluginRegistryCredential(ctx context.Context, arg PutPluginRegistryCredentialParams) (bool, error) {
+	row := q.db.QueryRow(ctx, putPluginRegistryCredential, arg.OrgGrn, arg.Host, arg.Sealed)
+	var created bool
+	err := row.Scan(&created)
+	return created, err
 }

@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261217143843-5bc16dfe35fc
+	github.com/garamsh/garam/api v0.0.0-20261217150146-0fb5b5502fd3
 	github.com/garamsh/garam/bot/api v0.21.1-0.20261217143843-5bc16dfe35fc
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261217143843-5bc16dfe35fc
 	github.com/garamsh/garam/lib/grn v0.0.0-20261217143843-5bc16dfe35fc
