@@ -24,7 +24,7 @@ pub(crate) enum Parsed {
 }
 
 /// What an upsert states of an entity: where it sits, who belongs to
-/// it, and the one attribute each of three types carries.
+/// it, and the one attribute each of two types carries.
 #[derive(Debug, Clone, Default)]
 pub struct Upsert {
     /// The organization a resource names, which an `Org` names as
@@ -34,9 +34,6 @@ pub struct Upsert {
     pub members: Option<EntityUid>,
     /// What the entity sits in.
     pub parents: Vec<EntityUid>,
-    /// The organizations an `Org` has granted its half of a message
-    /// toward (ADR-0147). Only an `Org` carries any.
-    pub consents: Vec<EntityUid>,
     /// The operations an `Operator`'s delegation grants, as action
     /// names in their wire form (ADR-0146). Only an `Operator`
     /// carries any, and each is an action an `Operator` may be the
@@ -49,11 +46,10 @@ pub struct Upsert {
 
 impl EntityChange {
     /// The entity now reads as this. An entity carries containment and
-    /// membership and, on three types, one attribute each, so these
+    /// membership and, on two types, one attribute each, so these
     /// are all it can state: `org`, which every resource type requires,
-    /// `members`, which an `Org` requires, its parents, an `Org`'s
-    /// `consents`, an `Operator`'s `operations` and a `Supervisor`'s
-    /// `bot`. Refused where the
+    /// `members`, which an `Org` requires, its parents, an `Operator`'s
+    /// `operations` and a `Supervisor`'s `bot`. Refused where the
     /// schema does not admit it, or where the attribute belongs to
     /// another type.
     pub fn upsert(
@@ -66,16 +62,12 @@ impl EntityChange {
             org,
             members,
             parents,
-            consents,
             operations,
             bot,
         } = upsert;
         let entity_type = uid.type_name().to_string();
         if entity_type == "Iam::Org" && !carries_itself(&uid, &org, &members) {
             return Err(Error::OrgNotItself);
-        }
-        if entity_type != "Iam::Org" && !consents.is_empty() {
-            return Err(Error::Attribute("consents"));
         }
         if !matches!(entity_type.as_str(), "Iam::Operator" | "Iam::Installation")
             && !operations.is_empty()
@@ -98,13 +90,6 @@ impl EntityChange {
                 Some((name.to_owned(), json!({"__entity": uid_json(value)})))
             })
             .collect();
-        if !consents.is_empty() {
-            let consents: Vec<Value> = consents
-                .iter()
-                .map(|org| json!({"__entity": uid_json(org)}))
-                .collect();
-            attrs.insert("consents".to_owned(), Value::Array(consents));
-        }
         if !operations.is_empty() {
             attrs.insert("operations".to_owned(), json!(operations));
         }

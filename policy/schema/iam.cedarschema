@@ -21,14 +21,8 @@ namespace Iam {
 
   // Containment is the fixed, shallow hierarchy: organization, then
   // team and project, then channel. No team sits in a team.
-  //
-  // `consents` holds the organizations this one has granted its half of
-  // a message toward (ADR-0147 item 2). Tenant isolation lets a send
-  // between bots through only where each organization holds the
-  // other's, so no organization's entity names another's half. It is
-  // optional so an organization stored without one consents to none.
   @grn("org") @caller("platform")
-  entity Org { org: Org, members: OrgMembers, consents?: Set<Org> };
+  entity Org { org: Org, members: OrgMembers };
   @grn("group") @caller("platform")
   entity Team in [Org] { org: Org };
   @grn("project") @caller("platform")
@@ -88,7 +82,7 @@ namespace Iam {
   // at a time and have none, so a later action is granted when it is
   // decided.
   action "org.*" in ["role-owner"];
-  action "group.*", "project.*", "policy.*", "consent.*"
+  action "group.*", "project.*", "policy.*"
     in ["role-owner", "role-admin"];
 
   action "org.read", "org.member-list"
@@ -126,10 +120,6 @@ namespace Iam {
   // (ADR-0148), asked of the organization and held by the owners and
   // administrators, whose own role links it is.
   action "audit.read" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Bot], resource: [Org] };
-
-  action "consent.read", "consent.grant", "consent.withdraw"
-    in ["consent.*"]
     appliesTo { principal: [User, Bot], resource: [Org] };
 
   // An operator is a principal of the delegable operations, the ten

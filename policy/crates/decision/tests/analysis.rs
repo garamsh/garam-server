@@ -26,14 +26,6 @@ type Compiler = CedarSymCompiler<LocalSolver>;
 const EVERYTHING: &str = "permit (principal, action, resource);";
 const MEMBERS_ONLY: &str =
     "permit (principal, action, resource) when { principal in resource.org.members };";
-/// ADR-0147 item 3's exception, as the permit it lifts the forbid
-/// toward: a bot's message to a bot of an organization that has
-/// each consented to the other.
-const CONSENTED_SEND: &str = r#"permit (principal is Iam::Bot,
-  action == Iam::Action::"message.send", resource is Iam::Bot)
-  when { principal.org has consents && resource.org has consents &&
-    principal.org.consents.contains(resource.org) &&
-    resource.org.consents.contains(principal.org) };"#;
 /// The operations a hosted operator may hold (migration 000072).
 const DELEGABLE: [&str; 10] = [
     "iam:bot.create",
@@ -152,54 +144,19 @@ async fn no_system_policy_and_no_link_can_error_on_a_request_the_schema_admits()
 /// ADR-0130 §5's global question: can anything outside an organization
 /// reach a resource? The forbid is held against `permit` on everything,
 /// which is wider than any set of links an organization can hold, so
-/// the answer covers every organization's policies. The one way in is
-/// ADR-0147's: a bot's send to a bot of an organization that
-/// consents to each other, so the proof reads members, or that send.
+/// the answer covers every organization's policies: members are the
+/// only way in, and the proof reads them.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
-async fn nothing_reaches_a_resource_but_a_member_of_its_organization_or_a_consented_send() {
+async fn nothing_reaches_a_resource_but_a_member_of_its_organization() {
     let world = World::new();
     let schema = symbolic(&world);
     let mut links = every_link(&world);
     links.push(policy("everything", EVERYTHING));
     let widest = composed(&world, &links);
-    let reach = set(&[MEMBERS_ONLY, CONSENTED_SEND]);
+    let reach = set(&[MEMBERS_ONLY]);
     let mut solver = compiler();
     assert!(implied_everywhere(&mut solver, &schema, &widest, &reach).await);
-}
-
-/// The control, and what bounds the exception: against members alone
-/// the same proof fails, on `message.send` from a bot to a bot
-/// and on no other request, so the exception reaches nothing else.
-#[tokio::test]
-#[ignore = "needs cvc5: make -C policy suites"]
-async fn the_exception_to_isolation_is_a_send_between_bots_and_nothing_else() {
-    let world = World::new();
-    let schema = symbolic(&world);
-    let mut links = every_link(&world);
-    links.push(policy("everything", EVERYTHING));
-    let widest = composed(&world, &links);
-    let members = set(&[MEMBERS_ONLY]);
-    let mut solver = compiler();
-    let mut beyond = Vec::new();
-    for request in every_request(schema.schema()) {
-        let held = solver
-            .check_implies_opt(
-                &compiled(&widest, &request, &schema),
-                &compiled(&members, &request, &schema),
-            )
-            .await
-            .unwrap();
-        if !held {
-            beyond.push(format!(
-                "{} {} {}",
-                request.principal(),
-                request.action(),
-                request.resource()
-            ));
-        }
-    }
-    assert_eq!(beyond, [r#"Iam::Bot Iam::Action::"message.send" Iam::Bot"#]);
 }
 
 /// The control: the same question of the form ADR-0137 rejected is

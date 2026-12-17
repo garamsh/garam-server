@@ -310,7 +310,6 @@ struct Upsert {
     org: Option<EntityRef>,
     members: Option<EntityRef>,
     parents: Option<Vec<EntityRef>>,
-    consents: Option<Vec<EntityRef>>,
     operations: Option<Vec<String>>,
     bot: Option<EntityRef>,
 }
@@ -380,7 +379,6 @@ impl Changes {
                             .map(|reference| entity_ref(reference, manifests))
                             .transpose()?,
                         parents: entity_refs(upsert.parents, manifests)?,
-                        consents: entity_refs(upsert.consents, manifests)?,
                         operations: upsert.operations.unwrap_or_default(),
                         bot: upsert
                             .bot

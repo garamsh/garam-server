@@ -88,16 +88,6 @@ impl World {
         Self { engine, entities }
     }
 
-    /// The directory where acme has consented to `acme` and globex to
-    /// `globex`: each an organization's half of ADR-0147's consent.
-    pub fn consenting(acme: &[Named], globex: &[Named]) -> Self {
-        let engine = Engine::load().expect("the system tier loads");
-        let entities = engine
-            .entities(directory_with(acme, globex))
-            .expect("the directory conforms");
-        Self { engine, entities }
-    }
-
     pub fn compose(&self, links: &[RoleLink], guardrails: &[Policy]) -> Policies {
         self.engine
             .compose(links, guardrails)
@@ -194,24 +184,14 @@ fn org(named: Named) -> Value {
 }
 
 pub fn organization(named: Named, members: Named) -> Value {
-    consenting(named, members, None)
-}
-
-/// An organization that states its consents, or none at all when
-/// `consents` is `None`: the attribute is optional.
-fn consenting(named: Named, members: Named, consents: Option<&[Named]>) -> Value {
-    let mut attrs = json!({
-        "org": {"__entity": parent(named)},
-        "members": {"__entity": parent(members)},
-    });
-    if let Some(consents) = consents {
-        let each: Vec<Value> = consents
-            .iter()
-            .map(|org| json!({"__entity": parent(*org)}))
-            .collect();
-        attrs["consents"] = Value::Array(each);
-    }
-    json!({"uid": parent(named), "attrs": attrs, "parents": []})
+    json!({
+        "uid": parent(named),
+        "attrs": {
+            "org": {"__entity": parent(named)},
+            "members": {"__entity": parent(members)},
+        },
+        "parents": [],
+    })
 }
 
 fn operator(named: Named, org: Named, members: Named, operations: Option<&[&str]>) -> Value {
@@ -251,13 +231,6 @@ pub fn directory() -> Value {
     directory_with_orgs(
         organization(ACME, ACME_MEMBERS),
         organization(GLOBEX, GLOBEX_MEMBERS),
-    )
-}
-
-fn directory_with(acme: &[Named], globex: &[Named]) -> Value {
-    directory_with_orgs(
-        consenting(ACME, ACME_MEMBERS, Some(acme)),
-        consenting(GLOBEX, GLOBEX_MEMBERS, Some(globex)),
     )
 }
 

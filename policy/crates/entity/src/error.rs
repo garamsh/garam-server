@@ -7,8 +7,8 @@ pub enum Error {
     /// An `Org` names an organization or members other than its own.
     #[error("an organization carries itself and its own members")]
     OrgNotItself,
-    /// An attribute belongs to a type this entity is not: `consents`
-    /// to an `Org`, `operations` to an `Operator`, `bot` (the bot) to a
+    /// An attribute belongs to a type this entity is not:
+    /// `operations` to an `Operator`, `bot` (the bot) to a
     /// `Supervisor`.
     #[error("{0} is an attribute of another type")]
     Attribute(&'static str),

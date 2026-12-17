@@ -116,15 +116,6 @@ fn put(uid: EntityUid, upsert: Upsert) -> Result<EntityChange, Error> {
     EntityChange::upsert(&Engine::load().unwrap(), uid, 1, upsert)
 }
 
-fn organization(consents: Vec<EntityUid>) -> Upsert {
-    Upsert {
-        org: acme(),
-        members: Some(uid("Iam::OrgMembers", ACME)),
-        consents,
-        ..Upsert::default()
-    }
-}
-
 fn operator(operations: &[&str]) -> Upsert {
     Upsert {
         org: acme(),
@@ -132,43 +123,6 @@ fn operator(operations: &[&str]) -> Upsert {
         operations: operations.iter().map(ToString::to_string).collect(),
         ..Upsert::default()
     }
-}
-
-#[test]
-fn an_organization_states_the_organizations_it_consents_to() {
-    let globex = uid("Iam::Org", "grn:root/iam/org/globex");
-    let org = uid("Iam::Org", ACME);
-
-    let consenting = put(org.clone(), organization(vec![globex]));
-    assert!(consenting.is_ok(), "{consenting:?}");
-    let silent = put(org, organization(vec![]));
-    assert!(silent.is_ok(), "{silent:?}");
-
-    // A consent names an organization: a bot in its place is not
-    // one the schema admits.
-    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
-    let refused = put(uid("Iam::Org", ACME), organization(vec![bot]));
-    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
-}
-
-#[test]
-fn consents_belong_to_an_organization_alone() {
-    let globex = uid("Iam::Org", "grn:root/iam/org/globex");
-    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
-    let with = |consents: Vec<EntityUid>| Upsert {
-        org: acme(),
-        parents: vec![uid("Iam::OrgMembers", ACME)],
-        consents,
-        ..Upsert::default()
-    };
-
-    let refused = put(bot.clone(), with(vec![globex]));
-    assert!(
-        matches!(refused, Err(Error::Attribute("consents"))),
-        "{refused:?}"
-    );
-    let control = put(bot, with(vec![]));
-    assert!(control.is_ok(), "{control:?}");
 }
 
 #[test]

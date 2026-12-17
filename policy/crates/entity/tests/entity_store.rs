@@ -262,67 +262,6 @@ async fn a_slice_holds_no_parent_the_store_has_deleted(pool: PgPool) {
     assert!(slice.entities.is_ancestor_of(&uid(MEMBERS), &uid(LEE)));
 }
 
-const GLOBEX: Named = ("Iam::Org", "grn:root/iam/org/globex");
-const GLOBEX_MEMBERS: Named = ("Iam::OrgMembers", "grn:root/iam/org/globex");
-const RIVAL: Named = ("Iam::Bot", "grn:globex/iam/bot/rival");
-
-/// An organization that states its consents.
-fn consenting(org: Named, members: Named, sequence: i64, consents: &[Named]) -> EntityChange {
-    EntityChange::upsert(
-        &Engine::load().unwrap(),
-        uid(org),
-        sequence,
-        Upsert {
-            org: Some(uid(org)),
-            members: Some(uid(members)),
-            consents: consents.iter().copied().map(uid).collect(),
-            ..Upsert::default()
-        },
-    )
-    .unwrap()
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-#[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_slice_carries_both_organizations_consents_to_a_send_across(pool: PgPool) {
-    let store = store(pool).await;
-    let engine = Engine::load().unwrap();
-    let globex = [
-        upsert(GLOBEX_MEMBERS, 1, None, &[]),
-        consenting(GLOBEX, GLOBEX_MEMBERS, 1, &[ORG]),
-        upsert(RIVAL, 1, Some(GLOBEX), &[GLOBEX_MEMBERS, GLOBEX]),
-    ];
-    store.apply(&globex).await.unwrap();
-
-    // Globex consents to acme; acme has not consented back.
-    let one_half = engine
-        .evaluate(&NoPolicies, &store, &message(BOT, RIVAL))
-        .await
-        .unwrap();
-    assert_eq!(one_half.outcome, Outcome::Deny, "{one_half:?}");
-
-    store
-        .apply(&[consenting(ORG, MEMBERS, 2, &[GLOBEX])])
-        .await
-        .unwrap();
-    let both = engine
-        .evaluate(&NoPolicies, &store, &message(BOT, RIVAL))
-        .await
-        .unwrap();
-    assert_eq!(both.outcome, Outcome::Allow, "{both:?}");
-
-    // Withdrawn: a later write that names no consent takes it away.
-    store
-        .apply(&[consenting(ORG, MEMBERS, 3, &[])])
-        .await
-        .unwrap();
-    let withdrawn = engine
-        .evaluate(&NoPolicies, &store, &message(BOT, RIVAL))
-        .await
-        .unwrap();
-    assert_eq!(withdrawn.outcome, Outcome::Deny, "{withdrawn:?}");
-}
-
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {

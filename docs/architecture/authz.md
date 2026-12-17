@@ -338,9 +338,10 @@ tenant isolation's one exception, and
 supersedes it: the consent relation is gone, the platform feeds no
 `consents`, and the machine listener admits a send across the
 boundary to a bot whose contact is public without asking the
-service, so tenant isolation holds as written. The schema's
-`consents` attribute and its `unless` branch stay, unfed, until
-#2975 removes them.
+service, so tenant isolation holds as written. #2975 removed the
+schema's `consents` attribute, the `iam:consent.*` actions and the
+isolation policy's `unless` branch, and migration 000006 strips the
+attribute from stored organizations.
 
 [ADR-0248](./adr/0248-the-policy-service-decides-what-a-bot-does-on-its-pc-with-the-bot-as-principal-and-the-thing-it-does-it-on-as-context.md)
 adds what a bot does on its PC: `bot.tool-call`, `bot.site-reach` and

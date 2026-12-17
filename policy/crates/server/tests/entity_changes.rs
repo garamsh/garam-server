@@ -308,7 +308,6 @@ fn with_attributes(
     entity: EntityRef,
     org: Option<EntityRef>,
     parents: Vec<EntityRef>,
-    consents: Vec<EntityRef>,
     operations: Vec<&str>,
 ) -> EntityChange {
     EntityChange {
@@ -318,7 +317,6 @@ fn with_attributes(
             org,
             members: None,
             parents,
-            consents,
             operations: operations.into_iter().map(str::to_owned).collect(),
             bot: None,
         })),
@@ -326,53 +324,43 @@ fn with_attributes(
 }
 
 #[tokio::test]
-async fn consents_and_operations_are_written_on_their_own_types_and_refused_on_any_other() {
+async fn operations_are_written_on_their_own_type_and_refused_on_any_other() {
     let (mut client, reached) = served().await;
     let org = || Some(named("Iam::Org", ACME));
     let members = || named("Iam::OrgMembers", ACME);
-    let globex = || vec![named("Iam::Org", "grn:root/iam/org/globex")];
     let operator = |operations: Vec<&str>| {
         with_attributes(
             named("Iam::Operator", "grn:acme/iam/operator/hosting"),
             org(),
             vec![members(), named("Iam::Org", ACME)],
-            vec![],
             operations,
         )
     };
-    let bot = |consents, operations| {
+    let bot = |operations: Vec<&str>| {
         with_attributes(
             named("Iam::Bot", "grn:acme/iam/bot/bot"),
             org(),
             vec![members()],
-            consents,
             operations,
         )
     };
-    let mut consenting_org =
-        with_attributes(named("Iam::Org", ACME), org(), vec![], globex(), vec![]);
-    if let Some(Operation::Upsert(upsert)) = consenting_org.operation.as_mut() {
-        upsert.members = Some(members());
-    }
 
     let answer = apply(
         &mut client,
         vec![
-            consenting_org,
             operator(vec!["iam:bot.activate", "iam:bot.configure"]),
-            bot(globex(), vec![]),
-            bot(vec![], vec!["iam:bot.activate"]),
+            bot(vec!["iam:bot.activate"]),
             operator(vec!["iam:bot.read"]),
-            bot(vec![], vec![]),
+            bot(vec![]),
         ],
     )
     .await
     .unwrap();
 
     let refused: Vec<u32> = answer.refusals.iter().map(|r| r.index).collect();
-    assert_eq!(refused, [2, 3, 4]);
-    assert_eq!(answer.written, 3, "{answer:?}");
-    assert_eq!(reached.load(Ordering::SeqCst), 3);
+    assert_eq!(refused, [1, 2]);
+    assert_eq!(answer.written, 2, "{answer:?}");
+    assert_eq!(reached.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -381,7 +369,7 @@ async fn a_bot_is_written_on_a_supervisor_and_refused_on_any_other_type_or_of_an
     let org = || Some(named("Iam::Org", ACME));
     let members = || named("Iam::OrgMembers", ACME);
     let holding = |entity: EntityRef, parents: Vec<EntityRef>, bot: EntityRef| {
-        let mut change = with_attributes(entity, org(), parents, vec![], vec![]);
+        let mut change = with_attributes(entity, org(), parents, vec![]);
         if let Some(Operation::Upsert(upsert)) = change.operation.as_mut() {
             upsert.bot = Some(bot);
         }
@@ -425,7 +413,7 @@ async fn a_bot_is_written_on_a_supervisor_and_refused_on_any_other_type_or_of_an
 }
 
 #[tokio::test]
-async fn more_consents_or_operations_than_the_bound_refuse_the_entry() {
+async fn more_operations_than_the_bound_refuse_the_entry() {
     let (mut client, reached) = served().await;
     let org = || Some(named("Iam::Org", ACME));
     let operator = |count: usize| {
@@ -433,7 +421,6 @@ async fn more_consents_or_operations_than_the_bound_refuse_the_entry() {
             named("Iam::Operator", "grn:acme/iam/operator/hosting"),
             org(),
             vec![named("Iam::OrgMembers", ACME), named("Iam::Org", ACME)],
-            vec![],
             vec!["iam:bot.activate"; count],
         )
     };

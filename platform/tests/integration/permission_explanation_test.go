@@ -172,23 +172,23 @@ func TestExplainPermission_RefusesAHalfNamedResource(t *testing.T) {
 }
 
 // TestListPermissionHolders_ListsWhomTheServiceAllows asks a member who
-// holds iam:consent.read on acme, two candidates a page. The owner
+// holds iam:audit.read on acme, two candidates a page. The owner
 // holds it by role; the bot by a permit of the double; bob and
 // carol, whose member role does not hold it, are the control on both
 // pages. The first page asks ada and bob and points at the second,
 // which asks carol and the bot and is the last.
 func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 	s := newExplainStack(t)
-	s.decisions.permit(s.bot, org.ActionConsentRead)
+	s.decisions.permit(s.bot, org.ActionAuditRead)
 
-	status, first, body := s.holders(t, s.bob, org.ActionConsentRead, "2", "")
+	status, first, body := s.holders(t, s.bob, org.ActionAuditRead, "2", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.adaGRN.String()}, grns(first.Holders))
 	assert.Equal(t, apigen.HolderUser, first.Holders[0].Type)
 	assert.Equal(t, ptr("ada"), first.Holders[0].Nickname)
 	require.NotNil(t, first.NextPageToken)
 
-	status, second, body := s.holders(t, s.bob, org.ActionConsentRead, "2", *first.NextPageToken)
+	status, second, body := s.holders(t, s.bob, org.ActionAuditRead, "2", *first.NextPageToken)
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.bot.String()}, grns(second.Holders))
 	assert.Equal(t, apigen.HolderBot, second.Holders[0].Type)
@@ -196,18 +196,18 @@ func TestListPermissionHolders_ListsWhomTheServiceAllows(t *testing.T) {
 }
 
 // TestListPermissionHolders_ListsBotsOnlyToWhoMayReadThem denies
-// iam:bot.read to bob: the bot holding iam:consent.read is listed
+// iam:bot.read to bob: the bot holding iam:audit.read is listed
 // to carol, the control, and not to bob, so what leaves it out is bob's
 // read.
 func TestListPermissionHolders_ListsBotsOnlyToWhoMayReadThem(t *testing.T) {
 	s := newExplainStack(t)
-	s.decisions.permit(s.bot, org.ActionConsentRead)
+	s.decisions.permit(s.bot, org.ActionAuditRead)
 	s.decisions.forbid(s.bobGRN, org.ActionBotRead)
 
-	status, toCarol, body := s.holders(t, s.carol, org.ActionConsentRead, "", "")
+	status, toCarol, body := s.holders(t, s.carol, org.ActionAuditRead, "", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.adaGRN.String(), s.bot.String()}, grns(toCarol.Holders))
-	status, toBob, body := s.holders(t, s.bob, org.ActionConsentRead, "", "")
+	status, toBob, body := s.holders(t, s.bob, org.ActionAuditRead, "", "")
 	require.Equal(t, http.StatusOK, status, body)
 	assert.Equal(t, []string{s.adaGRN.String()}, grns(toBob.Holders))
 }
@@ -222,18 +222,18 @@ func TestListPermissionHolders_Refusals(t *testing.T) {
 	s := newExplainStack(t)
 	s.decisions.forbid(s.carolGRN, org.ActionOrgMemberList)
 
-	status, _, body := s.holders(t, s.carol, org.ActionConsentRead, "", "")
+	status, _, body := s.holders(t, s.carol, org.ActionAuditRead, "", "")
 	assert.Equal(t, http.StatusForbidden, status, body)
-	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "", "")
+	status, _, body = s.holders(t, s.bob, org.ActionAuditRead, "", "")
 	assert.Equal(t, http.StatusOK, status, body)
 
 	status, _, body = s.holders(t, s.bob, org.ActionBotCreate, "", "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 
-	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "51", "")
+	status, _, body = s.holders(t, s.bob, org.ActionAuditRead, "51", "")
 	assert.Equal(t, http.StatusOK, status, "a page past fifty is a page of fifty: %s", body)
-	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "-1", "")
+	status, _, body = s.holders(t, s.bob, org.ActionAuditRead, "-1", "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
-	status, _, body = s.holders(t, s.bob, org.ActionConsentRead, "", "bm9uc2Vuc2U")
+	status, _, body = s.holders(t, s.bob, org.ActionAuditRead, "", "bm9uc2Vuc2U")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 }

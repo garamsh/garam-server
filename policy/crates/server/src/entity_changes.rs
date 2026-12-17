@@ -36,8 +36,8 @@ pub(crate) enum Fault {
     /// More parents than one change may name.
     #[error("a change names more than {MAX_PARENTS} parents")]
     Parents,
-    /// More consents or operations than one change may name.
-    #[error("a change names more than {MAX_PARENTS} consents or operations")]
+    /// More operations than one change may name.
+    #[error("a change names more than {MAX_PARENTS} operations")]
     Attributes,
     /// A type that does not parse.
     #[error("an entity type does not parse")]
@@ -57,7 +57,7 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
         if upsert.parents.len() > MAX_PARENTS {
             return Err(Fault::Parents);
         }
-        if upsert.consents.len() > MAX_PARENTS || upsert.operations.len() > MAX_PARENTS {
+        if upsert.operations.len() > MAX_PARENTS {
             return Err(Fault::Attributes);
         }
     }
@@ -71,7 +71,6 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
                 org: upsert.org.as_ref().map(uid).transpose()?,
                 members: upsert.members.as_ref().map(uid).transpose()?,
                 parents: upsert.parents.iter().map(uid).collect::<Result<_, _>>()?,
-                consents: upsert.consents.iter().map(uid).collect::<Result<_, _>>()?,
                 operations: upsert.operations.clone(),
                 bot: upsert.bot.as_ref().map(uid).transpose()?,
             },

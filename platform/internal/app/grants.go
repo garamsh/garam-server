@@ -27,7 +27,7 @@ var ErrUnrequestable = errorx.New(errorx.KindInternal, "the app requests an acti
 
 // Floor is the actions no app may request (ADR-0192 decision 6, as
 // ADR-0193 holds and extends it): those that grant, delegate or change
-// membership, roles, invitations, policies, consent, a principal or its
+// membership, roles, invitations, policies, a principal or its
 // credentials, or the organization itself. Who may hold one is the
 // schema's to say; that no app requests one is held here. A name no
 // manifest declares yet stands for the action that will.
@@ -39,7 +39,6 @@ var Floor = []string{
 	"iam:project.member-add", "iam:project.member-remove",
 	"iam:policy.create", "iam:policy.update", "iam:policy.attach",
 	"iam:policy.detach", "iam:policy.delete", "iam:permit.write",
-	"iam:consent.grant", "iam:consent.withdraw",
 	"iam:operator.register", "iam:operator.update", "iam:operator.delete",
 	"iam:operator.reissue", "iam:operator.delegate",
 	"iam:bot.enroll", "iam:bot.create", "iam:bot.recover", "iam:bot.replace",

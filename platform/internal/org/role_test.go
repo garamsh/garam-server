@@ -74,10 +74,6 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 		{org.ActionPolicyDelete, "iam:policy.delete"},
 		{org.ActionAuditRead, "iam:audit.read"},
 
-		{org.ActionConsentRead, "iam:consent.read"},
-		{org.ActionConsentGrant, "iam:consent.grant"},
-		{org.ActionConsentWithdraw, "iam:consent.withdraw"},
-
 		{org.ActionOperatorRead, "iam:operator.read"},
 		{org.ActionOperatorRegister, "iam:operator.register"},
 		{org.ActionOperatorUpdate, "iam:operator.update"},
@@ -155,7 +151,7 @@ func TestIsAction_RefusesWhatOnlyAWildcardMatches(t *testing.T) {
 func TestRoleActions_GrantSets(t *testing.T) {
 	assert.Equal(t,
 		[]string{
-			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
+			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*",
 			org.ActionAuditRead, org.ActionPermitWrite, org.ActionInstallationCreate,
 			org.ActionInstallationUpdate, org.ActionCodehubOrgDelete, org.ActionOperatorRead, org.ActionOperatorRegister, org.ActionOperatorUpdate,
 			org.ActionOperatorDelete, org.ActionOperatorReissue, org.ActionOperatorDelegate,
@@ -177,7 +173,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 	assert.Equal(t,
 		[]string{
 			org.ActionOrgRead, org.ActionOrgUpdate, org.ActionOrgMemberList, org.ActionOrgInvite,
-			"iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
+			"iam:group.*", "iam:project.*", "iam:policy.*",
 			org.ActionAuditRead,
 			org.ActionOperatorRead, org.ActionOperatorRegister, org.ActionOperatorUpdate,
 			org.ActionOperatorDelete, org.ActionOperatorReissue, org.ActionOperatorDelegate,
@@ -357,7 +353,7 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionExecutionProfileRead,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
 			org.ActionOrgUpdate, org.ActionOrgInvite,
-			"iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
+			"iam:group.*", "iam:project.*", "iam:policy.*",
 			org.ActionAuditRead,
 			org.ActionOperatorRegister, org.ActionOperatorUpdate, org.ActionOperatorDelete,
 			org.ActionOperatorReissue, org.ActionOperatorDelegate,

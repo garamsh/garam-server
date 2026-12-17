@@ -81,14 +81,6 @@ const (
 	// the service (ADR-0172).
 	ActionPermitWrite = "iam:permit.write"
 
-	// Cross-organization consent management (ADR-0035). The org owns
-	// the constants for the reason it owns the policy ones: the
-	// relation is org-managed data the api server enforces over,
-	// stored by internal/message.
-	ActionConsentRead     = "iam:consent.read"
-	ActionConsentGrant    = "iam:consent.grant"
-	ActionConsentWithdraw = "iam:consent.withdraw"
-
 	// Reading the operators an org has registered, and registering one
 	// (ADR-0045). The org owns the constants for the reason it owns the
 	// policy ones, and internal/operator does not import this package.
@@ -299,7 +291,6 @@ var actions = []string{
 	ActionProjectMemberList, ActionProjectMemberAdd, ActionProjectMemberRemove,
 	ActionPolicyCreate, ActionPolicyRead, ActionPolicyUpdate, ActionPolicyAttach, ActionPolicyDetach, ActionPolicyDelete,
 	ActionAuditRead, ActionPermitWrite,
-	ActionConsentRead, ActionConsentGrant, ActionConsentWithdraw,
 	ActionOperatorRead, ActionOperatorRegister, ActionOperatorDelete,
 	ActionOperatorReissue, ActionOperatorUpdate, ActionOperatorDelegate,
 	ActionAppRead, ActionAppCreate, ActionAppUpdate, ActionAppDelete,
@@ -457,14 +448,14 @@ func (r Role) Actions() []string {
 	switch r {
 	case RoleOwner:
 		return slices.Concat([]string{
-			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
+			"iam:org.*", "iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead, ActionPermitWrite, ActionInstallationCreate, ActionInstallationUpdate,
 			ActionCodehubOrgDelete,
 		}, machineActionsHeld(false), codehubActionsHeld(false))
 	case RoleAdmin:
 		return slices.Concat([]string{
 			ActionOrgRead, ActionOrgUpdate, ActionOrgMemberList, ActionOrgInvite,
-			"iam:group.*", "iam:project.*", "iam:policy.*", "iam:consent.*",
+			"iam:group.*", "iam:project.*", "iam:policy.*",
 			ActionAuditRead,
 		}, machineActionsHeld(false), codehubActionsHeld(false))
 	case RoleMember:

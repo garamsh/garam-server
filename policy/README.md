@@ -153,16 +153,14 @@ it through `garam policy-feed` (#1689, #1888).
   its index in the response, and the rest are written. A request holds
   at most 1000 changes, an id holds at most 512 bytes, a type 64 and a
   change 1000 parents.
-- **Three types carry one attribute each.** An `EntityUpsert` of an
-  `Iam::Org` may name `consents`, the organizations it has granted its
-  half of a message toward (ADR-0147), and one of an `Iam::Operator`
-  may name `operations`, the actions its current delegation holds as
-  wire-form names, `iam:bot.activate` (ADR-0146). An entity of another
-  type carrying either, and an operation no manifest declares with
-  `Iam::Operator` as a principal, refuse that entry, and each holds at
-  most 1000. An `Iam::Supervisor` may name `bot`, the `Iam::Bot`
-  it holds; no other type may, and an `bot` of another type refuses
-  the entry (ADR-0164). `Iam::Org`, `Iam::Operator` and
+- **Two types carry one attribute each.** An `EntityUpsert` of an
+  `Iam::Operator` may name `operations`, the actions its current
+  delegation holds as wire-form names, `iam:bot.activate` (ADR-0146).
+  An entity of another type carrying it, and an operation no manifest
+  declares with `Iam::Operator` as a principal, refuse that entry, and
+  each holds at most 1000. An `Iam::Supervisor` may name `bot`, the
+  `Iam::Bot` it holds; no other type may, and a `bot` of another
+  type refuses the entry (ADR-0164). `Iam::Org`, `Iam::Operator` and
   `Iam::Supervisor` are the platform's, so a scoped caller writing any
   refuses its whole request, and no attribute can be written by a
   service that is not the platform. An
@@ -178,14 +176,14 @@ it through `garam policy-feed` (#1689, #1888).
   another bot of its organization, and tenant isolation denies a
   bot of another organization (ADR-0164). The platform feeds the
   attribute and asks the question in a later round.
-- **Tenant isolation has one exception, a message both sides consent
-  to.** A `message.send` from a bot to a bot lifts the
-  isolation `forbid` when each of their organizations lists the other
-  in `consents`, and no other action, principal or resource type does.
-  The send still needs the `permit` of `bot-message-send`, and the
-  engine also reads the sender organization's guardrails (its `forbid`s
-  alone), named `<org>/<id>` so that two organizations' ids never
-  collide.
+- **Tenant isolation has no exception.** The isolation `forbid` holds
+  for every action, principal and resource type, and nothing lifts it
+  (#2975 removed the consent exception ADR-0147 carried). A
+  `message.send` from a bot to a bot still needs the `permit` of
+  `bot-message-send`, and the engine also reads the sender
+  organization's guardrails (its `forbid`s alone) on a send across
+  organizations, named `<org>/<id>` so that two organizations' ids
+  never collide.
 - **A hosted operator holds what its `operations` list names.** One
   system policy per delegable operation permits an `Iam::Operator`
   of the resource's organization whose `operations` holds it, and a
@@ -329,10 +327,8 @@ solver and fetches it under `target/`. They hold that:
 - no system policy and no link can error on a request the schema
   admits;
 - with every link and a `permit` on everything, a request reaches a
-  resource only for a member of its organization, or as a bot's
-  `message.send` to a bot of an organization that consents to each
-  other, and a second proof names that send as the only request
-  members alone do not cover;
+  resource only for a member of its organization, and nothing else
+  does;
 - the tier alone allows a bot's sending, an installation's sending
   where its app holds it, an operator's ten delegable operations and a
   supervisor's activation, and denies every other request.

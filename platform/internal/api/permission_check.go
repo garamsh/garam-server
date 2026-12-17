@@ -104,10 +104,6 @@ var actionRules = map[string]actionRule{
 	// permits, so a permit cannot grant the right to write one.
 	org.ActionPermitWrite: {on: []apigen.PermissionResourceType{onOrg}, withoutPermits: true},
 
-	org.ActionConsentRead:     {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionConsentGrant:    {on: []apigen.PermissionResourceType{onOrg}},
-	org.ActionConsentWithdraw: {on: []apigen.PermissionResourceType{onOrg}},
-
 	org.ActionOperatorRead:     {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionOperatorRegister: {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionOperatorUpdate:   {on: []apigen.PermissionResourceType{onOrg}},
