@@ -1512,13 +1512,16 @@ ADRs:
   itself; every other rule of 0161 holds for it; no migration;
   accepted, built (#1898); extends 0161
 - [0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)
-  — the policy service decides a supervisor's activation of the bot
-  it holds: `Iam::Supervisor in [OrgMembers, Org]` carries an optional
-  `bot`, written by the caller `platform` alone, is a principal of
-  `iam:bot.activate` alone, and the system policy
-  `supervisor-bot-activate` permits it where the resource is that
-  bot; no `permit` of an organization reaches it; accepted, built in
-  the policy service (#1905); corrects row 6 of 0146's inventory
+  — the policy service decided a supervisor's activation of the bot
+  it held: a supervisor entity in its organization's members carried
+  an optional `bot`, written by the caller `platform` alone, was a
+  principal of `iam:bot.activate` alone, and a system policy permitted
+  it where the resource was that bot; no `permit` of an organization
+  reached it; accepted, built in the policy service (#1905); the
+  entity, its system policy, its `EntityUpsert` field and its GRN type
+  left with garam#3081 (garam ADR-0337), and policy migration 000007
+  deletes the supervisors a store held; corrects row 6 of 0146's
+  inventory
 - [0165](./adr/0165-every-request-that-changes-a-fed-entity-answers-after-its-delivery-by-the-marks-its-own-write-raised.md)
   — every request whose write raises an outbox mark waits on those
   marks, read by their kind's state function under one bound and

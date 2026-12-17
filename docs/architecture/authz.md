@@ -163,9 +163,8 @@ only in the policy service: nothing sends one yet.
   is bounded as a guardrail's is. A decision composes the
   organization's `permit` policies beside its guardrails, and
   `access-report` lists one by its id, and a `permit` never reaches an
-  operator or a supervisor: a decision for an `Iam::Operator` or an
-  `Iam::Supervisor` composes the organization's guardrails and none of
-  its `permit`s. An RPC writes
+  operator: a decision for an `Iam::Operator` composes the
+  organization's guardrails and none of its `permit`s. An RPC writes
   one (item 3 of ADR-0146). Not built: a check of an entity literal in
   a `permit`'s principal scope or condition.
 
@@ -276,22 +275,13 @@ true of the platform.
   operations under Delivery), and still decides an operator's authority
   itself until its own round: the policy service holds the operations
   and no request asks it about them yet. A standalone host's
-  supervisor is the second such identity
-  ([ADR-0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)):
-  `Iam::Supervisor` is an entity the platform feeds, carrying the
-  optional `bot` it holds, a principal of `iam:bot.activate` alone,
-  and a system policy permits it that action where the resource is that
-  bot. The policy service holds this half (#1905), correcting row 6
-  of ADR-0146's inventory. The service also declares each of these
-  names' `bot` twin (`Iam::Bot`, `iam:bot.activate`, an optional `bot`
-  on the supervisor) and its system policies permit both, until the
-  platform's switch rewrites what is stored
-  ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
-  The platform fed the supervisor and the bot it held (#1917) until
-  garam keeps no supervisor ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)): it feeds none
-  now and deleted the ones it had fed (§Supervisors under Delivery),
-  and the policy service's half stays, inert, until garam#3081 removes
-  it. Only an
+  supervisor was the second such identity
+  ([ADR-0164](./adr/0164-the-policy-service-decides-a-supervisors-activation-of-the-agent-it-holds.md)),
+  until garam kept no supervisor ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)):
+  the platform feeds none and deleted the ones it had fed
+  (§Supervisors under Delivery), and garam#3081 took its entity type,
+  its system policy, its `bot` attribute and the action that approved
+  a standalone host out of the manifests and garam's catalogue. Only an
   owner writes a `permit`, so an administrator keeps assigning the
   roles it holds and writing guardrails and no longer writes an
   `Allow`.
@@ -802,7 +792,8 @@ authority).
 #### Supervisors
 
 garam keeps no supervisor ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)), so the platform
-feeds no `Iam::Supervisor`. Migration 000080 fed one per registration
+feeds none, and since garam#3081 no manifest declares the type.
+Migration 000080 fed one per registration
 in `bot_supervisors` (ADR-0164); migration
 `platform/migrations/000149_supervisors_removed.up.sql` marks every
 current registration before it drops the table, so a feed that is on
@@ -812,9 +803,11 @@ supervisor's branches of `policy_outbox_track` and
 `policy_entity_state`, and the `bot` the state answered. A
 registration that had already ended was delivered as a delete when it
 ended. With the feed off, `start` enumerates no supervisor, so an
-entity delivered before the feed was stopped stays in the policy
-service as last delivered, which allows it nothing a request asks: no
-request names a supervisor. `EntityUpsert.bot` is sent for no entity.
+entity delivered before the feed was stopped stayed in the policy
+service as last delivered; policy migration
+`policy/migrations/000007_supervisors_removed.up.sql` deletes every
+supervisor and tombstone of one a store still holds. `EntityUpsert`
+reserves field 6, the `bot` a supervisor held.
 
 #### Declared bots
 

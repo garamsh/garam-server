@@ -668,8 +668,10 @@ credential while one was issued (garam ADR-0335 ended that), is one row of `audi
 `000056` dropped the operator credential and enrollment token kinds with
 them), held by the audit domain ([audit.md](./audit.md)); a row an
 earlier release wrote for an operator or a supervisor certificate, or
-for a supervisor credential, stays and reads as it was, though garam
-keeps no supervisor since [garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md). Unlike the evidence above, it is a record and not a
+for a supervisor credential, stays, though garam
+keeps no supervisor since [garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md). A supervisor's rows are not read back since garam#3081 withdrew the
+`supervisor` GRN type, which `listCredentialEvents` refuses as an
+undeclared subject (garam-server#42). Unlike the evidence above, it is a record and not a
 sampling: one row per answer, none coalesced.
 
 - **What a row says.** The subject, the credential, `issue` or `renew`,

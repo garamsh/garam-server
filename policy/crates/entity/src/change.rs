@@ -24,7 +24,7 @@ pub(crate) enum Parsed {
 }
 
 /// What an upsert states of an entity: where it sits, who belongs to
-/// it, and the one attribute each of two types carries.
+/// it, and the one attribute an `Operator` and an `Installation` carry.
 #[derive(Debug, Clone, Default)]
 pub struct Upsert {
     /// The organization a resource names, which an `Org` names as
@@ -39,18 +39,15 @@ pub struct Upsert {
     /// carries any, and each is an action an `Operator` may be the
     /// principal of.
     pub operations: Vec<String>,
-    /// The bot a `Supervisor` holds (ADR-0164), written as its `bot`
-    /// attribute (ADR-0203). Only a `Supervisor` carries one.
-    pub bot: Option<EntityUid>,
 }
 
 impl EntityChange {
     /// The entity now reads as this. An entity carries containment and
-    /// membership and, on two types, one attribute each, so these
-    /// are all it can state: `org`, which every resource type requires,
-    /// `members`, which an `Org` requires, its parents, an `Operator`'s
-    /// `operations` and a `Supervisor`'s `bot`. Refused where the
-    /// schema does not admit it, or where the attribute belongs to
+    /// membership and, on two types, one attribute, so these are all
+    /// it can state: `org`, which every resource type requires,
+    /// `members`, which an `Org` requires, its parents, and an
+    /// `Operator`'s or an `Installation`'s `operations`. Refused where
+    /// the schema does not admit it, or where the attribute belongs to
     /// another type.
     pub fn upsert(
         engine: &Engine,
@@ -63,7 +60,6 @@ impl EntityChange {
             members,
             parents,
             operations,
-            bot,
         } = upsert;
         let entity_type = uid.type_name().to_string();
         if entity_type == "Iam::Org" && !carries_itself(&uid, &org, &members) {
@@ -73,9 +69,6 @@ impl EntityChange {
             && !operations.is_empty()
         {
             return Err(Error::Attribute("operations"));
-        }
-        if entity_type != "Iam::Supervisor" && bot.is_some() {
-            return Err(Error::Attribute("bot"));
         }
         if let Some(operation) = operations
             .iter()
@@ -92,9 +85,6 @@ impl EntityChange {
             .collect();
         if !operations.is_empty() {
             attrs.insert("operations".to_owned(), json!(operations));
-        }
-        if let Some(bot) = &bot {
-            attrs.insert("bot".to_owned(), json!({"__entity": uid_json(bot)}));
         }
         let document = json!({
             "uid": uid_json(&uid),

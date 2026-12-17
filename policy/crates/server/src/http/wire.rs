@@ -311,7 +311,6 @@ struct Upsert {
     members: Option<EntityRef>,
     parents: Option<Vec<EntityRef>>,
     operations: Option<Vec<String>>,
-    bot: Option<EntityRef>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -380,10 +379,6 @@ impl Changes {
                             .transpose()?,
                         parents: entity_refs(upsert.parents, manifests)?,
                         operations: upsert.operations.unwrap_or_default(),
-                        bot: upsert
-                            .bot
-                            .map(|reference| entity_ref(reference, manifests))
-                            .transpose()?,
                     })),
                     (None, Some(Delete {})) => Some(Operation::Delete(proto::EntityDelete {})),
                     (None, None) => None,

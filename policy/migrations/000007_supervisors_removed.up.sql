@@ -1,0 +1,11 @@
+-- `Iam::Supervisor` is withdrawn (#3081): garam keeps no standalone
+-- host's supervisor (garam ADR-0337), the platform feeds none and
+-- delivered each it had fed as a delete (platform migration 000149),
+-- and no manifest declares the type any more. A supervisor delivered
+-- before the feed was stopped, or a tombstone of one, would stay as a
+-- row of a type no manifest admits; every such row goes, and its
+-- references with it (ON DELETE CASCADE).
+--
+-- Nothing sits in a supervisor, so no other entity's reference names
+-- one, and a second run deletes nothing.
+DELETE FROM entities WHERE entity_type = 'Iam::Supervisor';

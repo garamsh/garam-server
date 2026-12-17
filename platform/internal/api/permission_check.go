@@ -145,13 +145,9 @@ var actionRules = map[string]actionRule{
 	org.ActionDocumentWrite:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionDocumentManage:     {on: []apigen.PermissionResourceType{onOrg}},
 
-	org.ActionBotRead:   {on: []apigen.PermissionResourceType{onOrg, kindBot}},
-	org.ActionBotWatch:  {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotRename: {on: []apigen.PermissionResourceType{kindBot}},
-	// No operation enforces iam:bot.enroll since garam ADR-0337; until
-	// garam#3081 takes it out of the catalogue, Check answers it on what
-	// its writes were asked on.
-	org.ActionBotEnroll:            {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotRead:              {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotWatch:             {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotRename:            {on: []apigen.PermissionResourceType{kindBot}},
 	org.ActionBotCreate:            {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
 	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotRecover:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
@@ -167,8 +163,8 @@ var actionRules = map[string]actionRule{
 // same policy service `Check` authorizeOn asks. It
 // answers allow or deny and never why. An action a delegation grant
 // also decides is denied where its mint's check denies and unknown
-// where only the grant is left. iam:operator.delegate and
-// iam:bot.enroll are each answered by the check their writes run.
+// where only the grant is left. iam:operator.delegate is answered by
+// the check its write runs.
 // Requires membership.
 func (s *Server) CheckPermissions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.currentUser(r)

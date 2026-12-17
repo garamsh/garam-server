@@ -18,7 +18,6 @@ type Named = (&'static str, &'static str);
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
 const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
-const SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
 const OPERATOR: Named = ("Iam::Operator", "grn:acme/iam/operator/hosted");
 const GUARDRAIL: &str = "grn:acme/iam/policy/no-reading-bot";
 
@@ -161,21 +160,13 @@ async fn a_forbid_written_on_an_agent_action_forbids_the_bot_action(pool: PgPool
 
 #[sqlx::test(migrations = false)]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_role_link_a_supervisor_and_an_operator_written_of_an_agent_hold_for_the_bot(
-    pool: PgPool,
-) {
+async fn a_role_link_and_an_operator_written_of_an_agent_hold_for_the_bot(pool: PgPool) {
     seeded_before_the_rename(&pool).await;
     MIGRATIONS.run(&pool).await.unwrap();
     let service = listening(pool).await;
 
     let linked = decide(&service, PEER, "iam:bot.read", PEER).await;
     assert_eq!(linked["decision"], json!(true), "{linked}");
-
-    let held = decide(&service, SUPERVISOR, "iam:bot.activate", BOT).await;
-    assert_eq!(held["decision"], json!(true), "{held}");
-    // The control: the bot the supervisor does not hold.
-    let other = decide(&service, SUPERVISOR, "iam:bot.activate", PEER).await;
-    assert_eq!(other["decision"], json!(false), "{other}");
 
     let delegated = decide(&service, OPERATOR, "iam:bot.activate", BOT).await;
     assert_eq!(delegated["decision"], json!(true), "{delegated}");
@@ -206,6 +197,9 @@ async fn the_rename_leaves_no_agent_name_a_second_run_changes_nothing_and_versio
     ] {
         assert!(!after.contains(agent), "{agent} left in:\n{after}");
     }
+    // The supervisor the rename rewrote is gone with the type
+    // (migration 000007), and with it its reference to the bot.
+    assert!(!after.contains("iam/supervisor/"), "{after}");
     // The renamed agent keeps the sequence it was written at.
     assert!(
         after.contains("Iam::Bot grn:acme/iam/bot/bot 7 "),

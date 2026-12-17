@@ -136,10 +136,8 @@ func grns(holders []apigen.PermissionHolder) []string {
 // iam:operator.delegate, decided by the check its writes run — and one
 // garam does not define. Each carries checkPermissions' decision and no
 // grounds. iam:operator.register, which the service alone decides, is
-// the control: it is explained by the service, and so is
-// iam:bot.enroll, which no write runs since garam ADR-0337. The grounds
-// the service names are held against the real service by the
-// policyservice suite.
+// the control: it is explained by the service. The grounds the service
+// names are held against the real service by the policyservice suite.
 func TestExplainPermission_LeavesOperationDecidedActionsToTheOperation(t *testing.T) {
 	s := newExplainStack(t)
 
@@ -156,7 +154,6 @@ func TestExplainPermission_LeavesOperationDecidedActionsToTheOperation(t *testin
 	assert.Equal(t, apigen.BasisUndefinedAction, undefined.Basis)
 
 	assert.Equal(t, apigen.BasisPolicyService, s.explain(t, s.ada, org.ActionOperatorRegister).Basis)
-	assert.Equal(t, apigen.BasisPolicyService, s.explain(t, s.ada, org.ActionBotEnroll).Basis)
 }
 
 // TestExplainPermission_RefusesAHalfNamedResource names a resource type

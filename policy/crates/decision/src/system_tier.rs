@@ -5,7 +5,7 @@ use crate::error::Error;
 /// Each file holds one policy, and its stem is that policy's id, which
 /// is what a decision's reasons name. The ten `operator-` files are the
 /// delegable operations, one policy each (ADR-0146).
-const POLICIES: [(&str, &str); 18] = [
+const POLICIES: [(&str, &str); 17] = [
     (
         "tenant-isolation",
         include_str!("../../../system-policies/tenant-isolation.cedar"),
@@ -73,10 +73,6 @@ const POLICIES: [(&str, &str); 18] = [
     (
         "operator-bot-replace",
         include_str!("../../../system-policies/operator-bot-replace.cedar"),
-    ),
-    (
-        "supervisor-bot-activate",
-        include_str!("../../../system-policies/supervisor-bot-activate.cedar"),
     ),
 ];
 
