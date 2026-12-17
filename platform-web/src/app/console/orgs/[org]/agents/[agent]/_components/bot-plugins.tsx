@@ -160,7 +160,12 @@ export function BotPlugins({
           ))}
         </ul>
       )}
-      {installing ? (
+      {!plugins.pluginsSupported && (
+        <Banner tone="warn" title={t("botPlugins.unsupported")}>
+          {plugins.pluginsUnsupportedReason}
+        </Banner>
+      )}
+      {installing && plugins.pluginsSupported ? (
         <InstallForm
           org={org}
           catalog={catalog.filter((e) => !e.baked && !declared.has(e.id))}
@@ -172,7 +177,11 @@ export function BotPlugins({
         />
       ) : (
         <div>
-          <Button variant="outline" onClick={() => setInstalling(true)}>
+          <Button
+            variant="outline"
+            disabled={!plugins.pluginsSupported}
+            onClick={() => setInstalling(true)}
+          >
             {t("botPlugins.install")}
           </Button>
         </div>

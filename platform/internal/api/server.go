@@ -63,15 +63,18 @@ type Server struct {
 	modelKeys    *modelkey.Service
 	// plugins lists workspace plugins and resolves their tags
 	// (garam-bot ADR 0098); nil answers its routes unavailable.
-	plugins       *botplugin.Service
-	registrations registration.Store
-	products      product.Store
-	chats         chat.Store
-	orgEvents     orgevent.Store
-	presences     presence.Store
-	cowork        document.NodeStore
-	market        product.Market
-	cfg           Config
+	plugins *botplugin.Service
+	// defaultClusterRelease is the interface 1 release the default
+	// cluster's definitions carry, empty where it is not set.
+	defaultClusterRelease string
+	registrations         registration.Store
+	products              product.Store
+	chats                 chat.Store
+	orgEvents             orgevent.Store
+	presences             presence.Store
+	cowork                document.NodeStore
+	market                product.Market
+	cfg                   Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter

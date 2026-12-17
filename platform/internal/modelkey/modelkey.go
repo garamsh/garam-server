@@ -105,6 +105,9 @@ type Store interface {
 	Delete(ctx context.Context, org grn.GRN, name string) error
 }
 
+// ReasonNoModelRoute is the reason of ErrNoModelRoute.
+const ReasonNoModelRoute = "no_model_route"
+
 // The refusals of a model key.
 var (
 	ErrName = errorx.NewWithCode(errorx.KindInvalidArgument, "model_key.name",
@@ -126,6 +129,13 @@ var (
 	// model the key does not allow.
 	ErrBotKey = errorx.NewWithCode(errorx.KindInvalidArgument, "model_key.bot",
 		"a bot on the default cluster uses a model key of its organization, and a model it allows", nil)
+	// ErrNoModelRoute refuses making a Bot on the default cluster that
+	// reaches its model by a key and names none, for an organization
+	// that holds no model key for that cluster: a bot made so would have
+	// nothing to reach its model with (garam-bot ADR 0097 decision 4).
+	// Its reason lets a screen show the guidance in its own words.
+	ErrNoModelRoute = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonNoModelRoute},
+		"register a model route and its key on the cluster first")
 	// ErrGatewayKey is a cluster whose Machine API does not list the
 	// gateway key garam is configured to trust, or lists it otherwise.
 	ErrGatewayKey = errorx.NewWithCode(errorx.KindFailedPrecondition, "model_key.gateway_key",

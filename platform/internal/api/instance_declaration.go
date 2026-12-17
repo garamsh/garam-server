@@ -118,16 +118,49 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 		writeError(w, err)
 		return
 	}
-	// A Bot on the default cluster that reaches its model by a key uses
-	// a key of its own organization, for a model the key allows
-	// (ADR-0307).
-	if namespace != "" && s.modelKeys != nil {
-		if err := s.modelKeys.CheckBot(r.Context(), orgGRN(orgSlug), body.Object); err != nil {
+	creating, err := bot.IsNewDeclaration(r.Context(), declarations, g, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	object := body.Object
+	if creating {
+		// An organization's new bot reaches its model by a key unless
+		// it names a subscription (garam-bot ADR 0097 decision 4).
+		if object, err = bot.WithDefaultAgentAuth(g, object); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, body.Object)
+	// A Bot on the default cluster that reaches its model by a key uses
+	// a key of its own organization, for a model the key allows
+	// (ADR-0307), and is not made with none to use.
+	if namespace != "" && s.modelKeys != nil {
+		if creating {
+			if err := s.modelKeys.CheckNewBot(r.Context(), orgGRN(orgSlug), object); err != nil {
+				writeError(w, err)
+				return
+			}
+		}
+		if err := s.modelKeys.CheckBot(r.Context(), orgGRN(orgSlug), object); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	// A cluster with definitions older than interface 1 release 0.15.0
+	// would refuse the Bot (garam-bot ADR 0098), so garam writes it there
+	// not at all.
+	if bot.NamesPluginFields(object) {
+		support, err := s.pluginSupport(r.Context(), s.apps.records, g)
+		if err == nil {
+			err = support.Check()
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, object)
 	if err != nil {
 		writeError(w, err)
 		return

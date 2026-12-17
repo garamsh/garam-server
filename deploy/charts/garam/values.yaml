@@ -134,6 +134,12 @@ api:
   # ADR 0098). Empty lists no default plugin; an organization's own
   # repositories are listed either way.
   pluginRegistryPrefix: ""
+  # The release of interface 1 whose definitions (CRDs) the default
+  # cluster carries, such as 0.15.0, which whoever installs that cluster
+  # knows. A bot's workspace plugins and restart are written only on a
+  # cluster known to carry 0.15.0 (garam-bot ADR 0098); empty leaves the
+  # default cluster's release unknown, so its bots take no plugins.
+  defaultClusterDefinitionsRelease: ""
   # The key an organization's plugin registry credentials are sealed
   # under (garam-server ADR 0335): secretName names a Secret holding a
   # hex-encoded 32-byte key under key, never the machine listener's
