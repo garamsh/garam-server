@@ -6,6 +6,8 @@ import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot } from "@/components/status-dot";
 import type { Lookup } from "@/features/orgs";
+import type { MessageKey, Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { EmptyState } from "../empty-state";
 import { RemoveMemberDialog } from "./remove-member-dialog";
@@ -30,7 +32,22 @@ export type MemberRow = {
   owner?: string;
 };
 
+/**
+ * The row's type and the lists a name would come from, as the pages
+ * send them, named for what each is; a caller's own wording stands
+ * where the catalogue has none.
+ */
+const ROW_LABEL: Record<string, MessageKey> = {
+  Group: "console.membership.typeGroup",
+  Member: "console.membership.typeMember",
+  Agent: "console.membership.typeAgent",
+  Unknown: "console.membership.typeUnknown",
+  members: "console.membership.unlistedMembers",
+  agents: "console.membership.unlistedAgents",
+};
+
 function columns(
+  t: Translate,
   org: string,
   scope: MembershipScope,
   removable: boolean,
@@ -38,7 +55,7 @@ function columns(
   const shown: ColumnDef<MemberRow, unknown>[] = [
     {
       id: "member",
-      header: "Member",
+      header: t("console.membership.columnMember"),
       accessorFn: (member) => `${member.name} ${member.identifier}`,
       sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
       cell: ({ row: { original: member } }) => (
@@ -50,7 +67,7 @@ function columns(
           </span>
           {member.owner !== undefined && (
             <span className="text-xs text-muted-foreground">
-              Owner: {member.owner}
+              {t("console.membership.owner", { owner: member.owner })}
             </span>
           )}
           <CopyId
@@ -63,34 +80,42 @@ function columns(
     },
     {
       id: "type",
-      header: "Type",
+      header: t("console.membership.columnType"),
       accessorFn: (member) => member.type,
-      cell: ({ row: { original: member } }) => member.type,
+      cell: ({ row: { original: member } }) =>
+        t(ROW_LABEL[member.type] ?? member.type),
     },
     {
       id: "status",
-      header: "Status",
+      header: t("console.membership.columnStatus"),
       accessorFn: (member) => member.lookup,
       enableSorting: false,
       cell: ({ row: { original: member } }) =>
         member.lookup === "missing" ? (
-          <StatusDot tone="danger" label="Not found in this organization" />
+          <StatusDot tone="danger" label={t("console.membership.missing")} />
         ) : member.lookup === "refused" ? (
           <span className="flex flex-col gap-0.5 whitespace-normal">
-            <StatusDot tone="neutral" label="Not checked" />
+            <StatusDot
+              tone="neutral"
+              label={t("console.membership.notChecked")}
+            />
             <span className="text-xs text-muted-foreground">
-              This organization&apos;s {member.listed} are not listed to you
+              {t("console.membership.listedRefused", {
+                listed: t(ROW_LABEL[member.listed] ?? member.listed),
+              })}
             </span>
           </span>
         ) : (
-          <StatusDot tone="ok" label="In this organization" />
+          <StatusDot tone="ok" label={t("console.membership.listed")} />
         ),
     },
   ];
   if (removable) {
     shown.push({
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => (
+        <span className="sr-only">{t("console.membership.columnActions")}</span>
+      ),
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row: { original: member } }) => (
@@ -130,14 +155,20 @@ export function MemberTable({
   removable: boolean;
   members: readonly MemberRow[];
 }) {
+  const t = useTranslator();
   return (
     <DataTable
-      label={`Members of ${scope.name}`}
-      columns={columns(org, scope, removable)}
+      label={t("console.membership.tableLabel", { name: scope.name })}
+      columns={columns(t, org, scope, removable)}
       data={[...members]}
       getRowId={(member) => member.grn}
-      search={{ placeholder: "Search members" }}
-      empty={<EmptyState icon={UsersRound} title="No members" />}
+      search={{ placeholder: t("console.membership.searchPlaceholder") }}
+      empty={
+        <EmptyState
+          icon={UsersRound}
+          title={t("console.membership.emptyTitle")}
+        />
+      }
     />
   );
 }

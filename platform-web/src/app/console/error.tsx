@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { RotateCw } from "lucide-react";
 
+import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
 /**
@@ -19,6 +20,7 @@ export default function ConsoleError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useTranslator();
   return (
     <section
       role="alert"
@@ -27,16 +29,13 @@ export default function ConsoleError({
     >
       <div className="flex flex-col gap-1.5">
         <h1 id="console-error-title" className="text-2xl tracking-tight">
-          This page didn’t load
+          {t("console.error.title")}
         </h1>
-        <p className="text-muted-foreground">
-          Something went wrong on our side while loading it. Try again, and if
-          it keeps happening, share the reference below with your administrator.
-        </p>
+        <p className="text-muted-foreground">{t("console.error.body")}</p>
       </div>
       {error.digest && (
         <p className="text-muted-foreground">
-          Reference{" "}
+          {t("console.error.reference")}{" "}
           <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
             {error.digest}
           </code>
@@ -45,10 +44,10 @@ export default function ConsoleError({
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={reset}>
           <RotateCw />
-          Try again
+          {t("shared.tryAgain")}
         </Button>
         <Button asChild variant="outline">
-          <Link href="/console/orgs">Your organizations</Link>
+          <Link href="/console/orgs">{t("shared.yourOrganizations")}</Link>
         </Button>
       </div>
     </section>

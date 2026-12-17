@@ -12,12 +12,14 @@ describe("reading access from the root down", () => {
       { kind: "role-link", role: "owner", path: "project", project: "web" },
     ]);
 
-    expect(lines.map((line) => line.text)).toEqual([
-      "Your organization role member",
-      "Project web's role owner",
-      "Group eng's role admin",
-      "System policy tenant-isolation",
-      "Permit p-ops",
+    // The keys and slots the panel words in the reader's language
+    // (ADR-0256); the English they name is pinned in the catalogue.
+    expect(lines.map((line) => [line.key, line.values])).toEqual([
+      ["console.access.orgRole", { role: "member" }],
+      ["console.access.projectRole", { name: "web", role: "owner" }],
+      ["console.access.groupRole", { name: "eng", role: "admin" }],
+      ["console.access.systemPolicy", { policy: "tenant-isolation" }],
+      ["console.access.permit", { policy: "p-ops" }],
     ]);
   });
 
@@ -28,10 +30,10 @@ describe("reading access from the root down", () => {
       { kind: "role-link", role: "admin", path: "team", team: "eng" },
     ]);
 
-    expect(lines.map((line) => line.text)).toEqual([
-      "Group ops's role member",
-      "Group eng's role admin",
-      "Guardrail p-b",
+    expect(lines.map((line) => [line.key, line.values])).toEqual([
+      ["console.access.groupRole", { name: "ops", role: "member" }],
+      ["console.access.groupRole", { name: "eng", role: "admin" }],
+      ["console.access.guardrail", { policy: "p-b" }],
     ]);
   });
 
@@ -47,12 +49,17 @@ describe("reading access from the root down", () => {
     ]);
 
     expect(named).toMatchObject({
-      text: "Guardrail no-invites",
+      key: "console.access.guardrail",
+      values: { policy: "no-invites" },
       detail: "forbid (principal, action, resource);",
     });
     // The control: a caller refused the read is told the identifier and
     // nothing more.
-    expect(unnamed).toEqual({ scope: "policy", text: "Guardrail p-2" });
+    expect(unnamed).toEqual({
+      scope: "policy",
+      key: "console.access.guardrail",
+      values: { policy: "p-2" },
+    });
   });
 
   it("says what failed to evaluate, and a question refused without a policy", () => {
@@ -61,9 +68,12 @@ describe("reading access from the root down", () => {
       { kind: "error", error: "unknown action" },
     ]);
 
-    expect(lines.map((line) => line.text)).toEqual([
-      "Policy p-3 failed to evaluate: type error",
-      "The question was refused: unknown action",
+    expect(lines.map((line) => [line.key, line.values])).toEqual([
+      [
+        "console.access.evaluateFailedNamed",
+        { policy: "p-3", error: "type error" },
+      ],
+      ["console.access.refusedNamed", { error: "unknown action" }],
     ]);
   });
 
@@ -73,15 +83,21 @@ describe("reading access from the root down", () => {
       { kind: "error" },
     ]);
 
-    expect(lines.map((line) => line.text)).toEqual([
-      "Policy p-3 failed to evaluate",
-      "The question was refused",
+    expect(lines.map((line) => [line.key, line.values])).toEqual([
+      ["console.access.evaluateFailed", { policy: "p-3" }],
+      ["console.access.refused", undefined],
     ]);
   });
 
   it("names a stored policy whose kind is withheld by its identifier alone", () => {
     const lines = grantLines([{ kind: "stored-policy", policy: "p-7" }]);
 
-    expect(lines).toEqual([{ scope: "policy", text: "Policy p-7" }]);
+    expect(lines).toEqual([
+      {
+        scope: "policy",
+        key: "console.access.policy",
+        values: { policy: "p-7" },
+      },
+    ]);
   });
 });

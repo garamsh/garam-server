@@ -74,4 +74,5 @@ export const sharedKo = {
   "shared.admitsAs": "구성원 한 명을 {role}(으)로 한 번 들어오게 합니다.",
   "shared.somethingWrong": "문제가 생겼습니다",
   "shared.tryAgain": "다시 시도",
+  "shared.and": " 및 ",
 } as const;

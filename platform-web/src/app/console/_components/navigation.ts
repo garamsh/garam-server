@@ -225,12 +225,6 @@ export type ConsoleLocation =
   | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
   | { kind: "unknown" };
 
-/** What the page calls the CLI sign-in page. */
-export const DEVICE_LABEL = "Sign in the CLI";
-
-/** What the page calls the sessions page. */
-export const SESSIONS_LABEL = "Sessions";
-
 /** The URL of a section inside an organization; "" is Home. */
 export function orgHref(org: string, segment: string): string {
   return segment ? `/console/orgs/${org}/${segment}` : `/console/orgs/${org}`;

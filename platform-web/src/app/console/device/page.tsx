@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 
 import { getSession } from "@/features/auth";
 import { deviceCodeOf, type DeviceCodeParams } from "@/lib/device-code";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
-import { DEVICE_LABEL } from "../_components/navigation";
 import { PageHeader } from "../_components/page-header";
 import { DeviceForm } from "./_components/device-form";
 
@@ -12,10 +13,12 @@ import { DeviceForm } from "./_components/device-form";
  * code can ride in the address, so no link followed from here sends it
  * on as a referrer.
  */
-export const metadata: Metadata = {
-  title: `${DEVICE_LABEL} — garam`,
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translator(await readLocale())("console.device.pageTitle"),
+    referrer: "no-referrer",
+  };
+}
 
 type Params = { searchParams: Promise<DeviceCodeParams> };
 
@@ -29,13 +32,17 @@ type Params = { searchParams: Promise<DeviceCodeParams> };
  * them.
  */
 export default async function DevicePage({ searchParams }: Params) {
+  const t = translator(await readLocale());
   const [params, session] = await Promise.all([searchParams, getSession()]);
-  const who = session.status === "signed-in" ? session.user.nickname : "you";
+  const who =
+    session.status === "signed-in"
+      ? session.user.nickname
+      : t("console.device.you");
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={DEVICE_LABEL}
-        description={`This lets the CLI act as ${who}.`}
+        title={t("nav.device")}
+        description={t("console.device.body", { who })}
       />
       <DeviceForm initialCode={deviceCodeOf(params)} />
     </div>

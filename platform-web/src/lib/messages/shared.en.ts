@@ -73,4 +73,5 @@ export const sharedEn = {
   "shared.admitsAs": "Admits one member as {role}, once.",
   "shared.somethingWrong": "Something went wrong",
   "shared.tryAgain": "Try again",
+  "shared.and": " and ",
 } as const;

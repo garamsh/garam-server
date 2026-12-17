@@ -22,6 +22,8 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.apps": "앱",
   "nav.permissions": "권한",
   "nav.audit": "접근 기록",
+  "nav.device": "CLI에서 로그인",
+  "nav.sessions": "세션",
   "palette.title.actions": "이 페이지의 작업",
   "palette.title.search": "검색 또는 이동",
   "palette.description.actions":

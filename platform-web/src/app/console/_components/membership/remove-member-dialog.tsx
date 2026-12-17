@@ -2,6 +2,7 @@
 
 import { Button } from "@garam/design/ui/button";
 import type { RemoveGroupMemberState } from "@/features/orgs/actions";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../action-dialog";
 import { SCOPE_KIND, type MembershipScope } from "./scope";
@@ -25,7 +26,9 @@ export function RemoveMemberDialog({
   member: string;
   label: string;
 }) {
+  const t = useTranslator();
   const kind = SCOPE_KIND[scope.kind];
+  const noun = t(kind.noun);
   return (
     <ActionDialog
       trigger={
@@ -33,23 +36,31 @@ export function RemoveMemberDialog({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={`Remove ${label} from ${scope.name}`}
+          aria-label={t("console.membership.removeAria", {
+            label,
+            name: scope.name,
+          })}
         >
-          Remove
+          {t("console.membership.remove")}
         </Button>
       }
-      title={`Remove ${label} from ${scope.name}?`}
+      title={t("console.membership.removeTitle", {
+        label,
+        name: scope.name,
+      })}
       description={
         <p>
-          Only this {kind.noun} membership goes. Nothing else changes in the
-          organization or in other {kind.plural}.
+          {t("console.membership.removeBody", {
+            noun,
+            plural: t(kind.plural),
+          })}
         </p>
       }
       action={kind.remove}
       initialState={initialState}
       fields={{ org, [kind.field]: scope.id, member }}
-      confirmLabel={`Remove from ${kind.noun}`}
-      pendingLabel="Removing…"
+      confirmLabel={t("console.membership.removeConfirm", { noun })}
+      pendingLabel={t("console.membership.removing")}
       destructive
       done={(state) => state.status === "idle"}
     />

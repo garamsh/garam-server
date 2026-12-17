@@ -1,3 +1,6 @@
+"use client";
+
+import { useTranslator } from "@/lib/messages/locale-context";
 import { Skeleton } from "@garam/design/ui/skeleton";
 
 const LIST_ROWS = [0, 1, 2, 3, 4];
@@ -9,8 +12,13 @@ const DETAIL_FACTS = [0, 1, 2, 3];
  * no card and no filter bar, which a list has only once it asks for one.
  */
 export function ListPageSkeleton() {
+  const t = useTranslator();
   return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-6">
+    <div
+      role="status"
+      aria-label={t("console.loading")}
+      className="flex flex-col gap-6"
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Skeleton className="h-6 w-40" />
@@ -42,8 +50,13 @@ export function ListPageSkeleton() {
  * object header, the tab row and the facts, as `DetailPage` draws them.
  */
 export function DetailPageSkeleton() {
+  const t = useTranslator();
   return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-6">
+    <div
+      role="status"
+      aria-label={t("console.loading")}
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-col gap-2">
         <Skeleton className="h-6 w-56" />
         <Skeleton className="h-5 w-32" />
@@ -70,8 +83,13 @@ export function DetailPageSkeleton() {
  * then one section's card, as `SettingsPage` draws them.
  */
 export function SettingsPageSkeleton() {
+  const t = useTranslator();
   return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-6">
+    <div
+      role="status"
+      aria-label={t("console.loading")}
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-col gap-2">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-4 w-72 max-w-full" />

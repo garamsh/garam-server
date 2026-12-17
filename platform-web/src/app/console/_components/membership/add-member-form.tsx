@@ -16,6 +16,8 @@ import {
 import type { AddGroupMemberState } from "@/features/orgs/actions";
 
 import type { Candidate } from "@/features/orgs";
+import type { MessageKey } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { SCOPE_KIND, type MembershipScope } from "./scope";
 
@@ -26,6 +28,16 @@ type Pick = { grn: string; at: AddGroupMemberState };
 
 /** Whom a submission named, and the answer on screen when it was sent. */
 type Sent = { name: string; at: AddGroupMemberState };
+
+/**
+ * The plural nouns a caller may refuse as unlisted, named for what
+ * each is; a caller's own wording stands where the catalogue has none.
+ */
+const UNLISTED_LABEL: Record<string, MessageKey> = {
+  members: "console.membership.unlistedMembers",
+  agents: "console.membership.unlistedAgents",
+  "registered bots": "console.membership.unlistedRegisteredBots",
+};
 
 /**
  * Adds a member or an agent of this organization to a group or a
@@ -51,6 +63,7 @@ export function AddMemberForm({
   /** The kinds whose list garam refused the caller, as plural nouns. */
   unlisted: string[];
 }) {
+  const t = useTranslator();
   const kind = SCOPE_KIND[scope.kind];
   const [state, formAction, pending] = useActionState(kind.add, initialState);
   const [chosen, setChosen] = useState<Pick | null>(null);
@@ -68,22 +81,29 @@ export function AddMemberForm({
     sent !== null && state !== sent.at && state.status === "idle"
       ? sent.name
       : null;
+  const noun = t(kind.noun);
   const groups = [
     {
-      label: "Members",
+      label: t("console.membership.groupMembers"),
       entries: candidates.filter((candidate) => candidate.kind === "person"),
     },
     {
-      label: "Agents",
+      label: t("console.membership.groupAgents"),
       entries: candidates.filter((candidate) => candidate.kind === "agent"),
     },
   ].filter((group) => group.entries.length > 0);
 
+  // The refused kinds as the catalogue names them, joined in the
+  // reader's language.
+  const words = unlisted.map((word) => t(UNLISTED_LABEL[word] ?? word));
+  const names =
+    words.length < 2
+      ? words.join("")
+      : `${words.slice(0, -1).join(", ")}${t("shared.and")}${words.at(-1)}`;
+
   const notes = [
     ...(unlisted.length > 0
-      ? [
-          `This organization's ${unlisted.join(" and ")} are not listed to you, so none of them can be chosen here.`,
-        ]
+      ? [t("console.membership.unlistedNote", { names })]
       : []),
   ];
 
@@ -93,7 +113,7 @@ export function AddMemberForm({
       className="flex flex-col gap-3 rounded-xl border bg-card p-4"
     >
       <h2 id="add-member-title" className="text-base">
-        Add a member
+        {t("console.membership.addTitle")}
       </h2>
       {candidates.length === 0 ? (
         <div className="flex flex-col gap-1 text-muted-foreground">
@@ -102,8 +122,8 @@ export function AddMemberForm({
           ))}
           <p>
             {notes.length > 0
-              ? `No one you can list is outside this ${kind.noun}.`
-              : `Every member and agent of this organization is already in this ${kind.noun}.`}
+              ? t("console.membership.noneOutside", { noun })
+              : t("console.membership.allIn", { noun })}
           </p>
         </div>
       ) : (
@@ -119,7 +139,7 @@ export function AddMemberForm({
           <input type="hidden" name={kind.field} value={scope.id} />
           <input type="hidden" name="member" value={choice} />
           <FormField
-            label="Member or agent"
+            label={t("console.membership.memberOrAgent")}
             hint={notes.length > 0 ? notes.join(" ") : undefined}
             error={state.status === "error" ? state.message : undefined}
             className="min-w-0 sm:max-w-sm"
@@ -135,7 +155,9 @@ export function AddMemberForm({
                 }}
               >
                 <SelectTrigger {...control} className="w-full">
-                  <SelectValue placeholder="Choose who to add" />
+                  <SelectValue
+                    placeholder={t("console.membership.chooseWho")}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {groups.map((group) => (
@@ -156,7 +178,10 @@ export function AddMemberForm({
                           {candidate.owner && (
                             <span className="text-muted-foreground">
                               {" "}
-                              · Owner: {candidate.owner}
+                              ·{" "}
+                              {t("console.membership.owner", {
+                                owner: candidate.owner,
+                              })}
                             </span>
                           )}
                         </SelectItem>
@@ -169,10 +194,14 @@ export function AddMemberForm({
           </FormField>
           <div className="flex items-center gap-3 sm:pt-6">
             <Button type="submit" disabled={pending}>
-              {pending ? "Adding…" : `Add to ${kind.noun}`}
+              {pending
+                ? t("console.membership.adding")
+                : t("console.membership.addTo", { noun })}
             </Button>
             <span role="status" className="text-muted-foreground">
-              {added !== null ? `Added ${added}.` : ""}
+              {added !== null
+                ? t("console.membership.added", { name: added })
+                : ""}
             </span>
           </div>
         </form>

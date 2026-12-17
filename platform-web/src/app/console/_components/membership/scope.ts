@@ -1,3 +1,4 @@
+import type { MessageKey } from "@/lib/messages";
 import {
   addGroupMember,
   addProjectMember,
@@ -13,20 +14,22 @@ export type MembershipScope = {
 };
 
 /**
- * How each kind is named and written to: the noun a sentence uses, the
- * form field the actions read its id from, and the actions themselves.
+ * How each kind is written to: the catalogue keys naming it in a
+ * sentence, the form field the actions read its id from, and the
+ * actions themselves. The naming lives in the catalogue so the
+ * sentences read in the reader's language (ADR-0256).
  */
 export const SCOPE_KIND = {
   team: {
-    noun: "group",
-    plural: "groups",
+    noun: "console.membership.noun.group" satisfies MessageKey,
+    plural: "console.membership.plural.groups" satisfies MessageKey,
     field: "group",
     add: addGroupMember,
     remove: removeGroupMember,
   },
   project: {
-    noun: "project",
-    plural: "projects",
+    noun: "console.membership.noun.project" satisfies MessageKey,
+    plural: "console.membership.plural.projects" satisfies MessageKey,
     field: "project",
     add: addProjectMember,
     remove: removeProjectMember,
