@@ -53,6 +53,11 @@ func reportToAPI(kept bot.KeptReport, contact *time.Time) apigen.InstanceReportV
 		Declarations: make([]apigen.DeclarationOutcome, 0, len(r.Declarations)),
 		Objects:      make([]apigen.ReportedObject, 0, len(r.Objects)),
 	}
+	if r.Connector.Definitions != nil {
+		out.Connector.Definitions = &struct {
+			Release string `json:"release"`
+		}{Release: r.Connector.Definitions.Release}
+	}
 	if r.Connector.ClaimedElsewhere != nil {
 		out.Connector.ClaimedElsewhere = &r.Connector.ClaimedElsewhere
 	}

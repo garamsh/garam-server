@@ -55,6 +55,7 @@ func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	f.reports.kept[instanceGRN] = bot.KeptReport{Instance: g, Report: &bot.Report{
 		ObservedAt: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC),
 		Connector: bot.ReportConnector{Version: "0.2.0", Mode: "apply", Namespaces: []string{},
+			Definitions:       &bot.ReportDefinitions{Release: "0.15.0"},
 			TrustPolicyAccess: bot.TrustPolicyAccessRead,
 			TrustPolicy:       json.RawMessage(`{"requireSignature":true,"notation":{"identities":["*"]}}`)},
 		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
@@ -63,9 +64,9 @@ func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"instance":"`+instanceGRN+`","lastContactAt":"2026-11-24T12:00:01Z","report":{
 		"observedAt":"2026-11-24T12:00:00Z",
-		"connector":{"version":"0.2.0","mode":"apply","namespaces":[],"trustPolicyAccess":"read",
+		"connector":{"version":"0.2.0","mode":"apply","namespaces":[],"definitions":{"release":"0.15.0"},"trustPolicyAccess":"read",
 			"trustPolicy":{"requireSignature":true,"notation":{"identities":["*"]}}},
-		"declarations":[],"objects":[]}}`, rec.Body.String(), "REP-13: the access and the cluster's policy")
+		"declarations":[],"objects":[]}}`, rec.Body.String(), "REP-12 and REP-13: the release, the access and the cluster's policy")
 
 	rec = f.do(t, "GET", connectorPath(slug)+"/instances/0000000000000000/report", "", owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a record the organization does not hold")

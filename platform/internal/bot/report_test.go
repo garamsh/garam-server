@@ -2,6 +2,7 @@ package bot_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -88,6 +89,36 @@ func TestParseReport_ReadsTheTrustPolicyAccessREP13Names(t *testing.T) {
 	} {
 		_, err := bot.ParseReport(with(members))
 		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), name)
+	}
+}
+
+// TestParseReport_KeepsTheDefinitionsReleaseAndRefusesAMalformedOne
+// holds REP-12: a report's connector.definitions.release is read, one
+// without definitions is from a cluster whose release garam does not
+// know, and definitions with no release or one that is not
+// <major>.<minor>.<patch> of whole numbers are refused.
+func TestParseReport_KeepsTheDefinitionsReleaseAndRefusesAMalformedOne(t *testing.T) {
+	with := func(definitions string) []byte {
+		return []byte(strings.Replace(report, `"namespaces":["team-a"]`, `"namespaces":["team-a"],"definitions":`+definitions, 1))
+	}
+	r, err := bot.ParseReport([]byte(report))
+	require.NoError(t, err)
+	_, known := r.Connector.DefinitionsRelease()
+	assert.False(t, known, "a report without definitions names no release")
+
+	r, err = bot.ParseReport(with(`{"release":"0.15.0"}`))
+	require.NoError(t, err)
+	release, known := r.Connector.DefinitionsRelease()
+	assert.True(t, known)
+	assert.Equal(t, "0.15.0", release)
+	kept, err := json.Marshal(r.Connector)
+	require.NoError(t, err)
+	assert.Contains(t, string(kept), `"definitions":{"release":"0.15.0"}`, "kept as sent")
+
+	for _, definitions := range []string{`{}`, `{"release":""}`, `{"release":"0.15"}`, `{"release":"v0.15.0"}`,
+		`{"release":"0.15.0-rc.1"}`, `{"release":"01.2.3"}`, `{"release":"+1.2.3"}`, `{"release":15}`, `"0.15.0"`} {
+		_, err := bot.ParseReport(with(definitions))
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), definitions)
 	}
 }
 
