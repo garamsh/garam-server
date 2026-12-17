@@ -34,7 +34,7 @@ const CLAIMS: Claim[] = [
     prose: ["an agent already has an identity"],
     pinned: [],
     facts: [
-      { kind: "path", path: "platform/internal/agent", exists: true },
+      { kind: "path", path: "platform/internal/bot", exists: true },
       { kind: "migration", table: "agents" },
     ],
   },
@@ -123,8 +123,10 @@ const CLAIMS: Claim[] = [
       "A GRN names every resource in the system.",
     ],
     pinned: [{ file: UNIT_TEST, text: "One name shape, five segments" }],
+    // The GRN library is garam's lib/grn, which platform/go.mod pins by
+    // a garam commit (ADR-0333), so no path in this repository stands
+    // for it; the model document here does.
     facts: [
-      { kind: "path", path: "lib/grn", exists: true },
       { kind: "path", path: "docs/architecture/grn-model.md", exists: true },
     ],
   },
