@@ -5,10 +5,11 @@ go 1.27.4
 require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261217131449-503c01092db8
-	github.com/garamsh/garam/bot/api v0.21.1-0.20261217131449-503c01092db8
-	github.com/garamsh/garam/lib/errorx v0.0.0-20261217131449-503c01092db8
-	github.com/garamsh/garam/lib/grn v0.0.0-20261217131449-503c01092db8
+	github.com/garamsh/garam/api v0.0.0-20261217134144-8dde0741017a
+	github.com/garamsh/garam/bot/api v0.21.1-0.20261217134144-8dde0741017a
+	github.com/garamsh/garam/lib/errorx v0.0.0-20261217134144-8dde0741017a
+	github.com/garamsh/garam/lib/grn v0.0.0-20261217134144-8dde0741017a
+	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261217134144-8dde0741017a
 	github.com/garamsh/mvmd/lib/machineapi v0.0.0-20261214142538-a83ba902577c
 	github.com/garamsh/mvmd/lib/sealed v0.0.0-20261214142538-a83ba902577c
 	github.com/go-jose/go-jose/v4 v4.1.9
@@ -35,6 +36,7 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
+	oras.land/oras-go/v2 v2.6.2
 )
 
 require (
@@ -91,10 +93,9 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20261217131449-503c01092db8 // indirect
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261217131449-503c01092db8 // indirect
-	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261217131449-503c01092db8 // indirect
-	github.com/garamsh/garam/lib/session v0.0.0-20261217131449-503c01092db8 // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261217134144-8dde0741017a // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261217134144-8dde0741017a // indirect
+	github.com/garamsh/garam/lib/session v0.0.0-20261217134144-8dde0741017a // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -239,7 +240,6 @@ require (
 	mvdan.cc/editorconfig v0.3.0 // indirect
 	mvdan.cc/sh/v3 v3.15.0 // indirect
 	mvdan.cc/xurls/v2 v2.6.0 // indirect
-	oras.land/oras-go/v2 v2.6.2 // indirect
 	pluginrpc.com/pluginrpc v0.6.0 // indirect
 	sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
