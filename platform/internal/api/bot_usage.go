@@ -12,20 +12,19 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// WithBotUsage gives the server the store that reads an organization's
-// month of the default bot cluster, and the policy that sets its limit
-// and warning (ADR-0237). A server without it answers the route
+// WithBotUsage gives the server the store that reads the stops of an
+// organization's bots. A server without it answers the route
 // unavailable.
-func (s *Server) WithBotUsage(store bot.UsageStore, policy bot.UsagePolicy) *Server {
-	s.usage, s.usagePolicy = store, policy
+func (s *Server) WithBotUsage(store bot.UsageStore) *Server {
+	s.usage = store
 	return s
 }
 
-// GetBotUsage answers the organization's use of the default bot
-// cluster this month, which a member of the organization reads so that
-// the Store can show it.
+// GetBotUsage answers the stops of the organization's bots this month,
+// which a member of the organization reads. garam counts no bot run time
+// (ADR-0326).
 func (s *Server) GetBotUsage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if s.usage == nil || !s.usagePolicy.Valid() {
+	if s.usage == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "bot usage is not configured"))
 		return
 	}
@@ -33,31 +32,24 @@ func (s *Server) GetBotUsage(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	u, err := s.usage.Usage(r.Context(), orgGRN(orgSlug), s.usagePolicy.DefaultHours)
+	u, err := s.usage.Usage(r.Context(), orgGRN(orgSlug))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, usageToAPI(u, s.usagePolicy))
+	writeJSON(w, http.StatusOK, usageToAPI(u))
 }
 
 // usageToAPI is u as the API answers it.
-func usageToAPI(u bot.Usage, policy bot.UsagePolicy) apigen.BotUsage {
-	out := apigen.BotUsage{
-		Period: openapi_types.Date{Time: u.Period}, Hours: u.Hours, Limit: u.Limit,
-		State: apigen.BotUsageState(policy.State(u.Hours, u.Limit)),
-	}
+func usageToAPI(u bot.Usage) apigen.BotUsage {
+	out := apigen.BotUsage{Period: openapi_types.Date{Time: u.Period}}
 	notices := make([]struct {
 		At   time.Time                  `json:"at"`
-		Bot  *string                    `json:"bot,omitempty"`
+		Bot  string                     `json:"bot"`
 		Kind apigen.BotUsageNoticesKind `json:"kind"`
 	}, len(u.Notices))
 	for i, n := range u.Notices {
-		notices[i].At, notices[i].Kind = n.At, apigen.BotUsageNoticesKind(n.Kind)
-		if !n.Bot.IsZero() {
-			bot := n.Bot.String()
-			notices[i].Bot = &bot
-		}
+		notices[i].At, notices[i].Kind, notices[i].Bot = n.At, apigen.BotUsageNoticesKind(n.Kind), n.Bot.String()
 	}
 	out.Notices = notices
 	return out

@@ -66,17 +66,6 @@ func (q *Queries) BotRecordExists(ctx context.Context, grn string) (bool, error)
 	return held, err
 }
 
-const botUsageLimitOverride = `-- name: BotUsageLimitOverride :one
-SELECT hours FROM bot_usage_limits WHERE org_grn = $1
-`
-
-func (q *Queries) BotUsageLimitOverride(ctx context.Context, orgGrn string) (int32, error) {
-	row := q.db.QueryRow(ctx, botUsageLimitOverride, orgGrn)
-	var hours int32
-	err := row.Scan(&hours)
-	return hours, err
-}
-
 const botUsageNoticesThisMonth = `-- name: BotUsageNoticesThisMonth :many
 SELECT kind, bot_id, noticed_at FROM bot_usage_notices
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
@@ -109,56 +98,15 @@ func (q *Queries) BotUsageNoticesThisMonth(ctx context.Context, orgGrn string) (
 	return items, nil
 }
 
-const botUsageThisMonth = `-- name: BotUsageThisMonth :one
-SELECT COALESCE((SELECT hours FROM bot_usage
-                 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date), 0)::integer AS hours,
-       date_trunc('month', now() AT TIME ZONE 'UTC')::date AS period
+const currentMonth = `-- name: CurrentMonth :one
+SELECT date_trunc('month', now() AT TIME ZONE 'UTC')::date AS period
 `
 
-type BotUsageThisMonthRow struct {
-	Hours  int32
-	Period pgtype.Date
-}
-
-func (q *Queries) BotUsageThisMonth(ctx context.Context, orgGrn string) (BotUsageThisMonthRow, error) {
-	row := q.db.QueryRow(ctx, botUsageThisMonth, orgGrn)
-	var i BotUsageThisMonthRow
-	err := row.Scan(&i.Hours, &i.Period)
-	return i, err
-}
-
-const countBotHour = `-- name: CountBotHour :one
-INSERT INTO bot_usage (org_grn, period, hours)
-VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 1)
-ON CONFLICT (org_grn, period) DO UPDATE SET hours = bot_usage.hours + 1
-    WHERE bot_usage.hours < $2::integer
-RETURNING hours
-`
-
-type CountBotHourParams struct {
-	OrgGrn    string
-	HourLimit int32
-}
-
-// Counts one bot-hour in the month of the database's time unless the
-// month already holds the limit. No row is a hour refused.
-func (q *Queries) CountBotHour(ctx context.Context, arg CountBotHourParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countBotHour, arg.OrgGrn, arg.HourLimit)
-	var hours int32
-	err := row.Scan(&hours)
-	return hours, err
-}
-
-const deleteBotUsageLimit = `-- name: DeleteBotUsageLimit :execrows
-DELETE FROM bot_usage_limits WHERE org_grn = $1
-`
-
-func (q *Queries) DeleteBotUsageLimit(ctx context.Context, orgGrn string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteBotUsageLimit, orgGrn)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) CurrentMonth(ctx context.Context) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, currentMonth)
+	var period pgtype.Date
+	err := row.Scan(&period)
+	return period, err
 }
 
 const deleteDeclarationBotTokens = `-- name: DeleteDeclarationBotTokens :exec
@@ -177,18 +125,6 @@ WHERE t.instance_grn = i.grn AND i.installation_grn = $1
 
 func (q *Queries) DeleteInstallationBotTokens(ctx context.Context, installationGrn string) error {
 	_, err := q.db.Exec(ctx, deleteInstallationBotTokens, installationGrn)
-	return err
-}
-
-const deleteMeteredBotTokens = `-- name: DeleteMeteredBotTokens :exec
-DELETE FROM bot_tokens t USING instances i
-WHERE t.instance_grn = i.grn AND i.org_grn = $1 AND i.metered
-`
-
-// Every bot token of the organization's metered instances, and only
-// its, is deleted.
-func (q *Queries) DeleteMeteredBotTokens(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, deleteMeteredBotTokens, orgGrn)
 	return err
 }
 
@@ -427,20 +363,6 @@ func (q *Queries) InstanceExists(ctx context.Context, grn string) (string, error
 	var grn_2 string
 	err := row.Scan(&grn_2)
 	return grn_2, err
-}
-
-const instanceMetered = `-- name: InstanceMetered :one
-
-SELECT metered FROM instances WHERE grn = $1
-`
-
-// Usage of the default bot cluster (ADR-0237). The count and its guard
-// are one statement, so two exchanges never both take the last hour.
-func (q *Queries) InstanceMetered(ctx context.Context, grn string) (bool, error) {
-	row := q.db.QueryRow(ctx, instanceMetered, grn)
-	var metered bool
-	err := row.Scan(&metered)
-	return metered, err
 }
 
 const keepReport = `-- name: KeepReport :execrows
@@ -739,16 +661,10 @@ func (q *Queries) PurgeDeclarationChanges(ctx context.Context, arg PurgeDeclarat
 }
 
 const recordBotNotice = `-- name: RecordBotNotice :execrows
-WITH metered AS (
-    SELECT org_grn FROM instances WHERE grn = $3 AND metered
-), month AS (
-    INSERT INTO bot_usage (org_grn, period, hours)
-    SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 0 FROM metered
-    ON CONFLICT (org_grn, period) DO NOTHING
-)
+
 INSERT INTO bot_usage_notices (org_grn, period, kind, bot_id, noticed_at)
 SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $1, $2, now()
-FROM metered
+FROM instances WHERE grn = $3
 `
 
 type RecordBotNoticeParams struct {
@@ -757,33 +673,13 @@ type RecordBotNoticeParams struct {
 	InstanceGrn string
 }
 
-// A notice naming a bot, a stop of its workspace for its egress or a
-// refusal past its plan's cap (garam#2902, #2744), kept for the
-// organization of a metered instance alone, once each time it is called.
-// The month's usage row is made where the month counted no hour yet.
+// The stops of a bot's workspace its organization is told of (garam#2902,
+// #2747). garam counts no bot run time (ADR-0326).
+// A notice naming a bot, a stop of its workspace for its egress or for
+// a full disk, kept for the organization of the bot's instance, once
+// each time it is called.
 func (q *Queries) RecordBotNotice(ctx context.Context, arg RecordBotNoticeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, recordBotNotice, arg.Kind, arg.BotID, arg.InstanceGrn)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const recordBotUsageNotice = `-- name: RecordBotUsageNotice :execrows
-INSERT INTO bot_usage_notices (org_grn, period, kind, noticed_at)
-VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2, now())
-ON CONFLICT (org_grn, period, kind) WHERE kind IN ('warning', 'limit', 'stopped') DO NOTHING
-`
-
-type RecordBotUsageNoticeParams struct {
-	OrgGrn string
-	Kind   string
-}
-
-// A notice that is new answers a row; one the month already holds
-// answers none.
-func (q *Queries) RecordBotUsageNotice(ctx context.Context, arg RecordBotUsageNoticeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recordBotUsageNotice, arg.OrgGrn, arg.Kind)
 	if err != nil {
 		return 0, err
 	}
@@ -879,40 +775,6 @@ func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (Resolv
 		&i.ExpiresAt,
 	)
 	return i, err
-}
-
-const setBotUsageLimit = `-- name: SetBotUsageLimit :exec
-INSERT INTO bot_usage_limits (org_grn, hours) VALUES ($1, $2)
-ON CONFLICT (org_grn) DO UPDATE SET hours = EXCLUDED.hours
-`
-
-type SetBotUsageLimitParams struct {
-	OrgGrn string
-	Hours  int32
-}
-
-func (q *Queries) SetBotUsageLimit(ctx context.Context, arg SetBotUsageLimitParams) error {
-	_, err := q.db.Exec(ctx, setBotUsageLimit, arg.OrgGrn, arg.Hours)
-	return err
-}
-
-const setInstanceMetered = `-- name: SetInstanceMetered :execrows
-UPDATE instances SET metered = $1 WHERE grn = $2
-`
-
-type SetInstanceMeteredParams struct {
-	Metered     bool
-	InstanceGrn string
-}
-
-// How the deployment puts an instance on the default cluster or takes
-// it off. No row is no such instance.
-func (q *Queries) SetInstanceMetered(ctx context.Context, arg SetInstanceMeteredParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setInstanceMetered, arg.Metered, arg.InstanceGrn)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const sweepBotTokens = `-- name: SweepBotTokens :exec

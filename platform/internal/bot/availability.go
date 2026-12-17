@@ -73,23 +73,14 @@ const ReasonQueued = "Queued"
 
 // ReasonEgressLimit is the reason STA-2 names, from interface 1's
 // release 0.11.0, for a bot whose workspace its place stopped for its
-// egress. A change into it on a metered instance is kept as a
-// NoticeEgressLimit (garam#2902).
+// egress. A change into it is kept as a NoticeEgressLimit (garam#2902).
 const ReasonEgressLimit = "EgressLimit"
 
 // ReasonDiskFull is the reason STA-2 names, from interface 1's release
 // 0.12.0, for a bot whose workspace its place stopped because its data
-// volume, the disk its organization's plan gives it, was full. A change
-// into it on a metered instance is kept as a NoticeDiskFull
+// volume was full. A change into it is kept as a NoticeDiskFull
 // (garam#2747).
 const ReasonDiskFull = "DiskFull"
-
-// ReasonConcurrentBotCap is the reason, from interface 4's release
-// 0.7.0 (REP-11), of a bot whose place refused its declaration past the
-// cap of concurrent bots its organization's plan admits. A change into
-// it on a metered instance is kept as a NoticeConcurrentBotCap
-// (garam#2744).
-const ReasonConcurrentBotCap = "ConcurrentBotCap"
 
 // Notice is the kind of the notice an organization is told of once for
 // each change of a bot into v, as the place reported it, and empty
@@ -101,8 +92,6 @@ func (v Verdict) Notice() string {
 	switch v.Reason {
 	case ReasonEgressLimit:
 		return NoticeEgressLimit
-	case ReasonConcurrentBotCap:
-		return NoticeConcurrentBotCap
 	case ReasonDiskFull:
 		return NoticeDiskFull
 	}
@@ -166,9 +155,8 @@ type Verdict struct {
 }
 
 // Judge is bot's availability on evidence at now, by garam's clock and
-// in REP-11's order: the place silent, the report stale, the bot refused
-// past its plan's cap, the bot not in the report, and otherwise the
-// reported condition. A place's own
+// in REP-11's order: the place silent, the report stale, the bot not in
+// the report, and otherwise the reported condition. A place's own
 // times are never compared with now (ADR-0197 decision 3).
 func Judge(botID string, e AvailabilityEvidence, now time.Time) Verdict {
 	if e.LastContactAt != nil {
@@ -184,9 +172,6 @@ func Judge(botID string, e AvailabilityEvidence, now time.Time) Verdict {
 		return Verdict{Status: AvailabilityUnknown, Reason: ReasonReportStale}
 	}
 	raw := e.Report.availableCondition(botID)
-	if raw == nil && e.Report.refusedPastCap(botID) {
-		return Verdict{Status: AvailabilityFalse, Reason: ReasonConcurrentBotCap}
-	}
 	if raw == nil {
 		return Verdict{Status: AvailabilityUnknown, Reason: ReasonNotReported}
 	}

@@ -90,10 +90,6 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	usagePolicy, err := botUsagePolicy()
-	if err != nil {
-		return err
-	}
 	tokenLifetime, err := botAccessTokenLifetime()
 	if err != nil {
 		return err
@@ -177,7 +173,6 @@ func serveMachine(cmd *cobra.Command) error {
 		Delivery:                  message.Config{},
 		BotAccessTokenLifetime:    tokenLifetime,
 		InstanceRegistrationLimit: registrationLimit,
-		BotUsagePolicy:            usagePolicy,
 		DeclarationWakes:          wakes,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
@@ -258,9 +253,6 @@ type MachineConfig struct {
 	// registrations per client address per minute; zero takes the app
 	// package's default (REG-8).
 	InstanceRegistrationLimit int
-	// BotUsagePolicy is what a bot-hour on a metered instance is held
-	// to a month; the zero value meters nothing (ADR-0237).
-	BotUsagePolicy bot.UsagePolicy
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
@@ -405,8 +397,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity),
-		Usage:         botStore, UsagePolicy: cfg.BotUsagePolicy})
+		ServiceTokens: serviceTokens(cfg.Identity)})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).

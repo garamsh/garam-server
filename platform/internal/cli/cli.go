@@ -162,7 +162,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -179,7 +178,7 @@ func NewRootCommand() *cobra.Command {
 	}
 	root.AddCommand(newServeCommand(), newMigrateCommand(), newProbeCommand(),
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
-		newInstallationCommand(), newBotUsageCommand(), newDefaultClusterCommand(),
+		newInstallationCommand(), newDefaultClusterCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
 		newAppCommand())
 	silenceUsageOnRun(root)
@@ -247,8 +246,6 @@ const (
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
-	envBotUsageDefaultHours      envName = "GARAM_BOT_USAGE_DEFAULT_HOURS"
-	envBotUsageWarnPercent       envName = "GARAM_BOT_USAGE_WARN_PERCENT"
 	envModelKeyClustersFile      envName = "GARAM_MODEL_KEY_CLUSTERS_FILE"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"
@@ -336,30 +333,6 @@ func instanceRegistrationLimit() (int, error) {
 			string(envInstanceRegistrationLimit)+" is a positive whole number of registrations per minute")
 	}
 	return limit, nil
-}
-
-// botUsagePolicy reads the limit an organization has on the default bot
-// cluster unless it has its own, in bot-hours a calendar month, and the
-// share of it at which the organization is warned (ADR-0237). Both
-// unset meters nothing; one without the other, a limit that is not a
-// positive whole number or a share outside 1 to 99 is refused, so no
-// deployment meters by a number the code chose.
-func botUsagePolicy() (bot.UsagePolicy, error) {
-	hours, warn := envOr(envBotUsageDefaultHours, ""), envOr(envBotUsageWarnPercent, "")
-	if hours == "" && warn == "" {
-		return bot.UsagePolicy{}, nil
-	}
-	var p bot.UsagePolicy
-	var err error
-	if p.DefaultHours, err = strconv.Atoi(hours); err != nil || p.DefaultHours < 1 {
-		return bot.UsagePolicy{}, errorx.New(errorx.KindInvalidArgument,
-			string(envBotUsageDefaultHours)+" is a positive whole number of bot-hours a month")
-	}
-	if p.WarnPercent, err = strconv.Atoi(warn); err != nil || p.WarnPercent < 1 || p.WarnPercent > 99 {
-		return bot.UsagePolicy{}, errorx.New(errorx.KindInvalidArgument,
-			string(envBotUsageWarnPercent)+" is a whole number from 1 to 99, a share of the limit")
-	}
-	return p, nil
 }
 
 // botAccessTokenLifetime reads how long a bot access token is accepted; unset

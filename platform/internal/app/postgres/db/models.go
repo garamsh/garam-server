@@ -63,5 +63,4 @@ type Instance struct {
 	Description     string
 	InstallationGrn string
 	Kind            string
-	Metered         bool
 }

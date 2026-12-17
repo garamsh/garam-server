@@ -57,7 +57,7 @@ func TestParseReport_RefusesWhatTheInterfaceRefuses(t *testing.T) {
 }
 
 func TestParseReport_AdmitsARefusedOutcome(t *testing.T) {
-	raw := strings.Replace(report, `"outcome":"applied"`, `"outcome":"refused","message":"the plan's cap is reached"`, 1)
+	raw := strings.Replace(report, `"outcome":"applied"`, `"outcome":"refused","message":"the namespace is full"`, 1)
 
 	r, err := bot.ParseReport([]byte(raw))
 

@@ -31,7 +31,7 @@ is the platform app of ADR-0246 decision 1, seeded by
 `platform/migrations/000106_default_cluster.up.sql` and installed
 automatically in every organization with the fixed policy
 `iam:bot.host`; it allows one instance, and `CreateOrg` and the
-migration write that instance, metered, with the installation. Both
+migration write that instance with the installation. Both
 record the app's GRN as `created_by`, as 000097 does for an automatic
 installation, since no member made them.
 

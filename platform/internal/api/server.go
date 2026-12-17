@@ -66,7 +66,6 @@ type Server struct {
 	// plugins lists workspace plugins and resolves their tags
 	// (garam-bot ADR 0098); nil answers its routes unavailable.
 	plugins       *botplugin.Service
-	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
 	botRequests   botrequest.Store
 	products      product.Store

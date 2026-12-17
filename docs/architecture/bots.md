@@ -39,9 +39,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   on an organization's instance.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
-  The count of bot hours and its notices below are still in the code and
-  removed by #2997. The notices of an egress stop and of a full disk
-  stay.
+  garam counts no bot hours, keeps no limit and no plan, and flags no
+  instance as metered (#2997, migration 000146). The notices of an
+  egress stop and of a full disk stay.
 
 - **Placing a declaration is `iam:bot.place` on the target instance**,
   held by the owner and the administrator (ADR-0192 decision 10,
@@ -255,32 +255,25 @@ connector is `garamsh/garam-bot-operator`'s interface
   ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
   CLI's. These are not merged with the bot records the Bots pages
   show.
-- **The default bot cluster is metered at the bot-token exchange.**
-  An exchange that places a bot on an instance flagged `metered` counts
-  one bot-hour of the organization for the UTC month, in the statement
-  that checks the limit (`GARAM_BOT_USAGE_DEFAULT_HOURS`, or the row of
-  `bot_usage_limits`). The exchange past the limit is answered 400
-  `invalid_request` and deletes that organization's metered bot
-  tokens; the warning, the limit and the stop are each kept once a
-  month in `bot_usage_notices`, and `getBotUsage` answers them with the
-  count and the limit. A bot of a metered instance whose `Available`
-  condition turns `EgressLimit` (interface 1 STA-2, release 0.11.0) is
-  kept there as an `egress-limit` notice naming the bot, once for each
-  change into it that is not a return from garam's own `Unknown`
-  (migration 000135, #2902). A bot whose declaration its place refused
-  past the plan's cap of concurrent bots (interface 4's `reason`
-  `concurrentBotCap`, release 0.7.0) is judged `False`,
-  `ConcurrentBotCap`, and kept as a `concurrent-bot-cap` notice naming
-  it the same way (migration 000137, #2744). A bot whose condition
-  turns `DiskFull` (interface 1 STA-2, release 0.12.0), stopped because
-  it filled the disk its plan gives it, is kept as a `disk-full` notice
-  naming it the same way (migration 000138, #2747). `garam bot-usage` sets the flag and an
-  organization's own limit. The default cluster is each organization's
-  one instance of its `garam-default-cluster` installation, written
-  metered with the organization and by migration 000106 for those that
-  existed (#2711), which the organization sees as an instance with
+- **The stops of an organization's bots are kept for it, and nothing
+  of their run time is counted** (ADR-0326, #2997). A bot whose
+  `Available` condition turns `EgressLimit` (interface 1 STA-2, release
+  0.11.0) is kept in `bot_usage_notices` as an `egress-limit` notice
+  naming the bot, once for each change into it that is not a return
+  from garam's own `Unknown` (migration 000135, #2902). A bot whose
+  condition turns `DiskFull` (interface 1 STA-2, release 0.12.0),
+  stopped because it filled its disk, is kept as a `disk-full` notice
+  naming it the same way (migration 000138, #2747). `getBotUsage`
+  answers the month's notices; the bot-token exchange counts nothing
+  and stops no organization. A refusal that still names interface 4's
+  removed `concurrentBotCap` (release 0.7.0, gone in 0.9.0) is a
+  refusal with no reason garam acts on. Migration 000146 drops the
+  counted hours, the limits and the `metered` flag. The default cluster
+  is each organization's one instance of its `garam-default-cluster`
+  installation, written with the organization and by migration 000106
+  for those that existed (#2711), which the organization sees as an instance with
   `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
-  ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
+  ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
 
 - **A bot works in Cowork through fifteen hub tools**, a bot of the
   owner's in the personal Cowork on its PC as a participant, a bot

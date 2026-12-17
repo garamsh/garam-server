@@ -603,49 +603,16 @@ func (e BotSupervisorState) Valid() bool {
 
 // Defines values for BotUsageNoticesKind.
 const (
-	BotUsageNoticesKindConcurrentBotCap BotUsageNoticesKind = "concurrent-bot-cap"
-	BotUsageNoticesKindDiskFull         BotUsageNoticesKind = "disk-full"
-	BotUsageNoticesKindEgressLimit      BotUsageNoticesKind = "egress-limit"
-	BotUsageNoticesKindLimit            BotUsageNoticesKind = "limit"
-	BotUsageNoticesKindStopped          BotUsageNoticesKind = "stopped"
-	BotUsageNoticesKindWarning          BotUsageNoticesKind = "warning"
+	BotUsageNoticesKindDiskFull    BotUsageNoticesKind = "disk-full"
+	BotUsageNoticesKindEgressLimit BotUsageNoticesKind = "egress-limit"
 )
 
 // Valid indicates whether the value is a known member of the BotUsageNoticesKind enum.
 func (e BotUsageNoticesKind) Valid() bool {
 	switch e {
-	case BotUsageNoticesKindConcurrentBotCap:
-		return true
 	case BotUsageNoticesKindDiskFull:
 		return true
 	case BotUsageNoticesKindEgressLimit:
-		return true
-	case BotUsageNoticesKindLimit:
-		return true
-	case BotUsageNoticesKindStopped:
-		return true
-	case BotUsageNoticesKindWarning:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotUsageState.
-const (
-	BotUsageStateLimit   BotUsageState = "limit"
-	BotUsageStateOk      BotUsageState = "ok"
-	BotUsageStateWarning BotUsageState = "warning"
-)
-
-// Valid indicates whether the value is a known member of the BotUsageState enum.
-func (e BotUsageState) Valid() bool {
-	switch e {
-	case BotUsageStateLimit:
-		return true
-	case BotUsageStateOk:
-		return true
-	case BotUsageStateWarning:
 		return true
 	default:
 		return false
@@ -2969,35 +2936,23 @@ type BotSupervisorPage struct {
 	Supervisors   []BotSupervisor `json:"supervisors"`
 }
 
-// BotUsage An organization's month of the default bot cluster (ADR-0237).
+// BotUsage An organization's month of stops of its bots' workspaces (ADR-0326).
 type BotUsage struct {
-	// Hours Bot-hours counted this month.
-	Hours int `json:"hours"`
-
-	// Limit The bot-hours the month allows: the organization's own limit, else the deployment's configured default.
-	Limit int `json:"limit"`
-
-	// Notices What the organization was told this month, oldest first: `warning`, `limit` and `stopped` once each, and `egress-limit` once for each stop of a bot's workspace that its place made for the workspace's egress, until an administrator starts it again (garam#2902), `concurrent-bot-cap` once for each bot its place refused past the cap of concurrent bots the plan admits (garam#2744), and `disk-full` once for each stop of a bot's workspace that its place made because the workspace filled the disk the plan gives it (garam#2747).
+	// Notices What the organization was told this month, oldest first: `egress-limit` once for each stop of a bot's workspace that its place made for the workspace's egress, until an administrator starts it again (garam#2902), and `disk-full` once for each stop of a bot's workspace that its place made because the workspace filled its disk (garam#2747).
 	Notices []struct {
 		At time.Time `json:"at"`
 
-		// Bot The GRN of the bot the notice names, on an `egress-limit`, `concurrent-bot-cap` or `disk-full` notice alone.
-		Bot  *string             `json:"bot,omitempty"`
+		// Bot The GRN of the bot the notice names.
+		Bot  string              `json:"bot"`
 		Kind BotUsageNoticesKind `json:"kind"`
 	} `json:"notices"`
 
 	// Period The first day of the month, UTC.
 	Period openapi_types.Date `json:"period"`
-
-	// State `warning` from the configured share of the limit, `limit` once the month's hours are all used and the next exchange is refused.
-	State BotUsageState `json:"state"`
 }
 
 // BotUsageNoticesKind defines model for BotUsage.Notices.Kind.
 type BotUsageNoticesKind string
-
-// BotUsageState `warning` from the configured share of the limit, `limit` once the month's hours are all used and the next exchange is refused.
-type BotUsageState string
 
 // ChangeEvent defines model for ChangeEvent.
 type ChangeEvent struct {
@@ -6801,7 +6756,7 @@ type ServerInterface interface {
 	// RevokeBotSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
 	// (DELETE /v1/orgs/{org}/bot-supervisors/{supervisor})
 	RevokeBotSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
-	// GetBotUsage Read the organization's use of the default bot cluster this month. Requires the `member` role.
+	// GetBotUsage Read the stops of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// ListBots List an organization's bots. Requires the `member` role.

@@ -275,7 +275,7 @@ describe("instance page, declared bots", () => {
       "False",
       "DiskFull",
       "Stopped",
-      "Stopped on Field bot: it filled the disk its plan gives it.",
+      "Stopped on Field bot: it filled its disk.",
     ],
     ["False", "Failed", "Not responding", "It cannot take a message."],
     [
@@ -339,9 +339,9 @@ describe("instance page, declared bots", () => {
     },
   );
 
-  it("says a bot refused past its plan's cap of concurrent bots as not placed", async () => {
+  it("says a refused bot could not be set up and names no plan", async () => {
     declare(declaration("decl-1", "scout"));
-    availability("False", "ConcurrentBotCap");
+    availability("Unknown", "NotReported");
     server.use(
       http.get(`${INSTANCE}/report`, () =>
         HttpResponse.json({
@@ -355,10 +355,10 @@ describe("instance page, declared bots", () => {
 
     await renderPage("bots");
 
-    expect(botRow("scout")).toHaveTextContent("Not placed");
     expect(botRow("scout")).toHaveTextContent(
-      "The organization's plan admits no more concurrent bots on Field bot.",
+      "Field bot could not set up this bot.",
     );
+    expect(botRow("scout")).not.toHaveTextContent(/plan/i);
   });
 
   it.each([

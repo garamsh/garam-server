@@ -144,7 +144,7 @@ func refusedReport(t *testing.T, reason string) *bot.Report {
 	return &r
 }
 
-func TestJudge_ABotRefusedPastItsPlansCapIsFalseAndToldAsANotice(t *testing.T) {
+func TestJudge_ARefusalWithTheOldCapReasonIsNotReported(t *testing.T) {
 	judgedAt := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	contact := judgedAt.Add(-time.Second)
 	at := func(r *bot.Report) bot.AvailabilityEvidence {
@@ -152,20 +152,13 @@ func TestJudge_ABotRefusedPastItsPlansCapIsFalseAndToldAsANotice(t *testing.T) {
 	}
 
 	v := bot.Judge("decl-a", at(refusedReport(t, "concurrentBotCap")), judgedAt)
-	assert.Equal(t, bot.AvailabilityFalse, v.Status, "the place said why it does not run the bot (REP-11, release 0.7.0)")
-	assert.Equal(t, bot.ReasonConcurrentBotCap, v.Reason)
-	assert.Equal(t, bot.NoticeConcurrentBotCap, v.Notice())
 
-	other := bot.Judge("decl-a", at(refusedReport(t, "somethingLater")), judgedAt)
-	assert.Equal(t, bot.ReasonNotReported, other.Reason, "a reason garam does not know is a refusal with none")
-	assert.Empty(t, other.Notice())
-	assert.Equal(t, bot.ReasonNotReported, bot.Judge("decl-b", at(refusedReport(t, "concurrentBotCap")), judgedAt).Reason,
-		"another bot's refusal is not this one's")
-	stale := bot.AvailabilityEvidence{Report: refusedReport(t, "concurrentBotCap"), ReceivedAt: judgedAt.Add(-time.Hour), LastContactAt: &contact}
-	assert.Equal(t, bot.ReasonReportStale, bot.Judge("decl-a", stale, judgedAt).Reason, "a stale report outranks it")
+	assert.Equal(t, bot.AvailabilityUnknown, v.Status, "interface 4 names no reason since release 0.9.0 (ADR-0326)")
+	assert.Equal(t, bot.ReasonNotReported, v.Reason)
+	assert.Empty(t, v.Notice())
 }
 
-func TestVerdict_NoticeNamesTheStopsAndRefusalsToldOnceEach(t *testing.T) {
+func TestVerdict_NoticeNamesTheStopsToldOnceEach(t *testing.T) {
 	assert.Equal(t, bot.NoticeEgressLimit, bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonEgressLimit}.Notice())
 	assert.Equal(t, bot.NoticeDiskFull, bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonDiskFull}.Notice())
 	assert.Empty(t, bot.Verdict{Status: bot.AvailabilityFalse, Reason: "Stopped"}.Notice())
