@@ -142,23 +142,24 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	assert.Equal(t, "Notes", links[0].Name)
 }
 
-// TestCoworkBot_ABotsOwnerAnswersForTheToDoItWrites holds that a to-do
-// a registered bot makes naming no one accountable is its owner's to
-// answer for, and one that names a member keeps them.
-func TestCoworkBot_ABotsOwnerAnswersForTheToDoItWrites(t *testing.T) {
+// TestCoworkBot_ABotLeavesTheToDoAsItWroteIt holds that a to-do a
+// registered bot makes is handed to the store as the bot wrote it: the
+// API no longer puts the bot's owner in its place, and the store
+// answers the defaults (ADR-0336). An accountable the bot names stays.
+func TestCoworkBot_ABotLeavesTheToDoAsItWroteIt(t *testing.T) {
 	f, store, _, token := newBotCoworkFixture(t)
 
-	rec := f.bearerDo(t, "POST", f.path("/cowork/nodes"), `{"name":"Ship","type":"todo"}`, token)
+	rec := f.bearerDo(t, "POST", f.path("/cowork/nodes"), `{"name":"Ship","type":"todo","todo":{}}`, token)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	n := store.nodes[decodeBody[apigen.CoworkNode](t, rec).Id]
 	require.NotNil(t, n.Todo)
-	assert.Equal(t, userGRNOf("member-sub").String(), n.Todo.Accountable, "the bot's owner answers for it")
+	assert.Empty(t, n.Todo.Accountable, "the API fills no one in the bot's place")
 
 	named := `{"name":"Read","type":"todo","todo":{"accountable":"` + userGRNOf("reader-sub").String() + `","status":"planned"}}`
 	rec = f.bearerDo(t, "POST", f.path("/cowork/nodes"), named, token)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	n = store.nodes[decodeBody[apigen.CoworkNode](t, rec).Id]
-	assert.Equal(t, userGRNOf("reader-sub").String(), n.Todo.Accountable, "a member the bot names stays")
+	assert.Equal(t, userGRNOf("reader-sub").String(), n.Todo.Accountable, "an accountable the bot names stays")
 }
 
 // TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead holds the

@@ -2404,15 +2404,17 @@ ADRs:
   person accountable, status, due day) are nodes with fixed fields; the
   bot assigned a to-do records its runs on it; each Cowork home lists
   the person's own schedule and to-dos, and the views read the fixed
-  fields first; extends 0287 and 0290, amends 0291; accepted (#2886)
+  fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
+  superseded in part by 0336, on decision 2: the accountable may be a
+  bot and the default is the assignee
 - [0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)
   — a bot finds, acts, wakes and remembers in Cowork through fifteen
   hub tools, in the personal Cowork as a participant and in its
   organization's as itself; a body links and mentions by markdown
   links, each bot keeps its own memory drawer that its owner reads, and
-  a mention, an assignment or a meeting's start wakes it, and its owner
-  answers for a to-do it writes; extends 0287 and 0290, amends 0294;
-  accepted (#2889)
+  a mention, an assignment or a meeting's start wakes it; extends 0287
+  and 0290, amends 0294; accepted (#2889); decision 6 (the owner
+  answers for a to-do it writes) superseded by 0336
 - [0296](./adr/0296-the-desktop-keeps-a-gateway-copy-of-each-http-secret-for-each-bot-given-it-and-hands-the-daemon-mvmds-caller-and-each-bots-bindings.md)
   — the gateway keeps a copy of an HTTP secret for each bot given and
   allowed it, taken back by deleting that copy; a bot on mvmd sends a
@@ -2429,7 +2431,9 @@ ADRs:
   person accountable, status, due day) are nodes with fixed fields; the
   bot assigned a to-do records its runs on it; each Cowork home lists
   the person's own schedule and to-dos, and the views read the fixed
-  fields first; extends 0287 and 0290, amends 0291; accepted (#2886)
+  fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
+  superseded in part by 0336, on decision 2: the accountable may be a
+  bot and the default is the assignee
 - [0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md)
   — a Cowork body links a node as `[name](node:<id>)` and mentions a
   person or a bot as `[@name](person:<id>)`, typed with `#` and `@` in
@@ -2627,3 +2631,8 @@ ADRs:
   each organization reads through its own registry client and cache,
   made anew when its credentials change; a bot's plugin tags resolve
   as its organization; accepted (garam-server#29)
+- [0336](./adr/0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md)
+  — a to-do's accountable is a participant, a person or a bot, and the
+  assignee answers by default, the writer where it is assigned to no
+  one; mine is unchanged; supersedes 0294 decision 2 and 0295
+  decision 6 in part; accepted (#2916)

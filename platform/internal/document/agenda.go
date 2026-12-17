@@ -12,11 +12,12 @@ import (
 )
 
 // A schedule and a to-do carry fixed fields beside the properties their
-// drawer gives them (ADR-0294): a schedule its time, its attendees and
-// the chat room it is held in, a to-do who does it, who answers for it,
-// where it stands, when it is due and what the bot doing it ran. Every
-// node of the type has them, so the home gathers the caller's own from
-// the whole space without knowing any drawer's fields.
+// drawer gives them (ADR-0294, ADR-0336): a schedule its time, its
+// attendees and the chat room it is held in, a to-do who does it, who
+// answers for it, where it stands, when it is due and what the bot
+// doing it ran. Every node of the type has them, so the home gathers
+// the caller's own from the whole space without knowing any drawer's
+// fields.
 
 // TodoStatus is where a to-do stands.
 type TodoStatus string
@@ -63,7 +64,7 @@ var (
 	ErrTodo = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.todo",
 		"a to-do node is planned, doing, waiting or done, is due on a YYYY-MM-DD date, and is assigned to a member or a bot", nil)
 	ErrAccountable = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.accountable",
-		"a to-do keeps a person accountable: a member, never a bot", nil)
+		"a to-do keeps a participant accountable: a member or a bot", nil)
 	ErrNotAssignee = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.not_assignee",
 		"only the bot a to-do is assigned to records a run on it", nil)
 	ErrRun = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.run",
@@ -92,8 +93,8 @@ type TodoRun struct {
 type Todo struct {
 	// Assignee is the member or bot doing it, by GRN, if anyone.
 	Assignee string `json:"assignee,omitempty"`
-	// Accountable is the member who answers for it, which a bot never
-	// is.
+	// Accountable is the participant who answers for it, a member or a
+	// bot, the assignee by default (ADR-0336).
 	Accountable string     `json:"accountable"`
 	Status      TodoStatus `json:"status"`
 	// Due is a YYYY-MM-DD date, if it has one.
@@ -145,9 +146,10 @@ func (s Schedule) Valid() (Schedule, error) {
 }
 
 // Prepare checks a to-do editor wrote and answers it with its defaults
-// filled: planned where it names no status, and accountable the member
-// it names, else its assignee where that is a member, else editor. runs
-// are the runs it already has, which a write never changes.
+// filled: planned where it names no status, and accountable the
+// participant it names, else its assignee, a member or a bot alike,
+// else the editor (ADR-0336). runs are the runs it already has, which
+// a write never changes.
 func (t Todo) Prepare(editor string, runs []TodoRun) (Todo, error) {
 	if t.Status == "" {
 		t.Status = TodoPlanned
@@ -161,12 +163,12 @@ func (t Todo) Prepare(editor string, runs []TodoRun) (Todo, error) {
 		}
 	}
 	if t.Accountable == "" {
-		t.Accountable = editor
-		if IsPerson(t.Assignee) {
-			t.Accountable = t.Assignee
+		t.Accountable = t.Assignee
+		if t.Accountable == "" {
+			t.Accountable = editor
 		}
 	}
-	if !IsPerson(t.Accountable) {
+	if !participant(t.Accountable) {
 		return Todo{}, ErrAccountable
 	}
 	if runs == nil {
