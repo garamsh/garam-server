@@ -40,7 +40,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no
-  instance as metered (#2997, migration 000146). The notices of an
+  instance as metered (#2997, migration 000147). The notices of an
   egress stop and of a full disk stay.
 
 - **Placing a declaration is `iam:bot.place` on the target instance**,
@@ -267,7 +267,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   answers the month's notices; the bot-token exchange counts nothing
   and stops no organization. A refusal that still names interface 4's
   removed `concurrentBotCap` (release 0.7.0, gone in 0.9.0) is a
-  refusal with no reason garam acts on. Migration 000146 drops the
+  refusal with no reason garam acts on. Migration 000147 drops the
   counted hours, the limits and the `metered` flag. The default cluster
   is each organization's one instance of its `garam-default-cluster`
   installation, written with the organization and by migration 000106

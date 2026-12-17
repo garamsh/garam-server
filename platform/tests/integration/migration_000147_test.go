@@ -9,29 +9,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMigration000146_DropsTheRunTimeCountAndKeepsTheStops applies 000146
+// TestMigration000147_DropsTheRunTimeCountAndKeepsTheStops applies 000147
 // (root ADR-0326, garam#2997) over an organization with a month's count,
 // a limit of its own and a notice of each kind. The count, the limit,
 // the metered flag and the notices of the run time and of the plan's
 // cap go; the egress-limit and disk-full notices stay, and a new one
 // needs no month's count. The way down brings the tables and the flag
 // back empty and keeps the stops.
-func TestMigration000146_DropsTheRunTimeCountAndKeepsTheStops(t *testing.T) {
+func TestMigration000147_DropsTheRunTimeCountAndKeepsTheStops(t *testing.T) {
 	ctx := t.Context()
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000146_drop_bot_run_time")
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000147_drop_bot_run_time")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(145))
+	require.NoError(t, m.Migrate(146))
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
 	const (
-		org    = "grn:root/iam/org/mig146"
+		org    = "grn:root/iam/org/mig147"
 		period = "2026-12-01"
 	)
-	execSQL(t, p, "INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'mig146', now(), now())", org)
+	execSQL(t, p, "INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'mig147', now(), now())", org)
 	execSQL(t, p, "INSERT INTO bot_usage (org_grn, period, hours) VALUES ($1, $2, 7)", org, period)
 	execSQL(t, p, "INSERT INTO bot_usage_limits (org_grn, hours) VALUES ($1, 50)", org)
 	for _, n := range []struct{ kind, bot string }{
@@ -42,7 +42,7 @@ func TestMigration000146_DropsTheRunTimeCountAndKeepsTheStops(t *testing.T) {
 			VALUES ($1, $2, $3, $4, now())`, org, period, n.kind, n.bot)
 	}
 
-	require.NoError(t, m.Migrate(146))
+	require.NoError(t, m.Migrate(147))
 
 	tables := `SELECT count(*) FROM information_schema.tables
 		WHERE table_schema = current_schema() AND table_name IN ('bot_usage', 'bot_usage_limits')`
@@ -77,7 +77,7 @@ func TestMigration000146_DropsTheRunTimeCountAndKeepsTheStops(t *testing.T) {
 	}
 	execSQL(t, p, "DELETE FROM bot_usage_notices WHERE period = '2027-01-01'")
 
-	require.NoError(t, m.Migrate(145), "000146 rolls back")
+	require.NoError(t, m.Migrate(146), "000147 rolls back")
 	assert.Equal(t, 2, countRows(t, p, tables), "the tables come back")
 	assert.Equal(t, 1, countRows(t, p, metered), "the flag comes back")
 	assert.Zero(t, countRows(t, p, "SELECT count(*) FROM bot_usage_limits"), "no limit comes back")
