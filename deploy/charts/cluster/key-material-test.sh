@@ -51,7 +51,7 @@ n=$(sed 's/.*"n":"\([^"]*\)".*/\1/' "$out/garam-policy-jwks/jwks.json")
 openssl verify -CAfile "$out/garam-machine-key-material/server-root.pem" "$out/garam-machine-key-material/tls.crt" >/dev/null ||
   fail "the machine certificate does not chain to the server root"
 san=$(openssl x509 -in "$out/garam-machine-key-material/tls.crt" -noout -ext subjectAltName)
-for name in machine.garam.garam.sh garam-machine garam-machine.garam.svc; do
+for name in machine.garam.sh garam-machine garam-machine.garam.svc; do
   echo "$san" | grep -qF "DNS:$name" || fail "the machine certificate does not name $name"
 done
 san=$(openssl x509 -in "$out/garam-policy-tls/tls.crt" -noout -ext subjectAltName)

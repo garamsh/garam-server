@@ -60,7 +60,7 @@ commands read names, counts and statuses.
      garam policy-feed status` prints `policy feed: on`.
    - `helm -n garam status garam` prints `STATUS: deployed`.
 7. **Check the listeners.** The console answers over https on its host,
-   and `openssl s_client -connect machine.garam.garam.sh:<port>
+   and `openssl s_client -connect machine.garam.sh:<port>
    -verify_return_error -CAfile <server-root.pem>` from a machine
    holding the stored `server-root.pem` ends `Verification: OK`.
 

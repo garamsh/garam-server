@@ -501,7 +501,7 @@ What this chart asks of a cluster, as obligations an owner can check.
 The names are the ones agreed for the aurora cluster
 ([discussions#6, comment 19779853](https://github.com/garamsh/discussions/discussions/6#discussioncomment-19779853)):
 namespace and release `garam`, hosts `garam.garam.sh` (console),
-`machine.garam.garam.sh` (machine listener) and `www.garam.garam.sh`
+`machine.garam.sh` (machine listener) and `www.garam.garam.sh`
 (site). That discussion also records which party provides each item
 below; this section records what each item is and how to check it.
 
@@ -509,7 +509,7 @@ below; this section records what each item is and how to check it.
 |---|---|
 | A PostgreSQL database for garam, its connection string in the Secret `database.secretName` names, under `database.secretKey` (`uri`) | `kubectl -n garam get secret garam-db -o jsonpath='{.data.uri}'` is non-empty, and the Secret is present before the first install: the migration Job is a `pre-install` hook and runs before any ordinary object |
 | A second database for the policy service, in the Secret `policy.database.secretName` names, under `policy.database.secretKey` (`uri`). It is a database of its own (ADR-0130) | the same command on `garam-policy-db` |
-| TLS passthrough from `machine.garam.garam.sh` to the Service `garam-machine` on 8443. Nothing that terminates TLS may stand in front of it (§Exposure is the cluster owner's) | `openssl s_client -connect machine.garam.garam.sh:<port> -showcerts`, on the port the cluster publishes the passthrough on, presents a certificate that chains to `server-root.pem` from §Producing the Secrets for a cluster |
+| TLS passthrough from `machine.garam.sh` to the Service `garam-machine` on 8443. Nothing that terminates TLS may stand in front of it (§Exposure is the cluster owner's) | `openssl s_client -connect machine.garam.sh:<port> -showcerts`, on the port the cluster publishes the passthrough on, presents a certificate that chains to `server-root.pem` from §Producing the Secrets for a cluster |
 | An ordinary TLS-terminating route from `garam.garam.sh` to `garam-web` on 3000 (the console proxies `/api/*` to `web.apiUrl`, §Choosing a release name) and from `www.garam.garam.sh` to `garam-site` on 3000 | both hosts answer over https; the chart renders no route (§Exposure is the cluster owner's) |
 | Pull of the four images from the configured OCI registry, through `image.pullSecrets` (`registry-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
 | The Secrets in the table under §Producing the Secrets for a cluster, filled before the first install | `kubectl -n garam get secret` lists each name |

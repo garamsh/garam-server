@@ -15,7 +15,7 @@
 #                          (default garam)
 #   --machine-host <host>  the name callers reach the machine listener
 #                          by from outside the cluster
-#                          (default machine.garam.garam.sh)
+#                          (default machine.garam.sh)
 #   --public-name <host>   one more name the machine listener's
 #                          certificate carries, for a name a connector
 #                          dials that is not --machine-host; repeat it
@@ -31,7 +31,7 @@ set -eu
 
 fullname=garam
 namespace=garam
-machine_host=machine.garam.garam.sh
+machine_host=machine.garam.sh
 public_names=
 days=365
 
