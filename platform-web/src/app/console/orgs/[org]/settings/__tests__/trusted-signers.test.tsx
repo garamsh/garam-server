@@ -44,6 +44,7 @@ describe("trusted signers", () => {
     const page = within(container);
     expect(page.getByText("edge")).toBeInTheDocument();
     expect(page.getByText("Set by the cluster operator")).toBeInTheDocument();
+    // Presence: the identity is shown inside its line with its issuer.
     expect(page.getByText(/\^https:\/\/github.com\/ops\//)).toBeInTheDocument();
     expect(page.queryByRole("button")).not.toBeInTheDocument();
     expect(page.queryByLabelText("Trusted signers")).not.toBeInTheDocument();
@@ -122,6 +123,7 @@ describe("trusted signers", () => {
     await enter(user, form.getByLabelText("Trusted signers"), "not json");
     await user.click(form.getByRole("button", { name: "Save" }));
 
+    // Presence: the refusal goes on to name the spec's members.
     expect(await form.findByText(/not a TrustPolicy spec/)).toBeInTheDocument();
   });
 });

@@ -34,7 +34,7 @@ export {
   deleteTrustPolicy,
   putTrustPolicy,
   type TrustPolicyWriteState,
-} from "./api/trust-policy-writes";
+} from "./api/write-trust-policy";
 export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,
