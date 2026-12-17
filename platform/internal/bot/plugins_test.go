@@ -18,14 +18,17 @@ import (
 const nodeDigest = "sha256:" + "aa00000000000000000000000000000000000000000000000000000000000000"
 
 // tagResolver resolves every tag of a repository to one digest, naming
-// the plugin by the repository's last segment, and counts its reads.
+// the plugin by the repository's last segment, and counts its reads and
+// the organization each was read as.
 type tagResolver struct {
 	reads []string
+	orgs  []grn.GRN
 	err   error
 }
 
-func (r *tagResolver) ResolvePlugin(_ context.Context, repository, tag string) (bot.ResolvedPlugin, error) {
+func (r *tagResolver) ResolvePlugin(_ context.Context, org grn.GRN, repository, tag string) (bot.ResolvedPlugin, error) {
 	r.reads = append(r.reads, repository+":"+tag)
+	r.orgs = append(r.orgs, org)
 	if r.err != nil {
 		return bot.ResolvedPlugin{}, r.err
 	}
@@ -67,6 +70,8 @@ func TestDeclare_PinsEachPluginTagToItsDigest(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"ghcr.io/garamsh/plugins/node:1.2.0", "ghcr.io/garamsh/plugins/go:1.23"}, resolver.reads)
+	assert.Equal(t, []grn.GRN{grn.Org("acme"), grn.Org("acme")}, resolver.orgs,
+		"each tag is read as the place's organization, with its registry credentials")
 	plugins := declaredPlugins(t, d)
 	require.Len(t, plugins, 3)
 	assert.Equal(t, "node", plugins[0]["name"])
