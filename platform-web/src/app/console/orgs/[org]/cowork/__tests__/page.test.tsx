@@ -21,6 +21,7 @@ import {
 } from "@/features/orgs/actions";
 import { CoworkTree } from "@/app/console/_components/cowork/tree";
 import { EditBody } from "@/app/console/orgs/[org]/cowork/_components/edit-body";
+import { EditTodo } from "@/app/console/orgs/[org]/cowork/_components/edit-item";
 import type { CoworkNode } from "@/features/orgs";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -713,6 +714,33 @@ describe("schedules and to-dos (ADR-0294)", () => {
     expect(runs.getByText("Failed")).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark done" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Change to-do" })).toBeVisible();
+  });
+
+  it("the to-do editor holds the assignee accountable, bot or person alike", async () => {
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider locale="en">
+        <EditTodo
+          org="acme"
+          node={{ id: "n-review", name: "Review", version: 1 }}
+          todo={{
+            assignee: LOA,
+            accountable: ALICE,
+            status: "waiting",
+            due: "2026-12-15",
+            runs: [],
+          }}
+          people={[
+            { id: LOA, name: "Loa", bot: true, you: false },
+            { id: ALICE, name: "You", bot: false, you: true },
+          ]}
+        />
+      </LocaleProvider>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change to-do" }),
+    );
+    expect(screen.getByText("Accountable: Loa")).toBeVisible();
   });
 });
 
