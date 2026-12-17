@@ -162,6 +162,9 @@ var feedClassification = map[string]string{
 	"putInstanceDeclaration":               "writes bot_declarations, which no trigger watches",
 	"deleteInstanceDeclaration":            "writes bot_declarations, which no trigger watches",
 	"startBotWorkspace":                    "writes bot_declarations, which no trigger watches",
+	"restartBotWorkspaces":                 "writes bot_declarations, which no trigger watches",
+	"putBotPlugins":                        "writes bot_declarations, which no trigger watches",
+	"putPluginReferences":                  "writes plugin_references, which feeds nothing",
 	"createInvitation":                     "writes invitations", "revokeInvitation": "writes invitations",
 	// The relayed writes (ADR-0169): the service stores in the call.
 	"createIamPolicy": relayed, "createIamPolicyVersion": relayed,

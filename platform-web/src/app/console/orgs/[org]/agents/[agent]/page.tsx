@@ -13,6 +13,7 @@ import {
   lookupAgents,
   lookupOperators,
   lookupPresence,
+  readBotPlugins,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -37,6 +38,7 @@ import {
 import { ExecutionPanel } from "../_components/execution-panel";
 import { BotEventsCard } from "./_components/bot-events-card";
 import { BotMenu } from "./_components/bot-menu";
+import { BotPlugins } from "./_components/bot-plugins";
 import { BotStatusCard } from "./_components/bot-status-card";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
@@ -80,6 +82,7 @@ export default async function AgentPage({ params }: Params) {
     events,
     presence,
     readings,
+    plugins,
   ] = await Promise.all([
     getOrg(org),
     lookupAgents(org),
@@ -89,6 +92,7 @@ export default async function AgentPage({ params }: Params) {
     lookupAgentEvents(org, agent),
     lookupPresence(org),
     access,
+    readBotPlugins(org, agent),
   ]);
 
   const t = translator(await readLocale());
@@ -185,6 +189,27 @@ export default async function AgentPage({ params }: Params) {
       ),
     },
   ];
+  // An organization's bot declared on a cluster carries plugins
+  // (garam-bot ADR 0098); a bot with no declaration has no such tab.
+  if (plugins.status === "ok") {
+    tabs.push({
+      value: "plugins",
+      label: t("botPlugins.title"),
+      content: (
+        <Section
+          className="rounded-xl border bg-card p-4"
+          title={t("botPlugins.title")}
+        >
+          <BotPlugins
+            org={org}
+            bot={agent}
+            initial={plugins.data}
+            catalog={plugins.catalog}
+          />
+        </Section>
+      ),
+    });
+  }
   return (
     <>
       <DetailPage

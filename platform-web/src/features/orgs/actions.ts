@@ -17,6 +17,14 @@ export {
 } from "./api/delete-instance";
 export { installApp, type InstallAppState } from "./api/install-app";
 export {
+  putBotPlugins,
+  readPluginVersions,
+  restartBotWorkspaces,
+  type BotPluginsWriteResult,
+  type PluginVersionsResult,
+  type RestartResult,
+} from "./api/bot-plugin-writes";
+export {
   deleteModelKey,
   putModelKey,
   type DeleteModelKeyState,

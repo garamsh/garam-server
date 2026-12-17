@@ -1,4 +1,5 @@
 import { adminKo } from "./admin.ko";
+import { botPluginsKo } from "./bot-plugins.ko";
 import { botRequestsKo } from "./bot-requests.ko";
 import { consoleKo } from "./console.ko";
 import { controlKo } from "./control.ko";
@@ -30,4 +31,5 @@ export const ko: Record<MessageKey, string> = {
   ...shellKo,
   ...navigationKo,
   ...orgMailKo,
+  ...botPluginsKo,
 };

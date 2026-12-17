@@ -14,9 +14,11 @@ import (
 // nothing refused reaches declarations. A namespace that is not empty
 // is the one namespace the object may name: the default cluster's
 // connector applies an object in no other. A Bot that names no
-// spec.workspaceStart keeps the one the declaration it replaces holds
-// (interface 1's START-1).
-func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, namespace string, raw []byte) (Declaration, bool, error) {
+// spec.workspaceStart or spec.workspaceRestart keeps the one the
+// declaration it replaces holds (interface 1's START-1 and PLUG-3), and
+// each of its spec.plugins that names a tag is pinned to the tag's
+// digest by resolver (garam-bot ADR 0098 decision 2).
+func Declare(ctx context.Context, declarations DeclarationStore, resolver PluginResolver, g grn.GRN, id, namespace string, raw []byte) (Declaration, bool, error) {
 	if id == "" {
 		drawn, err := NewDeclarationID()
 		if err != nil {
@@ -27,6 +29,10 @@ func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, 
 	if err := CheckDeclarationID(id); err != nil {
 		return Declaration{}, false, err
 	}
+	raw, err := resolvePlugins(ctx, resolver, g, raw)
+	if err != nil {
+		return Declaration{}, false, err
+	}
 	object, err := ParseDeclaredObject(raw)
 	if err != nil {
 		return Declaration{}, false, err
@@ -35,7 +41,7 @@ func Declare(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, 
 		return Declaration{}, false, errorx.Wrap(ErrDeclaredObjectInvalid,
 			"metadata.namespace is "+strconv.Quote(object.Namespace())+", and this instance's is "+strconv.Quote(namespace))
 	}
-	if object, err = keepWorkspaceStart(ctx, declarations, g, id, object); err != nil {
+	if object, err = keepWords(ctx, declarations, g, id, object); err != nil {
 		return Declaration{}, false, err
 	}
 	return declarations.Declare(ctx, g, id, object)

@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrequest"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -59,9 +60,12 @@ type Server struct {
 	standalone  bot.StandaloneService
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
-	availability  *bot.AvailabilityService
-	usage         bot.UsageStore
-	modelKeys     *modelkey.Service
+	availability *bot.AvailabilityService
+	usage        bot.UsageStore
+	modelKeys    *modelkey.Service
+	// plugins lists workspace plugins and resolves their tags
+	// (garam-bot ADR 0098); nil answers its routes unavailable.
+	plugins       *botplugin.Service
 	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
 	botRequests   botrequest.Store
