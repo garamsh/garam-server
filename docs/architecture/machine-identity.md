@@ -492,6 +492,16 @@ else.
   introspects its own tokens. The signing key is the policy feed's
   `GARAM_POLICY_SIGNING_KEY_FILE`, held by the machine listener too.
 
+- **A standard issuer, its key replaced with two published.**
+  [ADR-0334](./adr/0334-garams-issuer-is-a-standard-oidc-issuer-whose-tokens-name-sub-org-and-aud-and-whose-key-is-replaced-with-two-published.md):
+  an OIDC library verifies a token from the discovery document alone;
+  a token names `org` where its subject is under an organization; a
+  second key (`GARAM_IDENTITY_SECOND_KEY_FILE`, until
+  `GARAM_IDENTITY_SECOND_KEY_UNTIL`) is published and accepted beside
+  the signing key while one replaces the other, in the order
+  deployment-contract.md §The identity issuer is off until it is named
+  gives (`platform/internal/identity/issuer_test.go`).
+
 - **An exchange, not a new credential.** A CLI session's access token
   or a bot's browser token (§Browser tokens) is presented as an RFC
   8693 `subject_token` of the access-token type, naming one audience.

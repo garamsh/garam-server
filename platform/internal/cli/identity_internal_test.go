@@ -1,8 +1,14 @@
 package cli
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,4 +58,42 @@ func TestIdentityServiceKeys_ReadTheJWKSURLs(t *testing.T) {
 	t.Setenv(string(envIdentityServiceJWKSURLs), `{"billing":"http://billing.example/jwks"}`)
 	_, err = identityServiceKeys(logger)
 	assert.ErrorContains(t, err, string(envIdentityServiceJWKSURLs))
+}
+
+// TestIdentitySecondKey_ReadsTheKeyAndItsTime holds ADR-0334's second
+// key: none where neither variable is set, the key with or without a
+// time, and a time with no key or one that does not parse refused.
+func TestIdentitySecondKey_ReadsTheKeyAndItsTime(t *testing.T) {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	keyFile := filepath.Join(t.TempDir(), "second.pem")
+	require.NoError(t, os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600))
+
+	t.Setenv(string(envIdentitySecondKeyFile), "")
+	t.Setenv(string(envIdentitySecondKeyUntil), "")
+	opts, err := identitySecondKey()
+	require.NoError(t, err)
+	assert.Empty(t, opts)
+
+	t.Setenv(string(envIdentitySecondKeyFile), keyFile)
+	opts, err = identitySecondKey()
+	require.NoError(t, err)
+	assert.Len(t, opts, 1, "the key alone is the one that signs next")
+
+	t.Setenv(string(envIdentitySecondKeyUntil), "2026-12-18T00:00:00Z")
+	opts, err = identitySecondKey()
+	require.NoError(t, err)
+	assert.Len(t, opts, 1)
+
+	t.Setenv(string(envIdentitySecondKeyUntil), "tomorrow")
+	_, err = identitySecondKey()
+	require.Error(t, err)
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
+
+	t.Setenv(string(envIdentitySecondKeyFile), "")
+	t.Setenv(string(envIdentitySecondKeyUntil), "2026-12-18T00:00:00Z")
+	_, err = identitySecondKey()
+	require.Error(t, err, "a time with no key ends nothing")
 }

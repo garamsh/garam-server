@@ -4236,6 +4236,10 @@ type IssuedOperatorKey struct {
 
 // IssuerConfiguration The OIDC discovery document of garam as an issuer (ADR-0141). Every URL is the `issuer` followed by the path the operation of this file is served at.
 type IssuerConfiguration struct {
+	// ClaimsSupported The claims a token of this issuer may carry: `iss`, `sub` the GRN of the person or bot it speaks for, `aud` the one service it is for, `iat`, `exp`, `jti`, `sid` the session it was exchanged from, `org` the organization its subject acts in, where the subject belongs to one, and `act` the actor of a delegated token.
+	//
+	// Example: ["iss","sub","aud","iat","exp","jti","sid","org","act"]
+	ClaimsSupported     []string                                 `json:"claims_supported"`
 	GrantTypesSupported []IssuerConfigurationGrantTypesSupported `json:"grant_types_supported"`
 
 	// IdTokenSigningAlgValuesSupported Only `RS256`.
@@ -4284,7 +4288,7 @@ type IssuerKeyKty string
 // IssuerKeyUse defines model for IssuerKey.Use.
 type IssuerKeyUse string
 
-// IssuerKeySet RFC 7517's key set holding the issuer's one public key.
+// IssuerKeySet RFC 7517's key set holding the issuer's signing key and, while that key is being replaced, one other.
 type IssuerKeySet struct {
 	Keys []IssuerKey `json:"keys"`
 }

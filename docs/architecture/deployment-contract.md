@@ -560,8 +560,24 @@ value is a different issuer**
 `serve api` and `serve machine` serve the issuer's four operations only
 when this and the signing key are both set. The key is the one that
 signs the policy feed, `GARAM_POLICY_SIGNING_KEY_FILE`: there is no
-second key and no second signer. The issuer set with no key is logged
-and leaves the issuer off.
+second signer. The issuer set with no key is logged and leaves the
+issuer off.
+
+**A second key is published only while the signing key is replaced**
+([ADR-0334](./adr/0334-garams-issuer-is-a-standard-oidc-issuer-whose-tokens-name-sub-org-and-aud-and-whose-key-is-replaced-with-two-published.md)).
+`GARAM_IDENTITY_SECOND_KEY_FILE` names a key the issuer puts in its key
+set beside the signing key and whose tokens it accepts, and
+`GARAM_IDENTITY_SECOND_KEY_UNTIL`, an RFC 3339 time, is when that key
+leaves the set and its tokens are refused. The file alone is the key
+that signs next, published with no end; the time without the file, a
+key equal to the signing key or a time that does not parse is refused
+at start. A replacement is three deployments: the new key as the
+second with no time; the new key as `GARAM_POLICY_SIGNING_KEY_FILE`
+and the old as the second, until at least an hour (the longest a token
+lives) and the verifiers' key cache past that deployment; then neither
+second variable. The policy service reads the same set from
+`POLICY_JWKS_FILE`, which holds at most two keys, so the file it is
+given moves with each step.
 
 The value is an https URL in one spelling: a lowercase host, no empty
 port, the path `/api` and no trailing slash

@@ -283,6 +283,8 @@ const (
 	envPolicyTokenIssuer         envName = "GARAM_POLICY_TOKEN_ISSUER"
 	envIdentityIssuer            envName = "GARAM_IDENTITY_ISSUER"
 	envIdentityServiceKeysFile   envName = "GARAM_IDENTITY_SERVICE_KEYS_FILE"
+	envIdentitySecondKeyFile     envName = "GARAM_IDENTITY_SECOND_KEY_FILE"
+	envIdentitySecondKeyUntil    envName = "GARAM_IDENTITY_SECOND_KEY_UNTIL"
 	envAppDeployments            envName = "GARAM_APP_DEPLOYMENTS"
 	envIdentityServiceJWKSURLs   envName = "GARAM_IDENTITY_SERVICE_JWKS_URLS"
 )

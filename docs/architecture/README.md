@@ -2617,3 +2617,10 @@ ADRs:
   specification change lands on garam and is tagged before the server
   moves its pin; garam-server's numbering goes on from here; supersedes
   the repository boundary of 0125 and 0218; accepted (garam#3013)
+- [0334](./adr/0334-garams-issuer-is-a-standard-oidc-issuer-whose-tokens-name-sub-org-and-aud-and-whose-key-is-replaced-with-two-published.md)
+  — garam's issuer is a standard OIDC issuer: the discovery document
+  lists `claims_supported` and lacks only `authorization_endpoint`
+  until garam#2954; `sub` the person's or bot's GRN, `aud` one
+  service, `org` the subject's organization where it has one; a key is
+  replaced over three deployments with two keys published; builds on
+  0138 and 0141; accepted (garam#3000)

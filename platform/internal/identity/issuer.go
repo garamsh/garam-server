@@ -91,23 +91,68 @@ func ParseIssuer(raw string) (string, error) {
 	return raw, nil
 }
 
-// Issuer exchanges and introspects. It is built once with the one key
-// the platform signs with, and is safe for concurrent use.
+// ClaimsSupported are the claims a token of the issuer may carry, as
+// the discovery document lists them (ADR-0334).
+var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act"}
+
+// ErrSameKey is a second key that is the signing key itself.
+var ErrSameKey = errorx.New(errorx.KindInvalidArgument,
+	"identity: the second key is the signing key; a rotation publishes two different keys")
+
+// Issuer exchanges and introspects. It is built once with the key the
+// platform signs with and, while that key is replaced, a second key it
+// publishes and accepts beside it (ADR-0334). It is safe for
+// concurrent use.
 type Issuer struct {
 	issuer    string
 	key       *signer.Key
+	second    *signer.Key
+	until     time.Time
 	sessions  Sessions
 	now       func() time.Time
 	discovery []byte
 	jwks      []byte
+	// jwksBoth is the set while the second key is published: the
+	// signing key first, then the second.
+	jwksBoth []byte
+}
+
+// Option is a setting of [NewIssuer] beyond what every issuer has.
+type Option func(*Issuer)
+
+// WithSecondKey has the issuer publish key in its key set beside the
+// signing key and accept the tokens key signed, until until (ADR-0334).
+// It is the key that will sign next, published before it signs, with
+// a zero until, which keeps it with no end; or the key that signed
+// before, kept until every token it signed has expired. From until on
+// the key is gone from the set and its tokens are refused.
+func WithSecondKey(key *signer.Key, until time.Time) Option {
+	return func(i *Issuer) { i.second, i.until = key, until }
 }
 
 // NewIssuer builds the issuer named by issuer, which [ParseIssuer]
-// read. A nil now takes time.Now.
-func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() time.Time) (*Issuer, error) {
+// read, signing with key. A nil now takes time.Now.
+func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() time.Time,
+	opts ...Option) (*Issuer, error) {
+	built := &Issuer{issuer: issuer, key: key, sessions: sessions, now: now}
+	for _, opt := range opts {
+		opt(built)
+	}
+	if built.now == nil {
+		built.now = time.Now
+	}
 	jwks, err := key.JWKS()
 	if err != nil {
 		return nil, err
+	}
+	built.jwks = jwks
+	if built.second != nil {
+		if built.second.ID() == key.ID() {
+			return nil, ErrSameKey
+		}
+		if built.jwksBoth, err = signer.KeySet(key, built.second); err != nil {
+			return nil, err
+		}
 	}
 	discovery, err := json.Marshal(discoveryDocument{
 		Issuer:                           issuer,
@@ -118,14 +163,13 @@ func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() tim
 		SubjectTypesSupported:            []string{"public"},
 		IDTokenSigningAlgValuesSupported: []string{"RS256"},
 		TokenEndpointAuthMethods:         []string{"none"},
+		ClaimsSupported:                  ClaimsSupported,
 	})
 	if err != nil {
 		return nil, errorx.Wrap(err, "identity: encode discovery document", errorx.KindInternal)
 	}
-	if now == nil {
-		now = time.Now
-	}
-	return &Issuer{issuer: issuer, key: key, sessions: sessions, now: now, discovery: discovery, jwks: jwks}, nil
+	built.discovery = discovery
+	return built, nil
 }
 
 // discoveryDocument is the body served at the discovery path.
@@ -138,6 +182,7 @@ type discoveryDocument struct {
 	SubjectTypesSupported            []string `json:"subject_types_supported"`
 	IDTokenSigningAlgValuesSupported []string `json:"id_token_signing_alg_values_supported"`
 	TokenEndpointAuthMethods         []string `json:"token_endpoint_auth_methods_supported"`
+	ClaimsSupported                  []string `json:"claims_supported"`
 }
 
 // Discovery is the discovery document, ready to serve.
@@ -146,8 +191,29 @@ func (i *Issuer) Identifier() string { return i.issuer }
 
 func (i *Issuer) Discovery() []byte { return i.discovery }
 
-// JWKS is the key set, ready to serve.
-func (i *Issuer) JWKS() []byte { return i.jwks }
+// JWKS is the key set, ready to serve: the signing key, and the second
+// key beside it while that one is published.
+func (i *Issuer) JWKS() []byte {
+	if i.secondPublished(i.now()) {
+		return i.jwksBoth
+	}
+	return i.jwks
+}
+
+// secondPublished reports whether the second key is in the set at now.
+func (i *Issuer) secondPublished(now time.Time) bool {
+	return i.second != nil && (i.until.IsZero() || now.Before(i.until))
+}
+
+// verify answers the claims of a token the signing key signed, or the
+// second key while it is published, at now.
+func (i *Issuer) verify(token string, now time.Time) (signer.Claims, error) {
+	claims, err := i.key.Verify(token, now)
+	if err != nil && i.secondPublished(now) {
+		return i.second.Verify(token, now)
+	}
+	return claims, err
+}
 
 // ExchangeRequest is an RFC 8693 request as the exchange reads it.
 type ExchangeRequest struct {
@@ -236,6 +302,7 @@ func (i *Issuer) IssueFor(subject grn.GRN, audience string) (Exchanged, error) {
 		IssuedAt: i.now(),
 		Lifetime: signer.MaxLifetime,
 		JTI:      jti,
+		Org:      organizationOf(subject),
 	})
 	if err != nil {
 		return Exchanged{}, err
@@ -261,7 +328,19 @@ func (i *Issuer) IssueDelegated(subject, actor grn.GRN, audience string,
 		IssuedAt: i.now(),
 		Lifetime: lifetime,
 		JTI:      jti,
+		Org:      organizationOf(subject),
 	})
+}
+
+// organizationOf is the `org` claim of a token whose subject is
+// subject: the organization its GRN is under, and none for a subject
+// under the root owner, which belongs to no one organization, as a
+// person does (ADR-0334).
+func organizationOf(subject grn.GRN) string {
+	if subject.Organization == grn.RootOwner {
+		return ""
+	}
+	return subject.Organization
 }
 
 // IsAudience reports whether audience is one of [Audiences].
@@ -294,7 +373,7 @@ func newJTI() (string, error) {
 // of them: a service learns nothing about tokens that are not its own
 // (ADR-0141 item 3). An error is a store that could not be read.
 func (i *Issuer) Introspect(ctx context.Context, audience, token string) (signer.Claims, bool, error) {
-	claims, err := i.key.Verify(token, i.now())
+	claims, err := i.verify(token, i.now())
 	if err != nil || claims.Issuer != i.issuer || claims.Audience != audience || claims.SessionID == "" {
 		return signer.Claims{}, false, nil
 	}

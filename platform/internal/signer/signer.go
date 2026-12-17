@@ -57,6 +57,10 @@ type Claims struct {
 	// set, so a token that names no session carries neither.
 	JTI       string
 	SessionID string
+	// Org is the `org` claim, the organization the subject acts in,
+	// carried only where set: a person belongs to no one organization,
+	// so a token of theirs names none (ADR-0334).
+	Org string
 	// Actor is the act.sub claim of a delegated token (RFC 8693 §4.1),
 	// which [Key.SignDelegated] requires and [Key.Sign] refuses.
 	Actor string
@@ -72,6 +76,7 @@ type payload struct {
 	JTI      string `json:"jti,omitempty"`
 	// SessionID is the `sid` claim.
 	SessionID string `json:"sid,omitempty"`
+	Org       string `json:"org,omitempty"`
 	Act       *actor `json:"act,omitempty"`
 }
 
@@ -135,13 +140,21 @@ func (k *Key) ID() string { return k.kid }
 // JWKS is the JSON Web Key Set holding the key's public half, in the
 // shape ADR-0138 item 3 has a verifier read: `kty`, `use`, `alg`,
 // `kid`, `n` and `e` and nothing else.
-func (k *Key) JWKS() ([]byte, error) {
-	set := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
-		Key:       &k.private.PublicKey,
-		KeyID:     k.kid,
-		Algorithm: string(jose.RS256),
-		Use:       "sig",
-	}}}
+func (k *Key) JWKS() ([]byte, error) { return KeySet(k) }
+
+// KeySet is the JSON Web Key Set holding the public half of each of
+// keys, in the order given and in [Key.JWKS]'s shape: the set an
+// issuer publishes while one key replaces another (ADR-0334).
+func KeySet(keys ...*Key) ([]byte, error) {
+	set := jose.JSONWebKeySet{Keys: make([]jose.JSONWebKey, 0, len(keys))}
+	for _, k := range keys {
+		set.Keys = append(set.Keys, jose.JSONWebKey{
+			Key:       &k.private.PublicKey,
+			KeyID:     k.kid,
+			Algorithm: string(jose.RS256),
+			Use:       "sig",
+		})
+	}
 	out, err := json.Marshal(set)
 	if err != nil {
 		return nil, errorx.Wrap(err, "signer: encode JWKS", errorx.KindInternal)
@@ -195,6 +208,7 @@ func (k *Key) sign(c Claims) (string, error) {
 		Expires:   issued + int64(c.Lifetime/time.Second),
 		JTI:       c.JTI,
 		SessionID: c.SessionID,
+		Org:       c.Org,
 		Act:       act,
 	})
 	if err != nil {
@@ -258,5 +272,6 @@ func (k *Key) Verify(token string, now time.Time) (Claims, error) {
 		Lifetime:  expires.Sub(issued),
 		JTI:       p.JTI,
 		SessionID: p.SessionID,
+		Org:       p.Org,
 	}, nil
 }
