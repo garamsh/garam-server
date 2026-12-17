@@ -274,27 +274,3 @@ func changeFromAPI(body apigen.CoworkNodeChange) document.NodeChange {
 	}
 	return ch
 }
-
-// botAccountable makes the owner of a registered bot that writes a
-// to-do naming no one accountable the member who answers for it, since
-// a bot never does (ADR-0294, ADR-0295). A member's write is left as
-// it is.
-func (s *Server) botAccountable(ctx context.Context, c *caller, t **document.Todo) error {
-	if !isRegisteredBot(c.user) || *t != nil && (*t).Accountable != "" {
-		return nil
-	}
-	if s.registrations == nil {
-		return document.ErrAccountable
-	}
-	held, err := s.registrations.Get(ctx, c.user.GRN)
-	if err != nil {
-		return err
-	}
-	todo := document.Todo{}
-	if *t != nil {
-		todo = **t
-	}
-	todo.Accountable = held.Owner.String()
-	*t = &todo
-	return nil
-}

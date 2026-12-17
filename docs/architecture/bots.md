@@ -296,7 +296,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   | Act | `create_page` | makes a page |
   | Act | `edit_node` | changes any node's body, merged over the version read, and properties |
   | Act | `schedule_meeting` | makes a schedule node with its start, end and attendees; without a start, a date field with a time of day is its start |
-  | Act | `add_todo` | makes a to-do with its assignee and due day, the bot's owner accountable |
+  | Act | `add_todo` | makes a to-do with its assignee and due day, the one it is assigned to answering by default |
   | Act | `assign_todo` | sets a to-do's assignee and person field, `me` for the bot |
   | Act | `finish_todo` | sets its status done and ticks its checkbox field, picks its select field's done option, or ticks its checklist |
   | Act | `write_meeting_notes` | adds to a meeting's `## Notes` |
