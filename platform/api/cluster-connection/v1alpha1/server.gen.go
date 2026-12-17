@@ -36,7 +36,7 @@ type DeclarationOutcome struct {
 	Message    *string `json:"message,omitempty"`
 	Outcome    any     `json:"outcome"`
 
-	// Reason On a refused outcome alone, why the place refused it, for a server to act on: concurrentBotCap (DECL-12, release 0.7.0). A server acts on a value it does not know as on none.
+	// Reason On a refused outcome alone, why the place refused it, for a server to act on, one of the values DECL-12 names (release 0.7.0). A server acts on a value it does not know as on none.
 	Reason *string `json:"reason,omitempty"`
 }
 

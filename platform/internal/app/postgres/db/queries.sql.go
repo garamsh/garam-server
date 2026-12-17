@@ -232,7 +232,7 @@ const createInstance = `-- name: CreateInstance :one
 INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
 VALUES ($1, $2, $3,
         $4, $5, $6, $7, $8)
-RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered
+RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind
 `
 
 type CreateInstanceParams struct {
@@ -267,7 +267,6 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 		&i.Description,
 		&i.InstallationGrn,
 		&i.Kind,
-		&i.Metered,
 	)
 	return i, err
 }
@@ -435,7 +434,7 @@ func (q *Queries) GetInstallation(ctx context.Context, grn string) (Installation
 }
 
 const getInstance = `-- name: GetInstance :one
-SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered FROM instances WHERE grn = $1
+SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind FROM instances WHERE grn = $1
 `
 
 func (q *Queries) GetInstance(ctx context.Context, grn string) (Instance, error) {
@@ -450,7 +449,6 @@ func (q *Queries) GetInstance(ctx context.Context, grn string) (Instance, error)
 		&i.Description,
 		&i.InstallationGrn,
 		&i.Kind,
-		&i.Metered,
 	)
 	return i, err
 }
@@ -761,7 +759,7 @@ func (q *Queries) ListApps(ctx context.Context, orgGrn pgtype.Text) ([]App, erro
 }
 
 const listDefaultInstances = `-- name: ListDefaultInstances :many
-SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind, i.metered FROM instances AS i
+SELECT i.grn, i.org_grn, i.created_by, i.created_at, i.name, i.description, i.installation_grn, i.kind FROM instances AS i
 JOIN installations AS n ON n.grn = i.installation_grn
 WHERE n.app_grn = 'grn:root/iam/app/garam-default-cluster'
   AND i.grn > $1::text
@@ -794,7 +792,6 @@ func (q *Queries) ListDefaultInstances(ctx context.Context, arg ListDefaultInsta
 			&i.Description,
 			&i.InstallationGrn,
 			&i.Kind,
-			&i.Metered,
 		); err != nil {
 			return nil, err
 		}
@@ -890,7 +887,7 @@ func (q *Queries) ListInstanceKeys(ctx context.Context, instanceGrn string) ([]L
 }
 
 const listInstances = `-- name: ListInstances :many
-SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered FROM instances WHERE installation_grn = $1 ORDER BY grn
+SELECT grn, org_grn, created_by, created_at, name, description, installation_grn, kind FROM instances WHERE installation_grn = $1 ORDER BY grn
 `
 
 func (q *Queries) ListInstances(ctx context.Context, installationGrn string) ([]Instance, error) {
@@ -911,7 +908,6 @@ func (q *Queries) ListInstances(ctx context.Context, installationGrn string) ([]
 			&i.Description,
 			&i.InstallationGrn,
 			&i.Kind,
-			&i.Metered,
 		); err != nil {
 			return nil, err
 		}
@@ -1285,7 +1281,7 @@ SET name        = COALESCE($1, name),
     description = COALESCE($2, description),
     kind        = COALESCE($3, kind)
 WHERE grn = $4
-RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind, metered
+RETURNING grn, org_grn, created_by, created_at, name, description, installation_grn, kind
 `
 
 type UpdateInstanceParams struct {
@@ -1314,7 +1310,6 @@ func (q *Queries) UpdateInstance(ctx context.Context, arg UpdateInstanceParams) 
 		&i.Description,
 		&i.InstallationGrn,
 		&i.Kind,
-		&i.Metered,
 	)
 	return i, err
 }

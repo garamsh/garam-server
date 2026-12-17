@@ -2019,8 +2019,8 @@ ADRs:
   against a limit the deployment configures with an organization's own
   over it; at the limit the exchange is refused and that organization's
   metered tokens revoked, and warning, limit and stopped notices are
-  kept once a month and read through `getBotUsage`; accepted, built
-  (#2484)
+  kept once a month and read through `getBotUsage`; superseded by
+  0326, removed (#2484, #2997)
 - [0231](./adr/0231-releases-are-published-on-garam-sh-from-a-release-storage-that-ci-writes-and-the-site-lists.md)
   — releases are published on garam.sh: a release tag uploads the
   `garam` packages to a release storage and rewrites its `index.json`,
@@ -2571,8 +2571,8 @@ ADRs:
 - [0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)
   — no plan, no count of bot hours and no limit on run time; model
   usage, the egress stop, a full disk and the Store's order limit stay;
-  supersedes 0237 and the plan table of 0247, 0310 and 0311; accepted
-  (#2595, #2997)
+  supersedes 0237 and the plan table of 0247, 0310 and 0311; accepted,
+  built (#2595, #2997)
 - [0327](./adr/0327-the-browser-api-is-served-under-v1-answers-a-refusal-as-an-rfc-9457-problem-and-keeps-a-deprecated-path-answering-ninety-days.md)
   — every path of the browser API is under `/v1` but the issuer's
   discovery, JWKS and token paths, with no alias for the old ones; a

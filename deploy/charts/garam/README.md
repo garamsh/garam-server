@@ -344,14 +344,10 @@ later. Until chart 0.27.0 the setting was `machine.agentTokenLifetime`
 and the variable `GARAM_AGENT_TOKEN_LIFETIME`; neither is read now
 (ADR-0330).
 
-`botUsage.defaultHours` defaults to `100` bot-hours a calendar month
-and `botUsage.warnPercent` to `80`: what each organization may use of
-the default bot cluster, and the share of it at which the organization
-is told (ADR-0237). The chart refuses a limit with no share and the
-binary refuses a limit that is not a positive whole number or a share
-outside 1 to 99; emptying `defaultHours` meters nothing. An
-organization's own limit, set with `garam bot-usage limit`, replaces
-the default.
+garam counts no bot run time (ADR-0326, garam#2997). Until chart
+0.28.0 `botUsage.defaultHours` and `botUsage.warnPercent` set
+`GARAM_BOT_USAGE_DEFAULT_HOURS` and `GARAM_BOT_USAGE_WARN_PERCENT`;
+neither is read now.
 
 `machine.instanceRegistrationLimit` defaults to the binary's own `10`
 and bounds the registrations an app's instances, a connected

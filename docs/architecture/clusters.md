@@ -33,8 +33,9 @@ instance, first met here.
   configures none, #2996), which the bullets below describe as built.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
-  The plan settings, caps and counted hours below are what the code
-  still holds, removed by #2997.
+  garam counts no bot hours and flags no instance as metered, and the
+  connector it runs keeps no plan, no cap and no `ResourceQuota`
+  (#2997).
 
 - **A connected cluster is an instance of `garam-bot-connector`,
   `grn:<org>/iam/instance/<id>`, in one organization** (ADR-0192
@@ -160,7 +161,7 @@ instance, first met here.
   ([ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md), #2502). A platform app,
   `garam-default-cluster`, is installed automatically in every
   organization with the fixed policy `iam:bot.host`, and its one
-  instance is metered; both are written with the organization and by
+  instance; both are written with the organization and by
   migration 000106 for those that existed, and the system `permit`
   `installation-bot-host` lets the installation host bots on itself
   (#2711, built). The organization lists it (`defaultCluster: true` on the
@@ -194,31 +195,22 @@ instance, first met here.
   instance's key, record, cursor and outcomes (0600), a key is rotated
   every 30 days as the host connector's is, and an instance whose key
   garam withdrew is dropped. It applies each organization's declarations (#2723, built): the namespace
-  `org-<organization id>` is made on the first declaration and holds a
-  `ResourceQuota` at the plan's cap of concurrent bots and that cap times the
-  plan's disk, read from the plans file `connector/README.md` describes, never
-  from code. A declaration naming another namespace is `conflict`; one the
-  place will not carry (a pool, a workspace class of another provider, a bot
-  past the cap) is `refused` with the reason, an outcome interface 4 admits from
-  its release 0.6.0, and a bot past the cap also carries the `reason`
-  `concurrentBotCap` of its release 0.7.0. The connector counts the namespace's bots before it writes
-  and the quota refuses the object past the cap whatever the count says. The
+  `org-<organization id>` is made on the first declaration, with no quota
+  and no cap (ADR-0326, #2997). A declaration naming another namespace is
+  `conflict`; one the place will not carry (a pool, a workspace class of
+  another provider) is `refused` with the reason, an outcome interface 4
+  admits from its release 0.6.0. The
   machine of each Bot is made by the manager's Workspace controller, not by the
   connector, with the garam Machine API credential and none shared
   ([ADR-0283](./adr/0283-the-default-cluster-manager-hosts-each-bot-in-one-mvmd-machine-of-its-own-under-a-cap-of-six-with-a-queue-and-a-refusal-that-creates-nothing.md),
-  #2759): the connector stamps the plan's size on the Bot as the annotations
-  `bot.garam.sh/machine-cpu`, `-memory` and `-disk`, the manager admits a Bot
+  #2759): the manager admits a Bot
   under its cap (6) and memory and queues the rest in creation order, a
   queued Bot reports interface 1's `Available` reason `Queued` with its
   position in the message, which the desktop and the console word
   (release 0.12.0, [ADR-0310](./adr/0310-a-default-cluster-bot-that-waits-for-a-machine-is-past-its-plans-cap-or-fills-its-disk-says-so-with-a-reason-of-its-own-that-the-platform-keeps-and-the-pages-word.md),
   #2743), a freed machine wakes the queue at once, and a Bot
   the machine cannot host is `Refused` with its reason and no machine; the
-  egress rules are #2714's. A Bot whose plan size changed is moved to a
-  machine of the new size once the cluster's memory holds it, and runs on
-  in its machine until then
-  ([ADR-0311](./adr/0311-a-default-cluster-bot-whose-plan-size-changed-is-moved-to-a-machine-of-the-new-size-once-the-clusters-memory-holds-it.md),
-  #2870). A naru machine is stopped, its data volume taken into a
+  egress rules are #2714's. A naru machine is stopped, its data volume taken into a
   snapshot, and it is deleted only once the snapshot is ready and made
   again from it; its disk grows only in place where the provider can,
   and a smaller disk is shown and never applied
@@ -246,14 +238,12 @@ instance, first met here.
     interface 6 and the manager holds these rights in each
     organization namespace, and the address, its certificate name and
     the hosts' ranges are the cluster's values, unset in the chart.
-- **Decided, not built: the default cluster runs on plan settings, keeps
-  the home IP and the hosts clean, and holds an organization's AI key
-  sealed**
+- **Decided, not built: the default cluster keeps the home IP and the
+  hosts clean, and holds an organization's AI key sealed**
   ([ADR-0247](./adr/0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md),
   #2502, #2595).
-  - Plans and limits are settings: concurrent bots, a month's run time,
-    a machine size and a disk for each bot. A machine is 1 vCPU and
-    2 GB for Free and Pro and up to 2 vCPU and 4 GB for Team, and the
+  - ADR-0247's plan table is superseded by ADR-0326: no plan sets
+    concurrent bots, a month's run time or a machine's size. The
     cluster holds 6 machines at once with no memory overcommit; a bot
     past that waits in a queue the page shows.
   - Each machine's egress is limited by mvmd's host firewall
@@ -264,30 +254,21 @@ instance, first met here.
     `egress-limit` (mvmd MA-64; `machine.stopped` is orch's operator log
     alone), and tells the administrators (#2727).
     `garamsh/aurora#1104` is the backstop on the hosts' NICs.
-  - The month's run time is the one stop with a producer built: the
-    platform keeps the `stopped` notice, the desktop tells the
-    organization's owners and administrators of each stop after the last
-    it told, also one that came while the app was closed, and the
-    organization's usage page words the reason in English and Korean
-    (#2727). The `egress-limit` stop is read and kept at the cluster: the
+  - The `egress-limit` stop is read and kept at the cluster: the
     naru Machine provider reports a Machine its host stopped as a
     workspace `stopped` with reason `egress-limit`, warns the cluster's
     operator once, and interface 7's acquire no longer starts it again
     (garam-bot ADR 0090, #2742). The bot then reports interface 1's
     `Available` reason `EgressLimit`, the platform keeps an
-    `egress-limit` notice naming the bot once for each such stop of a bot
-    on a metered instance, and the desktop tells the organization's
-    owners and administrators and words it on the usage and bot pages in
-    English and Korean (#2902). A start on an administrator's word is
+    `egress-limit` notice naming the bot once for each such stop, and the
+    desktop tells the organization's owners and administrators of each
+    stop after the last it told, also one that came while the app was
+    closed, and words it on the usage and bot pages in English and
+    Korean (#2902). A start on an administrator's word is
     #2936. The cluster cap's
-    queue is built (ADR-0283) and reported as `Queued` (ADR-0310). A Bot
-    past the plan's cap of concurrent bots is refused by the connector
-    with interface 4's `reason` `concurrentBotCap` (release 0.7.0); the
-    platform judges it `False`, `ConcurrentBotCap`, keeps a
-    `concurrent-bot-cap` notice naming it, the desktop tells the
-    organization's owners and administrators and words it on the usage
-    page, and the console words it on the bot (ADR-0310, #2744). A bot
-    that fills the disk its plan gives it is stopped by the manager,
+    queue is built (ADR-0283) and reported as `Queued` (ADR-0310). No
+    plan caps an organization's concurrent bots (ADR-0326, #2997). A bot
+    that fills its disk is stopped by the manager,
     which measures each running Machine's data volume with the runtime's
     `garam-bot disk`, and reports `DiskFull`; the platform keeps a
     `disk-full` notice naming it, and the desktop and console word it
@@ -308,7 +289,7 @@ instance, first met here.
     a secret that is not HTTP inside the bot, shown as not protected,
     whose way to the machine is an interface mvmd has not specified.
     Model use is only shown to the organization and is never counted
-    in plan limits. The model-key path is built on garam's side
+    against a limit. The model-key path is built on garam's side
     ([ADR-0307](./adr/0307-the-platform-seals-an-organizations-model-key-for-a-garam-run-clusters-gateway-and-the-default-cluster-connector-binds-each-bot-to-its-own-organizations-key.md),
     #2715): `serve api` reads the clusters it seals for from
     `GARAM_MODEL_KEY_CLUSTERS_FILE` (the chart's `api.modelKeys`), each
