@@ -202,6 +202,24 @@ connector is `garamsh/garam-bot-operator`'s interface
   writes the Bot whole does not undo the word. The place starts the
   workspace once, where the word is later than the stop (bot ADR 0093,
   interface 1 START-1, interface 7 WS-1); no migration holds it.
+- **An organization's bot carries workspace plugins, each pinned by
+  digest when it is saved** (garam-bot ADR 0098, interface 1 PLUG-1 to
+  PLUG-3, garam#3002). `internal/botplugin` lists garam's defaults
+  (`lib/pluginregistry`'s `defaults.json`, under the registry
+  `GARAM_PLUGIN_REGISTRY_PREFIX` names) and the repositories an
+  organization adds (`putPluginReferences`, migration 000145), and
+  reads a repository's versions from its registry through a
+  five-minute cache that answers the last read, `stale`, where the
+  registry cannot be reached. `Declare` and `putBotPlugins` resolve each
+  `spec.plugins` tag to `<repository>@<digest>`, keep the tag as
+  `version` and name the plugin by its Feature's id; a reference that is
+  no built plugin is 422, a registry that cannot be read 503 with
+  nothing written, and a person's instance carries no plugins.
+  `restartBotWorkspaces` writes `spec.workspaceRestart` as
+  `startBotWorkspace` writes its word, and `Declare` keeps it as it
+  keeps `workspaceStart`. `getBotPlugins` joins the declared plugins
+  with the `status.plugins` the instance's latest report holds, display
+  data. Registries are read anonymously.
 - **A placed bot's token is minted by an RFC 8693 exchange** at the
   machine listener's token endpoint, with the connector's token as the
   actor, for a bot a live `Bot` declaration places on the actor's

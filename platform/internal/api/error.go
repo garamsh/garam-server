@@ -10,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -132,7 +133,7 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, product.ErrFileType):
 		status = http.StatusUnsupportedMediaType
-	case errors.Is(err, bot.ErrDeclaredObjectInvalid):
+	case errors.Is(err, bot.ErrDeclaredObjectInvalid), errors.Is(err, botplugin.ErrNotPlugin):
 		// A well-formed request whose object the connector refuses.
 		status = http.StatusUnprocessableEntity
 	}

@@ -1870,6 +1870,24 @@ func (e PermissionResourceType) Valid() bool {
 	}
 }
 
+// Defines values for PluginCatalogEntrySource.
+const (
+	PluginCatalogEntrySourceGaram        PluginCatalogEntrySource = "garam"
+	PluginCatalogEntrySourceOrganization PluginCatalogEntrySource = "organization"
+)
+
+// Valid indicates whether the value is a known member of the PluginCatalogEntrySource enum.
+func (e PluginCatalogEntrySource) Valid() bool {
+	switch e {
+	case PluginCatalogEntrySourceGaram:
+		return true
+	case PluginCatalogEntrySourceOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyStatus.
 const (
 	PolicyStatusActive PolicyStatus = "active"
@@ -2825,6 +2843,67 @@ type BotPermissionCheckResult struct {
 
 // BotPermissionCheckResultDecision defines model for BotPermissionCheckResult.Decision.
 type BotPermissionCheckResultDecision string
+
+// BotPlugin defines model for BotPlugin.
+type BotPlugin struct {
+	Enabled bool `json:"enabled"`
+
+	// Name The Feature's id.
+	Name    string             `json:"name"`
+	Options *map[string]string `json:"options,omitempty"`
+
+	// Ref The plugin's reference pinned by digest, `<repository>@sha256:…`.
+	Ref        string `json:"ref"`
+	Repository string `json:"repository"`
+
+	// States The plugin's state in each workspace, as the place last reported it. Display data.
+	States []BotPluginState `json:"states"`
+
+	// Version The tag the digest was resolved from.
+	Version string `json:"version"`
+}
+
+// BotPluginState defines model for BotPluginState.
+type BotPluginState struct {
+	// Attachment The workspace's attachment name.
+	Attachment string     `json:"attachment"`
+	Digest     *string    `json:"digest,omitempty"`
+	Message    *string    `json:"message,omitempty"`
+	Reason     *string    `json:"reason,omitempty"`
+	Since      *time.Time `json:"since,omitempty"`
+
+	// State `Pulling`, `Applied`, `Disabled`, `RestartRequired` or `Failed`; a later release may add one, shown as it is.
+	State string `json:"state"`
+}
+
+// BotPluginWrite One plugin to declare. `reference` names a repository and a tag (`<repository>:<tag>`), or a repository with the tag in `version`, or a digest already pinned.
+type BotPluginWrite struct {
+	Enabled   bool               `json:"enabled"`
+	Options   *map[string]string `json:"options,omitempty"`
+	Reference string             `json:"reference"`
+
+	// Version The tag, where `reference` names none.
+	Version *string `json:"version,omitempty"`
+}
+
+// BotPlugins A bot's workspace plugins and their state (garam-bot ADR 0098).
+type BotPlugins struct {
+	Plugins []BotPlugin `json:"plugins"`
+
+	// RestartRequired Whether a plugin is `RestartRequired` in a workspace and no restart was asked since the latest one observed.
+	RestartRequired bool `json:"restartRequired"`
+
+	// WorkspaceRestart When a restart of the bot's workspaces was last asked for.
+	WorkspaceRestart *time.Time `json:"workspaceRestart,omitempty"`
+
+	// WorkspaceRestartObserved The latest restart every workspace of the bot restarted for, as its place reported.
+	WorkspaceRestartObserved *time.Time `json:"workspaceRestartObserved,omitempty"`
+}
+
+// BotPluginsWrite defines model for BotPluginsWrite.
+type BotPluginsWrite struct {
+	Plugins []BotPluginWrite `json:"plugins"`
+}
 
 // BotPresenceReport defines model for BotPresenceReport.
 type BotPresenceReport struct {
@@ -4990,6 +5069,73 @@ type PermissionResource struct {
 // PermissionResourceType defines model for PermissionResourceType.
 type PermissionResourceType string
 
+// PluginCatalog defines model for PluginCatalog.
+type PluginCatalog struct {
+	Plugins []PluginCatalogEntry `json:"plugins"`
+}
+
+// PluginCatalogEntry One plugin the bot settings offer (garam#3002).
+type PluginCatalogEntry struct {
+	// Baked Whether the template image already holds it: shown as included and never turned off.
+	Baked bool `json:"baked"`
+
+	// Description A short line by language, `en` and `ko`; garam's list alone carries one.
+	Description *map[string]string `json:"description,omitempty"`
+
+	// Id The Feature's id, the repository's last segment.
+	Id string `json:"id"`
+
+	// Repository The plugin's OCI repository, `<registry>/<repository>`.
+	Repository string `json:"repository"`
+
+	// Source Whether garam's list or the organization's names it.
+	Source PluginCatalogEntrySource `json:"source"`
+}
+
+// PluginCatalogEntrySource Whether garam's list or the organization's names it.
+type PluginCatalogEntrySource string
+
+// PluginReferences defines model for PluginReferences.
+type PluginReferences struct {
+	// Repositories The organization's plugin repositories, `<registry>/<repository>`.
+	Repositories []string `json:"repositories"`
+}
+
+// PluginVersion One tag of a plugin's repository, as its config blob describes it.
+type PluginVersion struct {
+	// Digest The manifest's digest, which a declaration pins.
+	Digest string `json:"digest"`
+
+	// Name The Feature's id, which a declaration names the plugin by.
+	Name string `json:"name"`
+
+	// NeedsRestart Whether the plugin needs what a running workspace cannot be given, so it waits for a restart (PLUG-3).
+	NeedsRestart bool `json:"needsRestart"`
+
+	// Options The Feature's options as devcontainer-feature.json writes them, by name: each one's type, default, description and proposals.
+	Options *map[string]any `json:"options,omitempty"`
+
+	// Stable Whether the version is a release, a semantic version with no pre-release.
+	Stable bool   `json:"stable"`
+	Tag    string `json:"tag"`
+
+	// Version The Feature's version.
+	Version string `json:"version"`
+}
+
+// PluginVersionList defines model for PluginVersionList.
+type PluginVersionList struct {
+	// ReadAt When the versions were read from the registry.
+	ReadAt     time.Time `json:"readAt"`
+	Repository string    `json:"repository"`
+
+	// Stale Whether the registry could not be read just now, so these are the last versions read.
+	Stale bool `json:"stale"`
+
+	// Versions Newest first; a release before its pre-releases.
+	Versions []PluginVersion `json:"versions"`
+}
+
 // PolicyRollback defines model for PolicyRollback.
 type PolicyRollback struct {
 	// Version A stored version of the policy, older or newer than its current default.
@@ -6008,6 +6154,12 @@ type ListPermissionHoldersParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListPluginVersionsParams defines parameters for ListPluginVersions.
+type ListPluginVersionsParams struct {
+	// Reference The plugin's OCI reference, `<registry>/<repository>`. A tag or a digest after it is ignored.
+	Reference string `form:"reference" json:"reference"`
+}
+
 // AddOrderResultParams defines parameters for AddOrderResult.
 type AddOrderResultParams struct {
 	// Name The file's name, without a path.
@@ -6215,6 +6367,9 @@ type SetBotContactJSONRequestBody = BotContact
 // CheckBotPermissionsJSONRequestBody defines body for CheckBotPermissions for application/json ContentType.
 type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
 
+// PutBotPluginsJSONRequestBody defines body for PutBotPlugins for application/json ContentType.
+type PutBotPluginsJSONRequestBody = BotPluginsWrite
+
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
 
@@ -6328,6 +6483,9 @@ type SetOperatorManagerJSONRequestBody = OperatorManagerWrite
 
 // CheckPermissionsJSONRequestBody defines body for CheckPermissions for application/json ContentType.
 type CheckPermissionsJSONRequestBody = PermissionCheckRequest
+
+// PutPluginReferencesJSONRequestBody defines body for PutPluginReferences for application/json ContentType.
+type PutPluginReferencesJSONRequestBody = PluginReferences
 
 // ReportPresenceJSONRequestBody defines body for ReportPresence for application/json ContentType.
 type ReportPresenceJSONRequestBody = PresenceReport
@@ -6667,6 +6825,15 @@ type ServerInterface interface {
 	// CheckBotPermissions Ask whether a bot of the organization may take each of a list of actions on its PC. Requires `iam:bot.read` on the organization.
 	// (POST /v1/orgs/{org}/bots/{bot}/permission-checks)
 	CheckBotPermissions(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// GetBotPlugins Read a bot's workspace plugins and their state in each workspace. Requires `iam:bot.read` on the organization.
+	// (GET /v1/orgs/{org}/bots/{bot}/plugins)
+	GetBotPlugins(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// PutBotPlugins Set a bot's workspace plugins. Requires `iam:bot.place` on the bot's instance.
+	// (PUT /v1/orgs/{org}/bots/{bot}/plugins)
+	PutBotPlugins(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// RestartBotWorkspaces Ask that a bot's workspaces restart so a plugin that waits for it is applied. Requires `iam:bot.place` on the bot's instance.
+	// (POST /v1/orgs/{org}/bots/{bot}/restart)
+	RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
 	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
 	// (POST /v1/orgs/{org}/bots/{bot}/start)
 	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
@@ -7018,6 +7185,15 @@ type ServerInterface interface {
 	// ListPermissionHolders List the members and bots the policy service allows one action. Requires `iam:org.member-list`.
 	// (GET /v1/orgs/{org}/permission-holders)
 	ListPermissionHolders(w http.ResponseWriter, r *http.Request, org Org, params ListPermissionHoldersParams)
+	// PutPluginReferences Set the plugin repositories an organization adds to garam's list. Requires the `admin` role.
+	// (PUT /v1/orgs/{org}/plugin-references)
+	PutPluginReferences(w http.ResponseWriter, r *http.Request, org Org)
+	// ListPluginVersions List one plugin repository's versions, newest first. Requires the `member` role.
+	// (GET /v1/orgs/{org}/plugin-versions)
+	ListPluginVersions(w http.ResponseWriter, r *http.Request, org Org, params ListPluginVersionsParams)
+	// ListPlugins List the workspace plugins an organization's bot can be given. Requires the `member` role.
+	// (GET /v1/orgs/{org}/plugins)
+	ListPlugins(w http.ResponseWriter, r *http.Request, org Org)
 	// ListPresence Who of the organization is online. Requires `iam:presence.read`.
 	// (GET /v1/orgs/{org}/presence)
 	ListPresence(w http.ResponseWriter, r *http.Request, org Org)
@@ -9404,6 +9580,111 @@ func (siw *ServerInterfaceWrapper) CheckBotPermissions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckBotPermissions(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotPlugins operation middleware
+func (siw *ServerInterfaceWrapper) GetBotPlugins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotPlugins(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutBotPlugins operation middleware
+func (siw *ServerInterfaceWrapper) PutBotPlugins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutBotPlugins(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartBotWorkspaces operation middleware
+func (siw *ServerInterfaceWrapper) RestartBotWorkspaces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botDeclaration BotDeclaration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botDeclaration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartBotWorkspaces(w, r, org, botDeclaration)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14103,6 +14384,100 @@ func (siw *ServerInterfaceWrapper) ListPermissionHolders(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// PutPluginReferences operation middleware
+func (siw *ServerInterfaceWrapper) PutPluginReferences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPluginReferences(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPluginVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListPluginVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPluginVersionsParams
+
+	// ------------- Required query parameter "reference" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "reference", r.URL.Query(), &params.Reference, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reference"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reference", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPluginVersions(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPlugins operation middleware
+func (siw *ServerInterfaceWrapper) ListPlugins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPlugins(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPresence operation middleware
 func (siw *ServerInterfaceWrapper) ListPresence(w http.ResponseWriter, r *http.Request) {
 
@@ -17405,9 +17780,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/model-keys", wrapper.ListModelKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.DeleteModelKey)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugins", wrapper.ListPlugins)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-references", wrapper.PutPluginReferences)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-versions", wrapper.ListPluginVersions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/plugins", wrapper.GetBotPlugins)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/plugins", wrapper.PutBotPlugins)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/restart", wrapper.RestartBotWorkspaces)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/permission-checks", wrapper.CheckBotPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/report", wrapper.GetInstanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/declarations", wrapper.ListInstanceDeclarations)

@@ -143,6 +143,11 @@ api:
   # under /run/garam/model-keys. Empty leaves model keys unavailable.
   modelKeys:
     secretName: ""
+  # The registry and path garam's default workspace plugins are
+  # published under, such as ghcr.io/garamsh/mvmd/plugins (garam-bot
+  # ADR 0098). Registries are read anonymously. Empty lists no default
+  # plugin; an organization's own repositories are listed either way.
+  pluginRegistryPrefix: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

@@ -20,6 +20,8 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botplugin"
+	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrequestpg "github.com/garamsh/garam-server/platform/internal/botrequest/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -38,6 +40,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/pluginregistry"
 )
 
 // newServeAPICommand constructs `garam serve api`: the OpenAPI HTTP
@@ -192,7 +195,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPresence(presencepg.New(pool)).
 		WithCowork(documents).
 		WithMarket(productpg.New(pool)).
-		WithModelKeys(modelKeys)
+		WithModelKeys(modelKeys).
+		WithPlugins(botplugin.NewService(botpluginpg.New(pool), pluginregistry.New(pluginregistry.Options{}),
+			botplugin.Config{DefaultPrefix: envOr(envPluginRegistryPrefix, "")}))
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)

@@ -127,7 +127,7 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 			return
 		}
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, g, id, namespace, body.Object)
+	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, body.Object)
 	if err != nil {
 		writeError(w, err)
 		return

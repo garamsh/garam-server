@@ -66,6 +66,12 @@ spec:
             - name: GARAM_BOT_USAGE_WARN_PERCENT
               value: {{ required "botUsage.warnPercent is required with botUsage.defaultHours" $.Values.botUsage.warnPercent | quote }}
 {{- end }}
+{{- with .Values.api.pluginRegistryPrefix }}
+            # Where garam's default workspace plugins are published
+            # (garam-bot ADR 0098).
+            - name: GARAM_PLUGIN_REGISTRY_PREFIX
+              value: {{ . | quote }}
+{{- end }}
 {{- if $modelKeys.sources }}
             # The garam-run clusters a model key is sealed for, and
             # garam's caller certificate for each Machine API (ADR-0307).
