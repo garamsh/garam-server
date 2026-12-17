@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	garamapi "github.com/garamsh/garam/api"
 )
 
 // waitsForDelivery marks an operation whose answer waits for the policy
@@ -30,7 +32,9 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
-	// api/openapi.yaml, what waits.
+	// openapi.yaml, what waits. It and machine.yaml are garam's, read
+	// from the github.com/garamsh/garam/api module at the version go.mod
+	// pins (ADR-0333).
 	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
 	"revokeBotSupervisor": waitsForDelivery,
 	"createGroup":         waitsForDelivery, "deleteGroup": waitsForDelivery,
@@ -45,7 +49,7 @@ var feedClassification = map[string]string{
 	"registerOperator": waitsForDelivery, "deleteOperator": waitsForDelivery,
 	"writeOperatorDelegation": waitsForDelivery, "endOperatorDelegation": waitsForDelivery,
 
-	// api/openapi.yaml, what raises no mark.
+	// openapi.yaml, what raises no mark.
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
 	"oauthFormCallback":   "sets a cookie and redirects to oauthCallback",
 	"issueSessionHandoff": "stores a handoff", "redeemSessionHandoff": "opens a session",
@@ -179,10 +183,10 @@ var feedClassification = map[string]string{
 	"addAppKey": "writes app_keys", "deleteAppKey": "writes app_keys",
 	"putModelKey": "writes model_keys and the cluster's Machine API", "deleteModelKey": "writes model_keys and the cluster's Machine API",
 	"grantInstallationBotHosting": relayed, "withdrawInstallationBotHosting": relayed,
-	// api/machine.yaml, what waits.
+	// machine.yaml, what waits.
 	"createManagedBot": waitsForDelivery, "admitBotEnrollment": waitsForDelivery + " when it admits a new bot or replaces a supervisor's",
 	"enrollStandaloneBot": waitsForDelivery,
-	// api/machine.yaml, what raises no mark.
+	// machine.yaml, what raises no mark.
 	"exchangeToken": "mints a token", "exchangeClientAssertion": "mints a token",
 	"introspectIssuedToken": "reads", "mintBotAccessToken": "mints a token",
 	"reportProvisioningState": "writes bots.provisioning_state, which no trigger watches",
@@ -210,10 +214,10 @@ var feedClassification = map[string]string{
 // operation is a decision about a route that is gone.
 func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	written := map[string]string{}
-	for _, spec := range []string{"../../api/openapi.yaml", "../../api/machine.yaml",
-		filepath.Join(pinnedModuleDir(t, "github.com/garamsh/garam/bot/api"), "cluster-connection", "v1alpha1", "openapi.yaml")} {
-		raw, err := os.ReadFile(spec)
-		require.NoError(t, err)
+	clusterConnection, err := os.ReadFile(filepath.Join(pinnedModuleDir(t, "github.com/garamsh/garam/bot/api"),
+		"cluster-connection", "v1alpha1", "openapi.yaml"))
+	require.NoError(t, err)
+	for _, raw := range [][]byte{garamapi.OpenAPI, garamapi.Machine, clusterConnection} {
 		var doc struct {
 			Paths map[string]map[string]struct {
 				OperationID string `yaml:"operationId"`

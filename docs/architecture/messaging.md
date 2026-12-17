@@ -229,7 +229,7 @@ the listener authenticated for everything a caller posted, and garam's
 own issuer for the cross-organization refusal it writes under the
 intended recipient's identity, whose content keeps that stored sender.
 ADR-0101 §What a verifier checks is the contract a verifier holds garam
-to; `platform/api/machine.yaml` is authoritative for the claim's members
+to; garam's `api/machine.yaml` is authoritative for the claim's members
 and the key-set route.
 
 The keys are rows of their own, never deleted. With no provider
@@ -310,7 +310,7 @@ receives them
 - **A message to a bot that never polls** is kept as any undelivered
   message is, and deleted by the thirty-day sweep; its sender's status
   read then answers 404, as for every swept message.
-- `platform/api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
+- garam's `api/machine.yaml` §pollBotMailbox and §ackBotMailbox are
   authoritative for the routes' members, statuses and challenge.
 
 ## Enrollment does not confer message trust
@@ -343,5 +343,5 @@ signed hand-outs or ADR-0101's issuer contract.
 
 ADR-0101 stands but for where its keys are held, which ADR-0104
 supersedes. `platform/internal/message/signing.go` and
-`platform/api/machine.yaml` §message implement signed hand-outs and the
+garam's `api/machine.yaml` §message implement signed hand-outs and the
 public key set; ADR-0102 introduces no new message channel.

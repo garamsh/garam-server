@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	garamapi "github.com/garamsh/garam/api"
 )
 
 // startLoginWith posts the provider login form with next, as the
@@ -69,8 +70,10 @@ func TestLoginWithReturnPath_LandsOnTheConsolePathItWasStartedFor(t *testing.T) 
 // octet_length the oauth_states check holds.
 const maxReturnPath = 2048
 
-// returnPathVectors is testdata/return-path-vectors.json, the table the
-// console's TypeScript rule is tested against too.
+// returnPathVectors is garam's return-path-vectors.json, read from the
+// github.com/garamsh/garam/api module at the version go.mod pins
+// (ADR-0333): the table the console's TypeScript rule is tested against
+// too.
 type returnPathVectors struct {
 	Vectors []struct {
 		Name     string `json:"name"`
@@ -91,10 +94,8 @@ type returnPathVectors struct {
 // lib/platform-sdk-ts/src/__tests__/return-path.test.ts; the accepted
 // vectors are the control for the dropped ones.
 func TestLoginWithReturnPath_HoldsTheSharedVectors(t *testing.T) {
-	raw, err := os.ReadFile("testdata/return-path-vectors.json")
-	require.NoError(t, err)
 	var table returnPathVectors
-	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NoError(t, json.Unmarshal(garamapi.ReturnPathVectors, &table))
 	require.NotEmpty(t, table.Vectors)
 
 	for _, v := range table.Vectors {

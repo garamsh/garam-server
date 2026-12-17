@@ -405,7 +405,7 @@ instead is who signs them
 - **That authority's certificate is `GARAM_MACHINE_SERVER_ROOT_FILE`,
   and garam hands it beside every credential it issues**
   (`serverRootPem` in the bot-token mint answer and the standalone
-  enrollment answer, `platform/api/machine.yaml`). It is public, it is
+  enrollment answer, garam's `api/machine.yaml`). It is public, it is
   read once at startup, and it must be the root the pair above chains to
   — a mismatch reaches every caller and works for none. A deployment
   writing an adapter's files takes that same `serverRootPem` for

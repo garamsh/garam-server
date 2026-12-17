@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	neturl "net/url"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -21,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	garamapi "github.com/garamsh/garam/api"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -118,8 +118,7 @@ func TestServer_ExchangesASupervisorsCredentialForAToken(t *testing.T) {
 // too, so a file that failed to parse into paths could not pass as one
 // listing none.
 func TestSpecification_EveryOperationButTheExemptOnesTakesAToken(t *testing.T) {
-	raw, err := os.ReadFile("../../api/machine.yaml")
-	require.NoError(t, err)
+	raw := garamapi.Machine
 	var spec struct {
 		Paths map[string]map[string]struct {
 			OperationID string                `yaml:"operationId"`

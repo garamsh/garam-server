@@ -34,8 +34,8 @@ build:
 # the browser API is lib/platform-sdk-go's, and the commands derived
 # from it garam-cli's (ADR-0132).
 gen:
-	$(OAPI_CODEGEN) --config api/oapi-codegen.yaml api/openapi.yaml
-	$(OAPI_CODEGEN) --config api/machine-codegen.yaml api/machine.yaml
+	$(OAPI_CODEGEN) --config api/oapi-codegen.yaml $(GARAM_API)/openapi.yaml
+	$(OAPI_CODEGEN) --config api/machine-codegen.yaml $(GARAM_API)/machine.yaml
 	$(OAPI_CODEGEN) --config api/cluster-connection-codegen.yaml $(CLUSTER_CONNECTION_SPEC)
 	$(SQLC) generate
 	$(MOCKERY)
@@ -52,12 +52,23 @@ GEN_PATHS := $(shell { sed -n 's|^output: ||p' api/oapi-codegen.yaml api/machine
 check-gen:
 	$(go-check-gen)
 
+# pinned-module-dir answers the folder, in the module cache, of the
+# module go.mod pins at the path it is given, downloading it first.
+pinned-module-dir = $(shell go mod download -json $(1) | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')
+
+# The browser API's and the machine API's specifications are garam's,
+# openapi.yaml and machine.yaml in the github.com/garamsh/garam/api
+# module, read at the version go.mod pins; gen reads them in the module
+# cache and no copy is kept (ADR-0333). The lookup runs only when gen
+# does.
+GARAM_API = $(call pinned-module-dir,github.com/garamsh/garam/api)
+
 # cluster-connection v1alpha1's specification is garam's,
 # bot/api/cluster-connection/v1alpha1/openapi.yaml, read from the
 # github.com/garamsh/garam/bot/api module at the version go.mod pins;
 # gen reads it in the module cache and no copy is kept (ADR-0196,
 # ADR-0333). The lookup runs only when gen does.
-CLUSTER_CONNECTION_SPEC = $(shell go mod download -json github.com/garamsh/garam/bot/api | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')/cluster-connection/v1alpha1/openapi.yaml
+CLUSTER_CONNECTION_SPEC = $(call pinned-module-dir,github.com/garamsh/garam/bot/api)/cluster-connection/v1alpha1/openapi.yaml
 
 # The stack the suites below run against: postgres, the openbao
 # `integration` signs against, and the backend policy-service asks the

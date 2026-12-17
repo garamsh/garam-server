@@ -263,12 +263,12 @@ admits a caller to it is [api-surface.md](./api-surface.md).
 
 - `platform/internal/api` — the browser-facing listener's handlers,
   implementing the ServerInterface generated from
-  `platform/api/openapi.yaml` (ADR-0004). It composes the organizations,
+  garam's `api/openapi.yaml` (ADR-0004). It composes the organizations,
   users, sign-in, bots, operators and messaging domains and the watch
   boundary.
 - `platform/internal/machineapi` — the machine listener's handlers,
   implementing the ServerInterface generated from
-  `platform/api/machine.yaml` (ADR-0019). It composes the bots,
+  garam's `api/machine.yaml` (ADR-0019). It composes the bots,
   operators, messaging and machine-identity domains and the watch
   boundary.
 - `platform/internal/cli` — the cobra commands and the composition root

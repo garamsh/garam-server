@@ -90,7 +90,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   `getInstanceDeclaration`, `putInstanceDeclaration` (a new identifier,
   or the next generation of a live one) and
   `deleteInstanceDeclaration`, which tombstones, each under the
-  instance's path. `platform/api/openapi.yaml` §instance is
+  instance's path. garam's `api/openapi.yaml` §instance is
   authoritative for them. Each write is the next generation, and a
   tombstone is a delete at the next generation carrying the identifier
   alone. Deleting the instance, or the installation it is an instance

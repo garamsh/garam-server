@@ -204,7 +204,7 @@ installation, since no member made them.
   `/v1/orgs/{org}/installations/{installation}/instances`; the bot
   domain's declarations and report hang from an instance there
   ([bots.md](./bots.md)).
-  `platform/api/openapi.yaml` §app, §installation and §instance are
+  garam's `api/openapi.yaml` §app, §installation and §instance are
   authoritative for them. An instance of another installation is
   answered 404, as one that is not there is. An app the organization
   may not install is answered as one it cannot see.

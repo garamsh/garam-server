@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	garamapi "github.com/garamsh/garam/api"
 )
 
 // reasonPackages are the packages whose refusals carry a reason to the
@@ -64,12 +65,13 @@ func reasonConstants(t *testing.T) []string {
 	return codes
 }
 
-// documentedReasons reads the codes api/openapi.yaml lists under
+// documentedReasons reads the codes openapi.yaml lists under
 // `Error.reason`: every backticked snake_case word in its description.
+// The specification is garam's, read from the github.com/garamsh/garam/api
+// module at the version go.mod pins (ADR-0333).
 func documentedReasons(t *testing.T) []string {
 	t.Helper()
-	raw, err := os.ReadFile("../../api/openapi.yaml")
-	require.NoError(t, err)
+	raw := garamapi.OpenAPI
 	var spec struct {
 		Components struct {
 			Schemas map[string]struct {

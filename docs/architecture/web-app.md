@@ -66,7 +66,7 @@ leaves the two standing where it supersedes that ADR.
 responsible for and where its boundary falls.** Five artifacts already
 own things a reader might come here for, and none of them is restated:
 
-- `platform/api/openapi.yaml` is the source of truth for every operation
+- garam's `api/openapi.yaml` is the source of truth for every operation
   the application calls ([ADR-0004](./adr/0004-openapi-first-api.md)),
   and `platform-web/src/types/api.ts` is generated from it rather than
   written ([ADR-0019](./adr/0019-machine-openapi-spec.md)).
@@ -385,10 +385,10 @@ English of `message`. That text reaches a person only quoted inside
 the generic sentence for a refusal nothing maps.
 
 **It checks what it hands back.** Every read gives the seam a parser
-for what `platform/api/openapi.yaml` says the operation carries, so a
+for what garam's `api/openapi.yaml` says the operation carries, so a
 body that does not match is refused there rather than reaching a page as
 a field nothing proved. A parser may demand no key that operation does
-not carry either, so no field `platform/api/openapi.yaml` does not
+not carry either, so no field garam's `api/openapi.yaml` does not
 describe can be what the console refuses a body for. A value it can: a
 GRN field the console cannot read is refused here rather than thrown at
 whichever page reached it first. That refusal is a third answer beside
@@ -673,7 +673,7 @@ The boundary is as much of the responsibility as the contents.
   [ADR-0036](./adr/0036-a-secret-in-garam-is-a-reference-not-a-value.md)
   names the console when it says so.
 - **Owns no schema.** `platform-web/src/types/api.ts` is generated from
-  `platform/api/openapi.yaml`, so a change to what an operation carries
+  garam's `api/openapi.yaml`, so a change to what an operation carries
   starts in the specification and arrives here (ADR-0004, ADR-0019).
 - **Its probes read nothing outside the process.** Neither answer
   reads the API or the filesystem, so a backend outage takes no replica
@@ -865,7 +865,7 @@ The rest bear on it without being about it:
   every org-scoped request, so the interface decides none and asks the
   server instead
 - [ADR-0004](./adr/0004-openapi-first-api.md) —
-  `platform/api/openapi.yaml` is the source of truth the client's types
+  garam's `api/openapi.yaml` is the source of truth the client's types
   are generated from
 - [ADR-0005](./adr/0005-server-side-sessions.md) — a session is a row
   and the cookie carries only a token naming it

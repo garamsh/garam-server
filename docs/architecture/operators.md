@@ -74,7 +74,7 @@ the identifier, and the update writes those two columns and nothing
 keyed on the GRN, so its keys and their tokens stand as they were. It
 is authorized on `iam:operator.update`, which grants nothing and
 withdraws nothing. The
-bounds are `platform/api/openapi.yaml` §OperatorName and
+bounds are garam's `api/openapi.yaml` §OperatorName and
 §OperatorDescription, which is authoritative for them, and 000025 holds
 the same ones. There is a delete, and it is the one write here that
 takes something away (ADR-0070). It leaves the identifier holding
@@ -139,7 +139,7 @@ among them, to these terms.
   hands a hosted operator (§Delegated operation authority), not a
   statement of which identities are one Operator.
 
-`platform/api/openapi.yaml` §Operator and §OperatorRegistration are
+garam's `api/openapi.yaml` §Operator and §OperatorRegistration are
 authoritative for the pair's wire.
 
 ## Issued PEM identity
@@ -152,7 +152,7 @@ removed the shared-secret exchange beside it. The registration,
 identifier and permissions remain, and the
 Operator's single-mode cutover is its own repository's (Operator
 ADR-0068).
-`platform/api/openapi.yaml` §issueOperatorKey, §listOperatorKeys and
+garam's `api/openapi.yaml` §issueOperatorKey, §listOperatorKeys and
 §revokeOperatorKey are authoritative for the key routes' wire.
 
 - **A key is issued by `issueOperatorKey`; registering issues none.**
@@ -414,8 +414,8 @@ be read from current state is unavailable and never an answer. A
 reference is not a restart capability: restarting an applied revision
 is lifecycle authority (ADR-0078).
 
-The routes and their wire forms are `platform/api/openapi.yaml`
-§operator and `platform/api/machine.yaml` §authority, which are
+The routes and their wire forms are garam's `api/openapi.yaml`
+§operator and garam's `api/machine.yaml` §authority, which are
 authoritative for them; the browser-facing listener's carry the
 `operation-authority.v1` contract version (ADR-0079), and the machine
 listener's `operation-authority.v2` (ADR-0100, ADR-0118). A release that
@@ -468,7 +468,7 @@ originates — the caller obtains that
 bot's proof, compares the epoch with the one it expects, and asks
 again after a long wait; it never reuses a proof across decisions. The
 route, its fields and its refusal statuses are
-`platform/api/machine.yaml` `introspectController`, which is
+garam's `api/machine.yaml` `introspectController`, which is
 authoritative for them.
 
 **Each token is proven by the route for its kind.** These are
