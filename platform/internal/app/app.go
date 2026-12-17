@@ -209,14 +209,10 @@ func (s Scope) IsOrganization() bool { return len(s.projects) == 0 }
 // Installation is one app installed in one organization.
 type Installation struct {
 	GRN grn.GRN
-	// Organization is the organization that owns the installation, and
-	// the zero GRN for a person's own (User), as an installation has one
-	// owner (ADR-0250).
+	// Organization is the organization that owns the installation; no
+	// person owns one (ADR-0323).
 	Organization grn.GRN
-	// User is the person that owns the installation of the default
-	// cluster of their own; the zero GRN for an organization's.
-	User grn.GRN
-	App  grn.GRN
+	App          grn.GRN
 	// Incarnation tells this installation from an earlier one of the
 	// same app, which held the same GRN.
 	Incarnation string
@@ -341,12 +337,8 @@ func (p DetailsPatch) Kind() *string { return p.kind }
 // it is a data carrier.
 type Instance struct {
 	GRN grn.GRN
-	// Organization owns the instance, and is the zero GRN for a person's
-	// own instance (User): an instance has one owner (ADR-0250).
+	// Organization owns the instance; no person owns one (ADR-0323).
 	Organization grn.GRN
-	// User is the person that owns the instance, the zero GRN for an
-	// organization's.
-	User grn.GRN
 	// Installation is the installation the instance is a copy of, and
 	// its parent in every decision.
 	Installation grn.GRN
@@ -364,14 +356,6 @@ type Instance struct {
 	Kind string
 }
 
-// Owner is the organization or the person that owns the instance.
-func (i *Instance) Owner() grn.GRN {
-	if i.User != (grn.GRN{}) {
-		return i.User
-	}
-	return i.Organization
-}
-
 // NewInstance records that installation has an instance under an
 // identifier garam mints. createdBy is the member creating it, and
 // details what it says about the instance; a name it leaves out is the
@@ -381,18 +365,13 @@ func NewInstance(installation *Installation, createdBy grn.GRN, details DetailsP
 	if _, err := rand.Read(b); err != nil {
 		return nil, errorx.Wrap(err, "instance: mint identifier", errorx.KindInternal)
 	}
-	segment, err := installation.OwnerSegment()
+	g, err := InstanceGRN(installation.Organization, hex.EncodeToString(b))
 	if err != nil {
-		return nil, err
-	}
-	g := grn.New(segment, InstanceType, hex.EncodeToString(b))
-	if err := g.Validate(); err != nil {
 		return nil, errorx.Wrap(err, "instance: identifier", errorx.KindInternal)
 	}
 	i := &Instance{
 		GRN:          g,
 		Organization: installation.Organization,
-		User:         installation.User,
 		Installation: installation.GRN,
 		CreatedBy:    createdBy,
 		CreatedAt:    time.Now().UTC(),

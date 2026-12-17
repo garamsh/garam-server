@@ -455,8 +455,7 @@ func installationToAPI(i *app.Installation, botHosting bool) apigen.Installation
 	}
 	return apigen.Installation{
 		Grn:         i.GRN.String(),
-		OrgGrn:      ownerText(i.Organization),
-		UserGrn:     optionalOwnerText(i.User),
+		OrgGrn:      i.Organization.String(),
 		AppGrn:      i.App.String(),
 		Incarnation: i.Incarnation,
 		Projects:    projects,

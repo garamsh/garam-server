@@ -2142,12 +2142,10 @@ ADRs:
   built in part (#2765)
 - [0250](./adr/0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)
   — a person has a default-cluster instance of their own, written on
-  their first placement and owned through `user_grn`; their bots run in
-  the namespace `user-<id>` that the one `grn.NamespaceOf` gives, under
-  the plan table's personal plan (tentative, settings only), placed
-  through `/me/default-cluster/declarations`; amends 0246 and 0247
-  where they say only organizations hold one; accepted, built in part
-  (#2766; own cluster 0254, desktop #2772)
+  their first placement and owned through the person, their bots in a
+  namespace of their own under the plan table's personal plan; amends
+  0246 and 0247 where they say only organizations hold one; superseded
+  by 0323, and removed (#2988)
 - [0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)
   — a registered personal bot is a SOUL its owner hands an organization
   by a handshake (requested, invited, active, ended) and nothing else
@@ -2160,12 +2158,11 @@ ADRs:
   part 1)
 - [0252](./adr/0252-the-desktop-places-a-personal-bot-on-the-default-cluster-through-the-me-route-and-says-what-a-cluster-cannot-host.md)
   — the desktop places a personal bot on the default cluster from the
-  bot's screen through `/me/default-cluster/declarations`, writing the
-  Bot object in the person's `user-<id>` namespace with who the bot is
-  and its bot and hosts, leaving out and saying what a cluster cannot
-  host (the hub, PC-served tools, secrets, services, harness accounts,
-  the home workspace), the bot of this PC unchanged; accepted, built
-  (#2772)
+  bot's screen, writing the Bot object in the person's namespace with
+  who the bot is and its bot and hosts, leaving out and saying what a
+  cluster cannot host (the hub, PC-served tools, secrets, services,
+  harness accounts, the home workspace), the bot of this PC unchanged;
+  superseded by 0323 (#2989)
 - [0253](./adr/0253-a-bot-reaches-no-other-principals-workspace-by-path-in-any-workspace-kind-and-what-the-pc-cannot-close-is-shown-on-its-status.md)
   — a bot reaches no other principal's workspace by path in any
   workspace kind: the host sandbox refuses a read-only path or socket
@@ -2174,10 +2171,10 @@ ADRs:
   accepted (#2778; display #2779, owner's access #2781)
 - [0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)
   — a person registers a cluster of their own by installing
-  `garam-bot-connector` for themselves under `/me/installations`, makes
-  its instances and places a personal bot on one in any namespace,
-  decided by the person with no policy asked, so only an app that
-  requests no action; adds to 0250; accepted (#2771; desktop placement #2787)
+  `garam-bot-connector` for themselves, makes its instances and places
+  a personal bot on one in any namespace, decided by the person with no
+  policy asked, so only an app that requests no action; adds to 0250;
+  superseded by 0323, and removed (#2988)
 - [0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)
   — a registered bot reads, takes and answers its mail with a credential
   of its own (`garam_rbt_`, garam keeps its hash, the owner collects it
@@ -2564,9 +2561,9 @@ ADRs:
 - [0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)
   — a personal bot runs only on its owner's PC, and only an
   organization owns an installation, an instance, a cluster and a
-  declaration on one; the `/me` cluster routes and the namespace
-  `user-<id>` are removed (#2988, #2989); supersedes 0250, 0252 and
-  0254; accepted (#2481)
+  declaration on one; the routes by which a person held a cluster and
+  their bots' namespace on it are removed (#2988, #2989); supersedes
+  0250, 0252 and 0254; accepted (#2481)
 - [0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)
   — garam.sh offers no bot cluster in the first release: an
   organization's bot runs on a cluster it registered and operates or on

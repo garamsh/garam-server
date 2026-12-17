@@ -43,7 +43,7 @@ type AppKey struct {
 
 type Installation struct {
 	Grn             string
-	OrgGrn          pgtype.Text
+	OrgGrn          string
 	AppGrn          string
 	Incarnation     pgtype.UUID
 	Scope           string
@@ -52,12 +52,11 @@ type Installation struct {
 	CreatedAt       pgtype.Timestamptz
 	RevokedAt       pgtype.Timestamptz
 	AcceptedActions []string
-	UserGrn         pgtype.Text
 }
 
 type Instance struct {
 	Grn             string
-	OrgGrn          pgtype.Text
+	OrgGrn          string
 	CreatedBy       string
 	CreatedAt       pgtype.Timestamptz
 	Name            string
@@ -65,5 +64,4 @@ type Instance struct {
 	InstallationGrn string
 	Kind            string
 	Metered         bool
-	UserGrn         pgtype.Text
 }
