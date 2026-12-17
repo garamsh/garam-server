@@ -61,19 +61,6 @@ pub const BARE_APP: Named = ("Iam::Installation", "grn:acme/iam/installation/bar
 /// What `OPERATOR` and `GLOBEX_OPERATOR` hold.
 pub const HELD: [&str; 2] = ["iam:bot.activate", "iam:bot.configure"];
 
-/// Acme's supervisor, holding `BOT`.
-pub const SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/host");
-/// Acme's supervisor fed with no bot.
-pub const IDLE_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/idle");
-/// Acme's supervisor fed holding `RIVAL`, a bot of globex.
-pub const MISFED_SUPERVISOR: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/misfed");
-/// A bot of acme the store holds no entity for.
-pub const GHOST: Named = ("Iam::Bot", "grn:acme/iam/bot/ghost");
-/// Acme's supervisor fed holding `GHOST`.
-pub const GHOST_HOLDER: Named = ("Iam::Supervisor", "grn:acme/iam/supervisor/ghost");
-/// Globex's supervisor, holding `RIVAL`.
-pub const GLOBEX_SUPERVISOR: Named = ("Iam::Supervisor", "grn:globex/iam/supervisor/host");
-
 pub struct World {
     pub engine: Engine,
     pub entities: Entities,
@@ -214,14 +201,6 @@ fn installation_of(named: Named, org: Named, members: Named, operations: Option<
     entity(named, attrs, &[members, org])
 }
 
-fn supervisor(named: Named, org: Named, members: Named, bot: Option<Named>) -> Value {
-    let mut attrs = json!({"org": {"__entity": parent(org)}});
-    if let Some(bot) = bot {
-        attrs["bot"] = json!({"__entity": parent(bot)});
-    }
-    entity(named, attrs, &[members, org])
-}
-
 fn entity(named: Named, attrs: Value, parents: &[Named]) -> Value {
     let parents: Vec<Value> = parents.iter().copied().map(parent).collect();
     json!({"uid": parent(named), "attrs": attrs, "parents": parents})
@@ -258,11 +237,6 @@ fn directory_with_orgs(acme: Value, globex: Value) -> Value {
             GLOBEX_MEMBERS,
             Some(&["iam:bot.host"]),
         ),
-        supervisor(SUPERVISOR, ACME, ACME_MEMBERS, Some(BOT)),
-        supervisor(IDLE_SUPERVISOR, ACME, ACME_MEMBERS, None),
-        supervisor(MISFED_SUPERVISOR, ACME, ACME_MEMBERS, Some(RIVAL)),
-        supervisor(GLOBEX_SUPERVISOR, GLOBEX, GLOBEX_MEMBERS, Some(RIVAL)),
-        supervisor(GHOST_HOLDER, ACME, ACME_MEMBERS, Some(GHOST)),
         entity(ENG, org(ACME), &[ACME]),
         entity(WEB, org(ACME), &[ACME]),
         entity(API, org(ACME), &[ACME]),

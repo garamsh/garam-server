@@ -14,8 +14,8 @@ use crate::role_link::RoleLink;
 use crate::system_tier;
 
 /// The entity types whose reach is a system policy's alone: a hosted
-/// operator and a standalone host's supervisor.
-const NO_PERMIT: [&str; 2] = ["Iam::Operator", "Iam::Supervisor"];
+/// operator.
+const NO_PERMIT: [&str; 1] = ["Iam::Operator"];
 
 /// The action that sends, the one a send across organizations is
 /// asked as (ADR-0147).
@@ -142,10 +142,9 @@ impl Engine {
 
     /// Composes for one principal. No organization `permit` reaches an
     /// `Iam::Operator`, whose reach is its delegation alone (ADR-0146
-    /// §A hosted operator's delegation), or an `Iam::Supervisor`, whose
-    /// reach is the bot it holds (ADR-0164), so their composition
-    /// holds the organization's `forbid`s and no `permit`, whatever the
-    /// text of a `permit` says.
+    /// §A hosted operator's delegation), so its composition holds the
+    /// organization's `forbid`s and no `permit`, whatever the text of a
+    /// `permit` says.
     pub fn compose_for(
         &self,
         principal: &EntityUid,

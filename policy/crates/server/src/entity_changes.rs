@@ -72,7 +72,6 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
                 members: upsert.members.as_ref().map(uid).transpose()?,
                 parents: upsert.parents.iter().map(uid).collect::<Result<_, _>>()?,
                 operations: upsert.operations.clone(),
-                bot: upsert.bot.as_ref().map(uid).transpose()?,
             },
         )
         .map_err(Fault::Entity),

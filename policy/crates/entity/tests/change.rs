@@ -164,31 +164,6 @@ fn operations_belong_to_an_operator_alone() {
 }
 
 #[test]
-fn a_supervisor_states_the_bot_it_holds_and_no_other_type_does() {
-    let host = uid("Iam::Supervisor", "grn:acme/iam/supervisor/host");
-    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
-    let with = |bot: Option<EntityUid>| Upsert {
-        org: acme(),
-        parents: vec![uid("Iam::OrgMembers", ACME), uid("Iam::Org", ACME)],
-        bot,
-        ..Upsert::default()
-    };
-
-    let held = put(host.clone(), with(Some(bot.clone())));
-    assert!(held.is_ok(), "{held:?}");
-    let none = put(host, with(None));
-    assert!(none.is_ok(), "{none:?}");
-
-    let on_a_bot = put(bot.clone(), with(Some(bot.clone())));
-    assert!(
-        matches!(on_a_bot, Err(Error::Attribute("bot"))),
-        "{on_a_bot:?}"
-    );
-    let control = put(bot, with(None));
-    assert!(control.is_ok(), "{control:?}");
-}
-
-#[test]
 fn an_agent_is_refused_as_the_bot_it_was_renamed_to_is_not() {
     let members = vec![uid("Iam::OrgMembers", ACME), uid("Iam::Org", ACME)];
 

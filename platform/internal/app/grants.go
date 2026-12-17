@@ -41,7 +41,7 @@ var Floor = []string{
 	"iam:policy.detach", "iam:policy.delete", "iam:permit.write",
 	"iam:operator.register", "iam:operator.update", "iam:operator.delete",
 	"iam:operator.reissue", "iam:operator.delegate",
-	"iam:bot.enroll", "iam:bot.create", "iam:bot.recover", "iam:bot.replace",
+	"iam:bot.create", "iam:bot.recover", "iam:bot.replace",
 	"iam:bot.activate",
 	"iam:app.create", "iam:app.update", "iam:app.delete",
 	"iam:installation.create", "iam:installation.update", "iam:installation.delete",

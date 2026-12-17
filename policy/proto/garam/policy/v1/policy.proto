@@ -207,8 +207,8 @@ message EntityRef {
 }
 
 // EntityUpsert is what an entity now is. It carries containment and
-// membership, and two attributes of the one type each belongs to
-// (ADR-0138, ADR-0146, ADR-0164).
+// membership, and the one attribute of the types it belongs to
+// (ADR-0138, ADR-0146).
 message EntityUpsert {
   // org is required of every resource type, and an `Org` names itself.
   EntityRef org = 1;
@@ -226,11 +226,10 @@ message EntityUpsert {
   // may be the principal of, and an upsert of any other type that
   // holds one is refused. Left empty, the `Operator` holds none.
   repeated string operations = 5;
-  // bot is the bot a `Supervisor` holds (ADR-0164), stored as its
-  // `bot` attribute (ADR-0203). It is a `Bot`, and an upsert of any
-  // other type that names one is refused. Left unset, the `Supervisor`
-  // holds none.
-  EntityRef bot = 6;
+  // Field 6 held the bot a standalone host's supervisor held until
+  // garam ADR-0337 withdrew the supervisor (#3081).
+  reserved 6;
+  reserved "bot";
 }
 
 // EntityDelete says the owner no longer has the entity.

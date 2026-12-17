@@ -573,10 +573,6 @@ and not in the same place on every surface.
     through the one function they all call
     (`platform/internal/operator/authority_service.go`,
     `AuthorizeDelegation`), and that check is all of their authority.
-  - `iam:bot.enroll` is put to no operation's check: nothing runs it
-    since garam ADR-0337, and until garam#3081 takes it out of garam's
-    catalogue it is answered from the policy service's decision as any
-    action is.
 
   So `unknown` is answered exactly where a delegation grant is left to
   decide, and nowhere else.
@@ -606,9 +602,7 @@ and not in the same place on every surface.
   - **An action decided past the check is explained no further than
     its decision**: the mint-decided actions and
     `iam:operator.delegate` answer `checkPermissions`' decision with no
-    grounds, since their operation is what decides; `iam:bot.enroll`,
-    which no operation decides any more, is explained by the policy
-    service like any action. An action garam
+    grounds, since their operation is what decides. An action garam
     does not define is answered deny as such.
 - **Who holds an action is a list read on `iam:org.member-list`.**
   `listPermissionHolders` puts one pair to the policy service for each

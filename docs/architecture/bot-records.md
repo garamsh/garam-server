@@ -480,13 +480,18 @@ supervisor's token, since none is issued.
   names the supervisor's GRN, which nothing authenticates as, so it
   activates no generation and mints no token; an administrator deletes
   it as any bot. The migration counts such bots in a notice and
-  touches none.
-- **The audit record stays.** Credential events recorded for a
-  supervisor stay readable on `listCredentialEvents`, which still takes
-  a supervisor's GRN as its subject; nothing records a new one
+  touches none. Since garam#3081 the catalogue declares no
+  `supervisor` type, so such an assignment no longer parses and the
+  organization's bot list and that bot's read answer an internal
+  error; what becomes of these rows waits on garam-server#42.
+- **The audit record stays stored.** Credential events recorded for a
+  supervisor stay in `audit_credential_events`, and nothing records a
+  new one. Since garam#3081 `listCredentialEvents` refuses a
+  supervisor's GRN as an undeclared subject, so they are not read
+  back; garam-server#42 decides whether they are
   ([machine-identity.md](./machine-identity.md) §Credential events).
-- **The policy manifests are inert.** `Iam::Supervisor`,
-  `supervisor-bot-activate` and `iam:bot.enroll` stay in `policy/`
-  until garam#3081 takes them out of garam's catalogue; the platform
-  feeds no supervisor and no route checks `iam:bot.enroll`
+- **The policy manifests followed.** The supervisor entity, its
+  system policy and the action that approved a standalone host left
+  `policy/` and garam's catalogue with garam#3081; policy migration
+  000007 deletes any supervisor the store still held
   ([authz.md](./authz.md) §Supervisors).
