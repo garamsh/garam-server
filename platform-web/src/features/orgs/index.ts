@@ -34,6 +34,12 @@ export {
 } from "./api/apps";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
+  readTrustPolicy,
+  type InstanceTrustPolicy,
+  type TrustPolicySpec,
+  type TrustPolicyView,
+} from "./api/trust-policy";
+export {
   readBotPlugins,
   type BotPlugin,
   type BotPluginWrite,

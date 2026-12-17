@@ -7,7 +7,12 @@ import {
 import { Banner } from "@garam/design/components/banner";
 import { CopyId } from "@/components/copy-id";
 import { DescriptionList } from "@/components/description-list";
-import { getOrg, getOrgDeletionPreview, listModelKeys } from "@/features/orgs";
+import {
+  getOrg,
+  getOrgDeletionPreview,
+  listModelKeys,
+  readTrustPolicy,
+} from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { PageHeader } from "../../../_components/page-header";
@@ -19,6 +24,7 @@ import {
 } from "./_components/delete-org-dialog";
 import { ModelKeys } from "./_components/model-keys";
 import { RenameOrgForm } from "./_components/rename-org-form";
+import { TrustedSigners } from "./_components/trusted-signers";
 
 /** Head metadata for the settings route; Next.js reads it by name. */
 export const metadata: Metadata = { title: "Settings — garam" };
@@ -29,7 +35,7 @@ const TITLE = "Settings";
 
 /**
  * The organization's own settings: its name, its model keys for the
- * default cluster, and a danger zone that deletes it. The page asks the server once whether the caller may
+ * default cluster, its trusted signers, and a danger zone that deletes it. The page asks the server once whether the caller may
  * rename and delete, and leaves a control out only on an explicit
  * deny; an unanswered check renders it and the API refuses (ADR-0103).
  *
@@ -38,15 +44,17 @@ const TITLE = "Settings";
  */
 export default async function OrgSettingsPage({ params }: Params) {
   const { org } = await params;
-  const [organization, permissions, preview, modelKeys] = await Promise.all([
-    getOrg(org),
-    checkPermissions(org, {
-      rename: { action: "iam:org.update" },
-      delete: { action: "iam:org.delete" },
-    }),
-    getOrgDeletionPreview(org),
-    listModelKeys(org),
-  ]);
+  const [organization, permissions, preview, modelKeys, trustPolicy] =
+    await Promise.all([
+      getOrg(org),
+      checkPermissions(org, {
+        rename: { action: "iam:org.update" },
+        delete: { action: "iam:org.delete" },
+      }),
+      getOrgDeletionPreview(org),
+      listModelKeys(org),
+      readTrustPolicy(org),
+    ]);
 
   if (organization.status === "unreachable") {
     return (
@@ -111,6 +119,29 @@ export default async function OrgSettingsPage({ params }: Params) {
                     <p className="text-muted-foreground">
                       garam could not read the model keys, or seals them for no
                       cluster here.
+                    </p>
+                  ),
+              },
+            ]),
+        // The organization's trusted signers (garam-server#45), edited
+        // only while some cluster lets garam write its TrustPolicy.
+        ...(trustPolicy.status === "forbidden"
+          ? []
+          : [
+              {
+                id: "trusted-signers",
+                title: "Trusted signers",
+                content:
+                  trustPolicy.status === "ok" ? (
+                    <TrustedSigners
+                      org={org}
+                      view={trustPolicy.data}
+                      canWrite={permissions.get("rename") !== "denied"}
+                    />
+                  ) : (
+                    <p className="text-muted-foreground">
+                      garam could not read the trusted signers, or keeps none
+                      here.
                     </p>
                   ),
               },

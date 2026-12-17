@@ -128,6 +128,15 @@ func (q *Queries) DeleteInstallationBotTokens(ctx context.Context, installationG
 	return err
 }
 
+const deleteTrustPolicy = `-- name: DeleteTrustPolicy :exec
+DELETE FROM org_trust_policies WHERE org_grn = $1
+`
+
+func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, deleteTrustPolicy, orgGrn)
+	return err
+}
+
 const getAvailability = `-- name: GetAvailability :one
 SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
        r.observed_at AS report_observed_at
@@ -235,6 +244,22 @@ func (q *Queries) GetDeclarationPosition(ctx context.Context, grn string) (GetDe
 	return i, err
 }
 
+const getInstanceTrustPolicy = `-- name: GetInstanceTrustPolicy :one
+SELECT p.policy
+FROM instances i
+LEFT JOIN org_trust_policies p ON p.org_grn = i.org_grn
+WHERE i.grn = $1
+`
+
+// No row: the instance is gone. A null policy: its organization keeps
+// none.
+func (q *Queries) GetInstanceTrustPolicy(ctx context.Context, grn string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getInstanceTrustPolicy, grn)
+	var policy []byte
+	err := row.Scan(&policy)
+	return policy, err
+}
+
 const getLiveDeclaration = `-- name: GetLiveDeclaration :one
 SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at FROM bot_declarations WHERE instance_grn = $1 AND id = $2 AND NOT tombstoned
 `
@@ -297,6 +322,20 @@ func (q *Queries) GetReportArrival(ctx context.Context, instanceGrn string) (Get
 	var i GetReportArrivalRow
 	err := row.Scan(&i.Report, &i.ReceivedAt)
 	return i, err
+}
+
+const getTrustPolicy = `-- name: GetTrustPolicy :one
+
+SELECT policy FROM org_trust_policies WHERE org_grn = $1
+`
+
+// The trusted signers an organization keeps for its clusters
+// (garam-server#45, DECL-17).
+func (q *Queries) GetTrustPolicy(ctx context.Context, orgGrn string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getTrustPolicy, orgGrn)
+	var policy []byte
+	err := row.Scan(&policy)
+	return policy, err
 }
 
 const holdInstance = `-- name: HoldInstance :one
@@ -418,6 +457,50 @@ func (q *Queries) ListDeclarationChangesAfter(ctx context.Context, arg ListDecla
 			&i.Generation,
 			&i.Object,
 			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInstanceTrustPolicies = `-- name: ListInstanceTrustPolicies :many
+SELECT i.grn, i.name,
+       COALESCE(r.report -> 'connector' ->> 'trustPolicyAccess', '')::text AS access,
+       (r.report -> 'connector' -> 'trustPolicy')::jsonb AS policy
+FROM instances i
+JOIN bot_reports r ON r.instance_grn = i.grn
+WHERE i.org_grn = $1 AND r.report IS NOT NULL
+ORDER BY i.grn
+`
+
+type ListInstanceTrustPoliciesRow struct {
+	Grn    string
+	Name   string
+	Access string
+	Policy []byte
+}
+
+// What each instance of the organization that reported says of its
+// cluster's TrustPolicy (REP-13).
+func (q *Queries) ListInstanceTrustPolicies(ctx context.Context, orgGrn string) ([]ListInstanceTrustPoliciesRow, error) {
+	rows, err := q.db.Query(ctx, listInstanceTrustPolicies, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInstanceTrustPoliciesRow
+	for rows.Next() {
+		var i ListInstanceTrustPoliciesRow
+		if err := rows.Scan(
+			&i.Grn,
+			&i.Name,
+			&i.Access,
+			&i.Policy,
 		); err != nil {
 			return nil, err
 		}
@@ -611,6 +694,16 @@ func (q *Queries) NotifyDeclarations(ctx context.Context, instanceGrn string) er
 	return err
 }
 
+const notifyOrgDeclarations = `-- name: NotifyOrgDeclarations :exec
+SELECT pg_notify('garam_bot_declarations', grn) FROM instances WHERE org_grn = $1
+`
+
+// Wakes the held polls of every instance of the organization.
+func (q *Queries) NotifyOrgDeclarations(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, notifyOrgDeclarations, orgGrn)
+	return err
+}
+
 const placingDeclarationExists = `-- name: PlacingDeclarationExists :one
 
 SELECT id FROM bot_declarations
@@ -657,6 +750,22 @@ type PurgeDeclarationChangesParams struct {
 // in time order, so what goes is a prefix of its log.
 func (q *Queries) PurgeDeclarationChanges(ctx context.Context, arg PurgeDeclarationChangesParams) error {
 	_, err := q.db.Exec(ctx, purgeDeclarationChanges, arg.InstanceGrn, arg.Before)
+	return err
+}
+
+const putTrustPolicy = `-- name: PutTrustPolicy :exec
+INSERT INTO org_trust_policies (org_grn, policy, updated_at)
+VALUES ($1, $2, now())
+ON CONFLICT (org_grn) DO UPDATE SET policy = EXCLUDED.policy, updated_at = EXCLUDED.updated_at
+`
+
+type PutTrustPolicyParams struct {
+	OrgGrn string
+	Policy []byte
+}
+
+func (q *Queries) PutTrustPolicy(ctx context.Context, arg PutTrustPolicyParams) error {
+	_, err := q.db.Exec(ctx, putTrustPolicy, arg.OrgGrn, arg.Policy)
 	return err
 }
 

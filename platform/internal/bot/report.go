@@ -27,7 +27,8 @@ const ReportsPerInstance = 120
 // the interface names and no others (T-4). Every spec, status and
 // message is display data, kept as it came and never read (REP-9),
 // but a Bot's condition Available and connector.contactInterval
-// (ADR-0197).
+// (ADR-0197). connector.trustPolicyAccess is read only to show whether
+// the organization's trusted signers reach the cluster (REP-13).
 type Report struct {
 	ObservedAt   time.Time            `json:"observedAt"`
 	Connector    ReportConnector      `json:"connector"`
@@ -44,6 +45,45 @@ type ReportConnector struct {
 	// ContactInterval is the one member of a report garam reads besides
 	// the identifiers it filters on (REP-11).
 	ContactInterval ContactInterval `json:"contactInterval,omitempty"`
+	// TrustPolicyAccess is the connector's right on its cluster's
+	// TrustPolicy, empty where the report names none (REP-13); Access
+	// reads it.
+	TrustPolicyAccess string `json:"trustPolicyAccess,omitempty"`
+	// TrustPolicy is the cluster's policy as the connector read it,
+	// display data kept as it came (REP-9).
+	TrustPolicy json.RawMessage `json:"trustPolicy,omitempty"`
+}
+
+// Access is c's access to its cluster's TrustPolicy, none where the
+// report names none (REP-13).
+func (c ReportConnector) Access() string {
+	if c.TrustPolicyAccess == "" {
+		return TrustPolicyAccessNone
+	}
+	return c.TrustPolicyAccess
+}
+
+// checkTrustPolicy refuses an access REP-13 does not name, and a
+// policy that is not a TrustPolicy spec or that an access of none
+// could not have read. A null policy is none.
+func (c *ReportConnector) checkTrustPolicy() error {
+	if c.TrustPolicyAccess != "" && !slices.Contains(trustPolicyAccesses, c.TrustPolicyAccess) {
+		return invalidReport("REP-13: connector.trustPolicyAccess is unknown")
+	}
+	if bytes.Equal(bytes.TrimSpace(c.TrustPolicy), []byte("null")) {
+		c.TrustPolicy = nil
+	}
+	if c.TrustPolicy == nil {
+		return nil
+	}
+	if c.Access() == TrustPolicyAccessNone {
+		return invalidReport("REP-13: connector.trustPolicy is sent with no access to read it")
+	}
+	var spec TrustPolicy
+	if !bytes.HasPrefix(bytes.TrimSpace(c.TrustPolicy), []byte("{")) || json.Unmarshal(c.TrustPolicy, &spec) != nil {
+		return invalidReport("REP-13: connector.trustPolicy is not a TrustPolicy spec")
+	}
+	return nil
 }
 
 // DeclarationOutcome is what the connector made of one declaration.
@@ -101,6 +141,9 @@ func ParseReport(raw []byte) (Report, error) {
 		return Report{}, invalidReport("connector.version or connector.mode is missing or unknown")
 	case r.Connector.Namespaces == nil || r.Declarations == nil || r.Objects == nil:
 		return Report{}, invalidReport("connector.namespaces, declarations or objects is missing")
+	}
+	if err := r.Connector.checkTrustPolicy(); err != nil {
+		return Report{}, err
 	}
 	for _, o := range r.Declarations {
 		if o.ID == "" || o.Generation < 1 || !slices.Contains(outcomes, o.Outcome) {

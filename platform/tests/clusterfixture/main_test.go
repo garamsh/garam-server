@@ -75,6 +75,10 @@ func (b *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":"chosen","generation":4}`))
 	case "GET " + record + "/declarations/chosen":
 		_, _ = w.Write([]byte(`{"id":"chosen","generation":4}`))
+	case "PUT /v1/orgs/acme/trust-policy":
+		_, _ = w.Write([]byte(`{"trustPolicy":` + string(body) + `,"editable":false,"instances":[]}`))
+	case "DELETE /v1/orgs/acme/trust-policy":
+		w.WriteHeader(http.StatusNoContent)
 	case "GET " + record + "/report":
 		_, _ = w.Write([]byte(`{"instance":"` + testRecord + `","lastContactAt":"2026-11-24T12:00:01Z","report":null}`))
 	default:
@@ -289,4 +293,35 @@ func TestExpireCursors_RefusesADatabaseOffThisMachineBeforeAnything(t *testing.T
 		assert.NotContains(t, out, "u:p", name+": the connection string is not repeated")
 	}
 	assert.Empty(t, api.requests, "a refused expire-cursors reached nothing")
+}
+
+// TestTrustPolicy_KeepsTheFilesPolicyOrNoneForTheRecordsOrganization
+// holds that a spec is put and null deleted, each on the organization
+// of the record named, which is read first.
+func TestTrustPolicy_KeepsTheFilesPolicyOrNoneForTheRecordsOrganization(t *testing.T) {
+	api := &browserAPI{}
+	srv := httptest.NewServer(api)
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "policy.json")
+	require.NoError(t, os.WriteFile(policy, []byte(`{"requireSignature":true}`), 0o600))
+	none := filepath.Join(dir, "none.json")
+	require.NoError(t, os.WriteFile(none, []byte("null\n"), 0o600))
+
+	code, answer, _ := runFixture(t, srv.URL, nil, "trust-policy", testRecord, policy)
+	require.Equal(t, 0, code)
+	assert.Equal(t, map[string]any{"cluster": testRecord, "trustPolicy": map[string]any{"requireSignature": true}}, answer)
+
+	code, answer, _ = runFixture(t, srv.URL, nil, "trust-policy", testRecord, none)
+	require.Equal(t, 0, code)
+	assert.Equal(t, map[string]any{"cluster": testRecord, "trustPolicy": nil}, answer)
+
+	record := "GET /v1/orgs/acme/installations/garam-bot-connector/instances/5f60710a1b2c3d4e"
+	assert.Equal(t, []string{record, "PUT /v1/orgs/acme/trust-policy", record, "DELETE /v1/orgs/acme/trust-policy"},
+		api.requests)
+	assert.Equal(t, []string{`{"requireSignature":true}`}, api.bodies)
+
+	code, answer, _ = runFixture(t, srv.URL, nil, "trust-policy", "grn:acme/iam/instance/0000000000000000", policy)
+	assert.Equal(t, 1, code)
+	assert.Equal(t, "not_found", answer["error"], "a record the organization does not hold")
 }

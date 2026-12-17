@@ -46,6 +46,9 @@ type DeclarationPage struct {
 	Cursor  string   `json:"cursor"`
 	Full    *bool    `json:"full,omitempty"`
 	More    *bool    `json:"more,omitempty"`
+
+	// TrustPolicy The organization's trusted signers for its clusters (DECL-17, release 0.11.0). Absent where the organization keeps none; a client then changes nothing on its cluster.
+	TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
 }
 
 // DeclaredObject An object of a declared kind (DECL-7). spec is interface 1's, validated by the cluster's API server; this schema does not restate it.
@@ -124,11 +127,23 @@ type Report struct {
 
 		// ContactInterval Seconds. The client makes an authenticated request at least this often while it runs (REP-11).
 		ContactInterval *int `json:"contactInterval,omitempty"`
-		Mode            any  `json:"mode"`
+
+		// Definitions The cluster's definitions of interface 1 (REP-12, release 0.10.0). Absent where the client could not read the release of all four declared kinds; a server then does not know the cluster's release.
+		Definitions *struct {
+			// Release The lowest release of interface 1's v1alpha1 that the CustomResourceDefinitions of the declared kinds carry, under bot.garam.sh/spec-release.v1alpha1 (interface 1 VER-1).
+			Release string `json:"release"`
+		} `json:"definitions,omitempty"`
+		Mode any `json:"mode"`
 
 		// Namespaces The watched namespaces whose claim names the client's release (CLAIM-2).
 		Namespaces []string `json:"namespaces"`
-		Version    string   `json:"version"`
+
+		// TrustPolicy The spec of the cluster's TrustPolicy named default, as the client read it, where trustPolicyAccess is read or write and the cluster holds one (REP-13). Display data (REP-9).
+		TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
+
+		// TrustPolicyAccess The right the client's installer gave it on its cluster's TrustPolicy (REP-13, release 0.11.0). A server reads a report without it as none.
+		TrustPolicyAccess any    `json:"trustPolicyAccess,omitempty"`
+		Version           string `json:"version"`
 	} `json:"connector"`
 	Declarations []DeclarationOutcome `json:"declarations"`
 	Objects      []ReportedObject     `json:"objects"`
@@ -162,6 +177,33 @@ type ReportedObject struct {
 	Spec   *map[string]any `json:"spec,omitempty"`
 	Status map[string]any  `json:"status"`
 	Uid    string          `json:"uid"`
+}
+
+// TrustPolicySpec The spec of mvmd's cluster-scoped TrustPolicy (mvmd.garam.sh/v1alpha1), named default: the trusted signers of workspace plugins and images, and whether a signature is required. Keys, certificates and identities are public; it holds no secret.
+type TrustPolicySpec struct {
+	Cosign *struct {
+		// Identities Keyless signers, a Fulcio certificate's issuer and subject, each exact or a regular expression.
+		Identities *[]struct {
+			Issuer        *string `json:"issuer,omitempty"`
+			IssuerRegExp  *string `json:"issuerRegExp,omitempty"`
+			Subject       *string `json:"subject,omitempty"`
+			SubjectRegExp *string `json:"subjectRegExp,omitempty"`
+		} `json:"identities,omitempty"`
+
+		// PublicKeys PEM public keys
+		PublicKeys *[]string `json:"publicKeys,omitempty"`
+
+		// TrustedRoot A Sigstore trusted root in JSON; absent means the public-good root.
+		TrustedRoot *string `json:"trustedRoot,omitempty"`
+	} `json:"cosign,omitempty"`
+	Notation *struct {
+		// Certificates PEM certificates a signature's chain must reach.
+		Certificates *[]string `json:"certificates,omitempty"`
+
+		// Identities "*" or "x509.subject: <distinguished name>".
+		Identities *[]string `json:"identities,omitempty"`
+	} `json:"notation,omitempty"`
+	RequireSignature *bool `json:"requireSignature,omitempty"`
 }
 
 // Throttled defines model for Throttled.

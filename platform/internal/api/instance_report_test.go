@@ -16,7 +16,9 @@ import (
 // TestInstanceReport_AnswersTheKeptReportAndTheLatestContact holds the
 // browser's read of what an instance reported (ADR-0188): null for each
 // where there is none, then what was kept, a cluster-owned object's
-// spec and every status answered as the instance sent them.
+// spec and every status answered as the instance sent them, and a
+// report naming no access to its cluster's TrustPolicy as none
+// (REP-13).
 func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	f := newFixture(t)
 	owner, slug, instanceGRN, declarations := declaringOrg(t, f)
@@ -44,11 +46,26 @@ func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"instance":"`+instanceGRN+`","lastContactAt":"2026-11-24T12:00:01Z","report":{
 		"observedAt":"2026-11-24T12:00:00Z",
-		"connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"]},
+		"connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"],"trustPolicyAccess":"none"},
 		"declarations":[{"id":"decl-a","generation":2,"outcome":"conflict","message":"<b>held</b>"}],
 		"objects":[{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","namespace":"team-a","name":"mira","uid":"u2",
 			"owner":"cluster","generation":3,"spec":{"persona":{"role":"Lead"}},"status":{"phase":"Ready"}}]}}`,
 		rec.Body.String())
+
+	f.reports.kept[instanceGRN] = bot.KeptReport{Instance: g, Report: &bot.Report{
+		ObservedAt: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC),
+		Connector: bot.ReportConnector{Version: "0.2.0", Mode: "apply", Namespaces: []string{},
+			TrustPolicyAccess: bot.TrustPolicyAccessRead,
+			TrustPolicy:       json.RawMessage(`{"requireSignature":true,"notation":{"identities":["*"]}}`)},
+		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
+	}}
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"instance":"`+instanceGRN+`","lastContactAt":"2026-11-24T12:00:01Z","report":{
+		"observedAt":"2026-11-24T12:00:00Z",
+		"connector":{"version":"0.2.0","mode":"apply","namespaces":[],"trustPolicyAccess":"read",
+			"trustPolicy":{"requireSignature":true,"notation":{"identities":["*"]}}},
+		"declarations":[],"objects":[]}}`, rec.Body.String(), "REP-13: the access and the cluster's policy")
 
 	rec = f.do(t, "GET", connectorPath(slug)+"/instances/0000000000000000/report", "", owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a record the organization does not hold")
