@@ -50,9 +50,11 @@ export {
 export {
   listInstanceBots,
   lookupBotAvailability,
+  lookupBotPlaces,
   lookupBots,
   type Availability,
   type Bot,
+  type BotPlace,
   type DeclaredBot,
 } from "./api/bots";
 export {

@@ -30,6 +30,7 @@ export {
   type DeleteModelKeyState,
   type PutModelKeyState,
 } from "./api/model-key-writes";
+export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export {
   deletePluginRegistryCredential,
   putPluginRegistryCredential,
