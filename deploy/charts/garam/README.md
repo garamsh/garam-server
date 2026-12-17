@@ -549,6 +549,13 @@ garam's caller certificate and key for it, which the file names under
 `/run/garam/model-keys`; it is produced by whoever runs the cluster's
 mvmd orchestrator, and without it the model key routes answer
 unavailable (ADR-0307).
+The plugin registry credential key Secret, named by
+`api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
+32-byte key under `api.pluginRegistryCredentialKey.key`
+(`plugin-registry-kek.hex` by default), which the organizations'
+registry credentials are sealed under; it is never the machine
+listener's key-encryption key, and without it a registry credential is
+refused and every registry is read anonymously (garam-server ADR 0335).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

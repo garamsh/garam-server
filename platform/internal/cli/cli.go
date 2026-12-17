@@ -61,6 +61,13 @@
 //	GARAM_CA_KEY_FILE      hex-encoded key-encryption key the message
 //	                       signing keys are sealed under, readable by its
 //	                       owner alone (required for serve machine)
+//	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
+//	                       organizations' plugin registry credentials
+//	                       are sealed under, readable by its owner alone
+//	                       and never GARAM_CA_KEY_FILE's (ADR 0335;
+//	                       optional for serve api — unset, registries
+//	                       are read anonymously and a credential is
+//	                       refused)
 //	GARAM_TRANSIT_ADDR     https base URL of the OpenBao or Vault that
 //	                       holds the message signing keys (ADR-0104;
 //	                       optional for serve machine — unset, they are
@@ -248,6 +255,7 @@ const (
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envModelKeyClustersFile      envName = "GARAM_MODEL_KEY_CLUSTERS_FILE"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
+	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"
 	envMachineHealthAddr         envName = "GARAM_MACHINE_HEALTH_ADDR"
 	envMachineTLSCertFile        envName = "GARAM_MACHINE_TLS_CERT_FILE"

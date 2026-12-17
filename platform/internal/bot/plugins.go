@@ -33,9 +33,10 @@ type ResolvedPlugin struct {
 	Version string
 }
 
-// PluginResolver reads the plugin a tag names in a repository.
+// PluginResolver reads the plugin a tag names in a repository, as the
+// organization reads its registries, with the credentials it set.
 type PluginResolver interface {
-	ResolvePlugin(ctx context.Context, repository, tag string) (ResolvedPlugin, error)
+	ResolvePlugin(ctx context.Context, org grn.GRN, repository, tag string) (ResolvedPlugin, error)
 }
 
 // PluginWrite is one plugin a person chose for a bot: a reference that
@@ -279,7 +280,7 @@ func resolvePlugins(ctx context.Context, resolver PluginResolver, g grn.GRN, raw
 			if resolver == nil {
 				return nil, ErrPluginRegistriesNotConfigured
 			}
-			resolved, err := resolver.ResolvePlugin(ctx, ref.Repository, tag)
+			resolved, err := resolver.ResolvePlugin(ctx, grn.Org(g.Organization), ref.Repository, tag)
 			if err != nil {
 				return nil, errorx.Wrap(err, at)
 			}

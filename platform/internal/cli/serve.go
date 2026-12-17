@@ -22,6 +22,7 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
@@ -155,6 +156,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	plugins, err := pluginService(pool)
+	if err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -189,8 +194,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithCowork(documents).
 		WithMarket(productpg.New(pool)).
 		WithModelKeys(modelKeys).
-		WithPlugins(botplugin.NewService(botpluginpg.New(pool), pluginregistry.New(pluginregistry.Options{}),
-			botplugin.Config{DefaultPrefix: envOr(envPluginRegistryPrefix, "")}))
+		WithPlugins(plugins)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
@@ -221,6 +225,29 @@ func modelKeyService(pool *pgxpool.Pool) (*modelkey.Service, error) {
 		return nil, errorx.Wrap(err, string(envModelKeyClustersFile))
 	}
 	return modelkey.NewService(modelkeypg.New(pool), clusters), nil
+}
+
+// pluginService answers the workspace plugins an organization's bot can
+// be given. Each organization's registries are read with the
+// credentials it set, sealed under the key
+// GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE names, a key of their own
+// and never the one the message signing keys are sealed under (ADR
+// 0335); unset, every registry is read anonymously and a credential is
+// refused.
+func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
+	store := botpluginpg.New(pool)
+	cfg := botplugin.Config{DefaultPrefix: envOr(envPluginRegistryPrefix, ""), Credentials: store}
+	if path := envOr(envPluginRegistryKeyFile, ""); path != "" {
+		sealer, err := ca.NewSealerFromKeyFile(path)
+		if err != nil {
+			return nil, errorx.Wrap(err, string(envPluginRegistryKeyFile))
+		}
+		cfg.Sealer = sealer
+	}
+	registries := func(credential botplugin.CredentialFunc) botplugin.Registry {
+		return pluginregistry.New(pluginregistry.Options{Credential: credential})
+	}
+	return botplugin.NewService(store, registries, cfg), nil
 }
 
 // meetingWakeEvery is how often `serve api` takes the meetings' wakes

@@ -219,7 +219,15 @@ connector is `garamsh/garam-bot-operator`'s interface
   `startBotWorkspace` writes its word, and `Declare` keeps it as it
   keeps `workspaceStart`. `getBotPlugins` joins the declared plugins
   with the `status.plugins` the instance's latest report holds, display
-  data. Registries are read anonymously.
+  data. Each organization's registries are read with the credential it
+  set per host (`putPluginRegistryCredential`, migration 000148),
+  sealed under `GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE` and bound to
+  the organization and host, through a registry client and cache of its
+  own made anew when its credentials change, and anonymously where it
+  set none; `listPluginRegistryCredentials` answers each host and
+  whether a credential is set, never one, and a tag resolves as the
+  organization of the bot's place
+  ([ADR-0335](./adr/0335-an-organizations-plugin-registries-are-read-with-a-credential-it-sets-per-host-sealed-under-a-key-of-their-own-and-kept-apart-per-organization.md)).
 - **A placed bot's token is minted by an RFC 8693 exchange** at the
   machine listener's token endpoint, with the connector's token as the
   actor, for a bot a live `Bot` declaration places on the actor's

@@ -4613,6 +4613,30 @@ type PluginReferences struct {
 	Repositories []string `json:"repositories"`
 }
 
+// PluginRegistryCredential A registry the organization's plugins are read from (garam-server ADR 0335). It never carries the credential, sealed or not.
+type PluginRegistryCredential struct {
+	// Host The registry's host, with its port where it has one.
+	Host string `json:"host"`
+
+	// Set Whether the organization set a credential for the host.
+	Set bool `json:"set"`
+}
+
+// PluginRegistryCredentialList defines model for PluginRegistryCredentialList.
+type PluginRegistryCredentialList struct {
+	// Credentials By host.
+	Credentials []PluginRegistryCredential `json:"credentials"`
+}
+
+// PluginRegistryCredentialWrite A registry credential as the organization enters it. Both fields are read once, sealed and never answered.
+type PluginRegistryCredentialWrite struct {
+	// Password The password, or the access token a registry takes in its place.
+	Password *string `json:"password,omitempty"`
+
+	// Username The registry's user name; a registry that takes a token alone takes any.
+	Username *string `json:"username,omitempty"`
+}
+
 // PluginVersion One tag of a plugin's repository, as its config blob describes it.
 type PluginVersion struct {
 	// Digest The manifest's digest, which a declaration pins.
@@ -5370,6 +5394,9 @@ type RegisteredBotMailId = string
 // RegisteredBotSlug defines model for registeredBotSlug.
 type RegisteredBotSlug = string
 
+// RegistryHost defines model for registryHost.
+type RegistryHost = string
+
 // ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type ContractError = Error
 
@@ -5957,6 +5984,9 @@ type CheckPermissionsJSONRequestBody = PermissionCheckRequest
 
 // PutPluginReferencesJSONRequestBody defines body for PutPluginReferences for application/json ContentType.
 type PutPluginReferencesJSONRequestBody = PluginReferences
+
+// PutPluginRegistryCredentialJSONRequestBody defines body for PutPluginRegistryCredential for application/json ContentType.
+type PutPluginRegistryCredentialJSONRequestBody = PluginRegistryCredentialWrite
 
 // ReportPresenceJSONRequestBody defines body for ReportPresence for application/json ContentType.
 type ReportPresenceJSONRequestBody = PresenceReport
@@ -6608,6 +6638,15 @@ type ServerInterface interface {
 	// PutPluginReferences Set the plugin repositories an organization adds to garam's list. Requires the `admin` role.
 	// (PUT /v1/orgs/{org}/plugin-references)
 	PutPluginReferences(w http.ResponseWriter, r *http.Request, org Org)
+	// ListPluginRegistryCredentials List the registries the organization's plugins are read from, and whether it set a credential for each. Requires the `member` role.
+	// (GET /v1/orgs/{org}/plugin-registry-credentials)
+	ListPluginRegistryCredentials(w http.ResponseWriter, r *http.Request, org Org)
+	// DeletePluginRegistryCredential Remove the credential the organization's plugins are read with from one registry. Requires the `owner` or `admin` role.
+	// (DELETE /v1/orgs/{org}/plugin-registry-credentials/{registryHost})
+	DeletePluginRegistryCredential(w http.ResponseWriter, r *http.Request, org Org, registryHost RegistryHost)
+	// PutPluginRegistryCredential Set or replace the credential the organization's plugins are read with from one registry. Requires the `owner` or `admin` role.
+	// (PUT /v1/orgs/{org}/plugin-registry-credentials/{registryHost})
+	PutPluginRegistryCredential(w http.ResponseWriter, r *http.Request, org Org, registryHost RegistryHost)
 	// ListPluginVersions List one plugin repository's versions, newest first. Requires the `member` role.
 	// (GET /v1/orgs/{org}/plugin-versions)
 	ListPluginVersions(w http.ResponseWriter, r *http.Request, org Org, params ListPluginVersionsParams)
@@ -13361,6 +13400,102 @@ func (siw *ServerInterfaceWrapper) PutPluginReferences(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListPluginRegistryCredentials operation middleware
+func (siw *ServerInterfaceWrapper) ListPluginRegistryCredentials(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPluginRegistryCredentials(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePluginRegistryCredential operation middleware
+func (siw *ServerInterfaceWrapper) DeletePluginRegistryCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "registryHost" -------------
+	var registryHost RegistryHost
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registryHost", r.PathValue("registryHost"), &registryHost, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registryHost", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePluginRegistryCredential(w, r, org, registryHost)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPluginRegistryCredential operation middleware
+func (siw *ServerInterfaceWrapper) PutPluginRegistryCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "registryHost" -------------
+	var registryHost RegistryHost
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registryHost", r.PathValue("registryHost"), &registryHost, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registryHost", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPluginRegistryCredential(w, r, org, registryHost)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPluginVersions operation middleware
 func (siw *ServerInterfaceWrapper) ListPluginVersions(w http.ResponseWriter, r *http.Request) {
 
@@ -16647,6 +16782,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugins", wrapper.ListPlugins)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-references", wrapper.PutPluginReferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-versions", wrapper.ListPluginVersions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials", wrapper.ListPluginRegistryCredentials)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.DeletePluginRegistryCredential)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.PutPluginRegistryCredential)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)

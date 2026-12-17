@@ -2619,3 +2619,11 @@ ADRs:
   service, `org` the subject's organization where it has one; a key is
   replaced over three deployments with two keys published; builds on
   0138 and 0141; accepted (garam#3000)
+- [0335](./adr/0335-an-organizations-plugin-registries-are-read-with-a-credential-it-sets-per-host-sealed-under-a-key-of-their-own-and-kept-apart-per-organization.md)
+  — an organization sets one registry credential per host for its
+  plugin repositories, answered only as the host and whether it is set;
+  it is sealed under `GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE`, never
+  the message signing keys' key, bound to the organization and host;
+  each organization reads through its own registry client and cache,
+  made anew when its credentials change; a bot's plugin tags resolve
+  as its organization; accepted (garam-server#29)
