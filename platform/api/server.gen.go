@@ -247,78 +247,18 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
-// Defines values for BotCreationRequestOwnedBy.
-const (
-	BotCreationRequestOwnedByOrganization BotCreationRequestOwnedBy = "organization"
-)
-
-// Valid indicates whether the value is a known member of the BotCreationRequestOwnedBy enum.
-func (e BotCreationRequestOwnedBy) Valid() bool {
-	switch e {
-	case BotCreationRequestOwnedByOrganization:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotCreationRequestState.
-const (
-	BotCreationRequestStateAccepted  BotCreationRequestState = "accepted"
-	BotCreationRequestStateAsked     BotCreationRequestState = "asked"
-	BotCreationRequestStateLapsed    BotCreationRequestState = "lapsed"
-	BotCreationRequestStateRefused   BotCreationRequestState = "refused"
-	BotCreationRequestStateWithdrawn BotCreationRequestState = "withdrawn"
-)
-
-// Valid indicates whether the value is a known member of the BotCreationRequestState enum.
-func (e BotCreationRequestState) Valid() bool {
-	switch e {
-	case BotCreationRequestStateAccepted:
-		return true
-	case BotCreationRequestStateAsked:
-		return true
-	case BotCreationRequestStateLapsed:
-		return true
-	case BotCreationRequestStateRefused:
-		return true
-	case BotCreationRequestStateWithdrawn:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for BotEnrollmentPlacement.
 const (
-	BotEnrollmentPlacementDirect     BotEnrollmentPlacement = "direct"
-	BotEnrollmentPlacementStandalone BotEnrollmentPlacement = "standalone"
+	Direct     BotEnrollmentPlacement = "direct"
+	Standalone BotEnrollmentPlacement = "standalone"
 )
 
 // Valid indicates whether the value is a known member of the BotEnrollmentPlacement enum.
 func (e BotEnrollmentPlacement) Valid() bool {
 	switch e {
-	case BotEnrollmentPlacementDirect:
+	case Direct:
 		return true
-	case BotEnrollmentPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotEnrollmentApprovalPlacement.
-const (
-	BotEnrollmentApprovalPlacementDirect     BotEnrollmentApprovalPlacement = "direct"
-	BotEnrollmentApprovalPlacementStandalone BotEnrollmentApprovalPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the BotEnrollmentApprovalPlacement enum.
-func (e BotEnrollmentApprovalPlacement) Valid() bool {
-	switch e {
-	case BotEnrollmentApprovalPlacementDirect:
-		return true
-	case BotEnrollmentApprovalPlacementStandalone:
+	case Standalone:
 		return true
 	default:
 		return false
@@ -499,24 +439,6 @@ func (e BotProvisioningState) Valid() bool {
 	case BotProvisioningStateProvisioned:
 		return true
 	case BotProvisioningStateReady:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotRunsOn.
-const (
-	BotRunsOnCluster  BotRunsOn = "cluster"
-	BotRunsOnMemberPc BotRunsOn = "member_pc"
-)
-
-// Valid indicates whether the value is a known member of the BotRunsOn enum.
-func (e BotRunsOn) Valid() bool {
-	switch e {
-	case BotRunsOnCluster:
-		return true
-	case BotRunsOnMemberPc:
 		return true
 	default:
 		return false
@@ -972,25 +894,25 @@ func (e CredentialEventOutcome) Valid() bool {
 
 // Defines values for DeclarationOutcomeOutcome.
 const (
-	DeclarationOutcomeOutcomeApplied             DeclarationOutcomeOutcome = "applied"
-	DeclarationOutcomeOutcomeConflict            DeclarationOutcomeOutcome = "conflict"
-	DeclarationOutcomeOutcomeInvalid             DeclarationOutcomeOutcome = "invalid"
-	DeclarationOutcomeOutcomeNamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
-	DeclarationOutcomeOutcomeRefused             DeclarationOutcomeOutcome = "refused"
+	Applied             DeclarationOutcomeOutcome = "applied"
+	Conflict            DeclarationOutcomeOutcome = "conflict"
+	Invalid             DeclarationOutcomeOutcome = "invalid"
+	NamespaceNotWatched DeclarationOutcomeOutcome = "namespaceNotWatched"
+	Refused             DeclarationOutcomeOutcome = "refused"
 )
 
 // Valid indicates whether the value is a known member of the DeclarationOutcomeOutcome enum.
 func (e DeclarationOutcomeOutcome) Valid() bool {
 	switch e {
-	case DeclarationOutcomeOutcomeApplied:
+	case Applied:
 		return true
-	case DeclarationOutcomeOutcomeConflict:
+	case Conflict:
 		return true
-	case DeclarationOutcomeOutcomeInvalid:
+	case Invalid:
 		return true
-	case DeclarationOutcomeOutcomeNamespaceNotWatched:
+	case NamespaceNotWatched:
 		return true
-	case DeclarationOutcomeOutcomeRefused:
+	case Refused:
 		return true
 	default:
 		return false
@@ -1942,29 +1864,10 @@ func (e ProductKind) Valid() bool {
 	}
 }
 
-// Defines values for RegisteredBotStartedBy.
-const (
-	RegisteredBotStartedByOrganization RegisteredBotStartedBy = "organization"
-	RegisteredBotStartedByOwner        RegisteredBotStartedBy = "owner"
-)
-
-// Valid indicates whether the value is a known member of the RegisteredBotStartedBy enum.
-func (e RegisteredBotStartedBy) Valid() bool {
-	switch e {
-	case RegisteredBotStartedByOrganization:
-		return true
-	case RegisteredBotStartedByOwner:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for RegisteredBotState.
 const (
 	RegisteredBotStateActive    RegisteredBotState = "active"
 	RegisteredBotStateEnded     RegisteredBotState = "ended"
-	RegisteredBotStateInvited   RegisteredBotState = "invited"
 	RegisteredBotStateRequested RegisteredBotState = "requested"
 )
 
@@ -1974,8 +1877,6 @@ func (e RegisteredBotState) Valid() bool {
 	case RegisteredBotStateActive:
 		return true
 	case RegisteredBotStateEnded:
-		return true
-	case RegisteredBotStateInvited:
 		return true
 	case RegisteredBotStateRequested:
 		return true
@@ -2508,92 +2409,6 @@ type BotContact struct {
 	Public bool `json:"public"`
 }
 
-// BotCreationAsk defines model for BotCreationAsk.
-type BotCreationAsk struct {
-	Name string `json:"name"`
-	Soul string `json:"soul"`
-
-	// User The GRN of the member asked to create the bot.
-	User string `json:"user"`
-}
-
-// BotCreationHostApproval What a member's PC prepared to host the bot of an accepted request, which it spends under `standalone-enrollment.v2` (ADR-0315).
-type BotCreationHostApproval struct {
-	// ExpiresAt When the approval stops being spendable; within the next 24 hours.
-	ExpiresAt time.Time `json:"expiresAt"`
-
-	// HostName What the organization calls the PC; trimmed, 1 to 100 characters.
-	HostName string `json:"hostName"`
-
-	// RequestId The host's own identifier for this approval.
-	RequestId string `json:"requestId"`
-
-	// SecretSha256 SHA-256 of the bootstrap secret the PC keeps.
-	SecretSha256 string `json:"secretSha256"`
-}
-
-// BotCreationHostEnrollment A member's approval of their PC as a bot's host, and where the PC spends it (ADR-0315).
-type BotCreationHostEnrollment struct {
-	// BotGrn The bot the request created.
-	BotGrn string `json:"botGrn"`
-
-	// EnrollmentUrl The machine listener's `enrollStandaloneBot` address, which the PC presents its bootstrap secret to.
-	//
-	// Example: https://machine.garam.example/bot-enrollments
-	EnrollmentUrl string             `json:"enrollmentUrl"`
-	ExpiresAt     time.Time          `json:"expiresAt"`
-	HostName      string             `json:"hostName"`
-	Id            openapi_types.UUID `json:"id"`
-
-	// Spent Whether the PC has enrolled with it.
-	Spent         bool   `json:"spent"`
-	SupervisorGrn string `json:"supervisorGrn"`
-}
-
-// BotCreationPerson defines model for BotCreationPerson.
-type BotCreationPerson struct {
-	Grn  string `json:"grn"`
-	Name string `json:"name"`
-}
-
-// BotCreationRequest defines model for BotCreationRequest.
-type BotCreationRequest struct {
-	// Bot The GRN of the bot an acceptance created.
-	Bot       *string    `json:"bot,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
-	DecidedAt *time.Time `json:"decidedAt,omitempty"`
-
-	// ExpiresAt When an unanswered request lapses, 30 days after it was made.
-	ExpiresAt time.Time `json:"expiresAt"`
-	Id        string    `json:"id"`
-	Name      string    `json:"name"`
-
-	// Org The organization's slug.
-	Org string `json:"org"`
-
-	// OwnedBy A bot made by request belongs to the organization, never to the person.
-	OwnedBy     BotCreationRequestOwnedBy `json:"ownedBy"`
-	Person      BotCreationPerson         `json:"person"`
-	RequestedBy BotCreationPerson         `json:"requestedBy"`
-
-	// Soul What the organization wants the bot to start from. It never changes.
-	Soul string `json:"soul"`
-
-	// State lapsed is a request nobody answered before expiresAt; it no longer counts toward the person's cap and cannot be answered.
-	State BotCreationRequestState `json:"state"`
-}
-
-// BotCreationRequestOwnedBy A bot made by request belongs to the organization, never to the person.
-type BotCreationRequestOwnedBy string
-
-// BotCreationRequestState lapsed is a request nobody answered before expiresAt; it no longer counts toward the person's cap and cannot be answered.
-type BotCreationRequestState string
-
-// BotCreationRequestList defines model for BotCreationRequestList.
-type BotCreationRequestList struct {
-	Requests []BotCreationRequest `json:"requests"`
-}
-
 // BotEnrollment defines model for BotEnrollment.
 type BotEnrollment struct {
 	BotGrn    string                 `json:"botGrn"`
@@ -2609,30 +2424,6 @@ type BotEnrollment struct {
 
 // BotEnrollmentPlacement defines model for BotEnrollment.Placement.
 type BotEnrollmentPlacement string
-
-// BotEnrollmentApproval An approval the host spends under `standalone-enrollment.v2`, answered a supervisor credential (ADR-0100, ADR-0118).
-type BotEnrollmentApproval struct {
-	// ExpiresAt When the approval stops being spendable; within the next 24 hours.
-	ExpiresAt time.Time `json:"expiresAt"`
-
-	// HostName What the organization calls the host; trimmed, 1 to 100 characters.
-	HostName string `json:"hostName"`
-
-	// Placement Where the host runs its bot's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct bot: `agent-enrollment.v1` refuses direct placement to an operator.
-	Placement *BotEnrollmentApprovalPlacement `json:"placement,omitempty"`
-
-	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
-	Replaces *BotEnrollmentReplacement `json:"replaces,omitempty"`
-
-	// RequestId The host's own identifier for this request.
-	RequestId string `json:"requestId"`
-
-	// SecretSha256 SHA-256 of the bootstrap secret the host keeps.
-	SecretSha256 string `json:"secretSha256"`
-}
-
-// BotEnrollmentApprovalPlacement Where the host runs its bot's runtime. `standalone` is three containers the host's supervisor starts (ADR-0085). `direct` is a runtime already running on the host, which the supervisor attaches to and starts nothing of (ADR-0111). This approval is the only way garam admits a direct bot: `agent-enrollment.v1` refuses direct placement to an operator.
-type BotEnrollmentApprovalPlacement string
 
 // BotEnrollmentListing An approval as listed. `replaces` is present for a replacement; `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once withdrawn.
 type BotEnrollmentListing struct {
@@ -2703,14 +2494,6 @@ type BotEventPage struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// BotInvitation defines model for BotInvitation.
-type BotInvitation struct {
-	Name string `json:"name"`
-
-	// User The invited member's GRN.
-	User string `json:"user"`
-}
-
 // BotIsolation defines model for BotIsolation.
 type BotIsolation string
 
@@ -2756,11 +2539,10 @@ type BotMailList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// BotOffer What a registration hands over, the bot's SOUL and where and how it runs, and nothing else of the bot.
+// BotOffer What a registration hands over, the bot's SOUL and how its owner's PC isolates it, and nothing else of the bot.
 type BotOffer struct {
 	Isolation BotIsolation `json:"isolation"`
 	Name      string       `json:"name"`
-	RunsOn    BotRunsOn    `json:"runsOn"`
 	Soul      string       `json:"soul"`
 }
 
@@ -2880,14 +2662,6 @@ type BotPresenceReport struct {
 // BotProvisioningState What the operator reports about the bot's pod. `pending` is a bot no operator has reported on yet. `provisioned` is a bot whose workload an operator built and which reports no ready replica: it says the pod was built and nothing about its health. `ready` is a bot whose workload reports a ready replica, so its containers are running; it says nothing about whether the bot inside them works. `failed` is a bot an operator observed cannot start, which is a stricter observation than an absent ready replica: an operator with only a replica count reports `provisioned`, so a state other than `failed` is not evidence the pod can start. What an operator may report, and when, is `api/machine.yaml`'s — the specification the reporting party holds, not this one.
 type BotProvisioningState string
 
-// BotRunsOn defines model for BotRunsOn.
-type BotRunsOn string
-
-// BotRunsOnBody defines model for BotRunsOnBody.
-type BotRunsOnBody struct {
-	RunsOn BotRunsOn `json:"runsOn"`
-}
-
 // BotRuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
 type BotRuntimeState string
 
@@ -2906,9 +2680,6 @@ type BotSupervisor struct {
 	Epoch        int                `json:"epoch"`
 	Grn          string             `json:"grn"`
 	HostName     string             `json:"hostName"`
-
-	// HostedBy The member whose PC hosts the bot by their acceptance of the organization's request; absent for a host an administrator approved (ADR-0315).
-	HostedBy *BotCreationPerson `json:"hostedBy,omitempty"`
 
 	// Isolation How the host isolates the bot, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
 	Isolation BotSupervisorIsolation `json:"isolation"`
@@ -5342,29 +5113,24 @@ type RegisteredBot struct {
 	Isolation *BotIsolation `json:"isolation,omitempty"`
 	Name      string        `json:"name"`
 
-	// Notice For a bot on a member's PC: that the PC's owner and their personal bot can open it.
+	// Notice That the bot runs on its owner's PC, where the owner and their personal bot can open it.
 	Notice *string `json:"notice,omitempty"`
 	Owner  struct {
 		Grn  string `json:"grn"`
 		Name string `json:"name"`
 	} `json:"owner"`
 
-	// PlaceChangedAt When where the bot runs or its isolation last changed while active.
+	// PlaceChangedAt When its isolation last changed while active.
 	PlaceChangedAt *time.Time `json:"placeChangedAt,omitempty"`
-	RunsOn         *BotRunsOn `json:"runsOn,omitempty"`
 
 	// Soul The SOUL text. Only `getBotRegistration` answers it.
-	Soul        *string                `json:"soul,omitempty"`
-	SoulVersion *int                   `json:"soulVersion,omitempty"`
-	StartedBy   RegisteredBotStartedBy `json:"startedBy"`
-	State       RegisteredBotState     `json:"state"`
+	Soul        *string            `json:"soul,omitempty"`
+	SoulVersion *int               `json:"soulVersion,omitempty"`
+	State       RegisteredBotState `json:"state"`
 
 	// TraceFullAt When the bot's access record first refused an entry for being full, so the organization sees it is full and not quiet.
 	TraceFullAt *time.Time `json:"traceFullAt,omitempty"`
 }
-
-// RegisteredBotStartedBy defines model for RegisteredBot.StartedBy.
-type RegisteredBotStartedBy string
 
 // RegisteredBotState defines model for RegisteredBot.State.
 type RegisteredBotState string
@@ -5721,9 +5487,6 @@ type AvailabilityWait = int
 
 // BotSlug defines model for bot.
 type BotSlug = string
-
-// BotCreationRequestID defines model for botCreationRequest.
-type BotCreationRequestID = string
 
 // BotDeclaration defines model for botDeclaration.
 type BotDeclaration = string
@@ -6265,12 +6028,6 @@ type RegisterPasswordJSONRequestBody = PasswordRegistration
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UserPatch
 
-// HostBotCreationRequestJSONRequestBody defines body for HostBotCreationRequest for application/json ContentType.
-type HostBotCreationRequestJSONRequestBody = BotCreationHostApproval
-
-// SetBotCreationRequestHostIsolationJSONRequestBody defines body for SetBotCreationRequestHostIsolation for application/json ContentType.
-type SetBotCreationRequestHostIsolationJSONRequestBody = BotIsolationBody
-
 // PutCoworkCopyJSONRequestBody defines body for PutCoworkCopy for application/json ContentType.
 type PutCoworkCopyJSONRequestBody = CoworkCopyWrite
 
@@ -6303,15 +6060,6 @@ type UpdateAppJSONRequestBody = AppChange
 
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
-
-// RequestBotCreationJSONRequestBody defines body for RequestBotCreation for application/json ContentType.
-type RequestBotCreationJSONRequestBody = BotCreationAsk
-
-// ApproveBotEnrollmentJSONRequestBody defines body for ApproveBotEnrollment for application/json ContentType.
-type ApproveBotEnrollmentJSONRequestBody = BotEnrollmentApproval
-
-// InviteBotRegistrationJSONRequestBody defines body for InviteBotRegistration for application/json ContentType.
-type InviteBotRegistrationJSONRequestBody = BotInvitation
 
 // RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
 type RenameBotJSONRequestBody = BotPatch
@@ -6493,9 +6241,6 @@ type RequestBotRegistrationJSONRequestBody = BotOffer
 // RecordRegisteredBotAccessJSONRequestBody defines body for RecordRegisteredBotAccess for application/json ContentType.
 type RecordRegisteredBotAccessJSONRequestBody = BotAccessBody
 
-// AnswerBotInvitationJSONRequestBody defines body for AnswerBotInvitation for application/json ContentType.
-type AnswerBotInvitationJSONRequestBody = BotOffer
-
 // ApproveBotRegistrationJSONRequestBody defines body for ApproveBotRegistration for application/json ContentType.
 type ApproveBotRegistrationJSONRequestBody = BotApproval
 
@@ -6525,9 +6270,6 @@ type ReplyRegisteredBotMailJSONRequestBody = BotMailBody
 
 // ReportRegisteredBotPresenceJSONRequestBody defines body for ReportRegisteredBotPresence for application/json ContentType.
 type ReportRegisteredBotPresenceJSONRequestBody = BotPresenceReport
-
-// SetBotRunsOnJSONRequestBody defines body for SetBotRunsOn for application/json ContentType.
-type SetBotRunsOnJSONRequestBody = BotRunsOnBody
 
 // ReviseBotSoulJSONRequestBody defines body for ReviseBotSoul for application/json ContentType.
 type ReviseBotSoulJSONRequestBody = BotSoul
@@ -6612,24 +6354,6 @@ type ServerInterface interface {
 	// UpdateMe Change the signed-in user's nickname.
 	// (PATCH /v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
-	// ListMyBotCreationRequests List the requests organizations made of the signed-in person.
-	// (GET /v1/me/bot-creation-requests)
-	ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request)
-	// AcceptBotCreationRequest Accept a request, which creates the bot in the organization.
-	// (POST /v1/me/bot-creation-requests/{request}/accept)
-	AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// UnhostBotCreationRequest Give back the bot the signed-in person's PC hosts for an accepted request.
-	// (DELETE /v1/me/bot-creation-requests/{request}/host)
-	UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// HostBotCreationRequest Approve the signed-in person's PC as the host of the bot an accepted request of theirs created.
-	// (POST /v1/me/bot-creation-requests/{request}/host)
-	HostBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// SetBotCreationRequestHostIsolation Report how the signed-in person's PC isolates the bot it hosts for an accepted request.
-	// (PUT /v1/me/bot-creation-requests/{request}/host/isolation)
-	SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
-	// RefuseBotCreationRequest Refuse a request. Nothing is created.
-	// (POST /v1/me/bot-creation-requests/{request}/refuse)
-	RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request, botCreationRequestID BotCreationRequestID)
 	// ListMyBotReplies List the replies registered bots sent the signed-in person.
 	// (GET /v1/me/bot-replies)
 	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
@@ -6726,30 +6450,15 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
-	// ListBotCreationRequests List the bots an organization asked its members to create. Requires `iam:bot.request`.
-	// (GET /v1/orgs/{org}/bot-creation-requests)
-	ListBotCreationRequests(w http.ResponseWriter, r *http.Request, org Org)
-	// RequestBotCreation Ask a member to create a bot for the organization. Requires `iam:bot.request`.
-	// (POST /v1/orgs/{org}/bot-creation-requests)
-	RequestBotCreation(w http.ResponseWriter, r *http.Request, org Org)
-	// WithdrawBotCreationRequest Take back a request the member has not answered. Requires `iam:bot.request`.
-	// (POST /v1/orgs/{org}/bot-creation-requests/{request}/withdraw)
-	WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request, org Org, botCreationRequestID BotCreationRequestID)
 	// ListBotEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
 	// (GET /v1/orgs/{org}/bot-enrollments)
 	ListBotEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListBotEnrollmentsParams)
-	// ApproveBotEnrollment Approve a standalone host's enrollment. Requires current `iam:bot.enroll`.
-	// (POST /v1/orgs/{org}/bot-enrollments)
-	ApproveBotEnrollment(w http.ResponseWriter, r *http.Request, org Org)
 	// WithdrawBotEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
 	// (DELETE /v1/orgs/{org}/bot-enrollments/{enrollment})
 	WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /v1/orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
-	// InviteBotRegistration Invite a member to register a personal bot. Requires `iam:bot.register`.
-	// (POST /v1/orgs/{org}/bot-registrations)
-	InviteBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
 	// ListBotSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
 	// (GET /v1/orgs/{org}/bot-supervisors)
 	ListBotSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListBotSupervisorsParams)
@@ -7272,9 +6981,6 @@ type ServerInterface interface {
 	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/access)
 	RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// AnswerBotInvitation Answer the organization's invitation by attaching a bot's SOUL. Requires being its owner.
-	// (POST /v1/orgs/{org}/registered-bots/{bot}/answer)
-	AnswerBotInvitation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/approval)
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -7332,9 +7038,6 @@ type ServerInterface interface {
 	// ReportRegisteredBotPresence Report that a registered bot is online, away or offline. Presents the bot's credential.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/presence)
 	ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// SetBotRunsOn Set where a registered bot runs. Requires being its owner.
-	// (PUT /v1/orgs/{org}/registered-bots/{bot}/runs-on)
-	SetBotRunsOn(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/soul)
 	ReviseBotSoul(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -7781,150 +7484,6 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListMyBotCreationRequests operation middleware
-func (siw *ServerInterfaceWrapper) ListMyBotCreationRequests(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMyBotCreationRequests(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// AcceptBotCreationRequest operation middleware
-func (siw *ServerInterfaceWrapper) AcceptBotCreationRequest(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AcceptBotCreationRequest(w, r, botCreationRequestID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnhostBotCreationRequest operation middleware
-func (siw *ServerInterfaceWrapper) UnhostBotCreationRequest(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnhostBotCreationRequest(w, r, botCreationRequestID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HostBotCreationRequest operation middleware
-func (siw *ServerInterfaceWrapper) HostBotCreationRequest(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HostBotCreationRequest(w, r, botCreationRequestID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetBotCreationRequestHostIsolation operation middleware
-func (siw *ServerInterfaceWrapper) SetBotCreationRequestHostIsolation(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetBotCreationRequestHostIsolation(w, r, botCreationRequestID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RefuseBotCreationRequest operation middleware
-func (siw *ServerInterfaceWrapper) RefuseBotCreationRequest(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RefuseBotCreationRequest(w, r, botCreationRequestID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8850,93 +8409,6 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
-// ListBotCreationRequests operation middleware
-func (siw *ServerInterfaceWrapper) ListBotCreationRequests(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListBotCreationRequests(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RequestBotCreation operation middleware
-func (siw *ServerInterfaceWrapper) RequestBotCreation(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RequestBotCreation(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// WithdrawBotCreationRequest operation middleware
-func (siw *ServerInterfaceWrapper) WithdrawBotCreationRequest(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "request" -------------
-	var botCreationRequestID BotCreationRequestID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &botCreationRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WithdrawBotCreationRequest(w, r, org, botCreationRequestID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListBotEnrollments operation middleware
 func (siw *ServerInterfaceWrapper) ListBotEnrollments(w http.ResponseWriter, r *http.Request) {
 
@@ -8983,32 +8455,6 @@ func (siw *ServerInterfaceWrapper) ListBotEnrollments(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotEnrollments(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ApproveBotEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) ApproveBotEnrollment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ApproveBotEnrollment(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9070,32 +8516,6 @@ func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotRegistrations(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// InviteBotRegistration operation middleware
-func (siw *ServerInterfaceWrapper) InviteBotRegistration(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.InviteBotRegistration(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15890,41 +15310,6 @@ func (siw *ServerInterfaceWrapper) RecordRegisteredBotAccess(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
-// AnswerBotInvitation operation middleware
-func (siw *ServerInterfaceWrapper) AnswerBotInvitation(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AnswerBotInvitation(w, r, org, registeredBotSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ApproveBotRegistration operation middleware
 func (siw *ServerInterfaceWrapper) ApproveBotRegistration(w http.ResponseWriter, r *http.Request) {
 
@@ -16791,41 +16176,6 @@ func (siw *ServerInterfaceWrapper) ReportRegisteredBotPresence(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
-// SetBotRunsOn operation middleware
-func (siw *ServerInterfaceWrapper) SetBotRunsOn(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetBotRunsOn(w, r, org, registeredBotSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ReviseBotSoul operation middleware
 func (siw *ServerInterfaceWrapper) ReviseBotSoul(w http.ResponseWriter, r *http.Request) {
 
@@ -17665,7 +17015,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/contact", wrapper.SetBotContact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/watch", wrapper.WatchBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments", wrapper.ListBotEnrollments)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments", wrapper.ApproveBotEnrollment)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments/{enrollment}", wrapper.WithdrawBotEnrollment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors", wrapper.ListBotSupervisors)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors/{supervisor}", wrapper.RevokeBotSupervisor)
@@ -17696,26 +17045,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests", wrapper.ListBotCreationRequests)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests", wrapper.RequestBotCreation)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-creation-requests/{request}/withdraw", wrapper.WithdrawBotCreationRequest)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-creation-requests", wrapper.ListMyBotCreationRequests)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/accept", wrapper.AcceptBotCreationRequest)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/refuse", wrapper.RefuseBotCreationRequest)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host", wrapper.UnhostBotCreationRequest)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host", wrapper.HostBotCreationRequest)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/bot-creation-requests/{request}/host/isolation", wrapper.SetBotCreationRequestHostIsolation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-registrations", wrapper.InviteBotRegistration)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}", wrapper.EndBotRegistration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}", wrapper.GetBotRegistration)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/soul", wrapper.ReviseBotSoul)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/answer", wrapper.AnswerBotInvitation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/runs-on", wrapper.SetBotRunsOn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat", wrapper.ListBotChats)

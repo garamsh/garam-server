@@ -22,7 +22,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
-	botrequestpg "github.com/garamsh/garam-server/platform/internal/botrequest/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
@@ -184,7 +183,6 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
 		WithRegistrations(registrationpg.New(pool)).
-		WithBotRequests(botrequestpg.New(pool)).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithOrgEvents(orgeventpg.New(pool)).

@@ -108,8 +108,7 @@ every request. `ServerCertificate` is the other seam, satisfied from
 `platform/internal/keyfile`, and what it answers with is the certificate
 every machine caller verifies garam by: it chains to the one root every
 organization shares (ADR-0040), which garam answers as `serverRootPem`
-beside every bot access token it mints and every supervisor credential it
-issues.
+beside every bot access token it mints.
 
 `garam serve machine` is where the listener runs — its own process and
 its own port (ADR-0017), terminating TLS itself with the pair it holds
@@ -296,9 +295,10 @@ credential, and a bot holds the tokens its assignee mints for it
   `platform/internal/machineapi/contract.go` holds the ones the listener
   serves to a token — `operation-authority.v2`, `execution-fence.v2`,
   `managed-enrollment.v2` and `durable-delivery.v2` — and a request
-  under another value is refused with 400 naming the one served. A
-  standalone host spends its approval under `standalone-enrollment.v2`,
-  the supervisor's exchange and a bot access token's mint take
+  under another value is refused with 400 naming the one served.
+  `standalone-enrollment.v2` went with the spending of a host's
+  approval (garam ADR-0335). The supervisor's exchange and a bot access
+  token's mint take
   `machine-token.v1` and the client assertion exchange
   `machine-token.v2`, and an approval's admission takes
   `agent-enrollment.v1`. The values that travel beside the caller's
@@ -665,8 +665,8 @@ what records it.
 
 **Built**
 ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
-Every issuance and refusal of a supervisor credential or a bot access token
-is one row of `audit_credential_events` (`platform/migrations/000054`;
+Every issuance and refusal of a bot access token, and of a supervisor
+credential while one was issued (garam ADR-0335 ended that), is one row of `audit_credential_events` (`platform/migrations/000054`;
 `000056` dropped the operator credential and enrollment token kinds with
 them), held by the audit domain ([audit.md](./audit.md)); a row an
 earlier release wrote for an operator or a supervisor certificate stays
@@ -678,16 +678,15 @@ sampling: one row per answer, none coalesced.
   identical one, a refusal's error kind, and for a token when it was
   minted and until when it is accepted. No column holds a key, token,
   credential or certificate.
-- **Where it is written.** `EnrollStandaloneBot` and
-  `MintBotAccessToken` on this listener, after the outcome and before the
+- **Where it is written.** `MintBotAccessToken` on this listener, after the outcome and before the
   answer, through the `CredentialAudit` port it declares
   (`WithCredentialAudit`). The browser-facing listener issues no
   machine credential and records none. A
   write that fails is logged with the event's fields and the answer
   stands.
 - **What it does not record.** A refusal no subject is attributable
-  to — an enrollment whose bootstrap secret did not resolve —
-  and a refusal of the member asking. Token exchanges are not recorded
+  to, and a refusal of the member asking. Nothing issues a supervisor's
+  credential since garam ADR-0335, so no such issuance is recorded. Token exchanges are not recorded
   yet.
 - **The read is `listCredentialEvents`** on the browser-facing
   listener, one subject at a time, newest first, on that subject's own

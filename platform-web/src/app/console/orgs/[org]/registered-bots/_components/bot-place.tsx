@@ -5,21 +5,17 @@ import type { Locale } from "@/lib/locale";
 import { translator, type Translate } from "@/lib/messages";
 import type { RegisteredBot } from "@/features/orgs";
 
-/** Where a bot runs, in words: never the server's own sentence. */
-export function placeLabel(t: Translate, bot: RegisteredBot): string {
-  return t(`registeredBots.runsOn.${bot.runsOn ?? "unset"}`);
-}
-
 /** How isolated a bot is, in words. */
 export function isolationLabel(t: Translate, bot: RegisteredBot): string {
   return t(`registeredBots.isolation.${bot.isolation ?? "unset"}`);
 }
 
 /**
- * What the organization is told up front about a registered bot: where
- * it runs and who can open it, how isolated it is, and, once it was
- * accepted, that its place has changed since. It states and never
- * refuses: no value of either blocks the bot.
+ * What the organization is told up front about a registered bot: it
+ * runs on its owner's PC, which the owner and their personal bot can
+ * open (garam ADR-0335), how isolated it is, and, once it was accepted,
+ * that its isolation has changed since. It states and never refuses:
+ * no value blocks the bot.
  */
 export function BotPlace({
   bot,
@@ -35,15 +31,13 @@ export function BotPlace({
         <dt className="text-muted-foreground">
           {t("registeredBots.colPlace")}
         </dt>
-        <dd>{placeLabel(t, bot)}</dd>
+        <dd>{t("registeredBots.place")}</dd>
         <dt className="text-muted-foreground">
           {t("registeredBots.colIsolation")}
         </dt>
         <dd>{isolationLabel(t, bot)}</dd>
       </dl>
-      {bot.runsOn !== undefined && (
-        <p role="note">{t(`registeredBots.notice.${bot.runsOn}`)}</p>
-      )}
+      <p role="note">{t("registeredBots.notice")}</p>
       {bot.placeChangedAt !== undefined && (
         <p role="note">
           {t("registeredBots.placeChanged")}{" "}

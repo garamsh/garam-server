@@ -102,25 +102,23 @@ func fillPath(t *testing.T, path string, values map[string]string) string {
 	}
 }
 
-// standaloneEnrollmentRoute, the two exchanges, keySetRoute,
-// introspectionRoute and botMailboxRoute are the operations reached
-// without a token (ADR-0082, ADR-0100, ADR-0101, ADR-0102, ADR-0141,
-// ADR-0194). They are named here so that what a reader
+// The two exchanges, keySetRoute, introspectionRoute and
+// botMailboxRoute are the operations reached without a token (ADR-0100,
+// ADR-0101, ADR-0102, ADR-0141, ADR-0194). They are named here so that what a reader
 // checks is the exemption rather than the routes that are not exempt,
 // which are whatever is left.
 const (
-	standaloneEnrollmentRoute = http.MethodPost + " /bot-enrollments"
-	tokenExchangeRoute        = http.MethodPost + " /tokens"
-	assertionExchangeRoute    = http.MethodPost + " /oauth/token"
-	keySetRoute               = http.MethodGet + " /message-signing-keys"
-	introspectionRoute        = http.MethodPost + " /oauth/introspect"
-	botMailboxRoute           = http.MethodPost + " /bots/{bot}/mailbox"
-	botMailboxAckRoute        = http.MethodPost + " /bots/{bot}/mailbox/ack"
+	tokenExchangeRoute     = http.MethodPost + " /tokens"
+	assertionExchangeRoute = http.MethodPost + " /oauth/token"
+	keySetRoute            = http.MethodGet + " /message-signing-keys"
+	introspectionRoute     = http.MethodPost + " /oauth/introspect"
+	botMailboxRoute        = http.MethodPost + " /bots/{bot}/mailbox"
+	botMailboxAckRoute     = http.MethodPost + " /bots/{bot}/mailbox/ack"
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
-// holds that a client presenting no token reaches the standalone
-// enrollment, the two exchanges and the key set, each refusing on its
+// holds that a client presenting no token reaches the two exchanges
+// and the key set, each refusing on its
 // own credential or answering, and is refused everywhere else, so what
 // admitted it was the route and not a listener that stopped checking.
 // No route enrols an operator (ADR-0117).
@@ -144,21 +142,12 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 		"activation": "00000000-0000-0000-0000-000000000001",
 		"approval":   "00000000-0000-0000-0000-000000000002",
 	})
-	// The standalone enrollment refuses on its own credential, the
-	// bootstrap secret, rather than on the missing token.
-	standalone, ok := routes[standaloneEnrollmentRoute]
-	require.True(t, ok, "the exemption names no operation the specification declares")
-	delete(routes, standaloneEnrollmentRoute)
-	status, body := send(t, client, standalone.method, url+standalone.path, "")
-	assert.Equal(t, http.StatusUnauthorized, status)
-	assert.Contains(t, body, "standalone bootstrap")
-
-	// So is the token exchange, which refuses on its own credential,
-	// a supervisor's, rather than on the missing token.
+	// The token exchange refuses on its own credential, a
+	// supervisor's, rather than on the missing token.
 	exchange, ok := routes[tokenExchangeRoute]
 	require.True(t, ok, "the exemption names no operation the specification declares")
 	delete(routes, tokenExchangeRoute)
-	status, body = send(t, client, exchange.method, url+exchange.path, "")
+	status, body := send(t, client, exchange.method, url+exchange.path, "")
 	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.Contains(t, body, "Garam-Credential")
 

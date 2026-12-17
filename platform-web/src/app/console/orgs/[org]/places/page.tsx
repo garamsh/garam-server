@@ -204,10 +204,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       active: supervisor.state === "active",
       agent: agentOf(supervisor.botGrn),
       lastActivatedAt: supervisor.lastActivatedAt ?? null,
-      hostedBy: supervisor.hostedBy
-        ? t("botRequests.hostedBy", { name: supervisor.hostedBy.name })
-        : null,
-      isolation: t(`botRequests.hostIsolation.${supervisor.isolation}`),
+      isolation: t(`places.hostIsolation.${supervisor.isolation}`),
     })),
     ...(enrollments.status === "ok" ? enrollments.data : [])
       .filter((listing) => listing.state === "pending")

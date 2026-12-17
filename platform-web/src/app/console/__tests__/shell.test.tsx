@@ -197,7 +197,6 @@ describe("the list column", () => {
       "Overview",
       "Members",
       "Bots",
-      "Requests",
       "Settings",
       "Groups",
       "Projects",

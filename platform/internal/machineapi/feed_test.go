@@ -41,16 +41,6 @@ func (c *creating) CreateManaged(context.Context, grn.GRN, bot.ManagedCreationIn
 	return &c.creation, c.created, nil
 }
 
-type enrolling struct {
-	bot.SupervisorService
-	result  bot.EnrollmentResult
-	created bool
-}
-
-func (e *enrolling) Enroll(context.Context, bot.EnrollmentInput) (*bot.EnrollmentResult, bool, error) {
-	return &e.result, e.created, nil
-}
-
 type admitting struct {
 	bot.AdmissionService
 	approval bot.EnrollmentApproval
@@ -81,10 +71,8 @@ func post(t *testing.T, client *http.Client, url, body string, headers map[strin
 // holds that each machine route that writes asks the gate about
 // exactly the marks its write raised and answers 503 at the bound
 // while the change stays stored (ADR-0165), whether the request made
-// the change or replayed it: a new bot's entity, a standalone
-// enrollment's supervisor (a replacement's and a replay's included,
-// ADR-0164), and the supervisor an admission's replacement takes the
-// bot from. A replacement of an operator's bot raises no mark and
+// the change or replayed it: a new bot's entity, and the supervisor an
+// admission's replacement takes the bot from. A replacement of an operator's bot raises no mark and
 // asks nothing, so an older mark of the bot is not its answer to
 // give.
 //
@@ -103,9 +91,6 @@ func TestBotCreatingRoutes_AnswerAfterThePolicyServiceHoldsTheBot(t *testing.T) 
 	replacing := `{"requestId":"r-1","placement":"managed","assignee":"` + controller.String() +
 		`","operationRef":"ref-1","replaces":{"bot":"` + newBot.String() +
 		`","expectedAssignee":"` + controller.String() + `","expectedEpoch":"1"}}`
-	enrollment := bot.EnrollmentResult{Placement: bot.PlacementManaged, Bot: newBot,
-		Supervisor: supervisor, Epoch: 1}
-	replaced := bot.ActivationID(uuid.New())
 
 	type route struct {
 		name    string
@@ -152,36 +137,6 @@ func TestBotCreatingRoutes_AnswerAfterThePolicyServiceHoldsTheBot(t *testing.T) 
 				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, nil, &admitting{approval: admitted(&bot.Replacement{Bot: newBot, Assignee: supervisor, Epoch: 1}),
 					created: created}, nil)
 			}},
-		{name: "enrollStandaloneBot new bot", marks: []policyfeed.Entity{supervisorMark, botMark}, status: http.StatusCreated,
-			path: "/bot-enrollments", body: `{"requestId":"r-1"}`,
-			headers: map[string]string{"Garam-Contract-Version": bot.CredentialStandaloneContractVersion,
-				"Authorization": "Garam-Bootstrap secret"},
-			build: func(created bool) *machineapi.Server {
-				return machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &enrolling{result: enrollment, created: created}, nil, nil)
-			}},
-		{name: "enrollStandaloneBot replacement", marks: []policyfeed.Entity{supervisorMark}, status: http.StatusCreated,
-			path: "/bot-enrollments", body: `{"requestId":"r-1"}`,
-			headers: map[string]string{"Garam-Contract-Version": bot.CredentialStandaloneContractVersion,
-				"Authorization": "Garam-Bootstrap secret"},
-			build: func(created bool) *machineapi.Server {
-				moved := enrollment
-				moved.Replaced, moved.ReplacesActivation = true, &replaced
-				return machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &enrolling{result: moved, created: created}, nil, nil)
-			}},
-		// A bot never activated has no activation to name, so the
-		// answer's ReplacesActivation is nil as a new bot's is: the
-		// store's Replaced is what tells them apart.
-		{name: "enrollStandaloneBot replacement of a bot never activated",
-			marks:  []policyfeed.Entity{supervisorMark},
-			status: http.StatusCreated,
-			path:   "/bot-enrollments", body: `{"requestId":"r-1"}`,
-			headers: map[string]string{"Garam-Contract-Version": bot.CredentialStandaloneContractVersion,
-				"Authorization": "Garam-Bootstrap secret"},
-			build: func(created bool) *machineapi.Server {
-				moved := enrollment
-				moved.Replaced = true
-				return machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &enrolling{result: moved, created: created}, nil, nil)
-			}},
 	}
 	for _, r := range table {
 		t.Run(r.name, func(t *testing.T) {
@@ -212,46 +167,6 @@ func TestBotCreatingRoutes_AnswerAfterThePolicyServiceHoldsTheBot(t *testing.T) 
 
 			noFeedURL, noFeed := serveTLS(t, r.build(true), controller)
 			assert.Equal(t, r.status, post(t, noFeed, noFeedURL+r.path, r.body, r.headers), "without a gate")
-		})
-	}
-}
-
-// TestEnrollStandaloneBot_WaitsOnTheMarksTheEnrollmentRaised holds
-// what the route waits on in each case, whole: the supervisor's mark
-// always, and the bot's only when the enrollment created the bot,
-// the replay of a creation included (the store's Replaced says which).
-func TestEnrollStandaloneBot_WaitsOnTheMarksTheEnrollmentRaised(t *testing.T) {
-	controller := operatorGRN("acme")
-	newBot := botGRN("acme", "0a1b2c3d4e5f6071")
-	supervisor := grn.New("acme", "supervisor", "0a1b2c3d4e5f6071")
-	supervisorMark := policyfeed.Entity{Type: policyfeed.SupervisorType, ID: supervisor.String()}
-	botMark := policyfeed.Entity{Type: policyfeed.BotType, ID: newBot.String()}
-	enrollment := bot.EnrollmentResult{Placement: bot.PlacementStandalone, Bot: newBot,
-		Supervisor: supervisor, Epoch: 1}
-	replacement := enrollment
-	replacement.Replaced = true
-
-	table := []struct {
-		name    string
-		result  bot.EnrollmentResult
-		created bool
-		marks   []policyfeed.Entity
-	}{
-		{name: "new", result: enrollment, created: true, marks: []policyfeed.Entity{supervisorMark, botMark}},
-		{name: "replaced", result: replacement, created: true, marks: []policyfeed.Entity{supervisorMark}},
-		{name: "replayed new", result: enrollment, marks: []policyfeed.Entity{supervisorMark, botMark}},
-		{name: "replayed replacement", result: replacement, marks: []policyfeed.Entity{supervisorMark}},
-	}
-	for _, c := range table {
-		t.Run(c.name, func(t *testing.T) {
-			gate := &markGate{}
-			srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &enrolling{result: c.result, created: c.created}, nil, nil).WithFeed(gate)
-			url, client := serveTLS(t, srv, controller)
-			status := post(t, client, url+"/bot-enrollments", `{"requestId":"r-1"}`,
-				map[string]string{"Garam-Contract-Version": bot.CredentialStandaloneContractVersion,
-					"Authorization": "Garam-Bootstrap secret"})
-			assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, status)
-			assert.Equal(t, [][]policyfeed.Entity{c.marks}, gate.marked)
 		})
 	}
 }

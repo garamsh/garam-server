@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import MembersPage from "@/app/console/orgs/[org]/members/page";
 import OverviewPage from "@/app/console/orgs/[org]/overview/page";
 import RegisteredBotsPage from "@/app/console/orgs/[org]/registered-bots/page";
-import RequestsPage from "@/app/console/orgs/[org]/requests/page";
 import AppsPage from "@/app/console/orgs/[org]/apps/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
@@ -104,11 +103,6 @@ describe("the routes Admin holds, opened by a member", () => {
       () => RegisteredBotsPage(params),
       /cannot read this organization.s registered bots/i,
     ],
-    [
-      "requests",
-      () => RequestsPage(params),
-      /cannot read the bots this organization asked/i,
-    ],
   ] as const)(
     "refuses /%s on the server and says so instead of listing",
     async (_segment, page, said) => {
@@ -129,7 +123,6 @@ describe("the routes Admin holds, opened by a member", () => {
       [
         ...ROUTES.map(([segment]) => segment),
         "registered-bots",
-        "requests",
         "settings",
       ].sort(),
     );

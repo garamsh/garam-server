@@ -90,7 +90,6 @@ type BotEnrollment struct {
 	Lineage              pgtype.UUID
 	Placement            string
 	ReplacedActivationID pgtype.UUID
-	BotRequestID         pgtype.UUID
 }
 
 type BotEnrollmentApproval struct {

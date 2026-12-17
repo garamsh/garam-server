@@ -13,7 +13,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 
 function renderActions(
-  state: "requested" | "invited" | "active",
+  state: "requested" | "active",
   soulVersion: number | undefined,
   locale: "en" | "ko" = "en",
   decides = true,
@@ -36,11 +36,6 @@ describe("ReviewActions", () => {
   it("offers accept and refuse for a request that carries a SOUL", async () => {
     renderActions("requested", 4);
     await waitFor(() => expect(names()).toEqual(["Accept bot", "Refuse bot"]));
-  });
-
-  it("offers only refuse for an invitation, which has no SOUL to accept", async () => {
-    renderActions("invited", undefined);
-    await waitFor(() => expect(names()).toEqual(["Refuse bot"]));
   });
 
   it("offers only ending for an active registration", async () => {
@@ -77,9 +72,8 @@ describe("ReviewActions", () => {
     await waitFor(() => expect(ended).toEqual(["DELETE"]));
   });
 
-  it("offers the owner nothing to decide on a request or an invitation", async () => {
+  it("offers the owner nothing to decide on a request", async () => {
     const { container } = renderActions("requested", 4, "en", false);
-    renderActions("invited", undefined, "en", false);
     renderActions("active", 2, "en", true);
     // The administrator's row is the control: its button is there.
     await waitFor(() => expect(names()).toEqual(["End registration"]));

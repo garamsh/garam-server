@@ -69,28 +69,26 @@ func credentialEvents(t *testing.T, browser string, cookie *http.Cookie, subject
 	return page.Events, body
 }
 
-// supervisedHost enrolls a standalone host under
-// standalone-enrollment.v2 and answers its enrollment and the token its
-// supervisor exchanged its credential for.
+// supervisedHost writes a supervisor holding its bot, as a spent
+// approval left it, and answers it and the token it exchanged its
+// credential for.
 func supervisedHost(t *testing.T, s *tokenStack) (credentialed, string) {
 	t.Helper()
-	h := newStandaloneHost(t)
-	status, body := s.approve(t, s.owner, "acme", h.approval(t, time.Now().Add(time.Hour), nil))
-	require.Equal(t, http.StatusCreated, status, body)
-	c := credentialOf(t, s.spend(t, h.secret, h.enrollment(t)))
+	_, c := s.seedSupervisor(t)
 	status, token := s.supervisorExchange(t, c.credential, `{}`)
 	require.Equal(t, http.StatusCreated, status)
 	return c, token
 }
 
-// TestCredentialAudit_RecordsASupervisorsCredentialAndItsBotsTokens
-// carries a standalone host through the listener `serve machine`
-// composes: its credential is recorded issued, and its supervisor's
-// mint of the bot's token recorded issued with the token's expiry,
+// TestCredentialAudit_RecordsASupervisorsBotsTokens carries a
+// supervisor through the listener `serve machine` composes: its mint
+// of the bot's token is recorded issued with the token's expiry,
 // beside a mint naming an audience recorded refused. A member reads
-// each subject's events newest first, and no body carries a
-// credential or a token.
-func TestCredentialAudit_RecordsASupervisorsCredentialAndItsBotsTokens(t *testing.T) {
+// the bot's events newest first, and no body carries a credential or
+// a token. Nothing issues a supervisor's credential since garam
+// ADR-0335 took the approval's spending away, so the supervisor has no
+// event of its own.
+func TestCredentialAudit_RecordsASupervisorsBotsTokens(t *testing.T) {
 	p := pool(t)
 	s := &tokenStack{executionStack: newExecutionStack(t, p)}
 	browser := auditBrowser(t, s.executionStack, newCurrentDecisions(p))
@@ -105,9 +103,7 @@ func TestCredentialAudit_RecordsASupervisorsCredentialAndItsBotsTokens(t *testin
 	require.Equal(t, http.StatusBadRequest, shown.status, shown.body)
 
 	events, raw := credentialEvents(t, browser, s.member, c.supervisor)
-	require.Len(t, events, 1)
-	assert.Equal(t, apigen.EventSupervisorCredential, events[0].Credential)
-	assert.Equal(t, apigen.EventIssued, events[0].Outcome)
+	assert.Empty(t, events)
 	assert.NotContains(t, raw, c.credential)
 
 	events, raw = credentialEvents(t, browser, s.member, c.bot)

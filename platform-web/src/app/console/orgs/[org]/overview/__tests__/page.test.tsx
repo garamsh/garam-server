@@ -22,8 +22,6 @@ const REQUESTED = {
   grn: "grn:acme/iam/agent/0123456789abcdef",
   name: "Painter",
   state: "requested",
-  startedBy: "owner",
-  runsOn: "member_pc",
   isolation: "on_this_pc",
   owner: { grn: "grn:root/iam/user/mina", name: "Mina" },
   createdAt: "2026-12-12T00:00:00Z",
@@ -33,18 +31,6 @@ const ACTIVE = {
   grn: "grn:acme/iam/agent/aaaaaaaaaaaaaaaa",
   name: "Reviewer",
   state: "active",
-};
-const ASKED = {
-  id: "11111111-1111-4111-8111-111111111111",
-  org: "acme",
-  name: "Translator",
-  soul: "You translate.",
-  state: "asked",
-  ownedBy: "organization",
-  person: { grn: "grn:root/iam/user/mina", name: "Mina" },
-  requestedBy: { grn: "grn:root/iam/user/root", name: "Root" },
-  createdAt: "2026-12-13T00:00:00Z",
-  expiresAt: "2027-01-12T00:00:00Z",
 };
 const PRODUCT = {
   id: "p-1",
@@ -74,12 +60,10 @@ const INVITATION = {
 
 function answer({
   bots = [REQUESTED, ACTIVE],
-  requests = [ASKED],
   invitations = [INVITATION],
   products = [PRODUCT],
 }: {
   bots?: unknown[];
-  requests?: unknown[];
   invitations?: unknown[];
   products?: unknown[];
 } = {}) {
@@ -89,9 +73,6 @@ function answer({
     ),
     http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
       HttpResponse.json({ bots }),
-    ),
-    http.get(`${API_URL}/v1/orgs/acme/bot-creation-requests`, () =>
-      HttpResponse.json({ requests }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
       HttpResponse.json({ invitations: invitations }),
@@ -105,7 +86,7 @@ const render = () =>
   );
 
 describe("Admin's overview", () => {
-  it("counts people, bots and requests from what the API answers", async () => {
+  it("counts people, bots and bot applications from what the API answers", async () => {
     language.value = "en";
     answer();
     await render();
@@ -118,8 +99,8 @@ describe("Admin's overview", () => {
       within(stats).getByText("1 registered by members"),
     ).toBeInTheDocument();
     expect(
-      within(stats).getByText("1 applications, 1 asked"),
-    ).toBeInTheDocument();
+      within(stats).getByRole("link", { name: "Bot applications" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/registered-bots");
   });
 
   it("counts the products and their open items, and links to Products", async () => {
@@ -155,7 +136,7 @@ describe("Admin's overview", () => {
 
   it("says nothing waits when nothing does", async () => {
     language.value = "en";
-    answer({ bots: [], requests: [], invitations: [] });
+    answer({ bots: [], invitations: [] });
     await render();
 
     expect(screen.getByText("Nothing is waiting on you.")).toBeInTheDocument();

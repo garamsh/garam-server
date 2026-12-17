@@ -3,7 +3,6 @@ import {
   Bot,
   FolderGit2,
   House,
-  Inbox,
   Mail,
   LayoutDashboard,
   LayoutGrid,
@@ -102,13 +101,6 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.members",
     icon: UserRound,
     reads: ["iam:org.member-list"],
-  },
-  {
-    // The bots the organization asked members to create (ADR-0257).
-    segment: "requests",
-    label: "nav.requests",
-    icon: Inbox,
-    reads: ["iam:bot.request"],
   },
   {
     // The mail an administrator sent to every member (ADR-0282). Reading

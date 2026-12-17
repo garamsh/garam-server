@@ -157,8 +157,6 @@ func send(t *testing.T, client *http.Client, method, url, body string) (int, str
 		version = bot.TokenExecutionContractVersion
 	case enrollmentPath(req.URL.Path):
 		version = bot.TokenEnrollmentContractVersion
-	case standalonePath(req.URL.Path):
-		version = bot.CredentialStandaloneContractVersion
 	case strings.HasPrefix(req.URL.Path, "/bot-enrollment-approvals"):
 		version = bot.AdmissionContractVersion
 	case strings.HasSuffix(req.URL.Path, "/outbox-messages"):
@@ -190,12 +188,6 @@ func executionPath(path string) bool {
 // which serves managed-enrollment.v2.
 func enrollmentPath(path string) bool {
 	return strings.HasSuffix(path, "/managed-bots")
-}
-
-// standalonePath reports whether path is the standalone enrollment
-// route, whose contract is standalone-enrollment.v2.
-func standalonePath(path string) bool {
-	return path == "/bot-enrollments"
 }
 
 // TestServer_PostsUnderTheSenderTheCertificateNames covers what reaches

@@ -46,7 +46,6 @@ describe("the organization's menu", () => {
     expect(entryOf("audit")?.id).toBe("admin");
     expect(entryOf("overview")?.id).toBe("admin");
     expect(entryOf("members")?.id).toBe("admin");
-    expect(entryOf("requests")?.id).toBe("admin");
     expect(entryOf("people")?.id).toBe("people");
     expect(entryOf("")).toBeUndefined();
     expect(entryOf("operators")).toBeUndefined();
