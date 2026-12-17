@@ -150,9 +150,11 @@ const (
 	// stays ActionBotRead. A registration hands over a SOUL and grants
 	// nothing else, so membership alone does not grant it.
 	ActionBotRegister = "iam:bot.register"
-	// ActionBotRequest is asking a member to create a bot for the
-	// organization, reading the requests and withdrawing one (ADR-0257).
-	// The member's own answer is theirs and asks nothing of it.
+	// ActionBotRequest was asking a member to create a bot for the
+	// organization (ADR-0257). Nothing asks it since garam ADR-0335
+	// took the requests away; it stays while the pinned lib/grn
+	// catalogue declares it, and leaves with the manifests
+	// (garam#3068).
 	ActionBotRequest = "iam:bot.request"
 
 	// The organization's products (ADR-0266). Reading them, their board

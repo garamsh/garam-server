@@ -1080,8 +1080,8 @@ replaces:
   org must be the one the bot's GRN names.
 - **A floor no policy lifts.** Before the service is asked, a bot
   is refused every operation outside its own organization, and
-  `issueOperatorKey`, `createInvitation`, `mintOperationAuthority`
-  and `approveBotEnrollment` inside it. Policy writes, group
+  `issueOperatorKey`, `createInvitation` and `mintOperationAuthority`
+  inside it. Policy writes, group
   membership and deleting the organization are left to policy, which
   a `forbid` naming the bot bounds. The floor is a system `forbid`
   under ADR-0130.

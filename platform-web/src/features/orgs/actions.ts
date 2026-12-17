@@ -149,13 +149,8 @@ export {
 export {
   approveBotRegistration,
   endBotRegistration,
-  inviteBotRegistration,
   type RegistrationState,
 } from "./api/registration-writes";
-export {
-  requestBotCreation,
-  withdrawBotCreationRequest,
-} from "./api/bot-request-writes";
 export { markChatRead, postChatMessage } from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {

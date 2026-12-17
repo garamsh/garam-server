@@ -14,9 +14,7 @@ const RegisteredBotParser = parserFor<RegisteredBot>()(
   z.object({
     grn: GrnParser,
     name: z.string(),
-    state: z.enum(["requested", "invited", "active", "ended"]),
-    startedBy: z.enum(["owner", "organization"]),
-    runsOn: z.enum(["member_pc", "cluster"]).optional(),
+    state: z.enum(["requested", "active", "ended"]),
     isolation: z.enum(["isolated", "on_this_pc"]).optional(),
     notice: z.string().optional(),
     soul: z.string().optional(),

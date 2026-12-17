@@ -13,10 +13,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// memberPCNotice is what the organization reads beside a registered
-// bot that runs on a member's PC (ADR-0251): the PC's owner and their
-// personal bot can open it, which the organization is told before it
-// accepts and not afterwards.
+// memberPCNotice is what the organization reads beside every
+// registered bot, which runs on its owner's PC (ADR-0251, garam
+// ADR-0335): the PC's owner and their personal bot can open it, which
+// the organization is told before it accepts and not afterwards.
 const memberPCNotice = "runs on a member PC; the PC owner and their personal bot can open it"
 
 // WithRegistrations gives the server the store of the personal bots
@@ -76,8 +76,7 @@ func (s *Server) registrar(r *http.Request, c *caller) (bool, error) {
 
 func offerOf(o apigen.BotOffer) registration.Offer {
 	return registration.Offer{
-		Name: o.Name, Soul: o.Soul,
-		RunsOn: registration.RunsOn(o.RunsOn), Isolation: registration.Isolation(o.Isolation),
+		Name: o.Name, Soul: o.Soul, Isolation: registration.Isolation(o.Isolation),
 	}
 }
 
@@ -107,41 +106,8 @@ func (s *Server) RequestBotRegistration(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusCreated, registeredBotToAPI(b, true))
 }
 
-// InviteBotRegistration asks a member to register a bot.
-func (s *Server) InviteBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.registrationCall(r, orgSlug)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.authorize(r, c.org, c.user, org.ActionBotRegister); err != nil {
-		writeError(w, err)
-		return
-	}
-	var req apigen.BotInvitation
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, err)
-		return
-	}
-	member, err := grn.Parse(req.User)
-	if err != nil {
-		writeError(w, errorx.Wrap(err, "user is not a GRN", errorx.KindInvalidArgument))
-		return
-	}
-	if err := registration.ValidateName(req.Name); err != nil {
-		writeError(w, err)
-		return
-	}
-	b, err := s.registrations.Invite(r.Context(), c.org, member, req.Name)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, registeredBotToAPI(b, true))
-}
-
 // ListRegisteredBots answers the organization's active registered bots
-// with their owners, where each runs and its isolation.
+// with their owners and their isolation.
 func (s *Server) ListRegisteredBots(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	if s.registrations == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "registered bots are not configured"))
@@ -289,38 +255,6 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, registeredBotToAPI(approved, true))
 }
 
-// AnswerBotInvitation answers the organization's invitation by
-// attaching the bot's SOUL. The registration is then requested, and an
-// administrator accepts it with the SOUL in view.
-func (s *Server) AnswerBotInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var req apigen.BotOffer
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, err)
-		return
-	}
-	offer := offerOf(req)
-	if err := registration.ValidateOffer(offer); err != nil {
-		writeError(w, err)
-		return
-	}
-	b, err := s.ownedRegistration(r.Context(), c, bot)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	answered, err := s.registrations.Answer(r.Context(), b.GRN, c.user.GRN, offer)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(answered, true))
-}
-
 // EndBotRegistration ends a registration, which the organization keeps
 // with its mail.
 func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
@@ -373,37 +307,6 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	updated, err := s.registrations.SetIsolation(r.Context(), b.GRN, c.user.GRN, isolation)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
-}
-
-// SetBotRunsOn records where the owner runs the bot. A change after
-// activation is shown to the organization and not asked again.
-func (s *Server) SetBotRunsOn(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var req apigen.BotRunsOnBody
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, err)
-		return
-	}
-	runsOn := registration.RunsOn(req.RunsOn)
-	if err := registration.ValidateRunsOn(runsOn); err != nil {
-		writeError(w, err)
-		return
-	}
-	b, err := s.ownedRegistration(r.Context(), c, bot)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	updated, err := s.registrations.SetRunsOn(r.Context(), b.GRN, c.user.GRN, runsOn)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -486,18 +389,11 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	out := apigen.RegisteredBot{
 		Grn: b.GRN.String(), Name: b.Name,
 		State:     apigen.RegisteredBotState(b.State),
-		StartedBy: apigen.RegisteredBotStartedBy(b.StartedBy),
 		CreatedAt: b.CreatedAt,
 	}
 	out.Owner.Grn, out.Owner.Name = b.Owner.String(), b.OwnerName
-	if b.RunsOn != "" {
-		runsOn := apigen.BotRunsOn(b.RunsOn)
-		out.RunsOn = &runsOn
-	}
-	if b.RunsOn == registration.RunsOnMemberPC {
-		notice := memberPCNotice
-		out.Notice = &notice
-	}
+	notice := memberPCNotice
+	out.Notice = &notice
 	if b.Isolation != "" {
 		isolation := apigen.BotIsolation(b.Isolation)
 		out.Isolation = &isolation

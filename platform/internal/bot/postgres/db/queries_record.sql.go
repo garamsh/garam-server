@@ -292,43 +292,6 @@ func (q *Queries) CredentialCurrent(ctx context.Context, arg CredentialCurrentPa
 	return column_1, err
 }
 
-const currentHostOfRequest = `-- name: CurrentHostOfRequest :one
-SELECT s.grn, s.bot_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation FROM bot_supervisors s
-JOIN bot_enrollments e ON e.id = s.enrollment_id
-WHERE e.bot_request_id = $1 AND s.ended_at IS NULL
-`
-
-func (q *Queries) CurrentHostOfRequest(ctx context.Context, botRequestID pgtype.UUID) (BotSupervisor, error) {
-	row := q.db.QueryRow(ctx, currentHostOfRequest, botRequestID)
-	var i BotSupervisor
-	err := row.Scan(
-		&i.Grn,
-		&i.BotGrn,
-		&i.EnrollmentID,
-		&i.HostName,
-		&i.RegisteredAt,
-		&i.EndedAt,
-		&i.Isolation,
-	)
-	return i, err
-}
-
-const deleteSupervisorCredential = `-- name: DeleteSupervisorCredential :exec
-
-DELETE FROM supervisor_credentials WHERE supervisor_grn = $1
-`
-
-// A supervisor's credential and tokens under standalone-enrollment.v2
-// (ADR-0100 G1d). Every read joins the registration and requires it
-// not to have ended, so a revocation or a replacement refuses the
-// credential and every token from the next request.
-// A retried spending re-issues the credential: deleting the row takes
-// every token minted under it.
-func (q *Queries) DeleteSupervisorCredential(ctx context.Context, supervisorGrn string) error {
-	_, err := q.db.Exec(ctx, deleteSupervisorCredential, supervisorGrn)
-	return err
-}
-
 const endActivation = `-- name: EndActivation :exec
 UPDATE bot_activations SET ended_reason = $2, ended_at = $3
 WHERE id = $1 AND ended_reason IS NULL
@@ -342,20 +305,6 @@ type EndActivationParams struct {
 
 func (q *Queries) EndActivation(ctx context.Context, arg EndActivationParams) error {
 	_, err := q.db.Exec(ctx, endActivation, arg.ID, arg.EndedReason, arg.EndedAt)
-	return err
-}
-
-const endCurrentSupervisor = `-- name: EndCurrentSupervisor :exec
-UPDATE bot_supervisors SET ended_at = $2 WHERE bot_grn = $1 AND ended_at IS NULL
-`
-
-type EndCurrentSupervisorParams struct {
-	BotGrn  string
-	EndedAt pgtype.Timestamptz
-}
-
-func (q *Queries) EndCurrentSupervisor(ctx context.Context, arg EndCurrentSupervisorParams) error {
-	_, err := q.db.Exec(ctx, endCurrentSupervisor, arg.BotGrn, arg.EndedAt)
 	return err
 }
 
@@ -571,7 +520,8 @@ func (q *Queries) GetBotAssignment(ctx context.Context, botGrn string) (BotAssig
 }
 
 const getEnrollment = `-- name: GetEnrollment :one
-SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM bot_enrollments WHERE org_grn = $1 AND id = $2
+
+SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM bot_enrollments WHERE org_grn = $1 AND id = $2
 `
 
 type GetEnrollmentParams struct {
@@ -579,6 +529,7 @@ type GetEnrollmentParams struct {
 	ID     pgtype.UUID
 }
 
+// Standalone approvals and supervisors (ADR-0082).
 func (q *Queries) GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (BotEnrollment, error) {
 	row := q.db.QueryRow(ctx, getEnrollment, arg.OrgGrn, arg.ID)
 	var i BotEnrollment
@@ -602,7 +553,6 @@ func (q *Queries) GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (B
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
-		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -669,107 +619,6 @@ func (q *Queries) GetEnrollmentApprovalByRequest(ctx context.Context, arg GetEnr
 		&i.AdmittedEpoch,
 		&i.AdmittedLineage,
 		&i.Name,
-	)
-	return i, err
-}
-
-const getEnrollmentByID = `-- name: GetEnrollmentByID :one
-SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM bot_enrollments WHERE id = $1
-`
-
-func (q *Queries) GetEnrollmentByID(ctx context.Context, id pgtype.UUID) (BotEnrollment, error) {
-	row := q.db.QueryRow(ctx, getEnrollmentByID, id)
-	var i BotEnrollment
-	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.BotGrn,
-		&i.SupervisorGrn,
-		&i.HostName,
-		&i.ExpectedAssigneeGrn,
-		&i.ExpectedEpoch,
-		&i.RequestID,
-		&i.ApprovedBy,
-		&i.SecretSha256,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.WithdrawnAt,
-		&i.ConsumedAt,
-		&i.RequestSha256,
-		&i.Epoch,
-		&i.Lineage,
-		&i.Placement,
-		&i.ReplacedActivationID,
-		&i.BotRequestID,
-	)
-	return i, err
-}
-
-const getEnrollmentByRequest = `-- name: GetEnrollmentByRequest :one
-SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM bot_enrollments WHERE org_grn = $1 AND request_id = $2
-`
-
-type GetEnrollmentByRequestParams struct {
-	OrgGrn    string
-	RequestID string
-}
-
-func (q *Queries) GetEnrollmentByRequest(ctx context.Context, arg GetEnrollmentByRequestParams) (BotEnrollment, error) {
-	row := q.db.QueryRow(ctx, getEnrollmentByRequest, arg.OrgGrn, arg.RequestID)
-	var i BotEnrollment
-	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.BotGrn,
-		&i.SupervisorGrn,
-		&i.HostName,
-		&i.ExpectedAssigneeGrn,
-		&i.ExpectedEpoch,
-		&i.RequestID,
-		&i.ApprovedBy,
-		&i.SecretSha256,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.WithdrawnAt,
-		&i.ConsumedAt,
-		&i.RequestSha256,
-		&i.Epoch,
-		&i.Lineage,
-		&i.Placement,
-		&i.ReplacedActivationID,
-		&i.BotRequestID,
-	)
-	return i, err
-}
-
-const getEnrollmentBySecret = `-- name: GetEnrollmentBySecret :one
-SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM bot_enrollments WHERE secret_sha256 = $1
-`
-
-func (q *Queries) GetEnrollmentBySecret(ctx context.Context, secretSha256 []byte) (BotEnrollment, error) {
-	row := q.db.QueryRow(ctx, getEnrollmentBySecret, secretSha256)
-	var i BotEnrollment
-	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.BotGrn,
-		&i.SupervisorGrn,
-		&i.HostName,
-		&i.ExpectedAssigneeGrn,
-		&i.ExpectedEpoch,
-		&i.RequestID,
-		&i.ApprovedBy,
-		&i.SecretSha256,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.WithdrawnAt,
-		&i.ConsumedAt,
-		&i.RequestSha256,
-		&i.Epoch,
-		&i.Lineage,
-		&i.Placement,
-		&i.ReplacedActivationID,
-		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -904,6 +753,7 @@ func (q *Queries) GetSupervisor(ctx context.Context, grn string) (BotSupervisor,
 }
 
 const getSupervisorCredentialHolder = `-- name: GetSupervisorCredentialHolder :one
+
 SELECT c.id, c.supervisor_grn
 FROM supervisor_credentials c
 JOIN bot_supervisors s ON s.grn = c.supervisor_grn
@@ -915,99 +765,15 @@ type GetSupervisorCredentialHolderRow struct {
 	SupervisorGrn string
 }
 
+// A supervisor's credential and tokens under standalone-enrollment.v2
+// (ADR-0100 G1d). Every read joins the registration and requires it
+// not to have ended, so a revocation or a replacement refuses the
+// credential and every token from the next request.
 func (q *Queries) GetSupervisorCredentialHolder(ctx context.Context, credentialHash string) (GetSupervisorCredentialHolderRow, error) {
 	row := q.db.QueryRow(ctx, getSupervisorCredentialHolder, credentialHash)
 	var i GetSupervisorCredentialHolderRow
 	err := row.Scan(&i.ID, &i.SupervisorGrn)
 	return i, err
-}
-
-const holdHostableRequest = `-- name: HoldHostableRequest :one
-SELECT r.bot_grn::text AS bot_grn
-FROM bot_creation_requests r
-JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
-WHERE r.id = $1 AND r.person_grn = $2
-  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
-FOR SHARE OF m
-`
-
-type HoldHostableRequestParams struct {
-	ID        pgtype.UUID
-	PersonGrn string
-}
-
-// HoldHostableRequest is HostableRequest holding the membership until
-// the spending commits, so a removal waits for it and its sweep of the
-// member's hosts (HostsOfMember) finds the supervisor it registered.
-func (q *Queries) HoldHostableRequest(ctx context.Context, arg HoldHostableRequestParams) (string, error) {
-	row := q.db.QueryRow(ctx, holdHostableRequest, arg.ID, arg.PersonGrn)
-	var bot_grn string
-	err := row.Scan(&bot_grn)
-	return bot_grn, err
-}
-
-const hostableRequest = `-- name: HostableRequest :one
-
-SELECT r.org_grn, r.bot_grn::text AS bot_grn
-FROM bot_creation_requests r
-JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
-WHERE r.id = $1 AND r.person_grn = $2
-  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
-`
-
-type HostableRequestParams struct {
-	ID        pgtype.UUID
-	PersonGrn string
-}
-
-type HostableRequestRow struct {
-	OrgGrn string
-	BotGrn string
-}
-
-// A member hosts the bot a request of theirs created (ADR-0315).
-// HostableRequest answers the organization and the bot of a request
-// made of person while it is accepted and the person is a member. It
-// reads the request table internal/botrequest keeps, because a
-// spending reads it in its own transaction: HoldHostableRequest.
-func (q *Queries) HostableRequest(ctx context.Context, arg HostableRequestParams) (HostableRequestRow, error) {
-	row := q.db.QueryRow(ctx, hostableRequest, arg.ID, arg.PersonGrn)
-	var i HostableRequestRow
-	err := row.Scan(&i.OrgGrn, &i.BotGrn)
-	return i, err
-}
-
-const hostsOfMember = `-- name: HostsOfMember :many
-SELECT s.grn FROM bot_supervisors s
-JOIN bot_enrollments e ON e.id = s.enrollment_id
-WHERE e.org_grn = $1 AND e.approved_by = $2
-  AND e.bot_request_id IS NOT NULL AND s.ended_at IS NULL
-ORDER BY s.registered_at, s.grn
-`
-
-type HostsOfMemberParams struct {
-	OrgGrn    string
-	PersonGrn string
-}
-
-func (q *Queries) HostsOfMember(ctx context.Context, arg HostsOfMemberParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, hostsOfMember, arg.OrgGrn, arg.PersonGrn)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var grn string
-		if err := rows.Scan(&grn); err != nil {
-			return nil, err
-		}
-		items = append(items, grn)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const insertActivation = `-- name: InsertActivation :one
@@ -1069,62 +835,6 @@ func (q *Queries) InsertActivation(ctx context.Context, arg InsertActivationPara
 		&i.EndedAt,
 	)
 	return i, err
-}
-
-const insertEnrollment = `-- name: InsertEnrollment :execrows
-
-INSERT INTO bot_enrollments (
-    id, org_grn, bot_grn, supervisor_grn, host_name,
-    expected_assignee_grn, expected_epoch, request_id,
-    approved_by, secret_sha256, expires_at, created_at, placement, bot_request_id
-) VALUES (
-    $1, $2, $3, $4,
-    $5, $6, $7, $8,
-    $9, $10, $11, $12,
-    $13, $14
-)
-ON CONFLICT (org_grn, request_id) DO NOTHING
-`
-
-type InsertEnrollmentParams struct {
-	ID                  pgtype.UUID
-	OrgGrn              string
-	BotGrn              string
-	SupervisorGrn       string
-	HostName            string
-	ExpectedAssigneeGrn pgtype.Text
-	ExpectedEpoch       pgtype.Int4
-	RequestID           string
-	ApprovedBy          string
-	SecretSha256        []byte
-	ExpiresAt           pgtype.Timestamptz
-	CreatedAt           pgtype.Timestamptz
-	Placement           string
-	BotRequestID        pgtype.UUID
-}
-
-// Standalone approvals and supervisors (ADR-0082).
-func (q *Queries) InsertEnrollment(ctx context.Context, arg InsertEnrollmentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertEnrollment,
-		arg.ID,
-		arg.OrgGrn,
-		arg.BotGrn,
-		arg.SupervisorGrn,
-		arg.HostName,
-		arg.ExpectedAssigneeGrn,
-		arg.ExpectedEpoch,
-		arg.RequestID,
-		arg.ApprovedBy,
-		arg.SecretSha256,
-		arg.ExpiresAt,
-		arg.CreatedAt,
-		arg.Placement,
-		arg.BotRequestID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertEnrollmentApproval = `-- name: InsertEnrollmentApproval :execrows
@@ -1232,45 +942,6 @@ func (q *Queries) InsertRecovery(ctx context.Context, arg InsertRecoveryParams) 
 		arg.Lineage,
 		arg.CreatedAt,
 	)
-	return err
-}
-
-const insertSupervisor = `-- name: InsertSupervisor :exec
-INSERT INTO bot_supervisors (grn, bot_grn, enrollment_id, host_name, registered_at)
-VALUES ($1, $2, $3, $4, $5)
-`
-
-type InsertSupervisorParams struct {
-	Grn          string
-	BotGrn       string
-	EnrollmentID pgtype.UUID
-	HostName     string
-	RegisteredAt pgtype.Timestamptz
-}
-
-func (q *Queries) InsertSupervisor(ctx context.Context, arg InsertSupervisorParams) error {
-	_, err := q.db.Exec(ctx, insertSupervisor,
-		arg.Grn,
-		arg.BotGrn,
-		arg.EnrollmentID,
-		arg.HostName,
-		arg.RegisteredAt,
-	)
-	return err
-}
-
-const insertSupervisorCredential = `-- name: InsertSupervisorCredential :exec
-INSERT INTO supervisor_credentials (supervisor_grn, credential_hash, issued_at) VALUES ($1, $2, $3)
-`
-
-type InsertSupervisorCredentialParams struct {
-	SupervisorGrn  string
-	CredentialHash string
-	IssuedAt       pgtype.Timestamptz
-}
-
-func (q *Queries) InsertSupervisorCredential(ctx context.Context, arg InsertSupervisorCredentialParams) error {
-	_, err := q.db.Exec(ctx, insertSupervisorCredential, arg.SupervisorGrn, arg.CredentialHash, arg.IssuedAt)
 	return err
 }
 
@@ -1604,12 +1275,9 @@ const listSupervisors = `-- name: ListSupervisors :many
 SELECT s.grn, s.bot_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation,
        e.placement, e.epoch,
        (SELECT max(a.created_at) FROM bot_activations a
-        WHERE a.bot_grn = s.bot_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at,
-       COALESCE(CASE WHEN e.bot_request_id IS NOT NULL THEN e.approved_by END, '')::text AS hosted_by,
-       COALESCE(u.nickname, '') AS hosted_by_name
+        WHERE a.bot_grn = s.bot_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at
 FROM bot_supervisors s
 JOIN bot_enrollments e ON e.id = s.enrollment_id
-LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = $1
   AND ($2::timestamptz IS NULL
        OR (s.registered_at, s.grn) > ($2::timestamptz, $3::text))
@@ -1635,15 +1303,12 @@ type ListSupervisorsRow struct {
 	Placement       string
 	Epoch           pgtype.Int4
 	LastActivatedAt pgtype.Timestamptz
-	HostedBy        string
-	HostedByName    string
 }
 
 // ListSupervisors pages an organization's supervisor registrations,
 // current and ended, oldest first, with the epoch their enrollment
 // assigned, the latest activation of their bot at that epoch, the
-// isolation their host reported and, for a member's host, the member
-// (ADR-0315). It selects no serial or credential.
+// isolation their host reported. It selects no serial or credential.
 func (q *Queries) ListSupervisors(ctx context.Context, arg ListSupervisorsParams) ([]ListSupervisorsRow, error) {
 	rows, err := q.db.Query(ctx, listSupervisors,
 		arg.OrgGrn,
@@ -1669,8 +1334,6 @@ func (q *Queries) ListSupervisors(ctx context.Context, arg ListSupervisorsParams
 			&i.Placement,
 			&i.Epoch,
 			&i.LastActivatedAt,
-			&i.HostedBy,
-			&i.HostedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -1696,11 +1359,11 @@ func (q *Queries) LockBotExecution(ctx context.Context, botGrn string) (string, 
 }
 
 const lockEnrollment = `-- name: LockEnrollment :one
-SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id, bot_request_id FROM bot_enrollments WHERE id = $1 FOR UPDATE
+SELECT id, org_grn, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch, request_id, approved_by, secret_sha256, expires_at, created_at, withdrawn_at, consumed_at, request_sha256, epoch, lineage, placement, replaced_activation_id FROM bot_enrollments WHERE id = $1 FOR UPDATE
 `
 
-// LockEnrollment is what withdrawing and spending an approval
-// serialize on, taken after the execution row where both are taken.
+// LockEnrollment is what withdrawing an approval serializes on,
+// taken after the execution row.
 func (q *Queries) LockEnrollment(ctx context.Context, id pgtype.UUID) (BotEnrollment, error) {
 	row := q.db.QueryRow(ctx, lockEnrollment, id)
 	var i BotEnrollment
@@ -1724,7 +1387,6 @@ func (q *Queries) LockEnrollment(ctx context.Context, id pgtype.UUID) (BotEnroll
 		&i.Lineage,
 		&i.Placement,
 		&i.ReplacedActivationID,
-		&i.BotRequestID,
 	)
 	return i, err
 }
@@ -2272,23 +1934,6 @@ func (q *Queries) SetBotContactPublic(ctx context.Context, arg SetBotContactPubl
 	return i, err
 }
 
-const setSupervisorIsolation = `-- name: SetSupervisorIsolation :execrows
-UPDATE bot_supervisors SET isolation = $2 WHERE grn = $1 AND ended_at IS NULL
-`
-
-type SetSupervisorIsolationParams struct {
-	Grn       string
-	Isolation string
-}
-
-func (q *Queries) SetSupervisorIsolation(ctx context.Context, arg SetSupervisorIsolationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setSupervisorIsolation, arg.Grn, arg.Isolation)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const shareAssignment = `-- name: ShareAssignment :one
 SELECT a.assignee_grn, a.epoch,
        EXISTS (
@@ -2333,37 +1978,6 @@ func (q *Queries) ShareBotLineage(ctx context.Context, botGrn string) (pgtype.UU
 	var lineage pgtype.UUID
 	err := row.Scan(&lineage)
 	return lineage, err
-}
-
-const spendEnrollment = `-- name: SpendEnrollment :exec
-UPDATE bot_enrollments SET
-    consumed_at                = $1,
-    request_sha256             = $2,
-    epoch                      = $3,
-    lineage                    = $4,
-    replaced_activation_id     = $5
-WHERE id = $6
-`
-
-type SpendEnrollmentParams struct {
-	ConsumedAt           pgtype.Timestamptz
-	RequestSha256        []byte
-	Epoch                pgtype.Int4
-	Lineage              pgtype.UUID
-	ReplacedActivationID pgtype.UUID
-	ID                   pgtype.UUID
-}
-
-func (q *Queries) SpendEnrollment(ctx context.Context, arg SpendEnrollmentParams) error {
-	_, err := q.db.Exec(ctx, spendEnrollment,
-		arg.ConsumedAt,
-		arg.RequestSha256,
-		arg.Epoch,
-		arg.Lineage,
-		arg.ReplacedActivationID,
-		arg.ID,
-	)
-	return err
 }
 
 const spendEnrollmentApproval = `-- name: SpendEnrollmentApproval :exec

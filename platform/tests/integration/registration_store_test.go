@@ -49,24 +49,27 @@ func newRegistrationWorld(t *testing.T, name string) registrationWorld {
 }
 
 var offer = registration.Offer{
-	Name: "Reviewer", Soul: "Reads pull requests.",
-	RunsOn: registration.RunsOnMemberPC, Isolation: registration.IsolationOnThisPC,
+	Name: "Reviewer", Soul: "Reads pull requests.", Isolation: registration.IsolationOnThisPC,
 }
 
 // TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema holds #2501
-// against the schema: an offer waits until it is accepted for the SOUL
-// that was read, an invitation waits for its owner, mail reaches only
-// an active registration, ending keeps the record and its mail, and
+// against the schema: only a member applies, an offer waits until it is
+// accepted for the SOUL that was read, mail reaches only an active
+// registration, ending keeps the record and its mail, and
 // a person who leaves the organization takes the registrations with
 // them.
 func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "reghand")
+	outsider := grnOf("user", "reghand-outsider")
+	require.NoError(t, w.users.Create(ctx, user.New(outsider, "Eve")))
+	_, err := w.store.Request(ctx, w.org, outsider, offer)
+	assert.ErrorIs(t, err, registration.ErrMemberNotFound, "only a member applies")
 
 	b, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
 	assert.Equal(t, registration.StateRequested, b.State)
-	assert.Equal(t, registration.StartedByOwner, b.StartedBy)
+	assert.Equal(t, registration.IsolationOnThisPC, b.Isolation)
 	assert.Equal(t, 1, b.SoulVersion)
 	assert.Equal(t, "Ada", b.OwnerName)
 	assert.Equal(t, "Reads pull requests.", b.Soul)
@@ -110,7 +113,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	listed, err := w.store.ListActive(ctx, w.org)
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
-	assert.Equal(t, registration.RunsOnMemberPC, listed[0].RunsOn)
+	assert.Equal(t, registration.IsolationIsolated, listed[0].Isolation)
 
 	require.NoError(t, w.store.End(ctx, b.GRN))
 	require.NoError(t, w.store.End(ctx, b.GRN), "ending twice changes nothing")
@@ -138,43 +141,6 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	assert.Empty(t, all, "leaving the organization takes the registrations")
 }
 
-// TestRegistrationStore_AnInvitationWaitsForItsOwner holds the other
-// direction of the handshake: the owner answers by attaching the SOUL,
-// and the registration is active only when an administrator accepts
-// it with the SOUL in view.
-func TestRegistrationStore_AnInvitationWaitsForItsOwner(t *testing.T) {
-	ctx := context.Background()
-	w := newRegistrationWorld(t, "reginv")
-	outsider := grnOf("user", "reginv-outsider")
-	require.NoError(t, w.users.Create(ctx, user.New(outsider, "Eve")))
-	_, err := w.store.Invite(ctx, w.org, outsider, "Triage")
-	assert.ErrorIs(t, err, registration.ErrMemberNotFound, "only a member is invited")
-
-	b, err := w.store.Invite(ctx, w.org, w.owner, "Triage")
-	require.NoError(t, err)
-	assert.Equal(t, registration.StateInvited, b.State)
-	assert.Equal(t, registration.StartedByOrganization, b.StartedBy)
-	assert.Zero(t, b.SoulVersion, "an invitation holds no SOUL")
-	_, err = w.store.Approve(ctx, b.GRN, 1)
-	assert.ErrorIs(t, err, registration.ErrWrongState, "the organization cannot accept before a SOUL is attached")
-	_, err = w.store.Answer(ctx, b.GRN, w.sender, offer)
-	assert.ErrorIs(t, err, registration.ErrBotNotFound, "another member cannot answer it")
-	got, err := w.store.Answer(ctx, b.GRN, w.owner, offer)
-	require.NoError(t, err)
-	assert.Equal(t, registration.StateRequested, got.State)
-	assert.True(t, got.DecidedAt.IsZero(), "nothing is decided yet")
-	assert.Equal(t, "Reads pull requests.", got.Soul)
-	assert.Equal(t, 1, got.SoulVersion)
-	_, err = w.store.Answer(ctx, b.GRN, w.owner, offer)
-	assert.ErrorIs(t, err, registration.ErrWrongState, "answered once")
-	_, err = w.store.Send(ctx, b.GRN, w.sender, "too early")
-	assert.ErrorIs(t, err, registration.ErrNotActive)
-	active, err := w.store.Approve(ctx, b.GRN, 1)
-	require.NoError(t, err)
-	assert.Equal(t, registration.StateActive, active.State)
-	assert.False(t, active.DecidedAt.IsZero())
-}
-
 // TestRegistrationStore_HoldsItsLimits holds what keeps one member from
 // filling the tables: more registrations than a member may hold open or
 // in all, a mailbox past what a bot may leave untaken, a second reply
@@ -193,8 +159,6 @@ func TestRegistrationStore_HoldsItsLimits(t *testing.T) {
 	}
 	_, err := w.store.Request(ctx, w.org, w.owner, offer)
 	assert.ErrorIs(t, err, registration.ErrTooManyRegistrations)
-	_, err = w.store.Invite(ctx, w.org, w.owner, "Triage")
-	assert.ErrorIs(t, err, registration.ErrTooManyRegistrations, "an invitation counts too")
 	require.NoError(t, w.store.End(ctx, first.GRN))
 	_, err = w.store.Request(ctx, w.org, w.owner, offer)
 	assert.NoError(t, err, "ending makes room among the open ones")
@@ -230,8 +194,8 @@ func TestRegistrationStore_HoldsItsLimits(t *testing.T) {
 }
 
 // TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies holds against
-// the schema that a change of place reaches the administrators as a
-// change: while requested it raises the version they must name, and
+// the schema that a change of isolation reaches the administrators as
+// a change: while requested it raises the version they must name, and
 // once active it is stamped; and that replies are read only by a
 // current member while the registration is active.
 func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
@@ -240,28 +204,28 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 
 	b, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
-	b, err = w.store.SetRunsOn(ctx, b.GRN, w.owner, registration.RunsOnCluster)
+	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.Equal(t, 2, b.SoulVersion, "a change while requested is a new thing to read")
 	assert.True(t, b.PlaceChangedAt.IsZero())
-	b, err = w.store.SetRunsOn(ctx, b.GRN, w.owner, registration.RunsOnCluster)
+	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
 	require.NoError(t, err)
-	assert.Equal(t, 2, b.SoulVersion, "the same place is no change")
+	assert.Equal(t, 2, b.SoulVersion, "the same isolation is no change")
 	_, err = w.store.Approve(ctx, b.GRN, 1)
 	assert.ErrorIs(t, err, registration.ErrSoulChanged)
 	b, err = w.store.Approve(ctx, b.GRN, 2)
 	require.NoError(t, err)
 
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationOnThisPC)
+	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.True(t, b.PlaceChangedAt.IsZero(), "the same isolation is no change")
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationOnThisPC)
 	require.NoError(t, err)
 	assert.False(t, b.PlaceChangedAt.IsZero(), "an active bot's change is recorded")
 	assert.Equal(t, registration.StateActive, b.State, "and nothing asks again")
 	assert.Equal(t, 2, b.SoulVersion)
-	_, err = w.store.SetRunsOn(ctx, b.GRN, w.sender, registration.RunsOnMemberPC)
-	assert.Error(t, err, "only its owner moves it")
+	_, err = w.store.SetIsolation(ctx, b.GRN, w.sender, registration.IsolationIsolated)
+	assert.Error(t, err, "only its owner changes it")
 
 	m, err := w.store.Send(ctx, b.GRN, w.sender, "hi")
 	require.NoError(t, err)
@@ -293,7 +257,7 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	assert.Empty(t, got, "the owner reads no one else's mail")
 
 	require.NoError(t, w.store.End(ctx, b.GRN))
-	_, err = w.store.SetRunsOn(ctx, b.GRN, w.owner, registration.RunsOnMemberPC)
+	_, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
 	assert.ErrorIs(t, err, registration.ErrWrongState)
 	got, err = w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)

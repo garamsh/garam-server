@@ -164,10 +164,6 @@ export {
   type RegisteredBot,
 } from "./api/registered-bots";
 export {
-  lookupBotCreationRequests,
-  type BotCreationRequest,
-} from "./api/bot-requests";
-export {
   lookupMyOrgMail,
   type OrgMail,
   type OrgMailList,

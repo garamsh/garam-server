@@ -1,9 +1,7 @@
 package api
 
 import (
-	"encoding/hex"
 	"net/http"
-	"regexp"
 	"time"
 	"uuid"
 
@@ -16,93 +14,6 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
-
-// ApproveBotEnrollment records an administrator's approval of what a
-// standalone host prepared (ADR-0082). Authorization is the service's,
-// decided from current state rather than through the cached authorize.
-func (s *Server) ApproveBotEnrollment(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.BotEnrollmentApproval
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	in, err := approvalInput(u.GRN, orgGRN(orgSlug), body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	e, created, err := s.standalone.Approve(r.Context(), in)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	status := http.StatusOK
-	if created {
-		status = http.StatusCreated
-	}
-	writeJSON(w, status, apigen.BotEnrollment{
-		Id: openapi_types.UUID(e.ID), BotGrn: e.Bot.String(), SupervisorGrn: e.Supervisor.String(),
-		HostName: string(e.HostName), ExpiresAt: e.ExpiresAt.UTC(), Spent: e.Spent != nil,
-		Placement: apigen.BotEnrollmentPlacement(e.Placement),
-	})
-}
-
-// approvalInput parses what an approval request carries.
-func approvalInput(actor, org grn.GRN, body apigen.BotEnrollmentApproval) (bot.ApprovalInput, error) {
-	requestID, err := bot.ParseRequestID(body.RequestId)
-	if err != nil {
-		return bot.ApprovalInput{}, err
-	}
-	hostName, err := bot.ParseName(body.HostName)
-	if err != nil {
-		return bot.ApprovalInput{}, err
-	}
-	secret, err := parseSHA256(body.SecretSha256)
-	if err != nil {
-		return bot.ApprovalInput{}, errorx.Wrap(err, "secretSha256")
-	}
-	placement := bot.PlacementStandalone
-	if body.Placement != nil {
-		if placement, err = bot.ParsePlacement(string(*body.Placement)); err != nil {
-			return bot.ApprovalInput{}, err
-		}
-	}
-	in := bot.ApprovalInput{
-		Actor: actor, Org: org, Placement: placement, RequestID: requestID, HostName: hostName,
-		ExpiresAt: body.ExpiresAt, SecretSHA256: secret,
-	}
-	if r := body.Replaces; r != nil {
-		botGRN, err := grn.Parse(r.BotGrn)
-		if err != nil {
-			return bot.ApprovalInput{}, errorx.Wrap(err, "replaces.botGrn", errorx.KindInvalidArgument)
-		}
-		assignee, err := grn.Parse(r.AssigneeGrn)
-		if err != nil {
-			return bot.ApprovalInput{}, errorx.Wrap(err, "replaces.assigneeGrn", errorx.KindInvalidArgument)
-		}
-		in.Replaces = &bot.Replacement{Bot: botGRN, Assignee: assignee, Epoch: r.Epoch}
-	}
-	return in, nil
-}
-
-// sha256Pattern is a SHA-256 digest as the wire carries it.
-var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-// parseSHA256 reads a SHA-256 digest as 64 lowercase hexadecimal
-// characters.
-func parseSHA256(s string) ([32]byte, error) {
-	var d [32]byte
-	if !sha256Pattern.MatchString(s) {
-		return d, errorx.New(errorx.KindInvalidArgument, "a SHA-256 is 64 lowercase hexadecimal characters")
-	}
-	_, _ = hex.Decode(d[:], []byte(s))
-	return d, nil
-}
 
 // WithdrawBotEnrollment withdraws an approval no host has spent.
 func (s *Server) WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, enrollmentID openapi_types.UUID) {
@@ -229,9 +140,6 @@ func (s *Server) ListBotSupervisors(w http.ResponseWriter, r *http.Request, orgS
 			Placement: apigen.BotSupervisorPlacement(sv.Placement), State: state, HostName: string(sv.HostName),
 			Epoch: sv.Epoch, RegisteredAt: sv.RegisteredAt.UTC(), EndedAt: utcOf(sv.EndedAt),
 			LastActivatedAt: utcOf(sv.LastActivatedAt), Isolation: apigen.BotSupervisorIsolation(sv.Isolation),
-		}
-		if sv.HostedBy != (grn.GRN{}) {
-			listed.HostedBy = &apigen.BotCreationPerson{Grn: sv.HostedBy.String(), Name: sv.HostedByName}
 		}
 		out.Supervisors = append(out.Supervisors, listed)
 	}

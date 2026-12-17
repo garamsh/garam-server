@@ -415,7 +415,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		machineapi.NewServer(records, operators, messages, watches,
 			authority, recheck, newProofService(pool, cfg.Decisions, cfg.Now),
 			newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
-			newSupervisorService(pool, cfg.Decisions, cfg.ServerRoot, cfg.Now),
+			newSupervisorService(pool, cfg.Now),
 			newAdmissionService(pool, authority, cfg.Now), keyring).
 			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 			WithSendPolicy(cfg.Decisions, recordStore).

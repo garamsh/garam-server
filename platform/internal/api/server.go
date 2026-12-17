@@ -12,7 +12,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
-	"github.com/garamsh/garam-server/platform/internal/botrequest"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -68,7 +67,6 @@ type Server struct {
 	plugins       *botplugin.Service
 	usagePolicy   bot.UsagePolicy
 	registrations registration.Store
-	botRequests   botrequest.Store
 	products      product.Store
 	chats         chat.Store
 	orgEvents     orgevent.Store

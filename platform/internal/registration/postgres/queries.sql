@@ -7,9 +7,8 @@ FROM registered_bots
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn;
 
 -- name: InsertRegisteredBot :exec
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version)
-VALUES (@grn, @org_grn, @owner_grn, @name, @state, @started_by,
-        sqlc.narg('runs_on'), sqlc.narg('isolation'), sqlc.narg('soul'), sqlc.narg('soul_version'));
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+VALUES (@grn, @org_grn, @owner_grn, @name, 'requested', @isolation, @soul, 1);
 
 -- name: GetRegisteredBot :one
 SELECT sqlc.embed(b), u.nickname AS owner_name
@@ -41,29 +40,12 @@ UPDATE registered_bots SET state = 'active', decided_at = now()
 WHERE grn = @grn AND state = 'requested' AND soul_version = @soul_version
 RETURNING grn;
 
--- name: AnswerRegisteredBotInvitation :one
-UPDATE registered_bots
-SET state = 'requested', name = @name, runs_on = @runs_on, isolation = @isolation,
-    soul = @soul, soul_version = 1
-WHERE grn = @grn AND owner_grn = @owner_grn AND state = 'invited'
-RETURNING grn;
-
 -- name: SetRegisteredBotIsolation :one
 UPDATE registered_bots
 SET isolation = @isolation,
     place_changed_at = CASE WHEN state = 'active' AND isolation IS DISTINCT FROM @isolation
         THEN now() ELSE place_changed_at END,
     soul_version = CASE WHEN state = 'requested' AND isolation IS DISTINCT FROM @isolation
-        THEN soul_version + 1 ELSE soul_version END
-WHERE grn = @grn AND owner_grn = @owner_grn AND state IN ('requested', 'active')
-RETURNING grn;
-
--- name: SetRegisteredBotRunsOn :one
-UPDATE registered_bots
-SET runs_on = @runs_on,
-    place_changed_at = CASE WHEN state = 'active' AND runs_on IS DISTINCT FROM @runs_on
-        THEN now() ELSE place_changed_at END,
-    soul_version = CASE WHEN state = 'requested' AND runs_on IS DISTINCT FROM @runs_on
         THEN soul_version + 1 ELSE soul_version END
 WHERE grn = @grn AND owner_grn = @owner_grn AND state IN ('requested', 'active')
 RETURNING grn;
