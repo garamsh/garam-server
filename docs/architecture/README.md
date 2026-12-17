@@ -2196,17 +2196,15 @@ ADRs:
   writes once; the member reads it and accepts or refuses; accepting
   creates the bot as a bot of the organization in the transaction
   that records it, kept when the member leaves and listed as the
-  organization's; asking is `iam:bot.request`; accepted, built in part:
-  the platform routes and the organization's screens (#2780; the
-  member's side on the desktop is #2794)
+  organization's; asking is `iam:bot.request`; superseded by garam
+  ADR-0335, and migration 000146 drops its table
 - [0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)
   — a member's acceptance of a bot request is the approval of their own
   PC as the bot's host, read again under the membership's lock on every
   enrollment; removing the member revokes their hosts and the bot stays
   the organization's with no host; the supervisor carries its isolation;
-  a stop keeps the supervisor and giving back revokes it; accepted,
-  built in part: the platform, the console and the desktop's hosting
-  (#2837; the acceptance screen is #2794)
+  a stop keeps the supervisor and giving back revokes it; superseded by
+  garam ADR-0335
 - [0258](./adr/0258-a-registered-bot-is-a-second-local-bot-seeded-with-the-soul-alone-and-a-local-rule-table-writes-every-cross-bot-open.md)
   — accepting a registration makes a second local bot seeded with the
   SOUL alone, its credential in the keyring and its mail carried every

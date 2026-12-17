@@ -9,7 +9,6 @@ import {
   listAuditRecords,
   lookupAgents,
   lookupOrgEvents,
-  lookupBotCreationRequests,
   lookupBotRegistrations,
   lookupOrgMembers,
   lookupPendingInvitations,
@@ -190,7 +189,6 @@ export default async function OverviewPage({ params }: Params) {
     invitations,
     agents,
     registrations,
-    asked,
     products,
     audit,
     events,
@@ -200,7 +198,6 @@ export default async function OverviewPage({ params }: Params) {
     lookupPendingInvitations(org),
     lookupAgents(org),
     lookupBotRegistrations(org),
-    lookupBotCreationRequests(org),
     lookupProducts(org),
     listAuditRecords(org),
     lookupOrgEvents(org),
@@ -221,7 +218,6 @@ export default async function OverviewPage({ params }: Params) {
       invitations,
       agents,
       registrations,
-      asked,
       products,
       audit,
       events,
@@ -242,10 +238,6 @@ export default async function OverviewPage({ params }: Params) {
   const registered =
     registrations.status === "ok"
       ? registrations.data.filter((bot) => bot.state === "active").length
-      : null;
-  const open =
-    asked.status === "ok"
-      ? asked.data.filter((request) => request.state === "asked").length
       : null;
 
   const recent = [
@@ -271,7 +263,6 @@ export default async function OverviewPage({ params }: Params) {
         bot: bot.name,
       }),
       detail: t("admin.overview.appliedDetail", {
-        place: t(`registeredBots.runsOn.${bot.runsOn ?? "unset"}`),
         isolation: t(`registeredBots.isolation.${bot.isolation ?? "unset"}`),
       }),
       href: orgHref(org, `registered-bots/${slugFromGrn(bot.grn)}`),
@@ -292,23 +283,10 @@ export default async function OverviewPage({ params }: Params) {
     ),
   ];
 
-  const requestsDetail =
-    applications !== null && open !== null
-      ? t("admin.overview.requestsDetail", {
-          applications: applications.length,
-          asked: open,
-        })
-      : null;
-
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t("admin.overview.title")}>
         <MailEveryone org={org} />
-        <Button asChild variant="outline">
-          <Link href={orgHref(org, "registered-bots")}>
-            {t("admin.overview.inviteBot")}
-          </Link>
-        </Button>
         <Button asChild>
           <Link href={orgHref(org, "members")}>
             {t("admin.overview.inviteMember")}
@@ -345,15 +323,11 @@ export default async function OverviewPage({ params }: Params) {
           }
         />
         <Stat
-          href={orgHref(org, "requests")}
+          href={orgHref(org, "registered-bots")}
           label={t("admin.overview.requests")}
-          value={
-            applications !== null && open !== null
-              ? applications.length + open
-              : null
-          }
+          value={applications !== null ? applications.length : null}
           unknown={t("admin.overview.unknownFigure")}
-          detail={requestsDetail}
+          detail={null}
         />
         <Stat
           href={orgHref(org, "products")}
@@ -380,7 +354,6 @@ export default async function OverviewPage({ params }: Params) {
         subject="admin.overview.subject.registrations"
         t={t}
       />
-      <Unread read={asked} subject="admin.overview.subject.requests" t={t} />
       <Unread read={products} subject="admin.overview.subject.products" t={t} />
       <Unread read={audit} subject="admin.overview.subject.audit" t={t} />
       <Unread read={events} subject="admin.overview.subject.events" t={t} />

@@ -17,7 +17,7 @@ const initialState: RegistrationState = { status: "idle" };
 /**
  * What an administrator does with one registration: accept the SOUL
  * version read on the page, refuse an open request, or end an active
- * registration. None of it turns on where the bot runs. Its owner, who
+ * registration. None of it turns on how the bot runs. Its owner, who
  * decides nothing for the organization, ends an active one (ADR-0309).
  */
 export function ReviewActions({
@@ -30,7 +30,7 @@ export function ReviewActions({
 }: {
   org: string;
   bot: string;
-  state: "requested" | "invited" | "active";
+  state: "requested" | "active";
   soulVersion: number | undefined;
   /** False for the owner, who may only end an active registration. */
   decides: boolean;

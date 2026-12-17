@@ -24,7 +24,7 @@ func (s *Server) GetIdentity(w http.ResponseWriter, r *http.Request) {
 }
 
 // ExchangeToken answers a short-lived token for the host's supervisor
-// the presented credential belongs to (ADR-0100, ADR-0315). An
+// the presented credential belongs to (ADR-0100). An
 // operator exchanges a key with ExchangeClientAssertion instead
 // (ADR-0102, ADR-0117).
 //

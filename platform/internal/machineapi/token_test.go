@@ -127,7 +127,7 @@ func TestSpecification_EveryOperationButTheExemptOnesTakesAToken(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &spec))
 
-	exempt := map[string]bool{standaloneEnrollmentRoute: true, tokenExchangeRoute: true,
+	exempt := map[string]bool{tokenExchangeRoute: true,
 		assertionExchangeRoute: true, keySetRoute: true, introspectionRoute: true, botMailboxRoute: true,
 		botMailboxAckRoute: true}
 	listed, bearer, every := map[string]bool{}, map[string]bool{}, map[string]bool{}

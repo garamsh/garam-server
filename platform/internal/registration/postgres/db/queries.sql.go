@@ -11,37 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const answerRegisteredBotInvitation = `-- name: AnswerRegisteredBotInvitation :one
-UPDATE registered_bots
-SET state = 'requested', name = $1, runs_on = $2, isolation = $3,
-    soul = $4, soul_version = 1
-WHERE grn = $5 AND owner_grn = $6 AND state = 'invited'
-RETURNING grn
-`
-
-type AnswerRegisteredBotInvitationParams struct {
-	Name      string
-	RunsOn    pgtype.Text
-	Isolation pgtype.Text
-	Soul      pgtype.Text
-	Grn       string
-	OwnerGrn  string
-}
-
-func (q *Queries) AnswerRegisteredBotInvitation(ctx context.Context, arg AnswerRegisteredBotInvitationParams) (string, error) {
-	row := q.db.QueryRow(ctx, answerRegisteredBotInvitation,
-		arg.Name,
-		arg.RunsOn,
-		arg.Isolation,
-		arg.Soul,
-		arg.Grn,
-		arg.OwnerGrn,
-	)
-	var grn string
-	err := row.Scan(&grn)
-	return grn, err
-}
-
 const approveRegisteredBot = `-- name: ApproveRegisteredBot :one
 UPDATE registered_bots SET state = 'active', decided_at = now()
 WHERE grn = $1 AND state = 'requested' AND soul_version = $2
@@ -127,7 +96,7 @@ func (q *Queries) EndRegisteredBot(ctx context.Context, grn string) error {
 }
 
 const getRegisteredBot = `-- name: GetRegisteredBot :one
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.started_by, b.runs_on, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.grn = $1
 `
@@ -146,8 +115,6 @@ func (q *Queries) GetRegisteredBot(ctx context.Context, grn string) (GetRegister
 		&i.RegisteredBot.OwnerGrn,
 		&i.RegisteredBot.Name,
 		&i.RegisteredBot.State,
-		&i.RegisteredBot.StartedBy,
-		&i.RegisteredBot.RunsOn,
 		&i.RegisteredBot.Isolation,
 		&i.RegisteredBot.Soul,
 		&i.RegisteredBot.SoulVersion,
@@ -189,22 +156,17 @@ func (q *Queries) HoldMembership(ctx context.Context, arg HoldMembershipParams) 
 }
 
 const insertRegisteredBot = `-- name: InsertRegisteredBot :exec
-INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version)
-VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10)
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+VALUES ($1, $2, $3, $4, 'requested', $5, $6, 1)
 `
 
 type InsertRegisteredBotParams struct {
-	Grn         string
-	OrgGrn      string
-	OwnerGrn    string
-	Name        string
-	State       string
-	StartedBy   string
-	RunsOn      pgtype.Text
-	Isolation   pgtype.Text
-	Soul        pgtype.Text
-	SoulVersion pgtype.Int4
+	Grn       string
+	OrgGrn    string
+	OwnerGrn  string
+	Name      string
+	Isolation pgtype.Text
+	Soul      pgtype.Text
 }
 
 func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredBotParams) error {
@@ -213,18 +175,14 @@ func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredB
 		arg.OrgGrn,
 		arg.OwnerGrn,
 		arg.Name,
-		arg.State,
-		arg.StartedBy,
-		arg.RunsOn,
 		arg.Isolation,
 		arg.Soul,
-		arg.SoulVersion,
 	)
 	return err
 }
 
 const listActiveRegisteredBots = `-- name: ListActiveRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.started_by, b.runs_on, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.state = 'active'
 ORDER BY b.created_at, b.grn
@@ -256,8 +214,6 @@ func (q *Queries) ListActiveRegisteredBots(ctx context.Context, arg ListActiveRe
 			&i.RegisteredBot.OwnerGrn,
 			&i.RegisteredBot.Name,
 			&i.RegisteredBot.State,
-			&i.RegisteredBot.StartedBy,
-			&i.RegisteredBot.RunsOn,
 			&i.RegisteredBot.Isolation,
 			&i.RegisteredBot.Soul,
 			&i.RegisteredBot.SoulVersion,
@@ -449,7 +405,7 @@ func (q *Queries) ListRegisteredBotReplies(ctx context.Context, arg ListRegister
 }
 
 const listRegisteredBots = `-- name: ListRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.started_by, b.runs_on, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1
   AND ($2::text IS NULL OR b.owner_grn = $2::text)
@@ -483,8 +439,6 @@ func (q *Queries) ListRegisteredBots(ctx context.Context, arg ListRegisteredBots
 			&i.RegisteredBot.OwnerGrn,
 			&i.RegisteredBot.Name,
 			&i.RegisteredBot.State,
-			&i.RegisteredBot.StartedBy,
-			&i.RegisteredBot.RunsOn,
 			&i.RegisteredBot.Isolation,
 			&i.RegisteredBot.Soul,
 			&i.RegisteredBot.SoulVersion,
@@ -788,30 +742,6 @@ type SetRegisteredBotIsolationParams struct {
 
 func (q *Queries) SetRegisteredBotIsolation(ctx context.Context, arg SetRegisteredBotIsolationParams) (string, error) {
 	row := q.db.QueryRow(ctx, setRegisteredBotIsolation, arg.Isolation, arg.Grn, arg.OwnerGrn)
-	var grn string
-	err := row.Scan(&grn)
-	return grn, err
-}
-
-const setRegisteredBotRunsOn = `-- name: SetRegisteredBotRunsOn :one
-UPDATE registered_bots
-SET runs_on = $1,
-    place_changed_at = CASE WHEN state = 'active' AND runs_on IS DISTINCT FROM $1
-        THEN now() ELSE place_changed_at END,
-    soul_version = CASE WHEN state = 'requested' AND runs_on IS DISTINCT FROM $1
-        THEN soul_version + 1 ELSE soul_version END
-WHERE grn = $2 AND owner_grn = $3 AND state IN ('requested', 'active')
-RETURNING grn
-`
-
-type SetRegisteredBotRunsOnParams struct {
-	RunsOn   pgtype.Text
-	Grn      string
-	OwnerGrn string
-}
-
-func (q *Queries) SetRegisteredBotRunsOn(ctx context.Context, arg SetRegisteredBotRunsOnParams) (string, error) {
-	row := q.db.QueryRow(ctx, setRegisteredBotRunsOn, arg.RunsOn, arg.Grn, arg.OwnerGrn)
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err

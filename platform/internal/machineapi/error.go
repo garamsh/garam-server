@@ -66,8 +66,6 @@ func BindingError(w http.ResponseWriter, r *http.Request, err error) {
 			served(w, "", executionValues)
 		case enrollmentRoute(r):
 			served(w, "", enrollmentValues)
-		case standaloneRoute(r):
-			standaloneContract(w, "")
 		case admissionRoute(r):
 			w.Header().Set(operator.ContractVersionHeader, bot.AdmissionContractVersion)
 			writeError(w, bot.ErrUnsupportedAdmissionContract)
@@ -99,12 +97,6 @@ func executionRoute(r *http.Request) bool {
 func enrollmentRoute(r *http.Request) bool {
 	p := r.URL.Path
 	return strings.HasPrefix(p, "/operators/") && strings.HasSuffix(p, "/managed-bots")
-}
-
-// standaloneRoute reports whether r is the standalone enrollment
-// route, whose contract is standalone-enrollment.
-func standaloneRoute(r *http.Request) bool {
-	return r.URL.Path == "/bot-enrollments"
 }
 
 // admissionRoute reports whether r is one of the agent-enrollment.v1

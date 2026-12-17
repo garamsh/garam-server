@@ -128,9 +128,7 @@ export default async function RegisteredBotPage({ params }: Params) {
       <Section title={t("registeredBots.soul")} region>
         {registered.soul === undefined ? (
           <p className="text-muted-foreground">
-            {registered.state === "invited"
-              ? t("registeredBots.waitingOwner")
-              : t("registeredBots.soulUnread")}
+            {t("registeredBots.soulUnread")}
           </p>
         ) : (
           <>

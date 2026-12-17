@@ -462,24 +462,6 @@ func (e RuntimeState) Valid() bool {
 	}
 }
 
-// Defines values for StandaloneEnrollmentPlacement.
-const (
-	StandaloneEnrollmentPlacementDirect     StandaloneEnrollmentPlacement = "direct"
-	StandaloneEnrollmentPlacementStandalone StandaloneEnrollmentPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the StandaloneEnrollmentPlacement enum.
-func (e StandaloneEnrollmentPlacement) Valid() bool {
-	switch e {
-	case StandaloneEnrollmentPlacementDirect:
-		return true
-	case StandaloneEnrollmentPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for TokenRequestActorTokenType.
 const (
 	TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenRequestActorTokenType = "urn:ietf:params:oauth:token-type:access_token"
@@ -1191,38 +1173,6 @@ type RuntimeStateReport struct {
 	State RuntimeState `json:"state"`
 }
 
-// StandaloneEnrollment The supervisor's credential and the garam server root the host verifies garam by (ADR-0100).
-type StandaloneEnrollment struct {
-	// Credential The supervisor's credential, prefixed `garam_sc_`, answered by this call alone. garam stores only its hash, and a retry re-issues it.
-	Credential string `json:"credential"`
-
-	// Epoch Opaque. The assignment epoch the supervisor holds the bot at.
-	Epoch string `json:"epoch"`
-
-	// Grn The bot's GRN.
-	Grn     string             `json:"grn"`
-	Lineage openapi_types.UUID `json:"lineage"`
-
-	// Placement Where the host runs its bot's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
-	Placement StandaloneEnrollmentPlacement `json:"placement"`
-
-	// ReplacesActivationId Under a replacement alone: the bot's most recent activation as the replacement found it, current or ended, read under the execution lock the move held. The new supervisor's first `activateBot` names it as `replacesActivationId`, which garam requires, and a host whose supervisor has never activated has no other way to learn it. A replay answers the same one. Absent for a new bot and for a bot never activated.
-	ReplacesActivationId *openapi_types.UUID `json:"replacesActivationId,omitempty"`
-
-	// ServerRootPem The garam server root, which the host verifies garam's listener against (ADR-0040).
-	ServerRootPem string `json:"serverRootPem"`
-	SupervisorGrn string `json:"supervisorGrn"`
-}
-
-// StandaloneEnrollmentPlacement Where the host runs its bot's runtime, as the approval named it: started by the supervisor, or attached to (ADR-0111).
-type StandaloneEnrollmentPlacement string
-
-// StandaloneEnrollmentRequest defines model for StandaloneEnrollmentRequest.
-type StandaloneEnrollmentRequest struct {
-	// RequestId The identifier the host chose and the administrator approved.
-	RequestId string `json:"requestId"`
-}
-
 // TokenExchange What an exchange asks for. A supervisor's token is garam's alone, so the body names nothing.
 type TokenExchange struct {
 	// Audience Refused with 400: a supervisor's token is shown to no hosted operator.
@@ -1326,9 +1276,6 @@ type MessageId = string
 // OperationRef defines model for ref.
 type OperationRef = string
 
-// StandaloneContractVersion defines model for standaloneContractVersion.
-type StandaloneContractVersion = string
-
 // TokenContractVersion defines model for tokenContractVersion.
 type TokenContractVersion = string
 
@@ -1353,9 +1300,6 @@ type ExecutionContractError = Error
 // IntrospectionError RFC 6749's error response (ADR-0102).
 type IntrospectionError = OAuthError
 
-// StandaloneContractError defines model for StandaloneContractError.
-type StandaloneContractError = Error
-
 // TokenContractError defines model for TokenContractError.
 type TokenContractError = Error
 
@@ -1369,12 +1313,6 @@ type PrepareBotEnrollmentParams struct {
 type AdmitBotEnrollmentParams struct {
 	// BotEnrollmentContractVersion `agent-enrollment.v1`, presented beside a token (ADR-0102); any other value is refused with 400 naming it.
 	BotEnrollmentContractVersion BotEnrollmentContractVersion `json:"Garam-Contract-Version"`
-}
-
-// EnrollStandaloneBotParams defines parameters for EnrollStandaloneBot.
-type EnrollStandaloneBotParams struct {
-	// StandaloneContractVersion `standalone-enrollment.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
-	StandaloneContractVersion StandaloneContractVersion `json:"Garam-Contract-Version"`
 }
 
 // ActivateBotParams defines parameters for ActivateBot.
@@ -1479,9 +1417,6 @@ type PrepareBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 // AdmitBotEnrollmentJSONRequestBody defines body for AdmitBotEnrollment for application/json ContentType.
 type AdmitBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 
-// EnrollStandaloneBotJSONRequestBody defines body for EnrollStandaloneBot for application/json ContentType.
-type EnrollStandaloneBotJSONRequestBody = StandaloneEnrollmentRequest
-
 // ActivateBotJSONRequestBody defines body for ActivateBot for application/json ContentType.
 type ActivateBotJSONRequestBody = ActivationRequest
 
@@ -1538,9 +1473,6 @@ type ServerInterface interface {
 	// AdmitBotEnrollment Admit the bot an approval binds, fenced and with no active generation.
 	// (POST /bot-enrollment-approvals/{approval}/admission)
 	AdmitBotEnrollment(w http.ResponseWriter, r *http.Request, approvalId ApprovalId, params AdmitBotEnrollmentParams)
-	// EnrollStandaloneBot Spend an administrator's approval and obtain a supervisor's credential.
-	// (POST /bot-enrollments)
-	EnrollStandaloneBot(w http.ResponseWriter, r *http.Request, params EnrollStandaloneBotParams)
 	// ActivateBot Admit a runtime generation of a bot, and issue the token its calls carry.
 	// (POST /bots/{bot}/activations)
 	ActivateBot(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params ActivateBotParams)
@@ -1729,51 +1661,6 @@ func (siw *ServerInterfaceWrapper) AdmitBotEnrollment(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdmitBotEnrollment(w, r, approvalId, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// EnrollStandaloneBot operation middleware
-func (siw *ServerInterfaceWrapper) EnrollStandaloneBot(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params EnrollStandaloneBotParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "Garam-Contract-Version" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var StandaloneContractVersion StandaloneContractVersion
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &StandaloneContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
-			return
-		}
-
-		params.StandaloneContractVersion = StandaloneContractVersion
-
-	} else {
-		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.EnrollStandaloneBot(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3015,7 +2902,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/execution/introspection", wrapper.IntrospectBotExecution)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/credential-recovery", wrapper.RecoverBotCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operators/{controller}/managed-bots", wrapper.CreateManagedBot)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollments", wrapper.EnrollStandaloneBot)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollment-approvals", wrapper.PrepareBotEnrollment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bot-enrollment-approvals/{approval}/admission", wrapper.AdmitBotEnrollment)
 

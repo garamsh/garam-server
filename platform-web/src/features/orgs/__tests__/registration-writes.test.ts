@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   approveBotRegistration,
   endBotRegistration,
-  inviteBotRegistration,
 } from "@/features/orgs/api/registration-writes";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -94,49 +93,14 @@ describe("endBotRegistration", () => {
   });
 });
 
-describe("inviteBotRegistration", () => {
-  it("sends the member and the name", async () => {
-    const sent: unknown[] = [];
-    server.use(
-      http.post(
-        `${API_URL}/v1/orgs/acme/bot-registrations`,
-        async ({ request }) => {
-          sent.push(await request.json());
-          return HttpResponse.json({}, { status: 201 });
-        },
-      ),
-    );
-
-    const state = await inviteBotRegistration(
-      idle,
-      form({ user: "grn:root/iam/user/ada", name: " Rex " }),
-    );
-
-    expect(state).toEqual({ status: "done" });
-    expect(sent).toEqual([{ user: "grn:root/iam/user/ada", name: "Rex" }]);
-  });
-
-  it("sends nothing without a name", async () => {
-    const state = await inviteBotRegistration(
-      idle,
-      form({ user: "grn:root/iam/user/ada", name: "  " }),
-    );
-
-    expect(state.status).toBe("error");
-  });
-});
-
 describe("a refusal the action words itself", () => {
   it("is in the language the request asks for", async () => {
     language.value = "ko";
     try {
-      const state = await inviteBotRegistration(
-        idle,
-        form({ user: "grn:root/iam/user/ada", name: "" }),
-      );
+      const state = await endBotRegistration(idle, form({ bot: "" }));
       expect(state).toEqual({
         status: "error",
-        message: "구성원을 고르고 봇 이름을 입력하세요.",
+        message: "종료할 등록을 지정하세요.",
       });
     } finally {
       language.value = "en";

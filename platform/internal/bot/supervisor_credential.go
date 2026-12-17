@@ -43,25 +43,6 @@ var (
 		"a supervisor mints its bot's access tokens for garam alone")
 )
 
-// SupervisorCredential is the credential a standalone-enrollment.v2
-// spending issues a supervisor. It exists in this value alone, and what
-// is stored is its hash.
-type SupervisorCredential struct {
-	Value string
-}
-
-// NewSupervisorCredential draws a credential.
-func NewSupervisorCredential() (*SupervisorCredential, error) {
-	value, err := newSecret(SupervisorCredentialPrefix)
-	if err != nil {
-		return nil, err
-	}
-	return &SupervisorCredential{Value: value}, nil
-}
-
-// Hash returns the persisted form of the credential.
-func (c *SupervisorCredential) Hash() string { return HashSupervisorSecret(c.Value) }
-
 // SupervisorToken is an hour-long token a supervisor exchanged its
 // credential for. Like the credential it exists in this value alone.
 type SupervisorToken struct {

@@ -114,7 +114,7 @@ func groupMembers(t *testing.T, w registrationWorld, group grn.GRN) []grn.GRN {
 // registered bot of another organization is refused, by its GRN and,
 // for a row whose GRN names this organization while it is registered
 // with another, by its registration; and so is a registration that is
-// requested, invited or ended. Nothing is stored for either. An active
+// requested or ended. Nothing is stored for either. An active
 // bot of the organization is the control: the same calls store it.
 func TestOrgStore_AGroupOrProjectTakesARegisteredBotOnlyWhileActiveInItsOrganization(t *testing.T) {
 	ctx := context.Background()
@@ -148,8 +148,8 @@ func TestOrgStore_AGroupOrProjectTakesARegisteredBotOnlyWhileActiveInItsOrganiza
 
 	forged := grn.New(w.org.Identifier, registration.ServiceType, "forged")
 	_, err = w.pool.Exec(ctx, `INSERT INTO registered_bots
-		(grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version, decided_at)
-		VALUES ($1, $2, $3, 'Forged', 'active', 'owner', 'cluster', 'isolated', 'Be brief.', 1, now())`,
+		(grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, decided_at)
+		VALUES ($1, $2, $3, 'Forged', 'active', 'isolated', 'Be brief.', 1, now())`,
 		forged.String(), rival.String(), w.owner.String())
 	require.NoError(t, err)
 	groupErr, projectErr = add(forged)
@@ -159,11 +159,9 @@ func TestOrgStore_AGroupOrProjectTakesARegisteredBotOnlyWhileActiveInItsOrganiza
 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
-	invited, err := w.store.Invite(ctx, w.org, w.sender, "Scout")
-	require.NoError(t, err)
 	ended := activeRegistration(t, w, w.owner)
 	require.NoError(t, w.store.End(ctx, ended.GRN))
-	for _, b := range []registration.Bot{requested, invited, ended} {
+	for _, b := range []registration.Bot{requested, ended} {
 		got, err := w.store.Get(ctx, b.GRN)
 		require.NoError(t, err)
 		require.NotEqual(t, registration.StateActive, got.State)

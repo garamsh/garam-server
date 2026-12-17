@@ -14,8 +14,6 @@ type RegisteredBot struct {
 	OwnerGrn       string
 	Name           string
 	State          string
-	StartedBy      string
-	RunsOn         pgtype.Text
 	Isolation      pgtype.Text
 	Soul           pgtype.Text
 	SoulVersion    pgtype.Int4

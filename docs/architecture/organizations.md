@@ -52,15 +52,14 @@ by a handshake, and nothing else of it crosses**
 `platform/internal/registration` keeps it as a record of its own: not
 a bot, which an operator provisions and ADR-0014 keeps out of the
 members, and not a declaration. The record holds a name, its owner, a
-state (`requested`, `invited`, `active`, `ended`), who started it, where
-it runs (`member_pc` or `cluster`), its isolation (`isolated` or
+state (`requested`, `active`, `ended`), its isolation (`isolated` or
 `on_this_pc`, shown and never refusing), and the SOUL text with its
 version. There is no representative and no desktop in it.
 The owner requests (`requestBotRegistration`, `reviseBotSoul`) and an
 administrator accepts (`approveBotRegistration`, naming the SOUL
-version read), or the organization invites a member
-(`inviteBotRegistration`), the owner answers with the SOUL
-(`answerBotInvitation`) and an administrator accepts it. Accepting, inviting and listing every
+version read). Only the owner offers a bot: an organization asks no
+member to create one and invites no member to register one, and the
+bot runs on its owner's PC ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). Accepting and listing every
 registration ask `iam:bot.register`; reading the active ones
 (`listRegisteredBots`) stays `iam:bot.read`, and an owner reads their
 own registrations and SOUL (`listBotRegistrations`,
@@ -81,22 +80,11 @@ registrant
 The desktop writes each time the owner or their personal bot opened the
 bot's mailbox or chat (`recordRegisteredBotAccess`, with that
 credential) and an administrator reads it (`listRegisteredBotAccess`,
-`iam:bot.register`); the desktop's side is #2781. A bot the organization asks a
-person to create is not in this table: it is a bot of the organization
-created by an acceptance
-([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md);
-`requestBotCreation`, `listBotCreationRequests`,
-`withdrawBotCreationRequest` ask `iam:bot.request`, and the member lists,
-accepts or refuses with `listMyBotCreationRequests`,
-`acceptBotCreationRequest`, `refuseBotCreationRequest`). The member's
-acceptance is also the approval of their own PC as the bot's host: the
-PC approves itself with `hostBotCreationRequest`, enrolls as the bot's
-supervisor, reports its isolation with
-`setBotCreationRequestHostIsolation` and gives the bot back with
-`unhostBotCreationRequest`; removing the member revokes every supervisor
-their approvals registered, and the bot stays the organization's with
-no host
-([ADR-0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)).
+`iam:bot.register`); the desktop's side is #2781. An organization asks no
+person to create a bot, and no PC hosts an organization's bot: the
+creation requests and the member-hosted supervisor of ADR-0257 and
+ADR-0315 are removed, and migration 000146 drops their tables and
+columns ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
 A member who leaves or is removed takes their registrations with them.
 garam's `api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776.

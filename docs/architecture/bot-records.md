@@ -27,7 +27,7 @@ garam keeps no template of its own and no browser `operatorGrn`
 | `ExecutionService` | what a lifecycle authority does to a bot's execution — creates a managed bot, activates a generation, deactivates it, inspects a forwarded token and a generation, and recovers the credential lineage (ADR-0077, ADR-0078) |
 | `ExecutionStore` | the execution row every bot has, its activations and its credential lineage, written under the row's lock (ADR-0080), and a managed bot's creation, which opens its lineage |
 | `ManagedCreation` | a bot the hosted control service created: its GRN, the controller and epoch of its first assignment, the `iam:bot.create` reference and request identifier that authorized it, and the lineage it was born into |
-| `Enrollment` | an administrator's approval of a standalone host, or a member's of their own PC as the host of the bot a request they accepted created: the hash of the host's bootstrap secret, its request identifier, the bot and supervisor GRNs it binds, the assignment a replacement expects, the bot request a member's approval names, and the public result once spent (ADR-0082, ADR-0315) |
+| `Enrollment` | an approval of a standalone host made before garam ADR-0335 removed the approving: the hash of the host's bootstrap secret, its request identifier, the bot and supervisor GRNs it binds, the assignment a replacement expects, and the public result once spent (ADR-0082) |
 | `Supervisor` | a PC's current supervisor registration: the one bot it holds, the isolation its host reported, and the member whose PC it is where a member approved it |
 | `StandaloneService` | how an administrator approves a host, withdraws an unspent approval and revokes a supervisor, each decided from current authority; how a member hosts, reports the isolation of and gives back the bot of a request they accepted, decided from the request and the membership as they stand; and the revoke of a removed member's hosts; it signs nothing |
 | `SupervisorService` | how a host spends its approval for its supervisor's credential, and how that supervisor exchanges it for tokens (ADR-0100) |
@@ -477,24 +477,19 @@ in #1157.
 
 ## A PC's supervisor
 
-**garam's half is built, and the desktop's hosting is its one client.**
-A PC that hosts an organization's bot enrolls a supervisor under
-`standalone-enrollment.v2`: the desktop's `internal/hostedbot` keeps
-each hosting, and `garam-desktop/internal/account/bot_request_host.go`
-spends the approval on `enrollStandaloneBot` (ADR-0315). garam ships
-no host runner of its own: `garam standalone`, `garam copy-memory` and
-the supervisor's containers are removed (ADR-0328), and the route
-keeps its name.
+**No new supervisor enrolls.** A PC no longer hosts an organization's
+bot: the member's acceptance that approved it, the administrator's
+approval and the machine API's standalone enrollment are removed
+([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). What follows describes the supervisors enrolled before; the
+routes that list, withdraw and revoke them stay until garam#3062. garam
+ships no host runner of its own (ADR-0328).
 
 - **The host's request is approved before it is spent.** The host
   generates a bootstrap secret before it asks, and keeps it with a
   request identifier; the approval binds the secret's hash and that
   identifier to one organization, host name and bot, expiring within
-  a day, and binds no key (ADR-0118). A member approves their own PC
-  by accepting the organization's bot request (ADR-0315); the
-  browser-facing `approveBotEnrollment` is an administrator's, on
-  `iam:bot.enroll` read from current state (ADR-0082), and the console
-  no longer offers it (ADR-0328). An identical approval retry answers
+  a day, and binds no key (ADR-0118). Nothing makes such an approval
+  any more (garam ADR-0335). An identical approval retry answers
   the same binding; a withdrawn or expired one is not revived.
 - **Spending is one transaction and retryable.** The host presents the
   secret and its request identifier; the approver's authority is read

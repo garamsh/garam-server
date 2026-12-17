@@ -32,7 +32,6 @@ export const shellEn = {
   "shell.admin.overview": "Overview",
   "shell.admin.members": "Members",
   "shell.admin.bots": "Bots",
-  "shell.admin.requests": "Requests",
   "shell.admin.groups": "Groups",
   "shell.admin.projects": "Projects",
   "shell.admin.permissions": "Permissions",

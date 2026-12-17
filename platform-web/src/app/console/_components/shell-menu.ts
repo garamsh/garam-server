@@ -94,7 +94,6 @@ export const SHELL_MENU: readonly ShellEntry[] = [
       { label: "shell.admin.overview", segment: "overview" },
       { label: "shell.admin.members", segment: "members" },
       { label: "shell.admin.bots", segment: "registered-bots" },
-      { label: "shell.admin.requests", segment: "requests" },
       {
         label: "shell.admin.settings",
         segment: "settings",

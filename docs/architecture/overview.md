@@ -103,21 +103,18 @@ garam's retired templates and the browser's `operatorGrn`
   control endpoint an administrator registered under
   `iam:operator.delegate` (#1170); [operators.md](./operators.md)
   §Delegated operation authority holds the rest.
-- **Approving a PC as a bot's host** for one bot: a member by
-  accepting the organization's bot request (ADR-0315), or an
-  administrator under `/v1/orgs/{org}/bot-enrollments`, by the hash of
-  the host's bootstrap secret and the placement it names, and revoking
-  the supervisor that approval registered under
-  `/v1/orgs/{org}/bot-supervisors` (ADR-0082). The host spends the
-  approval on the machine listener for its supervisor's credential,
-  which the supervisor exchanges for tokens, mints its bot's access tokens
-  with, and activates that one bot on the execution routes with
+- **A PC's supervisor, enrolled before garam ADR-0335**, for one
+  bot: an administrator lists and withdraws the approvals under
+  `/v1/orgs/{org}/bot-enrollments` and lists and revokes the
+  supervisors under `/v1/orgs/{org}/bot-supervisors` (ADR-0082);
+  nothing approves a host or spends an approval any more. A supervisor
+  exchanges the credential it holds for tokens, mints its bot's access
+  tokens with them, and activates that one bot on the execution routes
   (ADR-0100).
   No operator, grant or hosted service is involved. An administrator's
-  approving, withdrawing and revoking are `iam:bot.enroll`;
-  [bot-records.md](./bot-records.md) §A PC's supervisor holds the rest. The
-  desktop's `internal/hostedbot` is the host; garam ships no host
-  runner (ADR-0328).
+  withdrawing and revoking are `iam:bot.enroll`;
+  [bot-records.md](./bot-records.md) §A PC's supervisor holds the rest. No new
+  host enrolls and garam ships no host runner (ADR-0328, [garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
 - Messages addressed to a bot are held in a queue one reader at a
   time claims from, stored once per sender key and claimable again when
   a reader dies holding one (ADR-0013). A message is bounded by an
