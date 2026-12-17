@@ -66,6 +66,12 @@ spec:
             - name: GARAM_PLUGIN_REGISTRY_PREFIX
               value: {{ . | quote }}
 {{- end }}
+{{- with .Values.api.defaultClusterDefinitionsRelease }}
+            # The interface 1 release of the default cluster's
+            # definitions (garam-bot ADR 0098).
+            - name: GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE
+              value: {{ . | quote }}
+{{- end }}
 {{- if $modelKeys.sources }}
             # The garam-run clusters a model key is sealed for, and
             # garam's caller certificate for each Machine API (ADR-0307).

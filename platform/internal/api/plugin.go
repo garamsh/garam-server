@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -19,6 +21,49 @@ import (
 func (s *Server) WithPlugins(plugins *botplugin.Service) *Server {
 	s.plugins = plugins
 	return s
+}
+
+// WithDefaultClusterDefinitionsRelease gives the server the release of
+// interface 1 whose definitions the default cluster carries, which
+// garam's deployment knows since garam runs that cluster. A Bot's
+// plugins and restart are written only on a place known to carry
+// release 0.15.0 (garam-bot ADR 0098); no report names the release of a
+// cluster's definitions yet (garam#3083), so a place of any other
+// cluster, and the default cluster's where this is empty, is not.
+func (s *Server) WithDefaultClusterDefinitionsRelease(release string) *Server {
+	s.defaultClusterRelease = release
+	return s
+}
+
+// defaultClusterReleases knows the release of the default cluster's
+// definitions, and of no other cluster's.
+type defaultClusterReleases struct {
+	records app.Store
+	release string
+}
+
+func (d defaultClusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) (string, bool, error) {
+	i, err := d.records.GetInstance(ctx, place)
+	if err != nil {
+		return "", false, err
+	}
+	installation, err := d.records.GetInstallation(ctx, i.Installation)
+	if err != nil {
+		return "", false, err
+	}
+	if !installation.IsDefaultCluster() {
+		return "", false, nil
+	}
+	return d.release, true, nil
+}
+
+// pluginSupport answers whether place takes a Bot's plugins and restart.
+func (s *Server) pluginSupport(ctx context.Context, records app.Store, place grn.GRN) (bot.PluginSupport, error) {
+	var releases bot.DefinitionsReleases
+	if s.defaultClusterRelease != "" {
+		releases = defaultClusterReleases{records: records, release: s.defaultClusterRelease}
+	}
+	return bot.ReadPluginSupport(ctx, releases, place)
 }
 
 // pluginResolver is the plugin service as the declaration's resolver,
@@ -169,6 +214,17 @@ func (s *Server) PutBotPlugins(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
+	if len(body.Plugins) > 0 {
+		// An empty list names no plugin, so any place takes it.
+		support, err := s.pluginSupport(r.Context(), stores.records, place)
+		if err == nil {
+			err = support.Check()
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	writes := make([]bot.PluginWrite, 0, len(body.Plugins))
 	for _, p := range body.Plugins {
 		write := bot.PluginWrite{Reference: p.Reference, Enabled: p.Enabled}
@@ -195,6 +251,14 @@ func (s *Server) RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
+	support, err := s.pluginSupport(r.Context(), stores.records, place)
+	if err == nil {
+		err = support.Check()
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if _, err := bot.RestartWorkspaces(r.Context(), stores.declarations, place, botID, time.Now()); err != nil {
 		writeError(w, err)
 		return
@@ -203,20 +267,27 @@ func (s *Server) RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, or
 }
 
 // writeBotPlugins answers the plugins the bot's declaration on place
-// names, with the states place last reported.
+// names, with the states place last reported and whether place takes
+// them, so a screen turns installing off where it does not.
 func (s *Server) writeBotPlugins(w http.ResponseWriter, r *http.Request, stores *appStores, place grn.GRN, botID string) {
 	plugins, err := bot.ReadPlugins(r.Context(), stores.declarations, stores.reports, place, botID)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, botPluginsToAPI(plugins))
+	support, err := s.pluginSupport(r.Context(), stores.records, place)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, botPluginsToAPI(plugins, support))
 }
 
-func botPluginsToAPI(p bot.Plugins) apigen.BotPlugins {
+func botPluginsToAPI(p bot.Plugins, support bot.PluginSupport) apigen.BotPlugins {
 	out := apigen.BotPlugins{Plugins: make([]apigen.BotPlugin, 0, len(p.Plugins)),
 		WorkspaceRestart: p.WorkspaceRestart, WorkspaceRestartObserved: p.WorkspaceRestartObserved,
-		RestartRequired: p.RestartRequired()}
+		RestartRequired: p.RestartRequired(), PluginsSupported: support.Supported,
+		PluginsUnsupportedReason: optional(support.Reason)}
 	for _, plugin := range p.Plugins {
 		entry := apigen.BotPlugin{Name: plugin.Name, Ref: plugin.Ref, Repository: plugin.Repository,
 			Version: plugin.Version, Enabled: plugin.Enabled, States: make([]apigen.BotPluginState, 0, len(plugin.States))}

@@ -147,6 +147,19 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 			return
 		}
 	}
+	// A cluster with definitions older than interface 1 release 0.15.0
+	// would refuse the Bot (garam-bot ADR 0098), so garam writes it there
+	// not at all.
+	if bot.NamesPluginFields(object) {
+		support, err := s.pluginSupport(r.Context(), s.apps.records, g)
+		if err == nil {
+			err = support.Check()
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, object)
 	if err != nil {
 		writeError(w, err)

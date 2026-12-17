@@ -6,6 +6,8 @@ export const botPluginsEn = {
     "Tools the bot's workspaces carry over their image. Each is pinned to the version you pick.",
   "botPlugins.none": "No plugin is installed.",
   "botPlugins.install": "Install plugin",
+  "botPlugins.unsupported":
+    "This bot's cluster takes no workspace plugins yet: its definitions are not known to be of interface 1 release 0.15.0 or later.",
   "botPlugins.installTitle": "Install a plugin",
   "botPlugins.choose": "Plugin",
   "botPlugins.choosePlaceholder": "Pick from the list",

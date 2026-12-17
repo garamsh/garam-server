@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/mod/semver"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
@@ -57,6 +58,13 @@ func newServeAPICommand() *cobra.Command {
 func serveAPI(cmd *cobra.Command) error {
 	ctx, stop := serveSignalContext(cmd.Context())
 	defer stop()
+
+	// A setting that does not parse stops the start before anything
+	// opens, as no setting read later could.
+	defaultClusterRelease, err := definitionsRelease(envOr(envDefaultClusterRelease, ""))
+	if err != nil {
+		return err
+	}
 
 	obs, err := newObservability(serviceAPI)
 	if err != nil {
@@ -191,7 +199,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithModelKeys(modelKeys).
 		WithPlugins(botplugin.NewService(botpluginpg.New(pool), pluginregistry.New(pluginregistry.Options{}),
-			botplugin.Config{DefaultPrefix: envOr(envPluginRegistryPrefix, "")}))
+			botplugin.Config{DefaultPrefix: envOr(envPluginRegistryPrefix, "")})).
+		WithDefaultClusterDefinitionsRelease(defaultClusterRelease)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
@@ -345,4 +354,20 @@ func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider
 		return nil, errorx.Wrap(err, "google provider")
 	}
 	return p, nil
+}
+
+// definitionsRelease reads the interface 1 release the default
+// cluster's definitions carry, as garam's deployment sets it: empty for
+// none, else a semantic version with no leading v. A value that is not
+// one stops the start, since read as none it would quietly turn every
+// bot's plugins off.
+func definitionsRelease(value string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	if !semver.IsValid("v"+value) || semver.Canonical("v"+value) != "v"+value {
+		return "", errorx.New(errorx.KindInvalidArgument,
+			string(envDefaultClusterRelease)+" is a release such as 0.15.0, with no leading v")
+	}
+	return value, nil
 }

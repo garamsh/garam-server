@@ -57,6 +57,10 @@ func defaultClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, inst
 		permission{userGRNOf("owner-sub"), org.ActionBotPlace},
 		permission{userGRNOf("owner-sub"), org.ActionPolicyCreate},
 		permission{installation, bot.ActionHost},
+		permission{userGRNOf("owner-sub"), org.ActionBotRead},
+		permission{userGRNOf("owner-sub"), org.ActionOrgRead},
+		permission{userGRNOf("owner-sub"), org.ActionOrgUpdate},
+		hosting(slug),
 	)
 	return owner, slug, "/orgs/" + slug + "/installations/" + app.DefaultClusterSlug +
 		"/instances/" + instance.GRN.Identifier

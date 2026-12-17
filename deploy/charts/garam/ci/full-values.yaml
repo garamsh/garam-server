@@ -55,6 +55,7 @@ api:
       example.com/workload-identity: ci/garam-ci-api
   sessionTTL: 24h
   cookieSecure: true
+  defaultClusterDefinitionsRelease: 0.15.0
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"
     redirectUrl: https://garam.example/v1/auth/callback/google
