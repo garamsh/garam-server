@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -303,6 +304,33 @@ func TestCheckBot_RefusesAnotherOrganizationsKeyAndAModelOutsideAllowedModels(t 
 	assert.NoError(t, s.CheckBot(t.Context(), acme, bot("subscription", []string{"claude"}, "x")),
 		"a bot that reaches its model by a login uses no key")
 	assert.NoError(t, s.CheckBot(t.Context(), globex, json.RawMessage(`{"kind":"WorkspaceClass"}`)))
+}
+
+// A new Bot on the default cluster that reaches its model by a key and
+// names none is not made: an organization with no key is told to
+// register a route and its key first, and one with a key to name it.
+// A login, a named key and another kind are not this check's.
+func TestCheckNewBot_RefusesABotWithNoKeyToReachItsModelWith(t *testing.T) {
+	s, _, _, _ := fixture(t)
+
+	err := s.CheckNewBot(t.Context(), acme, bot("apiKey", nil, "claude-sonnet-4-5"))
+	assert.ErrorIs(t, err, ErrNoModelRoute, "an organization with no route on the cluster")
+	reason, ok := errorx.ReasonOf(err)
+	require.True(t, ok)
+	assert.Equal(t, ReasonNoModelRoute, reason.Code)
+	assert.Equal(t, errorx.KindFailedPrecondition, errorx.KindOf(err))
+
+	_, _, err = s.Put(t.Context(), acme, "claude", Write{Cluster: DefaultCluster, Value: value,
+		Provider: ProviderAnthropic, AllowedModels: []string{"claude-sonnet-4-5"}})
+	require.NoError(t, err)
+	assert.ErrorIs(t, s.CheckNewBot(t.Context(), acme, bot("apiKey", nil, "claude-sonnet-4-5")), ErrBotKey,
+		"a key the bot could name, and does not")
+	assert.ErrorIs(t, s.CheckNewBot(t.Context(), globex, bot("apiKey", nil, "claude-sonnet-4-5")), ErrNoModelRoute,
+		"another organization's key is no route of this one's")
+	assert.NoError(t, s.CheckNewBot(t.Context(), acme, bot("apiKey", []string{"claude"}, "claude-sonnet-4-5")))
+	assert.NoError(t, s.CheckNewBot(t.Context(), globex, bot("subscription", nil, "")),
+		"a bot that signs in from its workspace needs no route")
+	assert.NoError(t, s.CheckNewBot(t.Context(), globex, json.RawMessage(`{"kind":"WorkspaceClass"}`)))
 }
 
 // The Machine API is sent the sealed value with its llm field on the

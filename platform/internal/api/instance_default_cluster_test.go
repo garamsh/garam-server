@@ -1,17 +1,21 @@
 package api_test
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/modelkey"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -175,4 +179,60 @@ func TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace(t *tes
 
 	rec = f.do(t, "PUT", path+"/declarations/placed", `{"object":`+declaredBotIn(want, "reviewer")+`}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+}
+
+// TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization
+// holds garam-bot ADR 0097 decision 4 at the declaration route: an
+// organization's new bot that names no auth is declared with
+// `auth: apiKey`, and where the organization holds no model key for the
+// cluster the bot is not made, answered 409 `no_model_route` so a
+// screen can say to register a route and its key first. A subscription
+// named is made as it is.
+func TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, path := defaultClusterOrg(t, f)
+	namespace, err := grn.NamespaceOf(orgGRNOf(slug).String())
+	require.NoError(t, err)
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	key := machineapi.NewGatewayKey(priv.PublicKey().Bytes())
+	keys := modelkey.NewService(&keyStore{keys: map[string]modelkey.Stored{}}, []modelkey.Cluster{{Name: modelkey.DefaultCluster,
+		GatewayKeyID: key.ID, Gateway: &keyGateway{keys: []machineapi.GatewayKey{key}, secrets: map[string]machineapi.SecretRequest{}}}})
+	f.server.WithModelKeys(keys)
+	botWith := func(name, agent string) string {
+		return `{"object":{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"` + namespace +
+			`","name":"` + name + `"},"spec":{"persona":{"role":"Reviewer"},"agent":` + agent + `}}}`
+	}
+
+	rec := f.do(t, "POST", path+"/declarations", botWith("reviewer", `{"harness":"claude-code","model":"claude-sonnet-4-5"}`), owner)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	problem := decodeBody[apigen.Error](t, rec)
+	require.NotNil(t, problem.Reason)
+	assert.Equal(t, modelkey.ReasonNoModelRoute, *problem.Reason)
+	assert.Contains(t, *problem.Detail, "register a model route and its key on the cluster first")
+	rec = f.do(t, "GET", path+"/declarations", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, decodeBody[apigen.DeclarationList](t, rec).Declarations, "no bot is made with nothing to reach its model")
+
+	_, _, err = keys.Put(testCtx(t), orgGRNOf(slug), "claude", modelkey.Write{Cluster: modelkey.DefaultCluster,
+		Value: "sk-ant-secret", Provider: modelkey.ProviderAnthropic, AllowedModels: []string{"claude-sonnet-4-5"}})
+	require.NoError(t, err)
+	rec = f.do(t, "PUT", path+"/declarations/reviewer",
+		botWith("reviewer", `{"harness":"claude-code","model":"claude-sonnet-4-5","accounts":["claude"]}`), owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var made struct {
+		Spec struct {
+			Agent struct {
+				Auth string `json:"auth"`
+			} `json:"agent"`
+		} `json:"spec"`
+	}
+	require.NoError(t, json.Unmarshal(decodeBody[apigen.Declaration](t, rec).Object, &made))
+	assert.Equal(t, "apiKey", made.Spec.Agent.Auth, "the new organization bot's declaration carries auth: apiKey")
+
+	rec = f.do(t, "PUT", path+"/declarations/signed-in",
+		botWith("signed-in", `{"harness":"claude-code","auth":"subscription"}`), owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(decodeBody[apigen.Declaration](t, rec).Object, &made))
+	assert.Equal(t, "subscription", made.Spec.Agent.Auth)
 }
