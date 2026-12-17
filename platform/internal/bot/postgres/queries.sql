@@ -206,71 +206,22 @@ JOIN bot_availability a ON a.bot_id = d.id
 LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
 WHERE d.id = $1 AND d.kind = 'Bot' AND NOT d.tombstoned;
 
--- Usage of the default bot cluster (ADR-0237). The count and its guard
--- are one statement, so two exchanges never both take the last hour.
+-- The stops of a bot's workspace its organization is told of (garam#2902,
+-- #2747). garam counts no bot run time (ADR-0326).
 
--- name: InstanceMetered :one
-SELECT metered FROM instances WHERE grn = $1;
-
--- name: BotUsageLimitOverride :one
-SELECT hours FROM bot_usage_limits WHERE org_grn = $1;
-
--- Counts one bot-hour in the month of the database's time unless the
--- month already holds the limit. No row is a hour refused.
--- name: CountBotHour :one
-INSERT INTO bot_usage (org_grn, period, hours)
-VALUES (sqlc.arg('org_grn'), date_trunc('month', now() AT TIME ZONE 'UTC')::date, 1)
-ON CONFLICT (org_grn, period) DO UPDATE SET hours = bot_usage.hours + 1
-    WHERE bot_usage.hours < sqlc.arg('hour_limit')::integer
-RETURNING hours;
-
--- name: BotUsageThisMonth :one
-SELECT COALESCE((SELECT hours FROM bot_usage
-                 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date), 0)::integer AS hours,
-       date_trunc('month', now() AT TIME ZONE 'UTC')::date AS period;
-
--- A notice that is new answers a row; one the month already holds
--- answers none.
--- name: RecordBotUsageNotice :execrows
-INSERT INTO bot_usage_notices (org_grn, period, kind, noticed_at)
-VALUES (sqlc.arg('org_grn'), date_trunc('month', now() AT TIME ZONE 'UTC')::date, sqlc.arg('kind'), now())
-ON CONFLICT (org_grn, period, kind) WHERE kind IN ('warning', 'limit', 'stopped') DO NOTHING;
-
--- A notice naming a bot, a stop of its workspace for its egress or a
--- refusal past its plan's cap (garam#2902, #2744), kept for the
--- organization of a metered instance alone, once each time it is called.
--- The month's usage row is made where the month counted no hour yet.
+-- A notice naming a bot, a stop of its workspace for its egress or for
+-- a full disk, kept for the organization of the bot's instance, once
+-- each time it is called.
 -- name: RecordBotNotice :execrows
-WITH metered AS (
-    SELECT org_grn FROM instances WHERE grn = sqlc.arg('instance_grn') AND metered
-), month AS (
-    INSERT INTO bot_usage (org_grn, period, hours)
-    SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 0 FROM metered
-    ON CONFLICT (org_grn, period) DO NOTHING
-)
 INSERT INTO bot_usage_notices (org_grn, period, kind, bot_id, noticed_at)
 SELECT org_grn, date_trunc('month', now() AT TIME ZONE 'UTC')::date, sqlc.arg('kind'), sqlc.arg('bot_id'), now()
-FROM metered;
+FROM instances WHERE grn = sqlc.arg('instance_grn');
+
+-- name: CurrentMonth :one
+SELECT date_trunc('month', now() AT TIME ZONE 'UTC')::date AS period;
 
 -- name: BotUsageNoticesThisMonth :many
 SELECT kind, bot_id, noticed_at FROM bot_usage_notices
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
 ORDER BY noticed_at, kind, bot_id;
 
--- Every bot token of the organization's metered instances, and only
--- its, is deleted.
--- name: DeleteMeteredBotTokens :exec
-DELETE FROM bot_tokens t USING instances i
-WHERE t.instance_grn = i.grn AND i.org_grn = $1 AND i.metered;
-
--- How the deployment puts an instance on the default cluster or takes
--- it off. No row is no such instance.
--- name: SetInstanceMetered :execrows
-UPDATE instances SET metered = sqlc.arg('metered') WHERE grn = sqlc.arg('instance_grn');
-
--- name: SetBotUsageLimit :exec
-INSERT INTO bot_usage_limits (org_grn, hours) VALUES ($1, $2)
-ON CONFLICT (org_grn) DO UPDATE SET hours = EXCLUDED.hours;
-
--- name: DeleteBotUsageLimit :execrows
-DELETE FROM bot_usage_limits WHERE org_grn = $1;

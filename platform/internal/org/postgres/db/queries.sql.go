@@ -274,11 +274,11 @@ WITH created AS (
     WHERE a.automatic_install
     RETURNING grn, org_grn, app_grn, created_by
 )
-INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind, metered)
+INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
 SELECT 'grn:' || grn_id(installed.org_grn) || '/iam/instance/'
            || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16),
        installed.org_grn, installed.grn, installed.created_by, $1,
-       'default cluster', 'The bot cluster garam runs for every organization.', '', true
+       'default cluster', 'The bot cluster garam runs for every organization.', ''
 FROM installed
 WHERE installed.app_grn = 'grn:root/iam/app/garam-default-cluster'
 `
@@ -291,7 +291,7 @@ type CreateOrgParams struct {
 }
 
 // Writes the organization, an installation of each app installed
-// automatically, over the whole of it, and one metered instance of each
+// automatically, over the whole of it, and one instance of each
 // app that holds a single instance and is the platform's default
 // cluster, in one statement, so an organization never exists without
 // them (ADR-0192 decision 4, ADR-0246 decision 1). An installation's

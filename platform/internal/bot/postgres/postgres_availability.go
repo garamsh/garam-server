@@ -87,8 +87,8 @@ func judgeOne(ctx context.Context, q *db.Queries, place grn.GRN, id string, v bo
 		return pgxerr.Classify(err, "get kept availability", nil, nil)
 	}
 	if kind := v.Notice(); kind != "" && !garamUnknown(kept) {
-		// Each change into a stop or a refusal is one, told once to the
-		// organization of a metered instance (garam#2902, #2744). A return
+		// Each change into a stop is one, told once to the organization
+		// of the bot's instance (garam#2902, #2747). A return
 		// to it from garam's own Unknown, the place silent or its report
 		// stale, is the one already told.
 		if _, err := q.RecordBotNotice(ctx, db.RecordBotNoticeParams{

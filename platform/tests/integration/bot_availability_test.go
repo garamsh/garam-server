@@ -159,18 +159,18 @@ func TestBotAvailability_OnlyTheBotsOfTheOrganizationAreAnswered(t *testing.T) {
 	assert.ErrorIs(t, err, bot.ErrBotNotFound, "a tombstoned declaration")
 }
 
-// TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot
-// holds garam#2902 at the store: a bot of a metered instance whose
-// condition turns EgressLimit is told to its organization once, its
-// report repeating tells nothing more, a return from garam's own Unknown
-// is the stop already told, a stop after a start is told again, and a
-// bot of an instance that is not metered is told nothing.
-func TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot(t *testing.T) {
+// TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStop holds
+// garam#2902 at the store: a bot whose condition turns EgressLimit is
+// told to its organization once, its report repeating tells nothing
+// more, a return from garam's own Unknown is the stop already told, and
+// a stop after a start is told again. Every instance's bots are told;
+// garam counts no run time and flags no instance (ADR-0326).
+func TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStop(t *testing.T) {
 	ctx := context.Background()
 	f := newAvailabilityFixture(t)
 	org := grn.Org(f.place.Organization)
 	notices := func() []bot.UsageNoticeRecord {
-		u, err := f.store.Usage(ctx, org, 10)
+		u, err := f.store.Usage(ctx, org)
 		require.NoError(t, err)
 		return u.Notices
 	}
@@ -179,12 +179,8 @@ func TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot(t 
 		require.NoError(t, f.svc.Evaluate(ctx, f.place))
 	}
 
-	keep("False", bot.ReasonEgressLimit)
-	assert.Empty(t, notices(), "control: a bot of an instance that is not metered is told nothing")
-
-	_, err := f.pool.Exec(ctx, `UPDATE instances SET metered = true WHERE grn = $1`, f.place.String())
-	require.NoError(t, err)
 	keep("True", "Available")
+	assert.Empty(t, notices(), "control: a bot that runs is told nothing")
 	keep("False", bot.ReasonEgressLimit)
 	keep("False", bot.ReasonEgressLimit)
 	got := notices()
@@ -202,55 +198,44 @@ func TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStopOfAMeteredBot(t 
 	assert.Len(t, notices(), 2, "a stop after a start is told again")
 }
 
-// TestBotAvailability_KeepsAConcurrentBotCapNoticeOnceForEachRefusalOfAMeteredBot
-// shows that a bot its place refused past its plan's cap of concurrent
-// bots is False, ConcurrentBotCap, and told to its organization once for
-// each refusal (interface 4 release 0.7.0, garam#2744).
-func TestBotAvailability_KeepsAConcurrentBotCapNoticeOnceForEachRefusalOfAMeteredBot(t *testing.T) {
+// TestBotAvailability_ARefusalWithTheOldCapReasonKeepsNoNotice shows
+// that a place still naming interface 4's removed reason
+// concurrentBotCap (release 0.7.0, gone in 0.9.0) has its bot refused
+// with no reason garam acts on, and its organization told nothing
+// (ADR-0326).
+func TestBotAvailability_ARefusalWithTheOldCapReasonKeepsNoNotice(t *testing.T) {
 	ctx := context.Background()
 	f := newAvailabilityFixture(t)
 	org := grn.Org(f.place.Organization)
-	_, err := f.pool.Exec(ctx, `UPDATE instances SET metered = true WHERE grn = $1`, f.place.String())
-	require.NoError(t, err)
-	refused := func() {
-		r := availableReport(time.Now(), "rev", "True", "Available")
-		r.Objects = []bot.ReportedObject{}
-		r.Declarations = []bot.DeclarationOutcome{{ID: "rev", Generation: 1, Outcome: "refused",
-			Message: "the organization's plan admits 1 concurrent bots", Reason: "concurrentBotCap"}}
-		require.NoError(t, f.store.KeepReport(ctx, f.place, r))
-		require.NoError(t, f.svc.Evaluate(ctx, f.place))
-	}
+	r := availableReport(time.Now(), "rev", "True", "Available")
+	r.Objects = []bot.ReportedObject{}
+	r.Declarations = []bot.DeclarationOutcome{{ID: "rev", Generation: 1, Outcome: "refused",
+		Message: "the namespace is full", Reason: "concurrentBotCap"}}
+	require.NoError(t, f.store.KeepReport(ctx, f.place, r))
+	require.NoError(t, f.svc.Evaluate(ctx, f.place))
 
-	refused()
-	refused()
-
-	u, err := f.store.Usage(ctx, org, 10)
+	u, err := f.store.Usage(ctx, org)
 	require.NoError(t, err)
-	require.Len(t, u.Notices, 1, "one refusal is one notice")
-	assert.Equal(t, bot.NoticeConcurrentBotCap, u.Notices[0].Kind)
-	assert.Equal(t, f.bot, u.Notices[0].Bot)
+	assert.Empty(t, u.Notices)
 	a, err := f.store.Availability(ctx, f.bot)
 	require.NoError(t, err)
-	assert.Equal(t, bot.AvailabilityFalse, a.Verdict.Status)
-	assert.Equal(t, bot.ReasonConcurrentBotCap, a.Verdict.Reason)
+	assert.Empty(t, a.Verdict.Notice())
 }
 
-// TestBotAvailability_KeepsADiskFullNoticeOnceForEachStopOfAMeteredBot
-// holds garam#2747 at the store: a bot of a metered instance whose
-// condition turns DiskFull is told to its organization once, naming the
-// bot, and its report repeating tells nothing more.
-func TestBotAvailability_KeepsADiskFullNoticeOnceForEachStopOfAMeteredBot(t *testing.T) {
+// TestBotAvailability_KeepsADiskFullNoticeOnceForEachStop holds
+// garam#2747 at the store: a bot whose condition turns DiskFull is told
+// to its organization once, naming the bot, and its report repeating
+// tells nothing more.
+func TestBotAvailability_KeepsADiskFullNoticeOnceForEachStop(t *testing.T) {
 	ctx := context.Background()
 	f := newAvailabilityFixture(t)
 	org := grn.Org(f.place.Organization)
-	_, err := f.pool.Exec(ctx, `UPDATE instances SET metered = true WHERE grn = $1`, f.place.String())
-	require.NoError(t, err)
 	for range 2 {
 		require.NoError(t, f.store.KeepReport(ctx, f.place, availableReport(time.Now(), "rev", "False", bot.ReasonDiskFull)))
 		require.NoError(t, f.svc.Evaluate(ctx, f.place))
 	}
 
-	u, err := f.store.Usage(ctx, org, 10)
+	u, err := f.store.Usage(ctx, org)
 	require.NoError(t, err)
 	require.Len(t, u.Notices, 1, "one stop is one notice")
 	assert.Equal(t, bot.NoticeDiskFull, u.Notices[0].Kind)

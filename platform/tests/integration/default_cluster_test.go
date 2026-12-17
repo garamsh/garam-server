@@ -18,11 +18,11 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// TestDefaultCluster_EveryOrganizationHoldsItsOwnMeteredInstance holds
+// TestDefaultCluster_EveryOrganizationHoldsItsOwnInstance holds
 // ADR-0246 decision 1 at the store: creating an organization writes an
-// installation of garam-default-cluster and one metered instance of it,
-// each organization its own, beside its automatic installations.
-func TestDefaultCluster_EveryOrganizationHoldsItsOwnMeteredInstance(t *testing.T) {
+// installation of garam-default-cluster and one instance of it, each
+// organization its own, beside its automatic installations.
+func TestDefaultCluster_EveryOrganizationHoldsItsOwnInstance(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
@@ -39,10 +39,6 @@ func TestDefaultCluster_EveryOrganizationHoldsItsOwnMeteredInstance(t *testing.T
 		require.Len(t, rows, 1, "one instance for each organization")
 		assert.Equal(t, slug, rows[0].GRN.Organization)
 		instances[slug] = rows[0].GRN
-
-		var metered bool
-		require.NoError(t, p.QueryRow(ctx, `SELECT metered FROM instances WHERE grn = $1`, rows[0].GRN.String()).Scan(&metered))
-		assert.True(t, metered, "the default cluster is the one counted")
 	}
 	assert.NotEqual(t, instances["acme"], instances["globex"])
 
@@ -56,11 +52,11 @@ func TestDefaultCluster_EveryOrganizationHoldsItsOwnMeteredInstance(t *testing.T
 	assert.ElementsMatch(t, []string{codehubSlug, defaultClusterSlug}, slugs)
 }
 
-// TestDefaultCluster_ABotPlacedOnItsInstanceExchangesATokenAndCounts
-// holds ADR-0246 decision 1 with ADR-0237: a Bot declaration placed on
-// the default cluster's instance mints its bot token, and the bot-hour
-// it is admitted for is counted for the organization.
-func TestDefaultCluster_ABotPlacedOnItsInstanceExchangesATokenAndCounts(t *testing.T) {
+// TestDefaultCluster_ABotPlacedOnItsInstanceExchangesAToken holds
+// ADR-0246 decision 1: a Bot declaration placed on the default
+// cluster's instance mints its bot token. Nothing is counted for it
+// (ADR-0326).
+func TestDefaultCluster_ABotPlacedOnItsInstanceExchangesAToken(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	orgs := orgpg.New(p)
@@ -75,20 +71,11 @@ func TestDefaultCluster_ABotPlacedOnItsInstanceExchangesATokenAndCounts(t *testi
 	require.NoError(t, err)
 	require.NoError(t, a.mint(ctx, s, "reviewer", "garam_bt_default_cluster"))
 	assert.Equal(t, []string{app.HashSecret("garam_bt_default_cluster")}, botTokenHashes(t, p))
-
-	admission, err := s.Admit(ctx, a.g, 2)
-	require.NoError(t, err)
-	assert.True(t, admission.Metered, "the default cluster is the one counted")
-	assert.True(t, admission.Granted)
-	assert.Equal(t, 1, admission.Hours)
-	usage, err := s.Usage(ctx, grn.Org("acme"), 2)
-	require.NoError(t, err)
-	assert.Equal(t, 1, usage.Hours, "the bot-hour is the organization's")
 }
 
 // TestDefaultCluster_TheMigrationGivesAnExistingOrganizationTheSame
 // runs migration 000106 over a database holding two organizations made
-// before it, and holds that each gains the installation and one metered
+// before it, and holds that each gains the installation and one
 // instance a new organization is written with, and that an installation
 // it already held is left as it was.
 func TestDefaultCluster_TheMigrationGivesAnExistingOrganizationTheSame(t *testing.T) {
@@ -132,15 +119,14 @@ func TestDefaultCluster_TheMigrationGivesAnExistingOrganizationTheSame(t *testin
 	require.NoError(t, runMigrate(t, after, databaseURL))
 
 	for _, slug := range []string{"acme", "globex"} {
-		var installations, instances, metered int
+		var installations, instances int
 		require.NoError(t, p.QueryRow(ctx, fmt.Sprintf(`
-			SELECT count(DISTINCT n.grn), count(i.grn), count(i.grn) FILTER (WHERE i.metered)
+			SELECT count(DISTINCT n.grn), count(i.grn)
 			FROM %[1]s.installations n LEFT JOIN %[1]s.instances i ON i.installation_grn = n.grn
 			WHERE n.org_grn = $1 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'`, schema),
-			orgRootGRN(slug).String()).Scan(&installations, &instances, &metered))
+			orgRootGRN(slug).String()).Scan(&installations, &instances))
 		assert.Equal(t, 1, installations, slug)
 		assert.Equal(t, 1, instances, slug)
-		assert.Equal(t, 1, metered, slug)
 	}
 	assert.Equal(t, 1, count(`grn = $1 AND created_by = $2`, own, scopedGRN("acme", "user", "ada").String()),
 		"the organization's own installation of the connector is unchanged")
