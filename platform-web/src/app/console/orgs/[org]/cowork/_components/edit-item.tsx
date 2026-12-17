@@ -177,8 +177,8 @@ export function EditSchedule({
 
 /**
  * Changes a to-do's assignee, status and due date whole, keeping the
- * bots' runs. Given to a bot, it keeps the person who answered for it
- * accountable; given to a person, they are.
+ * bots' runs. The assignee, a participant or a bot alike, answers for
+ * it (ADR-0336).
  */
 export function EditTodo({
   org,
@@ -195,8 +195,7 @@ export function EditTodo({
   const t = useTranslator();
   const name = useName(people);
   const [assignee, setAssignee] = useState(todo.assignee ?? "");
-  const bot = people.find((p) => p.id === assignee)?.bot ?? false;
-  const accountable = assignee && !bot ? assignee : todo.accountable;
+  const accountable = assignee;
   return (
     <ActionDialog
       trigger={
