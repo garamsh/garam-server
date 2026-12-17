@@ -1,0 +1,38 @@
+// The words of a bot's plugin section (garam#3003), in English. Merged
+// into `en` in en.ts.
+export const botPluginsEn = {
+  "botPlugins.title": "Plugins",
+  "botPlugins.description":
+    "Tools the bot's workspaces carry over their image. Each is pinned to the version you pick.",
+  "botPlugins.none": "No plugin is installed.",
+  "botPlugins.install": "Install plugin",
+  "botPlugins.installTitle": "Install a plugin",
+  "botPlugins.choose": "Plugin",
+  "botPlugins.choosePlaceholder": "Pick from the list",
+  "botPlugins.reference": "Or an OCI reference",
+  "botPlugins.referenceHint":
+    "A built plugin, such as ghcr.io/acme/plugins/terraform",
+  "botPlugins.loadVersions": "Show versions",
+  "botPlugins.version": "Version",
+  "botPlugins.stale":
+    "The registry could not be reached; these versions may be out of date.",
+  "botPlugins.option": "Option {name}",
+  "botPlugins.save": "Install",
+  "botPlugins.cancel": "Cancel",
+  "botPlugins.changeVersion": "Change version",
+  "botPlugins.saveVersion": "Use this version",
+  "botPlugins.remove": "Remove",
+  "botPlugins.enabled": "On or off",
+  "botPlugins.included": "Included by default",
+  "botPlugins.state.Pulling": "Pulling",
+  "botPlugins.state.Applied": "On",
+  "botPlugins.state.Disabled": "Off",
+  "botPlugins.state.RestartRequired": "Restart needed",
+  "botPlugins.state.Failed": "Failed",
+  "botPlugins.state.failedBecause": "Failed: {reason}",
+  "botPlugins.state.applying": "Applying",
+  "botPlugins.restartNotice":
+    "The workspace needs a short restart. What is on its disk stays.",
+  "botPlugins.restartNow": "Restart now",
+  "botPlugins.restartAsked": "Restart asked; the workspace restarts shortly.",
+} as const;

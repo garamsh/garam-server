@@ -34,6 +34,16 @@ export {
 } from "./api/apps";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
+  readBotPlugins,
+  type BotPlugin,
+  type BotPluginWrite,
+  type BotPlugins,
+  type BotPluginsRead,
+  type PluginCatalogEntry,
+  type PluginVersion,
+  type PluginVersionList,
+} from "./api/bot-plugins";
+export {
   listInstanceBots,
   lookupBotAvailability,
   lookupBots,
