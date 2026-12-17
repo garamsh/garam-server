@@ -1,0 +1,8 @@
+# A second key with no issuer. The render must refuse and name
+# identity.secondKey.file: the binary reads the second key only once
+# the issuer is on, so the key would be published by nothing, which a
+# deployment that named one has not asked for (deployment-contract.md
+# §The identity issuer is off until it is named).
+identity:
+  secondKey:
+    file: /vault/secrets/identity-second.pem
