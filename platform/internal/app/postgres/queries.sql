@@ -8,8 +8,8 @@ WHERE visibility = 'public' OR org_grn = sqlc.arg('org_grn')
 ORDER BY grn;
 
 -- name: CreateInstallation :one
-INSERT INTO installations (grn, org_grn, user_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
-VALUES (sqlc.arg('grn'), sqlc.narg('org_grn'), sqlc.narg('user_grn'), sqlc.arg('app_grn'), sqlc.arg('scope'),
+INSERT INTO installations (grn, org_grn, app_grn, scope, project_grns, created_by, created_at, accepted_actions)
+VALUES (sqlc.arg('grn'), sqlc.arg('org_grn'), sqlc.arg('app_grn'), sqlc.arg('scope'),
         sqlc.arg('project_grns'), sqlc.arg('created_by'), sqlc.arg('created_at'), sqlc.arg('accepted_actions'))
 RETURNING *;
 
@@ -70,9 +70,6 @@ SELECT * FROM installations WHERE grn = $1;
 -- name: ListInstallations :many
 SELECT * FROM installations WHERE org_grn = $1 ORDER BY grn;
 
--- name: ListUserInstallations :many
-SELECT * FROM installations WHERE user_grn = $1 ORDER BY grn;
-
 -- name: CountLiveInstallations :one
 SELECT count(*)::bigint FROM installations WHERE grn = $1 AND revoked_at IS NULL;
 
@@ -105,8 +102,8 @@ FOR NO KEY UPDATE OF n;
 SELECT count(*)::bigint FROM instances WHERE installation_grn = $1;
 
 -- name: CreateInstance :one
-INSERT INTO instances (grn, org_grn, user_grn, installation_grn, created_by, created_at, name, description, kind)
-VALUES (sqlc.arg('grn'), sqlc.narg('org_grn'), sqlc.narg('user_grn'), sqlc.arg('installation_grn'),
+INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
+VALUES (sqlc.arg('grn'), sqlc.arg('org_grn'), sqlc.arg('installation_grn'),
         sqlc.arg('created_by'), sqlc.arg('created_at'), sqlc.arg('name'), sqlc.arg('description'), sqlc.arg('kind'))
 RETURNING *;
 
@@ -276,45 +273,3 @@ SELECT operator_grn FROM default_cluster_operator;
 -- name: SetDefaultClusterOperator :exec
 INSERT INTO default_cluster_operator (singleton, operator_grn) VALUES (true, $1)
 ON CONFLICT (singleton) DO UPDATE SET operator_grn = excluded.operator_grn;
-
--- A person's own default-cluster installation and its one metered
--- instance, written in one statement so neither exists without the
--- other and two first placements make one pair: the second finds the
--- installation held, writes nothing, and reads the first's instance
--- (ADR-0250); it is not metered, as bot-hours are an organization's.
--- An installation left without its instance gets one again, and the
--- unique index on a person's installation keeps it to one. The scope
--- 'organization' is the column's whole-owner value, which the check
--- admits for a person too.
--- An installation's GRN is built from the person's:
--- grn:user-<id>/iam/installation/<slug>.
--- name: EnsurePersonalDefaultCluster :exec
-WITH installed AS (
-    INSERT INTO installations (grn, user_grn, app_grn, scope, created_by, created_at)
-    SELECT 'grn:user-' || grn_id(u.grn) || '/iam/installation/' || a.slug, u.grn, a.grn,
-           'organization', a.grn, sqlc.arg('created_at')
-    FROM users AS u, apps AS a
-    WHERE u.grn = sqlc.arg('user_grn') AND a.grn = 'grn:root/iam/app/garam-default-cluster'
-    ON CONFLICT (user_grn, app_grn) DO NOTHING
-    RETURNING grn, user_grn, created_by
-), held AS (
-    SELECT grn, user_grn, created_by FROM installed
-    UNION ALL
-    SELECT n.grn, n.user_grn, n.created_by FROM installations AS n
-    WHERE n.user_grn = sqlc.arg('user_grn') AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'
-)
-INSERT INTO instances (grn, user_grn, installation_grn, created_by, created_at, name, description, kind, metered)
-SELECT 'grn:user-' || grn_id(held.user_grn) || '/iam/instance/'
-           || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16),
-       held.user_grn, held.grn, held.created_by, sqlc.arg('created_at'),
-       'default cluster', 'The bot cluster garam runs for every person.', '', false
-FROM held
-ON CONFLICT (installation_grn)
-    WHERE user_grn IS NOT NULL AND installation_grn LIKE '%/iam/installation/garam-default-cluster' DO NOTHING;
-
--- name: GetPersonalDefaultInstance :one
-SELECT i.* FROM instances AS i
-JOIN installations AS n ON n.grn = i.installation_grn
-WHERE i.user_grn = $1 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'
-ORDER BY i.grn
-LIMIT 1;

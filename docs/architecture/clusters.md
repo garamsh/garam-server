@@ -28,9 +28,9 @@ instance, first met here.
   [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
   An organization's bots run on a cluster it registered and operates, or
   on a desktop connected to it, and a personal bot runs on its owner's
-  PC alone. The code still holds a person's own cluster (removed by
-  #2988) and the default cluster (off where a deployment configures
-  none, #2996), which the bullets below describe as built.
+  PC alone, so no person registers a cluster or holds an instance. The
+  code still holds the default cluster (off where a deployment
+  configures none, #2996), which the bullets below describe as built.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   The plan settings, caps and counted hours below are what the code
@@ -48,15 +48,6 @@ instance, first met here.
   [apps.md](./apps.md)'s, and every instance's registration, exchange,
   rotation and revocation are what the bullets below describe for a
   cluster.
-- **A person registers a cluster of their own the same way.** Their
-  installation of `garam-bot-connector` and its instances are
-  `grn:user-<id>/iam/installation/...` and `grn:user-<id>/iam/instance/<id>`,
-  made and authorized by the person through `/v1/me/installations`
-  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
-  Registration, exchange and rotation are the instance's and read no
-  organization. The cluster is the person's whole, so a declaration on it
-  may name any namespace, where the default cluster fixes `org-<id>` or
-  `user-<id>`.
 - **Every cluster garam reaches is such a record**, the one garam's
   own deployment runs on included, and garam issues no PEM for a
   cluster

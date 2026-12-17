@@ -104,13 +104,5 @@ func (s *Server) IssueDefaultClusterRegistrationToken(w http.ResponseWriter, r *
 }
 
 func defaultInstanceBody(i *app.Instance) machinegen.DefaultClusterInstance {
-	body := machinegen.DefaultClusterInstance{Grn: i.GRN.String()}
-	if i.User != (grn.GRN{}) {
-		user := i.User.String()
-		body.UserGrn = &user
-		return body
-	}
-	org := i.Organization.String()
-	body.OrgGrn = &org
-	return body
+	return machinegen.DefaultClusterInstance{Grn: i.GRN.String(), OrgGrn: i.Organization.String()}
 }
