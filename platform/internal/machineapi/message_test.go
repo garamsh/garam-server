@@ -728,14 +728,14 @@ func TestServer_AClaimGaramCannotSignSpendsNoAttempt(t *testing.T) {
 
 	unsigned := &messageService{}
 	url, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, unsigned, unwatched(t),
-		nil, nil, nil, nil, nil, nil, unopenableKeyring{}), caller)
+		nil, nil, nil, nil, nil, unopenableKeyring{}), caller)
 	status, body := send(t, client, http.MethodPost, url+claims, "")
 	assert.Equal(t, http.StatusInternalServerError, status, body)
 	assert.Empty(t, unsigned.calls, "the queue was asked for a claim garam could not sign")
 
 	signed := &messageService{}
 	url, client = serveTLS(t, machineapi.NewServer(&botService{}, nil, signed, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}), caller)
+		nil, nil, nil, nil, nil, stubKeyring{}), caller)
 	status, body = send(t, client, http.MethodPost, url+claims, "")
 	assert.Equal(t, http.StatusNoContent, status, body)
 	assert.Equal(t, []messageCall{{method: "claim", caller: caller, recipient: caller}}, signed.calls)

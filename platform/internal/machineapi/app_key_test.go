@@ -50,7 +50,7 @@ func appKeyListener(t *testing.T) (string, *http.Client, *registeredApps) {
 	principals := identity.NewPrincipals(identity.PrincipalsConfig{
 		Keys: identity.FixedKeys{}, Issuer: principalIssuer, Admitter: &spendingAdmitter{}, AppKeys: store,
 	})
-	srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(nil, principals)
+	srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(nil, principals)
 	base, _ := serveTLS(t, srv, assertingClient)
 	return base, anonymous(t), store
 }

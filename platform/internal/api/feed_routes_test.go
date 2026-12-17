@@ -36,8 +36,7 @@ var feedClassification = map[string]string{
 	// from the github.com/garamsh/garam/api module at the version go.mod
 	// pins (ADR-0333).
 	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
-	"revokeBotSupervisor": waitsForDelivery,
-	"createGroup":         waitsForDelivery, "deleteGroup": waitsForDelivery,
+	"createGroup": waitsForDelivery, "deleteGroup": waitsForDelivery,
 	"addGroupMember": waitsForDelivery, "removeGroupMember": waitsForDelivery,
 	"updateOrgMember": waitsForDelivery, "removeOrgMember": waitsForDelivery, "leaveOrg": waitsForDelivery, "transferOrgOwnership": waitsForDelivery,
 	"createProject": waitsForDelivery, "deleteProject": waitsForDelivery,
@@ -131,10 +130,9 @@ var feedClassification = map[string]string{
 	"reportRegisteredBotPresence":  "writes org_presence, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":    "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
 	"checkPermissions":             "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameBot": "writes bots.name, which no trigger watches",
-	"setBotContact":         "writes bots.contact_public, which no trigger watches",
-	"withdrawBotEnrollment": "ends an approval",
-	"updateOperator":        "writes the name and description, which no trigger watches",
-	"issueOperatorKey":      "writes operator_keys", "revokeOperatorKey": "writes operator_keys",
+	"setBotContact":    "writes bots.contact_public, which no trigger watches",
+	"updateOperator":   "writes the name and description, which no trigger watches",
+	"issueOperatorKey": "writes operator_keys", "revokeOperatorKey": "writes operator_keys",
 	"setOperatorManager":           "writes operators.manager, which no trigger watches",
 	"setOperatorControlEndpoint":   "writes operators.control_endpoint, which no trigger watches",
 	"clearOperatorControlEndpoint": "writes operators.control_endpoint, which no trigger watches",
@@ -168,10 +166,10 @@ var feedClassification = map[string]string{
 	"putModelKey": "writes model_keys and the cluster's Machine API", "deleteModelKey": "writes model_keys and the cluster's Machine API",
 	"grantInstallationBotHosting": relayed, "withdrawInstallationBotHosting": relayed,
 	// machine.yaml, what waits.
-	"createManagedBot": waitsForDelivery, "admitBotEnrollment": waitsForDelivery + " when it admits a new bot or replaces a supervisor's",
+	"createManagedBot": waitsForDelivery, "admitBotEnrollment": waitsForDelivery + " when it admits a new bot",
 	// machine.yaml, what raises no mark.
-	"exchangeToken": "mints a token", "exchangeClientAssertion": "mints a token",
-	"introspectIssuedToken": "reads", "mintBotAccessToken": "mints a token",
+	"exchangeClientAssertion": "mints a token",
+	"introspectIssuedToken":   "reads", "mintBotAccessToken": "mints a token",
 	"reportProvisioningState": "writes bots.provisioning_state, which no trigger watches",
 	"reportRuntimeState":      "writes bots.runtime_state, which no trigger watches",
 	"reportBotPresence":       "writes org_presence, which no trigger watches (ADR-0280)",

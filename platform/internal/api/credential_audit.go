@@ -78,6 +78,12 @@ func (s *Server) ListCredentialEvents(w http.ResponseWriter, r *http.Request, or
 	writeJSON(w, http.StatusOK, out)
 }
 
+// supervisorServiceType is the GRN service type of the supervisor a
+// standalone host ran its bot under. garam keeps none now, but the
+// credential events recorded for one stay readable (garam ADR-0337
+// decision 4).
+const supervisorServiceType = "supervisor"
+
 // authorizeSubjectRead is the read each kind of subject already has:
 // an operator's on the org, a bot's on the bot, and a
 // supervisor's, which holds a bot, on the org.
@@ -87,7 +93,7 @@ func (s *Server) authorizeSubjectRead(r *http.Request, orgSlug string, subject g
 		return s.authorize(r, orgGRN(orgSlug), u, org.ActionOperatorRead)
 	case bot.ServiceType:
 		return s.authorizeOn(r, orgGRN(orgSlug), subject, u, org.ActionBotRead)
-	case bot.ServiceTypeSupervisor:
+	case supervisorServiceType:
 		return s.authorize(r, orgGRN(orgSlug), u, org.ActionBotRead)
 	}
 	return errorx.New(errorx.KindInvalidArgument, "subject is an operator, a bot or a supervisor")

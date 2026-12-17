@@ -173,7 +173,6 @@ func serveAPI(cmd *cobra.Command) error {
 		providers,
 		decisions,
 		NewAuthorityService(pool, decisions),
-		NewStandaloneService(pool, decisions),
 		api.Config{
 			SessionTTL:   ttl,
 			CookieSecure: cookieSecure,

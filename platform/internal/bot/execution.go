@@ -69,6 +69,9 @@ var (
 	// with another body or reference, or a reference that already
 	// recovered.
 	ErrRecoveryConflict = errorx.New(errorx.KindAlreadyExists, "recovery conflicts with an earlier one")
+	// ErrNotALifecycleAuthority refuses a caller that is not an
+	// operator on a lifecycle route.
+	ErrNotALifecycleAuthority = errorx.New(errorx.KindPermissionDenied, "caller holds no lifecycle authority")
 )
 
 var generationPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)

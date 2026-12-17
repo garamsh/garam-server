@@ -29,10 +29,9 @@ func newExecutionService(pool *pgxpool.Pool, decisions policydecision.Service, a
 	bots := botpg.NewExecutionStore(pool)
 	return bot.NewExecutionService(bots, botpg.NewExecutionStore(pool),
 		lifecycleAuthorization{
-			grants:      operatorpg.New(pool),
-			supervisors: botpg.NewExecutionStore(pool),
-			policy:      currentDecision{decisions: decisions},
-			now:         now,
+			grants: operatorpg.New(pool),
+			policy: currentDecision{decisions: decisions},
+			now:    now,
 		},
 		operationAuthorities{service: authority},
 		bots)
@@ -48,17 +47,14 @@ func newAdmissionService(pool *pgxpool.Pool, authority operator.AuthorityService
 // lifecycleAuthorization decides lifecycle authority over one bot
 // from current state (bot.LifecycleAuthorizer). A hosted operator
 // holds it by its current grant in the bot's organization, which
-// must cover the operation for the bot's assignee; a supervisor by
-// its current registration for this bot, as that bot's assignee,
-// for iam:bot.activate alone (ADR-0082). For either, the policy
-// service is asked the actor, the action and the bot, read current,
-// and its denial refuses. The caller's
-// registration is rechecked on the listener before this is asked.
+// must cover the operation for the bot's assignee. The policy
+// service is then asked the actor, the action and the bot, read
+// current, and its denial refuses. The caller's registration is
+// rechecked on the listener before this is asked.
 type lifecycleAuthorization struct {
-	grants      operator.GrantStore
-	supervisors bot.StandaloneStore
-	policy      currentDecision
-	now         func() time.Time
+	grants operator.GrantStore
+	policy currentDecision
+	now    func() time.Time
 }
 
 func (a lifecycleAuthorization) Authorize(ctx context.Context, caller, botGRN, assignee grn.GRN, op bot.LifecycleOperation) (bot.Grant, error) {
@@ -73,8 +69,6 @@ func (a lifecycleAuthorization) Authorize(ctx context.Context, caller, botGRN, a
 	switch caller.ServiceType {
 	case operator.ServiceType:
 		grant, err = a.delegated(ctx, orgGRN, caller, assignee, op)
-	case bot.ServiceTypeSupervisor:
-		grant, err = a.supervising(ctx, caller, botGRN, assignee, op)
 	default:
 		err = errorx.New(errorx.KindPermissionDenied, "the caller holds no lifecycle authority over this bot")
 	}
@@ -89,32 +83,6 @@ func (a lifecycleAuthorization) Authorize(ctx context.Context, caller, botGRN, a
 		return bot.Grant{}, err
 	}
 	return bot.Grant{}, errorx.Wrap(err, "current policy", errorx.KindUnavailable)
-}
-
-// supervising answers a supervisor's authority: its registration, read
-// now, names this bot and the supervisor holds the bot's
-// assignment. It covers activation alone; recovery is an
-// administrator's new approval. The authority's identifier is the
-// approval that registered it, so a credential re-issue changes nothing
-// an activation retry is matched by. It holds while the registration
-// does, which the store reads again under the execution lock, so it is
-// bounded by the decision's own deadline.
-func (a lifecycleAuthorization) supervising(ctx context.Context, caller, botGRN, assignee grn.GRN, op bot.LifecycleOperation) (bot.Grant, error) {
-	if op != bot.OperationActivate {
-		return bot.Grant{}, errorx.New(errorx.KindPermissionDenied, "a supervisor's authority does not cover "+string(op))
-	}
-	registered, err := a.supervisors.GetSupervisor(ctx, caller)
-	if errorx.IsKind(err, errorx.KindNotFound) {
-		return bot.Grant{}, errorx.New(errorx.KindPermissionDenied, "the supervisor's registration is not current")
-	}
-	if err != nil {
-		return bot.Grant{}, errorx.Wrap(err, "current registration", errorx.KindUnavailable)
-	}
-	if registered.Bot != botGRN || assignee != caller {
-		return bot.Grant{}, errorx.New(errorx.KindPermissionDenied, "the supervisor does not hold this bot")
-	}
-	return bot.Grant{ID: "supervisor:" + registered.Enrollment.String(),
-		ExpiresAt: a.now().Add(bot.LifecycleDeadline)}, nil
 }
 
 // delegated answers a hosted operator's authority: its current grant,

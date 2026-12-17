@@ -7,7 +7,6 @@ import {
   agentDisplayName,
   directoryAgents,
   getOrg,
-  lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
   slugFromGrn,
@@ -50,16 +49,14 @@ const PC = "standalone";
  */
 export default async function AgentsPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const [organization, agents, operators, supervisors, choices] =
-    await Promise.all([
-      getOrg(org),
-      lookupAgents(org),
-      lookupOperators(org),
-      lookupAgentSupervisors(org),
-      readMemberChoices(org, query.team, {
-        create: { action: "iam:bot.create" },
-      }),
-    ]);
+  const [organization, agents, operators, choices] = await Promise.all([
+    getOrg(org),
+    lookupAgents(org),
+    lookupOperators(org),
+    readMemberChoices(org, query.team, {
+      create: { action: "iam:bot.create" },
+    }),
+  ]);
 
   const create =
     choices.may.get("create") === "denied" ? (
@@ -97,19 +94,12 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const operatorNames = new Map(
     operatorList.map((operator) => [operator.grn, operator.name]),
   );
-  // A PC is named as it joined, where the list of PCs was read.
-  const pcs = new Map(
-    supervisors.status === "ok"
-      ? supervisors.data.map((pc) => [pc.grn, pc])
-      : [],
-  );
   const reported = new Map(agents.data.map((agent) => [agent.grn, agent]));
   const all: MemberRow[] = directoryAgents({ agents }).map((entry) => {
     const agent = reported.get(entry.grn);
     const holder = holderOf(agent, operatorNames);
     const assignee = agent?.assignment?.assigneeGrn ?? "";
-    const pc = holder?.kind === "host" ? pcs.get(assignee) : undefined;
-    const place = pc?.hostName ?? holder?.name ?? null;
+    const place = holder?.name ?? null;
     const health = agentHealth(entry.reported, agent, place);
     return {
       kind: "agent",
@@ -124,13 +114,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           ? { key: NOWHERE, label: "Nowhere yet" }
           : holder.kind === "operator"
             ? { key: slugFromGrn(assignee), label: holder.name }
-            : {
-                key: PC,
-                label:
-                  pc?.state === "revoked"
-                    ? `${pc.hostName} (stopped)`
-                    : (place ?? holder.name),
-              },
+            : { key: PC, label: holder.name },
       lastSeen: agent?.updatedAt ?? null,
     };
   });

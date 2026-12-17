@@ -6,8 +6,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Assignment binds one bot to what holds it: an operator (ADR-0012)
-// or the bot's own supervisor (ADR-0082). The epoch rises with every
+// Assignment binds one bot to what holds it: an operator (ADR-0012).
+// A bot a standalone host's supervisor held keeps that supervisor's
+// GRN, which nothing authenticates as since garam ADR-0337. The epoch rises with every
 // assignment and fences the assignee it replaced: a state report is
 // accepted only at the current epoch, so a pod left running by a
 // previous assignee writes nothing.

@@ -54,10 +54,11 @@ func (s *ExecutionStore) Activate(ctx context.Context, req bot.ActivationRequest
 			return bot.ErrActivationStale
 		}
 		// A managed creation's first generation starts on a reference,
-		// and a later one may restart without (ADR-0078). A standalone
-		// bot's first rests on the administrator's approval that
-		// registered its supervisor, which the authority checked
-		// (ADR-0082).
+		// and a later one may restart without (ADR-0078). Any other
+		// bot's first rests on what admitted it, which the authority
+		// checked; a standalone bot's was its supervisor's approval
+		// (ADR-0082), and no supervisor authenticates since garam
+		// ADR-0337.
 		if req.OperationRef == nil && !exec.LatestActivationID.Valid {
 			managed, err := q.IsManagedCreation(ctx, req.Bot.String())
 			if err != nil {

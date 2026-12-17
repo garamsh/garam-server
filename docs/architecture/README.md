@@ -477,9 +477,9 @@ Responsibility documents:
 - [apps.md](./apps.md) — how every system that connects to garam is
   registered, reviewed, installed in an organization and
   authenticated, and what each app's settings decide; built in part
-- [bot-records.md](./bot-records.md) — a bot record an operator or a
-  PC's supervisor holds: its assignment, execution, enrollment and
-  tokens, provisioned outside garam
+- [bot-records.md](./bot-records.md) — a bot record an operator
+  holds: its assignment, execution, enrollment and tokens, provisioned
+  outside garam
 - [machine-identity.md](./machine-identity.md) — who is calling on the
   listener a machine identity authenticates on, what a bot
   presents to the browser-facing one, and how a first-party service

@@ -146,9 +146,6 @@ func change(e policyfeed.Entry, sequence int64) *policyv1.EntityChange {
 		upsert.Parents[i] = ref(p)
 	}
 	upsert.Operations = e.State.Operations
-	if e.State.Bot != nil {
-		upsert.Bot = ref(*e.State.Bot)
-	}
 	c.Operation = &policyv1.EntityChange_Upsert{Upsert: upsert}
 	return c
 }

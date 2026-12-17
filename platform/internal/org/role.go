@@ -232,12 +232,10 @@ const (
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
 	ActionBotRecover = "iam:bot.recover"
-	// ActionBotEnroll is approving a standalone host's keys for one
-	// bot, withdrawing that approval and revoking the supervisor it
-	// registered (ADR-0082). It stands a machine identity up with
-	// lifecycle authority over a bot, and a replacement fences every
-	// certificate that bot held, so membership alone does not grant
-	// it.
+	// ActionBotEnroll was approving a standalone host's keys for one
+	// bot and revoking the supervisor it registered (ADR-0082). garam
+	// keeps no such host since garam ADR-0337, so no operation enforces
+	// it; it stays while garam's catalogue declares it (garam#3081).
 	ActionBotEnroll = "iam:bot.enroll"
 	// ActionBotReplace is asking a delegated operator to move an
 	// existing bot to another controller under its GRN (ADR-0107).

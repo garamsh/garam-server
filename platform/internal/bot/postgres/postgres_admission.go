@@ -49,14 +49,14 @@ func admit(ctx context.Context, q *db.Queries, a bot.IdentityAdmission, exec *db
 		return epoch, storageError(err, "assign", nil, nil)
 	}
 	if exec == nil {
-		return 0, bot.ErrEnrollmentSuperseded
+		return 0, bot.ErrAdmissionSuperseded
 	}
-	epoch, err := q.ReassignSupervisor(ctx, db.ReassignSupervisorParams{
+	epoch, err := q.ReassignExpected(ctx, db.ReassignExpectedParams{
 		BotGrn: a.Bot.String(), AssigneeGrn: a.Assignee.String(), UpdatedAt: now,
 		ExpectedAssigneeGrn: a.Replaces.Assignee.String(), ExpectedEpoch: int32(a.Replaces.Epoch),
 	})
 	if err != nil {
-		return 0, storageError(err, "reassign", bot.ErrEnrollmentSuperseded, nil)
+		return 0, storageError(err, "reassign", bot.ErrAdmissionSuperseded, nil)
 	}
 	if exec.ActivationID.Valid {
 		if err := end(ctx, q, exec.ActivationID, bot.EndReassigned, now.Time); err != nil {
@@ -224,9 +224,6 @@ func replaceManaged(ctx context.Context, q *db.Queries, row db.BotEnrollmentAppr
 		Bot: c.Bot, Org: grn.Org(c.Bot.Organization), Assignee: c.Controller, Lineage: c.Lineage,
 		Replaces: replaced,
 	}, exec, now)
-	if errors.Is(err, bot.ErrEnrollmentSuperseded) {
-		return bot.ErrAdmissionSuperseded
-	}
 	if err != nil {
 		return err
 	}

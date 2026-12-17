@@ -51,9 +51,6 @@ type Server struct {
 	// executions is what a lifecycle authority does to a bot's
 	// execution (ADR-0078).
 	executions bot.ExecutionService
-	// supervisors is how a standalone host's supervisor enrolls and
-	// exchanges its credential (ADR-0082, ADR-0100).
-	supervisors bot.SupervisorService
 	// admissions is agent-enrollment.v1's approval and admission
 	// (ADR-0102).
 	admissions bot.AdmissionService
@@ -115,13 +112,12 @@ var _ machinegen.ServerInterface = (*Server)(nil)
 // reads its delegated operations back through, what rechecks a caller
 // on a decision, what proves a controller's current authority to that
 // operator, what activates, inspects and recovers a bot's
-// execution, how a standalone host's supervisor enrolls, what prepares
-// and admits an agent-enrollment.v1 approval, and what signs each
+// execution, what prepares and admits an agent-enrollment.v1 approval, and what signs each
 // message handed out. What decides a send is attached with
 // [Server.WithSendPolicy].
-func NewServer(records bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, authority operator.AuthorityService, recheck Rechecker, proofs operator.ProofService, executions bot.ExecutionService, supervisors bot.SupervisorService, admissions bot.AdmissionService, keys message.Keyring) *Server {
+func NewServer(records bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, authority operator.AuthorityService, recheck Rechecker, proofs operator.ProofService, executions bot.ExecutionService, admissions bot.AdmissionService, keys message.Keyring) *Server {
 	return &Server{records: records, operators: operators, messages: messages, watches: watches, authority: authority,
-		rechecker: recheck, proofs: proofs, executions: executions, supervisors: supervisors, admissions: admissions, keys: keys}
+		rechecker: recheck, proofs: proofs, executions: executions, admissions: admissions, keys: keys}
 }
 
 // caller returns the GRN the request's token proved, and writes the

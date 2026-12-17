@@ -15,8 +15,10 @@ garam signs no certificate for a machine caller, and the table of
 bot's generation has no legacy cohort: every bot's protected call
 waits for an activation (ADR-0118). An operator's shared-secret
 credential, its exchange and its enrollment token are gone
-([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md));
-the supervisor's shared-secret exchange and `machine-token.v1` stay.
+([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)),
+and so are the supervisor's shared-secret exchange and its tokens
+([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)); `machine-token.v1` stays the bot access
+token's mint.
 A connected cluster is another caller that authenticates by signing
 with a private key it holds, as an operator and a first-party service
 principal do ([ADR-0184](./adr/0184-a-connected-cluster-is-a-machine-identity-that-registers-once-with-a-one-time-token-and-a-key-it-generates.md)).
@@ -52,18 +54,17 @@ callers as built.
 |------|----------------|
 | `Identity` | the GRN a live token names, and the token's own serial and dates — which is what the execution fence judges a bot's request by (ADR-0080) |
 | `Recheck` | reads again, for one decision, what admitted an identity: its token's dates against the clock, and the organization's record of it |
-| `Registration` | answers whether the organization still holds its record of an identity: an operator's record (ADR-0070) or a supervisor's current registration (ADR-0082) |
+| `Registration` | answers whether the organization still holds its record of an identity: an operator's record (ADR-0070) or an app's instance |
 | `ServerCertificate` | supplies the certificate the listener presents, asked per handshake so a replaced one needs no restart (ADR-0040) |
 | `Tokens` | answers what a token a request presents stands for, read for that request beside the record it rests on (ADR-0100) |
 | `Evidence` | notes each caller's authentication by path, at most once a minute per caller and path per process, and never fails a request (ADR-0109) |
 | `Recorder` | keeps that evidence; satisfied by `platform/internal/machine/postgres` |
 
-A bot, an operator and a supervisor are the same kind of caller
+A bot, an operator and an instance are the same kind of caller
 here and the listener does not branch on which. It asks one question
 of each and the branch is in the seam that answers it: an operator is
-admitted while its organization still holds the record (ADR-0070), a
-supervisor while its registration is current — a revocation or a
-replacement ends it (ADR-0082) — and a bot is admitted by its
+admitted while its organization still holds the record (ADR-0070), an
+instance while its app still holds it, and a bot is admitted by its
 assignment and its token's lineage, which its token's read already
 joins. What the token asserts is the GRN it was issued to and nothing
 beside it: no user row, no session, no membership, so no foreign key on
@@ -79,9 +80,9 @@ beside it, `platform/internal/machine/postgres`, keeps the evidence
 `Registration` are seams the composition root satisfies
 (`platform/internal/cli/machine.go`): `Tokens` from the domain a token's
 prefix names, and `Registration` from `platform/internal/operator` for
-an operator and from `platform/internal/bot` for a supervisor. A
+an operator and from `platform/internal/app` for an instance. A
 token's read joins the record it rests on, so an organization deleting
-an operator, or revoking a supervisor, refuses the next request on a
+an operator refuses the next request on a
 connection already open (§Tokens) — no list, no responder, just the
 record the organization already keeps.
 
@@ -95,8 +96,7 @@ Three kinds of route read them again for their decision:
 - **The execution lifecycle routes** ask `Recheck` of the caller the
   same way, and the bot domain proves the bot access token the caller
   forwards under `execution-fence.v2`: that it names the bot and was
-  minted to be shown to the caller, or by a supervisor caller for
-  garam. Whether it is valid now and in the current lineage is the
+  minted to be shown to the caller. Whether it is valid now and in the current lineage is the
   execution fence's to judge (§Generation and lineage), so an expired or
   superseded bot access token is answered as fenced rather than as unproven.
 - **A bot's protected calls** are judged by the execution fence on
@@ -235,8 +235,8 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   nothing.
 - **What tells the cohorts apart.**
   `garam_machine_token_exchanges_total` counts exchanges by method —
-  supervisor shared secret, operator private_key_jwt, or a credential
-  neither recognises — and outcome, which `garam_machine_requests_total`
+  operator private_key_jwt, or a credential it does not recognise — and
+  outcome, which `garam_machine_requests_total`
   cannot, since both cohorts present a token afterwards. An idle
   operator shows in no metric; §Authentication evidence is what an
   inventory reads. The counter's `client_id` is the subject the issued
@@ -244,21 +244,21 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   carries a key, assertion or token.
 - The bot's API token, its execution fence and Sherlock's message
   issuer verification remain distinct. `agent-enrollment.v1` admits
-  managed placement alone, and a standalone approval admits direct
-  placement,
+  managed placement alone, and nothing admits direct placement,
   [bot-records.md](./bot-records.md) §Common managed and direct enrollment;
   message verification is [messaging.md](./messaging.md).
 
 ## Tokens
 
-**Built for an operator, a bot and a PC's
-supervisor, and the one way a machine caller authenticates**
-(ADR-0100, ADR-0118). Each presents a short-lived token it obtained
-with a credential garam issued: an operator exchanges an assertion its
-key signed (§Asymmetric Operator exchange), a supervisor its
-credential, and a bot holds the tokens its assignee mints for it
-([adapter.md](./adapter.md) §Token mode,
-[bot-records.md](./bot-records.md) §A PC's supervisor).
+**Built for an operator and a bot, and the one way a machine caller
+authenticates** (ADR-0100, ADR-0118). Each presents a short-lived
+token it obtained with a credential garam issued: an operator exchanges
+an assertion its key signed (§Asymmetric Operator exchange), and a bot
+holds the tokens its assignee mints for it
+([adapter.md](./adapter.md) §Token mode). A supervisor's credential
+and its tokens went with [garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)
+([bot-records.md](./bot-records.md) §What the standalone supervisor
+left).
 
 - **A request presents a token**, as `Authorization: Garam-Token
   <token>` or, the same token, `Authorization: Bearer <token>`
@@ -297,22 +297,20 @@ credential, and a bot holds the tokens its assignee mints for it
   `managed-enrollment.v2` and `durable-delivery.v2` — and a request
   under another value is refused with 400 naming the one served.
   `standalone-enrollment.v2` went with the spending of a host's
-  approval (garam ADR-0335). The supervisor's exchange and a bot access
-  token's mint take
+  approval (garam ADR-0335), and the supervisor's exchange with garam
+  ADR-0337. A bot access token's mint takes
   `machine-token.v1` and the client assertion exchange
   `machine-token.v2`, and an approval's admission takes
   `agent-enrollment.v1`. The values that travel beside the caller's
   token — an execution token, an operation authority or reference — take
   headers of their own, `Garam-Execution` and `Garam-Operation`.
 - **A token reaches the operations garam's `api/machine.yaml` lists
-  `machineToken` on.** Every operation lists it but the four that take
-  no token — a standalone enrollment, the two exchanges and the
-  published message signing keys — and a test in
+  `machineToken` on.** Every operation lists it but those that
+  authenticate by what else a request carries — the client assertion
+  exchange and the published message signing keys among them — and a test in
   `platform/internal/machineapi` holds the specification to that. What a
   caller may do there is its identity's: a route reading a credential's
-  serial refuses an operator's token, and `ConfineSupervisors` keeps a
-  supervisor to its identity, its lifecycle routes and its bot's mint
-  ([bot-records.md](./bot-records.md) §A PC's supervisor). `ConfineApps`
+  serial refuses an operator's token. `ConfineApps`
   refuses an instance's token on each its app's machine operations do
   not list, and a connected cluster's app lists none of them: it
   reaches the cluster-connection routes alone, which the same listener
@@ -344,7 +342,7 @@ listener.
   carries no execution token.
 - **Bots alone.** The mechanism is a machine token with the browser
   audience, resolved to a subject GRN; ADR-0123 admits bots to it,
-  and an operator's or a supervisor's token takes no browser audience.
+  and an operator's token takes no browser audience.
 - **Its mint is a credential event of its own kind** (§Credential
   events), with the bot's GRN as subject.
 
@@ -669,8 +667,9 @@ Every issuance and refusal of a bot access token, and of a supervisor
 credential while one was issued (garam ADR-0335 ended that), is one row of `audit_credential_events` (`platform/migrations/000054`;
 `000056` dropped the operator credential and enrollment token kinds with
 them), held by the audit domain ([audit.md](./audit.md)); a row an
-earlier release wrote for an operator or a supervisor certificate stays
-and reads as it was. Unlike the evidence above, it is a record and not a
+earlier release wrote for an operator or a supervisor certificate, or
+for a supervisor credential, stays and reads as it was, though garam
+keeps no supervisor since [garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md). Unlike the evidence above, it is a record and not a
 sampling: one row per answer, none coalesced.
 
 - **What a row says.** The subject, the credential, `issue` or `renew`,
@@ -686,7 +685,8 @@ sampling: one row per answer, none coalesced.
   stands.
 - **What it does not record.** A refusal no subject is attributable
   to, and a refusal of the member asking. Nothing issues a supervisor's
-  credential since garam ADR-0335, so no such issuance is recorded. Token exchanges are not recorded
+  credential since garam ADR-0335, and nothing refuses one since garam
+  ADR-0337, so neither is recorded. Token exchanges are not recorded
   yet.
 - **The read is `listCredentialEvents`** on the browser-facing
   listener, one subject at a time, newest first, on that subject's own
@@ -734,17 +734,15 @@ The hosted control service is a lifecycle caller. It activates,
 deactivates, inspects and recovers a bot's execution on the routes
 tagged `execution` in garam's `api/machine.yaml`, which is
 authoritative for their wire and their `execution-fence.v2` contract
-value. A PC's supervisor is the other: on the same routes
-it activates, deactivates and inspects the one bot it is registered
-for and holds, and recovers nothing; its token reaches no route but
-those, its identity and its bot's mint ([bot-records.md](./bot-records.md)
-§A PC's supervisor). The hosted control service alone creates a managed
+value; these routes answer no other caller since garam ADR-0337
+([bot-records.md](./bot-records.md) §What the standalone supervisor
+left). The hosted control service alone creates a managed
 bot, on the route tagged `enrollment`, authoritative for its wire and
 `managed-enrollment.v2`, and prepares and admits one under
 `agent-enrollment.v1` on those tagged `bot-enrollment`, which take its
 token alone. Each request rereads the caller's token and registration;
-each but creation and admission rereads its grant, or a supervisor's
-registration and assignment, and current policy too, and those reread
+each but creation and admission rereads its grant and current
+policy too, and those reread
 the member's `iam:bot.create` reference instead, or for a replacement
 the `iam:bot.replace` reference whose grant must cover both the
 controller the bot is on and the one it moves to (ADR-0107). A
