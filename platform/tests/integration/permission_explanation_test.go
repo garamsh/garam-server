@@ -71,7 +71,7 @@ func newExplainStack(t *testing.T) *explainStack {
 	s.bot = seedBot(t, bots, acme)
 
 	srv := api.NewServer(users, orgs, bots, nil, nil,
-		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions), cli.NewStandaloneService(p, decisions),
+		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
 		api.Config{SessionTTL: time.Hour})
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
@@ -132,17 +132,16 @@ func grns(holders []apigen.PermissionHolder) []string {
 
 // TestExplainPermission_LeavesOperationDecidedActionsToTheOperation
 // explains to the owner the actions checkPermissions puts to more than
-// the policy service's Evaluate — one a delegation grant decides,
-// iam:bot.enroll and iam:operator.delegate, each decided by the check
-// its writes run — and one garam does not define. Each carries
-// checkPermissions' decision and no grounds. iam:operator.register,
-// which the service alone decides, is the control: it is explained by
-// the service. The grounds the service names are held against the real
-// service by the policyservice suite.
+// the policy service's Evaluate — one a delegation grant decides and
+// iam:operator.delegate, decided by the check its writes run — and one
+// garam does not define. Each carries checkPermissions' decision and no
+// grounds. iam:operator.register, which the service alone decides, is
+// the control: it is explained by the service. The grounds the service
+// names are held against the real service by the policyservice suite.
 func TestExplainPermission_LeavesOperationDecidedActionsToTheOperation(t *testing.T) {
 	s := newExplainStack(t)
 
-	for _, action := range []string{org.ActionBotCreate, org.ActionBotEnroll, org.ActionOperatorDelegate} {
+	for _, action := range []string{org.ActionBotCreate, org.ActionOperatorDelegate} {
 		got := s.explain(t, s.ada, action)
 		assert.Equal(t, apigen.BasisOperation, got.Basis, action)
 		assert.Empty(t, got.Grounds, action)

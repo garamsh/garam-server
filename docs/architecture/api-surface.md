@@ -47,7 +47,7 @@ repeated. A second copy is a second thing to keep true.
 | Surface | Served by | Described by | A caller reaches it as |
 |---|---|---|---|
 | Browser-facing HTTP | `garam serve api` | garam's `api/openapi.yaml` | a signed-in person, through the web app's same-origin `/api/*` rewrite (ADR-0009) |
-| Machine | `garam serve machine` | garam's `api/machine.yaml` | an operator, a bot or a standalone host's supervisor presenting a token garam issued (ADR-0100, ADR-0118) |
+| Machine | `garam serve machine` | garam's `api/machine.yaml` | an operator or a bot presenting a token garam issued (ADR-0100, ADR-0118) |
 | Cluster connection | `garam serve machine`, on the machine listener, under `/cluster-connection/v1alpha1/` | `platform/api/cluster-connection/v1alpha1/openapi.yaml`, garam-bot-operator's, vendored (ADR-0186) | a connected cluster's connector, an instance of `garam-bot-connector`: registering with no token, then presenting an instance's token (ADR-0184, ADR-0192) |
 | Probes | every serve command, and the web app | no specification | anything that can open the port (ADR-0021, ADR-0023) |
 | Metrics | `garam serve api`, on the listener it already runs, and `garam serve machine`, on its probe port | no specification | anything that can open the port (§Not decided) |
@@ -70,9 +70,10 @@ below is about what garam admits rather than about what it reaches.
 **Built in part.** [ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)
 adds a standard client-assertion exchange and a common bot admission
 contract. The exchange, the OAuth `Bearer` alias, key issuance and
-`agent-enrollment.v1`'s managed placement are served. Direct placement
-is admitted by a standalone approval that names it, not by
-`agent-enrollment.v1` (ADR-0111).
+`agent-enrollment.v1`'s managed placement are served. Nothing admits
+direct placement: `agent-enrollment.v1` never did (ADR-0111), and the
+standalone approval that did is gone with its supervisor
+([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)).
 
 - `machine-token.v2` is `exchangeClientAssertion`, `POST /oauth/token`
   on the machine listener: RFC 7523's client assertion parameters, the
@@ -158,10 +159,8 @@ no client certificate
 [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 An operator exchanges a client assertion its key signed for a one-hour
 token at `exchangeClientAssertion`. A bot's token is minted by its
-operator, or by the supervisor holding it, at `mintBotAccessToken` and read
-against the bot's current assignment and lineage. A standalone
-host's supervisor exchanges the credential its enrollment answered for
-a token at `exchangeToken`, prefixed `garam_st_`. The token is read on
+operator at `mintBotAccessToken` and read against the bot's current
+assignment and lineage. The token is read on
 every request, beside the registration, key or assignment it rests on,
 so a deleted operator, a withdrawn key, a reassignment or a recovery is
 refused from the next request on a connection already open
@@ -190,8 +189,7 @@ Beside the token, a fenced bot's execution token travels in a
 reference in a `Garam-Operation` header, since the token takes
 `Authorization`. Every versioned contract on this listener is served
 under one value, and a request naming none or another is refused naming
-that value. `ConfineSupervisors` bounds a supervisor's token to the
-routes it holds, which standalone enrollment below names.
+that value.
 
 **The listener asks for no client certificate**
 (`platform/internal/machine/listener.go`), so a handshake completes for
@@ -210,8 +208,6 @@ read at the issuer followed by `/message-signing-keys`.
 the client assertion in its body, refusing an `Authorization` header
 beside it
 ([ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)).
-`exchangeToken` carries `machineCredential`, and is authenticated by a
-supervisor's credential.
 
 Why a token did not authenticate is written to the listener's own log
 and nowhere else: what crosses the wire says only that the token was
@@ -224,8 +220,7 @@ true of every route.** `platform/internal/machineapi/identity_test.go`,
 in
 `TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches`,
 is authoritative for that: every operation garam's `api/machine.yaml`
-declares except `GET /message-signing-keys`, `POST /tokens`,
-`POST /oauth/token`, `POST /oauth/introspect` and the bot's mailbox
+declares except `GET /message-signing-keys`, `POST /oauth/token`, `POST /oauth/introspect` and the bot's mailbox
 answers `401` naming the missing identity to a caller carrying none,
 sent from the same client those answer, so what admitted those was the
 route rather than a listener
@@ -238,11 +233,12 @@ is the whole of its value: read as a fixture the test is a handful of
 paths someone chose, and a route added unauthenticated would read as one
 nobody thought to cover rather than as one this already covers.
 
-**No standalone host enrolls any more.** The approval of a host and
-its spending for a supervisor's credential are removed
-([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)); a supervisor enrolled before
-exchanges the credential it holds, whose hash alone garam keeps
-(ADR-0082, ADR-0100).
+**No standalone host enrolls or authenticates any more.** The
+approval of a host and its spending for a supervisor's credential are
+removed
+([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)),
+and so are the supervisors enrolled before, their credential and its
+exchange ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)).
 
 **`registerOperator` writes the record and issues nothing.** An
 operator enters by a key that `issueOperatorKey` issues on the
@@ -311,21 +307,13 @@ for what they decide. No route adds a 5xx of its own (ADR-0050): an
 answer that cannot be decided from current state is the listener's
 503.
 
-**What standalone enrollment left is read, withdrawn and revoked
-until garam#3062 decides it** (ADR-0082, garam ADR-0335).
-`withdrawBotEnrollment` and `revokeBotSupervisor` on the
-browser-facing listener are each decided on `iam:bot.enroll` from
-current state and carry no contract version, as an operator's
-registration does not, and `listBotEnrollments` and
-`listBotSupervisors` beside them are decided on `iam:bot.read` the
-same way and answer no secret, hash, key fingerprint, certificate or
-credential; nothing approves a host or spends an approval any more
-(ADR-0100, ADR-0118). A supervisor's token is admitted to
-`getIdentity`, to the three execution routes it holds authority on and
-to its bot's token mint, and refused on every other route at the
-router before a handler runs (`ConfineSupervisors`). The
-specifications are authoritative for their forms, and
-[bot-records.md](./bot-records.md) §A PC's supervisor for what they decide.
+**Nothing reads, withdraws or revokes what standalone enrollment
+left** ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)). The browser-facing routes that
+listed and withdrew a host's approvals and listed and revoked its
+supervisors are removed with no alias, and so is the machine API's
+token exchange for a supervisor's credential;
+[bot-records.md](./bot-records.md) §What the standalone supervisor
+left holds what stays.
 
 **`checkBotPermissions`** answers, on `iam:bot.read` on the organization,
 what the organization's policy decides for a bot of it taking up to fifty
@@ -445,7 +433,9 @@ and not in the same place on every surface.
   refused of one operator's, bot's or supervisor's credentials,
   newest first and paged like any list, on `iam:operator.read` on the
   organization for an operator, `iam:bot.read` on the bot for a
-  bot and `iam:bot.read` on the organization for a supervisor
+  bot and `iam:bot.read` on the organization for a supervisor, whose
+  events an earlier release recorded and which stay readable though
+  garam keeps no supervisor (garam ADR-0337)
   ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
   No event carries a key, token, credential or certificate
   ([machine-identity.md](./machine-identity.md) §Credential events).
@@ -583,13 +573,6 @@ and not in the same place on every surface.
     through the one function they all call
     (`platform/internal/operator/authority_service.go`,
     `AuthorizeDelegation`), and that check is all of their authority.
-  - **allow or deny** for `iam:bot.enroll`. It is put to the check
-    every approval, withdrawal and revoke of a standalone host runs, on
-    the policy service's current decision, through the one function
-    they all call (`platform/internal/bot/standalone_service.go`,
-    `AuthorizeEnroll`), and that check is all of their authority. A new
-    host is asked on the organization, and an approval, withdrawal or
-    revoke that acts on a bot on that bot.
 
   So `unknown` is answered exactly where a delegation grant is left to
   decide, and nowhere else.
@@ -617,8 +600,8 @@ and not in the same place on every surface.
     caller holds `iam:policy.read` on the organization; otherwise it
     is named by its identifier alone.
   - **An action decided past the check is explained no further than
-    its decision**: the mint-decided actions, `iam:operator.delegate`
-    and `iam:bot.enroll` answer `checkPermissions`' decision with no
+    its decision**: the mint-decided actions and
+    `iam:operator.delegate` answer `checkPermissions`' decision with no
     grounds, since their operation is what decides. An action garam
     does not define is answered deny as such.
 - **Who holds an action is a list read on `iam:org.member-list`.**

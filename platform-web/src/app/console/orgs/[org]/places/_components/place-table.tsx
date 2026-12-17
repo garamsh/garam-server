@@ -8,7 +8,6 @@ import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { Time } from "@/components/time";
 
 import { EmptyState } from "../../../../_components/empty-state";
-import { CancelJoinRequest } from "./host-actions";
 import {
   ReportsNotice,
   reportOf,
@@ -17,35 +16,6 @@ import {
   type ReportsSource,
 } from "./operator-reports";
 import type { OperatorRow } from "./operator-pairs";
-
-/** The bot a PC runs: what the row is searched by and links to. */
-export type PlaceAgent = { name: string; href: string };
-
-/** A PC with a supervisor registered, decided on the server. */
-export type PcPlace = {
-  kind: "pc";
-  identifier: string;
-  hostName: string;
-  active: boolean;
-  agent: PlaceAgent;
-  lastActivatedAt: string | null;
-  /**
-   * Whose PC it is, for one a member hosts by accepting the
-   * organization's request (ADR-0315), in the reader's language; null
-   * for one an administrator approved.
-   */
-  /** How the PC isolates the bot, as it reported, in the reader's language. */
-  isolation: string;
-};
-
-/** A PC waiting to join: an approval nobody has spent yet. */
-export type JoinRequestPlace = {
-  kind: "join";
-  id: string;
-  hostName: string;
-  agent: PlaceAgent;
-  expiresAt: string;
-};
 
 /** One instance of an installed app. */
 export type AppPlace = {
@@ -68,14 +38,10 @@ export type Place =
       /** Undefined where the organization's bots were not read. */
       bots: number | undefined;
     }
-  | PcPlace
-  | JoinRequestPlace
   | AppPlace;
 
 const KIND_LABEL: Record<Place["kind"], string> = {
   cluster: "Cluster",
-  pc: "PC",
-  join: "PC",
   app: "App",
 };
 
@@ -86,10 +52,6 @@ function nameOf(place: Place): string {
       const { manager, controlService, identifier } = place.operator;
       return `${manager?.name ?? ""} ${identifier} ${controlService?.name ?? ""} ${controlService?.identifier ?? ""}`;
     }
-    case "pc":
-      return `${place.hostName} ${place.identifier} ${place.agent.name}`;
-    case "join":
-      return `${place.hostName} ${place.agent.name}`;
     case "app":
       return `${place.name} ${place.identifier} ${place.app}`;
   }
@@ -99,10 +61,6 @@ function idOf(place: Place): string {
   switch (place.kind) {
     case "cluster":
       return place.operator.grn;
-    case "pc":
-      return `pc ${place.identifier}`;
-    case "join":
-      return `join ${place.id}`;
     case "app":
       return `app ${place.app} ${place.identifier}`;
   }
@@ -165,27 +123,6 @@ function PlaceCell({
         />
       );
     }
-    case "pc":
-      return (
-        <Named
-          name={place.hostName}
-          bots={
-            <>
-              {place.active ? (
-                <Link href={place.agent.href} className={LINK}>
-                  {runs(1)}
-                </Link>
-              ) : (
-                runs(0)
-              )}
-              {" · "}
-              {place.isolation}
-            </>
-          }
-        />
-      );
-    case "join":
-      return <Named name={place.hostName} bots={runs(0)} />;
     case "app":
       return (
         <Named
@@ -307,37 +244,6 @@ function StatusCell({
   switch (place.kind) {
     case "cluster":
       return <ClusterState operator={place.operator} reports={reports} />;
-    case "pc":
-      if (!place.active) {
-        return (
-          <State tone="neutral" word="Stopped">
-            {place.lastActivatedAt ? (
-              <>
-                last activated <Time value={place.lastActivatedAt} />
-              </>
-            ) : (
-              "it never reported"
-            )}
-          </State>
-        );
-      }
-      return (
-        <State tone="ok" word="Joined">
-          {place.lastActivatedAt ? (
-            <>
-              last activated <Time value={place.lastActivatedAt} />
-            </>
-          ) : (
-            "no report from it yet"
-          )}
-        </State>
-      );
-    case "join":
-      return (
-        <State tone="info" word="Waiting for the PC">
-          expires <Time value={place.expiresAt} />
-        </State>
-      );
     case "app":
       if (place.lastContact === undefined) {
         return (
@@ -364,27 +270,20 @@ function StatusCell({
 /**
  * Every place of the organization, one row each (ADR-0204): a cluster
  * as its manager and the control service whose record names it
- * (ADR-0124), a PC with its supervisor, a PC waiting to join, and an
- * app instance. A row is the place's name over how many bots it runs;
+ * (ADR-0124), and an app instance. A row is the place's name over how many bots it runs;
  * identifiers are on the place's own page, and search still matches
  * them. Where `reports` is given, a cluster's status says when it last
  * made contact (#1047); a page passes null where the server denies the
  * caller that read.
- * `denied` is why a join request cannot be cancelled. Stopping a PC is
- * on its bot's page.
  */
 export function PlaceTable({
-  org,
   placesHref,
   places,
   reports,
-  denied,
 }: {
-  org: string;
   placesHref: string;
   places: Place[];
   reports: ReportsSource | null;
-  denied: string | null;
 }) {
   const read = useOperatorReports(reports);
   const columns: ColumnDef<Place, unknown>[] = [
@@ -413,23 +312,6 @@ export function PlaceTable({
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => <StatusCell place={row.original} reports={read} />,
-    },
-    {
-      id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
-      enableSorting: false,
-      enableGlobalFilter: false,
-      cell: ({ row: { original: place } }) => {
-        if (place.kind !== "join") return null;
-        return (
-          <CancelJoinRequest
-            org={org}
-            enrollment={place.id}
-            hostName={place.hostName}
-            denied={denied}
-          />
-        );
-      },
     },
   ];
 

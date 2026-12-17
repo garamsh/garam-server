@@ -63,12 +63,6 @@ export {
   unusableInvitation,
 } from "./components/invitation-summary";
 export {
-  lookupAgentEnrollments,
-  lookupAgentSupervisors,
-  type AgentEnrollmentListing,
-  type AgentSupervisor,
-} from "./api/agent-hosts";
-export {
   getOperatorDelegation,
   hostedFor,
   listHostedOperators,

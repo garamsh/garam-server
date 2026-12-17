@@ -100,7 +100,6 @@ fn an_operator_is_no_principal_of_an_operation_that_is_not_delegable() {
     for action in [
         "iam:bot.read",
         "iam:bot.rename",
-        "iam:bot.enroll",
         "iam:message.send",
         "iam:org.delete",
     ] {

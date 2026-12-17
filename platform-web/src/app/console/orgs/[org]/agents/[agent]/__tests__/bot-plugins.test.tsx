@@ -47,7 +47,12 @@ const nodeOn = {
 };
 
 function declared(over: Partial<BotPluginsData> = {}): BotPluginsData {
-  return { plugins: [nodeOn], restartRequired: false, ...over };
+  return {
+    plugins: [nodeOn],
+    restartRequired: false,
+    pluginsSupported: true,
+    ...over,
+  };
 }
 
 const goVersions = {
@@ -143,6 +148,30 @@ describe("bot plugins", () => {
     expect(within(docker).queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /node/ })).toBeChecked();
     expect(screen.getByText("On")).toBeInTheDocument();
+  });
+
+  it("turns installing off where the bot's cluster takes no plugins, saying why", () => {
+    render(
+      <BotPlugins
+        org="acme"
+        bot="rev"
+        initial={declared({
+          pluginsSupported: false,
+          pluginsUnsupportedReason:
+            "garam cannot tell which release of interface 1 the cluster's definitions carry",
+        })}
+        catalog={catalog}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Install plugin" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/takes no workspace plugins yet/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/cannot tell which release of interface 1/),
+    ).toBeInTheDocument();
   });
 
   it("installs a plugin at its highest stable version with its options", async () => {

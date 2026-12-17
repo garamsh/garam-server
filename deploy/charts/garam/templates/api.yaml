@@ -71,6 +71,12 @@ spec:
             - name: GARAM_PLUGIN_REGISTRY_PREFIX
               value: {{ . | quote }}
 {{- end }}
+{{- with .Values.api.defaultClusterDefinitionsRelease }}
+            # The interface 1 release of the default cluster's
+            # definitions (garam-bot ADR 0098).
+            - name: GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE
+              value: {{ . | quote }}
+{{- end }}
 {{- if $registryKey.sources }}
             # The key the organizations' plugin registry credentials are
             # sealed under (garam-server ADR 0335).

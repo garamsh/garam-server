@@ -137,6 +137,40 @@ var harnessProviders = map[string]Provider{
 	"codex":       ProviderOpenAI,
 }
 
+// CheckNewBot refuses making, on org's default-cluster instance, a Bot
+// that reaches its model by a key (`agent.auth: apiKey`) and names no
+// account: ErrNoModelRoute where org holds no model key for the default
+// cluster, so the person registers one first, and ErrBotKey where it
+// holds one the Bot could name. A bot is never made with nothing to
+// reach its model with (garam-bot ADR 0097 decision 4). A next
+// generation is CheckBot's alone, so a bot made before is not refused
+// a change for it.
+func (s *Service) CheckNewBot(ctx context.Context, org grn.GRN, object json.RawMessage) error {
+	var bot struct {
+		Kind string `json:"kind"`
+		Spec struct {
+			Agent struct {
+				Auth     string   `json:"auth"`
+				Accounts []string `json:"accounts"`
+			} `json:"agent"`
+		} `json:"spec"`
+	}
+	if json.Unmarshal(object, &bot) != nil || bot.Kind != "Bot" ||
+		bot.Spec.Agent.Auth != "apiKey" || len(bot.Spec.Agent.Accounts) > 0 {
+		return nil
+	}
+	keys, err := s.store.List(ctx, org)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if k.Cluster == DefaultCluster {
+			return errorx.Wrap(ErrBotKey, "name one of the organization's model keys in spec.agent.accounts")
+		}
+	}
+	return ErrNoModelRoute
+}
+
 // CheckBot refuses a declaration placed on org's default-cluster
 // instance whose Bot reaches its model by a key (`agent.auth: apiKey`)
 // and names an account that is no model key of org sealed for the

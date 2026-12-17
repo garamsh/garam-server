@@ -223,9 +223,9 @@ fn action_of(request: &RequestEnv) -> String {
 
 /// With no link, the tier allows a bot's or an installation's sending
 /// (ADR-0024), an installation's hosting of bots on itself (ADR-0246),
-/// a hosted operator's ten delegable operations (ADR-0146), a
-/// supervisor's activation (ADR-0164), a bot's tool call, site reach
-/// and secret use on itself (ADR-0248) and a bot's reading and working
+/// a hosted operator's ten delegable operations (ADR-0146), a bot's
+/// tool call, site reach and secret use on itself (ADR-0248) and a
+/// bot's reading and working
 /// of its organization's products (ADR-0275), and nothing else, so every
 /// other grant is a link someone can read.
 #[tokio::test]
@@ -249,7 +249,6 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
         .map(|wire| cedar_action(wire))
         .collect();
     let mut sending = 0;
-    let mut supervised = 0;
     let mut on_its_pc = 0;
     let mut hosting = 0;
     let mut products = 0;
@@ -261,19 +260,7 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
             .await
             .unwrap();
         let operator = request.principal().to_string() == "Iam::Operator";
-        let supervisor = request.principal().to_string() == "Iam::Supervisor";
-        if supervisor && action_of(&request) == cedar_action("iam:bot.activate") {
-            // Only that the tier can allow: a policy admitting every
-            // bot satisfies this too. That it allows the held bot
-            // alone is held by `supervisor_activation.rs`.
-            if request.resource().to_string() == "Iam::Bot" {
-                assert!(!denied, "the tier stopped allowing a supervisor");
-                supervised += 1;
-            } else {
-                assert!(denied, "the tier alone allows on {request:?}");
-                proved += 1;
-            }
-        } else if action_of(&request) == cedar_action("iam:message.send") {
+        if action_of(&request) == cedar_action("iam:message.send") {
             // Between two bots, or from an installation to one.
             let principal = request.principal().to_string();
             let allowed =
@@ -310,7 +297,6 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
         }
     }
     assert_eq!(sending, 2);
-    assert_eq!(supervised, 1);
     assert_eq!(on_its_pc, 3);
     assert_eq!(hosting, 1);
     assert_eq!(products, 2);

@@ -45,7 +45,7 @@ import (
 )
 
 // newServeMachineCommand constructs `garam serve machine`: the
-// listener a bot, an operator or a supervisor authenticates on with
+// listener a bot, an operator or an instance authenticates on with
 // a token (ADR-0100, ADR-0118). It terminates TLS itself and takes
 // neither the browser API's proxy nor its cookie, and it runs as a
 // process of its own so the browser-facing one never holds the key
@@ -231,9 +231,8 @@ type MachineConfig struct {
 	Issuer message.Issuer
 	// Certificate is what the listener presents (ADR-0040).
 	Certificate machine.ServerCertificate
-	// ServerRoot is the garam root answered beside every bot access token and
-	// supervisor credential issued here, for its holder to pin garam by
-	// (ADR-0040).
+	// ServerRoot is the garam root answered beside every bot access token
+	// issued here, for its holder to pin garam by (ADR-0040).
 	ServerRoot []byte
 	// Delivery governs the message queue (ADR-0018).
 	Delivery message.Config
@@ -351,8 +350,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// again, on the same clock.
 	appStore := apppg.New(pool)
 	botStore := botpg.New(pool)
-	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, supervisors: botpg.NewExecutionStore(pool),
-		instances: appStore}, cfg.Now)
+	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).
 	evidence := machine.NewEvidence(machinepg.New(pool), evidenceWindow, cfg.Now)
@@ -386,8 +384,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// log line can name the route rather than the path. The last
 	// middleware listed is the outermost, so recovery runs inside the
 	// logging: a panic becomes the 500 the line reports rather than an
-	// unwind that leaves no line at all. Confining a supervisor to its
-	// routes is innermost, beside the handlers it guards. The slice
+	// unwind that leaves no line at all. Confining an app's instance to
+	// its routes is innermost, beside the handlers it guards. The slice
 	// reaches the spec
 	// operations alone; machineServer covers the rest of what this
 	// server serves.
@@ -406,7 +404,6 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		machineapi.NewServer(records, operators, messages, watches,
 			authority, recheck, newProofService(pool, cfg.Decisions, cfg.Now),
 			newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
-			newSupervisorService(pool, cfg.Now),
 			newAdmissionService(pool, authority, cfg.Now), keyring).
 			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 			WithSendPolicy(cfg.Decisions, recordStore).
@@ -418,7 +415,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 				string(cfg.Issuer)),
 		machinegen.StdHTTPServerOptions{
 			BaseRouter: mux,
-			Middlewares: []machinegen.MiddlewareFunc{machineapi.ConfineSupervisors, machineapi.ConfineApps, machineapi.RecoverPanics,
+			Middlewares: []machinegen.MiddlewareFunc{machineapi.ConfineApps, machineapi.RecoverPanics,
 				obs.logMachineRequests, countMachineRequests(requests), countTokenExchanges(exchanges), recordIssuances(evidence)},
 			// A parameter the router cannot bind is refused before any
 			// handler runs, so this is the only place the surface's own
@@ -433,8 +430,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			ErrorHandlerFunc: machineapi.ConnectionBindingError,
 		})
 	handler := http.Handler(mux)
-	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, supervisors: botpg.NewExecutionStore(pool),
-		instances: appStore}, evidence, cfg.Certificate, handler), nil
+	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
 }
 
 // serviceTokens is issuer as what signs a bot's token for an app's

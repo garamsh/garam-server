@@ -21,8 +21,7 @@ const (
 
 // Grant is the authority an authorized lifecycle act rests on, as the
 // store rechecks it under the execution lock: a hosted operator's
-// delegation, or a supervisor's registration, which holds until the
-// certificate garam last issued that supervisor expires.
+// delegation.
 type Grant struct {
 	ID        string
 	ExpiresAt time.Time
@@ -32,9 +31,7 @@ type Grant struct {
 // bot, whose current assignee is assignee, from authority read fresh
 // for this call. A hosted operator needs its registration, a live
 // grant covering op for assignee, and persisted policy in which an
-// explicit Deny wins. A supervisor needs its current registration for
-// this bot, to be the assignee itself, op to be iam:bot.activate,
-// and the same policy (ADR-0082).
+// explicit Deny wins.
 // A refusal is KindPermissionDenied; authority it could not read is
 // KindUnavailable, and refuses as well.
 type LifecycleAuthorizer interface {

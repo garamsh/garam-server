@@ -230,40 +230,6 @@ func TestCheckPermissions_AnswersUnknownWhereCheckIsNotTheDecision(t *testing.T)
 	assert.Equal(t, apigen.DecisionAllow, results[1].Decision, "Check alone decides iam:operator.register")
 }
 
-// TestCheckPermissions_AnswersBotEnrollAsItsWritesDecide holds that
-// iam:bot.enroll is put to the check every approval, withdrawal and
-// revoke runs, with the caller, the organization and the object the
-// pair names. That check allows the organization and refuses the
-// bot here, so the two answers differ by the object alone; a check
-// that cannot decide fails the request rather than answering it.
-func TestCheckPermissions_AnswersBotEnrollAsItsWritesDecide(t *testing.T) {
-	f := newFixture(t)
-	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
-	slug := createOrg(t, f, owner, "acme")
-	botGRN := grn.New(slug, "bot", "a1")
-	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, userGRNOf("owner-sub"), orgGRNOf(slug), orgGRNOf(slug)).
-		Return(nil).Once()
-	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, userGRNOf("owner-sub"), orgGRNOf(slug), botGRN).
-		Return(errorx.New(errorx.KindPermissionDenied, "insufficient role")).Once()
-
-	path := "/orgs/" + slug + "/permission-checks"
-	rec := f.do(t, "POST", path, checksBody(t,
-		apigen.PermissionCheck{Action: org.ActionBotEnroll},
-		apigen.PermissionCheck{Action: org.ActionBotEnroll,
-			Resource: &apigen.PermissionResource{Type: apigen.PermissionResourceTypeBot, Id: botGRN.Identifier}},
-	), owner)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	results := decodeBody[apigen.PermissionCheckAnswer](t, rec).Results
-	require.Len(t, results, 2)
-	assert.Equal(t, apigen.DecisionAllow, results[0].Decision, "the check allows the organization")
-	assert.Equal(t, apigen.DecisionDeny, results[1].Decision, "the check refuses the bot")
-
-	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(errorx.New(errorx.KindUnavailable, "current authorization")).Once()
-	rec = f.do(t, "POST", path, checksBody(t, apigen.PermissionCheck{Action: org.ActionBotEnroll}), owner)
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-}
-
 // TestCheckPermissions_AsksAGrantActionAsItsMintDoes holds that every
 // action a delegation grant decides is put to the check its mint runs,
 // with the mint's actor, organization, operation and object: the
@@ -412,7 +378,6 @@ func TestCheckPermissions_EveryActionPairsWithSomething(t *testing.T) {
 	f.authority.EXPECT().AuthorizeOperation(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Maybe()
 	f.authority.EXPECT().AuthorizeDelegation(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
-	f.standalone.EXPECT().AuthorizeEnroll(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	actions := org.Actions()
 	require.NotEmpty(t, actions)
 

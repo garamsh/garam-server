@@ -32,17 +32,15 @@ func New(pool *pgxpool.Pool) *Switch {
 // before the switch, and holds off the next until the switch commits.
 const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 	operator_delegations, org_members, orgs,
-	project_members, projects, users, bot_supervisors,
-	bot_assignments, installations, instances,
+	project_members, projects, users, installations, instances,
 	bot_declarations, registered_bots IN SHARE MODE`
 
 // backfill marks what policy_outbox_track marks for each insert into
 // the six tables that own an entity. A member's row marks its user or
 // bot, which those tables already name, each organization
 // membership marks its role link, each group and project marks its
-// scoped link, each registration, ended or not, marks its supervisor
-// (an ended one is delivered as a delete), each installation and
-// instance marks itself, and so does each live declared bot.
+// scoped link, each installation and instance marks itself, and so
+// does each live declared bot.
 const backfill = `
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT t, id FROM (
@@ -53,7 +51,6 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::User', grn FROM users
 	UNION ALL SELECT 'Iam::Bot', grn FROM bots
 	UNION ALL SELECT 'Iam::Operator', grn FROM operators
-	UNION ALL SELECT 'Iam::Supervisor', grn FROM bot_supervisors
 	UNION ALL SELECT 'Iam::Installation', grn FROM installations
 	UNION ALL SELECT 'Iam::Instance', grn FROM instances
 	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id

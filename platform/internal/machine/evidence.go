@@ -17,9 +17,6 @@ type Path string
 const (
 	// PathToken is a request the listener authenticated by a token.
 	PathToken Path = "token"
-	// PathSharedSecret is an exchange of an operator's or a
-	// supervisor's shared-secret credential for a token.
-	PathSharedSecret Path = "exchange_shared_secret"
 	// PathPrivateKeyJWT is an operator's exchange of a signed client
 	// assertion for a token (ADR-0102).
 	PathPrivateKeyJWT Path = "exchange_private_key_jwt"

@@ -37,13 +37,6 @@ namespace Iam {
   entity Operator in [OrgMembers, Org] { org: Org, operations?: Set<String> };
   @grn("policy") @caller("none")
   entity Policy in [Org] { org: Org };
-  // `bot` is the one bot a standalone host's supervisor holds, the
-  // only one its activation is decided for (ADR-0164). A supervisor
-  // sits in its organization's OrgMembers, as a bot does, which is
-  // what tenant isolation reads of a principal. `bot` is optional so
-  // a supervisor stored without one holds none.
-  @grn("supervisor") @caller("platform")
-  entity Supervisor in [OrgMembers, Org] { org: Org, bot?: Bot };
   // An app (ADR-0192), `grn:root/iam/app/<slug>` for the platform's
   // own. Reading one is decided on the reader's organization, so no
   // decision names one and nothing feeds it.
@@ -249,8 +242,6 @@ namespace Iam {
   action "bot.create"
     in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User, Bot, Operator], resource: [Org, Bot] };
-  action "bot.enroll" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User, Bot], resource: [Org, Bot] };
   action "bot.configure", "bot.recover", "bot.replace",
     "bot.execution-read"
     in ["role-owner", "role-admin"]
@@ -261,13 +252,9 @@ namespace Iam {
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
 
   // Activating a bot is a delegated operation the platform writes
-  // (ADR-0078). No role holds it, as with `bot.watch`. A supervisor is
-  // a principal of this action and of no other (ADR-0164).
+  // (ADR-0078). No role holds it, as with `bot.watch`.
   action "bot.activate"
-    appliesTo {
-      principal: [User, Bot, Operator, Supervisor],
-      resource: [Org, Bot]
-    };
+    appliesTo { principal: [User, Bot, Operator], resource: [Org, Bot] };
 
   action "bot-template.read", "execution-profile.read"
     in ["role-owner", "role-admin", "role-member"]

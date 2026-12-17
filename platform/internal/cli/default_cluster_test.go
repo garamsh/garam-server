@@ -28,3 +28,19 @@ func TestDefaultClusterOperator_NamesAnOperatorBeforeItOpensTheDatabase(t *testi
 	_, err := runRoot(t, "default-cluster", "operator")
 	assert.Error(t, err, "the operator is required")
 }
+
+// TestServeAPI_RefusesADefaultClusterReleaseThatDoesNotParse holds that
+// the default cluster's definitions release is a release such as 0.15.0
+// or nothing, and that another value stops the start before the
+// database is opened: read as none, it would turn every bot's plugins
+// off without a word.
+func TestServeAPI_RefusesADefaultClusterReleaseThatDoesNotParse(t *testing.T) {
+	t.Setenv("GARAM_DATABASE_URL", "postgres://nowhere.invalid/garam")
+	for _, value := range []string{"v0.15.0", "0.15", "latest"} {
+		t.Setenv("GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE", value)
+		_, err := runRoot(t, "serve", "api")
+		require.Error(t, err, value)
+		assert.Contains(t, err.Error(), "GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE", value)
+		assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err), value)
+	}
+}

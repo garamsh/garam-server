@@ -114,10 +114,6 @@ export {
 } from "./api/remove-project-member";
 export { renameAgent, type RenameAgentState } from "./api/rename-agent";
 export {
-  revokeAgentSupervisor,
-  type RevokeAgentSupervisorState,
-} from "./api/revoke-agent-supervisor";
-export {
   revokeInvitation,
   type RevokeInvitationState,
 } from "./api/revoke-invitation";
@@ -142,10 +138,6 @@ export {
 } from "./api/update-operator";
 export { updateProject, type UpdateProjectState } from "./api/update-project";
 export { updateOrg, type UpdateOrgState } from "./api/update-org";
-export {
-  withdrawAgentEnrollment,
-  type WithdrawAgentEnrollmentState,
-} from "./api/withdraw-agent-enrollment";
 export {
   approveBotRegistration,
   endBotRegistration,

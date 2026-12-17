@@ -15,15 +15,11 @@ import (
 // recognises one (ADR-0100).
 const TokenPrefix = "garam_ot_"
 
-// TokenContractVersion is the contract a supervisor's credential
-// exchange and a bot access token's mint serve under (ADR-0100): the value
-// a request carries and its answer echoes. An operator exchanges a key
-// under machine-token.v2 instead (ADR-0102, ADR-0117).
+// TokenContractVersion is the contract a bot access token's mint
+// serves under (ADR-0100): the value a request carries and its answer
+// echoes. An operator exchanges a key under machine-token.v2 instead
+// (ADR-0102, ADR-0117).
 const TokenContractVersion = "machine-token.v1"
-
-// CredentialScheme is the Authorization scheme a supervisor presents
-// its credential under (ADR-0100).
-const CredentialScheme = "Garam-Credential"
 
 // TokenTTL is how long an operator token is accepted. It is a constant
 // rather than configuration (ADR-0100): the operator holds the token

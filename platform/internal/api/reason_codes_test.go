@@ -19,9 +19,11 @@ import (
 )
 
 // reasonPackages are the packages whose refusals carry a reason to the
-// browser listener. The engine's policy documents' are not among them:
-// they reached HTTP only through the policy endpoints ADR-0174 removes.
-var reasonPackages = []string{"../org", "../operator", "../policyfeed"}
+// browser listener, and the one file of a package whose other `Reason*`
+// constants name something else: the bot package's are availability's
+// (ADR-0197). The engine's policy documents' are not among them: they
+// reached HTTP only through the policy endpoints ADR-0174 removes.
+var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../modelkey", "../bot/plugin_support.go"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
@@ -30,8 +32,12 @@ func reasonConstants(t *testing.T) []string {
 	t.Helper()
 	var codes []string
 	for _, dir := range reasonPackages {
-		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
-		require.NoError(t, err)
+		files := []string{dir}
+		if !strings.HasSuffix(dir, ".go") {
+			var err error
+			files, err = filepath.Glob(filepath.Join(dir, "*.go"))
+			require.NoError(t, err)
+		}
 		for _, file := range files {
 			if strings.HasSuffix(file, "_test.go") {
 				continue

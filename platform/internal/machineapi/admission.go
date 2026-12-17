@@ -86,9 +86,7 @@ func (s *Server) AdmitBotEnrollment(w http.ResponseWriter, r *http.Request, appr
 	}
 	c := approval.Admitted
 	// A new bot raises its mark. A replacement moves a bot that
-	// exists, which raises none of the bot's, and when the assignee
-	// it replaces is a supervisor the move changes what that supervisor
-	// holds (ADR-0164), so it waits for that mark alone.
+	// exists, which raises none.
 	if err := s.awaitMarks(r.Context(), admissionMarks(approval)...); err != nil {
 		writeError(w, withinBudget(r, err))
 		return
@@ -101,15 +99,10 @@ func (s *Server) AdmitBotEnrollment(w http.ResponseWriter, r *http.Request, appr
 }
 
 // admissionMarks are the marks an admission raised that its answer
-// waits for: the bot's when it is new, and the replaced assignee's
-// when that is a supervisor.
+// waits for: the bot's when it is new.
 func admissionMarks(approval *bot.EnrollmentApproval) []policyfeed.Entity {
-	r := approval.Binding.Replaces
-	switch {
-	case r == nil:
+	if approval.Binding.Replaces == nil {
 		return []policyfeed.Entity{botMark(approval.Admitted.Bot)}
-	case r.Assignee.ServiceType == bot.ServiceTypeSupervisor:
-		return []policyfeed.Entity{supervisorMark(r.Assignee)}
 	}
 	return nil
 }

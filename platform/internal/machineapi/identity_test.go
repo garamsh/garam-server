@@ -102,13 +102,12 @@ func fillPath(t *testing.T, path string, values map[string]string) string {
 	}
 }
 
-// The two exchanges, keySetRoute, introspectionRoute and
+// The client assertion exchange, keySetRoute, introspectionRoute and
 // botMailboxRoute are the operations reached without a token (ADR-0100,
 // ADR-0101, ADR-0102, ADR-0141, ADR-0194). They are named here so that what a reader
 // checks is the exemption rather than the routes that are not exempt,
 // which are whatever is left.
 const (
-	tokenExchangeRoute     = http.MethodPost + " /tokens"
 	assertionExchangeRoute = http.MethodPost + " /oauth/token"
 	keySetRoute            = http.MethodGet + " /message-signing-keys"
 	introspectionRoute     = http.MethodPost + " /oauth/introspect"
@@ -117,7 +116,7 @@ const (
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
-// holds that a client presenting no token reaches the two exchanges
+// holds that a client presenting no token reaches the exchange
 // and the key set, each refusing on its
 // own credential or answering, and is refused everywhere else, so what
 // admitted it was the route and not a listener that stopped checking.
@@ -142,21 +141,12 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 		"activation": "00000000-0000-0000-0000-000000000001",
 		"approval":   "00000000-0000-0000-0000-000000000002",
 	})
-	// The token exchange refuses on its own credential, a
-	// supervisor's, rather than on the missing token.
-	exchange, ok := routes[tokenExchangeRoute]
-	require.True(t, ok, "the exemption names no operation the specification declares")
-	delete(routes, tokenExchangeRoute)
-	status, body := send(t, client, exchange.method, url+exchange.path, "")
-	assert.Equal(t, http.StatusUnauthorized, status)
-	assert.Contains(t, body, "Garam-Credential")
-
-	// So is the client assertion exchange, which refuses on its own
-	// form, carrying the assertion, rather than on a token.
+	// The client assertion exchange refuses on its own form, carrying
+	// the assertion, rather than on a token.
 	assertion, ok := routes[assertionExchangeRoute]
 	require.True(t, ok, "the exemption names no operation the specification declares")
 	delete(routes, assertionExchangeRoute)
-	status, body = send(t, client, assertion.method, url+assertion.path, "")
+	status, body := send(t, client, assertion.method, url+assertion.path, "")
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Contains(t, body, `"error":"invalid_request"`)
 

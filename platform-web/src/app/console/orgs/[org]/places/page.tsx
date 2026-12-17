@@ -4,8 +4,6 @@ import {
   getOrg,
   listHostedOperators,
   listInstanceBots,
-  lookupAgentEnrollments,
-  lookupAgentSupervisors,
   lookupAgents,
   lookupApps,
   lookupInstallations,
@@ -14,8 +12,6 @@ import {
   lookupOperators,
   slugFromGrn,
 } from "@/features/orgs";
-import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -28,7 +24,6 @@ import {
   PlaceTable,
   type AppPlace,
   type Place,
-  type PlaceAgent,
 } from "./_components/place-table";
 import { reportsSource } from "./_components/reports-source";
 
@@ -41,9 +36,7 @@ type Params = {
 };
 
 const TITLE = "Places";
-const DESCRIPTION = "Where bots run: your clusters, PCs and apps.";
-
-const DENIED = "No policy lets you manage PCs.";
+const DESCRIPTION = "Where bots run: your clusters and apps.";
 
 /**
  * The instances of every installed app that runs any, each with its
@@ -110,48 +103,32 @@ async function appPlaces(org: string): Promise<{
 /**
  * Where the organization's bots run, one list (ADR-0204): its clusters,
  * each a manager and the control service whose record names it
- * (ADR-0124), its PCs and the PCs waiting to join, which a member's
- * acceptance of a bot request approves (ADR-0315, ADR-0328), and its
- * app instances (ADR-0192). A PC says how it isolates its bot and whose
- * it is; stopping it is on its bot's page. A list garam refused or did
- * not answer is said, never shown as empty.
+ * (ADR-0124), and its app instances (ADR-0192). garam keeps no PC's
+ * supervisor (garam ADR-0337). A list garam refused or did not answer
+ * is said, never shown as empty.
  *
  * Connecting a cluster starts by registering, which is
  * `iam:operator.register`; the page leaves the control out only where
  * the server answers that denial. `?connect` opens its dialog, which is
  * where a cluster's own setup sends a person to connect its second
- * identity, and `?connect=<id>` chooses that manager. Where the server
- * denies `iam:bot.enroll`, cancelling a join request stays on the page,
- * inactive, with the reason (ADR-0113). When each cluster
+ * identity, and `?connect=<id>` chooses that manager. When each cluster
  * last made contact is its hosted control service's to answer (#1047),
  * read in the browser under `iam:operator.read`.
  */
 export default async function PlacesPage({ params, searchParams }: Params) {
   const [{ org }, { connect }] = await Promise.all([params, searchParams]);
-  const t = translator(await readLocale());
-  const [
-    organization,
-    operators,
-    hosted,
-    enrollments,
-    supervisors,
-    apps,
-    agents,
-    permissions,
-  ] = await Promise.all([
-    getOrg(org),
-    lookupOperators(org),
-    listHostedOperators(org),
-    lookupAgentEnrollments(org),
-    lookupAgentSupervisors(org),
-    appPlaces(org),
-    lookupAgents(org),
-    checkPermissions(org, {
-      register: { action: "iam:operator.register" },
-      readReports: { action: "iam:operator.read" },
-      enroll: { action: "iam:bot.enroll" },
-    }),
-  ]);
+  const [organization, operators, hosted, apps, agents, permissions] =
+    await Promise.all([
+      getOrg(org),
+      lookupOperators(org),
+      listHostedOperators(org),
+      appPlaces(org),
+      lookupAgents(org),
+      checkPermissions(org, {
+        register: { action: "iam:operator.register" },
+        readReports: { action: "iam:operator.read" },
+      }),
+    ]);
 
   const placesHref = orgHref(org, "places");
   const clusters =
@@ -159,7 +136,6 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   const openManagers = clusters.flatMap((row) =>
     row.manager && !row.controlService ? [row.manager] : [],
   );
-  const denied = permissions.get("enroll") === "denied" ? DENIED : null;
 
   const actions = permissions.get("register") !== "denied" && (
     <ConnectOperatorDialog
@@ -181,14 +157,6 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   }
 
   const bots = agents.status === "ok" ? agents.data : undefined;
-  // The host listing carries no agent record, so the bot's name comes
-  // from the organization's list, or its identifier (ADR-0119).
-  const nameOf = new Map(bots?.map((bot) => [bot.grn, bot.name]));
-  const agentOf = (grn: string): PlaceAgent => ({
-    name: nameOf.get(grn) ?? slugFromGrn(grn),
-    href: orgHref(org, `agents/${slugFromGrn(grn)}`),
-  });
-  const pcs = supervisors.status === "ok" ? supervisors.data : [];
   const places: Place[] = [
     ...clusters.map((operator): Place => ({
       kind: "cluster",
@@ -197,34 +165,11 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         (bot) => bot.assignment?.assigneeGrn === operator.manager?.grn,
       ).length,
     })),
-    ...pcs.map((supervisor): Place => ({
-      kind: "pc",
-      identifier: slugFromGrn(supervisor.grn),
-      hostName: supervisor.hostName,
-      active: supervisor.state === "active",
-      agent: agentOf(supervisor.botGrn),
-      lastActivatedAt: supervisor.lastActivatedAt ?? null,
-      isolation: t(`places.hostIsolation.${supervisor.isolation}`),
-    })),
-    ...(enrollments.status === "ok" ? enrollments.data : [])
-      .filter((listing) => listing.state === "pending")
-      .map((listing): Place => ({
-        kind: "join",
-        id: listing.id,
-        hostName: listing.hostName,
-        agent: agentOf(listing.botGrn),
-        expiresAt: listing.expiresAt,
-      })),
     ...apps.places,
   ];
 
   const sources = [
     { subject: "this organization's clusters", status: operators.status },
-    { subject: "this organization's PCs", status: supervisors.status },
-    {
-      subject: "this organization's join requests",
-      status: enrollments.status,
-    },
     {
       subject: "this organization's app places",
       status: apps.unreachable
@@ -253,7 +198,6 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       {/* An empty table beside an unread list would claim there is none. */}
       {(places.length > 0 || complete) && (
         <PlaceTable
-          org={org}
           placesHref={placesHref}
           places={places}
           reports={
@@ -261,7 +205,6 @@ export default async function PlacesPage({ params, searchParams }: Params) {
               ? null
               : reportsSource(org, hosted)
           }
-          denied={denied}
         />
       )}
     </ListPage>

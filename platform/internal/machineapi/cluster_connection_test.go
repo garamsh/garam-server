@@ -383,7 +383,7 @@ func TestClusterConnection_AReportIsRefusedAsREP6AndREP7Refuse(t *testing.T) {
 func TestExchangeClientAssertion_SendsAnInstancesAssertionToItsRecord(t *testing.T) {
 	operators, clusters := &assertionService{}, &connectionClusters{}
 	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, operators, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, nil, operator.TokenEndpoint{}, ""), connectedGRN)
+		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, nil, operator.TokenEndpoint{}, ""), connectedGRN)
 	form := validForm()
 	form.Set("client_id", connectedGRN.String())
 

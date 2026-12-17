@@ -127,8 +127,9 @@ export type Holder = {
 /**
  * What holds the agent at its current epoch, read from the assignee's
  * GRN: an operator, named as the organization calls it where its list
- * was read, or a PC's supervisor (ADR-0082, ADR-0315). Null where
- * nothing holds it.
+ * was read, or the supervisor a PC held it under, which garam keeps no
+ * more (garam ADR-0337) and which leaves the bot fenced until it is
+ * deleted. Null where nothing holds it.
  */
 export function holderOf(
   agent: Agent | undefined,

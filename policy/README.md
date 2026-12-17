@@ -24,9 +24,8 @@ it through `garam policy-feed` (#1689, #1888).
   exception, a bot's sending, the sending of an installation whose
   app holds it (`installation-message-send`), the hosting of bots by an
   installation whose app holds it (`installation-bot-host`), a hosted
-  operator's ten delegated operations (`operator-<type>-<verb>`), a
-  supervisor's activation of the bot it holds
-  (`supervisor-bot-activate`), and the role templates. One policy per file, and the file's stem is the
+  operator's ten delegated operations (`operator-<type>-<verb>`), and
+  the role templates. One policy per file, and the file's stem is the
   id a decision's reasons name. Their tests sit in
   `crates/decision/tests/`.
 - `migrations/` — the service's own database.
@@ -74,7 +73,7 @@ it through `garam policy-feed` (#1689, #1888).
 
 | `sub` | Writes | Asks |
 |-------|--------|------|
-| `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Bot`, `Iam::Operator`, `Iam::Supervisor` | anything |
+| `platform` | the types whose `@caller` is `platform`: `Iam::Org`, `Iam::OrgMembers`, `Iam::Team`, `Iam::Project`, `Iam::User`, `Iam::Bot`, `Iam::Operator` | anything |
 | `grn:<org>/iam/installation/codehub` | the types whose `@caller` is `codehub`: `Codehub::Repo`, into `<org>` alone | `codehub:` actions on resources of `<org>` |
 
 - **No caller writes the rest.** `@caller("none")` holds `Iam::Policy`.
@@ -130,10 +129,9 @@ it through `garam policy-feed` (#1689, #1888).
   it, as an install's purge of its earlier incarnation's `permit`s
   does, and one that is not a slug's characters refuses the request.
   The answer is the GRNs removed.
-- **A `permit` never reaches an operator or a supervisor.** A decision
-  for an `Iam::Operator` or an `Iam::Supervisor` composes the
-  organization's guardrails and none of its `permit`s, whatever a
-  `permit` says (ADR-0164 for the supervisor).
+- **A `permit` never reaches an operator.** A decision for an
+  `Iam::Operator` composes the organization's guardrails and none of
+  its `permit`s, whatever a `permit` says (ADR-0146).
 - **Removing a `permit` asks `iam:policy.delete`, not
   `iam:permit.write`.** Removal narrows, and an administrator can
   already forbid what a `permit` allows with a guardrail.
@@ -153,29 +151,20 @@ it through `garam policy-feed` (#1689, #1888).
   its index in the response, and the rest are written. A request holds
   at most 1000 changes, an id holds at most 512 bytes, a type 64 and a
   change 1000 parents.
-- **Two types carry one attribute each.** An `EntityUpsert` of an
+- **An operator carries one attribute.** An `EntityUpsert` of an
   `Iam::Operator` may name `operations`, the actions its current
   delegation holds as wire-form names, `iam:bot.activate` (ADR-0146).
   An entity of another type carrying it, and an operation no manifest
   declares with `Iam::Operator` as a principal, refuse that entry, and
-  each holds at most 1000. An `Iam::Supervisor` may name `bot`, the
-  `Iam::Bot` it holds; no other type may, and a `bot` of another
-  type refuses the entry (ADR-0164). `Iam::Org`, `Iam::Operator` and
-  `Iam::Supervisor` are the platform's, so a scoped caller writing any
-  refuses its whole request, and no attribute can be written by a
-  service that is not the platform. An
+  each holds at most 1000. Field 6, the `bot` a standalone host's
+  supervisor held, is reserved since the supervisor left the
+  manifests (#3081). `Iam::Org` and `Iam::Operator` are the
+  platform's, so a scoped caller writing either refuses its whole
+  request, and no attribute can be written by a service that is not
+  the platform. An
   operator is written in its organization's `Iam::OrgMembers` and
   `Iam::Org`, as a user is, and the platform's feed does not yet write
   that parent or either attribute.
-- **A supervisor activates the bot it holds and nothing else.**
-  `Iam::Supervisor` is a principal of `iam:bot.activate` alone and
-  sits in its organization's `Iam::OrgMembers` and `Iam::Org`, as an
-  operator does. Its optional `bot` is the `Iam::Bot` it holds, and
-  `supervisor-bot-activate` permits it where the resource is that
-  bot: a supervisor fed no `bot` is denied, so is one asking for
-  another bot of its organization, and tenant isolation denies a
-  bot of another organization (ADR-0164). The platform feeds the
-  attribute and asks the question in a later round.
 - **Tenant isolation has no exception.** The isolation `forbid` holds
   for every action, principal and resource type, and nothing lifts it
   (#2975 removed the consent exception ADR-0147 carried). A
@@ -330,8 +319,8 @@ solver and fetches it under `target/`. They hold that:
   resource only for a member of its organization, and nothing else
   does;
 - the tier alone allows a bot's sending, an installation's sending
-  where its app holds it, an operator's ten delegable operations and a
-  supervisor's activation, and denies every other request.
+  where its app holds it and an operator's ten delegable operations,
+  and denies every other request.
 
 `make -C policy ci` is the fast gate, and `make -C policy stack-up
 suites` runs the store tests against Postgres and the analysis.

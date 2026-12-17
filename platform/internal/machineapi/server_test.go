@@ -219,7 +219,7 @@ func (c listenerCertificate) Get() (*tls.Certificate, error) {
 // to.
 func listener(t *testing.T, bots bot.RecordService, operators operator.Service, messages message.Service, watches watch.Service, decisions policydecision.Service, held machineapi.BotReader, caller grn.GRN) (string, *http.Client) {
 	t.Helper()
-	return serveTLS(t, machineapi.NewServer(bots, operators, messages, watches, nil, nil, nil, nil, nil, nil, stubKeyring{}).
+	return serveTLS(t, machineapi.NewServer(bots, operators, messages, watches, nil, nil, nil, nil, nil, stubKeyring{}).
 		WithSendPolicy(decisions, held), caller)
 }
 
@@ -367,7 +367,7 @@ func TestServer_AnswersNothingToAConnectionThatAuthenticatedNobody(t *testing.T)
 	// The same surface served any other way carries no identity, and no
 	// handler invents one.
 	relay := &announced{}
-	plain := httptest.NewServer(machinegen.Handler(machineapi.NewServer(bots, nil, messages, watching(t, relay), nil, nil, nil, nil, nil, nil, nil).
+	plain := httptest.NewServer(machinegen.Handler(machineapi.NewServer(bots, nil, messages, watching(t, relay), nil, nil, nil, nil, nil, nil).
 		WithSendPolicy(policies, held)))
 	t.Cleanup(plain.Close)
 	bot := neturl.PathEscape(botGRN("acme", "0a1b2c3d4e5f6071").String())

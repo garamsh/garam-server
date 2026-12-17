@@ -42,7 +42,7 @@ func serveBotExchange(t *testing.T, bots *connectionClusters, operators *asserti
 	t.Helper()
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, operators, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs, operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
+		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs, operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	return base
 }
 
@@ -309,7 +309,7 @@ func TestExchangeBotToken_AnUnauthenticatedFloodWritesNoJTI(t *testing.T) {
 	store := dpoptest.NewStore(nil)
 	bots := bot.NewService(refusingActors{}, nil, nil, nil, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(connectionTokenURL, "")})
 	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, &assertionService{}, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).
+		nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, dpop.NewVerifier(store, nil), operator.NewTokenEndpoint(connectionTokenURL, ""), ""), connectedGRN)
 	client := anonymous(t)
 	form := botForm()
@@ -332,7 +332,7 @@ func TestExchangeBotToken_TakesAProofNamingTheIssuersURL(t *testing.T) {
 	bots := &connectionClusters{}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, &assertionService{}, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs,
+		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(bots, bots, proofs,
 		operator.NewTokenEndpoint(connectionTokenURL, listener), ""), connectedGRN)
 	client, key := anonymous(t), dpoptest.NewKey(t)
 	nonce := nonceFor(t, client, base, key)

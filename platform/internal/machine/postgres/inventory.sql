@@ -17,8 +17,6 @@ WITH callers AS (
            CASE WHEN control_endpoint IS NULL THEN 'operator' ELSE 'hosted_service' END AS cohort
     FROM operators
     UNION ALL
-    SELECT grn, 'supervisor' FROM bot_supervisors WHERE ended_at IS NULL
-    UNION ALL
     SELECT grn, 'bot' FROM bots
 ),
 evidence AS (

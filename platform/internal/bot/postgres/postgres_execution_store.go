@@ -74,17 +74,15 @@ func lockExecution(ctx context.Context, q *db.Queries, botGRN grn.GRN) (db.BotEx
 }
 
 // recheck confirms under the execution lock what the authority
-// established before it: the assignee it covered still holds the bot,
-// still registered where it is a supervisor, and its grant has not
-// expired at this instant. It answers the epoch
+// established before it: the assignee it covered still holds the bot
+// and its grant has not expired at this instant. It answers the epoch
 // the bot is assigned at and that instant.
 func recheck(ctx context.Context, q *db.Queries, botGRN grn.GRN, authority bot.Lifecycle) (int, time.Time, error) {
 	assignment, err := q.ShareAssignment(ctx, botGRN.String())
 	if err != nil {
 		return 0, time.Time{}, storageError(err, "read assignment", bot.ErrNotAssigned, nil)
 	}
-	if assignment.AssigneeGrn != authority.Assignee.String() ||
-		(authority.Assignee.ServiceType == bot.ServiceTypeSupervisor && !assignment.SupervisorRegistered) {
+	if assignment.AssigneeGrn != authority.Assignee.String() {
 		return 0, time.Time{}, bot.ErrNotAssigned
 	}
 	now, err := q.Now(ctx)

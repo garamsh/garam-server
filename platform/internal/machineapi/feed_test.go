@@ -71,10 +71,9 @@ func post(t *testing.T, client *http.Client, url, body string, headers map[strin
 // holds that each machine route that writes asks the gate about
 // exactly the marks its write raised and answers 503 at the bound
 // while the change stays stored (ADR-0165), whether the request made
-// the change or replayed it: a new bot's entity, and the supervisor an
-// admission's replacement takes the bot from. A replacement of an operator's bot raises no mark and
-// asks nothing, so an older mark of the bot is not its answer to
-// give.
+// the change or replayed it: a new bot's entity. A replacement raises
+// no mark and asks nothing, so an older mark of the bot is not its
+// answer to give.
 //
 // The clear gate is the control: the same request answers its own
 // status, so the 503 is the wait and not the route. Without a gate the
@@ -83,8 +82,6 @@ func TestBotCreatingRoutes_AnswerAfterThePolicyServiceHoldsTheBot(t *testing.T) 
 	controller := operatorGRN("acme")
 	newBot := botGRN("acme", "0a1b2c3d4e5f6071")
 	botMark := policyfeed.Entity{Type: policyfeed.BotType, ID: newBot.String()}
-	supervisor := grn.New("acme", "supervisor", "0a1b2c3d4e5f6071")
-	supervisorMark := policyfeed.Entity{Type: policyfeed.SupervisorType, ID: supervisor.String()}
 	approval := uuid.NewString()
 	binding := `{"requestId":"r-1","placement":"managed","assignee":"` + controller.String() +
 		`","operationRef":"ref-1"}`
@@ -114,27 +111,19 @@ func TestBotCreatingRoutes_AnswerAfterThePolicyServiceHoldsTheBot(t *testing.T) 
 			body:    `{"requestId":"r-1","operationRef":"ref-1"}`,
 			headers: map[string]string{"Garam-Contract-Version": bot.TokenEnrollmentContractVersion},
 			build: func(created bool) *machineapi.Server {
-				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, &creating{creation: creation, created: created}, nil, nil, nil)
+				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, &creating{creation: creation, created: created}, nil, nil)
 			}},
 		{name: "admitBotEnrollment new bot", marks: []policyfeed.Entity{botMark}, status: http.StatusCreated,
 			path: "/bot-enrollment-approvals/" + approval + "/admission", body: binding,
 			headers: map[string]string{"Garam-Contract-Version": bot.AdmissionContractVersion},
 			build: func(created bool) *machineapi.Server {
-				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, nil, &admitting{approval: admitted(nil), created: created}, nil)
+				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, &admitting{approval: admitted(nil), created: created}, nil)
 			}},
 		{name: "admitBotEnrollment replacement of an operator", marks: nil, status: http.StatusCreated,
 			path: "/bot-enrollment-approvals/" + approval + "/admission", body: replacing,
 			headers: map[string]string{"Garam-Contract-Version": bot.AdmissionContractVersion},
 			build: func(created bool) *machineapi.Server {
-				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, nil, &admitting{approval: admitted(&bot.Replacement{Bot: newBot, Assignee: controller, Epoch: 1}),
-					created: created}, nil)
-			}},
-		{name: "admitBotEnrollment replacement of a supervisor", marks: []policyfeed.Entity{supervisorMark},
-			status: http.StatusCreated,
-			path:   "/bot-enrollment-approvals/" + approval + "/admission", body: replacing,
-			headers: map[string]string{"Garam-Contract-Version": bot.AdmissionContractVersion},
-			build: func(created bool) *machineapi.Server {
-				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, nil, &admitting{approval: admitted(&bot.Replacement{Bot: newBot, Assignee: supervisor, Epoch: 1}),
+				return machineapi.NewServer(nil, nil, nil, nil, nil, &recheck{}, nil, nil, &admitting{approval: admitted(&bot.Replacement{Bot: newBot, Assignee: controller, Epoch: 1}),
 					created: created}, nil)
 			}},
 	}

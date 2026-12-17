@@ -232,13 +232,6 @@ const (
 	// bot's credential lineage, which fences every certificate it
 	// held before (ADR-0078). Membership alone does not grant it.
 	ActionBotRecover = "iam:bot.recover"
-	// ActionBotEnroll is approving a standalone host's keys for one
-	// bot, withdrawing that approval and revoking the supervisor it
-	// registered (ADR-0082). It stands a machine identity up with
-	// lifecycle authority over a bot, and a replacement fences every
-	// certificate that bot held, so membership alone does not grant
-	// it.
-	ActionBotEnroll = "iam:bot.enroll"
 	// ActionBotReplace is asking a delegated operator to move an
 	// existing bot to another controller under its GRN (ADR-0107).
 	// It ends the bot's activation and fences every token and
@@ -305,7 +298,7 @@ var actions = []string{
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
 	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
 	ActionBotWatch, ActionBotRename, ActionBotCreate,
-	ActionBotConfigure, ActionBotRecover, ActionBotEnroll, ActionBotReplace,
+	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
 	ActionExecutionProfileRead, ActionBotExecutionRead,
 }
@@ -388,7 +381,6 @@ var machineActions = []struct {
 	{ActionBotCreate, true},
 	{ActionBotConfigure, false},
 	{ActionBotRecover, false},
-	{ActionBotEnroll, false},
 	{ActionBotTemplateRead, true},
 	{ActionBotTemplatePublish, false},
 	{ActionExecutionProfileRead, true},

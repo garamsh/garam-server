@@ -85,6 +85,8 @@ export const BotPluginsParser = parserFor<BotPlugins>()(
     workspaceRestart: z.string().optional(),
     workspaceRestartObserved: z.string().optional(),
     restartRequired: z.boolean(),
+    pluginsSupported: z.boolean(),
+    pluginsUnsupportedReason: z.string().optional(),
   }),
 );
 
