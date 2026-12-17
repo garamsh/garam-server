@@ -185,6 +185,21 @@ identity:
   # (the policy service trusts one issuer), or no signing key file. It
   # is not `machine.issuer`, the message issuer.
   issuer: ""
+  # A second key the issuer publishes and accepts beside its signing key
+  # while one replaces the other (ADR-0334). `file` is where in the api
+  # and machine containers the key is read from, written there as
+  # `api.policy.signingKeyFile` is; set alone, it is the key that signs
+  # next, published with no end. `until`, an RFC 3339 time such as
+  # "2026-12-18T00:00:00Z", is when that key leaves the key set and its
+  # tokens are refused; empty for a key not yet signing. Both
+  # render on `serve api` and `serve machine` beside `issuer`, and the
+  # render refuses a `file` with no `issuer` (nothing would publish it)
+  # and an `until` with no `file`, which the binary refuses at start.
+  # The three deployments of a replacement are in the README, §The
+  # identity issuer.
+  secondKey:
+    file: ""
+    until: ""
   # Each first-party service's public keys: a JSON object from a service
   # name to its JWKS, read by `serve machine` on every authentication
   # (ADR-0129). The Secret holding it and the key it is under. Off while

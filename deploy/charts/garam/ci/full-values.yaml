@@ -90,6 +90,11 @@ api:
 # file leaves both unset.
 identity:
   issuer: https://garam.example/api
+  # The middle step of a key replacement, so both second-key variables
+  # render on api and machine.
+  secondKey:
+    file: /vault/secrets/identity-second.pem
+    until: "2026-12-18T00:00:00Z"
   serviceKeys:
     secretName: garam-service-keys
     key: keys.json
