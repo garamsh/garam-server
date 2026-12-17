@@ -137,11 +137,24 @@ it, since the two workloads take theirs from different values.
 the host it parses, so that comparison covers user information, query,
 fragment and a trailing slash; the other terms name the cases it lists.
 
+The second key (ADR-0334) renders beside the issuer, and only with it:
+`identitySecondKey` reads it once the issuer is on, so a file named
+with no issuer would publish nothing, which a deployment that named one
+has not asked for, and the render refuses it. A time with no file is
+refused whatever else is set, as the binary refuses it at start.
+
 Indented for a container's env list, the one depth both callers use,
 so an unset value leaves no blank line behind.
 */}}
 {{- define "garam.identityIssuerEnv" -}}
 {{- $issuer := .root.Values.identity.issuer }}
+{{- $second := .root.Values.identity.secondKey }}
+{{- if and $second.until (not $second.file) }}
+{{- fail (printf "identity.secondKey.until %q is set and identity.secondKey.file is not: the time ends a second key, and with no key it ends nothing, so serve api and serve machine refuse it at start (ADR-0334)" (toString $second.until)) }}
+{{- end }}
+{{- if and $second.file (not $issuer) }}
+{{- fail (printf "identity.secondKey.file %q is set and identity.issuer is not: the issuer publishes the second key, and with the issuer off nothing reads it (deployment-contract.md §The identity issuer is off until it is named)" $second.file) }}
+{{- end }}
 {{- if $issuer }}
 {{- $feed := .root.Values.api.policy.tokenIssuer }}
 {{- if and $feed (ne $feed $issuer) }}
@@ -159,6 +172,14 @@ so an unset value leaves no blank line behind.
 {{- end }}
             - name: GARAM_IDENTITY_ISSUER
               value: {{ $issuer | quote }}
+{{- with $second.file }}
+            - name: GARAM_IDENTITY_SECOND_KEY_FILE
+              value: {{ . | quote }}
+{{- end }}
+{{- with $second.until }}
+            - name: GARAM_IDENTITY_SECOND_KEY_UNTIL
+              value: {{ toString . | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
