@@ -1,0 +1,184 @@
+// Package chat owns what the members and bots of an organization say to
+// each other: a message, the conversations a participant takes part in,
+// and how far each has read them (ADR-0274). A chat is between a person
+// and a bot (ADR-0321): members reach each other by member mail and bots
+// reach each other by messages, so no post goes from a member to a
+// member, from a bot to a bot or to a group, and what was said to a
+// group before stays to read.
+//
+// The model and its words are the desktop hub's chat (ADR-0219 decision
+// 8, ADR-0264): a message has a sender, a recipient, a body, the
+// message it answers and when it was sent, and a person and a bot are
+// the same kind of participant, so garam.sh and the hub agree on what a
+// chat is. What differs is who is asked: the organization's roles and
+// groups decide who may read and write, where the hub asks its own
+// participants.
+package chat
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Limits.
+const (
+	// MaxBodyBytes is the longest message.
+	MaxBodyBytes = 32 << 10
+	// PageSize bounds how many messages one page of a conversation
+	// holds, and how many conversations one page of the list holds.
+	PageSize = 50
+)
+
+// Sentinel errors. The codes are the desktop hub's where the hub has the
+// same refusal.
+var (
+	ErrBody       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.body_invalid", "a message is empty or longer than 32 KiB", nil)
+	ErrEncoding   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.encoding", "text is UTF-8 without control characters", nil)
+	ErrRecipient  = errorx.NewWithCode(errorx.KindInvalidArgument, "message.recipient", "a message goes to a member, a bot or a group of the organization", nil)
+	ErrSelf       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.self", "a message goes to someone else", nil)
+	ErrRepliedTo  = errorx.NewWithCode(errorx.KindInvalidArgument, "message.replied_to", "a reply answers a message of the same conversation", nil)
+	ErrNotInGroup = errorx.NewWithCode(errorx.KindNotFound, "message.group_not_found", "group not found", nil)
+	ErrNoPartner  = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
+	ErrReadUpTo   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
+	ErrEnds       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
+)
+
+// Message is one thing a participant said to another or to a group.
+// Sender and Recipient are the GRNs of a member, a bot, or, for a
+// recipient, a group.
+type Message struct {
+	ID        string
+	Sender    string
+	Recipient string
+	// ToGroup says Recipient is a group: everyone in it reads the
+	// message.
+	ToGroup bool
+	Body    string
+	// RepliedTo is the message this one answers, empty for none.
+	RepliedTo string
+	SentAt    time.Time
+}
+
+// Conversation is the chat a participant has with another, or with a
+// group: who that is, the last message either sent (none for a group
+// nobody has written in) and how many messages the participant has not
+// read.
+type Conversation struct {
+	With    string
+	IsGroup bool
+	Last    *Message
+	Unread  int
+}
+
+// MessagePage is one page of a conversation, oldest first. Next is the
+// token of the page of older messages, nil when there is none.
+type MessagePage struct {
+	Messages []Message
+	Next     *string
+}
+
+// ConversationPage is one page of a participant's conversations, the
+// latest first. Next is the token of the next page, nil on the last.
+// Unread counts every conversation, not only the page.
+type ConversationPage struct {
+	Conversations []Conversation
+	Next          *string
+	Unread        int
+}
+
+// Draft is a message to be sent. To is a participant or a group.
+type Draft struct {
+	To        string
+	Body      string
+	RepliedTo string
+}
+
+// Bot is a bot the organization placed on a cluster (ADR-0303): a live
+// declaration of kind Bot on an instance of the organization, and where
+// it runs.
+type Bot struct {
+	// GRN is `grn:<org>/iam/bot/<declaration id>`.
+	GRN       string
+	Name      string
+	Namespace string
+	// Instance is the GRN of the instance it is placed on, and
+	// InstanceName what the organization calls it.
+	Instance     string
+	InstanceName string
+	// DefaultCluster says the instance is the organization's default
+	// cluster, which garam runs.
+	DefaultCluster bool
+}
+
+// Store keeps the organizations' chats. Every read and write is of one
+// organization, and one organization's participant never reaches
+// another's.
+type Store interface {
+	// Participant answers whether who is a member, a bot, an active
+	// registered bot or a bot placed on a cluster of the organization.
+	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)
+	// ClusterBot answers whether who is a bot placed on a cluster of the
+	// organization, which a member writes to only where `iam:bot.chat`
+	// on it allows them.
+	ClusterBot(ctx context.Context, org grn.GRN, who string) (bool, error)
+	// Bots answers the bots placed on the organization's clusters,
+	// sorted by the instance's name, then namespace and name.
+	Bots(ctx context.Context, org grn.GRN) ([]Bot, error)
+	// InGroup answers whether group is a group of the organization with
+	// member in it.
+	InGroup(ctx context.Context, org grn.GRN, group, member string) (bool, error)
+	// HasDirectChat answers whether me and peer have written to each
+	// other: a conversation with a peer who has since left stays theirs
+	// to read.
+	HasDirectChat(ctx context.Context, org grn.GRN, me, peer string) (bool, error)
+	// Post keeps d from sender, which the caller has checked, and answers
+	// ErrEnds for one that is not between a person and a bot. Within one
+	// organization the messages are kept in the order they commit.
+	Post(ctx context.Context, org grn.GRN, sender string, toGroup bool, d Draft) (Message, error)
+	// Conversations answers a page of the chats me takes part in, the
+	// latest first: each with a participant who wrote to or was written
+	// to by me, and each group me is in. p's cursor is one a page of
+	// this list answered; another is listfilter.ErrToken.
+	Conversations(ctx context.Context, org grn.GRN, me string, p listfilter.Page) (ConversationPage, error)
+	// Messages answers a page of the conversation of me with peer, the
+	// latest, or the one older than the page p's cursor names.
+	Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, p listfilter.Page) (MessagePage, error)
+	// Read marks the conversation read up to the message upTo, never
+	// back; a message that is not of the conversation is ErrReadUpTo.
+	Read(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, upTo string) error
+}
+
+// Ends checks that a message from sender to to has a person on exactly
+// one of its two ends and goes to no group (ADR-0321), and answers
+// ErrEnds otherwise.
+func Ends(sender, to string, toGroup bool) error {
+	if toGroup || person(sender) == person(to) {
+		return ErrEnds
+	}
+	return nil
+}
+
+// person says who names a member, a user of garam.
+func person(who string) bool {
+	g, err := grn.Parse(who)
+	return err == nil && g.Service == "iam" && g.ServiceType == "user"
+}
+
+// Body answers s as a message's body, or why it cannot be kept.
+func Body(s string) (string, error) {
+	if !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool {
+		return r < 0x20 && r != '\n' && r != '\t' && r != '\r' || r == 0x7f
+	}) {
+		return "", ErrEncoding
+	}
+	if strings.TrimSpace(s) == "" || len(s) > MaxBodyBytes {
+		return "", ErrBody
+	}
+	return s, nil
+}

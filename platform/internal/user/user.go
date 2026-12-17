@@ -1,0 +1,152 @@
+// Package user owns the User aggregate.
+//
+// A User is identified by its GRN. Org membership is recorded in the
+// org domain (Membership); the User aggregate does not duplicate it.
+// A User holds no role of its own: what it may do is read from its
+// membership, its groups and its projects (ADR-0162). Policies are
+// stored but not yet evaluated: attaching a policy to a single subject
+// is future work (ADR-0007).
+package user
+
+import (
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// ServiceType is the canonical GRN service-type for users.
+const ServiceType = "user"
+
+// ErrUserNotFound is returned when a user lookup misses.
+var ErrUserNotFound = errorx.New(errorx.KindNotFound, "user not found")
+
+// ErrUserReferenced is a delete another row refuses. The user is there
+// and stays there, which is why this is not ErrUserNotFound: a caller
+// told the row is referenced can remove what references it and ask
+// again. It names no table and no constraint, which would put the
+// schema in an answer a caller reads (#733).
+var ErrUserReferenced = errorx.New(errorx.KindFailedPrecondition, "user is referenced by another record")
+
+// User is a human account. Every field is one the store writes and
+// reads back, and the aggregate holds no invariant over any of them,
+// so they are exported and whatever restores a row does it from
+// outside this package (ADR-0069).
+type User struct {
+	GRN      grn.GRN
+	Nickname string
+	Policies []string
+	// Preferences are the person's own settings, which follow them to
+	// any computer.
+	Preferences Preferences
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// Preferences are what a person chose for themselves, kept with the
+// account.
+type Preferences struct {
+	Notifications Notifications `json:"notifications"`
+	// Language is the language of the apps' words: one of Languages.
+	Language string `json:"language"`
+}
+
+// Languages are the values a person's Language takes. "system" follows
+// the computer's own.
+var Languages = []string{"system", "en", "ko"}
+
+// ParseLanguage reads a language a person chose.
+func ParseLanguage(s string) (string, error) {
+	if !slices.Contains(Languages, s) {
+		return "", errorx.New(errorx.KindInvalidArgument, "a language is one of "+strings.Join(Languages, ", "))
+	}
+	return s, nil
+}
+
+// Notifications says which desktop notifications the person wants
+// raised.
+type Notifications struct {
+	// Chats is a bot writing to them or replying.
+	Chats bool `json:"chats"`
+	// HandOffs is an item handed to them.
+	HandOffs bool `json:"handOffs"`
+	// Faults is a bot that stopped responding or failed to start.
+	Faults bool `json:"faults"`
+	// Email is what notifies them sent to their email as well. It is
+	// off for a person who chose nothing: garam writes to an address
+	// only on the person's say-so (ADR-0280).
+	Email bool `json:"email"`
+}
+
+// DefaultPreferences are the preferences of a person who chose nothing:
+// every notification is raised on the desktop and none is mailed.
+func DefaultPreferences() Preferences {
+	return Preferences{Notifications: Notifications{Chats: true, HandOffs: true, Faults: true}, Language: "system"}
+}
+
+// New constructs a User, stamping CreatedAt and UpdatedAt from one
+// instant.
+func New(g grn.GRN, nickname string) *User {
+	now := time.Now().UTC()
+	return &User{GRN: g, Nickname: nickname, Preferences: DefaultPreferences(), CreatedAt: now, UpdatedAt: now}
+}
+
+// NicknameMaxLength is the most characters a nickname holds.
+const NicknameMaxLength = 100
+
+// ParseNickname reads a nickname a person typed: trimmed, at least one
+// character, at most NicknameMaxLength characters, and text PostgreSQL
+// stores, which is valid UTF-8 without NUL.
+func ParseNickname(s string) (string, error) {
+	n := strings.TrimSpace(s)
+	switch {
+	case !utf8.ValidString(n) || strings.ContainsRune(n, 0):
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname must be UTF-8 text without NUL characters")
+	case n == "":
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname must not be empty")
+	case utf8.RuneCountInString(n) > NicknameMaxLength:
+		return "", errorx.New(errorx.KindInvalidArgument, "a nickname is at most 100 characters")
+	}
+	return n, nil
+}
+
+// PreferencesPatch names the preferences to change; a nil field is left
+// as it was.
+type PreferencesPatch struct {
+	Notifications *NotificationsPatch `json:"notifications,omitempty"`
+	// Language is one of Languages.
+	Language *string `json:"language,omitempty"`
+}
+
+// NotificationsPatch names the notification kinds to turn on or off.
+type NotificationsPatch struct {
+	Chats    *bool `json:"chats,omitempty"`
+	HandOffs *bool `json:"handOffs,omitempty"`
+	Faults   *bool `json:"faults,omitempty"`
+	Email    *bool `json:"email,omitempty"`
+}
+
+// Apply is p over base: what a store holds once it has applied p.
+func (p PreferencesPatch) Apply(base Preferences) Preferences {
+	if n := p.Notifications; n != nil {
+		if n.Chats != nil {
+			base.Notifications.Chats = *n.Chats
+		}
+		if n.HandOffs != nil {
+			base.Notifications.HandOffs = *n.HandOffs
+		}
+		if n.Faults != nil {
+			base.Notifications.Faults = *n.Faults
+		}
+		if n.Email != nil {
+			base.Notifications.Email = *n.Email
+		}
+	}
+	if p.Language != nil {
+		base.Language = *p.Language
+	}
+	return base
+}

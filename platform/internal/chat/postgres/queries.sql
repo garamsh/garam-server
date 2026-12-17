@@ -1,0 +1,144 @@
+-- name: ResolvesParticipant :one
+SELECT (
+    EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = @org_grn AND m.user_grn = @who)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn AND a.grn = @who)
+ OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
+ OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+            WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+              AND grn_type(@who) = 'bot' AND grn_org(@who) = grn_id(@org_grn) AND d.id = grn_id(@who))
+)::boolean AS found;
+
+-- name: IsClusterBot :one
+-- A bot placed on a cluster of the organization: a live declaration of
+-- kind Bot on one of its instances, named `grn:<org>/iam/bot/<id>`.
+SELECT EXISTS (
+    SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+    WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+      AND grn_type(@who) = 'bot' AND grn_org(@who) = grn_id(@org_grn) AND d.id = grn_id(@who)
+)::boolean AS found;
+
+-- name: ListClusterBots :many
+-- The bots placed on the organization's instances, with where each
+-- runs. A person's own instance has no org_grn, so its bots are not
+-- among them.
+SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name,
+       (n.app_grn = 'grn:root/iam/app/garam-default-cluster')::boolean AS default_cluster
+FROM bot_declarations d
+JOIN instances i ON i.grn = d.instance_grn
+JOIN installations n ON n.grn = i.installation_grn
+WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
+ORDER BY i.name, d.namespace, d.name, d.id;
+
+-- name: InGroup :one
+SELECT EXISTS (
+    SELECT 1 FROM groups g JOIN group_members m ON m.group_grn = g.grn
+    WHERE g.org_grn = @org_grn AND g.grn = @group_grn AND m.member_grn = @who
+)::boolean AS found;
+
+-- name: InsertMessage :one
+INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
+VALUES (@org_grn, @sender_grn, @recipient_grn, @to_group, @body, sqlc.narg('replied_to'))
+RETURNING id, seq, sent_at;
+
+-- name: InConversation :one
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    WHERE m.org_grn = @org_grn AND m.id = @id AND (
+        (@is_group::boolean AND m.to_group AND m.recipient_grn = @peer)
+     OR (NOT @is_group::boolean AND NOT m.to_group
+         AND ((m.sender_grn = @me AND m.recipient_grn = @peer) OR (m.sender_grn = @peer AND m.recipient_grn = @me)))
+    )
+)::boolean AS found;
+
+-- name: LockOrgChat :exec
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: HasDirectChat :one
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    WHERE m.org_grn = @org_grn AND NOT m.to_group
+      AND ((m.sender_grn = @me AND m.recipient_grn = @peer) OR (m.sender_grn = @peer AND m.recipient_grn = @me))
+)::boolean AS found;
+
+-- name: ConversationMessages :many
+-- The page is read newest first, one more than a page long, so the store
+-- can tell whether an older page exists. before is a seq, 0 for the latest.
+SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at
+FROM org_messages m
+WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
+        (@is_group::boolean AND m.to_group AND m.recipient_grn = @peer)
+     OR (NOT @is_group::boolean AND NOT m.to_group
+         AND ((m.sender_grn = @me AND m.recipient_grn = @peer) OR (m.sender_grn = @peer AND m.recipient_grn = @me)))
+    )
+ORDER BY m.seq DESC LIMIT @max;
+
+-- name: ListConversations :many
+-- A page of the conversations, the latest first and a group nobody has
+-- written in last, after the cursor (cursor_seq, cursor_with); the first
+-- page passes the largest seq. A group's unread starts when the reader
+-- joined it.
+WITH mine AS (
+    SELECT g.grn AS with_grn, true AS is_group, m.joined_at AS joined_at
+    FROM groups g JOIN group_members m ON m.group_grn = g.grn
+    WHERE g.org_grn = @org_grn AND m.member_grn = @me
+), direct AS (
+    SELECT DISTINCT CASE WHEN sender_grn = @me THEN recipient_grn ELSE sender_grn END AS with_grn,
+           false AS is_group, NULL::timestamptz AS joined_at
+    FROM org_messages
+    WHERE org_grn = @org_grn AND NOT to_group AND (sender_grn = @me OR recipient_grn = @me)
+), every AS (
+    SELECT with_grn, is_group, joined_at FROM mine UNION ALL SELECT with_grn, is_group, joined_at FROM direct
+), convs AS (
+    SELECT c.with_grn, c.is_group, c.joined_at,
+           (SELECT COALESCE(max(m.seq), 0) FROM org_messages m
+            WHERE m.org_grn = @org_grn AND (
+                (c.is_group AND m.to_group AND m.recipient_grn = c.with_grn)
+             OR (NOT c.is_group AND NOT m.to_group
+                 AND ((m.sender_grn = @me AND m.recipient_grn = c.with_grn) OR (m.sender_grn = c.with_grn AND m.recipient_grn = @me)))
+            ))::bigint AS last_seq
+    FROM every c
+)
+SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq::bigint AS last_seq,
+       l.id AS last_id, COALESCE(l.sender_grn, '')::text AS last_sender, COALESCE(l.recipient_grn, '')::text AS last_recipient,
+       COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
+       l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       (SELECT count(*) FROM org_messages u
+        WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0) AND (
+            (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
+         OR (NOT c.is_group AND NOT u.to_group AND u.sender_grn = c.with_grn AND u.recipient_grn = @me)
+        ))::int AS unread
+FROM convs c
+LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = @org_grn
+LEFT JOIN org_chat_reads r ON r.org_grn = @org_grn AND r.reader_grn = @me AND r.conversation = c.with_grn
+WHERE c.last_seq < @cursor_seq::bigint
+   OR (c.last_seq = @cursor_seq::bigint AND c.with_grn > @cursor_with::text)
+ORDER BY c.last_seq DESC, c.with_grn
+LIMIT @max;
+
+-- name: TotalUnread :one
+-- How many messages from others the reader has not read, over every
+-- conversation: the rule of ListConversations, not limited to a page.
+SELECT count(*)::int AS unread FROM org_messages u
+LEFT JOIN org_chat_reads r ON r.org_grn = u.org_grn AND r.reader_grn = @me AND r.conversation = (
+    CASE WHEN u.to_group THEN u.recipient_grn ELSE u.sender_grn END
+)
+WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0) AND (
+    (u.to_group AND EXISTS (
+        SELECT 1 FROM groups g JOIN group_members gm ON gm.group_grn = g.grn
+        WHERE g.org_grn = @org_grn AND g.grn = u.recipient_grn AND gm.member_grn = @me AND u.sent_at >= gm.joined_at))
+ OR (NOT u.to_group AND u.recipient_grn = @me)
+);
+
+-- name: MarkConversationRead :execrows
+-- The mark moves to the message the reader was shown, and never back.
+-- No row is written when that message is not of the conversation.
+INSERT INTO org_chat_reads (org_grn, reader_grn, conversation, read_seq)
+SELECT @org_grn, @me, @peer, m.seq
+FROM org_messages m
+WHERE m.org_grn = @org_grn AND m.id = @up_to AND (
+        (@is_group::boolean AND m.to_group AND m.recipient_grn = @peer)
+     OR (NOT @is_group::boolean AND NOT m.to_group
+         AND ((m.sender_grn = @me AND m.recipient_grn = @peer) OR (m.sender_grn = @peer AND m.recipient_grn = @me)))
+    )
+ON CONFLICT (org_grn, reader_grn, conversation)
+DO UPDATE SET read_seq = GREATEST(org_chat_reads.read_seq, EXCLUDED.read_seq);

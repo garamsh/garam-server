@@ -1,0 +1,4 @@
+# The migration Jobs' deadline that is not a number must be refused by name.
+# expects: soon is refused
+migrate:
+  deadlineSeconds: "soon"

@@ -1,0 +1,127 @@
+package api
+
+import (
+	"net/http"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// WithOrgEvents gives the server the store of the organizations' events
+// and mail (ADR-0282). A server without it answers those routes
+// unavailable.
+func (s *Server) WithOrgEvents(store orgevent.Store) *Server {
+	s.orgEvents = store
+	return s
+}
+
+// orgEventCall is what an events or mail route reads before it acts: the
+// signed-in member of the organization, who holds action in it. The
+// organization's server decides, and a member without it is refused.
+func (s *Server) orgEventCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
+	if s.orgEvents == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "organization events are not configured")
+	}
+	u, err := s.currentUser(r)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.authorize(r, c.org, c.user, action); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// ListOrgEvents answers what happened in the organization beyond its
+// audit records, to an administrator.
+func (s *Server) ListOrgEvents(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListOrgEventsParams) {
+	c, err := s.orgEventCall(r, orgSlug, org.ActionOrgEventRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, orgevent.PageSize)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	events, err := s.orgEvents.Events(r.Context(), c.org, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	events, next := listfilter.Cut(events, p, func(e orgevent.Event) listfilter.Cursor { return listfilter.At(e.At, e.ID) })
+	out := apigen.OrgEventList{Events: make([]apigen.OrgEvent, 0, len(events)), NextPageToken: next}
+	for _, e := range events {
+		out.Events = append(out.Events, apigen.OrgEvent{
+			Id: e.ID, Kind: apigen.OrgEventKind(e.Kind), Who: e.Who.String(), WhoName: e.WhoName, Detail: e.Detail, At: e.At,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// SendOrgMail keeps one mail for every member of the organization, for
+// an administrator.
+func (s *Server) SendOrgMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.orgEventCall(r, orgSlug, org.ActionOrgMailSend)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req apigen.OrgMailBody
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	subject, body, err := orgevent.Draft(req.Subject, req.Body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	m, err := s.orgEvents.SendMail(r.Context(), c.org, c.user.GRN, subject, body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, apigen.OrgMailSent{Id: m.ID, Subject: m.Subject, SentAt: m.SentAt, Recipients: m.Recipients})
+}
+
+// ListMyOrgMail answers the mail sent to every member that reached the
+// caller.
+func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params apigen.ListMyOrgMailParams) {
+	if s.orgEvents == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "organization events are not configured"))
+		return
+	}
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, orgevent.PageSize)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	mail, err := s.orgEvents.MailOf(r.Context(), u.GRN, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	mail, next := listfilter.Cut(mail, p, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
+	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(mail)), NextPageToken: next}
+	for _, m := range mail {
+		out.Mail = append(out.Mail, apigen.OrgMail{
+			Id: m.ID, Org: m.Org.String(), OrgName: m.OrgName, Sender: m.Sender.String(), SenderName: m.SenderName,
+			Subject: m.Subject, Body: m.Body, SentAt: m.SentAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

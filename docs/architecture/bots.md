@@ -1,0 +1,342 @@
+# Bots
+
+garam's bot domain: what garam declares for an app's instances to
+apply, what they report back, and the tokens a connector exchanges
+for the bots placed on its instance, each keyed by the instance's GRN
+([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
+decision 10). It is `platform/internal/bot`, which persists through
+`platform/internal/bot/postgres`. The instance itself, its
+registration, its keys and its last contact are the app system's
+([apps.md](./apps.md)); a connected cluster is one such instance
+([clusters.md](./clusters.md)). The wire between garam and the
+connector is `garamsh/garam-bot-operator`'s interface
+`interfaces/cluster-connection/v1alpha1/`, served from
+`platform/internal/machineapi` §ClusterConnection.
+
+| Type | Responsibility |
+|------|----------------|
+| `Service` | holds an instance's declarations poll until a change, a wake or the wait, keeps its report, mints a declared bot's token for its connector, resolves one presented to a route, signs a bot's service token for a deployment its declaration names, and bounds a bot's mailbox polls and acknowledgements |
+| `BotTokenStore` | records a bot token for a live `Bot` declaration of the instance, under the key its connector's token rests on and bound to the key of the bot's process, and resolves a live one with that key |
+| `ServiceTokenIssuer` | signs a bot's service token, unbound, naming the instance as its actor |
+| `DeclaredObject` | an object DECL-7 to DECL-9 admit, kept to DECL-7's members, with the kind, namespace and name two live declarations never share |
+| `Declaration` | one declaration placed on an instance: its identifier, generation and object, or none once tombstoned |
+| `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
+| `Wakes` | the polls a process holds, by instance, which a write wakes |
+| `Report` | a connector's report as garam keeps it: the members the interface names, every `spec` and `status` kept as sent and read only for a Bot's condition `Available` and `connector.contactInterval` (ADR-0197) |
+| `ReportStore` | which identifiers an instance's declarations hold, and the instance's kept report, replaced only by one observed later |
+| `KeptReport` | what garam holds of an instance's reports: its latest, absent where there is none |
+| `Judge` | a bot's availability on the kept report, the place's last contact and garam's clock, in REP-11's order |
+| `AvailabilityStore` | the judgement kept for each bot, written only where status or reason changed |
+| `AvailabilityService` | judges on each report and read and by a sweep, answers a bot's availability and holds a watcher's poll on its version |
+
+## Current decisions
+
+- **A personal bot runs on its owner's PC alone, and a declaration on a
+  cluster is an organization's**
+  ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md),
+  [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
+  The `/v1/me` declaration routes and the namespace `user-<id>` below are
+  still in the code and removed by #2988.
+- **No plan and no limit counted in bot run time**
+  ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
+  The count of bot hours and its notices below are still in the code and
+  removed by #2997. The notices of an egress stop and of a full disk
+  stay.
+
+- **Placing a declaration is `iam:bot.place` on the target instance**,
+  held by the owner and the administrator (ADR-0192 decision 10,
+  superseding ADR-0187 decision 1), and reading the declarations and
+  the report is `iam:instance.read` on the installation.
+  `platform/internal/org/role.go` §machineActions and
+  `policy/schema/iam.cedarschema` are authoritative for the grants.
+- **`iam:cluster.declare` is withdrawn without a mapping.** No action
+  takes its place for a grant an organization wrote, so policy
+  migration `policy/migrations/000004_cluster_declare_withdrawn.up.sql`
+  deletes every stored permit any version of which names it, one
+  naming other actions beside it included: a version is never
+  rewritten, and deleting a permit only takes grants away. Each
+  removal is recorded in the organization's audit as an
+  `iam:policy.delete` the service made. A grant of it to someone
+  outside the owner and the administrator lapses with it, and its
+  organization writes the grant again as `iam:bot.place`. A guardrail
+  naming it stays: a forbid of an action no manifest declares decides
+  nothing, and deleting one naming another action beside it would
+  lift that action's deny.
+- **Only an instance whose installation hosts bots is a target or an
+  actor** (ADR-0192 decision 10). Each declaration write asks the
+  policy service `iam:bot.host` with the instance's installation as
+  principal and as resource (`bot.Hosts`), past the service's cache,
+  and a refusal is answered 403. The bot-token exchange asks the same
+  of the actor's installation, and a refusal is answered 400
+  `invalid_request`. An installation whose app does not ask to host
+  bots is refused at both, whatever a permit grants. Reads, the long
+  poll and the report are not gated. The owner grants it
+  ([apps.md](./apps.md) §Current decisions, bot hosting).
+- **A withdrawal of bot hosting stops what comes next, not what is
+  placed.** It deletes the grant and then every bot token minted for
+  an instance of the installation, so a token minted before it is held
+  by nothing after it. The grant is the policy service's and the
+  tokens this database's, so the two are not one transaction. The
+  declarations already placed stay until the organization tombstones
+  them: the connector goes on reading them on its long poll and
+  applying them, and its reports are kept, while a write placing or
+  changing one is answered 403 and an exchange for a bot's token 400
+  `invalid_request`.
+- **An organization places declarations on an instance, and its
+  connector long-polls them**
+  ([ADR-0187](./adr/0187-a-declaration-placed-on-a-cluster-is-written-under-iam-cluster-declare-into-a-log-per-record-the-connector-long-polls.md)).
+  The browser routes are `listInstanceDeclarations`,
+  `createInstanceDeclaration` (garam draws the identifier),
+  `getInstanceDeclaration`, `putInstanceDeclaration` (a new identifier,
+  or the next generation of a live one) and
+  `deleteInstanceDeclaration`, which tombstones, each under the
+  instance's path. `platform/api/openapi.yaml` §instance is
+  authoritative for them. Each write is the next generation, and a
+  tombstone is a delete at the next generation carrying the identifier
+  alone. Deleting the instance, or the installation it is an instance
+  of, cascades to its declarations and their log, all but the
+  identifiers.
+- **A declared object is refused at the write unless the connector
+  would admit it**, and is stored as admitted:
+  - interface 1's own parser, `manifest.Parse` of
+    `github.com/garamsh/garam-bot/api` at the version `platform/go.mod`
+    pins, admits it, which refuses an unknown field, an image (DECL-9)
+    and a secret named other than as `<secret-name>/<key>` (DECL-8);
+  - it has a namespace;
+  - it is at most 64 KiB once kept;
+  - DECL-7's members alone are kept, numbers as written.
+
+  A refusal of the first two is answered 422 naming the field. A
+  declaration written on an organization's default-cluster instance
+  must name the namespace `grn.NamespaceOf` gives its owner (`grn:acme`
+  is `org-acme`), the one rule the default-cluster connector applies
+  too, and another is answered 422 naming the namespace expected. A
+  person's own default-cluster instance takes `user-<id>` by the same
+  function, written on the first declaration the person places through
+  `/v1/me/default-cluster/declarations`
+  ([ADR-0250](./adr/0250-a-person-has-a-default-cluster-instance-of-their-own-in-a-namespace-user-id-under-the-same-plan-table.md)).
+  A cluster the person registered takes a declaration through the
+  declaration routes of `/v1/me/installations/{installation}/instances/{instance}`
+  in any namespace, as the person's whole cluster, and the bot is the
+  person's, owned through the instance
+  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
+  `bot.ParseDeclaredObject` is the check. Two live declarations of an
+  instance never name one object, and the index
+  `bot_declarations_live_object_idx` holds that too (created by
+  `platform/migrations/000085_cluster_declarations.up.sql` and renamed
+  by `000091_bot_domain.up.sql`). A declaration of a kind, namespace
+  and name the instance's kept report shows held by a cluster-owned
+  object is refused 409, whether it is new or a next
+  generation moved onto that name. That refusal is a courtesy, read in
+  the write's transaction: the connector's `conflict` is what holds
+  ([ADR-0188](./adr/0188-garam-keeps-a-connected-clusters-latest-report-as-untrusted-display-data-and-its-last-contact-from-its-token.md)
+  decision 6).
+- **An identifier names one declaration, once, across every
+  instance.** It is 1 to 128 letters, digits, `.`, `_` or `-`, and one
+  garam draws is `decl-` and sixteen hex digits. A tombstoned
+  declaration's identifier is refused 409, as is one placed on another
+  instance, and `bot_declaration_ids` keeps each one after its
+  instance and its organization are gone.
+- **Each instance keeps a log of its changes, at positions drawn while
+  the write holds the instance's row**, so they commit in order. The
+  long poll is `watchDeclarations` on the machine listener:
+  - with no cursor it answers the full set of live declarations as
+    applies, paged, then the log cursor at the position the set began
+    at;
+  - after a cursor it answers the changes in write order, a hundred
+    to a page with `more` where more remain;
+  - an empty page is held up to `wait` seconds, fifty unless asked,
+    and a full set is answered at once.
+
+  Cursors are `c.<n>` and `f.<base>.<sent>`; `bot.ParseCursor` is
+  authoritative for them. Each instance's polls are bounded, 300 a
+  minute, and past it answered 429 `throttled`. An instance deleted
+  while a poll is held is answered 401.
+- **A change is kept 30 days** (DECL-6). Each write purges its
+  instance's older ones and moves the purged position to the last
+  deleted, and a cursor at or before that position is answered 410
+  `cursor_expired`. A full set is never purged.
+- **A write wakes the polls held on its instance on every `serve
+  machine` process** through Postgres, as a watch crosses processes
+  ([ADR-0027](./adr/0027-a-watch-crosses-processes-through-postgres.md)).
+  The write's transaction notifies `garam_bot_declarations` with the
+  instance's GRN. `botpg.ListenDeclarations` holds one connection per
+  process, and a held poll reads again every five seconds besides, so
+  a notification lost to a reconnect costs at most that long.
+- **An instance keeps its latest report, as untrusted display data**
+  (ADR-0188). `report` on the machine listener answers 204, and
+  replaces the kept report only with one observed later. Before it is
+  kept, garam drops:
+  - each outcome and object naming an identifier no declaration of
+    the instance holds, live or tombstoned;
+  - each garam-owned object whose marker names another instance.
+
+  A Secret, a ConfigMap or any kind not declared is refused 400
+  `invalid_request`, and a body over 4 MiB 413 `report_too_large`, the
+  one body the listener bounds past its 1 MiB. Each instance's reports
+  are bounded, 120 a minute. `getInstanceReport` answers the kept
+  report under `iam:instance.read`, for a console to render as text,
+  with the instance's last contact read from the app system. The two
+  are separate reads of two stores, not one snapshot, so a report and
+  a contact written between them can be answered from different
+  moments; ADR-0188 makes both display data. Every `spec`, `status`
+  and `message` is kept as sent, and read only as the next bullet
+  says.
+  `platform/migrations/000091_bot_domain.up.sql` holds the rows'
+  current names.
+- **A bot's availability is judged from its place's report by garam's
+  clock** (ADR-0197). It reads one Bot condition, `Available`, and
+  `connector.contactInterval`, and answers `Unknown` with the reason
+  `PlaceUnreachable`, `ReportStale` or `NotReported` before the
+  reported condition, in REP-11's order. It judges on each report, on
+  each read and every 30 seconds, and keeps a row only where status or
+  reason changed (`platform/migrations/000094_bot_availability.up.sql`).
+  `getBotAvailability` is a long poll over that row's version, woken
+  through the Postgres channel `garam_bot_availability`. A person with
+  `iam:bot.read` on the organization reads it on `serve api`, and a
+  bot of the organization on `serve machine`; a bot as caller is not
+  built (#2137).
+- **A workspace the place stopped on its own runs again on a word in
+  the Bot's spec.** `startBotWorkspace` (`POST
+  /orgs/{org}/bots/{bot}/start`) writes the time into the Bot
+  declaration's `spec.workspaceStart` as its next generation, for a
+  person who reads the bot with `iam:bot.read` and may place it with
+  `iam:bot.place` on its instance, and only while the bot is judged
+  for a stop its place made (`EgressLimit`), or for a default-cluster
+  Machine its manager stopped because it filled its disk (`DiskFull`),
+  which the manager starts once and stops again, saying the start was
+  refused, while the disk is still full (#2941); any other judgement
+  is answered 409. `Declare` keeps the `workspaceStart` a declaration
+  holds when a write of the same Bot names none, so a client that
+  writes the Bot whole does not undo the word. The place starts the
+  workspace once, where the word is later than the stop (bot ADR 0093,
+  interface 1 START-1, interface 7 WS-1); no migration holds it.
+- **A placed bot's token is minted by an RFC 8693 exchange** at the
+  machine listener's token endpoint, with the connector's token as the
+  actor, for a bot a live `Bot` declaration places on the actor's
+  instance (#2049). ADR-0189's "garam's audience" is that endpoint's
+  URL. Each instance's exchanges are bounded, and a withdrawn instance
+  key takes the bot tokens minted under it, through
+  `platform/migrations/000091_bot_domain.up.sql`
+  §instance_key_withdrawn
+  ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
+  decision 2, [machine-identity.md](./machine-identity.md) §A declared
+  bot's token, [bot-records.md](./bot-records.md) §A bot garam declares).
+- **A bot's token is bound to its process's key.** The exchange's
+  transport verifies the DPoP proof the bot's process signed and hands
+  the domain its key's thumbprint, which `MintBotToken` refuses to be
+  without and keeps as the token's `cnf.jkt`
+  ([ADR-0191](./adr/0191-every-token-garam-issues-to-a-bots-process-is-bound-to-that-processs-key-by-dpop.md),
+  [domains.md](./domains.md) §A token bound to its holder's key).
+- **A bot's token is exchanged for an app's service token**, the one
+  unbound token of a bot. The domain reads the live declaration's
+  `permissions.services` against the deployment the audience names, by
+  app slug and audience, with no branch for any app
+  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
+  [machine-identity.md](./machine-identity.md) §A declared bot's
+  token).
+
+- **A declared bot and a bot record are one resource** in this
+  domain, under one identifier space and one `iam:bot.read`
+  ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
+
+- **The console reads, and declares nothing.** An instance's page
+  lists the bots declared on it, each with one state from
+  `getBotAvailability` and the report's outcome for it
+  ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
+  CLI's. These are not merged with the bot records the Bots pages
+  show.
+- **The default bot cluster is metered at the bot-token exchange.**
+  An exchange that places a bot on an instance flagged `metered` counts
+  one bot-hour of the organization for the UTC month, in the statement
+  that checks the limit (`GARAM_BOT_USAGE_DEFAULT_HOURS`, or the row of
+  `bot_usage_limits`). The exchange past the limit is answered 400
+  `invalid_request` and deletes that organization's metered bot
+  tokens; the warning, the limit and the stop are each kept once a
+  month in `bot_usage_notices`, and `getBotUsage` answers them with the
+  count and the limit. A bot of a metered instance whose `Available`
+  condition turns `EgressLimit` (interface 1 STA-2, release 0.11.0) is
+  kept there as an `egress-limit` notice naming the bot, once for each
+  change into it that is not a return from garam's own `Unknown`
+  (migration 000135, #2902). A bot whose declaration its place refused
+  past the plan's cap of concurrent bots (interface 4's `reason`
+  `concurrentBotCap`, release 0.7.0) is judged `False`,
+  `ConcurrentBotCap`, and kept as a `concurrent-bot-cap` notice naming
+  it the same way (migration 000137, #2744). A bot whose condition
+  turns `DiskFull` (interface 1 STA-2, release 0.12.0), stopped because
+  it filled the disk its plan gives it, is kept as a `disk-full` notice
+  naming it the same way (migration 000138, #2747). `garam bot-usage` sets the flag and an
+  organization's own limit. The default cluster is each organization's
+  one instance of its `garam-default-cluster` installation, written
+  metered with the organization and by migration 000106 for those that
+  existed (#2711), which the organization sees as an instance with
+  `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
+  ([ADR-0237](./adr/0237-the-default-bot-cluster-counts-an-organizations-bot-hours-at-the-bot-token-exchange-and-stops-it-at-a-limit-the-deployment-configures.md)).
+
+- **A bot works in Cowork through fifteen hub tools**, a bot of the
+  owner's in the personal Cowork on its PC as a participant, a bot
+  registered with an organization in that organization's Cowork as
+  itself, with its own credential
+  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)):
+
+  | Kind | Tool | What it does |
+  |------|------|--------------|
+  | Find | `find_in_cowork` | searches under a drawer, or lists what it holds, as markdown links |
+  | Find | `read_node` | reads a node as markdown with its properties, links, backlinks and a drawer's nodes; `follow` adds the first linked and linking bodies |
+  | Act | `create_page` | makes a page |
+  | Act | `edit_node` | changes any node's body, merged over the version read, and properties |
+  | Act | `schedule_meeting` | makes a schedule node with its start, end and attendees; without a start, a date field with a time of day is its start |
+  | Act | `add_todo` | makes a to-do with its assignee and due day, the bot's owner accountable |
+  | Act | `assign_todo` | sets a to-do's assignee and person field, `me` for the bot |
+  | Act | `finish_todo` | sets its status done and ticks its checkbox field, picks its select field's done option, or ticks its checklist |
+  | Act | `write_meeting_notes` | adds to a meeting's `## Notes` |
+  | Act | `post_in_room` | adds a line mentioning the bot to a chat room |
+  | Memory | `recall` | searches or lists the bot's own memory drawer |
+  | Memory | `read_memory` | reads one of its nodes |
+  | Memory | `remember` | keeps a page or a drawer there |
+  | Memory | `revise_memory` | rewrites one |
+  | Memory | `forget` | deletes one for good |
+
+  On the platform the Cowork's list, read, create, change, search and
+  tree routes take the registered bot's credential under the
+  `bot-cowork-work` system policy, which permits `document.read` and
+  `document.write`. `listCoworkBacklinks` answers the nodes that link a
+  node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
+  `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
+  `.memory/<bot slug>`, written by the bot alone and read by it and its
+  owner. A body links `[name](node:<id>)` and mentions
+  `[@name](person:<GRN>)`; a write that newly mentions a registered bot,
+  or a to-do or meeting that newly names it, mails it from the writer,
+  and a meeting mails whom it names when it starts, from `cowork_wakes`
+  swept every 30 seconds. The PC's side is
+  [desktop-hub.md](./desktop-hub.md) §Connectors, automations and
+  documents.
+
+## Rationale
+
+- Why placing a bot is the bot domain's act, decided on the instance,
+  and only on an instance whose installation hosts bots: ADR-0192
+  decision 10 and §Context. Why `iam:bot.host` lists the installation
+  as its principal though no app may request it: ADR-0193.
+- Why placing a declaration is an action of its own rather than
+  `iam:instance.update`, why an identifier is never placed twice, and
+  why the wake goes through Postgres: ADR-0187.
+- Why one report per instance, and why a tombstoned declaration's
+  identifier still counts as placed: ADR-0188.
+- Why availability is read from the report and aged by garam's clock,
+  and why only a person and a bot read it so far: ADR-0197.
+- Why a start of a workspace the place stopped is a word in the Bot's
+  spec, rather than a counter or a call of its own to the connector:
+  bot ADR 0093.
+- Why a bot is a principal of its own and its token is exchanged by
+  the connector: ADR-0189.
+- Why a bot reaches Cowork through typed tools over the one node API,
+  why a body refers by markdown links, and why a meeting's wake is
+  planned at its write: ADR-0295.
+
+## Open questions
+
+- A bot as the caller of `getBotAvailability`, which needs the `Bot`
+  entity fed to the policy service as `@caller` (#2137).
+- The console shows no declared object but a bot, and nothing of a
+  report beyond each bot's setup outcome and the last contact.

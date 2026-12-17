@@ -1,0 +1,119 @@
+// Package api implements the OpenAPI ServerInterface generated into
+// the top-level api package (imported as apigen). Handlers enforce
+// authentication via the session cookie and org-scoped authorization
+// through the policydecision service, which asks the policy service;
+// this package never imports the engine.
+package api
+
+import (
+	"time"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrequest"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/modelkey"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/presence"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam-server/platform/internal/watch"
+)
+
+// Config tunes the HTTP layer.
+type Config struct {
+	// SessionTTL is the lifetime of an issued session.
+	SessionTTL time.Duration
+	// CookieSecure marks cookies Secure. Disable only for local dev
+	// over plain HTTP.
+	CookieSecure bool
+	// TokenURL is the machine listener's token endpoint URL, which
+	// operator.ParseTokenEndpoint read: what an issued key's assertions
+	// name as their audience (ADR-0102). Empty issues no key.
+	TokenURL string
+}
+
+// Server implements apigen.ServerInterface.
+type Server struct {
+	users       user.Store
+	orgs        org.Store
+	bots        bot.Store
+	operators   operator.Store
+	watches     watch.Service
+	sessions    authn.SessionStore
+	states      authn.OAuthStateStore
+	credentials authn.PasswordCredentialStore
+	attempts    authn.PasswordAttemptStore
+	providers   map[string]authn.Provider
+	decisions   policydecision.Service
+	authority   operator.AuthorityService
+	standalone  bot.StandaloneService
+	// availability answers a bot's availability (ADR-0197); nil answers
+	// the route unavailable.
+	availability  *bot.AvailabilityService
+	usage         bot.UsageStore
+	modelKeys     *modelkey.Service
+	usagePolicy   bot.UsagePolicy
+	registrations registration.Store
+	botRequests   botrequest.Store
+	products      product.Store
+	chats         chat.Store
+	orgEvents     orgevent.Store
+	presences     presence.Store
+	cowork        document.NodeStore
+	market        product.Market
+	cfg           Config
+	// keysPerOperator and keysPerProcess bound the keys this process
+	// issues (ADR-0102).
+	keysPerOperator *operator.Limiter
+	keysPerProcess  *operator.Limiter
+	// credentialAudit reads machine credential events (ADR-0114); nil
+	// answers that read unavailable.
+	credentialAudit CredentialAudit
+	// eventAudit reads the send and change events (ADR-0201); nil
+	// answers those reads unavailable.
+	eventAudit EventAudit
+	// devices keeps device sign-ins (ADR-0120); nil answers the device
+	// grant unavailable.
+	devices authn.DeviceStore
+	// issuer is garam as an OIDC issuer (ADR-0141); nil registers none
+	// of its three operations, which then answer as an unknown path.
+	issuer *identity.Issuer
+	// feed holds a membership change's answer until the policy service
+	// has applied its role links (ADR-0146); nil waits for nothing.
+	feed policyfeed.Gate
+	// policyRelay relays role links, guardrails and permits to the
+	// policy service (ADR-0169). Nil answers those endpoints as
+	// unavailable.
+	policyRelay policyrelay.Service
+	// apps keeps the app system's records (ADR-0192); nil answers its
+	// routes unavailable.
+	apps *appStores
+}
+
+// Compile-time check that Server satisfies the generated interface.
+var _ apigen.ServerInterface = (*Server)(nil)
+
+// NewServer constructs the API server. providers are keyed by their
+// Name; unknown provider paths 404 without the providers knowing.
+func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators operator.Store, watches watch.Service, sessions authn.SessionStore, states authn.OAuthStateStore, credentials authn.PasswordCredentialStore, attempts authn.PasswordAttemptStore, providers []authn.Provider, decisions policydecision.Service, authority operator.AuthorityService, standalone bot.StandaloneService, cfg Config) *Server {
+	byName := make(map[string]authn.Provider, len(providers))
+	for _, p := range providers {
+		byName[p.Name()] = p
+	}
+	return &Server{users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, standalone: standalone, cfg: cfg,
+		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
+			Window: operator.KeyIssuanceWindow, MaxKeys: operator.TrackedClients}),
+		keysPerProcess: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerProcess,
+			Window: operator.KeyIssuanceWindow, MaxKeys: 1}),
+	}
+}

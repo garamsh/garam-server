@@ -1,0 +1,608 @@
+package cli
+
+import (
+	"crypto/x509"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/spf13/cobra"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
+	"github.com/garamsh/garam-server/platform/internal/keyfile"
+	"github.com/garamsh/garam-server/platform/internal/machine"
+	machinepg "github.com/garamsh/garam-server/platform/internal/machine/postgres"
+	"github.com/garamsh/garam-server/platform/internal/machineapi"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
+	"github.com/garamsh/garam-server/platform/internal/message/transit"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/watch"
+	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// newServeMachineCommand constructs `garam serve machine`: the
+// listener a bot, an operator or a supervisor authenticates on with
+// a token (ADR-0100, ADR-0118). It terminates TLS itself and takes
+// neither the browser API's proxy nor its cookie, and it runs as a
+// process of its own so the browser-facing one never holds the key
+// the message signing keys are sealed under (ADR-0017). The policy
+// service decides what it accepts (ADR-0146).
+func newServeMachineCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "machine",
+		Short: "Serve the listener machine identities authenticate on",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return serveMachine(cmd)
+		},
+	}
+}
+
+func serveMachine(cmd *cobra.Command) error {
+	ctx, stop := serveSignalContext(cmd.Context())
+	defer stop()
+
+	obs, err := newObservability(serviceMachine)
+	if err != nil {
+		return err
+	}
+
+	pool, err := openPool(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	keys, err := machineKeyMaterial(
+		envOr(envMachineTLSCertFile, ""),
+		envOr(envMachineTLSKeyFile, ""),
+		envOr(envCAKeyFile, ""),
+		envOr(envMachineServerRootFile, ""),
+	)
+	if err != nil {
+		return err
+	}
+
+	registrationLimit, err := instanceRegistrationLimit()
+	if err != nil {
+		return err
+	}
+	usagePolicy, err := botUsagePolicy()
+	if err != nil {
+		return err
+	}
+	tokenLifetime, err := botAccessTokenLifetime()
+	if err != nil {
+		return err
+	}
+
+	issuer, err := message.ParseIssuer(envOr(envMachineIssuer, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envMachineIssuer))
+	}
+	signingCustodian, err := transitCustodian()
+	if err != nil {
+		return err
+	}
+	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envMachineTokenURL))
+	}
+
+	// A malformed value stops the start rather than the first exchange
+	// that reads it.
+	deployments, err := app.ParseDeployments([]byte(envOr(envAppDeployments, "")),
+		identity.AudiencePolicy, string(issuer))
+	if err != nil {
+		return errorx.Wrap(err, string(envAppDeployments))
+	}
+
+	trustedProxies, err := machine.ParseTrustedProxies(envOr(envMachineTrustedProxies, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envMachineTrustedProxies))
+	}
+
+	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger)
+	if err != nil {
+		return err
+	}
+	idKeys, err := identityServiceKeys(obs.logger)
+	if err != nil {
+		return err
+	}
+
+	// Whom a bot may send to inside its organization is decided by
+	// the policy service, and a process with none to ask serves no send
+	// (ADR-0321).
+	decisions, closeDecisions, err := dialPolicyDecisions()
+	if err != nil {
+		return err
+	}
+	defer closeDecisions()
+
+	// A declaration written through `serve api` wakes the polls this
+	// process holds on its record (ADR-0187).
+	wakes := bot.NewWakes()
+	go botpg.ListenDeclarations(ctx, botpg.New(pool), wakes, func(err error, in time.Duration) {
+		obs.logger.Warn("declarations listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
+	})
+
+	// A bot's availability is judged on each report and on a sweep of
+	// this process, and a change of it wakes the polls held on the bot
+	// by whichever process wrote it (ADR-0197).
+	availabilityWakes := bot.NewWakes()
+	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
+		bot.AvailabilityConfig{Wakes: availabilityWakes})
+	warnAvailability := func(err error, in time.Duration) {
+		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
+	}
+	go botpg.ListenAvailability(ctx, botpg.New(pool), availabilityWakes, warnAvailability)
+	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
+		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
+	})
+
+	srv, err := NewMachineServer(pool, MachineConfig{
+		Availability:     availability,
+		Sealer:           keys.sealer,
+		SigningCustodian: signingCustodian,
+		Issuer:           issuer,
+		Certificate:      keys.listener,
+		ServerRoot:       keys.serverRoot,
+		// The delivery parameters default narrow (ADR-0018), and the
+		// defaults are what this process runs on until something asks
+		// for another value.
+		Delivery:                  message.Config{},
+		BotAccessTokenLifetime:    tokenLifetime,
+		InstanceRegistrationLimit: registrationLimit,
+		BotUsagePolicy:            usagePolicy,
+		DeclarationWakes:          wakes,
+		TokenURL:                  tokenURL,
+		Identity:                  idIssuer,
+		Deployments:               deployments,
+		ServiceKeys:               idKeys,
+		Decisions:                 decisions,
+		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
+		Logger:                    obs.logger,
+		Metrics:                   obs.registry,
+	})
+	if err != nil {
+		return err
+	}
+	srv.Addr = envOr(envMachineAddr, ":8443")
+
+	// A probe holds no certificate and reaches no route on the TLS
+	// listener, and losing this one must not take that one down.
+	healthAddr := envOr(envMachineHealthAddr, ":8444")
+	go func() {
+		// The tokens and the bots this surface answers for are rows.
+		if err := http.ListenAndServe(healthAddr,
+			obs.machineProbeHandler(health.Database(pool))); err != nil {
+			obs.logger.Error("health listener stopped", slog.String("error", err.Error()))
+		}
+	}()
+
+	obs.logger.Info("serving machine", slog.String("addr", srv.Addr), slog.String("health_addr", healthAddr))
+	if err := obs.serveHTTP(ctx, shutdownGrace, srv, func() error {
+		// The address a client connected from is read beneath TLS, off
+		// the PROXY header a trusted proxy opens each connection with
+		// (ADR-0200); this process still terminates TLS (ADR-0040).
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			return err
+		}
+		return srv.ServeTLS(machine.TrustProxies(ln, trustedProxies), "", "")
+	}); err != nil {
+		return errorx.Wrap(err, "machine serve", errorx.KindInternal)
+	}
+	return nil
+}
+
+// MachineConfig is what `garam serve machine` builds its server from
+// beside the database. The command reads each part from the process's
+// configuration; a test supplies its own.
+type MachineConfig struct {
+	// Sealer opens the sealed private keys messages are signed with
+	// (ADR-0101) where those are sealed into their rows.
+	Sealer ca.Sealer
+	// SigningCustodian holds every message signing key created from now
+	// on, and the keys sealed under Sealer still sign while current
+	// (ADR-0104). Nil seals new keys under Sealer too, as before.
+	SigningCustodian message.Custodian
+	// Issuer is the value every message signature names as its issuer:
+	// this listener's external https origin (ADR-0101).
+	Issuer message.Issuer
+	// Certificate is what the listener presents (ADR-0040).
+	Certificate machine.ServerCertificate
+	// ServerRoot is the garam root answered beside every bot access token and
+	// supervisor credential issued here, for its holder to pin garam by
+	// (ADR-0040).
+	ServerRoot []byte
+	// Delivery governs the message queue (ADR-0018).
+	Delivery message.Config
+	// Decisions is the policy service, which decides every message
+	// the listener accepts inside an organization (ADR-0321), and, read
+	// current, the operations a hosted operator reads back and the
+	// authority a user delegates (ADR-0146). Nil answers each as
+	// unavailable.
+	Decisions policydecision.Service
+	// Logger takes one line per served request and every recovered
+	// panic.
+	Logger *slog.Logger
+	// BotAccessTokenLifetime is how long a bot access token is accepted
+	// (ADR-0100); zero is the default, and bot.NewRecordService bounds it.
+	BotAccessTokenLifetime time.Duration
+	// InstanceRegistrationLimit bounds an app's instances'
+	// registrations per client address per minute; zero takes the app
+	// package's default (REG-8).
+	InstanceRegistrationLimit int
+	// BotUsagePolicy is what a bot-hour on a metered instance is held
+	// to a month; the zero value meters nothing (ADR-0237).
+	BotUsagePolicy bot.UsagePolicy
+	// DeclarationWakes is where a held declarations poll waits for a
+	// write to its record. Nil holds each poll until its recheck.
+	DeclarationWakes *bot.Wakes
+	// Availability judges and answers a bot's availability (ADR-0197);
+	// nil serves the route unavailable and judges no report.
+	Availability *bot.AvailabilityService
+	// TokenURL is the token endpoint URL an operator's assertion names
+	// as its audience, which operator.ParseTokenEndpoint read
+	// (ADR-0102). Empty serves no assertion exchange.
+	TokenURL string
+	// Identity is the OIDC issuer (ADR-0141), and ServiceKeys are each
+	// first-party service's public keys. The listener answers a service
+	// principal that proves itself by one of them (ADR-0129): it
+	// exchanges for the issuer's token for the policy service, and
+	// introspects the tokens of the audience its service's name is.
+	// Identity nil serves neither, and ServiceKeys nil authenticates no
+	// principal. ServiceKeys is asked on every authentication.
+	Identity    *identity.Issuer
+	ServiceKeys identity.KeySource
+	// Deployments are where the platform's apps run (ADR-0207). The
+	// zero value registers none.
+	Deployments app.Deployments
+	// Feed holds the answer of a route that creates a bot until the
+	// policy service holds its entity (ADR-0165). This process runs no
+	// delivery loop, so the gate only reads the outbox that the loop of
+	// `serve api` empties. Nil waits for nothing.
+	Feed policyfeed.Gate
+	// Metrics is where the count of requests by how they authenticated
+	// is registered (ADR-0100). Nil registers it nowhere.
+	Metrics prometheus.Registerer
+	// Now supplies the time a token and a grant are measured against on
+	// every decision, so a test can move it across an expiry on an open
+	// connection. Zero takes time.Now.
+	Now func() time.Time
+}
+
+// NewMachineServer assembles the server `garam serve machine` runs:
+// the generated router with its middleware and binding-error body,
+// behind the listener machineServer builds. The caller sets the
+// address and serves it.
+func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, error) {
+	obs := &observability{logger: cfg.Logger}
+	requests, err := newMachineRequestCounter(cfg.Metrics)
+	if err != nil {
+		return nil, err
+	}
+	exchanges, err := newTokenExchangeCounter(cfg.Metrics)
+	if err != nil {
+		return nil, err
+	}
+
+	// The one token endpoint every assertion and registration names, as
+	// configured and under the listener's issuer (ADR-0214).
+	endpoint := operator.NewTokenEndpoint(cfg.TokenURL, string(cfg.Issuer))
+	// An operator exchanges its key for tokens here (ADR-0102).
+	operatorStore := operatorpg.New(pool)
+	operators := operator.NewService(operatorStore, operator.Config{TokenEndpoint: endpoint})
+	// A bot access token's start is backdated by tokenBackdate, and its
+	// audience is an operator the organization registered (ADR-0100).
+	recordStore := botpg.NewExecutionStore(pool)
+	records, err := bot.NewRecordService(recordStore, recordStore, registeredOperators{operators: operatorStore},
+		bot.RecordConfig{TokenLifetime: cfg.BotAccessTokenLifetime, Backdate: tokenBackdate, ServerRootPEM: cfg.ServerRoot, Now: cfg.Now})
+	if err != nil {
+		return nil, err
+	}
+	messages, err := message.NewService(messagepg.New(pool), cfg.Delivery)
+	if err != nil {
+		return nil, err
+	}
+	// Each hand-out is signed under a key the configured custodian
+	// holds, valid for the lease ceiling the queue holds a claim to
+	// (ADR-0101). With none configured the key is sealed under the
+	// key-encryption key; with one, a key sealed before it still signs
+	// until its replacement begins (ADR-0104).
+	sealed := message.NewFileCustodian(cfg.Sealer)
+	var keyring message.Keyring
+	if cfg.SigningCustodian == nil {
+		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, sealed)
+	} else {
+		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, cfg.SigningCustodian, sealed)
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Whether anyone is watching is read from the rows `serve api` writes
+	// while it holds a stream, and a forwarded event is announced for
+	// that process to deliver: garam cannot dial an adapter, so the
+	// count travels on the poll this process answers, and no stream is
+	// held here (ADR-0022).
+	watches, err := watch.NewService(watchpg.New(pool), watchpg.NewRelay(pool), watch.Config{})
+	if err != nil {
+		return nil, err
+	}
+
+	// A lifecycle decision reads the caller's token dates and record
+	// again, on the same clock.
+	appStore := apppg.New(pool)
+	botStore := botpg.New(pool)
+	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, supervisors: botpg.NewExecutionStore(pool),
+		instances: appStore}, cfg.Now)
+	// The listener notes how each request authenticated, and the issuing
+	// routes what they issued (ADR-0109).
+	evidence := machine.NewEvidence(machinepg.New(pool), evidenceWindow, cfg.Now)
+
+	// An installation proves itself at the token endpoint and at
+	// introspection, each by an assertion naming the issuer identifier.
+	issuerID := ""
+	if cfg.Identity != nil {
+		issuerID = cfg.Identity.Identifier()
+	}
+	// No assertion names the token URL any more; it is still held to
+	// end in the token path where service keys are set.
+	if cfg.ServiceKeys != nil {
+		if _, err := introspectionURL(cfg.TokenURL); err != nil {
+			return nil, err
+		}
+	}
+	// A registered app's keys are the database's, so they are served
+	// whether or not the deployment sets service keys.
+	identityStore := identitypg.New(pool)
+	principals := identity.NewPrincipals(identity.PrincipalsConfig{
+		Keys:          cfg.ServiceKeys,
+		Issuer:        issuerID,
+		TokenEndpoint: endpoint,
+		Admitter:      identityStore,
+		AppKeys:       identityStore,
+		Now:           cfg.Now,
+	})
+
+	// The generated router matches before the middleware runs, so the
+	// log line can name the route rather than the path. The last
+	// middleware listed is the outermost, so recovery runs inside the
+	// logging: a panic becomes the 500 the line reports rather than an
+	// unwind that leaves no line at all. Confining a supervisor to its
+	// routes is innermost, beside the handlers it guards. The slice
+	// reaches the spec
+	// operations alone; machineServer covers the rest of what this
+	// server serves.
+	authority := NewAuthorityService(pool, cfg.Decisions)
+	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: endpoint,
+		RotationURLs: clusterRotationURLs(cfg.TokenURL, string(cfg.Issuer)), RegistrationLimit: cfg.InstanceRegistrationLimit})
+	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
+		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
+		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
+		ServiceTokens: serviceTokens(cfg.Identity),
+		Usage:         botStore, UsagePolicy: cfg.BotUsagePolicy})
+	// One mux carries both specifications' routes: the machine
+	// specification's, and cluster-connection's under its own prefix
+	// with its own error body (ADR-0186).
+	mux := http.NewServeMux()
+	machinegen.HandlerWithOptions(
+		machineapi.NewServer(records, operators, messages, watches,
+			authority, recheck, newProofService(pool, cfg.Decisions, cfg.Now),
+			newExecutionService(pool, cfg.Decisions, authority, cfg.Now),
+			newSupervisorService(pool, cfg.Decisions, cfg.ServerRoot, cfg.Now),
+			newAdmissionService(pool, authority, cfg.Now), keyring).
+			WithCredentialAudit(auditpg.NewCredentialStore(pool)).
+			WithSendPolicy(cfg.Decisions, recordStore).
+			WithBotAvailability(cfg.Availability).
+			WithDefaultCluster(app.NewDefaultCluster(appStore, appStore)).
+			WithFeed(cfg.Feed).
+			WithIdentity(cfg.Identity, principals).
+			WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
+				string(cfg.Issuer)),
+		machinegen.StdHTTPServerOptions{
+			BaseRouter: mux,
+			Middlewares: []machinegen.MiddlewareFunc{machineapi.ConfineSupervisors, machineapi.ConfineApps, machineapi.RecoverPanics,
+				obs.logMachineRequests, countMachineRequests(requests), countTokenExchanges(exchanges), recordIssuances(evidence)},
+			// A parameter the router cannot bind is refused before any
+			// handler runs, so this is the only place the surface's own
+			// error body reaches that refusal.
+			ErrorHandlerFunc: machineapi.BindingError,
+		})
+	connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(instances, bots, endpoint),
+		connectiongen.StdHTTPServerOptions{
+			BaseRouter: mux,
+			Middlewares: []connectiongen.MiddlewareFunc{machineapi.RecoverPanics,
+				obs.logMachineRequests, countMachineRequests(requests)},
+			ErrorHandlerFunc: machineapi.ConnectionBindingError,
+		})
+	handler := http.Handler(mux)
+	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, supervisors: botpg.NewExecutionStore(pool),
+		instances: appStore}, evidence, cfg.Certificate, handler), nil
+}
+
+// serviceTokens is issuer as what signs a bot's token for an app's
+// deployment, or nil where the listener holds none: a nil *Issuer in
+// the interface would not read as absent.
+func serviceTokens(issuer *identity.Issuer) bot.ServiceTokenIssuer {
+	if issuer == nil {
+		return nil
+	}
+	return issuer
+}
+
+// machineServer is the listener `serve machine` serves: server TLS
+// (ADR-0040), the token check machine.NewServer puts around next, the
+// bound on what one request may weigh, and recoverPanics outermost so a
+// panic in any of them is answered rather than dropping the connection.
+//
+// The wrapping is assigned rather than passed in, because NewServer
+// puts that check outside the handler it is given and the check runs
+// per request too.
+func (o *observability) machineServer(tokens machine.Tokens, evidence *machine.Evidence, certificate machine.ServerCertificate, next http.Handler) *http.Server {
+	srv := machine.NewServer(tokens, evidence, certificate,
+		otelhttp.NewHandler(next, serviceMachine))
+	srv.Handler = o.recoverPanics(boundedBodies(srv.Handler))
+	// A handshake that fails outright — a client that speaks no TLS
+	// 1.3, or a certificate the listener cannot present — is reported
+	// here rather than through a handler.
+	srv.ErrorLog = slog.NewLogLogger(o.logger.Handler(), slog.LevelWarn)
+	// The read deadline stays set while a handler runs and cancels its
+	// request when it passes, so it is held past a message wait: at
+	// requestReadTimeout a held claim or mailbox poll could be ended
+	// inside its last read instead of answering 204.
+	srv.ReadHeaderTimeout = requestReadTimeout
+	srv.ReadTimeout = message.DefaultWait + requestReadTimeout
+	return srv
+}
+
+// boundedBodies bounds each request's body before a decoder allocates
+// for it: an instance's report at REP-6's bound, which its route
+// answers 413 past, and every other at maxRequestBody.
+func boundedBodies(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := int64(maxRequestBody)
+		if r.URL.Path == machineapi.ReportPath {
+			limit = bot.ReportMaxBytes
+		}
+		http.MaxBytesHandler(next, limit).ServeHTTP(w, r)
+	})
+}
+
+// machineProbeHandler is what `serve machine` answers on the port
+// beside its TLS one, because the listener above answers a probe on no
+// route: what it serves is two specifications' operations. It
+// carries /metrics beside the probes: the count of requests by how
+// they authenticated (ADR-0100). recoverPanics
+// is outermost, as on every listener a serve command runs.
+func (o *observability) machineProbeHandler(deps ...health.Dependency) http.Handler {
+	mux := http.NewServeMux()
+	health.Register(mux, deps...)
+	mux.Handle("GET /metrics", o.metricsHandler())
+	return o.recoverPanics(mux)
+}
+
+// machineKeys is what `serve machine` serves TLS on. Each arrives as a
+// file (ADR-0015), and every field is read before the listener opens.
+type machineKeys struct {
+	// listener is the certificate pair the machine listener presents,
+	// held as its two paths so a replaced file is served on the next
+	// connection (ADR-0040).
+	listener *keyfile.Pair
+	// sealer opens the key-encryption key the message signing keys are
+	// sealed under (ADR-0104).
+	sealer ca.Sealer
+	// serverRoot is the garam root every machine identity pins garam
+	// by (ADR-0040).
+	serverRoot []byte
+}
+
+// machineKeyMaterial reads the key material into a machineKeys,
+// refusing a start the listener could never have served a handshake
+// from.
+func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (machineKeys, error) {
+	if certFile == "" || keyFile == "" {
+		return machineKeys{}, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_MACHINE_TLS_CERT_FILE and GARAM_MACHINE_TLS_KEY_FILE are required")
+	}
+	if serverRootFile == "" {
+		return machineKeys{}, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_MACHINE_SERVER_ROOT_FILE is required: a bot pins the root that signed this listener (ADR-0040)")
+	}
+	sealer, err := ca.NewSealerFromKeyFile(caKeyFile)
+	if err != nil {
+		return machineKeys{}, errorx.Wrap(err, string(envCAKeyFile))
+	}
+	pair, err := keyfile.NewPair(certFile, keyFile)
+	if err != nil {
+		return machineKeys{}, errorx.Wrap(err, "machine listener certificate")
+	}
+	serverRoot, err := os.ReadFile(serverRootFile)
+	if err != nil {
+		return machineKeys{}, errorx.Wrap(err, string(envMachineServerRootFile), errorx.KindInvalidArgument)
+	}
+	// A root a bot cannot verify garam against reaches every bot
+	// and works for none, so it is parsed here rather than handed on as
+	// whatever the file held.
+	if !x509.NewCertPool().AppendCertsFromPEM(serverRoot) {
+		return machineKeys{}, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_MACHINE_SERVER_ROOT_FILE: no certificate in "+serverRootFile)
+	}
+	return machineKeys{listener: pair, sealer: sealer, serverRoot: serverRoot}, nil
+}
+
+// transitCustodian reads the Transit provider's configuration, and
+// answers nil where the deployment sets none of it (ADR-0104). Setting
+// part of it is refused, so a deployment never runs believing its keys
+// are in Transit while garam seals them under the key-encryption key.
+func transitCustodian() (message.Custodian, error) {
+	settings := transit.Settings{
+		Address:   envOr(envTransitAddr, ""),
+		CAFile:    envOr(envTransitCAFile, ""),
+		TokenFile: envOr(envTransitTokenFile, ""),
+		Key:       envOr(envTransitSigningKey, ""),
+		Mount:     envOr(envTransitMount, ""),
+
+		IdentityFile: envOr(envTransitIdentityFile, ""),
+		AuthMount:    envOr(envTransitAuthMount, ""),
+		AuthRole:     envOr(envTransitAuthRole, ""),
+	}
+	if settings.Address == "" {
+		if settings != (transit.Settings{}) {
+			return nil, errorx.New(errorx.KindInvalidArgument,
+				"GARAM_TRANSIT_* is set without GARAM_TRANSIT_ADDR, which turns the Transit provider on")
+		}
+		return nil, nil
+	}
+	if settings.CAFile == "" || (settings.TokenFile == "" && settings.IdentityFile == "") || settings.Key == "" {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_TRANSIT_CA_FILE, GARAM_TRANSIT_SIGNING_KEY and one of GARAM_TRANSIT_TOKEN_FILE and GARAM_TRANSIT_IDENTITY_FILE are required beside GARAM_TRANSIT_ADDR")
+	}
+	if settings.TokenFile != "" && settings.IdentityFile != "" {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_TRANSIT_TOKEN_FILE and GARAM_TRANSIT_IDENTITY_FILE are two ways to hold the token; set one")
+	}
+	if settings.TokenFile != "" && (settings.AuthMount != "" || settings.AuthRole != "") {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_TRANSIT_AUTH_MOUNT and GARAM_TRANSIT_AUTH_ROLE are set beside GARAM_TRANSIT_TOKEN_FILE, which logs in to nothing")
+	}
+	if settings.IdentityFile != "" && settings.AuthRole == "" {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"GARAM_TRANSIT_AUTH_ROLE is required beside GARAM_TRANSIT_IDENTITY_FILE")
+	}
+	custodian, err := transit.New(settings)
+	if err != nil {
+		return nil, errorx.Wrap(err, "GARAM_TRANSIT_*")
+	}
+	return custodian, nil
+}
+
+// tokenBackdate is how far garam backdates a bot access token's issue
+// time, so a token is usable at once on a peer or a database whose
+// clock trails this process's. It moves the start alone.
+const tokenBackdate = time.Minute

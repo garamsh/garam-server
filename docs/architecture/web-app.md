@@ -1,0 +1,939 @@
+# Web App
+
+What the application a person uses garam through is responsible for,
+the one seam it reaches the backend through, the one it reaches a
+hosted operator's control service through, and what it does not
+decide.
+
+## Contents
+
+- What it is
+- What it serves
+- How it reaches garam
+- How it reaches a control service
+- Design system
+- What it does not decide
+- Its own toolchain and gate
+- Not established
+- Decisions this rests on
+
+## What it is
+
+Two Next.js App Router applications implement it, TypeScript strict,
+Tailwind and shadcn/ui ([ADR-0009](./adr/0009-web-frontend.md)), each
+on an origin of its own
+([ADR-0131](./adr/0131-the-session-cookie-is-host-only-and-the-site-hands-a-sign-in-to-another-app-by-a-one-time-code.md)):
+`site-web/` serves the landing page and the way in, and `platform-web/`
+the signed-in application. Both build on `lib/design/`, the shared
+tokens and primitives, and on `lib/platform-sdk-ts/`, the one client of
+the backend they share. What follows names the console where only the
+console is meant; the site's image is built from the same Dockerfile.
+It is the one part of this
+repository that is not Go, it carries a toolchain and a gate of its
+own, and each app ships as an image a version tag publishes
+([ADR-0039](./adr/0039-a-version-tag-publishes-both-images-to-the-accounts-registry.md)):
+`garam/console` and `garam/site`, which also take the app's development
+builds
+([ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md))
+under a tag that is not a release version
+([ADR-0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)).
+
+It stays its own image for what each of the two holds while it runs.
+This one's final stage is the Node base the build ran on
+(`deploy/local/Dockerfile.web`): a shell, `wget`, and the runtime that
+executes the `server.js` and the `node_modules` subset copied into it —
+the local stack reaches this application's probe through that shell and
+the garam processes' by running the shipped binary
+(`deploy/local/docker-compose.yml`). The other image is `FROM scratch`
+holding five copied paths (`deploy/local/Dockerfile`): certificates, one
+account and no root, `platform/migrations/`, and the `garam` binary that
+`migrate` and every serve subcommand run from.
+Merging the two gives each process what the other holds — a shell and an
+interpreter inside the image whose processes read the key-encryption key
+that seals the message signing keys
+(`deployment-contract.md` §What the binary enforces about key material),
+the schema migrations
+and that binary
+inside the image whose process renders a browser's input — and that is
+what a proposal to build and pull one image instead of two has to
+answer.
+[ADR-0020](./adr/0020-published-artifacts.md) §Rejected alternatives
+refused a single image on that ground, and
+[ADR-0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md) §Decision
+leaves the two standing where it supersedes that ADR.
+
+**This document is authoritative for what the application is
+responsible for and where its boundary falls.** Five artifacts already
+own things a reader might come here for, and none of them is restated:
+
+- `platform/api/openapi.yaml` is the source of truth for every operation
+  the application calls ([ADR-0004](./adr/0004-openapi-first-api.md)),
+  and `platform-web/src/types/api.ts` is generated from it rather than
+  written ([ADR-0019](./adr/0019-machine-openapi-spec.md)).
+- [api-surface.md](./api-surface.md) describes the browser-facing
+  listener as a **surface**: what admits a caller to it and what
+  decides what that caller may do. This document describes the
+  **client** of that surface. Where both could answer a question about
+  admission or authorization, that one answers it.
+- `deploy/charts/garam/README.md` is authoritative for what a
+  deployment sets — `web.apiUrl` included, and for what happens when it
+  is absent at runtime
+  ([ADR-0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)).
+- `docs/convention/stack-nextjs.md` governs how the application is laid
+  out inside `platform-web/src/`: which folder holds what, and the two
+  entry points a feature declares (§13. Feature entry points and file
+  naming). What may import what there is
+  [structure.md](./structure.md) §Boundaries and dependency direction's
+  ([ADR-0094](./adr/0094-structural-rules-yield-only-to-what-a-framework-imposes.md)),
+  and `platform-web/eslint.config.mjs`'s `garam/import-direction` rule
+  is what fails `make -C platform-web lint` on a crossing. Nothing here
+  restates a layout rule, and a question about where a file belongs is
+  that file's, not this one's.
+- `deploy/local/Dockerfile.web` is authoritative for what the image
+  carries. `output: "standalone"` in `platform-web/next.config.ts`
+  decides what the build emits; that Dockerfile decides what has to be
+  copied in beside it and says what a path missing from the result costs
+  at runtime.
+
+What is left is this document's: which routes exist and what each one
+is for, the single seam the application reaches garam through, and the
+decisions it does not make.
+
+## What it serves
+
+Three parts of the interface, two public contact paths and two probes,
+over two origins. The site holds two of the three, the Next.js route groups `(marketing)` and
+`(auth)`: a route group contributes no URL segment, so neither is in
+any path. The console holds the third, `console`, an ordinary segment,
+which is why every console path starts with it. Each app answers a
+path the other serves with a redirect to the other's origin, keeping
+the path and query, so a bookmark from before the split still lands
+(`site-web/src/proxy.ts`, `platform-web/src/proxy.ts`). Both answer the
+probes and the `/api/*` proxy rewrite.
+
+| Path                        | For                                                                                                                                                                                                                                                                                                                                                    | Served by | Reached by                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ----------------------------------- |
+| `/`                         | the public landing page                                                                                                                                                                                                                                                                                                                                | site      | anyone                              |
+| `/login`                    | sign in — a provider button for each provider the backend answers with, Apple's above Google's, and the password form behind a link under them, shown directly with the way to register only where it answers with none; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it | site      | anyone                              |
+| `/register`                 | turn an invitation into a password account ([ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)), landing in the organization it joined; reached from an invitation link the token is filled in, and one no longer usable is said instead of the form                                                                   | site      | anyone holding an invitation token  |
+| `/abuse`                    | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time                                                                                                                                                                                         | site      | anyone                              |
+| `/.well-known/security.txt` | the RFC 9116 contact file, a static file under `site-web/public/` naming the same address, with an `Expires` a person renews                                                                                                                                                                                                                           | site      | anyone                              |
+| `/console/*`                | the signed-in application                                                                                                                                                                                                                                                                                                                              | console   | a visitor carrying a session cookie |
+| `/device`                   | the page `garam login` names ([ADR-0120](./adr/0120-a-person-signs-the-cli-in-by-the-device-grant-and-holds-a-server-side-session-as-a-bearer.md)); it forwards to `/console/device` with the code it was given, as `code` or RFC 8628's `user_code`                                                                                                   | console   | anyone                              |
+| `/healthz`, `/readyz`       | the two probes, spelled as every other process spells them ([ADR-0023](./adr/0023-web-probes.md))                                                                                                                                                                                                                                                      | both      | anything that can open the port     |
+| `/api/*`                    | the same-origin proxy rewrite onto the browser-facing listener ([ADR-0009](./adr/0009-web-frontend.md))                                                                                                                                                                                                                                                | both      | the browser                         |
+
+The sign-in page asks `/v1/auth/providers` at runtime and renders a
+provider button only for a name it answers with, so a build cannot
+offer a door the backend would answer 404 for
+(`site-web/src/app/(auth)/login/page.tsx`, reading through
+`site-web/src/features/auth/api/list-providers.ts`). Where it answers
+with a provider, the buttons come first and the password form is behind
+a "Sign in with password" link under them, revealed on the same page, so
+an account that holds only a password can still sign in; the link to
+`/register` is left off (#2460 §9, #2604). A deployment that
+registers none, and a read that fails, yields no names, so the password
+form stays the way in. Which ADR holds that decision is open
+(§Not established).
+
+A signed-in visitor belonging to no organization, as a new account
+does, meets on `/console/orgs` the two ways into one side by side:
+create one (`/console/orgs/new`), or paste the invitation link someone
+sent, whose token alone is carried to `/console/invitations/{token}`
+(`platform-web/src/app/console/orgs/_components/join-by-invitation-form.tsx`).
+
+The console's structure is `Organizations → organization → section`,
+carried by a rail and a list column over every `/console/*` route
+([ADR-0011](./adr/0011-console-shell.md), its sidebar replaced by
+[ADR-0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)).
+The 64 pixel rail holds the garam mark, a badge for each of the caller's
+organizations with the current one marked, the way to join or create
+another, and at its foot the app's settings (theme, language) and the
+account (Sessions, Sign out) (`shell-rail.tsx`, `user-menu.tsx`). Beside it the list column of an
+organization's pages opens on the organization's menu, Cowork, Products,
+Bots, People and, for an owner or admin, Admin apart at the bottom, each
+with its icon from mockup 14's Lucide board
+([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md));
+Chat is an entry the menu does not list (`unlisted`), whose list column
+stands, opened by the chat dock until #2885 replaces it. Documents is no
+entry and no route: its documents are Cowork pages, canvases and drawers
+([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)),
+and a canvas is edited in Cowork with the desktop's Excalidraw editor
+(`_components/cowork/canvas-editor.tsx`,
+[ADR-0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)). An entry
+drills into its own lists
+under a "‹ name" row that returns to the menu
+(`platform-web/src/app/console/_components/shell-list.tsx`; below 768
+pixels it is a sheet behind a button in the rail). `shell-menu.ts` places
+each section in an entry: Bots holds Bots and Registered bots, People
+holds Members, Products holds Products, and Admin holds Settings with Groups, Projects, Places,
+Apps, Permissions and Access log one level down under it.
+Admin is shown only once the caller's role reads owner or admin. The
+org-scoped sections are declared in one place,
+`platform-web/src/app/console/_components/navigation.ts`, which the
+command palette reads, and `CONSOLE_SECTIONS` names the
+actions each section's lists are read under; adding a section is an entry
+there, a place in `shell-menu.ts` and a route folder. Chat,
+Products and the Store are not entries: the platform has no API for them
+(§Not established). Overview's Recent lists the audit's records with the organization's
+events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
+
+A list is left out of the column and the palette where the server
+denies the caller every one of its reads. The organization's layout
+asks once for every section, in one permission check
+(`platform-web/src/app/console/_components/org-shell-read.tsx`), and the
+column leaves it out. Until the
+answer arrives, or where it never does, every section is listed. A
+section whose entries each have a page of their own declares it there
+too, and People, Bots, Teams, Projects, Apps, Places and
+Permissions do: `…/people/{person}` is a person's page, `…/projects/{project}` a
+project's,
+`/console/orgs/{org}/teams/{team}` is a team's page and `…/teams/new`
+creates one, `…/agents/{agent}` is a bot's and `…/agents/new`
+creates one,
+`…/places/{operator}` is
+an operator's, with no create page because `new` is a valid operator
+identifier
+([ADR-0074](./adr/0074-an-operator-carries-a-name-and-description-and-the-console-gives-it-a-page-of-its-own.md)),
+and `…/places/{operator}/connect` is that operator's setup; below
+an operator, `connect` and `keys` are reserved for its own pages, which
+sit under the identifier and so take none,
+`…/apps/{app}` is an installed app's page and `…/apps/{app}/{instance}`
+one of its instances
+([apps.md](./apps.md), ADR-0192), the one section whose entries have
+entries of their own,
+and `…/permissions/{policy}` is a policy's.
+On such a page the column keeps the section's entry open and its row
+marked, and the page names the entry itself
+([ADR-0072](./adr/0072-the-console-presents-a-group-as-a-team-with-a-page-of-its-own.md)).
+The console has no breadcrumb: the column's "‹ name" row is the way
+back.
+garam keeps no template of its own, so none has a page (ADR-0117).
+
+The shell's links prefetch on intent, not on sight. The column's
+sections are `IntentLink`s
+(`platform-web/src/app/console/_components/intent-link.tsx`), which
+prefetch a route once the pointer rests on the link, it takes focus, or
+it is touched. Next.js prefetches every visible link by default, and on
+a console page the shell's links were most of its server work: measured
+against the built app, 19 prefetch renders per page view, against 3.5
+once the shell prefetches on intent (#1209). The cost is a link followed
+with no intent shown first, which waits for its render after the click:
+one server render and one round trip. Links in a page's own content,
+such as Home's lede, keep the default.
+
+The rest of the shell, and where each part is decided:
+
+- **The organization switcher** names the caller's role in the
+  organization on screen. That organization's layout reads it from its
+  members list behind `<Suspense>`
+  (`platform-web/src/app/console/_components/org-shell-read.tsx`), so no
+  page waits on it, and a refused or unanswered read shows no role.
+- **The command palette** has no control on screen, and there is no top
+  bar; it opens on ⌘K, Ctrl+K or `/`
+  (`platform-web/src/app/console/_components/command-palette.tsx`). It
+  finds the organization's people, bots, teams and projects
+  by name once something is typed and typing rests, through a Server
+  Action that asks garam's `searchOrg` then and answers five of each
+  kind with a link to the list for the rest
+  (`platform-web/src/features/orgs/api/search-org-objects.ts`); no page
+  load reads them for it. It also reaches the sections the caller may
+  read, the page's actions, the caller's organizations and the theme.
+  `.` opens it on the page's actions alone, each with its consequence in
+  one line: a confirmation dialog given a `command` lists itself while
+  its page is mounted, and choosing it opens that dialog.
+- **The theme** is system, light or dark, chosen in the user menu or
+  the palette and kept in the browser alone.
+  `platform-web/src/lib/theme.ts` applies it before the first paint, so
+  a dark page is never served light first.
+- **A failure below the shell** renders
+  `platform-web/src/app/console/error.tsx`, which says what happened in
+  words and offers the error's digest as a reference, never the thrown
+  message. `notFound()` and any console address no route serves render
+  `platform-web/src/app/console/not-found.tsx` inside the shell.
+
+What a section can do differs, and the difference is the state of the
+API behind it rather than of the console:
+
+| Section          | What the console does with it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Home             | **On Roster.** The organization as the person signed in meets it (ADR-0113): a sentence generated from what follows, its names linked; Needs you, which says nothing waits on them while garam has no work items; their teams, which `listGroups` answers in one request with `member=me`, with the people and bots in each read per team; and the bots they can read that are failing. A part whose read was refused or not answered is said and never shown as empty, and the sentence leaves it out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Groups and leads | **On the design system.** The organization's groups, presented as teams ([ADR-0072](./adr/0072-the-console-presents-a-group-as-a-team-with-a-page-of-its-own.md)): lists them, creates one, and on a team's page reads its members, adds and removes people and bots, renames it and deletes it. A member is shown by the name and type the organization's people and bots give it, and one neither holds stays listed and removable, marked as not found; where the caller is refused the people or bots list, those members are marked not checked and the team stays readable. A bot is offered and shown by its name, or by its identifier where it has none, with the identifier beside it ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)). An active registered bot is offered and shown among the bots by its name with its owner beside it, read from `listRegisteredBots` ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Registered bots  | **On the design system.** The personal bots members registered with the organization, or were invited to register, under `…/registered-bots` ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md) is the handshake, read from `listBotRegistrations`): active ones in one list and requests and invitations in another, each row with its owner, its state, where it runs (a member PC or a cluster), its isolation and a place change since it was accepted. A member PC's row says that it runs on a member PC and that the PC owner and their personal bot can open it; a cluster's says that only the organization's admins can enter; the console words these itself rather than showing the server's sentence, and neither value nor a change of place refuses anything. A registration's page shows its SOUL, which only its owner and an administrator read (another member is answered 404), and, where the server does not deny `iam:bot.register`, accepts the SOUL version shown (a SOUL revised since is refused by the server), refuses an open request or invitation, or ends an active registration, each from a dialog naming the act, and gives its owner the end of an active registration, which tells them the bot and its memory stay with them ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)); the list's header invites a member by name under the same permission. The owner's answer to an invitation is made from the desktop, not here. The page is in Korean or English by the language the person chose in the account menu, else the browser's, else English ([ADR-0256](./adr/0256-platform-web-takes-its-language-from-one-cookie-then-the-browser-and-words-its-screens-from-one-catalogue.md)); the shared components (data tables, copy and secret controls, action dialogs, the not-found and unreachable notices) and the control service's refusal sentences word themselves from the same catalogue, a client component reading the language from the root layout's `LocaleProvider`; the other pages are in English alone until #2793 moves them. The list links to the bots the organization asked members to create, under `…/registered-bots/requests` ([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md), read from `listBotCreationRequests`): requests waiting for an answer in one list and answered ones in another, each with the SOUL asked for, who was asked and by whom, its state, that the bot is the organization's and, once accepted, the bot made; where the server does not deny `iam:bot.request` the header asks a member by name with a SOUL and a waiting request can be withdrawn. The member's answer is made from the desktop, not here. A list the caller is refused or the server did not answer is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Chat             | **On the design system.** Not in the organization's menu, opened by the chat dock ([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md), amending [ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)), under `…/chat`: the caller's groups and direct chats with an unread count in the list column, the open conversation with its messages (a page at a time, older ones by a link), a dock at the bottom right elsewhere in the organization ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)) and a composer where the other is still here and `iam:chat.post` is not denied, read with `iam:chat.read`. A person and a bot are drawn alike. |
+| Products         | **On the design system.** An organization's products under `…/products` ([ADR-0266](./adr/0266-an-organization-keeps-products-with-processes-and-a-board-of-items-and-shows-a-promotion-in-the-store.md), read from `listProducts`): a list with the items open on each and whether the Store shows it, and, where the server does not deny `iam:product.manage`, a dialog that makes one with its manager. A product's page has Work, a column per process with its owner and the items in it (Working, Waiting, Done), each open item handed on to a process that follows or finished where none does, and a process added with its owner and what follows it; Orders, the orders the product received with their state, request and result ([ADR-0267](./adr/0267-the-store-lists-published-products-and-an-order-is-an-item-on-the-makers-board-placed-for-a-person-an-organization-or-a-bot.md), read from `listReceivedOrders`; each opens its own page with the steps, the conversation and the maker's reply); and About, the title, short intro, introduction and cover the Store shows and the switch that shows it there, which the server refuses until a promotion and a process exist. The words are in the ADR-0256 catalogue in English and Korean. A list the caller is refused or the server did not answer is said, never shown as empty |
+| Members          | **On Roster.** The organization's people, apart from its bots ([ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)), each with their role, filtered by team, kept in the address. The chosen people, offered once rows are selected, or one row's, are added to a team, one request each since garam takes one member per request, offered only for the teams the server does not deny, asked in one check. Inviting a person ([ADR-0006](./adr/0006-invitation-tokens.md)) is the header's one action, kept there inactive with the reason where the server denies it. Where it is not denied, Pending invitations lists those that can still be accepted, by role, who sent each, and when it was sent and expires, each cancelled from a confirmation; a link is never shown again, none pending shows no such part, and a read refused or unanswered is said ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)). A person's page names their role and since when. It offers, per what the server does not deny, a change to another role, removing the member, handing the caller's ownership over, and, on the caller's own page, leaving; each is confirmed in a dialog ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)). A list the caller is refused is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Registered bots  | **On the design system.** The personal bots members registered with the organization, or were invited to register, under `…/registered-bots` ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md) is the handshake, read from `listBotRegistrations`): active ones in one list and requests and invitations in another, each row with its owner, its state, where it runs (a member PC or a cluster), its isolation and a place change since it was accepted. A member PC's row says that it runs on a member PC and that the PC owner and their personal bot can open it; a cluster's says that only the organization's admins can enter; the console words these itself rather than showing the server's sentence, and neither value nor a change of place refuses anything. A registration's page shows its SOUL, which only its owner and an administrator read (another member is answered 404), and, where the server does not deny `iam:bot.register`, accepts the SOUL version shown (a SOUL revised since is refused by the server), refuses an open request or invitation, or ends an active registration, each from a dialog naming the act, and gives its owner the end of an active registration, which tells them the bot and its memory stay with them ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)); the list's header invites a member by name under the same permission. The owner's answer to an invitation is made from the desktop, not here. The page is in Korean or English by the language the person chose in the account menu, else the browser's, else English ([ADR-0256](./adr/0256-platform-web-takes-its-language-from-one-cookie-then-the-browser-and-words-its-screens-from-one-catalogue.md)); the shared components (data tables, copy and secret controls, action dialogs, the not-found and unreachable notices) and the control service's refusal sentences word themselves from the same catalogue, a client component reading the language from the root layout's `LocaleProvider`; the other pages are in English alone until #2793 moves them. The list links to the bots the organization asked members to create, under `…/requests`, in Admin ([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md), read from `listBotCreationRequests`): requests waiting for an answer in one list and answered ones in another, each with the SOUL asked for, who was asked and by whom, its state, that the bot is the organization's and, once accepted, the bot made; where the server does not deny `iam:bot.request` the header asks a member by name with a SOUL and a waiting request can be withdrawn. The member's answer is made from the desktop, not here. A list the caller is refused or the server did not answer is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Overview         | **Admin's first list** ([ADR-0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md)). Four figures, People, Bots, Requests and Products (linked to Products), and Needs you: each bot registration awaiting review and each invitation no one accepted, with the page that settles it. A figure whose read was refused or not answered shows as unknown and says so, never zero; a caller refused every read, and one who is not an owner or an administrator, is told the page cannot be viewed. Recent shows the newest five of the audit's records and the organization's events, by time, with a link to the log; the header's "Mail everyone" opens a dialog with a subject and a message and says how many members it reached, and a read or send the server refused is said, never shown as an empty list ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| People           | **A directory.** The organization's people and bots in one list, filtered to people or bots by the address, each linked to their page with a dot, on a person, for whether they are online, offline when not reported, and no dot on a bot, which cannot report ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)). An active registered bot is listed among the bots with its owner beside it and links to Registered bots, since its own page answers only its owner and an administrator ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)). A person's page shows the dot and Working on: what they were given, the open items first, a form to give work where `iam:work.give` is not denied, and the states an item can move to where the caller may move it. The rail shows the caller's own dot and reports them online while the organization is open. Where `iam:org.invite` is not denied it links to Members ([ADR-0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Members          | **On Roster.** Under `…/members`, in Admin. A caller who is not an owner or an administrator is refused on the server ([ADR-0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md)). The organization's people, apart from its bots ([ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)), each with their role, filtered by team, kept in the address. The chosen people, offered once rows are selected, or one row's, are added to a team, one request each since garam takes one member per request, offered only for the teams the server does not deny, asked in one check. Inviting a person ([ADR-0006](./adr/0006-invitation-tokens.md)) is the header's one action, kept there inactive with the reason where the server denies it. Where it is not denied, Pending invitations lists those that can still be accepted, by role, who sent each, and when it was sent and expires, each cancelled from a confirmation; a link is never shown again, none pending shows no such part, and a read refused or unanswered is said ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)). A person's page names their role and since when. It offers, per what the server does not deny, a change to another role, removing the member, handing the caller's ownership over, and, on the caller's own page, leaving; each is confirmed in a dialog ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)). A list the caller is refused is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Bots             | **On Roster.** The organization's bots, apart from its people (ADR-0116), each shown by the name the organization gave it or by its identifier where it has none ([ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)), failing ones first, each reading as one state derived from its two reports, in [ui-words.md](./ui-words.md) §Bot state's words, with the sentence its page gives under it, no identifier beside a name, filtered by team and by what runs it, read from the assignment's assignee, kept in the address, and added to a team as People's are. Creating one is the header's one action, and the empty state's, kept inactive with the reason where the server denies it. A bot's page, titled by its name or identifier, for every bot the bots list holds, shows under its header, above its tabs, that same one state with a sentence for it and a link to the cluster running it, and folded under "Status details", open where the state needs attention, the two states its operator and the bot itself report ([ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)), with when it last reported; and in a "Details" panel beside them its identifier, what holds it, a cluster or a PC ([ADR-0082](./adr/0082-a-standalone-host-runs-its-agent-under-a-supervisor-an-administrator-approves-by-its-keys.md)), the generation garam last activated where the bot read answers one and nothing where it does not (#1576). The header's menu offers "Rename…", inactive with the reason where the server denies it. Moving a bot to another PC is not offered: a member hosts it from their PC ([ADR-0328](./adr/0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)). While that PC's supervisor is active, the menu offers "Stop running on <host>…", which revokes it after a dialog saying what ends and what stays, inactive with the reason where the server denies `iam:bot.enroll`; once revoked the page says the PC is stopped. A new bot is created on its own page from a template the control service published, and no form there sends garam a definition or a value ([ADR-0090](./adr/0090-garam-accepts-no-new-agent-definition-and-keeps-the-ones-it-holds.md)); below the wizard, Templates lists the control service's published templates and profiles and publishes a template version, shown only where a hosted operator's grant reads them. A bot's Overview says its operator's control service created it or the PC it joined from; its name is renamed or cleared from the menu, which keeps the item with the reason where the server denies `iam:bot.rename` on that bot; a refused bots list is said rather than shown as none. The hosted operator's control service is reached for its published templates and profiles, publishing a template version, creating a bot from one, and a bot's pending, rendered and runtime-reported execution (§How it reaches a control service). garam's retired templates are not shown (ADR-0116)                                                                          |
+| Projects         | **On the design system.** Lists the projects the organization owns, each with its identifier, and creates one from a dialog the list's header opens, which is also its empty state's next step — a bot's GRN names the project it was minted in ([ADR-0001](./adr/0001-grn-segments.md)), so an organization holding none cannot reach that path from the console. A project's page reads its members by name, adds and removes people and bots, renames it and deletes it once its name is typed, on the same membership parts a team's page uses (`platform-web/src/app/console/_components/membership/`), registered bots with their owner among them, with Your access. A list the caller is refused is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Places           | **On Roster.** Where the organization's bots run, one list ([ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)): a row per cluster, per PC, per host approval still pending and per app instance, each with its kind and status. A source refused or unanswered is said, and the page then shows no count. Each row is the place's name over how many bots it runs, and one state with a short sentence; no identifier is listed, and search still matches it. A PC's state says its last activation ([ADR-0082](./adr/0082-a-standalone-host-runs-its-agent-under-a-supervisor-an-administrator-approves-by-its-keys.md), [ADR-0111](./adr/0111-a-directly-attached-runtime-is-activated-by-a-one-agent-host-authority-on-the-generation-it-reports-and-its-store-lock.md)). A PC is approved by a member's acceptance of a bot request ([ADR-0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)), and the page offers no approval of its own ([ADR-0328](./adr/0328-garam-ships-no-standalone-host-and-a-pc-hosts-a-bot-only-through-a-members-enrollment.md)). A join request is cancelled after a dialog saying what ends, and where the server denies `iam:bot.enroll` the control stays, inactive, with the reason; a PC's row stops nothing, which is its bot's page's. A list the caller is refused is said, never shown as empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Clusters         | **On the design system.** A cluster row is an operator the organization registered ([ADR-0045](./adr/0045-an-organization-registers-an-operator.md)), one row per Operator: its cluster manager and the control service whose record names it, or "Not connected", and a control service whose cluster manager garam no longer holds listed by its own name as having its cluster manager not registered, paired by that record alone ([ADR-0124](./adr/0124-an-operator-is-registered-as-a-pair-in-one-step-and-its-control-service-names-its-manager.md)). The row is listed by its cluster manager's name over how many bots it runs, with the cluster's last contact (#1047), or "Not checked" where a read that failed may hold one; the control service's record is reached from the cluster page's Control service tab. Every hosted operator whose grant carries `iam:operator.read` is asked, each through the operation-authority seam under its own authority, and the answers are merged by GRN, since a service answers only for the controllers that reached it: an operator a service that answered lists among its grant's controllers but left out, or one that reported no image, is not reported; one no answering service serves is not checked, with the reason in the console's words where a service refused or did not answer; a control service's own identity that names no manager is called a control service rather than a cluster; none is shown as an empty list; no service is asked where every operator is a control service, an organization with none hosted shows no notice, and no contact is shown where the server denies the caller `iam:operator.read`; connects one by registering its cluster manager and control service together in a dialog over the list, or the control service of a cluster manager no control service names yet, which that cluster manager's setup page preselects, offered unless the server denies the caller registering, which opens the setup page, since registering issues nothing ([ADR-0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)); that page issues a pair's two keys in one step, each shown once and saved as its own file, gives each the Secret it reads it from, and waits for both first sign-ins, resuming from the keys garam holds by issuing only the one missing; a single identity's page issues, rotates and replaces its one key ([ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)). An operator's page has Overview, Keys, Control service, Delegation and Settings: what garam knows of it, and the same report in full: each image's name and reference, its digest where one was given, shortened and copied whole, when they were reported, and its last contact; its keys, rotated from its setup page and revoked after a confirmation saying what disconnects; its control endpoint; its delegation; and its name and description. A danger zone deletes it once its identifier is typed, saying that work already running in its cluster does not stop ([ADR-0074](./adr/0074-an-operator-carries-a-name-and-description-and-the-console-gives-it-a-page-of-its-own.md)) |
+| Permissions      | **On the design system.** The organization's role links, guardrails and permits, read through garam's relay to the policy service, which holds and decides them ([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md)). The list shows each policy's name, kind, state and default version, and opens a page per policy; a Create policy action opens a form for a role link, a guardrail or a permit, offered unless the server denies every kind (below). A policy's page shows the default version read-only, as Cedar text for a guardrail and a permit and as its role, scope, principal and resource for a role link, and lists every version, any of which can be compared with the default. A draft is activated, any other stored version is made the default, a rollback where it is older, and a policy is deleted once its name is typed. Each of these writes is offered unless the server denies it to the caller, by the action the platform checks that kind's write or removal by, asked on the organization and not on the policy (`iam:permit.write` for a permit's writes, `iam:policy.delete` for its removal) ([ADR-0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md)), and the service refuses it again where it should; a refusal, a service that cannot decide and one that does not answer in time are each said in the dialog that asked, never as a success. A list or page the caller is refused is shown as refused, never as empty. Neither page explains a decision; Your access does, from the policy service's reasons ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)). The console writes a role link in a role form, a guardrail or a permit in a Cedar text editor, and a new version of a guardrail or a permit in the same editor, each offered unless the server denies it, asked on the organization for a new policy (`iam:policy.create`, `iam:permit.write`, `iam:policy.attach`) and for a version (`iam:policy.update`, or `iam:permit.write`). A new version is stored and not the default, and the page says so; moving the default stays the control above. The role form writes only links the platform does not derive from a membership, and the editor's refusal is the service's message at the editor ([ADR-0173](./adr/0173-the-console-writes-role-links-guardrails-and-permits-through-the-relay.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Audit log        | **On the design system.** The organization's policy writes and denials, read through garam's relay to the policy service, which holds and decides them ([ADR-0176](./adr/0176-the-platform-relays-the-policy-services-audit-record-to-the-console-and-the-cli.md)). A page of records shows when, who asked, the action and the resource, the outcome, the policies by id, a write's step and a denial's count, newest first, and a link to the older records. The section is offered unless the server denies `iam:audit.read`; a refused read is shown as refused, never as empty, and a service that does not answer in time as unreachable. A table's columns do not sort, because a sort would reorder one page and read as the order of all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Settings         | **On the design system.** The organization's name, renamed in place, beside its identifier to copy; and a danger zone that deletes the organization once garam has counted what the deletion takes, read again when the dialog opens, and the person has typed the organization's name ([ADR-0065](./adr/0065-garam-states-what-deleting-an-organization-destroys-before-the-act.md)). The count names each kind the organization holds; where garam did not answer the count, the dialog says so and has no confirm field, so the delete cannot be confirmed. Each write is offered unless the server denies it to the caller, and a caller denied the rename reads the name instead, with no sentence saying so                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+The Store is a place on the rail beside the organizations, for the
+person and not for an organization
+([ADR-0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md)):
+`/console/store` is the shop window, `…/store/products/{product}` a
+product with its order form, `…/store/orders` the person's orders and
+`…/store/orders/{order}` one with its steps, conversation and result. A
+cover is served through `…/store/cover/{product}`, which carries the
+session. The shop window filters by kind and a card says how long the
+product usually takes; a product's page shows how it is made (its chain of
+processes), the maker's counts, and an order form that attaches documents;
+an order shows "Your turn" when it waits for the person, the documents they
+attached and the files the maker handed over, each read through
+`…/store/orders/{order}/files/{file}`. The maker's order page reads and
+hands over files through `…/products/{product}/orders/{order}/files`
+([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+
+Every section's empty state is one line, and the page's create action
+where it has one, the header's repeated (ADR-0116). What an empty state
+can carry is `platform-web/src/app/console/_components/empty-state.tsx`,
+which is authoritative for it.
+
+`/console/orgs/{org}/members`, the one list People and Bots were
+until ADR-0116, and a person's page under it redirect to People, and
+`…/operators`, everything under it, and `…/hosts` redirect to Places
+([ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md);
+`platform-web/next.config.ts`); no other former address is kept
+(#1592).
+
+Organizations are created, and an invitation is accepted at
+`/console/invitations/{token}` — which is itself behind sign-in,
+because accepting one joins an existing account to an organization.
+The page reads the invitation first (`GET /v1/invitations/{token}`, which
+needs no session) and names the organization and role it admits to;
+one already used, expired or unknown is said, with nothing to accept.
+Accepting lands in that organization. A visitor without a session is
+sent through the console's `/auth/sign-in` to the site, whose `/login`
+takes the path as its `next` parameter, which
+`/login` and `/register` carry between them and return to once a
+session exists, so the token survives either way in
+(`platform-web/src/lib/return-path.ts`, which returns only to a console
+path, on the console's origin). The session reaches the console from
+the site by a one-time code the console redeems on its own host
+(`platform-web/src/app/auth/`, [sign-in.md](./sign-in.md)). A session
+the backend rejects behind a cookie the browser still holds is sent the
+same way:
+`platform-web/src/proxy.ts` stamps each console request with its path,
+and the redirect reads it back. Each provider button, Google's and
+Apple's, posts the same path in its form body to
+`POST /v1/auth/login/{provider}`,
+which holds it with the login's state, so the provider round trip lands
+on it too.
+
+A CLI is signed in at `/console/device`, behind sign-in for the same
+reason, so the proxy and the return path above bring a signed-out
+visitor back to it with its code. The page shows the code,
+prefilled from the address, and one line naming whom approving signs
+the CLI in as. Approve, its one primary action, or Deny sends
+`POST /v1/auth/device/approval` on the person's session (ADR-0120), and
+a code garam holds nothing pending for is said beside it. No read
+answers a pending code's client name, so the page names none.
+`/console/sessions`, reached from the user menu, lists the person's
+browser and CLI sessions (`GET /v1/me/sessions`) with when each signed in
+and expires, marks the one the page was opened on, and revokes any
+after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking the
+current one signs that browser out. garam records no last use, so none
+is shown. The code is not a token: approving a code someone else
+started signs their CLI in as the approver, so the page says whom, and
+it sends no referrer, since the code can ride in its address.
+
+Where the token may appear is fixed:
+
+- **In the invitation link and the sign-in's own URLs only:** the
+  site's `/login?next=…`, `/register?next=…` and `/handoff?next=…`, and
+  the console's `/auth/sign-in?next=…` and `/auth/handoff?next=…`.
+  Every one is served or redirected to with `referrer: no-referrer`,
+  and a link carrying one does not prefetch. The invitation link is
+  the console's and the sign-in the site's, so a redirect between them
+  crosses origins (ADR-0131 §Consequences).
+- **Nowhere else:** in no redirect to an origin garam does not serve,
+  in no client storage, and in no other URL.
+
+No organization, group, project or user is addressed by its GRN
+anywhere in the interface. A policy's Cedar text and a role link's
+principal and resource name things by GRN, and the console shows them
+as written, which is content rather than addressing
+([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md)). The console shows names and addresses
+resources by the identifier segment the API's own paths take
+([ADR-0011](./adr/0011-console-shell.md),
+[ADR-0001](./adr/0001-grn-segments.md)).
+
+## How it reaches garam
+
+**One module.** `platform-web/src/lib/garam.ts` holds the only call to
+the backend anywhere under `platform-web/src/`, and
+`site-web/src/lib/garam.ts` under `site-web/src/`, each a configuration
+of `lib/platform-sdk-ts/`'s one client; every read and every Server
+Action goes through it. That is what makes the boundary checkable rather
+than asserted: one file to read to know everything the application asks
+for.
+
+**It words what it refuses.** A Server Action garam refused returns
+the sentence `platform-web/src/lib/refusal-copy.ts` writes for the
+answer's `reason` where garam sent one it documents, naming the place
+its `path` points at. Otherwise the sentence is the one for the HTTP
+status and `kind`, read for the operation that asked where the pair
+means something particular to it. It is never one matched from the
+English of `message`. That text reaches a person only quoted inside
+the generic sentence for a refusal nothing maps.
+
+**It checks what it hands back.** Every read gives the seam a parser
+for what `platform/api/openapi.yaml` says the operation carries, so a
+body that does not match is refused there rather than reaching a page as
+a field nothing proved. A parser may demand no key that operation does
+not carry either, so no field `platform/api/openapi.yaml` does not
+describe can be what the console refuses a body for. A value it can: a
+GRN field the console cannot read is refused here rather than thrown at
+whichever page reached it first. That refusal is a third answer beside
+the two the seam already has: a refusal is the backend deciding, an
+outage is the backend not answering, and this is the backend answering
+outside its own specification. Nothing downstream checks a field again.
+
+It is reached over two paths, and only one of them is the rewrite:
+
+- **The browser** reaches the backend under `/api/*` on this origin, so
+  the `garam_session` cookie stays same-origin and no CORS layer is
+  needed (ADR-0009). This is the path the OAuth round trip and the
+  provider sign-in link take.
+- **A server-side render** calls the configured address directly,
+  because it is not a browser and has no origin to keep. The rewrite
+  exists for the browser, not because it is how the application reads
+  data.
+
+Both read that address when the process starts, from `GARAM_API_URL`,
+so a published image holds none and a deployment sets it. The browser's
+path is a rewrite in each app's `src/proxy.ts`, not one in
+`next.config.ts`: a config rewrite is evaluated when `next build` runs
+and written into the standalone server, which is how an image used to
+reach only the api Service a release named `garam` renders
+([ADR-0056](./adr/0056-a-published-web-image-is-bound-to-the-release-name-garam-and-make-ci-checks-the-binding.md),
+superseded by [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)). The proxy drops the `/api` segment and
+sends the rest, query included, to the address, and streams the response
+back. With no address the production schema fails to parse and every
+request, the probes included, answers 500, so a pod without one is held
+out of service by its readiness probe.
+`make web-image-e2e` and `make site-image-e2e` run one image against two
+backends, and search the image for an address.
+`deploy/charts/garam/README.md` §Choosing a release name is
+authoritative for what a deployment sets.
+
+The address is server-side only and never reaches a browser. It is
+declared once, as a typed schema in `platform-web/src/env.ts`, parsed at
+import, which happens when the first request arrives and not when the
+process starts. The process stays up, and with no `GARAM_API_URL` every
+route answers 500, the probes included (ADR-0150;
+`platform/tests/image/web.sh` runs an image with none and expects a 5xx
+from `/api/healthz` and 500 from `/readyz`). That file is also the
+authority
+`make -C deploy/charts ci` reads the application's environment names
+from
+([ADR-0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)),
+so adding a variable here is a change the chart has to answer for.
+
+**A page asks what it offers.**
+`platform-web/src/lib/permission-check.ts` puts the actions a page
+offers to `checkPermissions` in one request through the seam above, and
+answers each one allowed, denied or unknown
+([api-surface.md](./api-surface.md) §What decides the rest). Unknown is
+an action the server answers it cannot decide, or a check that could not
+be asked or answered outside its contract; the last is logged on the
+server. What a page does with each answer is §What it does not decide.
+
+Sign-in state is read from the backend's `/v1/me` and never inferred from
+the cookie (ADR-0009).
+
+## How it reaches a control service
+
+**Its peer is the merged Operator wire.** The console's create, read
+and publish calls are the control routes at garam-agent-operator `dev`
+`8e11169334086f00225654de1a57d5f16006412f`: create (#244,
+`5e4680077f03c4a1c39ae0d1d65e1ffb203c9577`) and the template, profile
+and execution reads, template publication and CORS answer (#277,
+`5ef745aabdd152b988ef04b50d283fd094183380`). garam#1217 records a run
+against them. The operators' reports are `GET /v1/orgs/{org}/operators`
+at garam-agent-operator
+`ba691a69ad0612ff5653d2facce5668ea12cbec9` (#364). The console's calls
+are tested against a stub of that wire, with garam real:
+`platform-web/e2e/control-service.spec.ts` for the bot and template
+calls, and `platform-web/e2e/operators.spec.ts` for the reports. A
+recovery control is not built ([operators.md](./operators.md) §Delegated
+operation authority).
+
+**One module, in the browser.**
+`platform-web/src/lib/operation-authority.ts` holds the only call to a
+control service. The browser makes it, because the control service's
+CORS answer is what admits the console's origin; the console's own
+server never calls one.
+
+- **One authority per call.** A Server Action mints it through
+  `platform-web/src/lib/garam.ts` like any other write, and the browser
+  holds it only for that call: never in storage, a URL or a log line. It
+  is sent as `Authorization: Garam-Operation`, with no cookie, and a
+  redirect is an error rather than followed.
+- **The URL is built once.** It is the registered endpoint and the
+  route, and its `pathname + search` is the request target the
+  authority binds; the same object is what is sent, so nothing
+  normalizes one and not the other.
+- **Only the registered endpoint.** The console calls the endpoint an
+  administrator registered on the operator's page and no other
+  address. An operator with none is not reached.
+- **The model carries its embedding.** A template version names the
+  model's embeddings endpoint beside the model, absent where it names
+  none, and publishing from a version on screen sends it unchanged.
+  Which models need one is the control service's to decide and refuse
+  (garam-agent-operator ADR 0052 and ADR 0053 at
+  `8e11169334086f00225654de1a57d5f16006412f`); the console shows the
+  refusal.
+- **It words what it refuses.** A refusal reads the sentence
+  `platform-web/src/lib/control-refusal-copy.ts` writes for the `kind`
+  the control service named, or for the HTTP status where it named none,
+  read for the operation that asked where that means something
+  particular to it. A kind that file does not list, and a status it
+  does not map, read one fixed sentence saying what to try. The control
+  service's `message` is never shown. The kinds listed are the ones the
+  Operator documents for the routes the console calls, at the commits
+  that file cites. Nothing detects a kind the Operator adds later; the
+  fixed sentence is what a person reads for it.
+- **It answers in the section that asked.** A refused mint, a refused
+  call, an unreachable service and an answer outside the agreed wire
+  each disable that section's controls and say so. Teams, People,
+  Bots and every garam read stay as they are, because no other
+  section waits on a control service.
+
+## Design system
+
+**The foundation is built.** The tokens, fonts, theme, shell,
+primitives and page templates exist
+(`lib/design/src/styles/globals.css`, `lib/design/src/ui/`,
+`lib/design/src/components/`, `platform-web/src/components/`,
+`platform-web/src/app/console/_components/`). Each area's migration
+lands under epic #1366, in its plan's order. Areas on the design system
+are marked in the table above; until an area is, §What it serves
+describes it as it is.
+[ADR-0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md)
+holds the full decision and the reason for each part. This section is
+what a page owes once it is built on the system.
+
+**Roster is built in part.**
+[ADR-0113](./adr/0113-the-console-is-roster-one-policy-shaped-ui-where-people-and-agents-are-members.md)
+replaces ADR-0103's grouped sidebar, its set of pages and its hiding
+of a denied action, and
+[ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)
+replaces its Members list and its sidebar, which
+[ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
+replaces in turn, as
+[ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md)
+replaces that one. Built (§What it serves):
+
+- the sidebar, Home in place of the overview, and the palette that
+  finds objects and the page's actions;
+- People and Bots, two lists, each member's kind told by the shape
+  of its mark (`platform-web/src/components/member-mark.tsx`);
+- a uniform object header, the Detail template's mark and facts;
+- Your access on the pages of a bot, a person, a team, a project,
+  a policy and an operator
+  (`platform-web/src/app/console/_components/your-access.tsx`): one line
+  names what the caller may not do, and an expander holds each action's
+  grant, or the permission a denied one lacks and who holds it, never
+  the reason the inactive control already gives;
+- Places, and replacing the standalone host a bot runs on.
+
+Your access is asked in one permission check for the page's actions,
+which the page reads its own controls from too, then one explanation
+per action, in parallel, and who holds an action only where the
+service denied it, first page alone. It reads the grounds the policy
+service names from the organization down to the caller, names a
+policy the caller cannot read by its identifier alone, and falls back to the check's answer where an
+explanation fails. A bot's page makes 11 requests to garam, five
+of them Your access's: more where a hosted operator's control service is
+asked or an action is denied, beside the shell's own reads.
+
+Unbuilt:
+
+- a denied action kept visible as an inactive control everywhere:
+  People and Bots keep their denied actions so
+  (`platform-web/src/app/console/_components/inactive-button.tsx`), and
+  the other pages still leave theirs out;
+- replacing the host of a bot an operator holds, which its control
+  service performs (ADR-0107).
+
+Until those are, the role-aware rules below and under §What it does
+not decide are the console as it runs. The design page that drew
+Roster is reference material, not a specification, and none of its
+mockups is kept in this repository:
+https://claude.ai/artifact/6fgTkEzZgDxq8UBoHe9nsa (v2, §Roster and
+§Recommendation, read 2026-10-18). The visual system below stays as
+it is under Roster.
+
+- **Principles.** Content over chrome, one accent, mono and copyable
+  identifiers that are never a title, friction only for secrets and
+  destruction, keyboard first, Korean and English equally first-class,
+  and no raw server string on screen.
+- **Tokens.** These are oklch tokens on `@theme`, in light and dark:
+  - cool-grey neutrals;
+  - one indigo accent;
+  - ok, warn, danger and info status colours, the accent for work under
+    way, and status is always a dot plus a label.
+
+  Pretendard Variable is the UI face and Geist Mono the face for
+  identifiers, keys, JSON and timestamps. Radius grows from control to
+  card to dialog, density is 36px rows and 32px controls, icons are
+  Lucide at a 1.5 stroke, and motion is short, transform and opacity
+  only, and off under reduced motion. Page titles are 24px, tables and
+  secondary text 13px, a group title 13px semibold in normal case, and
+  the 12px caption is for number badges alone.
+
+- **Shell.** It is ADR-0011's shell, extended:
+  - a 64 pixel rail of organization badges with the app's settings and
+    the account at its foot, and a list column that opens on the organization's menu and
+    drills into an entry (ADR-0260);
+  - Roster's navigation (§What it serves);
+  - the command palette on its shortcut; there is no top bar and no
+    breadcrumb.
+
+- **Density.** A page shows a sentence of explanation only where its
+  action is not self-evident, and a one-line consequence lives in the
+  dialog that confirms the action: a dialog given a `command` and no
+  description says its consequence. Each page has one primary action,
+  at the end of its header row
+  (`platform-web/src/app/console/_components/page-header.tsx`). A table
+  keeps the columns a reader acts on (ADR-0116).
+- **Templates.** Every console page is a List, a Detail, a Settings
+  page or a Wizard, as ADR-0103 §Page templates lays each out. A
+  Detail page keeps every tab mounted and hides the inactive ones, so
+  what a person typed in a tab, a refusal and an inline outcome
+  included, is still there on return.
+- **Primitives and patterns.** A page composes the primitives
+  ADR-0103 lists rather than copying markup. It follows the patterns
+  for a secret shown once, a destructive action, lifecycle stages, the
+  operator onboarding wizard and feedback. Success
+  shows inline and an error attaches to its field, with no error
+  toasts. Every write confirmed in a dialog goes through
+  `platform-web/src/app/console/_components/action-dialog.tsx`, which
+  stays open until garam answers, keeps a refusal until it closes and,
+  for an act nothing undoes, asks for a typed name. A call garam's
+  answer never comes back from, such as a Server Action's own POST
+  answered 503 by a proxy, stays in that dialog, and in every other
+  dialog that submits through a Server Action, as a refusal saying garam
+  did not answer, so the change may or may not have been made and is to
+  be checked before trying again. It does not close as if cancelled
+  (`platform-web/src/lib/unsent-action.ts`, #1631).
+  A read garam refused is
+  said by `platform-web/src/app/console/_components/refused-read.tsx`,
+  in one wording.
+- **Component base.** shadcn/ui stays on Radix. Base UI is declined
+  for now, for the reasons ADR-0103 §Component base gives.
+
+## What it does not decide
+
+The boundary is as much of the responsibility as the contents.
+
+- **No authorization decision; it asks the server instead.**
+  `platform-web/src/proxy.ts` sends a request to `/console/*` carrying
+  no session cookie to the site's `/login`, and that is a fast path
+  rather than a gate: a cookie can be expired or revoked, so the
+  console verifies the session against `/v1/me`, and a 401 from any read
+  sends the visitor to sign in regardless. Every org-scoped decision
+  belongs to the policy service
+  ([ADR-0002](./adr/0002-iam-style-policy-model.md),
+  [authz.md](./authz.md)).
+  - **The console asks the server whether the caller may take an
+    action.** It asks through a permission-check API that answers
+    from the check enforcement runs: authz `Check`, or the policy
+    service's current decision for an action a mint, a delegation write
+    or a standalone host approval decides, asked as a probe so that a
+    check records no denial. It answers unknown only where a mint's check
+    allows and the grant is left to decide
+    ([api-surface.md](./api-surface.md) §What decides the rest). It
+    hides or disables what the answer denies. The server still
+    enforces every write, so a refusal that is reached still renders.
+  - **An unanswered check shows the control.** The console infers no
+    permission from a role it read
+    ([ADR-0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md) §Role-aware UI).
+  - **Asked once per page.** The API is `checkPermissions`, asked
+    through `platform-web/src/lib/permission-check.ts` (§How it reaches
+    garam). Each migrated page asks `checkPermissions` once for every
+    write it offers. A form on a page that does not ask, and that the
+    API will refuse, still renders and is refused.
+- **Mints no identity and holds no credential.** No GRN, no session, no
+  certificate, no invitation token originates here. The session is a
+  server-side row and the cookie carries an opaque token whose hash
+  alone is stored, so there is nothing here to read or forge
+  ([ADR-0005](./adr/0005-server-side-sessions.md)); an invitation is
+  the token itself, and possession is the whole of the claim
+  ([ADR-0006](./adr/0006-invitation-tokens.md)).
+- **Serves no secret's value.** No surface does, and
+  [ADR-0036](./adr/0036-a-secret-in-garam-is-a-reference-not-a-value.md)
+  names the console when it says so.
+- **Owns no schema.** `platform-web/src/types/api.ts` is generated from
+  `platform/api/openapi.yaml`, so a change to what an operation carries
+  starts in the specification and arrives here (ADR-0004, ADR-0019).
+- **Its probes read nothing outside the process.** Neither answer
+  reads the API or the filesystem, so a backend outage takes no replica
+  out of rotation
+  ([ADR-0023](./adr/0023-web-probes.md)). A process with no
+  `GARAM_API_URL` is not ready: every request, the probes included,
+  answers 500 (§How it reaches garam; ADR-0150). Reporting an outage
+  is the reading surfaces' job and not the probes': `/login`,
+  `/register` and every console section that reads render a notice in
+  place of what they could not fetch.
+- **Reaches no listener but one.** The machine listener is a separate
+  process on separate credentials
+  ([ADR-0017](./adr/0017-machine-process.md)); nothing here holds key
+  material or speaks to it, and bringing the application up locally
+  needs no certificate.
+
+## Its own toolchain and gate
+
+`make -C platform-web ci` is the gate, and `make ci` runs it with every
+other module's, so the one name covers both toolchains. In order:
+`install`, `format`, `lint` (which also typechecks), `test`, `build`,
+`check-gen`.
+
+Three things are outside it. `make -C platform-web e2e` runs the
+Playwright specs in `platform-web/e2e/` against a real built
+application, a real backend and a real Postgres, so it needs
+infrastructure the gate does not start. `make web-image-e2e`'s subject
+is the image a release publishes rather than this tree's application,
+and it runs that image, so it needs a container runtime the gate never
+asks for. `make install` is a prerequisite rather than a check.
+
+Tests are in two locations by decision, not by accident: Vitest owns
+the tests colocated under `platform-web/src/`, Playwright owns
+`platform-web/e2e/`, and each config names the other's territory so
+neither collects the other's files (ADR-0009,
+`docs/convention/stack-nextjs.md` §12. Testing — three layers, two
+locations).
+
+## Not established
+
+- **Whether a responsibility document is owed per domain or per index
+  entry.** `#605` records that the line defining what "Every domain or
+  concern has a responsibility document" binds
+  differs from the template garam adopted it from, and that the two
+  readings point at different files. This document is owed under
+  either, so nothing here turns on the answer, and nothing here
+  presumes one.
+- **The browser end of watching a bot.** garam's half is built and
+  [ADR-0022](./adr/0022-watching-an-agent.md) puts a browser at one end
+  of the stream, reading it as it arrives and seeing only from when it
+  opened. No console route opens one, so the view that ADR describes
+  does not exist yet, and where it would live is undecided.
+- **Which ADR holds the sign-in page's provider discovery.** The
+  behaviour is live and is stated under §What it serves.
+  [ADR-0010](./adr/0010-dev-auth-provider.md) decided it, and
+  [ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md)
+  superseded that ADR to remove the second provider without carrying
+  the discovery decision either way — so what the application does
+  rests on a decision whose ADR is superseded.
+  `site-web/src/features/auth/api/list-providers.ts` and
+  `site-web/src/app/(auth)/login/page.tsx` both cite ADR-0010 for it.
+- **What the application promises a visitor across versions.** Nothing
+  records it, and [api-surface.md](./api-surface.md) §Not decided
+  records the same absence for the API it calls.
+- **Who answers for a bot.** ADR-0113 leaves open whether a bot
+  carries an accountable person, as Entra Agent ID's sponsor does.
+  garam holds no such field, and since ADR-0118 no definition's
+  `definedBy` either, so a bot's page names nobody.
+- **Where the chat, documents, products and Store screens read from.**
+  Mockup 8 draws them in the organization's menu and the rail, and the
+  platform has no API for any of them, so the console offers no entry
+  for them until one exists
+  ([ADR-0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)).
+- **Where Home's feed and the shared timeline are read from.** Audit
+  records message sends alone, with no read route
+  ([audit.md](./audit.md)). Watching a bot keeps nothing
+  ([ADR-0022](./adr/0022-watching-an-agent.md)). Nothing records a
+  membership or policy change for a reader, so ADR-0113's
+  timeline has no source yet.
+
+## Decisions this rests on
+
+The decisions the state above is made of. An ADR that changes what the
+application serves, what it reaches, or what it may not decide belongs
+on this list, which is the quickest test of whether a change is one
+this document owes an update.
+
+These decide the application itself:
+
+- [ADR-0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md) — the Store on the
+- [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md) — files on an order, a kind and a duration, how a product is made, and whose turn an order waits for
+  rail: the shop window, a product, an order and my orders
+- [ADR-0009](./adr/0009-web-frontend.md) — a Next.js application in
+  `platform-web/` in this repository, reaching the API through a
+  same-origin `/api/*` rewrite, with three test layers
+- [ADR-0011](./adr/0011-console-shell.md) — the console is a sidebar
+  shell over `Organizations → organization → section`, and prints no
+  GRN
+- [ADR-0023](./adr/0023-web-probes.md) — the application answers the
+  same two probes as every other process, as route handlers, reading
+  nothing
+- [ADR-0072](./adr/0072-the-console-presents-a-group-as-a-team-with-a-page-of-its-own.md)
+  — the console names groups teams and members people, and a team has
+  a page of its own below the Teams section
+- [ADR-0074](./adr/0074-an-operator-carries-a-name-and-description-and-the-console-gives-it-a-page-of-its-own.md)
+  — operators are listed by name and have a page of their own below the
+  Places section, and the identifier stands beside a name wherever
+  the name alone could be ambiguous
+- [ADR-0075](./adr/0075-an-agent-is-started-from-a-template-copied-once-and-carries-a-name-of-its-own.md)
+  — a new bot starts from a template copied once
+- [ADR-0088](./adr/0088-garams-agent-templates-are-retired-read-only-and-not-imported.md)
+  — garam's own templates are retired records the console offers as no
+  start; since ADR-0116 it shows none of them
+- [ADR-0090](./adr/0090-garam-accepts-no-new-agent-definition-and-keeps-the-ones-it-holds.md)
+  — the console offers no form that sends garam a definition, and a
+  new bot is created through the control service
+- [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)
+  — garam holds no bot definition
+- [ADR-0119](./adr/0119-a-managed-agent-carries-a-display-name-on-its-own-record-set-at-creation-and-renamed-on-agent-rename.md)
+  — a bot carries the name the organization gave it, which the
+  console shows in place of its identifier where it has one
+- [ADR-0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md)
+  — one design system, of principles, tokens, shell, page templates,
+  primitives and patterns, and a console that asks the server what a
+  caller may do rather than rendering what it will refuse; the
+  foundation and the permission check are built, and the areas on the
+  design system are marked under §What it serves
+- [ADR-0113](./adr/0113-the-console-is-roster-one-policy-shaped-ui-where-people-and-agents-are-members.md)
+  — the console is Roster, one UI shaped by the caller's policies,
+  with a Home, people and bots as members, and a Your access panel
+  on every object page; it replaces ADR-0103's navigation, its set of
+  pages and its hiding of a denied action, and is built in part
+- [ADR-0116](./adr/0116-people-and-agents-are-listed-apart-under-organization-and-a-page-explains-only-what-is-not-self-evident.md)
+  — People and Bots are two lists under Organization, beside Teams,
+  Permissions, Operators, Hosts and Settings, and a page explains only
+  what is not self-evident, with one primary action; it supersedes
+  ADR-0113's Members list and its sidebar
+- [ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md)
+  — operators, hosts and app instances are one list of places; its
+  sidebar, which superseded ADR-0116's, is superseded by ADR-0224
+- [ADR-0224](./adr/0224-the-console-sidebar-is-chat-documents-and-bots-and-settings-holds-the-rest.md)
+  — the sidebar is Chat, Documents and Bots, and Settings holds every
+  other section; it supersedes ADR-0204's sidebar; its sidebar is
+  superseded by ADR-0260
+- [ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)
+  — the organization's menu is Cowork, Products, Bots and People, Admin
+  apart; Chat and Documents leave it; every icon from one Lucide set;
+  it amends ADR-0260's, ADR-0274's and ADR-0277's menu
+- [ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)
+  — Chat is the first entry of the organization's menu; it amends
+  ADR-0260's menu
+- [ADR-0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
+  — Documents is the second entry of the organization's menu; it amends
+  ADR-0260's menu
+- [ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)
+  — Documents' routes, section and `documents.*` words go, its documents
+  being Cowork pages, canvases and drawers; a canvas node is drawn page
+  by page and changed on the desktop; it amends ADR-0277 and ADR-0292
+- [ADR-0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)
+  — a canvas node is edited in Cowork with the desktop's Excalidraw
+  editor, opened by Edit canvas and saved over the version it opened;
+  `/excalidraw/fonts` serves its fonts; it supersedes ADR-0300's point 5
+- [ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)
+  — People shows presence dots and a person's Working on; it amends
+  ADR-0271's People
+- [ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)
+  — an active registered bot's page shows its dot and Working on; People
+  draws no dot on a bot
+- [ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)
+  — People and a bot's page show the bot's dot; the app-settings
+  gear sets the member's notifications
+- [ADR-0271](./adr/0271-admin-holds-an-overview-members-bots-and-requests-and-people-is-a-directory-of-the-organizations-people-and-bots.md)
+  — Admin lists Overview, Members, Bots and Requests; People is a
+  directory of people and bots; it amends ADR-0260's Admin
+- [ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)
+  — the console shows the chats in a dock and in the list column under
+  Chat; it amends ADR-0260's list column
+- [ADR-0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)
+  — the shell is a rail of organization badges and a list column that
+  opens on the organization's menu (Bots, People, Admin) and drills into
+  an entry; it supersedes ADR-0224's sidebar
+
+The rest bear on it without being about it:
+
+- [ADR-0001](./adr/0001-grn-segments.md) — the identifier segment is
+  what the API's paths take, which is what the console shows instead of
+  a GRN
+- [ADR-0002](./adr/0002-iam-style-policy-model.md) — the engine decides
+  every org-scoped request, so the interface decides none and asks the
+  server instead
+- [ADR-0004](./adr/0004-openapi-first-api.md) —
+  `platform/api/openapi.yaml` is the source of truth the client's types
+  are generated from
+- [ADR-0005](./adr/0005-server-side-sessions.md) — a session is a row
+  and the cookie carries only a token naming it
+- [ADR-0006](./adr/0006-invitation-tokens.md) — an invitation is a
+  single-use token, and possession is the claim
+- [ADR-0017](./adr/0017-machine-process.md) — the machine listener is a
+  separate process this application never reaches
+- [ADR-0019](./adr/0019-machine-openapi-spec.md) — one specification
+  per listener, so the generated client carries no operation it could
+  not call
+- [ADR-0021](./adr/0021-liveness-and-readiness.md) — what the two probe
+  paths mean, which ADR-0023 imports wholesale
+- [ADR-0022](./adr/0022-watching-an-agent.md) — a watch is opened and
+  closed by a browser, and the view is best effort rather than a record
+- [ADR-0028](./adr/0028-oauth-state-is-a-server-side-record.md) — the
+  callback a login lands on refuses a replayed state as unauthenticated
+- [ADR-0030](./adr/0030-the-login-write-rate-is-bounded-at-the-store.md)
+  — starting a login is refused once the live-state bound is reached,
+  which the login page has to render
+- [ADR-0035](./adr/0035-a-cross-organization-message-needs-both-organizations-consent.md)
+  — a message crossed an organization boundary only where both
+  organizations held a half of one relation, which was the Consents
+  section; [ADR-0321](./adr/0321-chat-is-between-a-person-and-a-bot-bots-message-each-other-through-the-inbox-and-the-message-server-marks-where-a-sender-stands.md) removes the relation and the
+  section
+- [ADR-0036](./adr/0036-a-secret-in-garam-is-a-reference-not-a-value.md)
+  — no surface serves a secret's value, the console named among them
+- [ADR-0039](./adr/0039-a-version-tag-publishes-both-images-to-the-accounts-registry.md)
+  — the application is one of the two published images; its API
+  address was baked in at build time and is now read at start
+- [ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
+  — a password is garam's own credential, `/register` is invitation
+  gated, and one refusal covers a wrong password and an unknown name
+- [ADR-0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
+  — the chart describes the deployment, and reads this application's
+  environment names from `platform-web/src/env.ts`
+- [ADR-0043](./adr/0043-a-workloads-account-is-named-by-a-value-and-the-chart-creates-none-by-default.md)
+  — the web workload carries an identity of its own and reads no
+  credential
+- [ADR-0044](./adr/0044-the-development-only-sign-in-provider-is-removed.md)
+  — the development-only sign-in button is gone, and local work has no
+  way in but real credentials or the e2e seed
+- [ADR-0045](./adr/0045-an-organization-registers-an-operator.md) — an
+  organization registers an operator, which is a cluster in Places
+- [ADR-0053](./adr/0053-an-agent-and-its-operator-report-state-on-the-machine-listener.md)
+  — an operator and a bot each report a state elsewhere, and the two
+  are what the Bots section reads and shows
+- [ADR-0056](./adr/0056-a-published-web-image-is-bound-to-the-release-name-garam-and-make-ci-checks-the-binding.md)
+  — the browser's `/api/*` address was fixed when the image was built;
+  it is now read when the process starts, so a published image is bound
+  to no release name; superseded by
+  [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)
+- [ADR-0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)
+  — a development build of this image is built from what the release
+  builds, and is told apart by its tag
+- [ADR-0094](./adr/0094-structural-rules-yield-only-to-what-a-framework-imposes.md)
+  — `structure.md` governs what a module under `platform-web/src/` may
+  import, so a feature reaches a sibling through its declared entry
+  points and the stack file no longer refuses that edge
+- [ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)
+  — that development build lives in `garam/console`, beside the
+  releases, and its tag tells the two apart
+- [ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md)
+  — the console reads and manages an organization's role links,
+  guardrails and permits through the relay, and the policy service
+  decides each write
+- [ADR-0176](./adr/0176-the-platform-relays-the-policy-services-audit-record-to-the-console-and-the-cli.md)
+  — the console shows the policy service's audit record as an Audit
+  section, offered unless the server denies `iam:audit.read`
+- [ADR-0173](./adr/0173-the-console-writes-role-links-guardrails-and-permits-through-the-relay.md)
+  — the console writes role links in a role form and guardrails and
+  permits in a Cedar editor, each write asked on the organization

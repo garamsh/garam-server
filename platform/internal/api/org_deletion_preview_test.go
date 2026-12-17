@@ -1,0 +1,210 @@
+package api_test
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// The preview answers what deleting the organization would take. Each
+// kind is given a different number of rows, so a field wired to the
+// wrong count fails here rather than reading plausibly: nine integers
+// of the same type are exactly what a mix-up hides in.
+func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	ownerGRN := userGRNOf("owner-sub")
+	orgGRN := orgGRNOf(slug)
+	f.permit(permission{ownerGRN, org.ActionOrgDelete})
+
+	ctx := testCtx(t)
+	// 1 group, 2 projects, 3 invitations. Creating the org already
+	// made the owner a member, so members reaches 2 with one more.
+	require.NoError(t, f.orgs.CreateGroup(ctx, org.NewGroup(
+		grn.New("root", org.ServiceTypeGroup, "g1"), "g1", orgGRN)))
+	for _, id := range []string{"p1", "p2"} {
+		require.NoError(t, f.orgs.CreateProject(ctx, org.NewProject(
+			grn.New("root", org.ServiceTypeProject, id), id, orgGRN)))
+	}
+	for _, tok := range []string{"t1", "t2", "t3"} {
+		require.NoError(t, f.orgs.CreateInvitation(ctx, org.NewInvitation(
+			tok, orgGRN, org.RoleMember, ownerGRN, time.Now().Add(time.Hour))))
+	}
+	memberGRN := userGRNOf("member-sub")
+	require.NoError(t, f.orgs.AddMember(ctx, org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
+
+	// 4 bots, 6 operators.
+	for range 4 {
+		g, err := bot.NewGRN(orgGRN)
+		require.NoError(t, err)
+		a, err := bot.New(g, orgGRN)
+		require.NoError(t, err)
+		require.NoError(t, f.bots.Create(ctx, a))
+	}
+	for _, id := range []string{"o1", "o2", "o3", "o4", "o5", "o6"} {
+		registerOperator(t, f, slug, id)
+	}
+
+	// 8 policies. The policy service owns them and the relay returns the
+	// whole list.
+	relay := &storedPolicies{listed: make([]policyrelay.Policy, 8)}
+	f.server.WithPolicyRelay(relay)
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := decodeBody[apigen.OrgDeletionPreview](t, rec)
+	assert.Equal(t, []grn.GRN{orgGRN}, relay.listedFor, "the policies are read of the organization being deleted")
+
+	assert.Equal(t, 1, body.Counts.Groups)
+	assert.Equal(t, 2, body.Counts.Projects)
+	assert.Equal(t, 2, body.Counts.Members)
+	assert.Equal(t, 3, body.Counts.Invitations)
+	assert.Equal(t, 8, body.Counts.Policies)
+	assert.Equal(t, 4, body.Counts.Bots)
+	assert.Equal(t, 6, body.Counts.Operators)
+}
+
+// The preview names what deleting destroys by counts alone. An
+// organization an earlier release gave a certificate authority is
+// answered like any other: the table is gone (ADR-0121), so the answer
+// carries no field for one.
+func TestGetOrgDeletionPreview_CarriesNoCertificateAuthority(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgDelete})
+	slug := createOrg(t, f, owner, "acme")
+	f.server.WithPolicyRelay(&storedPolicies{})
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, []string{"counts"}, slices.Collect(maps.Keys(body)),
+		"counts is the whole answer")
+}
+
+// The preview is the delete's own permission, so a member who may read
+// the organization still may not read what deleting it would take. The
+// owner's 200 is the control: without it the 403 would hold for any
+// reason at all, a missing org among them.
+func TestGetOrgDeletionPreview_OwnerOnly(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	member := f.sessionCookieFor(t, "member-sub", "Member")
+	slug := createOrg(t, f, owner, "acme")
+	orgGRN := orgGRNOf(slug)
+	ownerGRN := userGRNOf("owner-sub")
+	memberGRN := userGRNOf("member-sub")
+	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
+	f.permit(
+		permission{ownerGRN, org.ActionOrgDelete},
+		permission{memberGRN, org.ActionOrgRead},
+		permission{memberGRN, org.ActionOrgMemberList},
+	)
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", member)
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, "permission_denied", decodeBody[apigen.Error](t, rec).Kind)
+
+	// The member can read the organization itself, so what refused the
+	// preview is the delete permission and not the membership.
+	rec = f.do(t, "GET", "/orgs/"+slug, "", member)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	f.server.WithPolicyRelay(&storedPolicies{})
+	rec = f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+// An organization that does not exist is refused rather than answered
+// with zeros. Zeros would read as an organization holding nothing,
+// which is a different fact from there being no organization. The
+// refusal is 403 and not 404 because membership is the precondition
+// and a missing organization has no members, which is the answer a
+// non-member gets too (ADR-0011).
+//
+// The organization that does exist is the control: it is previewed by
+// the same caller in the same test, so the refusal above is the
+// missing organization and not a permission the fixture never granted.
+func TestGetOrgDeletionPreview_MissingOrgIsNotZero(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	ownerGRN := userGRNOf("owner-sub")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(permission{ownerGRN, org.ActionOrgDelete})
+
+	rec := f.do(t, "GET", "/orgs/nosuchorg/deletion-preview", "", owner)
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, "permission_denied", decodeBody[apigen.Error](t, rec).Kind)
+
+	f.server.WithPolicyRelay(&storedPolicies{})
+	rec = f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+// A zero in the preview means the organization holds none of that
+// kind, and never that the caller may not see them. The delete does
+// not consult a per-kind permission — the cascade takes every row
+// whatever the caller could list — so a preview that filtered by one
+// would under-report what the deletion destroys, which is the failure
+// this operation exists to prevent.
+//
+// The caller here is permitted `iam:org.delete` and nothing else. The
+// control is the bots route in the same test: it needs
+// `iam:bot.read`, this caller is refused it, and the preview still
+// counts the bots. Without that refusal the non-zero count would be
+// consistent with the permission simply having been granted.
+//
+// The empty kind is asserted beside the counted ones, so both meanings
+// of zero are read together rather than one standing for both.
+func TestGetOrgDeletionPreview_ZeroMeansEmptyNotUnauthorized(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	orgGRN := orgGRNOf(slug)
+	ownerGRN := userGRNOf("owner-sub")
+	// Only the delete. No iam:bot.read, no iam:operator.read.
+	f.permit(permission{ownerGRN, org.ActionOrgDelete})
+
+	ctx := testCtx(t)
+	registerOperator(t, f, slug, "op-unseen")
+	botGRN, err := bot.NewGRN(orgGRN)
+	require.NoError(t, err)
+	a, err := bot.New(botGRN, orgGRN)
+	require.NoError(t, err)
+	require.NoError(t, f.bots.Create(ctx, a))
+
+	// The control: this caller may not list bots.
+	rec := f.do(t, "GET", "/orgs/"+slug+"/bots", "", owner)
+	require.Equal(t, http.StatusForbidden, rec.Code,
+		"the caller must genuinely lack iam:bot.read for the count below to prove anything")
+
+	f.server.WithPolicyRelay(&storedPolicies{})
+	rec = f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := decodeBody[apigen.OrgDeletionPreview](t, rec)
+
+	// Counted although the caller may not list them: the delete takes
+	// them regardless, so the preview names them regardless.
+	assert.Equal(t, 1, body.Counts.Bots, "bots are counted without iam:bot.read")
+	assert.Equal(t, 1, body.Counts.Operators)
+
+	// A real zero, from an organization that holds none of these.
+	assert.Zero(t, body.Counts.Groups, "zero here is nothing-there")
+	assert.Zero(t, body.Counts.Projects)
+	assert.Zero(t, body.Counts.Invitations)
+	assert.Zero(t, body.Counts.Policies)
+}

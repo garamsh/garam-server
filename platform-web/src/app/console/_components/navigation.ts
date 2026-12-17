@@ -1,0 +1,325 @@
+import {
+  Blocks,
+  Bot,
+  FolderGit2,
+  House,
+  Inbox,
+  Mail,
+  LayoutDashboard,
+  LayoutGrid,
+  MessagesSquare,
+  Package,
+  Server,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { MessageKey } from "@/lib/messages";
+
+/** An organization as the console shows it: its slug and name, never its GRN. */
+export type ConsoleOrg = { slug: string; name: string };
+
+/** One entry of the org-scoped navigation. */
+export type ConsoleSection = {
+  /** Path segment below the organization; empty for Home. */
+  segment: string;
+  /** The catalogue key of the section's name. */
+  label: MessageKey;
+  icon: LucideIcon;
+  /**
+   * The actions reading what the section lists. The list column leaves the
+   * section out where the server denies every one; Home has none and is
+   * always listed.
+   */
+  reads?: readonly string[];
+  /**
+   * Present on a section whose entries each have a page of their own
+   * below it. A section whose identifiers may be `NEW_ITEM` itself has
+   * no create page, so that segment stays an entry's.
+   */
+  items?: {
+    /** Pages below an entry's own page, each a segment of its own. */
+    pages?: readonly ConsoleItemPage[];
+    /**
+     * Present where an entry holds entries of its own, each with a
+     * page of its own below the entry's.
+     */
+    children?: true;
+  };
+};
+
+/** A page below one entry's page, such as an operator's setup. */
+export type ConsoleItemPage = { segment: string };
+
+/** The segment below an item section that opens its create page. */
+export const NEW_ITEM = "new";
+
+/** The org-scoped sections, in the palette's order. */
+export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
+  { segment: "", label: "nav.home", icon: House },
+  {
+    segment: "overview",
+    label: "nav.overview",
+    icon: LayoutDashboard,
+    reads: ["iam:org.read"],
+  },
+  {
+    segment: "projects",
+    label: "nav.projects",
+    icon: FolderGit2,
+    reads: ["iam:project.read"],
+    items: {},
+  },
+  {
+    segment: "agents",
+    label: "nav.bots",
+    icon: Bot,
+    reads: ["iam:bot.read"],
+    items: {},
+  },
+  {
+    // The personal bots members registered with the organization
+    // (ADR-0251), each with where it runs and its isolation.
+    segment: "registered-bots",
+    label: "nav.registeredBots",
+    icon: Bot,
+    reads: ["iam:bot.read"],
+    items: {},
+  },
+  {
+    segment: "people",
+    label: "nav.people",
+    icon: UserRound,
+    reads: ["iam:org.member-list"],
+    items: {},
+  },
+  {
+    segment: "members",
+    label: "nav.members",
+    icon: UserRound,
+    reads: ["iam:org.member-list"],
+  },
+  {
+    // The bots the organization asked members to create (ADR-0257).
+    segment: "requests",
+    label: "nav.requests",
+    icon: Inbox,
+    reads: ["iam:bot.request"],
+  },
+  {
+    // The mail an administrator sent to every member (ADR-0282). Reading
+    // one's own mail asks for no permission of its own; the section is
+    // listed to whoever may read the organization, which every member may.
+    segment: "mail",
+    label: "nav.mail",
+    icon: Mail,
+    reads: ["iam:org.read"],
+  },
+  {
+    // What the organization's members and bots say to each other (ADR-0274).
+    segment: "chat",
+    label: "nav.chat",
+    icon: MessagesSquare,
+    reads: ["iam:chat.read"],
+    items: {},
+  },
+  {
+    // The organization's tree of drawers and pages (ADR-0287, ADR-0288).
+    segment: "cowork",
+    label: "nav.cowork",
+    icon: LayoutGrid,
+    reads: ["iam:document.read"],
+    items: {},
+  },
+  {
+    // The products an organization makes and sells (ADR-0266).
+    segment: "products",
+    label: "nav.products",
+    icon: Package,
+    reads: ["iam:product.read"],
+    items: {},
+  },
+  {
+    segment: "teams",
+    label: "nav.groups",
+    icon: UsersRound,
+    reads: ["iam:group.read"],
+    items: {},
+  },
+  {
+    segment: "settings",
+    label: "nav.settings",
+    icon: Settings,
+    reads: ["iam:org.read"],
+  },
+  {
+    // Where bots run: clusters, PCs and app instances on one list
+    // (ADR-0204). A cluster has a page of its own below it.
+    segment: "places",
+    label: "nav.places",
+    icon: Server,
+    reads: ["iam:operator.read", "iam:bot.read", "iam:app.read"],
+    // A cluster's identifier is typed, and `new` is one: registering
+    // stays on the list page rather than taking that segment
+    // (ADR-0074). `connect` is its setup and `keys` is reserved beside
+    // it; both sit below an identifier, so neither takes one
+    // (ADR-0074).
+    items: {
+      pages: [{ segment: "connect" }],
+    },
+  },
+  {
+    segment: "apps",
+    label: "nav.apps",
+    icon: Blocks,
+    reads: ["iam:app.read"],
+    // An installation is named by its app's slug, and each of its
+    // instances by the identifier garam minted (ADR-0192).
+    items: {
+      children: true,
+    },
+  },
+  {
+    segment: "permissions",
+    label: "nav.permissions",
+    icon: ShieldCheck,
+    reads: ["iam:policy.read"],
+    // A policy's identifier is the platform's `p-` or `link-` one, so
+    // `new` takes none; `new-version` sits below an identifier.
+    items: {
+      pages: [{ segment: "new-version" }],
+    },
+  },
+  {
+    segment: "audit",
+    label: "nav.audit",
+    icon: ScrollText,
+    reads: ["iam:audit.read"],
+  },
+];
+
+/**
+ * Where a console pathname sits in the console's structure. `item` is
+ * the segment below a section that has item pages: `NEW_ITEM` for its
+ * create page, or an entry's identifier.
+ */
+export type ConsoleLocation =
+  | { kind: "orgs" }
+  | { kind: "new-org" }
+  | {
+      kind: "org";
+      org: string;
+      section: ConsoleSection;
+      item?: string;
+      itemPage?: ConsoleItemPage;
+      /** The identifier of the entry below `item`, where the section nests entries. */
+      child?: string;
+    }
+  | { kind: "invitation" }
+  | { kind: "device" }
+  | { kind: "sessions" }
+  | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
+  | { kind: "unknown" };
+
+/** The URL of a section inside an organization; "" is Home. */
+export function orgHref(org: string, segment: string): string {
+  return segment ? `/console/orgs/${org}/${segment}` : `/console/orgs/${org}`;
+}
+
+/**
+ * Reads the shell's position out of the pathname. The shell renders in
+ * a layout, which does not re-render on navigation, so every part that
+ * marks the current route derives it from the live pathname instead.
+ */
+export function parseConsolePath(pathname: string): ConsoleLocation {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] === "console" && segments[1] === "store") {
+    return storeLocation(segments.slice(2));
+  }
+  if (segments[0] !== "console" || segments.length > 7) {
+    return { kind: "unknown" };
+  }
+  if (segments[1] === "invitations") return { kind: "invitation" };
+  if (segments.length === 2 && segments[1] === "device") {
+    return { kind: "device" };
+  }
+  if (segments.length === 2 && segments[1] === "sessions") {
+    return { kind: "sessions" };
+  }
+  if (segments[1] !== "orgs") return { kind: "unknown" };
+  if (segments.length === 2) return { kind: "orgs" };
+  if (segments[2] === "new") return { kind: "new-org" };
+
+  const segment = segments.length >= 4 ? segments[3] : "";
+  const section = CONSOLE_SECTIONS.find((item) => item.segment === segment);
+  if (!section) return { kind: "unknown" };
+  if (segments.length === 7) {
+    // A product's order, which the maker reads below the product.
+    if (segment !== "products" || segments[5] !== "orders") {
+      return { kind: "unknown" };
+    }
+    return { kind: "org", org: segments[2], section, item: segments[4] };
+  }
+  if (segments.length === 6) {
+    if (section.items?.children) {
+      return {
+        kind: "org",
+        org: segments[2],
+        section,
+        item: segments[4],
+        child: segments[5],
+      };
+    }
+    const itemPage = section.items?.pages?.find(
+      (page) => page.segment === segments[5],
+    );
+    if (!itemPage) return { kind: "unknown" };
+    return {
+      kind: "org",
+      org: segments[2],
+      section,
+      item: segments[4],
+      itemPage,
+    };
+  }
+  if (segments.length === 5) {
+    if (!section.items) return { kind: "unknown" };
+    return { kind: "org", org: segments[2], section, item: segments[4] };
+  }
+  return { kind: "org", org: segments[2], section };
+}
+
+/** The Store's pages below `/console/store` (ADR-0272). */
+function storeLocation(rest: string[]): ConsoleLocation {
+  if (rest.length === 0) return { kind: "store", page: "browse" };
+  if (rest.length === 2 && rest[0] === "products") {
+    return { kind: "store", page: "product" };
+  }
+  if (rest.length === 1 && rest[0] === "orders") {
+    return { kind: "store", page: "orders" };
+  }
+  if (rest.length === 2 && rest[0] === "orders") {
+    return { kind: "store", page: "order" };
+  }
+  return { kind: "unknown" };
+}
+
+/**
+ * Whether the location is inside an organization the caller's list,
+ * read in full, does not hold. A list the API did not answer (`null`)
+ * says nothing either way.
+ */
+export function isUnknownOrg(
+  location: ConsoleLocation,
+  orgs: readonly ConsoleOrg[] | null,
+): boolean {
+  return (
+    location.kind === "org" &&
+    orgs !== null &&
+    !orgs.some((org) => org.slug === location.org)
+  );
+}

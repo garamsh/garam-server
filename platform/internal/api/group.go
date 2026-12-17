@@ -1,0 +1,322 @@
+package api
+
+import (
+	"net/http"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// CreateGroup creates a group in the org. Requires the admin role.
+func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionGroupCreate); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.GroupCreate
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Name == "" {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "name is required"))
+		return
+	}
+	roles, err := scopedRoles(body.Roles)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	id, err := randomHex(8)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	gr := org.NewGroup(groupGRN(orgSlug, id), body.Name, orgGRN(orgSlug), roles...)
+	if err := s.orgs.CreateGroup(r.Context(), gr); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), orgGRN(orgSlug).String(),
+		policyfeed.Entity{Type: policyfeed.TeamType, ID: gr.GRN.String()},
+		scopedLinkMark(gr.GRN.String())); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, groupToAPI(gr))
+}
+
+// ListGroups lists the org's groups, or with member=me those the
+// caller belongs to, leaving out each group whose own read the caller
+// is denied. Requires the member role.
+func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListGroupsParams) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, org.ActionGroupRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, listfilter.MaxPageSize)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var groups []*org.Group
+	switch {
+	case params.Member == nil:
+		groups, err = s.orgs.ListGroups(r.Context(), orgGRN(orgSlug), p.Filter())
+	case *params.Member == apigen.GroupMemberMe:
+		groups, err = s.orgs.ListMemberGroups(r.Context(), orgGRN(orgSlug), u.GRN, p.Filter())
+	default:
+		err = errorx.New(errorx.KindInvalidArgument, "member is me or absent")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	groups, next := listfilter.Cut(groups, p, func(gr *org.Group) listfilter.Cursor { return listfilter.Cursor{ID: gr.GRN.String()} })
+	groups, err = visible(s, r, c, org.ActionGroupRead, groups, func(gr *org.Group) grn.GRN { return gr.GRN })
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.GroupPage{Groups: make([]apigen.Group, 0, len(groups)), NextPageToken: next}
+	for _, gr := range groups {
+		out.Groups = append(out.Groups, groupToAPI(gr))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetGroup returns a group of the org. Requires the member role.
+func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupRead); err != nil {
+		writeError(w, err)
+		return
+	}
+	gr, err := s.orgs.GetGroup(r.Context(), groupGRN(orgSlug, groupSlug))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, groupToAPI(gr))
+}
+
+// UpdateGroup renames a group. Requires the admin role.
+func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupUpdate); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.GroupPatch
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Name != nil && *body.Name == "" {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
+		return
+	}
+	roles, err := scopedRoles(body.Roles)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	gr, err := s.orgs.UpdateGroup(r.Context(), groupGRN(orgSlug, groupSlug), org.GroupPatch{Name: body.Name, Roles: roles})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// Only a body that wrote the roles waits on the scoped link: a
+	// rename asks nothing of the policy service, and an older mark of
+	// the group that was set aside is not its answer to give.
+	if body.Roles != nil {
+		if err := s.awaitScoped(r.Context(), orgGRN(orgSlug).String(), gr.GRN.String()); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, groupToAPI(gr))
+}
+
+// DeleteGroup removes a group. Requires the admin role.
+func (s *Server) DeleteGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupDelete); err != nil {
+		writeError(w, err)
+		return
+	}
+	ctx, raised := s.recording(r.Context())
+	if err := s.orgs.DeleteGroup(ctx, groupGRN(orgSlug, groupSlug)); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, orgGRN(orgSlug).String()); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListGroupMembers lists a group's members. Requires the member role.
+func (s *Server) ListGroupMembers(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupMemberList); err != nil {
+		writeError(w, err)
+		return
+	}
+	g := groupGRN(orgSlug, groupSlug)
+	// A missing group must 404 rather than list as empty.
+	if _, err := s.orgs.GetGroup(r.Context(), g); err != nil {
+		writeError(w, err)
+		return
+	}
+	members, err := s.orgs.ListGroupMembers(r.Context(), g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, memberRefs(members))
+}
+
+// AddGroupMember adds a member to a group. Requires the admin role.
+func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupMemberAdd); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.MemberRef
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	member, err := grn.Parse(body.MemberGrn)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.orgs.AddGroupMember(r.Context(), groupGRN(orgSlug, groupSlug), member); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), orgGRN(orgSlug).String(), memberMark(member)...); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// RemoveGroupMember removes a member from a group. Requires the admin
+// role.
+func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug, memberGRN apigen.MemberGrn) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupMemberRemove); err != nil {
+		writeError(w, err)
+		return
+	}
+	member, err := grn.Parse(memberGRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.orgs.RemoveGroupMember(r.Context(), groupGRN(orgSlug, groupSlug), member); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitMarks(r.Context(), orgGRN(orgSlug).String(), memberMark(member)...); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// groupGRN builds the GRN of a group owned by the org. The org
+// segment scopes the identifier, so a group of another org is not
+// addressable through that org's paths.
+func groupGRN(orgSlug, groupSlug string) grn.GRN {
+	return grn.New(orgSlug, org.ServiceTypeGroup, groupSlug)
+}
+
+func groupToAPI(g *org.Group) apigen.Group {
+	return apigen.Group{
+		Grn:    g.GRN.String(),
+		Name:   g.Name,
+		OrgGrn: g.Organization.String(),
+		Roles:  rolesToAPI(g.Roles),
+	}
+}
+
+// scopedRoles validates the roles a group or project grants its own
+// members and renders them for the domain. A nil field leaves the
+// roles unchanged; an empty array clears them.
+func scopedRoles(roles *apigen.ScopedRoles) ([]string, error) {
+	if roles == nil {
+		return nil, nil
+	}
+	out := make([]string, 0, len(*roles))
+	for _, r := range *roles {
+		role, err := org.ParseRole(string(r))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, string(role))
+	}
+	return out, nil
+}
+
+// rolesToAPI renders group or project roles for the wire.
+func rolesToAPI(roles []string) apigen.ScopedRoles {
+	out := make(apigen.ScopedRoles, 0, len(roles))
+	for _, r := range roles {
+		out = append(out, apigen.Role(r))
+	}
+	return out
+}
+
+// memberRefs renders group or project member GRNs for the wire.
+func memberRefs(members []grn.GRN) []apigen.MemberRef {
+	out := make([]apigen.MemberRef, 0, len(members))
+	for _, m := range members {
+		out = append(out, apigen.MemberRef{MemberGrn: m.String()})
+	}
+	return out
+}

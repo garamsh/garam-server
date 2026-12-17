@@ -1,0 +1,349 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/cobra"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrequestpg "github.com/garamsh/garam-server/platform/internal/botrequest/postgres"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/keyfile"
+	"github.com/garamsh/garam-server/platform/internal/modelkey"
+	modelkeypg "github.com/garamsh/garam-server/platform/internal/modelkey/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam-server/platform/internal/watch"
+	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// newServeAPICommand constructs `garam serve api`: the OpenAPI HTTP
+// backend. Its decisions come from the policy service (ADR-0146).
+func newServeAPICommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "api",
+		Short: "Serve the OpenAPI HTTP backend",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return serveAPI(cmd)
+		},
+	}
+}
+
+func serveAPI(cmd *cobra.Command) error {
+	ctx, stop := serveSignalContext(cmd.Context())
+	defer stop()
+
+	obs, err := newObservability(serviceAPI)
+	if err != nil {
+		return err
+	}
+
+	pool, err := openPool(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	google, err := googleProvider(ctx, authn.GoogleConfig{
+		ClientID:     envOr(envGoogleClientID, ""),
+		ClientSecret: envOr(envGoogleClientSecret, ""),
+		RedirectURL:  envOr(envGoogleRedirectURL, ""),
+	})
+	if err != nil {
+		return err
+	}
+	apple, err := appleProvider(ctx, appleSettings{
+		clientID:    envOr(envAppleClientID, ""),
+		teamID:      envOr(envAppleTeamID, ""),
+		keyID:       envOr(envAppleKeyID, ""),
+		keyFile:     envOr(envApplePrivateKeyFile, ""),
+		redirectURL: envOr(envAppleRedirectURL, ""),
+	})
+	if err != nil {
+		return err
+	}
+
+	// A user's delegated authority is the policy service's decision
+	// (ADR-0146), so a process without one does not start.
+	decisions, relay, closePolicy, err := dialPolicyClients()
+	if err != nil {
+		return err
+	}
+	defer closePolicy()
+
+	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
+	if err != nil {
+		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
+	}
+	cookieSecure, err := envBool(envCookieSecure, "true")
+	if err != nil {
+		return err
+	}
+	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envMachineTokenURL))
+	}
+	providers := []authn.Provider{}
+	if google != nil {
+		providers = append(providers, google)
+	}
+	if apple != nil {
+		providers = append(providers, apple)
+	}
+	// A watch is a subscription a browser opens here, and the events it
+	// reads were forwarded to the machine listener, which is another
+	// process (ADR-0017): this one learns of them over the relay and by
+	// no other route. A process holding no stream delivers nothing, so
+	// receiving runs where the streams are and nowhere else. Losing it
+	// leaves the live view dark and every durable path untouched
+	// (ADR-0022).
+	watches, err := watch.NewService(watchpg.New(pool), watchpg.NewRelay(pool), watch.Config{})
+	if err != nil {
+		return err
+	}
+	go func() {
+		// A stopped relay is an error only when the stop was not asked
+		// for: shutdown cancels ctx.
+		if err := watches.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			obs.logger.Error("turn event relay stopped", slog.String("error", err.Error()))
+		}
+	}()
+
+	sessions := authnpg.NewSessionStore(pool)
+	issuer, err := identityIssuer(sessions, obs.logger)
+	if err != nil {
+		return err
+	}
+	usagePolicy, err := botUsagePolicy()
+	if err != nil {
+		return err
+	}
+	// One store keeps the app system's records and an instance's
+	// credentials, another what is declared on an instance and what it
+	// reports.
+	apps := apppg.New(pool)
+	bots := botpg.New(pool)
+	// A change of a bot's availability, written by the machine process,
+	// wakes the polls this one holds (ADR-0197).
+	availabilityWakes := bot.NewWakes()
+	go botpg.ListenAvailability(ctx, bots, availabilityWakes, func(err error, in time.Duration) {
+		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
+	})
+	documents := documentpg.New(pool)
+	modelKeys, err := modelKeyService(pool)
+	if err != nil {
+		return err
+	}
+	srv := api.NewServer(
+		userpg.New(pool),
+		orgpg.New(pool),
+		botpg.NewExecutionStore(pool),
+		operatorpg.New(pool),
+		watches,
+		sessions,
+		authnpg.NewOAuthStateStore(pool),
+		authnpg.NewPasswordCredentialStore(pool),
+		authnpg.NewPasswordAttemptStore(pool),
+		providers,
+		decisions,
+		NewAuthorityService(pool, decisions),
+		NewStandaloneService(pool, decisions),
+		api.Config{
+			SessionTTL:   ttl,
+			CookieSecure: cookieSecure,
+			TokenURL:     tokenURL,
+		},
+	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
+		WithEventAudit(auditpg.NewEventStore(pool)).
+		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
+		WithIdentity(issuer).
+		WithPolicyRelay(relay).
+		WithApps(apps, apps, bots, bots, bots).
+		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
+		WithBotUsage(bots, usagePolicy).
+		WithRegistrations(registrationpg.New(pool)).
+		WithBotRequests(botrequestpg.New(pool)).
+		WithProducts(productpg.New(pool)).
+		WithChat(chatpg.New(pool)).
+		WithOrgEvents(orgeventpg.New(pool)).
+		WithPresence(presencepg.New(pool)).
+		WithCowork(documents).
+		WithMarket(productpg.New(pool)).
+		WithModelKeys(modelKeys)
+
+	// A meeting's start wakes the registered bots it names (ADR-0295).
+	go srv.WakeMeetings(ctx, meetingWakeEvery)
+
+	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
+	if err != nil {
+		return err
+	}
+	defer stopDelivery()
+	srv.WithFeed(gate)
+
+	addr := envOr(envHTTPAddr, ":8080")
+	httpSrv := apiServer(addr, obs.apiHandler(srv, health.Database(pool)))
+	obs.logger.Info("serving api", slog.String("addr", addr))
+	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
+}
+
+// modelKeyService is the service that seals an organization's model
+// keys for the clusters GARAM_MODEL_KEY_CLUSTERS_FILE names (ADR-0307),
+// or nil where it names none, which answers the routes unavailable.
+func modelKeyService(pool *pgxpool.Pool) (*modelkey.Service, error) {
+	path := envOr(envModelKeyClustersFile, "")
+	if path == "" {
+		return nil, nil
+	}
+	clusters, err := modelkey.LoadClusters(path)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envModelKeyClustersFile))
+	}
+	return modelkey.NewService(modelkeypg.New(pool), clusters), nil
+}
+
+// meetingWakeEvery is how often `serve api` takes the meetings' wakes
+// whose time came, so a bot is woken at most this long after its
+// meeting starts (ADR-0295).
+const meetingWakeEvery = 30 * time.Second
+
+// apiServer is the listener `serve api` answers on. It closes each
+// connection after one response rather than keeping it alive. The
+// console's `/api` rewrite reaches it through a pool whose idle
+// sockets never time out and which ignores a Keep-Alive hint, so a
+// request reusing a socket as the read deadline closes it was reset
+// and answered 500 (#1428). The race is removed rather than narrowed:
+// a longer IdleTimeout only moves it.
+func apiServer(addr string, handler http.Handler) *http.Server {
+	srv := &http.Server{
+		Addr:        addr,
+		Handler:     handler,
+		ReadTimeout: requestReadTimeout,
+	}
+	srv.SetKeepAlivesEnabled(false)
+	return srv
+}
+
+// apiHandler is everything `serve api` answers on its one port: the
+// spec operations, and /metrics and the two probes beside them.
+//
+// The generated router matches before the middleware runs, so the log
+// line can name the route rather than the path. The last middleware
+// listed is the outermost, so recovery runs inside the logging and a
+// panic becomes the 500 the line reports. recoverPanics is outermost of
+// all, so every route the mux carries is answered rather than dropped,
+// and the body bound sits under it for the same reason: one wrapping
+// covers every route rather than each decoder in turn.
+func (o *observability) apiHandler(srv apigen.ServerInterface, deps ...health.Dependency) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", o.metricsHandler())
+	health.Register(mux, deps...)
+	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+		BaseRouter:  mux,
+		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
+		// A parameter the router cannot bind is refused before any
+		// handler runs, so this is the only place the surface's own
+		// error body reaches that refusal.
+		ErrorHandlerFunc: api.BindingError,
+	})
+	return o.recoverPanics(http.MaxBytesHandler(otelhttp.NewHandler(handler, serviceAPI), maxRequestBody))
+}
+
+// envBool reads a boolean environment variable, taking the fallback
+// when it is unset. A value it cannot read is refused rather than
+// defaulted: an unreadable value would otherwise land on false, and for
+// GARAM_COOKIE_SECURE that is the weaker setting.
+func envBool(key envName, fallback string) (bool, error) {
+	b, err := strconv.ParseBool(envOr(key, fallback))
+	if err != nil {
+		return false, errorx.Wrap(err, string(key), errorx.KindInvalidArgument)
+	}
+	return b, nil
+}
+
+// appleSettings is Sign in with Apple's configuration as the
+// environment gives it: the key as a path, read only once all four
+// values are present.
+type appleSettings struct {
+	clientID, teamID, keyID, keyFile, redirectURL string
+}
+
+// appleProvider resolves the Apple sign-in provider: nil unless it is
+// configured. The five values are set together or not at all, as
+// Google's are: a provider without its redirect URL would register and
+// then fail at Apple on the first sign-in. The key is read under the key file rule (ADR-0015)
+// and parsed at construction, so a key that cannot sign stops startup
+// rather than the first sign-in; no error names its bytes.
+func appleProvider(ctx context.Context, cfg appleSettings) (authn.Provider, error) {
+	set := 0
+	for _, v := range []string{cfg.clientID, cfg.teamID, cfg.keyID, cfg.keyFile, cfg.redirectURL} {
+		if v != "" {
+			set++
+		}
+	}
+	if set == 0 {
+		return nil, nil
+	}
+	if set != 5 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY_FILE and APPLE_REDIRECT_URL are set together or not at all")
+	}
+	key, err := keyfile.Read(cfg.keyFile)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envApplePrivateKeyFile))
+	}
+	p, err := authn.NewAppleProvider(ctx, authn.AppleConfig{
+		ClientID:    cfg.clientID,
+		TeamID:      cfg.teamID,
+		KeyID:       cfg.keyID,
+		PrivateKey:  key,
+		RedirectURL: cfg.redirectURL,
+	})
+	if err != nil {
+		return nil, errorx.Wrap(err, "apple provider")
+	}
+	return p, nil
+}
+
+// googleProvider resolves the Google sign-in provider: nil unless the
+// credentials are configured. OIDC discovery runs at construction, so
+// a registered provider has already reached its issuer — a process
+// without outbound connectivity pays that round trip only when sign-in
+// through Google was asked for, and a discovery failure stops startup
+// rather than the first sign-in. One credential without the other is a
+// misconfiguration, not half a provider.
+func googleProvider(ctx context.Context, cfg authn.GoogleConfig) (authn.Provider, error) {
+	if cfg.ClientID == "" && cfg.ClientSecret == "" {
+		return nil, nil
+	}
+	if cfg.ClientID == "" || cfg.ClientSecret == "" {
+		return nil, errorx.New(errorx.KindInvalidArgument, "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set together or not at all")
+	}
+	p, err := authn.NewGoogleProvider(ctx, cfg)
+	if err != nil {
+		return nil, errorx.Wrap(err, "google provider")
+	}
+	return p, nil
+}

@@ -1,0 +1,474 @@
+# No value here is a secret, and none may become one. Every credential is
+# named as a Secret the cluster already holds (ADR-0015).
+#
+# `<workload>.serviceAccount.name` is the account that workload runs as,
+# taken verbatim. The chart composes none: another repository owns the
+# role bound to that subject, so a name composed here would move the
+# subject whenever a deployment renamed its release (ADR-0043). No name
+# leaves the workload on the namespace `default`, and `create` renders
+# the object under the name given and refuses the render without one.
+# Annotations are how a cloud role binds to an account, and the chart
+# holds none. They reach an account this chart creates, so setting them
+# under `create: false` is refused: there is no object to carry them and
+# a dropped annotation is a role that never arrives.
+#
+# Both default to off. An account nothing uses is a subject the next
+# reader takes for one that was needed, and an annotated one is worse:
+# it makes a consumer assume a role that does not exist, which fails at
+# runtime rather than at apply.
+
+image:
+  # Every tag and every repository is required. The version a
+  # deployment runs is its own to name, and a default would go on naming
+  # one release after the next lands (ADR-0039). The registry is its own
+  # to name too, so no repository carries a default: a deployment sets
+  # each to `<registry>/garam/<image>`, the path a release publishes
+  # under in the registry OCI_REGISTRY names. An empty one renders
+  # `image: :<tag>`, which no registry resolves and `helm lint`
+  # accepts, so the render refuses it as it refuses a missing tag.
+  #
+  # A digest is optional and renders after the tag, never in place of
+  # it, so the tag goes on naming the version and the digest decides
+  # which bytes that name resolves to — see the README, §Pinning a
+  # version.
+  #
+  # `runAsUser` and `runAsGroup` are the account the image declares,
+  # written as numbers because a kubelet resolves a name to none. They
+  # sit under the image rather than under a workload because the
+  # account is the image's: four of the five workloads run the server
+  # image, so a deployment running it under another account moves one
+  # pair rather than four.
+  server:
+    repository: ""
+    tag: ""
+    digest: ""
+    # `USER garam`, the uid and gid deploy/local/Dockerfile creates.
+    runAsUser: 10001
+    runAsGroup: 10001
+  web:
+    repository: ""
+    tag: ""
+    digest: ""
+    # `USER node`, the uid and gid the node base image carries
+    # (deploy/local/Dockerfile.web).
+    runAsUser: 1000
+    runAsGroup: 1000
+  # The policy service (ADR-0130), whose image
+  # deploy/local/Dockerfile.policy builds. Its `USER policy` is the uid
+  # that file creates, and the gid its `adduser` gives with it. No
+  # release publishes this repository yet, so the tag a deployment
+  # names is a build it pushed itself.
+  policy:
+    repository: ""
+    tag: ""
+    digest: ""
+    runAsUser: 10001
+    runAsGroup: 10001
+  # The site (ADR-0131), built from the same Dockerfile as `web` with
+  # `APP=site-web`, so it runs as the same account.
+  site:
+    repository: ""
+    tag: ""
+    digest: ""
+    runAsUser: 1000
+    runAsGroup: 1000
+  pullPolicy: IfNotPresent
+  # Secret names, never a credential. How a node obtains the one the
+  # registry requires is the deployment's to decide.
+  pullSecrets: []
+
+database:
+  # The Secret holding the connection string, and its key. One DSN,
+  # consumed as-is.
+  secretName: ""
+  secretKey: uri
+
+# What an organization may use of the default bot cluster a calendar
+# month (UTC), in bot-hours, and the share of it at which the
+# organization is warned (ADR-0237). Both go to the api, which answers
+# the usage, and to the machine listener, which counts it. defaultHours
+# is the limit of every organization that has none of its own: 100
+# bot-hours is one bot running about four days, a conservative free
+# allowance that a deployment raises or lowers here, and that
+# `garam bot-usage limit <org> <hours>` replaces for one organization.
+# Emptying defaultHours meters nothing, which a deployment with no
+# default cluster does.
+botUsage:
+  defaultHours: 100
+  warnPercent: 80
+
+api:
+  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
+  # deployment with one schedulable Node sets one; zero is refused.
+  replicas: 2
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  sessionTTL: 168h
+  # Assumes a TLS-terminating proxy in front of `serve api` and the web
+  # app. Without one a browser rejects the cookie over plain HTTP:
+  # nothing refuses at startup, every page renders, and sign-in never
+  # sticks — see the README, §Exposure is the cluster owner's.
+  cookieSecure: true
+  # Set all of these or none of them. Setting any one makes the rest
+  # required: garam refuses to start holding one half of the credential,
+  # so the render refuses first rather than installing a release whose
+  # sign-in method is silently absent.
+  google:
+    clientId: ""
+    redirectUrl: ""
+    clientSecret:
+      secretName: ""
+      secretKey: ""
+  # Sign in with Apple (ADR-0235), set all of these or none of them, as
+  # Google's. clientId is the Services ID, teamId the Apple developer
+  # team, keyId the Sign in with Apple key's ID; none is a credential.
+  # The key itself, the .p8 file, is a Secret reference: the pod copies
+  # it into a file only its own account reads (ADR-0015), and garam
+  # signs each client secret with it. redirectUrl is the Services ID's
+  # registered return URL.
+  apple:
+    clientId: ""
+    teamId: ""
+    keyId: ""
+    redirectUrl: ""
+    privateKey:
+      secretName: ""
+      key: AuthKey.p8
+  # The garam-run clusters an organization's model key is sealed for
+  # (ADR-0307). secretName names a Secret holding clusters.json, the
+  # clusters file, and ca.crt, tls.crt and tls.key, the Machine API's
+  # root and garam's caller certificate and key, which the file names
+  # under /run/garam/model-keys. Empty leaves model keys unavailable.
+  modelKeys:
+    secretName: ""
+  # Delivers the policy feed to the policy service (ADR-0140), which is
+  # a required part of every deployment (ADR-0146), so the rest are
+  # required and the render refuses a partial setting. None of these
+  # carries a secret: the signing key arrives as a file something the
+  # deployment runs writes, as the process's UID and readable by it
+  # alone — see the README, §Delivering the policy feed. The feed
+  # itself is off by default in the binary.
+  policy:
+    # The policy service's host:port, which serves TLS. Empty names the
+    # service this chart deploys, `<release>-garam-policy:8443`, and
+    # the certificate it serves must name that host.
+    address: ""
+    # The `iss` of the tokens garam signs for it. The policy service
+    # trusts the same value, so it is the one value for both.
+    tokenIssuer: ""
+    # The Secret holding the PEM root the policy service's certificate
+    # is verified against, and its key.
+    caSecretName: ""
+    caKey: ca.crt
+    # The RSA signing key, one of two ways. `signingKey` names the
+    # Secret holding it and the key it is under, and the pod copies it
+    # to an owner-only file in memory (README §Delivering the policy
+    # feed).
+    # `signingKeyFile` is where in the api container the key is read
+    # from when the deployment writes it there instead. Set one.
+    signingKey:
+      secretName: ""
+      key: signing.pem
+    signingKeyFile: ""
+  # Annotations on the api pod, for whatever the deployment uses to put
+  # the signing key file there, such as OpenBao Agent's injector.
+  podAnnotations: {}
+  resources: {}
+
+# garam's own OIDC issuer and the first-party services' keys
+# (ADR-0141, ADR-0129). Both are off while empty, as the binary leaves
+# them. No value here carries a secret: the service keys file holds
+# public keys only.
+identity:
+  # The issuer's identity: an https URL with a lowercase host, no empty
+  # port, the path /api and no trailing slash, compared byte for byte by
+  # every verifier, so keep it for the deployment's life. It is the
+  # address the browser listener answers at, such as
+  # https://garam.garam.sh/api. Set, it renders on both `serve api` and
+  # `serve machine`, signed with the key `api.policy.signingKeyFile` and
+  # `machine.policy.signingKeyFile` name, and the render refuses what
+  # the binary refuses at start: another spelling, a value equal to
+  # `machine.issuer`, a value that differs from `api.policy.tokenIssuer`
+  # (the policy service trusts one issuer), or no signing key file. It
+  # is not `machine.issuer`, the message issuer.
+  issuer: ""
+  # Each first-party service's public keys: a JSON object from a service
+  # name to its JWKS, read by `serve machine` on every authentication
+  # (ADR-0129). The Secret holding it and the key it is under. Off while
+  # `secretName` is empty. It holds no secret, and arrives as a Secret
+  # all the same, as every other file this chart mounts does: see the
+  # README, §The identity issuer. Set, `machine.tokenUrl` must end in
+  # /oauth/token, which the binary requires.
+  serviceKeys:
+    secretName: ""
+    key: service-keys.json
+  # Where the platform's apps run, by app slug, each a `server` (an
+  # https URL) and the `audience` its tokens carry, such as
+  # {codehub: {server: https://codehub.example.com, audience: codehub}}.
+  # Read by `serve machine` (ADR-0207). Empty registers none.
+  appDeployments: {}
+  # Where each platform app publishes its public keys: a map from its
+  # slug to an https URL answering a JSON Web Key Set, which `serve
+  # machine` fetches and caches. A slug named here is read from its URL
+  # and not from `serviceKeys`. Off while empty. Set,
+  # `machine.tokenUrl` must end in /oauth/token, which the binary
+  # requires. The certificate behind a URL is verified against the
+  # image's system roots.
+  serviceJwksUrls: {}
+
+# The policy service (ADR-0146): a process that decides every request
+# the listeners take and stores an organization's policies. Its
+# database is its own, and its image is `image.policy`.
+policy:
+  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
+  # deployment with one schedulable Node sets one; zero is refused.
+  replicas: 2
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  database:
+    # The Secret holding its connection string, and its key. One DSN,
+    # consumed as-is, and not `database`'s.
+    secretName: ""
+    secretKey: uri
+  # The public half of the platform's signing key, as a JWKS file
+  # (ADR-0138): the Secret it is read from and the key it is under.
+  # The deployment writes it, and the service reads it once at start,
+  # so replacing it is a rollout. It is public, so it is projected as
+  # it is.
+  jwks:
+    secretName: ""
+    key: jwks.json
+  # The certificate and key the service serves TLS under, from one
+  # Secret. The key reaches the process as the owner-only file it
+  # requires (ADR-0015): the pod copies it as `machine`'s does, from
+  # `machine.copyImage`. The chart generates neither, and the
+  # certificate names the host `api.policy.address` resolves to.
+  tls:
+    secretName: ""
+    certKey: tls.crt
+    keyKey: tls.key
+  resources: {}
+
+# Applies the policy service's migrations to its database.
+policyMigrate:
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  resources: {}
+
+# Turns the feed to the policy service on after an install or an upgrade
+# (`migrate.policyFeed`). It holds an account of its own: the Job needs
+# the database and nothing else, so it shares none with `migrate`.
+policyFeed:
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  # Empty, the Job takes `migrate.resources`: it reads the same database
+  # and needs no more than a migration does. Set it to size the hook alone.
+  resources: {}
+
+machine:
+  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
+  # deployment with one schedulable Node sets one; zero is refused.
+  replicas: 2
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  # The listener's certificate and key, the garam server root that
+  # signed them, and the key-encryption key: the Secret each is read
+  # from and the key it is under. The chart generates none of them: a
+  # regenerated key-encryption key opens no key already sealed under
+  # the first (ADR-0016, ADR-0104), and one authority signs the pair and
+  # nothing else (ADR-0040).
+  #
+  # `secretName` is where a file is read from unless that file names a
+  # Secret of its own. What issues the pair and what holds the
+  # key-encryption key are different systems, and one Secret carrying
+  # all four is a layout rather than a requirement — see the README,
+  # §Key material and secrets.
+  keyMaterial:
+    secretName: ""
+    certKey: tls.crt
+    certSecretName: ""
+    keyKey: tls.key
+    keySecretName: ""
+    serverRootKey: server-root.pem
+    serverRootSecretName: ""
+    kekKey: ca-kek.hex
+    kekSecretName: ""
+  # How long a bot access token garam mints is accepted (ADR-0100). The
+  # bot's operator mints the next between two thirds and three quarters
+  # of the lifetime, so a quarter of it is the margin a Secret's
+  # propagation into the bot's Pod has to fit in. The binary refuses the
+  # start outside twenty minutes and twenty-four hours.
+  botAccessTokenLifetime: 1h
+  # How many registrations an app's instances, a connected cluster's
+  # connector among them, may send from one address a minute, counted
+  # before the token is read, so a throttled request spends nothing
+  # (ADR-0184, REG-8; ADR-0192). The binary's
+  # own default is 10, and it refuses 0, so a deployment always has a
+  # bound; a conformance run raises it rather than waiting it out.
+  instanceRegistrationLimit: 10
+  # The L4 proxies in front of the listener, as addresses and CIDR
+  # ranges (ADR-0200). A connection from one must open with a PROXY
+  # protocol header (v1 or v2), whose source address is the client's
+  # for the per-address bounds and the request log; a connection from
+  # any other peer must not send one. TLS is still terminated here, so
+  # the proxy forwards the bytes (ADR-0040). Empty reads no header, and
+  # the peer is the client. The binary refuses an entry that is neither
+  # an address nor a range.
+  trustedProxies: []
+  # The issuer every message signature names (ADR-0101): an identity,
+  # compared byte for byte. It must resolve and reach this listener only
+  # where `tokenUrl` below names another host (ADR-0214).
+  # Prefer a stable name the deployment owns, such as the dev cluster's
+  # https://machine.dev.garam.sh, and keep it for the deployment's life.
+  # An https URL with a lowercase host, no empty port, no path and no
+  # trailing slash. A verifier fetches the key set from its own
+  # keys-url, where it reaches this listener, and not from this value.
+  # Required; the binary refuses any other shape at startup.
+  issuer: ""
+  # The operator exchange's token endpoint (ADR-0102): this listener's
+  # /oauth/token as a caller outside the cluster names it, such as
+  # https://machine.dev.garam.sh/oauth/token. It renders on both
+  # `serve api` and `serve machine` from this one value. Every
+  # keyed operator names it as its audience byte for byte, so keep it
+  # for the deployment's life. It is not `issuer` above, the message
+  # issuer, under whose name the endpoint is also accepted, and answered
+  # to a registration where the hosts differ (README, ADR-0214).
+  # Empty renders nothing: `serve api` then issues no operator key (409
+  # key_issuance_unconfigured) and `serve machine` answers the exchange
+  # 503. Set, the render refuses what the binary refuses at startup: an
+  # https URL with a host and no user information, query or fragment.
+  # No private key passes through this value or any other here.
+  tokenUrl: ""
+  # Every send is the policy service's decision (ADR-0168), so this
+  # listener reaches it as `serve api` does, by `api.policy`'s address,
+  # issuer and root. Only the signing key's path is its own: where in
+  # the machine container the RSA key is read from: copied there from
+  # the Secret `signingKey` names, as `api.policy.signingKey` is, or
+  # written there by something the deployment runs
+  # (`machine.podAnnotations` asks an injector for it). Set one; the
+  # listener refuses to start without a key.
+  policy:
+    signingKey:
+      secretName: ""
+      key: signing.pem
+    signingKeyFile: ""
+  # Runs the copy that gives the process a file it owns, here and in
+  # the policy service's pod. The garam image is scratch and carries no
+  # shell. Pinned by digest, the reference
+  # deploy/local/minikube/garam.yaml already uses.
+  #
+  # Nothing proposes a bump for it: Dependabot's docker and helm
+  # ecosystems descend only into keys named `image` or `repository`, and
+  # this is neither. No scheduled review is named for it either; naming
+  # no mover of its own, it is the PM's to move under AGENTS.md §Roles.
+  #
+  # The container that runs it renders no `imagePullPolicy`, and
+  # `image.pullPolicy` above is not it: that value names the two garam
+  # images, and this reference is a digest, so which of the policies a
+  # kubelet applies cannot change what runs.
+  copyImage: alpine:3.24.1@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+  # Holds the message signing keys in an OpenBao or Vault Transit key
+  # the deployment supplies, instead of sealing them under the
+  # key-encryption key (ADR-0104). Off while `address` is empty; set,
+  # the CA Secret, the token file and the key are required, and the
+  # render refuses a partial setting. None of these carries a secret:
+  # the token arrives as a file something the deployment runs writes
+  # and renews, as the process's UID and readable by it alone — see the
+  # README, §Message signing keys in OpenBao Transit.
+  transit:
+    # OpenBao's https base URL.
+    address: ""
+    # The Transit mount and the ecdsa-p256 key under it.
+    mount: transit
+    signingKey: ""
+    # The Secret holding the PEM root OpenBao's certificate is verified
+    # against, and its key.
+    caSecretName: ""
+    caKey: ca.crt
+    # Where in the machine container the token file is read from.
+    tokenFile: ""
+  # Annotations on the machine pod, for whatever the deployment uses to
+  # put the Transit token file there, such as OpenBao Agent's injector.
+  podAnnotations: {}
+  # Reaches both of this pod's containers, the copy above and the process
+  # it prepares for. A quota and a QoS class are each read across every
+  # container of a pod, so one figure here covers both — see the README,
+  # §Values a deployment must supply.
+  resources: {}
+
+web:
+  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
+  # deployment with one schedulable Node sets one; zero is refused.
+  replicas: 2
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  # The address the web process reaches `serve api` on, read at runtime
+  # as the `/api/*` target and by every server-side render. The image
+  # holds none, so any Service name serves — see the README, §Values
+  # a deployment must supply.
+  apiUrl: ""
+  # Where the site is served (ADR-0131): a visitor without a session is
+  # sent there to sign in. Read when a request arrives, not when the
+  # image was built.
+  siteUrl: ""
+  resources: {}
+
+# The landing page and the way in (ADR-0131), a Next.js app beside the
+# console.
+site:
+  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
+  # deployment with one schedulable Node sets one; zero is refused.
+  replicas: 2
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  # As `web.apiUrl`: read at runtime as the `/api/*` target and by
+  # every server-side render.
+  apiUrl: ""
+  # Where the console is served. Every address under `/console`, and
+  # a signed-in visitor, is sent there.
+  consoleUrl: ""
+  # Where the release storage is served (ADR-0231): the download page
+  # reads `index.json` under it. Empty, the page says no release is
+  # published yet.
+  releasesUrl: ""
+  # The package signing key's fingerprint the download page shows.
+  # Defaults to the public one of the key release packages are signed
+  # with (ADR-0322); a deployment overrides it only to sign with
+  # another key. Empty, the page links the issue that publishes it.
+  signingKeyFingerprint: "316A510DE4AEFE154CBD340202891D015243F346"
+  resources: {}
+
+migrate:
+  serviceAccount:
+    name: ""
+    create: false
+    annotations: {}
+  resources: {}
+  # Run `garam policy-feed ensure` after every install and upgrade, so
+  # the feed to the policy service is on without a manual step, a
+  # database restored with it off included (ADR-0240). It runs as
+  # `policyFeed.serviceAccount` and with `policyFeed.resources`. Set it false where an
+  # operator switches the feed by hand.
+  policyFeed: true
+  # Seconds the hook may run, retries included, before Kubernetes stops
+  # it and the install or upgrade fails instead of waiting for ever.
+  policyFeedDeadlineSeconds: 300
+  # Seconds each migration Job (the server's and the policy service's)
+  # may run, retries included, before Kubernetes stops it and the
+  # upgrade fails instead of waiting for ever. A migration that is
+  # legitimately long needs a larger value; a positive whole number.
+  deadlineSeconds: 1800

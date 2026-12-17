@@ -1,0 +1,288 @@
+name: release
+
+# Action pins take the form ci.yml states.
+
+# ADR-0039 fixes this trigger: a merge to `main` publishes nothing, so
+# the registry holds released versions and no build residue. It is also
+# the only trigger the registry credential admits: the secrets
+# OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD live in the GitHub
+# environment `releases`, which only `v*` tags may use, so a run on any
+# other ref gets no credential. The registry itself is the repository
+# variable OCI_REGISTRY (host or host/prefix); no address is written in
+# this file.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: read-all
+
+# No concurrency group, and the absence is the guard rather than a
+# `cancel-in-progress: false` that would read like one. A group cancels
+# a pending run of that group when a newer one queues behind it,
+# whichever way that key is set, so a release tag could publish
+# nothing; and a run cancelled between two pushes leaves the version
+# half-published, which only the next version repairs (ADR-0039
+# §Consequences).
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    permissions:
+      # A job's block replaces the workflow's rather than adding to it.
+      # This job writes nothing back to the repository; id-token mints
+      # the OIDC token the keyless cosign signatures are signed with.
+      contents: read
+      id-token: write
+    environment: releases
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      make-latest: ${{ steps.version.outputs.make_latest }}
+      registry: ${{ steps.registry.outputs.registry }}
+      registry-host: ${{ steps.registry.outputs.host }}
+      server-digest: ${{ steps.push.outputs.server-digest }}
+      console-digest: ${{ steps.push.outputs.console-digest }}
+      site-digest: ${{ steps.push.outputs.site-digest }}
+      policy-digest: ${{ steps.push.outputs.policy-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+
+      # ADR-0157: until launch a release is `v0.1.0-dev.N`,
+      # `v0.1.0-rc.N` or `v0.1.0`, and the image tag is that tag
+      # without the `v` (ADR-0039). The trigger admits every `v*`,
+      # and the repositories are IMMUTABLE, so any other tag is
+      # refused by tooling/release-version.sh rather than published
+      # under a name nothing can take back. The same script says how
+      # the release is marked, so this file matches no tag itself. The
+      # tag name reaches the shell through the environment.
+      - id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(tooling/release-version.sh "$REF_NAME")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tooling/release-version.sh --marks "$REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # The commit the build reads, taken from the checked-out tree
+      # rather than from `github.sha`. The two agree on this trigger —
+      # a tag push carries the commit the tag names — and what the
+      # image records is what was compiled, so it is read from what
+      # was compiled. A run reaching here on another ref, or a
+      # checkout given one, then records the commit it built rather
+      # than the one the event mentioned.
+      - id: revision
+        run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The registry and its credential come from configuration alone
+      # (tooling/registry-config.sh): the variable OCI_REGISTRY and the
+      # secrets OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD. A value
+      # that is unset fails the job here, after the version guard and
+      # before any build, naming what is missing.
+      - id: registry
+        env:
+          OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
+          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+        run: tooling/registry-config.sh
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # `load: true` is what leaves anything to push: the builder
+      # docker/setup-buildx-action selects takes the `docker-container`
+      # driver, whose result stays in a build cache `docker push` cannot
+      # reach, and `load` writes each image into the runner's image
+      # store. `push: false` defers every push to the step below, which
+      # pushes no image unless all four were built (ADR-0039
+      # §Consequences, tooling/image-push.sh).
+      - id: server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/local/Dockerfile
+          platforms: linux/amd64
+          provenance: mode=max
+          sbom: true
+          push: false
+          load: true
+          # IMAGE_REVISION and IMAGE_VERSION reach
+          # org.opencontainers.image.revision and …version through
+          # the ARG/LABEL pair each Dockerfile ends with, so a build
+          # of the same file outside this workflow records them the
+          # same way. What a label carries is what the build claimed
+          # rather than a property of the bytes — nothing derives it
+          # from the layers. Both values are resolved per run, which
+          # is why tooling/image-build.sh names them and passes
+          # neither (#1020).
+          build-args: |
+            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
+            IMAGE_VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
+
+      - id: console
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/local/Dockerfile.web
+          platforms: linux/amd64
+          provenance: mode=max
+          sbom: true
+          push: false
+          load: true
+          # No address is passed: the `/api/*` target is read from
+          # `GARAM_API_URL` when the container starts, so a published
+          # image is bound to no release name.
+          build-args: |
+            APP=platform-web
+            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
+            IMAGE_VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
+
+      - id: site
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/local/Dockerfile.web
+          platforms: linux/amd64
+          provenance: mode=max
+          sbom: true
+          push: false
+          load: true
+          # The site reaches `/api/*` as the console does, from
+          # `GARAM_API_URL` at start.
+          build-args: |
+            APP=site-web
+            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
+            IMAGE_VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
+
+      - id: policy
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/local/Dockerfile.policy
+          platforms: linux/amd64
+          provenance: mode=max
+          sbom: true
+          push: false
+          load: true
+          build-args: |
+            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
+            IMAGE_VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+
+      # All four images are in the runner's image store and no
+      # repository has been written to yet. Each reference is named
+      # again here rather than read off the step that built it: the
+      # `tags:` above are also what tooling/image-build.sh parses to
+      # build the same four on a pull request (#870), so they stay
+      # written out, and a rename reaching one site and not the other
+      # fails this step before it pushes anything.
+      - id: push
+        env:
+          SERVER: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
+          CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
+          SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
+          POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+        run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
+
+      # Keyless cosign signatures on the four images. Each signature
+      # names the digest image-push.sh recorded rather than the tag, so
+      # it binds to the bytes that were pushed; the digest is the bare
+      # `sha256:…` image-push.sh writes to GITHUB_OUTPUT. The signature
+      # is written back to the registry with the credential
+      # docker/login-action left in the docker config, and the OIDC
+      # token comes from the job's id-token permission.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - env:
+          SERVER: ${{ steps.registry.outputs.registry }}/garam/server@${{ steps.push.outputs.server-digest }}
+          CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console@${{ steps.push.outputs.console-digest }}
+          SITE: ${{ steps.registry.outputs.registry }}/garam/site@${{ steps.push.outputs.site-digest }}
+          POLICY: ${{ steps.registry.outputs.registry }}/garam/policy@${{ steps.push.outputs.policy-digest }}
+        run: |
+          cosign sign --yes "$SERVER"
+          cosign sign --yes "$CONSOLE"
+          cosign sign --yes "$SITE"
+          cosign sign --yes "$POLICY"
+
+  # The chart is published beside the images, under the release's
+  # version, to the configured registry (README §Pinning a version). A job of
+  # its own, and `release` does not wait for it: a registry that refuses
+  # the chart must not hold back the release. Its failure is the whole
+  # report of that, and re-running the job publishes the chart. The
+  # credential is the images' own.
+  chart:
+    needs: images
+    runs-on: ubuntu-24.04
+    outputs:
+      chart-tag: ${{ needs.images.outputs.version }}
+      chart-digest: ${{ steps.push.outputs.chart-digest }}
+    permissions:
+      contents: read
+    environment: releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: platform/go.mod
+      # helm pushes with the credential this step leaves in the docker
+      # config.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ needs.images.outputs.registry-host }}
+          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+      - id: push
+        env:
+          CHART_REGISTRY: ${{ needs.images.outputs.registry }}
+          CHART_VERSION: ${{ needs.images.outputs.version }}
+        run: make -C deploy/charts chart-publish
+
+  release:
+    needs: images
+    runs-on: ubuntu-24.04
+    permissions:
+      # The release is the only thing this workflow writes back.
+      contents: write
+    steps:
+      # Checked out only for tooling/record-runner-image.sh, so the
+      # job's write token is kept out of .git/config: nothing here
+      # needs git to hold it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tooling/record-runner-image.sh
+
+      # ADR-0039: the release records each image's digest alongside its
+      # tag, so a consumer that would rather pin a digest reads one here
+      # instead of discovering it.
+      #
+      # `prerelease` and `make_latest` are inputs of this action's
+      # v3.0.4 (its action.yml): a `-dev.N` or `-rc.N` release is a
+      # pre-release and not latest, and `v0.1.0` is the first one
+      # marked latest (ADR-0157). Both values come from
+      # tooling/release-version.sh. The action states that a
+      # pre-release cannot be set as latest.
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          prerelease: ${{ needs.images.outputs.prerelease }}
+          make_latest: ${{ needs.images.outputs.make-latest }}
+          body: |
+            ${{ needs.images.outputs.registry }}/garam/server:${{ needs.images.outputs.version }}
+            ${{ needs.images.outputs.server-digest }}
+
+            ${{ needs.images.outputs.registry }}/garam/console:${{ needs.images.outputs.version }}
+            ${{ needs.images.outputs.console-digest }}
+
+            ${{ needs.images.outputs.registry }}/garam/site:${{ needs.images.outputs.version }}
+            ${{ needs.images.outputs.site-digest }}
+
+            ${{ needs.images.outputs.registry }}/garam/policy:${{ needs.images.outputs.version }}
+            ${{ needs.images.outputs.policy-digest }}

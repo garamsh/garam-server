@@ -1,0 +1,616 @@
+# What a deployment must give each garam process
+
+For each of the four images, what any deployment must provide and what
+the process does with it, read off the source, so that a deployment that
+is not the Helm chart is written from this document.
+
+`garam serve authz`, the earlier policy engine, is removed
+([ADR-0177](./adr/0177-the-earlier-policy-engine-its-serve-command-its-protobuf-module-and-its-tables-are-removed.md)),
+and with it `GARAM_AUTHZ_ADDR`, `GARAM_GRPC_ADDR` and
+`GARAM_METRICS_ADDR`: no entry below lists them. Entries that cite a
+line of `serve.go`, `machine.go`, `cli.go` or `shutdown.go` cite the
+commit below, and those files have changed since.
+
+Every claim holds at commit
+`210b58da3bcdf9b4e3fd5346dca01a74f9d80e4e`, read from the files cited,
+and is not checked against any later one. The exception is the
+`GARAM_TRANSIT_*` entries for `serve machine`: they follow the change
+of #1833 (ADR-0152), whose line numbers differ from that commit's in
+`machine.go` and `platform/internal/message/transit`.
+
+## Contents
+
+- What it is
+- Reading the entries
+- The images
+- garam/server: serve api
+- garam/server: serve machine
+- garam/server: migrate
+- garam/console
+- garam/site
+- garam/policy: serve and migrate
+- Public names
+- codehub as a caller
+- Databases
+- Secrets and key material
+- Not established
+
+## What it is
+
+This document owns what each process needs from its surroundings that
+is not a value the chart sets. It uses no orchestrator's terms and maps
+none of this onto any deployment kind.
+
+- Every value, default and rendered mount a deployment sets stays in
+  `deploy/charts/garam/`, which is authoritative for it
+  ([deployment-contract.md](./deployment-contract.md) §What it is).
+  Where an entry below needs a setting explained,
+  `deploy/charts/garam/README.md` §Values a deployment must supply,
+  §Key material and secrets, §The policy service and §Delivering the
+  policy feed carry the explanation and this document routes to them.
+- What the binary does with what the chart sets, and what is not known,
+  stays in [deployment-contract.md](./deployment-contract.md), which
+  this document does not restate: §What readiness reports,
+  §What the binary enforces about key material, §Termination, §The
+  migrate job and §Not established.
+- The chart deploys `garam/server`, `garam/console`, `garam/site` and
+  `garam/policy`, the four images a release publishes
+  ([deployment-contract.md](./deployment-contract.md) §What it is).
+- Where a state of the code is unbuilt it is said so before it is
+  described; nothing below describes a mechanism the source does not
+  contain.
+
+## Reading the entries
+
+- A path without a directory in a `garam/server` entry is under
+  `platform/internal/cli/`; in a `garam/policy` entry, under
+  `policy/crates/server/src/`; in a console or site entry, under that
+  app's `src/`.
+- A setting is **required** where the process refuses to start without
+  it, and **optional** otherwise. A name alone says nothing about which.
+- A setting listed as read is read from the process environment. The
+  platform's only environment read is `envOr` (`cli.go:248`), and the
+  names it can read are declared once (`cli.go:200-242`).
+- "Exit 1" is any error returned from `garam`'s `main`
+  (`platform/cmd/garam/main.go`).
+- Counts are of what the entry lists and are repeated in the table
+  below.
+
+| Entry | Settings | Files | Listeners |
+|---|---|---|---|
+| `serve api` | 15 | 2 | 1 |
+| `serve machine` | 20 | 8 | 2 |
+| `garam migrate` | 2 | 0 | 0 |
+| `garam/console` | 2 (+3 image) | 0 | 1 |
+| `garam/site` | 4 (+3 image) | 0 | 1 |
+| `policy serve` | 7 | 3 | 2 |
+| `policy migrate` | 1 | 0 | 0 |
+
+## The images
+
+Four repositories, one tag per release
+(`.github/workflows/release.yml:28-191`). Each is built from one
+Dockerfile under `deploy/local/`.
+
+| Image | Built from | Runs as | Command |
+|---|---|---|---|
+| `garam/server` | `Dockerfile` | `garam`, uid 10001 | `ENTRYPOINT ["garam"]` |
+| `garam/console` | `Dockerfile.web`, `APP=platform-web` | `node`, uid 1000 | `CMD ["node", "server.js"]` |
+| `garam/site` | `Dockerfile.web`, `APP=site-web` | `node`, uid 1000 | as the console |
+| `garam/policy` | `Dockerfile.policy` | `policy`, uid 10001 | `ENTRYPOINT ["policy"]` |
+
+- Sources: `deploy/local/Dockerfile:51-77`,
+  `deploy/local/Dockerfile.policy:36-50`,
+  `deploy/local/Dockerfile.web:40-72`. The uid of `node` is the chart
+  README's (`deploy/charts/garam/README.md` §What it renders), not read
+  from the base image.
+- `garam/server` and `garam/policy` are scratch images
+  with the binary, a CA bundle and a passwd and group file naming the
+  account, so a command that needs a shell, a file utility or `curl`
+  has none to run. `garam/server` carries its
+  migrations at `/app/migrations`; `garam/policy` carries none, since
+  its migrations are compiled into the binary
+  (`deploy/local/Dockerfile.policy:20-21`,
+  `policy/crates/server/src/lib.rs:87-92`).
+- The web image sets `NODE_ENV=production`, `HOSTNAME=0.0.0.0` and
+  `PORT=3000` and exposes 3000 (`deploy/local/Dockerfile.web:44,71-72`).
+  Its working directory is `/app/<app>` and the server is Next.js
+  `output: "standalone"` (`platform-web/next.config.ts:12`,
+  `site-web/next.config.ts:12`).
+  The image sets placeholder `*.invalid` values for the address
+  settings at build and the runtime values replace them
+  (`deploy/local/Dockerfile.web:31-32`). The local stack probes it with
+  `wget` against `/readyz`, so the node image carries a shell and
+  `wget` (`deploy/local/docker-compose.yml`, the web services'
+  healthchecks); the Go and Rust images carry neither.
+- The local stack (`deploy/local/docker-compose.yml`) is the one place
+  all four images run together, and it does not cover everything here:
+  it sets `GARAM_POLICY_ADDR`, `GARAM_POLICY_CA_FILE`,
+  `GARAM_POLICY_SIGNING_KEY_FILE` and `GARAM_POLICY_TOKEN_ISSUER` on the
+  api and runs `garam policy-feed start` once the api's database is
+  migrated (`deploy/local/docker-compose.yml`, the `policy-keys` and
+  `policy-feed` services). It also runs the machine listener and turns
+  the identity issuer on for the api and the listener (the
+  `machine-material` and `machine` services). What it orders by
+  `depends_on` is its own choice and is stated under each entry's Before
+  start.
+- The Go processes' only probe command is their own:
+  `garam probe` and `policy probe <url>`, an HTTP GET
+  that fails unless the answer is 200
+  (`policy/crates/server/src/probes.rs:63-86`,
+  `platform/internal/cli/cli.go:147`).
+
+## garam/server: serve api
+
+`garam serve api` is the browser API: the operations of the API
+specification and `GET /metrics`, `/healthz` and `/readyz`, on one
+plaintext HTTP port (`serve.go:51-159`).
+
+**Settings.**
+
+| Setting | Required | If unset |
+|---|---|---|
+| `GARAM_DATABASE_URL` | yes | exit 1, "GARAM_DATABASE_URL is required" (`connect.go:17-27`) |
+| `GARAM_HTTP_ADDR` | no | `:8080` (`serve.go:153`) |
+| `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
+| `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | no | no Google sign-in; the first two are set together or neither (`serve.go:215-234`) |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
+| `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; an absolute https URL when set (`platform/internal/operator/assertion.go:118-137`) |
+| `GARAM_POLICY_ADDR` | no | no policy delivery, and no request that changes a membership waits for one; when set, the three below are required (`policy_delivery.go:127-151`) |
+| `GARAM_POLICY_CA_FILE`, `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER` | with the address | see above; the key is loaded at start (`policy_delivery.go:175`) |
+| `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
+| `GARAM_MACHINE_ISSUER` | no | read here only to refuse an identity issuer equal to it (`identity.go:26-56`) |
+
+- Declarations: `cli.go:200-242`. What each Google, policy and issuer
+  value means, and which are secrets, is routed in §Secrets and key
+  material and §Public names.
+- **The identity issuer is on only when both** `GARAM_IDENTITY_ISSUER`
+  and `GARAM_POLICY_SIGNING_KEY_FILE` are set. The issuer set with no
+  key is logged and leaves it off; the issuer and
+  `GARAM_POLICY_TOKEN_ISSUER` both set and different, or the issuer
+  equal to `GARAM_MACHINE_ISSUER`, is refused at start
+  (`identity.go:26-56`;
+  [deployment-contract.md](./deployment-contract.md) §The identity
+  issuer is off until it is named).
+- Google discovery runs at start, over HTTPS to Google, when Google
+  sign-in is configured; a failure stops start (`serve.go:215-234`).
+
+**Files.** `GARAM_POLICY_CA_FILE`, a PEM CA, read for the TLS to the
+policy service, no mode enforced in what was read; and
+`GARAM_POLICY_SIGNING_KEY_FILE`, an RSA PEM key of 2048 to 4096 bits
+that only its owner may reach, whose owner is the process's uid
+(`policy_delivery.go:175`, `platform/internal/signer/signer.go:68-76`,
+`platform/internal/keyfile/keyfile.go:20-47`).
+
+**Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
+are browsers through the site's and the console's `/api` proxy
+(`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`).
+Read timeout 30s, a request body bounded at 1 MiB, keep-alives off
+(`cli.go:263,273`, `serve.go:168-176,200`).
+
+**Probes.** `/healthz` and `/readyz` on the same port. Readiness is
+bounded at 2s and reports the database
+(`platform/internal/health/health.go:17-72`, `serve.go:156,236-260`).
+What readiness reports is
+[deployment-contract.md](./deployment-contract.md) §What readiness
+reports.
+
+**Stop.** SIGINT or SIGTERM; in-flight requests get 10s, after which the
+process logs "shutdown abandoned work in flight" and still exits 0
+(`shutdown.go:18,24-26,34-55`).
+
+**Before start.** `garam migrate` complete. No code reads the migration
+version when `serve api` starts, so what it does against a database not
+migrated is under §Not established.
+
+**Calls.** PostgreSQL (`GARAM_DATABASE_URL`), the policy service where
+configured, and Google where configured. It holds one session
+connection for `LISTEN`, from which a goroutine relays turn events
+(`platform/internal/watch/postgres/postgres_relay.go:152`).
+
+## garam/server: serve machine
+
+`garam serve machine` is the machine listener: it terminates server
+TLS itself and answers bots and the token exchange
+(`machine.go:61-161`). The chart's README §Exposure is the cluster
+owner's states the rule on what may stand in front of it.
+
+| Setting | Required | If unset |
+|---|---|---|
+| `GARAM_DATABASE_URL` | yes | exit 1 (`connect.go:17-27`) |
+| `GARAM_MACHINE_ADDR` | no | `:8443` (`machine.go:142`) |
+| `GARAM_MACHINE_HEALTH_ADDR` | no | `:8444` (`machine.go:146`) |
+| `GARAM_MACHINE_TLS_CERT_FILE` | yes | refused at start (`machine.go:400`) |
+| `GARAM_MACHINE_TLS_KEY_FILE` | yes | refused at start (`machine.go:400`) |
+| `GARAM_MACHINE_SERVER_ROOT_FILE` | yes | refused at start (`machine.go:404-414`) |
+| `GARAM_CA_KEY_FILE` | yes | refused at start (`platform/internal/ca/sealer.go:80-95`) |
+| `GARAM_BOT_ACCESS_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/bot` |
+| `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
+| `GARAM_BOT_USAGE_DEFAULT_HOURS`, `GARAM_BOT_USAGE_WARN_PERCENT` | no | nothing metered (the chart sets 100 and 80); set together, a positive whole number of bot-hours a month and a share from 1 to 99, refused at start otherwise (`cli.go`, `botUsagePolicy`; ADR-0237). Also read by `serve api` |
+| `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
+| `GARAM_TRANSIT_ADDR` | no | no Transit; then none of the other `GARAM_TRANSIT_*` may be set (`machine.go:422-462`) |
+| `GARAM_TRANSIT_CA_FILE`, `GARAM_TRANSIT_SIGNING_KEY` | with the address | refused (`machine.go:441`) |
+| `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
+| `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
+| `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
+| `GARAM_TRANSIT_MOUNT` | no | read with the address (`machine.go:422-462`) |
+| `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; with the service-keys file or the JWKS URLs set it must end in `/oauth/token` (`identity.go:110-121`) |
+| `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
+| `GARAM_POLICY_SIGNING_KEY_FILE` | no | issuer and principal exchange off; the exchange answers 503 |
+| `GARAM_POLICY_TOKEN_ISSUER` | no | read only for the equality check (`identity.go:26-56`) |
+| `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no platform app's installation authenticates (`identity.go:65-100`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
+| `GARAM_IDENTITY_SERVICE_JWKS_URLS` | no | every app is read from the keys file; the chart renders it from `identity.serviceJwksUrls` |
+
+- **Files**, eight, by rule
+  (`platform/internal/keyfile/keyfile.go:20-47`; owner-only means no
+  group or other permission bit and the owner is the process's uid, read
+  from the open descriptor):
+  - `GARAM_MACHINE_TLS_CERT_FILE`: public; re-read at every TLS
+    handshake (`platform/internal/keyfile/pair.go`).
+  - `GARAM_MACHINE_TLS_KEY_FILE`: owner-only; re-read at every
+    handshake, so a replaced pair takes effect with no restart.
+  - `GARAM_MACHINE_SERVER_ROOT_FILE`: public; read once at start; it
+    must hold a PEM certificate (`machine.go:404-414`).
+  - `GARAM_CA_KEY_FILE`: owner-only, hex
+    (`platform/internal/ca/sealer.go:80-95`).
+  - `GARAM_POLICY_SIGNING_KEY_FILE`: owner-only RSA PEM, 2048 to 4096
+    bits (`platform/internal/signer/signer.go:68-76`).
+  - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
+    (`platform/internal/message/transit/tokens.go:44`).
+  - `GARAM_TRANSIT_IDENTITY_FILE`: owner-only, read at start
+    (`platform/internal/message/transit/transit.go:124`) and at each
+    login (`tokens.go:125`).
+  - `GARAM_IDENTITY_SERVICE_KEYS_FILE`: public JWKS by service name,
+    read at start and again on every authentication
+    (`identity.go:65-100`); no mode is enforced.
+  - `GARAM_IDENTITY_SERVICE_JWKS_URLS`: not a file; the process calls
+    each https URL it names, verified against the system roots.
+  - `GARAM_TRANSIT_CA_FILE`: a CA file read for Transit's TLS
+    (`machine.go:425`); its mode is not established.
+- **Listeners.** `GARAM_MACHINE_ADDR`: HTTPS, which the process
+  terminates with the pair above (`ListenAndServeTLS`,
+  `machine.go:157`); no client certificate is asked for. Read timeout
+  30s, body bound 1 MiB (`machine.go:347-352`). Callers: bots;
+  codehub at `/oauth/token` and `/oauth/introspect` (§codehub as a
+  caller).
+  `GARAM_MACHINE_HEALTH_ADDR`: HTTP, plaintext, `/healthz`, `/readyz`
+  (database) and `/metrics` (`machine.go:146-155`).
+- **Assertion audience.** An installation's assertion names as `aud`
+  `GARAM_IDENTITY_ISSUER` as the only value, with `typ`
+  `client-authentication+jwt` or `JWT`. An `aud` naming the endpoint's
+  URL, a list or another string is refused as a bad client, and the
+  operator exchange takes the URL form only
+  (`platform/internal/operator/assertion.go`,
+  [machine-identity.md](./machine-identity.md) §A platform app's
+  principal). The token URL must still end in `/oauth/token` where the
+  service keys or the JWKS URLs are set (`identity.go:110-121`). An
+  unknown organization answers 400 `unauthorized_client`; every other
+  failure is `invalid_client`.
+- **Stop.** The TLS listener through `serveHTTP`, 10s as `serve api`;
+  the health listener has no graceful stop (`machine.go:150,157`).
+- **Before start.** `garam migrate` complete; the same absence.
+- **Calls.** PostgreSQL, the policy service, and Transit where
+  `GARAM_TRANSIT_ADDR` is set.
+
+## garam/server: migrate
+
+`garam migrate` applies pending migrations and exits, listening on
+nothing (`migrate.go:16-54`). What it does on failure and in concurrent
+runs is [deployment-contract.md](./deployment-contract.md) §The migrate
+job.
+
+- Settings, two: `GARAM_DATABASE_URL`, required, exit 1 when unset;
+  `GARAM_MIGRATIONS_DIR`, default `migrations`, which resolves to
+  `/app/migrations` under the image's working directory
+  (`migrate.go:27`, `deploy/local/Dockerfile:46-76`).
+- Files: the directory of migrations, read; 143 files, the last version
+  `000074` (`platform/migrations/`).
+- It runs as the image's uid and needs a PostgreSQL role that can create
+  tables, functions and triggers in its database; the DDL is in
+  `platform/migrations/*.up.sql`, and the exact privileges are not
+  established.
+
+## garam/console
+
+`garam/console` is the web app a signed-in person uses, Next.js on port
+3000 (`deploy/local/Dockerfile.web:44,71-72`).
+
+| Setting | Required | If unset |
+|---|---|---|
+| `GARAM_API_URL` | yes | the schema fails when the proxy module loads, which is the first request; the process stays up and every request, probes included, answers 500 (`env.ts:9-12`, [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)) |
+| `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
+
+- Both are read when a request arrives and not at build
+  (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
+  is the address the api answers at from inside the deployment; the
+  browser never sees it (`env.ts:6-8`).
+- **Files.** None.
+- **Listener.** One: `PORT`, default 3000, HTTP, plaintext. Callers:
+  browsers, behind the console's public name.
+- **Probes.** `/healthz` and `/readyz` on port 3000, both answering
+  `ok` with no read of the api (`src/app/healthz/route.ts`,
+  `src/app/readyz/route.ts`, `src/lib/probe.ts:7-11`;
+  [ADR-0023](./adr/0023-web-probes.md)).
+- **Calls.** The api, at `GARAM_API_URL`, for `/api/*` with the `/api`
+  segment dropped (`proxy.ts:18-21`), and, in `/console`, the
+  backend's `/v1/me` to verify a session (`proxy.ts:24-30`); it sends a
+  visitor without a session to the site (`proxy.ts:44-62`).
+- **Before start.** Nothing is read: the probes read nothing of the api
+  ([ADR-0023](./adr/0023-web-probes.md)). The local stack starts it
+  after the api is healthy (`deploy/local/docker-compose.yml:208-210`),
+  which is that stack's choice.
+- **Stop.** Not established; see §Not established.
+
+## garam/site
+
+`garam/site` is the landing page and the way in (ADR-0131), the same
+image shape on port 3000.
+
+| Setting | Required | If unset |
+|---|---|---|
+| `GARAM_API_URL` | yes | as the console (`env.ts:9-12`) |
+| `GARAM_CONSOLE_URL` | yes | as the console (`env.ts:17-20`) |
+| `GARAM_RELEASES_URL` | no | the download page says no release is published yet |
+| `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
+
+- **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
+- **Probes.** As the console (`src/app/healthz/route.ts`,
+  `src/app/readyz/route.ts`).
+- **Calls.** The api at `GARAM_API_URL` for `/api/*`
+  (`proxy.ts:21-26`); it redirects `/console/*` and `/device` to
+  `GARAM_CONSOLE_URL` (`proxy.ts:27-29,34`).
+- **Before start.** Nothing is read; the local stack starts it after the
+  api is healthy (`deploy/local/docker-compose.yml:234-236`), which is
+  that stack's choice. **Stop.** Not established.
+
+## garam/policy: serve and migrate
+
+`policy serve` serves the policy contract over gRPC and HTTP on one
+TLS listener (`policy/crates/server/src/lib.rs:106-138`). Commands:
+`serve`, `migrate`, `probe <url>` (`main.rs:11-17`).
+
+**Settings, `serve`, 7**, all required, an unset one refusing start with
+"`<name>` is not set" (`config.rs:36-48`):
+
+- `POLICY_ADDR`, the listener address; no default.
+- `POLICY_HEALTH_ADDR`, the probe address; no default.
+- `POLICY_DATABASE_URL`, its own database (`config.rs:9-11`).
+- `POLICY_TOKEN_ISSUER`, the `iss` a caller's token must name.
+- `POLICY_JWKS_FILE`, the issuer's public keys.
+- `POLICY_TLS_CERT_FILE` and `POLICY_TLS_KEY_FILE`, the listener's pair.
+
+**Files, three.**
+
+- `POLICY_JWKS_FILE`: public; read once at start; one or two public RSA
+  keys, and a file that does not parse or holds none or more than the
+  limit is refused (`caller.rs:150-170,289-302`).
+- `POLICY_TLS_CERT_FILE`: public; read once at start
+  (`tls.rs:159-176`).
+- `POLICY_TLS_KEY_FILE`: owner-only and the process's uid, checked on
+  the file's metadata before it is read; read once at start, so
+  rotation needs a restart (`tls.rs:159-190`).
+
+**Listeners, 2.** `POLICY_ADDR`: gRPC and the HTTP binding, one TLS
+listener (rustls with ring), ALPN `h2` and `http/1.1`; there is no
+plaintext path (`lib.rs:106-109,130`, `tls.rs:10-25`). Callers: garam
+as `platform`, and codehub as a scoped caller, each told by
+the token's `sub` (`caller.rs:35-70`); any other `sub` is denied.
+One is named by a setting, garam's `serve api`
+(`GARAM_POLICY_ADDR`); codehub is named by none and is §codehub as a
+caller.
+`POLICY_HEALTH_ADDR`: HTTP, plaintext,
+`/healthz`, `/readyz` and `/metrics` (the denials lost, omitted and
+queued, in the Prometheus text format), a credential riding none of
+them (`probes.rs`).
+
+**Probes.** `/healthz` answers 200 and reads nothing; `/readyz` answers
+200 while `SELECT 1` succeeds within 2s and 503 otherwise
+(`probes.rs:13-34`).
+
+**Stop.** SIGTERM or SIGINT resolve the shutdown, which stops the
+contract listener gracefully (`main.rs:44-59`, `lib.rs:133`). How long
+it waits for work in flight, and the exit code on stop, are not
+established.
+
+**Before start.** `policy migrate` complete against
+`POLICY_DATABASE_URL`; `policy serve` applies none (`lib.rs:75-82`).
+Whether it checks that the schema is current is not established.
+
+**Calls.** PostgreSQL (`POLICY_DATABASE_URL`). No setting names
+another process or a store (`config.rs:36-48`). It holds no `LISTEN`
+(§Databases).
+
+**`policy migrate`.** One setting: `POLICY_DATABASE_URL`
+(`main.rs:35-40`, `config.rs:9-11`). It applies the two migrations
+under `policy/migrations/` that are compiled into the binary (four
+files, an up and a down each), each in a transaction under an
+advisory lock, refuses a database an earlier run left dirty, and listens
+on nothing (`lib.rs:84-92`).
+
+## Public names
+
+The names a deployment must give, with what sits behind each and what
+must agree with it. A name is a host a person or a process opens. The
+chart's README §Exposure is the cluster owner's says which of them
+leave the cluster.
+
+| Name | Behind it | What must agree with it |
+|---|---|---|
+| The site | `garam/site`, port 3000, behind a TLS-terminating proxy; `/api/*` reaches the api | `GARAM_SITE_URL` on the console; `GOOGLE_REDIRECT_URL` where Google sign-in is on |
+| The console | `garam/console`, port 3000; `/api/*` reaches the api | `GARAM_CONSOLE_URL` on the site |
+| The machine listener | `serve machine`, port 8443, TLS terminated by the process | `GARAM_MACHINE_ISSUER`, an https origin with no path and no trailing slash; the certificate named by `GARAM_MACHINE_TLS_CERT_FILE` and the root in `GARAM_MACHINE_SERVER_ROOT_FILE` |
+| The identity issuer | `serve api` and `serve machine` serving the issuer's four operations | `GARAM_IDENTITY_ISSUER`, exactly `https://<host>/api`, lowercase host, no empty port, no trailing slash (`platform/internal/identity/issuer.go:76-92`); and `GARAM_POLICY_TOKEN_ISSUER`, which where both are set must equal it, as must the policy service's `POLICY_TOKEN_ISSUER` ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
+| The token endpoint | `serve machine`'s `/oauth/token` | `GARAM_MACHINE_TOKEN_URL`, an absolute https URL that ends `/oauth/token` where the service-keys file or the JWKS URLs are set (`identity.go:110-121`, `platform/internal/operator/assertion.go:118-137`); the introspection address an assertion names is this value with `/oauth/token` replaced ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
+
+- The browser API's root, without a prefix, is the web apps'
+  `GARAM_API_URL`; it is internal and need not be a public name.
+- The identity issuer's `/api` sits on the site's host or the
+  console's: both web apps proxy `/api/*` to the api
+  (`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`),
+  so the choice is the deployment's. garam recommends the site's,
+  because the CLI's default origin is the site's: the CLI signs in at
+  `https://garam.sh` where nothing names another
+  (`lib/session/session.go:16-18`), and
+  [ADR-0131](./adr/0131-the-session-cookie-is-host-only-and-the-site-hands-a-sign-in-to-another-app-by-a-one-time-code.md) puts sign-in at that host. The
+  name stays one for the deployment's life: `GARAM_IDENTITY_ISSUER`
+  is the `iss` of every token the issuer has signed, and the policy
+  service's `POLICY_TOKEN_ISSUER` must equal it.
+- The policy service's address is internal to garam:
+  `GARAM_POLICY_ADDR` names the listener, which presents a certificate
+  `GARAM_POLICY_CA_FILE` trusts. codehub is a second caller, and
+  whether its name for that listener is inside the deployment's network
+  is the deployment's; see §codehub as a caller.
+
+## codehub as a caller
+
+codehub is a service garam does not deploy. It acts in an organization
+as `grn:<org>/iam/installation/codehub`
+([machine-identity.md](./machine-identity.md) §codehub's principal). It
+may run beside garam or apart from it, so this section states what
+codehub must reach and leaves where it runs to the deployment. codehub
+has three places to reach, each served by a process above:
+
+| What codehub reaches | Served by | Credential codehub brings | Must the name be reachable from outside the deployment's network |
+|---|---|---|---|
+| The policy service's listener, `POLICY_ADDR`: gRPC and the HTTP binding's evaluations and entity feed | `policy serve` | an issuer token for the `policy` audience; any other `sub` than `platform` or `codehub` is denied (`policy/crates/server/src/caller.rs:35-70`) | where codehub runs apart from the deployment's network, yes; where it runs beside it, no |
+| The token endpoint, `/oauth/token`, and introspection, `/oauth/introspect`, on the machine listener | `serve machine` | a `private_key_jwt` assertion signed with codehub's key | the same |
+| The issuer's discovery and JWKS, on the browser-facing listener at `GARAM_IDENTITY_ISSUER` | `serve api` | none; answered without a credential | the same; the issuer's name is a public name already (§Public names) |
+
+- **Policy service.** `POLICY_ADDR` answers codehub as it answers
+  garam, on one TLS listener with no plaintext path
+  (`policy/README.md` §Callers, §AuthZEN binding;
+  [ADR-0149](./adr/0149-codehub-is-a-service-of-the-policy-service-whose-repositories-are-entities-and-whose-paths-are-context.md)).
+  The HTTP routes are `POST /access/v1/evaluation`,
+  `POST /access/v1/evaluations`,
+  `GET /.well-known/authzen-configuration` and
+  `POST /garam/policy/v1/entity-changes`
+  (`policy/crates/server/src/http.rs:26-29`). codehub's `sub` is
+  `grn:<org>/iam/installation/codehub`, bound to that organization,
+  which may not be `root`. The certificate the listener presents is the
+  pair named by `POLICY_TLS_CERT_FILE`; codehub must trust it, and where
+  it runs apart the certificate must name the host codehub reaches. The
+  metadata names its endpoints under the host the client reached, and a
+  request naming no host is a 400 (`policy/README.md` §AuthZEN binding).
+  The policy-side support is built at this commit
+  (`policy/schema/codehub.cedarschema`, `policy/README.md:68`);
+  `machine-identity.md` §codehub's principal and the body of ADR-0149
+  still call it unbuilt, and the source is followed here.
+- **Token endpoint and introspection.** codehub asks the machine
+  listener's `/oauth/token` with its installation's GRN as `client_id`
+  and `audience` `policy`, and its assertion's `aud` is the endpoint's
+  own URL or `GARAM_IDENTITY_ISSUER`
+  (`platform/internal/operator/assertion.go:169-170,233-256`). The
+  exchange answers only where codehub's JWKS URL
+  (`GARAM_IDENTITY_SERVICE_JWKS_URLS`) or
+  `GARAM_IDENTITY_SERVICE_KEYS_FILE` holds a key for the name `codehub`, at most two, RS256; with none, no codehub
+  installation authenticates. Introspection answers for tokens issued
+  for the `codehub` audience and reads a `policy` one as inactive. Both
+  are on the machine listener, whose certificate codehub must trust
+  (`GARAM_MACHINE_SERVER_ROOT_FILE` is the root garam names for it).
+- **Discovery and JWKS.** `<issuer>/.well-known/openid-configuration`
+  and `<issuer>/oauth/jwks` need no credential
+  ([api-surface.md](./api-surface.md) §The issuer's endpoints). They
+  exist only where `GARAM_IDENTITY_ISSUER` and
+  `GARAM_POLICY_SIGNING_KEY_FILE` are both set.
+- **Unbuilt**, per [machine-identity.md](./machine-identity.md)
+  §codehub's principal: codehub's adapter, outbox and runner, an
+  authorization-code flow for codehub, and the chart rendering the
+  issuer's settings (`deploy/charts/garam/README.md:348-349`). A
+  deployment sets `GARAM_IDENTITY_ISSUER` and
+  `GARAM_IDENTITY_SERVICE_KEYS_FILE` itself until the chart does.
+
+## Databases
+
+Two PostgreSQL databases, one per owner, each with a role that owns
+its objects:
+
+| Database | Setting | Read by | Migrated by |
+|---|---|---|---|
+| garam's | `GARAM_DATABASE_URL` | `serve api`, `serve machine`, `garam migrate` | `garam migrate` |
+| the policy service's | `POLICY_DATABASE_URL` | `policy serve`, `policy migrate` | `policy migrate` |
+
+- Version: PostgreSQL 17, and 17.11 in the local stack
+  (`deploy/local/docker-compose.yml:24`). No migration of either
+  creates an extension: a search of `platform/migrations`
+  and `policy/migrations` for `CREATE EXTENSION`
+  found nothing.
+- **Session connections.** `LISTEN` holds a connection for the life of
+  the process: `serve api`
+  (`platform/internal/watch/postgres/postgres_relay.go:152`), on
+  garam's database. `pg_notify` is called by `serve api`
+  (`postgres_relay.go:76,101`). A pooler that does not keep a
+  session for the connection breaks the listeners; whether it does is
+  the pooler's. No other process in the four listens.
+- The roles' privileges beyond those the migrations need are not
+  established, and the connection options a URL carries are the
+  deployment's: `deploy/charts/garam/README.md` §Values a deployment
+  must supply names where the chart takes them.
+
+## Secrets and key material
+
+Named, with the process that reads each. No value is in this document
+and no value is to be copied into one. The chart's README §Key material
+and secrets is authoritative for how each arrives; the key-file rule is
+[deployment-contract.md](./deployment-contract.md) §What the binary
+enforces about key material.
+
+| Name | Read by | Kind |
+|---|---|---|
+| `GARAM_DATABASE_URL` | the four `garam` commands | a URL that may carry a password |
+| `POLICY_DATABASE_URL` | `policy serve`, `policy migrate` | the same |
+| `GOOGLE_CLIENT_SECRET` | `serve api` | environment |
+| `APPLE_PRIVATE_KEY_FILE` | `serve api` | owner-only PKCS#8 P-256 PEM (Apple's `.p8`) |
+| `GARAM_CA_KEY_FILE` | `serve machine` | owner-only hex file |
+| `GARAM_MACHINE_TLS_KEY_FILE` | `serve machine` | owner-only file |
+| `GARAM_POLICY_SIGNING_KEY_FILE` | `serve api`, `serve machine` | owner-only RSA PEM |
+| `GARAM_TRANSIT_TOKEN_FILE` | `serve machine` | owner-only file |
+| `GARAM_TRANSIT_IDENTITY_FILE` | `serve machine` | owner-only file |
+| `POLICY_TLS_KEY_FILE` | `policy serve` | owner-only file |
+
+The public files, which need no owner-only mode, are the machine
+certificate and server root, the two CA files for the policy service,
+the Transit CA, `GARAM_IDENTITY_SERVICE_KEYS_FILE` and
+`POLICY_JWKS_FILE`.
+
+## Not established
+
+Not guessed. Each is what the source read does not state; a deployment
+that depends on one decides it and records it as decided.
+
+- **Replica safety above one.** No leader election exists. For the
+  three `serve` commands and the policy service the answer is
+  [ADR-0178](./adr/0178-every-workload-runs-two-replicas-spread-across-nodes-and-the-database-stays-the-coordinator.md),
+  proposed and not built, summarized in
+  [deployment-contract.md](./deployment-contract.md) §Replicas,
+  spreading and rollout.
+- **What a process does against a database not migrated.** No start-time
+  version check was found in `platform/internal` outside
+  `cli/migrate.go`; the policy service's was not searched
+  for beyond the files cited.
+- **What a process does when its database fails over or drops a
+  connection.** Not read.
+- **Worst-case time from start to ready**, for every process.
+- **How the Next.js standalone server stops** on SIGTERM and how long it
+  needs, for the console and the site; and what the web
+  runtime writes to disk.
+- **How long `policy serve` waits for work in flight on stop**, and its
+  exit code.
+- **A read-only root filesystem**, **resource requests and limits** and
+  **a resource floor**, for any of the four: the answers in
+  [deployment-contract.md](./deployment-contract.md) §Not established
+  stand and nothing was measured for the policy service.
+- **The PostgreSQL privileges** each migration and each serve process
+  needs beyond creating and altering its own objects.
+- **Where codehub runs**, beside garam or apart from it, and the
+  address it reaches each of the three places in §codehub as a caller
+  by. codehub is a caller the documents establish; its place is the
+  deployment's. Its adapter, outbox and runner are unbuilt
+  ([machine-identity.md](./machine-identity.md) §codehub's principal),
+  so no setting of codehub's own is read here.
+- **The file mode of the CA files** (`GARAM_POLICY_CA_FILE`,
+  `GARAM_TRANSIT_CA_FILE`): none enforced in
+  what was read.
+- **Rotation of `GARAM_POLICY_CA_FILE` and the
+  policy service's pair** is a restart, from the reads above; whether
+  anything reloads them was not searched for.

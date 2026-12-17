@@ -1,0 +1,421 @@
+# The whole garam stack on one machine, and also the dev/e2e Postgres:
+# `make db-up` starts only the postgres and openbao services from this
+# file, so both concerns share the one compose project (and its
+# volume). They do not share a database — the stack owns `garam`, the
+# two Go suites own `garam_test`, because `make integration`
+# truncates. See README.md.
+#
+# Every published port names 127.0.0.1: Docker publishes a bare one on
+# every interface, past the host's firewall.
+# tooling/check-compose-ports.sh fails on any other form.
+name: garam-local
+
+# The identity issuer's name (ADR-0141), which the api and the machine
+# listener serve and the policy service trusts: one string, because the
+# three refuse to start on two.
+x-identity-issuer: &identity-issuer https://garam.localhost/api
+
+services:
+  postgres:
+    # Digest as well as tag: the tag resolves through a mutable pointer,
+    # and `17.11` names the Postgres patch, so what moves under it is the
+    # Alpine rebuild. Dependabot moves the pair together.
+    #
+    # The `17` is not Dependabot's to move: deploy/local/minikube/postgres.yaml
+    # and the dev cluster in garamsh/gitops — read there on 2026-08-26 —
+    # run that same major, so a bump crossing it lands at all three sites
+    # or at none.
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: garam
+      POSTGRES_PASSWORD: garam
+      POSTGRES_DB: garam
+    ports:
+      - "127.0.0.1:${GARAM_DB_PORT:-25432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Over TCP, not the unix socket: the image runs a temporary server on
+    # that socket to initialise the data directory, so a socket probe
+    # reports healthy while the real server is still to start.
+    # start_period covers that initialisation, which the retry budget
+    # alone does not survive on a slow machine.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U garam"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # The OpenBao the Transit provider's integration tests sign against
+  # (ADR-0104), started by `make db-up` beside postgres. Dev mode: one
+  # in-memory, unsealed server over TLS, whose CA and root token it
+  # generates inside the container at every start, where
+  # platform/tests/integration reads them. Nothing in the stack above
+  # uses it.
+  #
+  # Digest as well as tag, the digest of the multi-platform index.
+  # Dependabot's docker-compose entry moves the pair, as it does
+  # postgres's.
+  openbao:
+    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    command: ["server", "-dev", "-dev-tls", "-dev-tls-cert-dir=/openbao/file"]
+    ports:
+      - "127.0.0.1:${GARAM_OPENBAO_PORT:-28200}:8200"
+    # The server's own status command, over the TLS it serves: healthy
+    # means initialised and unsealed rather than a port open.
+    healthcheck:
+      test: ["CMD-SHELL", "BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/openbao/file/vault-ca.pem bao status >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  # One-shot: applies pending migrations and exits. The servers wait for
+  # it to succeed.
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    command: ["migrate"]
+    environment:
+      GARAM_DATABASE_URL: ${GARAM_DATABASE_URL:-postgres://garam:garam@postgres:5432/garam?sslmode=disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    command: ["serve", "api"]
+    environment:
+      GARAM_DATABASE_URL: ${GARAM_DATABASE_URL:-postgres://garam:garam@postgres:5432/garam?sslmode=disable}
+      GARAM_HTTP_ADDR: ":8080"
+      # The policy service the feed delivers to (ADR-0140) and that
+      # decides delegated authority (ADR-0146), verifying
+      # its certificate against the pair policy-tls wrote and signing
+      # each call with the key policy-keys made, whose public half the
+      # service trusts. The same key signs the identity issuer's tokens.
+      GARAM_POLICY_ADDR: policy:8443
+      GARAM_POLICY_CA_FILE: /policy-tls/tls.crt
+      GARAM_POLICY_SIGNING_KEY_FILE: /policy-keys/signing.pem
+      GARAM_POLICY_TOKEN_ISSUER: *identity-issuer
+      GARAM_IDENTITY_ISSUER: *identity-issuer
+      # Plain HTTP locally, so the session cookie cannot be Secure.
+      GARAM_COOKIE_SECURE: "false"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Sign-in is the site's, so Google returns the browser there.
+      GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-http://garam.localhost:3001/api/v1/auth/callback/google}
+      # Sign in with Apple (ADR-0235), off unless all five are set.
+      # Apple returns only to an https URL on a domain the Services ID
+      # registers, never localhost, so this stack leaves it off; a stack on such a domain sets them and mounts the .p8 file
+      # into this container, owned by its account and readable by it
+      # alone (ADR-0015), at APPLE_PRIVATE_KEY_FILE.
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY_FILE: ${APPLE_PRIVATE_KEY_FILE:-}
+      APPLE_REDIRECT_URL: ${APPLE_REDIRECT_URL:-}
+      # Lets the local stack issue operator keys (ADR-0102), which the
+      # console's key setup and its e2e need. It is the name a browser
+      # of this host would give the listener, which the key setup shows
+      # and the e2e reads; the listener below is reached at
+      # machine:8443, and nothing here exchanges a key through this URL.
+      GARAM_MACHINE_TOKEN_URL: ${GARAM_MACHINE_TOKEN_URL:-https://machine.garam.localhost/oauth/token}
+    ports:
+      - "127.0.0.1:${GARAM_LOCAL_API_PORT:-8080}:8080"
+    volumes:
+      - policy-tls:/policy-tls:ro
+      - policy-keys:/policy-keys:ro
+    # The api's delegated operation authority and the controller proof
+    # are the policy service's decision, read current (ADR-0146), so the
+    # api waits for a healthy service as the machine listener does, and
+    # refuses to start without GARAM_POLICY_ADDR.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      policy-tls:
+        condition: service_completed_successfully
+      policy-keys:
+        condition: service_completed_successfully
+      policy:
+        condition: service_healthy
+    # /readyz covers what the api cannot serve without, so `web` waits
+    # for an api that can serve a request rather than one that has bound
+    # its port. The probe is the binary's own subcommand: the image
+    # carries no shell or wget.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/garam", "probe", "http://127.0.0.1:8080/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  # Opt-in: `docker compose --profile web up`, which starts the
+  # console at console.garam.localhost:3000 and the site at
+  # garam.localhost:3001.
+  # Each holds a host-only session the site hands it (ADR-0131), and a
+  # cookie names a host and not a port, so the two are two hosts and
+  # not two ports of localhost; a browser resolves both to this machine.
+  # The browser reaches the backend through each one's same-origin
+  # `/api/*` rewrite.
+  web:
+    profiles: ["web"]
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.web
+      args:
+        APP: platform-web
+        GARAM_API_URL: http://api:8080
+    environment:
+      GARAM_API_URL: http://api:8080
+      GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
+    ports:
+      - "127.0.0.1:${GARAM_LOCAL_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    # /readyz, as the other two services use, so every service in the
+    # stack reports health the same way. Here it reads nothing outside
+    # the process (ADR-0023), so an api outage leaves this healthy.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  site:
+    profiles: ["web"]
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.web
+      args:
+        APP: site-web
+        GARAM_API_URL: http://api:8080
+    environment:
+      GARAM_API_URL: http://api:8080
+      GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
+    ports:
+      - "127.0.0.1:${GARAM_LOCAL_SITE_PORT:-3001}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  # The policy service keeps a database of its own on the one Postgres
+  # (ADR-0130), created by the one-shot below.
+  policy-db:
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      PGHOST: postgres
+      PGUSER: garam
+      PGPASSWORD: garam
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        present=$$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='policy'") || exit 1;
+        test -n "$$present" || createdb policy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  policy-migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.policy
+    command: ["migrate"]
+    environment:
+      POLICY_DATABASE_URL: postgres://garam:garam@postgres:5432/policy?sslmode=disable
+    depends_on:
+      policy-db:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # policy serves no plaintext, here as anywhere: this one-shot writes
+  # it a certificate only this stack trusts, once, owned by the account
+  # the image runs as. The api trusts that certificate as its CA.
+  policy-tls:
+    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    command: ["sh", "/policy-tls.sh", "policy", "10001", "DNS:localhost", "IP:127.0.0.1"]
+    volumes:
+      - ./policy-tls.sh:/policy-tls.sh:ro
+      - policy-tls:/tls
+    restart: "no"
+
+  # One-shot: makes, once, the key the api signs the service's tokens
+  # with, owned by the account the api runs as, and the JWKS the
+  # service trusts for it. Both are this stack's alone, held in a
+  # volume and printed nowhere.
+  policy-keys:
+    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    command: ["sh", "/policy-keys.sh", "10001"]
+    volumes:
+      - ./policy-keys.sh:/policy-keys.sh:ro
+      - policy-keys:/keys
+    restart: "no"
+
+  # The contract's port is published on loopback for the suite on the
+  # host that asks the service (platform's policy-service), which dials
+  # localhost: the certificate names it beside `policy`, the name the
+  # stack's own callers use. The service is given the JWKS alone of the
+  # keys volume, never the signing key.
+  policy:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.policy
+    command: ["serve"]
+    ports:
+      - "127.0.0.1:${GARAM_POLICY_PORT:-28443}:8443"
+    environment:
+      POLICY_ADDR: 0.0.0.0:8443
+      POLICY_HEALTH_ADDR: 0.0.0.0:8091
+      POLICY_DATABASE_URL: postgres://garam:garam@postgres:5432/policy?sslmode=disable
+      POLICY_TOKEN_ISSUER: *identity-issuer
+      POLICY_JWKS_FILE: /etc/policy/jwks.json
+      POLICY_TLS_CERT_FILE: /etc/policy/tls/tls.crt
+      POLICY_TLS_KEY_FILE: /etc/policy/tls/tls.key
+    volumes:
+      - type: volume
+        source: policy-keys
+        target: /etc/policy/jwks.json
+        read_only: true
+        volume:
+          subpath: jwks.json
+      - policy-tls:/etc/policy/tls:ro
+    depends_on:
+      policy-migrate:
+        condition: service_completed_successfully
+      policy-tls:
+        condition: service_completed_successfully
+      policy-keys:
+        condition: service_completed_successfully
+    # /readyz, which answers while the database does. The image is
+    # scratch, so the check runs the binary's own probe subcommand.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/policy", "probe", "http://127.0.0.1:8091/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: copies the certificate the service serves under and the
+  # key the api signs its tokens with to the directory a suite on the
+  # host reads them from (POLICY_LOCAL_DIR; make creates it at mode
+  # 700, and POLICY_LOCAL_UID is the account that owns the copies).
+  # The key is this stack's alone and is printed nowhere. Run again it
+  # copies again, so the files follow the volumes.
+  policy-host:
+    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    command:
+      - sh
+      - -c
+      - >-
+        cp /tls/tls.crt /out/ca.pem &&
+        cp /keys/signing.pem /out/signing.pem &&
+        chown ${POLICY_LOCAL_UID:-1000} /out/ca.pem /out/signing.pem &&
+        chmod 644 /out/ca.pem && chmod 600 /out/signing.pem
+    volumes:
+      - policy-tls:/tls:ro
+      - policy-keys:/keys:ro
+      - ${POLICY_LOCAL_DIR:-./policy-local}:/out
+    depends_on:
+      policy-tls:
+        condition: service_completed_successfully
+      policy-keys:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # One-shot: turns the feed of the platform's entities on and marks
+  # every live one (ADR-0140 item 10), which the api's loop delivers.
+  # Run again it marks them again, so a run after the service's
+  # database was lost redelivers. Not a dependency of the api: the
+  # runs that add their own policy service start it themselves, and
+  # no write is marked until the feed is on.
+  policy-feed:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    command: ["policy-feed", "start"]
+    environment:
+      GARAM_DATABASE_URL: ${GARAM_DATABASE_URL:-postgres://garam:garam@postgres:5432/garam?sslmode=disable}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      policy:
+        condition: service_healthy
+    restart: "no"
+
+  # One-shot: writes the machine listener's TLS pair and its
+  # key-encryption key, once, owned by the account the image runs as,
+  # because the listener refuses key material another account owns
+  # (ADR-0017).
+  machine-material:
+    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    command: ["sh", "/machine-material.sh", "10001"]
+    volumes:
+      - ./machine-material.sh:/machine-material.sh:ro
+      - machine-material:/material
+    restart: "no"
+
+  # The machine listener (ADR-0017): the token endpoint a platform
+  # app's principal exchanges its assertion at (ADR-0129), served over
+  # the TLS it terminates itself, with the identity issuer on beside the
+  # api's. Published to nothing; callers reach it as `machine:8443`.
+  machine:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    command: ["serve", "machine"]
+    environment:
+      GARAM_DATABASE_URL: ${GARAM_DATABASE_URL:-postgres://garam:garam@postgres:5432/garam?sslmode=disable}
+      GARAM_MACHINE_ADDR: ":8443"
+      GARAM_MACHINE_HEALTH_ADDR: ":8444"
+      GARAM_MACHINE_TLS_CERT_FILE: /machine-material/machine.crt
+      GARAM_MACHINE_TLS_KEY_FILE: /machine-material/machine.key
+      GARAM_MACHINE_SERVER_ROOT_FILE: /machine-material/machine.crt
+      GARAM_CA_KEY_FILE: /machine-material/kek.hex
+      GARAM_MACHINE_ISSUER: https://machine:8443
+      GARAM_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
+      GARAM_IDENTITY_ISSUER: *identity-issuer
+      # The policy service decides every send (ADR-0168), reached as
+      # the api reaches it: the certificate policy-tls wrote verifies
+      # it, and the key policy-keys made signs each call.
+      GARAM_POLICY_ADDR: policy:8443
+      GARAM_POLICY_CA_FILE: /policy-tls/tls.crt
+      GARAM_POLICY_SIGNING_KEY_FILE: /policy-keys/signing.pem
+      GARAM_POLICY_TOKEN_ISSUER: *identity-issuer
+    volumes:
+      - machine-material:/machine-material:ro
+      - policy-tls:/policy-tls:ro
+      - policy-keys:/policy-keys:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      machine-material:
+        condition: service_completed_successfully
+      policy-tls:
+        condition: service_completed_successfully
+      policy-keys:
+        condition: service_completed_successfully
+      policy:
+        condition: service_healthy
+    # /readyz on the listener's own health port, through the binary's
+    # probe subcommand: the image carries no shell or wget.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/garam", "probe", "http://127.0.0.1:8444/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  policy-tls:
+  policy-keys:
+  machine-material:

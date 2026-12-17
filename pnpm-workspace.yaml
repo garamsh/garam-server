@@ -1,0 +1,18 @@
+# Every web package (ADR-0125), installed together from one lockfile,
+# pnpm-lock.yaml beside this file. garam's packages the apps import
+# (@garam/design, @garam/platform-sdk-ts) come from garam's repository
+# at one pinned commit, by git with a path, not from this workspace or
+# a registry (ADR-0333).
+packages:
+  - platform-web
+  - site-web
+# sharp backs Next.js image optimisation; unrs-resolver backs the ESLint
+# import resolver. Each ships a native binary through an install
+# script, which has to run.
+# msw's postinstall only writes the browser service worker; the tests
+# mock in Node, so it stays off.
+allowBuilds:
+  esbuild: true
+  msw: false
+  sharp: true
+  unrs-resolver: true

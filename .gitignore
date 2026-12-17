@@ -1,0 +1,43 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# The pnpm workspace's install, shared by every web package
+/node_modules/
+
+# Go
+/garam
+*.test
+*.out
+/vendor/
+
+# Rust
+/policy/target/
+
+# What `make -C platform mutation` writes: a report of one run, not a record
+/platform/mutation.json
+
+# Playwright MCP scratch output
+.playwright-mcp/
+
+# opencode's local install
+.opencode/
+
+# Claude Code local state and agent worktrees
+.claude/
+
+# Windows binaries built locally, never committed
+garam-desktop/garam-desktop.exe
+*.exe

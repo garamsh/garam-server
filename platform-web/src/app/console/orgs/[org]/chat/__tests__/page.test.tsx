@@ -1,0 +1,462 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http, type JsonBodyType } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import ChatPage from "@/app/console/orgs/[org]/chat/page";
+import { renderServerComponent } from "@/testing/render";
+import {
+  API_URL,
+  aliceMembership,
+  answerPermissionChecks,
+} from "@/testing/mocks/handlers";
+import { server } from "@/testing/setup";
+import { problem } from "@/testing/mocks/problem";
+
+const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("@/lib/locale-server", () => ({
+  readLocale: async () => language.value,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+  useRouter: () => ({ refresh: () => {} }),
+}));
+
+const ALICE = "grn:root/iam/user/alice";
+const BOT = "grn:acme/iam/registered-bot/helper";
+const ENG = "grn:acme/iam/group/eng";
+
+const message = (
+  id: string,
+  sender: string,
+  recipient: string,
+  body: string,
+) => ({
+  id,
+  kind: "chat",
+  sender,
+  recipient,
+  toGroup: recipient === ENG,
+  body,
+  sentAt: "2026-12-13T09:00:00Z",
+});
+
+const denied = () => problem(403, "permission_denied", "no");
+
+/** The chat reads of one organization; the registered bots are none. */
+function answer(
+  chat: JsonBodyType | "denied",
+  thread?: JsonBodyType | "denied",
+  seen: URL[] = [],
+  bots: JsonBodyType[] = [],
+) {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
+      seen.push(new URL(request.url));
+      return chat === "denied" ? denied() : HttpResponse.json(chat);
+    }),
+    http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
+      (seen.push(new URL(request.url)), thread) === "denied"
+        ? denied()
+        : HttpResponse.json(thread ?? { messages: [], canPost: true }),
+    ),
+    http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
+      HttpResponse.json({ bots }),
+    ),
+    http.post(`${API_URL}/v1/orgs/acme/chat/read`, ({ request }) => {
+      seen.push(new URL(request.url));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+}
+
+const render = (
+  withGrn?: string,
+  cursors: { page?: string; new?: string } = {},
+) =>
+  renderServerComponent(
+    ChatPage({
+      params: Promise.resolve({ org: "acme" }),
+      searchParams: Promise.resolve({ with: withGrn, ...cursors }),
+    }),
+  );
+
+const bot = (grn: string, name: string, state: string) => ({
+  grn,
+  orgGrn: "grn:root/iam/org/acme",
+  name,
+  state,
+  startedBy: "owner",
+  owner: { grn: ALICE, name: "Alice" },
+  createdAt: "2026-12-01T00:00:00Z",
+});
+
+describe("the organization's Chat", () => {
+  it("tells a first visitor where to begin", async () => {
+    language.value = "en";
+    answer({ conversations: [], unread: 0 });
+    await render();
+
+    expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose a chat from the list."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "New chat" }),
+      "where no chat is open, a new one is offered",
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the list of chats to the list column and counts what is unread over all", async () => {
+    answer({
+      conversations: [
+        {
+          with: ENG,
+          group: true,
+          last: message("1", BOT, ENG, "build is green"),
+          unread: 2,
+        },
+      ],
+      unread: 5,
+    });
+    await render();
+
+    expect(
+      screen.queryByRole("navigation", { name: "Chat list" }),
+      "the column carries the list (ADR-0276)",
+    ).toBeNull();
+    expect(screen.queryByText("build is green")).toBeNull();
+    expect(screen.getByRole("heading", { name: /Chat/ })).toHaveTextContent(
+      "5",
+    );
+  });
+
+  it("offers a new chat only with who the caller has not talked to", async () => {
+    answer(
+      {
+        conversations: [
+          {
+            with: "grn:acme/iam/registered-bot/live",
+            group: false,
+            last: message("1", ALICE, "grn:acme/iam/registered-bot/live", "hi"),
+            unread: 0,
+          },
+        ],
+        unread: 0,
+      },
+      undefined,
+      [],
+      [
+        bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
+        bot("grn:acme/iam/registered-bot/fresh", "Fresh bot", "active"),
+      ],
+    );
+    await render(undefined, { new: "1" });
+
+    const people = screen.getByRole("list", { name: "Chat with" });
+    expect(
+      within(people).getByRole("link", { name: /Fresh bot/ }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
+    );
+    expect(within(people).queryByText("Live bot")).toBeNull();
+  });
+
+  it("offers no new chat beside a conversation that is open", async () => {
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    await render(BOT);
+
+    expect(screen.queryByRole("region", { name: "New chat" })).toBeNull();
+  });
+
+  it("opens a conversation with its messages and a place to write", async () => {
+    answer(
+      {
+        conversations: [
+          {
+            with: BOT,
+            group: false,
+            last: message("2", BOT, ALICE, "done"),
+            unread: 1,
+          },
+        ],
+        unread: 1,
+      },
+      {
+        messages: [
+          message("1", ALICE, BOT, "please build"),
+          message("2", BOT, ALICE, "done"),
+        ],
+        canPost: true,
+      },
+    );
+    await render(BOT);
+
+    const thread = screen.getByRole("region", { name: "Messages" });
+    expect(within(thread).getByText("please build")).toBeInTheDocument();
+    expect(within(thread).getByText("done")).toBeInTheDocument();
+    expect(within(thread).getByText("You")).toBeInTheDocument();
+    expect(
+      within(thread).getByRole("textbox", { name: /helper/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(thread).getByRole("button", { name: "Send" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says a conversation with nothing said yet", async () => {
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    await render(BOT);
+
+    expect(screen.getByText("No message yet.")).toBeInTheDocument();
+  });
+
+  it("says a refused read, never an empty chat", async () => {
+    answer("denied");
+    await render();
+
+    expect(
+      screen.getByText("You can't view this organization's chat"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No chat yet. Start one with New chat."),
+    ).toBeNull();
+  });
+
+  it("says a conversation that was refused apart from the list", async () => {
+    answer({ conversations: [], unread: 0 }, "denied");
+    await render(BOT);
+
+    expect(
+      screen.getByText("You can't view this organization's chat"),
+    ).toBeInTheDocument();
+  });
+
+  it("says an unanswered read as unreachable", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.queryByText("No chat yet. Start one with New chat."),
+    ).toBeNull();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("speaks Korean when the request does", async () => {
+    language.value = "ko";
+    answer({ conversations: [], unread: 0 });
+    await render();
+
+    expect(screen.getByRole("heading", { name: "채팅" })).toBeInTheDocument();
+    expect(screen.getByText("목록에서 채팅을 선택하세요.")).toBeInTheDocument();
+    language.value = "en";
+  });
+
+  it("asks for the page a token names and links to the older one", async () => {
+    const seen: URL[] = [];
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [message("1", BOT, ALICE, "an older word")],
+        nextPageToken: "41",
+        canPost: true,
+      },
+      seen,
+    );
+    await render(BOT, { page: "99" });
+
+    const asked = seen.find((url) => url.pathname.endsWith("/chat/messages"));
+    expect(asked?.searchParams.get("pageToken")).toBe("99");
+    expect(
+      screen.getByRole("link", { name: "Earlier messages" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&page=41`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Back to the latest" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}`,
+    );
+  });
+
+  it("offers no earlier page where there is none, and no way back from the latest", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "all of it")], canPost: true },
+    );
+    await render(BOT);
+
+    expect(screen.queryByRole("link", { name: "Earlier messages" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Back to the latest" }),
+    ).toBeNull();
+  });
+
+  it("reads a chat with someone who is gone but does not offer to write to them", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "farewell")], canPost: false },
+    );
+    await render(BOT);
+
+    expect(screen.getByText("farewell")).toBeInTheDocument();
+    expect(screen.getByText(/is no longer here/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("offers the composer to a participant who is still here", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+    );
+    await render(BOT);
+
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(screen.queryByText(/is no longer here/)).toBeNull();
+  });
+
+  it("offers the composer only to a caller who may post", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+    );
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:chat.post" ? "deny" : "allow",
+      ),
+    );
+    await render(BOT);
+
+    expect(screen.getByText("hello")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("starts a new chat only with the bots that are active", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      undefined,
+      [],
+      [
+        bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
+        bot("grn:acme/iam/registered-bot/waiting", "Waiting bot", "requested"),
+        bot("grn:acme/iam/registered-bot/over", "Ended bot", "ended"),
+      ],
+    );
+    await render();
+
+    const people = screen.getByRole("list", { name: "Chat with" });
+    expect(
+      within(people).getByRole("link", { name: /Live bot/ }),
+    ).toBeInTheDocument();
+    expect(within(people).queryByText("Waiting bot")).toBeNull();
+    expect(within(people).queryByText("Ended bot")).toBeNull();
+  });
+
+  it("marks the conversation read up to the last message it showed", async () => {
+    const seen: URL[] = [];
+    answer(
+      {
+        conversations: [
+          {
+            with: BOT,
+            group: false,
+            last: message("2", BOT, ALICE, "two"),
+            unread: 2,
+          },
+        ],
+        unread: 2,
+      },
+      {
+        messages: [
+          message("1", BOT, ALICE, "one"),
+          message("2", BOT, ALICE, "two"),
+        ],
+        canPost: true,
+      },
+      seen,
+    );
+    await render(BOT);
+
+    await waitFor(() => {
+      const read = seen.find((url) => url.pathname.endsWith("/chat/read"));
+      expect(read?.searchParams.get("upTo")).toBe("2");
+      expect(read?.searchParams.get("with")).toBe(BOT);
+    });
+  });
+
+  it("marks nothing for a conversation with nothing unread", async () => {
+    const seen: URL[] = [];
+    answer(
+      {
+        conversations: [
+          {
+            with: BOT,
+            group: false,
+            last: message("1", BOT, ALICE, "one"),
+            unread: 0,
+          },
+        ],
+        unread: 0,
+      },
+      { messages: [message("1", BOT, ALICE, "one")], canPost: true },
+      seen,
+    );
+    await render(BOT);
+    await screen.findByText("one");
+
+    expect(seen.some((url) => url.pathname.endsWith("/chat/read"))).toBe(false);
+  });
+
+  it("offers a bot and never a member to start a chat with", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      undefined,
+      [],
+      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            ...aliceMembership,
+            userGrn: "grn:root/iam/user/bob",
+            nickname: "Bob",
+          },
+        ]),
+      ),
+    );
+    await render();
+
+    const people = screen.getByRole("list", { name: "Chat with" });
+    expect(
+      within(people).getByRole("link", { name: /Live bot/ }),
+    ).toBeInTheDocument();
+    expect(within(people).queryByText("Bob")).toBeNull();
+  });
+
+  it("reads a group's chat and says that a chat is with a bot", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ENG, "release at five")], canPost: true },
+    );
+    await render(ENG);
+
+    expect(screen.getByText("release at five")).toBeInTheDocument();
+    expect(screen.getByText(/A chat is with a bot/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});

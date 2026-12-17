@@ -1,0 +1,20 @@
+all: false
+template: testify
+formatter: goimports
+log-level: info
+dir: "{{.InterfaceDir}}/mocks"
+# Mocks live in importable packages: Go cannot import a package made
+# only of _test.go files.
+filename: "{{.InterfaceName | snakecase}}.go"
+pkgname: "mocks"
+structname: "Mock{{.InterfaceName}}"
+packages:
+  github.com/garamsh/garam-server/platform/internal/bot:
+    interfaces:
+      StandaloneService: {}
+  github.com/garamsh/garam-server/platform/internal/operator:
+    interfaces:
+      AuthorityService: {}
+  github.com/garamsh/garam-server/platform/internal/policydecision:
+    interfaces:
+      Service: {}

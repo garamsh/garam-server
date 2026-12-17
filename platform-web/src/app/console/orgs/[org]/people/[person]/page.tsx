@@ -1,0 +1,236 @@
+import type { Metadata } from "next";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+import { roleLabel } from "../../../../_components/role-label";
+import { notFound } from "next/navigation";
+
+import { DescriptionList } from "@/components/description-list";
+import { MemberMark } from "@/components/member-mark";
+import { Time } from "@/components/time";
+import { getSession } from "@/features/auth";
+import {
+  getOrg,
+  lookupOrgMembers,
+  lookupPresence,
+  lookupWorkItems,
+  slugFromGrn,
+} from "@/features/orgs";
+import { checkPermissions } from "@/lib/permission-check";
+
+import { WorkItems } from "../../../../_components/work-items";
+import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { PageHeader } from "../../../../_components/page-header";
+import { PresenceDot } from "../../../../_components/presence-dot";
+import { RefusedRead } from "../../../../_components/refused-read";
+import { DetailPage } from "../../../../_components/templates/detail-page";
+import type { DangerAction } from "../../../../_components/templates/danger-zone";
+import { YourAccess, readAccess } from "../../../../_components/your-access";
+import {
+  ChangeRole,
+  LeaveOrganization,
+  RemoveMember,
+  TransferOwnership,
+} from "./_components/member-controls";
+
+/** Head metadata for a person's route; Next.js reads it by name. */
+export const metadata: Metadata = { title: "Member — garam" };
+
+type Params = { params: Promise<{ org: string; person: string }> };
+
+/**
+ * One person of the organization, on the member layout an agent's page
+ * shares (ADR-0113): their mark, name and identifier, their role and
+ * since when, and what the caller may do here. A person is read from
+ * the organization's members, since garam reads no member alone; one
+ * the list does not hold answers 404. The organization is read for
+ * itself, so one the caller cannot read answers 404 (ADR-0011).
+ */
+export default async function PersonPage({ params }: Params) {
+  const t = translator(await readLocale());
+  const { org, person } = await params;
+  // Started before the page's own reads, so it runs beside them.
+  const access = readAccess(org, [
+    {
+      key: "members",
+      label: "See who is in this organization",
+      check: { action: "iam:org.member-list" },
+    },
+    {
+      key: "invite",
+      label: "Invite members",
+      check: { action: "iam:org.invite" },
+    },
+  ]);
+  const [organization, members, session, may] = await Promise.all([
+    getOrg(org),
+    lookupOrgMembers(org),
+    getSession(),
+    checkPermissions(org, {
+      invite: { action: "iam:org.invite" },
+      owner: { action: "iam:org.delete" },
+      give: { action: "iam:work.give" },
+      update: { action: "iam:work.update" },
+    }),
+  ]);
+
+  const fallback = (
+    <PageHeader title="Member" description="A member of this organization." />
+  );
+  if (
+    organization.status === "unreachable" ||
+    members.status === "unreachable"
+  ) {
+    return (
+      <>
+        {fallback}
+        <ApiUnreachable subject="this member" />
+      </>
+    );
+  }
+  if (members.status === "forbidden") {
+    return (
+      <>
+        {fallback}
+        <RefusedRead subject="this organization's members" />
+      </>
+    );
+  }
+  const member = members.data.find(
+    (candidate) => slugFromGrn(candidate.userGrn) === person,
+  );
+  if (member === undefined) notFound();
+
+  const [presence, work] = await Promise.all([
+    lookupPresence(org),
+    lookupWorkItems(org, member.userGrn),
+  ]);
+  const name = member.nickname ?? "No name on record";
+  const isSelf =
+    session.status === "signed-in" && session.user.grn === member.userGrn;
+  const mayInvite = may.get("invite") !== "denied";
+  const mayOwn = may.get("owner") !== "denied";
+  // Who may touch an owner, or make one, is an owner's alone
+  // (ADR-0241); an admin changes members and admins.
+  const mayChange = member.role === "owner" ? mayOwn : mayInvite;
+  const roles = (["member", "admin", "owner"] as const).filter(
+    (candidate) =>
+      candidate !== member.role && (candidate === "owner" ? mayOwn : mayChange),
+  );
+  const changeRole = !isSelf && (
+    <>
+      {roles.map((candidate) => (
+        <ChangeRole
+          key={candidate}
+          org={org}
+          member={member.userGrn}
+          name={name}
+          role={candidate}
+        />
+      ))}
+    </>
+  );
+  const danger: DangerAction[] = [];
+  if (isSelf) {
+    danger.push({
+      title: "Leave this organization",
+      control: <LeaveOrganization org={org} />,
+    });
+  } else {
+    if (mayOwn && member.role !== "owner") {
+      danger.push({
+        title: "Hand your ownership to this member",
+        control: (
+          <TransferOwnership org={org} member={member.userGrn} name={name} />
+        ),
+      });
+    }
+    if (mayChange) {
+      danger.push({
+        title: "Remove this member",
+        control: <RemoveMember org={org} member={member.userGrn} name={name} />,
+      });
+    }
+  }
+  const role = { tone: "neutral" as const, label: roleLabel(t, member.role) };
+  const me = session.status === "signed-in" ? session.user.grn : null;
+  const mayMoveWork = may.get("update") === "allowed";
+  const movable =
+    work.status === "ok" && mayMoveWork
+      ? work.data
+          .filter((item) => isSelf || item.givenBy === me)
+          .map((item) => item.id)
+      : [];
+  const presenceStatus =
+    presence.status === "ok"
+      ? (presence.data.get(member.userGrn) ?? "offline")
+      : null;
+
+  return (
+    <>
+      <DetailPage
+        mark={<MemberMark kind="person" name={name} className="size-7" />}
+        name={name}
+        idLabel="Member identifier"
+        id={person}
+        status={
+          presenceStatus !== null ? (
+            <PresenceDot
+              status={presenceStatus}
+              label={t(`people.presence.${presenceStatus}`)}
+            />
+          ) : (
+            <span className="text-muted-foreground text-xs">
+              {presence.status === "forbidden"
+                ? t("people.presenceRefused")
+                : t("people.presenceUnreachable")}
+            </span>
+          )
+        }
+        actions={changeRole || undefined}
+        dangerZone={danger.length > 0 ? danger : undefined}
+        facts={[
+          { term: "Role", description: role.label },
+          { term: "Member since", description: <Time value={member.since} /> },
+        ]}
+        tabs={[
+          {
+            value: "overview",
+            label: "Overview",
+            content: (
+              <div className="flex flex-col gap-6">
+                {work.status === "ok" ? (
+                  <WorkItems
+                    org={org}
+                    assignee={member.userGrn}
+                    items={work.data}
+                    mayGive={may.get("give") === "allowed"}
+                    movable={movable}
+                  />
+                ) : (
+                  <p className="text-muted-foreground">
+                    {work.status === "forbidden"
+                      ? t("people.work.partRefused")
+                      : t("people.work.unreachable")}
+                  </p>
+                )}
+                <DescriptionList
+                  items={[
+                    {
+                      term: "Role in this organization",
+                      description: role.label,
+                    },
+                    {
+                      term: "Member since",
+                      description: <Time value={member.since} />,
+                    },
+                  ]}
+                />
+              </div>
+            ),
+          },
+        ]}
+      />
+      <YourAccess readings={await access} />
+    </>
+  );
+}

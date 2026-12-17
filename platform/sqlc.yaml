@@ -1,0 +1,184 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/user/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/user/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/org/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/org/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/identity/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/identity/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/authn/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/authn/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/operator/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/operator/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/app/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/app/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries:
+      - internal/bot/postgres/queries.sql
+      - internal/bot/postgres/queries_record.sql
+    gen:
+      go:
+        package: db
+        out: internal/bot/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/registration/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/registration/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/botrequest/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/botrequest/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/product/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/product/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/message/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/message/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/audit/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/audit/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/machine/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/machine/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/watch/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/watch/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/dpop/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/dpop/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/chat/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/chat/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/presence/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/presence/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/document/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/document/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/orgevent/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/orgevent/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modelkey/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/modelkey/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true

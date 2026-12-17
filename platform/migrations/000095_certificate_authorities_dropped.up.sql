@@ -1,0 +1,15 @@
+-- garam drops the certificate authorities an earlier release gave each
+-- organization (ADR-0121, #1630). ADR-0118 retired the certificate path
+-- and kept the rows, unread, until their owner decided their drop; the
+-- owner decided it, and no release has read the table since.
+--
+-- There is no down migration. Each row held an authority's private key
+-- sealed under the key-encryption key, and garam makes no authority
+-- again, so a table put back empty would restore a name and none of
+-- what it held. A rollback past this version restores the schema from
+-- the backup taken before it ran, which is the only source of those
+-- rows.
+--
+-- IF EXISTS because a rollback passes this version without a down and
+-- leaves the table dropped, so applying it again finds nothing to drop.
+DROP TABLE IF EXISTS certificate_authorities;

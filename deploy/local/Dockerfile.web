@@ -1,0 +1,72 @@
+# Multi-stage build of one of the Next.js apps (ADR-0009) as a
+# standalone server. Build context is the repository root, which holds
+# the pnpm workspace the app installs from: the app names its folder in
+# APP (`platform-web` or `site-web`), and
+# Dockerfile.web.dockerignore keeps the context to the web packages.
+#
+# Both stages take the same base, pinned by digest: the tag reads
+# and the digest resolves, so two builds of this commit pull the same
+# bytes. Dependabot proposes a newer tag — `.github/dependabot.yml`
+# names what it does not cover — and a move by hand re-resolves with
+# `docker buildx imagetools inspect <ref>`. It is pulled from Google's
+# mirror for the reason deploy/local/Dockerfile states.
+
+FROM mirror.gcr.io/library/node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
+
+WORKDIR /repo
+RUN npm install -g pnpm@11.11.0
+
+# fetch reads only the lockfile, so this layer is reused until a
+# dependency moves, whatever source changed.
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+
+ARG APP
+
+# Each app's env.ts requires the addresses of the apps it sends a
+# visitor to, and of the backend its `/api/*` proxy reaches, in
+# production, and the build evaluates it. Nothing the build emits holds
+# them: each is read again when a request arrives, so this stage's
+# values stop here and the runtime's are the ones served (ADR-0131).
+ENV GARAM_API_URL=http://api.invalid \
+  GARAM_CONSOLE_URL=http://console.invalid GARAM_SITE_URL=http://site.invalid
+
+COPY . .
+RUN test -n "$APP" || { echo "APP names the app's folder: platform-web or site-web" >&2; exit 1; }; \
+  pnpm install --offline --frozen-lockfile --filter "{./$APP}..." && \
+  pnpm --dir "$APP" build && \
+  mkdir -p "$APP/public"
+
+FROM mirror.gcr.io/library/node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+
+ARG APP
+WORKDIR /app
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+
+# `output: "standalone"` emits a self-contained server plus the subset
+# of node_modules it needs, and nothing else: neither .next/static nor
+# public/ is in it, so both are copied alongside. An asset missing from
+# here 404s at runtime and nothing in the build says so. The console
+# serves no public/ of its own since the site took the sign-in images,
+# so the build stage leaves an empty one to copy. Next traces from the
+# workspace root, so the server sits under the app's folder.
+COPY --from=build /repo/$APP/.next/standalone ./
+COPY --from=build /repo/$APP/.next/static ./$APP/.next/static
+COPY --from=build /repo/$APP/public ./$APP/public
+WORKDIR /app/$APP
+
+# The commit and the version the build was given, recorded on the image
+# so a deployment resolves back to a source without going through the
+# git tag, which moves. Both are strings the builder passes in and
+# neither is derived from the layers, so each records what the build
+# claimed rather than what the image is. Unset, both labels are present
+# and empty, so a build that claimed nothing reads differently from an
+# image built before they existed.
+ARG IMAGE_REVISION
+ARG IMAGE_VERSION
+LABEL org.opencontainers.image.revision=$IMAGE_REVISION \
+  org.opencontainers.image.version=$IMAGE_VERSION
+
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]

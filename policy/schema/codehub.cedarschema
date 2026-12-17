@@ -1,0 +1,59 @@
+// codehub's manifest: the entity types and actions of the `codehub`
+// service (ADR-0143, ADR-0149). A repository is named by codehub's
+// immutable id, `grn:<org>/codehub/repo/<id>`, and its actions join
+// the roles of `iam`. A member reads and does not write: an owner's
+// `permit` says who writes (ADR-0149 item 1).
+//
+// `path` is the one per-request fact codehub asks about, the path's
+// components joined by `/`. A question of the whole repository omits
+// it, so a rule on it names `context has path` first.
+@service("codehub")
+namespace Codehub {
+  @grn("repo") @caller("codehub")
+  entity Repo in [Iam::Org] { org: Iam::Org };
+
+  action "repo.read"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin",
+        Iam::Action::"role-member"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org, Repo],
+      context: { path?: String }
+    };
+  action "repo.write"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org, Repo],
+      context: { path?: String }
+    };
+  action "repo.create", "runner.administer"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org]
+    };
+  // Each is asked of a whole repository, so none takes `path`.
+  // `repo.run` runs its code, `repo.release` creates, moves and
+  // deletes its release refs, and `repo.delete` covers restoring it
+  // (ADR-0206).
+  action "repo.run", "repo.release", "repo.delete"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org, Repo]
+    };
+  action "org.delete"
+    in [Iam::Action::"role-owner"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org]
+    };
+  action "org.use"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin",
+        Iam::Action::"role-member"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org]
+    };
+}

@@ -1,0 +1,466 @@
+# Organizations
+
+The tenant hierarchy: the top-level tenant, what is grouped inside it,
+and who belongs to one. Implemented by `platform/internal/org`.
+
+**A `Group`'s and a `Project`'s `policies` are built in part.** Each
+carries them as data and stores them, and nothing collects them into a
+decision: a policy reaches a subject through an attachment the authz
+engine owns (ADR-0008), not through this list.
+
+**An organization is written with its automatic installations**
+([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)):
+`grn:<org>/iam/installation/codehub`, in the transaction that creates
+the organization, and by migration `000097` for each that existed, with
+the fixed policies its app record names. Deleting the
+organization takes them by the cascade below. No member manages them: a
+server command of the deployment revokes and re-issues one
+([machine-identity.md](./machine-identity.md)).
+Every other app is installed in an organization by its owner
+([apps.md](./apps.md)).
+
+**What a store writes and reads back is an exported field on the
+aggregate**
+([ADR-0069](./adr/0069-the-aggregates-are-data-carriers-so-the-driver-leaves-the-domain-package.md)),
+which supersedes the accessor ADR-0051 chose. `Organization`, `Group`,
+`Project`, `Membership` and `Invitation` carry exported fields, and the
+store sits in `platform/internal/org/postgres/`, so `go list -deps` on
+`platform/internal/org` reports no `jackc/pgx`. The rule that a Group or
+Project member another org owns is refused stays in the domain as
+`CheckMemberOrg`, which the store calls.
+
+| Type | Responsibility |
+|------|----------------|
+| `Organization` | top-level tenant |
+| `Group` | bundle of members addressed by GRN — a user or a bot (ADR-0014); the console calls it a team (ADR-0072) |
+| `Project` | container for a unit of work |
+| `Membership` | user in an org; carries a `Role` (`owner`, `admin`, `member`) |
+| `Invitation` | single-use, expiring bearer token that admits a user into an org with a fixed role |
+
+The `Store` interface covers CRUD on each plus membership, cascade
+delete on `Organization`, and a count of what that delete would take
+from this domain. Group and project listing is scoped to one
+organization; group listing is scoped in both directions — the groups
+of an org, and the groups of the org a member belongs to
+(ADR-0008). A
+project is listed by its organization alone. Orgs grow by invitation and
+acceptance, not open signup.
+
+**A registered personal bot is a SOUL its owner hands the organization
+by a handshake, and nothing else of it crosses**
+([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
+`platform/internal/registration` keeps it as a record of its own: not
+a bot, which an operator provisions and ADR-0014 keeps out of the
+members, and not a declaration. The record holds a name, its owner, a
+state (`requested`, `invited`, `active`, `ended`), who started it, where
+it runs (`member_pc` or `cluster`), its isolation (`isolated` or
+`on_this_pc`, shown and never refusing), and the SOUL text with its
+version. There is no representative and no desktop in it.
+The owner requests (`requestBotRegistration`, `reviseBotSoul`) and an
+administrator accepts (`approveBotRegistration`, naming the SOUL
+version read), or the organization invites a member
+(`inviteBotRegistration`), the owner answers with the SOUL
+(`answerBotInvitation`) and an administrator accepts it. Accepting, inviting and listing every
+registration ask `iam:bot.register`; reading the active ones
+(`listRegisteredBots`) stays `iam:bot.read`, and an owner reads their
+own registrations and SOUL (`listBotRegistrations`,
+`getBotRegistration`). A bot on a member's PC is listed with a notice
+that the PC's owner and their personal bot can open it. Either side
+ends a registration (`endBotRegistration`): the state becomes `ended`
+and the record and its mail stay. A member mails an active one with
+`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
+registered bot, and the owner cannot read its mailbox from garam.sh:
+the bot reads, takes and answers its mail with a credential of its own
+that the owner collects after acceptance, a later collection rotating it and being written to the trace
+(`issueRegisteredBotCredential`, `listRegisteredBotMail`,
+`takeRegisteredBotMail`, `replyRegisteredBotMail`, and the bot's chat
+under §Chat), which every session
+is refused on and which ends with the registration and with its
+registrant
+([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)).
+The desktop writes each time the owner or their personal bot opened the
+bot's mailbox or chat (`recordRegisteredBotAccess`, with that
+credential) and an administrator reads it (`listRegisteredBotAccess`,
+`iam:bot.register`); the desktop's side is #2781. A bot the organization asks a
+person to create is not in this table: it is a bot of the organization
+created by an acceptance
+([ADR-0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md);
+`requestBotCreation`, `listBotCreationRequests`,
+`withdrawBotCreationRequest` ask `iam:bot.request`, and the member lists,
+accepts or refuses with `listMyBotCreationRequests`,
+`acceptBotCreationRequest`, `refuseBotCreationRequest`). The member's
+acceptance is also the approval of their own PC as the bot's host: the
+PC approves itself with `hostBotCreationRequest`, enrolls as the bot's
+supervisor, reports its isolation with
+`setBotCreationRequestHostIsolation` and gives the bot back with
+`unhostBotCreationRequest`; removing the member revokes every supervisor
+their approvals registered, and the bot stays the organization's with
+no host
+([ADR-0315](./adr/0315-a-members-acceptance-of-a-bot-request-approves-their-pc-as-its-host-and-leaving-the-organization-revokes-it.md)).
+A member who leaves or is removed takes their registrations with them.
+`platform/api/openapi.yaml` §registration is authoritative for the
+routes. The desktop's side is #2776.
+
+**A registered bot is a principal of its organization of its own, and
+the organization gives it roles, groups and the lead as it gives a
+person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)).
+
+- While active it is fed to the policy service as an `Iam::Bot` of the
+  organization, never as its owner; `addGroupMember` and
+  `addProjectMember` give it the roles a group or project carries.
+- Ending the registration, and the owner's leaving, remove its group
+  and project memberships in the same transaction
+  (`platform/migrations/000139_registered_bot_principal.up.sql`);
+  approval, end and a member's removal answer once the policy service
+  holds the change.
+- It leads as a product's manager or a process's owner, as a member
+  does, and an end leaves either for an administrator to reassign.
+- Work for it goes to its own mailbox; the organization wakes, creates
+  and changes only its own bots.
+- The console shows its owner beside it in the people directory and in
+  a team's and a project's members, and its owner ends an active
+  registration on garam.sh as on the desktop ([web-app.md](./web-app.md)).
+
+**Members are changed by four operations and an organization always
+keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).
+`updateOrgMember`, `removeOrgMember`, `leaveOrg` and
+`transferOrgOwnership` ask the actions an administrator and an owner
+already hold: `iam:org.invite` for a non-owner member, `iam:org.delete`
+wherever an owner is granted, touched or handed the organization, and
+membership alone to leave. Removal takes the member's group and project
+rows of the org with the membership, in one transaction. The store locks
+the org row before it counts owners, so the last owner cannot be
+demoted, removed or leave (409 `last_owner`) even when two owners try
+together.
+
+**An invitation is spent once, by a claim taken before anything it
+admits is created** (#1381). The claim is a conditional update on the
+invitation's row, matching only one that is neither spent nor expired,
+so of two concurrent uses one matches and the other creates nothing.
+Accepting is one transaction: the claim and the membership commit
+together, and a membership the user already holds rolls the claim
+back. Registering creates an account in stores outside this domain,
+so its claim stands alone: it sets `accepted_at` and leaves
+`accepted_by` empty, since that column references a user who does
+not exist yet. That claimed state reads as spent everywhere, the
+preview included. The user, the credential and the membership follow,
+and `accepted_by` is written last. A failure on the way deletes the
+user, which takes the credential and the membership with it, and then
+releases the claim. The release matches only the claim's own
+`accepted_at`, so it undoes no other holder's claim. A registration
+that dies while holding a claim leaves the invitation spent with
+nobody named, which fails closed: an admin issues a new one. One that
+dies after the user was created also leaves an account, possibly with
+a password, and no membership. That account reaches no organization,
+and its username stays taken.
+
+**A pending invitation is listed and revoked by an id that admits no
+one**
+([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)).
+The token is a bearer secret, so `listInvitations` answers each
+invitation neither spent nor expired by its `id`, on `iam:org.invite`,
+the action that issues it. Revoking deletes the row, matching only an
+unspent one of the organization in the path, so a token answers as
+unknown afterwards and a revocation and a use never both take effect.
+A spent invitation is refused as `invitation_accepted`.
+
+**A group or project holds no member another organization owns.** An
+org-owned GRN names its organization in the organization segment
+(ADR-0001), so the store refuses an add whose member names an
+organization other than the group's or project's, and stores nothing.
+A root-owned GRN — a user's — belongs to no organization and is
+admitted, the line the removed attachment trigger drew (ADR-0008).
+The check reads the two GRNs and no row, so no concurrent write can
+slip past it. A remove is not refused: no such membership can be added
+now, and one stored before the refusal existed stays removable.
+`platform/api/openapi.yaml`'s `addGroupMember`, `addProjectMember`,
+`removeGroupMember` and `removeProjectMember` descriptions state what a
+caller is answered.
+
+**Deleting an organization reaches past this domain, and the schema is
+what performs it.** `DeleteOrg` issues one statement against `orgs`;
+every row that goes does so through a foreign key declared `ON DELETE
+CASCADE`, so what is taken is fixed by the migrations rather than by any
+code path. Directly: this domain's groups, projects, memberships and
+invitations, the bots
+`platform/internal/bot` owns, and the operators
+`platform/internal/operator` registers. Through those:
+a group's and a project's members, a policy's versions and attachments,
+a bot's assignment, and an operator's keys and the tokens exchanged
+under them. Before the cascade, `platform/migrations/000047`'s trigger
+on `orgs` holds the bots' execution rows and then the operators'
+registrations, in the orders [bot-records.md](./bot-records.md) and
+[machine-identity.md](./machine-identity.md) state.
+
+One of those reaches further than one organization. A consent
+relation is a pair, so deleting one organization removes the relation
+the other is still a side of, without that organization acting
+(ADR-0035). The certificate authority an earlier release gave an
+organization is no longer among what goes: ADR-0121 dropped its table.
+What does **not** go is the user accounts of the members, which the organization
+does not own.
+
+`getOrgDeletionPreview` is what states this to a caller before the
+act, counted on the server rather than assembled from a list the
+caller happens to hold;
+[api-surface.md](./api-surface.md) §What decides the rest holds what
+authorizes it.
+
+This domain owns its action constants (`ActionOrgRead`,
+`ActionGroupRead`, `ActionProjectRead`, `ActionPolicyCreate`, …) —
+including the policy management actions, which the api server enforces
+before it relays the write to the policy service, the consent
+management actions (ADR-0035), which it enforces over the relation
+`platform/internal/message` stores, and reading an organization's
+bots, which it enforces without `platform/internal/bot` importing
+this package back — and `Role.Actions` maps each role to the action
+patterns it grants; `ActionsFor` does the same for the role names a
+`Group` or `Project` carries as data. No role holds a wildcard over
+bots, and none holds one over operators: ADR-0012 keeps provisioning
+outside garam, so each bot action a role grants is granted by name and
+a later one is a decision rather than an increment, and an operator's
+three are named the same way — a wildcard would have granted deleting an
+operator before anybody decided it (ADR-0045, ADR-0070).
+`iam:bot.watch` is granted by no role at all, which is that reason
+carried further — ADR-0022 separates watching from reading so an
+organization may withhold it, and a role naming it would settle that for
+every organization instead. The authz evaluator decides (decided, not
+built: [ADR-0146](./adr/0146-the-platform-decides-through-the-policy-service-which-stores-an-organizations-policies-and-holds-its-role-links.md) has the policy service decide, and a role
+becomes a role link the platform writes from the membership). Groups and
+projects are addressed under their organization's HTTP paths, and their
+GRNs carry the owning org in the organization segment, so a group or
+project role is scoped to that resource alone ([authz.md](./authz.md)
+§Role-derived statements).
+
+## Products
+
+An organization keeps the products it makes in `platform/internal/product`
+([ADR-0266](./adr/0266-an-organization-keeps-products-with-processes-and-a-board-of-items-and-shows-a-promotion-in-the-store.md)),
+with the words the desktop uses for its own: a product has a manager,
+processes (each with an owner and the processes that may follow it), items
+that are open, waiting or done, and a promotion the Store shows.
+
+- A product is published only with a promotion and at least one process.
+- A cover is a PNG, JPEG, WebP or GIF of at most 512 KiB, kept as bytes and
+  served from its own path; SVG is refused.
+- A product has a kind (`code`, `docs`, `design`, `ops` or `other`) and a
+  duration in hours (0 for none stated), both part of its promotion
+  ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+- `iam:product.read` and `iam:product.work` go to every member and
+  `iam:product.manage` to owners and administrators; no machine identity
+  holds one. An item is worked by its process's owner (or a member of the
+  group that owns it) and the product's manager; an administrator holding
+  `iam:product.manage` may act for either.
+- `platform/api/openapi.yaml` (tag `product`) is authoritative for the
+  routes, and `platform/migrations/000114_org_products.up.sql` for the
+  tables.
+
+### Chat
+
+Members and bots of an organization talk in its chat
+([ADR-0274](./adr/0274-an-organization-has-a-chat-between-its-members-and-bots-that-the-console-shows-first-in-its-menu.md)).
+
+- A message goes to a participant (a member, a bot record, an active
+  registered bot or a bot placed on one of its clusters, a live
+  declaration of kind `Bot` on an instance of the organization) or to
+  one of its groups, and is kept with the organization. A recipient of
+  another organization and one that does not exist are refused alike.
+- A direct message is read by its two participants alone, administrators
+  included; a group's message by the group's members.
+- `iam:chat.read` reads and `iam:chat.post` writes; owners,
+  administrators and members hold both.
+- A bot placed on a cluster is written to only where `iam:bot.chat` on
+  that bot allows the caller, which owners, administrators and members
+  hold until a forbid narrows it; `listChatBots`
+  (`/v1/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
+  caller may chat with, each with its instance, the instance's name and
+  whether it is the default cluster
+  ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
+  How such a bot reads and answers its chat is not built.
+- A conversation with someone who has since left stays readable to the
+  other, and is closed to writing.
+- Unread is a per-reader mark that only moves forward and stops at the
+  last message the reader was shown; a group's unread starts when the
+  member joined it. Both lists are read in pages by a cursor.
+- A registered bot reads and answers the chat with its own credential
+  ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
+  `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
+  `readBotChat` under `/v1/orgs/{org}/registered-bots/{bot}/chat`, the same
+  handlers over who is acting. The credential names the bot, so it is
+  the sender; no session opens these routes, and no `iam:chat.*` action
+  is asked of a bot. Ending the registration revokes the credential and
+  closes the chat.
+
+### Cowork
+
+An organization keeps its Cowork as a tree of typed nodes in drawers
+([ADR-0287](./adr/0287-an-organization-keeps-its-cowork-as-a-tree-of-typed-nodes-in-drawers-with-a-trash-a-memory-and-a-history.md)).
+Its documents and folders of
+[ADR-0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
+became its pages, canvases and drawers in migration `000130`, each with
+its ID, authors, times and versions, and their tables and operations
+went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
+
+- A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
+  or `canvas` at a path unique in the organization; a rename is a move.
+- Only a drawer holds nodes, three deep. A drawer names its nodes'
+  fields, default type, template and view, and a node's properties are
+  refused unless its drawer's fields take them.
+- `.trash` and `.memory` are reserved. Deleting moves into the trash;
+  restoring returns to the drawer left, or the top. Deleting for good is
+  the author's or theirs with `iam:document.manage`. Members do not reach
+  the memory, but for the owner of a bot reading its drawer.
+- Every change is a version, merged over the version it was written on.
+- Search matches names and bodies under a path, leaving out the trash
+  unless the path is in it.
+- A file node keeps one file of up to 8 MiB, and the Cowork holds at most
+  1 GiB per organization.
+- Members with `iam:document.write` pin up to 20 nodes for the whole
+  organization; a pin is no version, and a reserved node or one in the
+  trash is not pinned
+  ([ADR-0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)).
+- The tree is one read of up to 2000 nodes without bodies, the trash and
+  the memory drawers included and what they hold left out; the web
+  console draws it, with the pins, in the list column of its Cowork
+  entry, and opens on the root drawer.
+- A chat room holds up to 50 members and active registered bots, who
+  talk in it in messages of up to 32 KiB; posting joins the room, and a
+  bot reads and posts with its own credential only in a room it is in.
+  A meeting started in a room is a page in the room's drawer whose body
+  is the notes, one on at a time, with who takes the notes; an action
+  item is a to-do linked from them
+  ([ADR-0293](./adr/0293-a-cowork-chat-room-holds-people-and-bots-and-its-meetings-keep-their-notes-in-a-meeting-page-whose-action-items-are-to-dos.md)).
+- A schedule keeps a start, an optional end, its attendees (members or
+  bots) and an optional chat room node; a to-do keeps an optional
+  assignee (a member or a bot), the member accountable, never a bot, a
+  status (`planned`, `doing`, `waiting`, `done`) and an optional due
+  day, beside its drawer's properties. The assignee bot records its
+  runs on the to-do with its own credential, the latest 50 kept, each a
+  version. A member's schedule is what they attend, or wrote for
+  nobody, not over yet; their to-dos are those not done that they are
+  assigned or accountable for; the web home lists both above the root
+  drawer, and a drawer shows as cards, a table, a board or a calendar
+  ([ADR-0294](./adr/0294-a-schedule-and-a-to-do-are-nodes-with-fixed-fields-a-bot-assigned-a-to-do-records-its-runs-on-it-and-each-cowork-home-lists-the-persons-own.md),
+  `platform/migrations/000126_cowork_schedule_todo.up.sql`).
+- A registered bot reads and writes the Cowork as itself, with its own
+  credential, under the `bot-cowork-work` system policy (`document.read`
+  and `document.write`), and keeps its own drawer `.memory/<slug>`,
+  which it alone writes and its owner reads. A body links
+  `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
+  `listCoworkBacklinks` answers the nodes linking one, and a write or a
+  meeting's start mails each registered bot it newly calls on; a to-do
+  a bot writes naming no one accountable is its owner's to answer for
+  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+- A body links a node as `[name](node:<id>)` and mentions a member or a
+  bot as `[@name](person:<GRN>)`, which the web console's body editor
+  writes from `#` and `@` and its node screen draws as chips; each node
+  lists the nodes whose body links it, read through an index of the
+  IDs a body links
+  ([ADR-0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md),
+  `platform/migrations/000128_cowork_backlinks.up.sql`).
+- A page, a schedule or a to-do is shared with up to 50 members or
+  active bots of the sharer's organizations, each to comment (the
+  default) or to edit; an organization's page is also published at a
+  public link (`/v1/published/{token}`, drawn in the console at
+  `/p/{token}`) until unpublished, and comments sit beside it. A
+  personal page is shared through a copy the person's PC keeps here
+  while it is shared, counted against their limit (100 MiB for now)
+  and deleted with the last share; recipients read, comment on and
+  edit what is shared with them in the console's Shared with me or,
+  for a bot, with its credential. Any page exports to Markdown or
+  sanitized HTML; a PDF is the HTML printed
+  ([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md),
+  `platform/migrations/000129_cowork_sharing.up.sql`).
+
+### Presence and work
+
+Members and bots show whether they are online and what each was given
+to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)).
+
+- A participant (a member, a bot or an active registered bot) reports
+  `online`, `away` or `offline`; a report holds 90 seconds, then the
+  participant is offline. A member reports for themselves and for the
+  active registered bots they own, and for no one else. An active
+  registered bot also reports itself with its own credential
+  ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
+  which the desktop does every 30 seconds while it runs the bot. A
+  bot reports itself on the machine listener under its execution
+  fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
+  and is shown its dot as a person is.
+- Every member reads the organization's presence and the work items of
+  any of its participants; nothing of another organization is listed,
+  and a participant who left is not.
+- A work item has an assignee, a title, an optional place, a state
+  (`working`, `waiting`, `done`) and who gave it. Any member gives work
+  to a participant; the assignee, the giver and a bot's owner move it.
+- An organization lists what happened in it beyond the audit: a member
+  who joined, an invitation accepted, a registered bot registered or
+  ended, and mail sent, newest first, read off the tables that hold them
+  and not copied (`iam:event.read`). An administrator mails every member
+  the organization has at that moment (`iam:mail.send`): a subject of up
+  to 200 characters and a message of up to 32 KiB of text, kept in the
+  platform with one delivery for each member and no outbound email. A
+  member who joins later does not read it, one who leaves keeps what they
+  were sent, and a member reads their own mail from every organization
+  without a permission, in the desktop Inbox and in the console's Mail screen
+([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
+  organization is one read under `iam:bot.register`, newest first with a
+  limit of 100 at most
+  ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). Owners and administrators hold the two actions; a member is
+  refused with 403.
+- `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
+  `iam:work.give` and `iam:work.update` decide; owners, administrators
+  and members hold all five.
+
+### The Store and orders
+
+A published product is listed to every signed-in person in the Store, and
+an order against it is an item at its first process plus a record
+([ADR-0267](./adr/0267-the-store-lists-published-products-and-an-order-is-an-item-on-the-makers-board-placed-for-a-person-an-organization-or-a-bot.md)).
+
+- An order is placed for the person, for an organization they belong to
+  and hold `iam:product.order` in (owners and administrators), or for an
+  active registered bot they own; there is no payment, and the maker
+  organization is the one whose plan counts it.
+- Finishing the item delivers the order with the item's content; asking
+  for changes reopens both; an open order is withdrawn, a delivered one is
+  not.
+- The orderer reads the orders they placed, with steps and the
+  conversation; the maker's organization reads the orders of its products
+  with `iam:product.read` and writes with `iam:product.work`.
+- An order outlives the product it was placed against.
+- An order carries documents its orderer attached and files its maker
+  handed over, kept as bytes in the platform's database behind
+  `product.Market` and read only as downloads: at most 8 MiB a file, 10
+  attached and 20 handed over an order, a name without a path
+  ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)). `turn` says whose move an open order waits for: the
+  orderer's when the maker spoke last, the maker's otherwise, and none
+  once it is delivered or withdrawn. A file over 8 MiB is refused with a
+  413 and one of a type the platform does not take with a 415; the
+  waiting files of a person are counted under a lock, so two uploads at
+  once cannot pass the cap.
+- A registered bot works products and orders as itself, with the bearer
+  of its own credential: a system policy permits it `iam:product.read`
+  and `iam:product.work` and not `iam:product.manage`, an organization
+  narrows that with a forbid, a bot places an order for itself and reads
+  only its own, and the platform mails a process's owners when an item
+  reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+- An organization sets the limits on the orders its products receive: how
+  many a calendar month in UTC, withdrawn orders included, how many one
+  person places against it in 24 hours, and how many hours its bots spend
+  on orders in a calendar month. A bot's time is the time an order's item
+  spends at a process a bot of the organization owns, read from the
+  item's moves. None is set at first and the platform sets none, so an
+  organization that sets none takes every order. Placing past a limit it
+  set is a 429 `resource_exhausted`, counted under locks so concurrent
+  placements cannot pass. `GET` and `PUT /v1/orgs/{org}/product-limits` read
+  the usage with `iam:product.read` and replace the limits with
+  `iam:product.manage`
+  ([ADR-0284](./adr/0284-an-organization-sets-the-limits-on-the-orders-its-products-receive-and-the-platform-sets-none.md)).
+- A read of one published product answers its chain of processes and the
+  maker's counts of published products, members and active registered
+  bots; the listing answers neither, and filters by `kind`.
+- `platform/api/openapi.yaml` (tag `product`) is authoritative for the
+  routes under `/v1/store` and `/v1/orgs/{org}/product-orders`, and
+  `platform/migrations/000115_store_orders.up.sql` and
+  `000120_store_files.up.sql` and `000132_org_order_limits.up.sql` and `000133_org_bot_hours.up.sql` for the tables.

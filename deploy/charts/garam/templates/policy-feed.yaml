@@ -1,0 +1,55 @@
+{{- if .Values.migrate.policyFeed }}
+# Makes sure the platform's feed to the policy service is on once the
+# release is installed or upgraded, and exits. The feed is garam's own
+# database state, so a database restored with it off, or a deployment
+# installed without it, would otherwise hold no organization in the
+# policy service and have every console read denied until an operator
+# ran `garam policy-feed start` by hand. `ensure` starts the feed only
+# when it is off and touches nothing when it is on, so this runs after
+# every install and upgrade without asking whether it ran
+# (ADR-0240). It runs as a post hook: the migrate Job has applied the
+# schema it reads by then. It runs as an account of its own, `policyFeed.serviceAccount`,
+# and carries no `hook-failed` delete policy for the reason
+# migrate.yaml gives.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "garam.name" (dict "root" $ "word" "policy-feed") }}
+  labels:
+    {{- include "garam.labels" (dict "root" $ "component" "policy-feed") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  # A hook that hangs would hold `helm upgrade` open for ever: the Job
+  # is stopped after this long, which fails the hook and the release.
+  activeDeadlineSeconds: {{ include "garam.deadlineSeconds" (dict "key" "migrate.policyFeedDeadlineSeconds" "value" .Values.migrate.policyFeedDeadlineSeconds) }}
+  template:
+    metadata:
+      labels:
+        {{- include "garam.selectorLabels" (dict "root" $ "component" "policy-feed") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+{{- include "garam.serviceAccountName" (dict "root" $ "component" "policy-feed" "valuesKey" "policyFeed") }}
+{{- include "garam.imagePullSecrets" . }}
+{{- include "garam.podSecurityContext" (dict "root" $ "name" "server") }}
+      containers:
+        - name: policy-feed
+          image: {{ include "garam.image" (dict "root" $ "name" "server") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["policy-feed", "ensure"]
+{{- include "garam.containerSecurityContext" . }}
+          env:
+            {{- include "garam.databaseEnv" . | nindent 12 }}
+          resources: {{- toYaml (default .Values.migrate.resources .Values.policyFeed.resources) | nindent 12 }}
+---
+{{- /*
+The Job's account is created in the same phase and at a lower weight, so
+it exists when the Job starts, and `before-hook-creation` replaces it on
+the next upgrade, as policy-migrate.yaml's does.
+*/}}
+{{- $hook := dict "helm.sh/hook" "post-install,post-upgrade" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation" -}}
+{{- include "garam.serviceAccount" (dict "root" $ "component" "policy-feed" "valuesKey" "policyFeed" "hookAnnotations" $hook) }}
+{{- end }}

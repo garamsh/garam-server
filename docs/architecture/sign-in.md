@@ -1,0 +1,176 @@
+# Sign-in
+
+How a person proves who they are, and the session that carries the
+proof afterwards. Implemented by `platform/internal/authn`, which
+persists through `platform/internal/authn/postgres` (ADR-0069).
+
+| Type | Responsibility |
+|------|----------------|
+| `Provider` | OIDC authorization-code flow with PKCE; `google.go` and `apple.go` implement it (ADR-0044 removed the development-only implementation, ADR-0235 added Apple's) |
+| `FormPostProvider` | a `Provider` that answers by form post and may post a name its ID token lacks; Apple's (ADR-0235) |
+| `Identity` | subject + nickname asserted by a provider |
+| `Session` | a user's session, expiring: a browser's, or a CLI's of kind `cli` (ADR-0120) |
+| `SessionStore` | persists sessions keyed by token hash; spends a CLI session's refresh token, and lists and revokes a user's sessions by id |
+| `DeviceGrant` | the device code and user code one device sign-in is answered with (RFC 8628) |
+| `DeviceStore` | persists device authorizations by their codes' hashes until an approved one is redeemed once for a CLI session; issuing refuses past `MaxLiveDeviceAuthorizations` (ADR-0120) |
+| `OAuthStateStore` | persists the state a login issued, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
+| `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
+| `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
+| `PasswordCredentialStore` | persists one verifier per user that has a password |
+| `PasswordAttemptStore` | bounds the verifications live at once; recording refuses past `MaxLivePasswordAttempts` (ADR-0041) |
+
+A further provider is a new file implementing `Provider`; call sites
+depend only on the interface. Raw session tokens live in cookies, or
+with the CLI that holds them; only SHA-256 hashes reach the database,
+the state a login issues, a CLI's refresh token and both device grant
+codes included.
+
+A password is not a `Provider` and never becomes one: that interface is
+an authorization-code flow, and satisfying it would mean inventing a
+code. Password sign-in is its own endpoint, and it asserts no
+`Identity` — an `Identity` is what a provider asserts, and this path
+resolves the user directly. After it the path is the callback's: a
+session row and a cookie, unchanged (ADR-0005, ADR-0041). What is
+stored is an Argon2id
+verifier carrying its own parameters, so raising them invalidates no
+row: a sign-in against any other setting re-hashes on its way out.
+Accounts minted this way take the reserved `local-` prefix in the user
+identifier space, which a provider subject may not claim, so a password
+account and a provider account can never resolve to one user row.
+
+Every cookie the api sets is host-only (ADR-0131). A person signs in
+on the site, and another of garam's apps is handed a session of its
+own: the site asks `POST /v1/auth/handoff` for a one-time code bound to a
+state the app drew and holds in a cookie, and the app's server redeems
+it through `POST /v1/auth/handoff/redeem` with that state
+(`platform/internal/api/handoff.go`). A code lives one minute, redeems
+once, and is issued only on a browser's session, never on a bearer.
+
+The handoff's client is a fixed list of one, the console
+([ADR-0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)).
+An app is named by an identifier and never by an origin:
+`lib/platform-sdk-ts/src/handoff.ts` holds the list, and the site maps
+each identifier to `GARAM_CONSOLE_URL` (`site-web/src/lib/app-url.ts`).
+One off the list is refused. A return path is a path on the app it is
+for, under the rule `lib/platform-sdk-ts/src/return-path.ts` and
+`platform/internal/api/return_path.go` both hold. A sign-in carries the
+app through `/login`: a provider sign-in holds the destination with its
+state, and a password sign-in goes to the app's origin. Either way the
+app starts the handoff again, and this time the site has a session to
+hand. `/register` stays the console's.
+
+The session a redemption creates records the sign-in it came from
+(`sessions.handed_off_from`) and expires with it, and signing out or
+revoking any session of that family deletes the sign-in, which takes
+every handed-off session with it.
+
+A wrong password and a username no credential belongs to are one
+refusal, in message and in the work done: the second verifies against a
+verifier derived from random bytes rather than returning early.
+
+A callback completes once because the state it carries is spent from a
+row, not because the response asked the browser to drop the cookie
+holding it (ADR-0028). The state's own lifetime bounds the row, so a
+record cannot outlive what it is checked against or lapse before it.
+Issuing refuses once `MaxLiveOAuthStates` states are live, which bounds
+the write rate the unauthenticated login endpoint can be driven at to
+that many rows per flow lifetime, for every replica at once — the bound
+is decided in the statement that writes, not held by any one process
+(ADR-0030).
+
+Tests outside this repository get their first signed-in user from
+`platform/tests/testprincipal`, which creates a fresh local database and
+writes the user and its session through the stores above (ADR-0081). No
+release image and no `garam` binary carries it, so it is no path into a
+deployment. The test image carries it beside `garam` and the
+migrations, as files a consumer copies out and runs against its own
+local Postgres (ADR-0092).
+`platform/tests/testprincipal/README.md` is its contract and invocation,
+the test image's included.
+
+## Sign in with Apple
+
+Apple is a provider with three differences, each decided in ADR-0235.
+
+- **The client secret** is an ES256 JWT `apple.go` signs per exchange
+  with the team's Sign in with Apple key, naming the team, the key and
+  the Services ID, alive five minutes. The key is the `.p8` file at
+  `APPLE_PRIVATE_KEY_FILE`, read under the key file rule (ADR-0015) and
+  parsed at start; the chart copies it from a Secret
+  (`deploy/charts/garam/README.md` §Values a deployment must supply,
+  `api.apple`). Apple is registered when all five of
+  `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
+  `APPLE_PRIVATE_KEY_FILE` and `APPLE_REDIRECT_URL` are set, and part
+  of them refuses the start.
+- **The answer is a form post.** Apple posts the code and state
+  cross-site, which carries no `SameSite=Lax` cookie, so
+  `POST /v1/auth/callback/{provider}` decides nothing and answers 303 to
+  the same URL with them in the query: the top-level `GET` carries the
+  login's cookies, and the callback above runs unchanged. A post whose
+  state is not the shape every issued state has is refused before the
+  state reaches a cookie. A post carrying an error is a sign-in that
+  stopped at Apple, and goes back to `/login` with `error` naming a
+  cancel or a failure, which the page says in words. The ID token
+  is checked for an RS256 signature, issuer, audience and expiry as
+  Google's, for an issued-at that is present and not ahead of this
+  server's clock by more than a minute, and for the nonce
+  `AuthCodeURL` sent, derived from the PKCE verifier.
+  The name Apple posts on the first authorization alone rides a cookie
+  bound to the state to the `GET`, and names the account it creates;
+  without one the nickname is the token's address, or the subject where
+  that address is a private relay one.
+- **The subject** is `apple-` and 128 bits of the SHA-256 of Apple's
+  subject. No other provider may assert a subject under `apple-`, and
+  Apple may assert none outside it.
+
+## The CLI's session
+
+The CLI signs a person in by the device grant (RFC 8628) and holds a
+session presented as a bearer (ADR-0120). `garam login` asks
+`POST /v1/auth/device` for a device code and a user code, and the person
+approves the user code on the console's `/device` page, signed in there
+as they always are (`POST /v1/auth/device/approval`). The CLI polls
+`POST /v1/auth/device/token` meanwhile, answered RFC 8628's errors until
+the approved code is redeemed. The redemption opens the session and
+deletes the authorization in one transaction, so a code opens one
+session.
+
+- **Lifetimes.** A code lives `DeviceCodeTTL`, ten minutes, and is
+  polled every `DevicePollInterval`, five seconds. A poll earlier than
+  that answers `slow_down` and moves the code's interval
+  `DeviceSlowDownStep` later. A lapsed row is kept an hour, so a late
+  poll reads `expired_token` rather than an unknown code.
+- **The session.** It is a row of `sessions` of kind `cli`, naming the
+  approving user and carrying the name the CLI sent (`client_name`). Its
+  access token lives `CLIAccessTTL`, an hour, and its refresh token
+  `CLIRefreshTTL`, thirty days. A refresh at the same token endpoint
+  replaces both in one statement, so a refresh token is spent once. The
+  prune that every browser sign-in runs spares a CLI row whose refresh
+  token is live.
+- **Presentation.** `Authorization: Bearer` is accepted wherever the
+  `garam_session` cookie is, and a request carrying an `Authorization`
+  header is read by it alone. A malformed header or a dead token is
+  refused even beside a live cookie. `POST /v1/auth/logout` revokes the
+  session either presents, and expires the cookie only when the cookie
+  presented it.
+- **Listing and revoking.** `GET /v1/me/sessions` lists a person's live
+  sessions of both kinds by an id that is not the token's hash, marking
+  the one the request came on. `DELETE /v1/me/sessions/{session}` revokes
+  one, and answers 404 for an id the person holds no session by.
+- **Bounds.** Issuing refuses once `MaxLiveDeviceAuthorizations`, 1024,
+  are live, decided in the statement that writes, as ADR-0030 bounds a
+  login state.
+
+- **Exchange, built.**
+  [ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
+  lets the CLI exchange this session's access token for a JWT of at
+  most 300 seconds bound to one service
+  ([machine-identity.md](./machine-identity.md) §The issuer). The
+  session itself is unchanged, and revoking it refuses the next
+  exchange.
+
+The `/device` page is the console's
+([web-app.md](./web-app.md) §What it serves). No read answers a pending
+code's client name, so the page shows the code the person entered, to
+compare with their terminal, and whom approving signs the CLI in as
+(ADR-0120 §Consequences).
