@@ -206,16 +206,11 @@ WHERE t.token_hash = $1 AND t.expires_at > now();
 -- token of an earlier epoch or lineage is answered fenced while its row
 -- is kept. A mint's sweep and trim delete rows, and a token whose row
 -- is gone is not proven.
---
--- A token the caller itself minted for garam proves the bot too: a
--- standalone host's supervisor is the assignee and the lifecycle
--- authority at once, and forwards the bot's own token (ADR-0100).
 -- name: GetBotAccessTokenShownTo :one
 SELECT bot_grn, serial, audience_grn, issued_at, expires_at
 FROM bot_access_tokens
 WHERE token_hash = sqlc.arg('token_hash')
-  AND (audience_grn = sqlc.arg('caller_grn')
-       OR (audience_grn IS NULL AND assignee_grn = sqlc.arg('caller_grn')));
+  AND audience_grn = sqlc.arg('caller_grn');
 
 -- GetLatestGeneration answers the generation of the bot's most
 -- recent activation, current or ended; no row for a bot never
@@ -245,19 +240,10 @@ LEFT JOIN bot_activations a ON a.id = e.activation_id
 WHERE e.bot_grn = $1;
 
 -- ShareAssignment is taken after LockExecution, never before: the lock
--- order is bot_executions, then bot_assignments. A supervisor
--- assignee is registered only while its registration is current, which
--- a revocation or a replacement ends under the same execution lock
--- (ADR-0082); an operator's record is read on the listener instead.
--- supervisor_registered says whether the assignee holds a current
--- registration; whether the assignee is a supervisor, and so whether
--- that is required, is the caller's to say from its GRN.
+-- order is bot_executions, then bot_assignments. An operator's record
+-- is read on the listener.
 -- name: ShareAssignment :one
-SELECT a.assignee_grn, a.epoch,
-       EXISTS (
-           SELECT 1 FROM bot_supervisors s
-           WHERE s.grn = a.assignee_grn AND s.bot_grn = a.bot_grn AND s.ended_at IS NULL
-       )::boolean AS supervisor_registered
+SELECT a.assignee_grn, a.epoch
 FROM bot_assignments a WHERE a.bot_grn = $1 FOR SHARE OF a;
 
 -- Now is read after the lock it follows was granted, so an expiry is
@@ -394,28 +380,9 @@ SELECT * FROM bot_managed_creations WHERE bot_grn = $1;
 -- name: GetManagedCreationByReference :one
 SELECT * FROM bot_managed_creations WHERE operation_ref = $1;
 
--- Standalone approvals and supervisors (ADR-0082).
-
--- name: GetEnrollment :one
-SELECT * FROM bot_enrollments WHERE org_grn = $1 AND id = $2;
-
--- LockEnrollment is what withdrawing an approval serializes on,
--- taken after the execution row.
--- name: LockEnrollment :one
-SELECT * FROM bot_enrollments WHERE id = $1 FOR UPDATE;
-
--- name: WithdrawEnrollment :exec
-UPDATE bot_enrollments SET withdrawn_at = $2
-WHERE id = $1 AND withdrawn_at IS NULL AND consumed_at IS NULL;
-
--- name: WithdrawPendingEnrollments :exec
-UPDATE bot_enrollments SET withdrawn_at = $2
-WHERE bot_grn = $1 AND withdrawn_at IS NULL AND consumed_at IS NULL;
-
--- ReassignSupervisor moves a supervisor-held bot to its replacement
--- only from the assignment the approval expected; any other matches
--- no row.
--- name: ReassignSupervisor :one
+-- ReassignExpected moves a bot to its replacement only from the
+-- assignment the approval expected; any other matches no row.
+-- name: ReassignExpected :one
 UPDATE bot_assignments SET
     assignee_grn = sqlc.arg('assignee_grn'),
     epoch        = epoch + 1,
@@ -424,55 +391,6 @@ WHERE bot_grn = sqlc.arg('bot_grn')
   AND assignee_grn = sqlc.arg('expected_assignee_grn')
   AND epoch = sqlc.arg('expected_epoch')
 RETURNING epoch;
-
--- name: GetSupervisor :one
-SELECT * FROM bot_supervisors WHERE grn = $1;
-
--- name: LockSupervisor :one
-SELECT * FROM bot_supervisors WHERE grn = $1 FOR UPDATE;
-
--- name: EndSupervisor :exec
-UPDATE bot_supervisors SET ended_at = $2 WHERE grn = $1 AND ended_at IS NULL;
-
--- A supervisor's credential and tokens under standalone-enrollment.v2
--- (ADR-0100 G1d). Every read joins the registration and requires it
--- not to have ended, so a revocation or a replacement refuses the
--- credential and every token from the next request.
-
--- name: GetSupervisorCredentialHolder :one
-SELECT c.id, c.supervisor_grn
-FROM supervisor_credentials c
-JOIN bot_supervisors s ON s.grn = c.supervisor_grn
-WHERE c.credential_hash = $1 AND s.ended_at IS NULL;
-
--- An exchange holds the credential's row while it records and trims,
--- so two exchanges at once leave no more live tokens than the bound.
--- name: LockSupervisorCredential :one
-SELECT id FROM supervisor_credentials WHERE id = $1 FOR UPDATE;
-
--- name: RecordSupervisorToken :exec
-WITH swept AS (
-    DELETE FROM supervisor_tokens
-    WHERE credential_id = sqlc.arg('credential_id') AND expires_at <= now()
-)
-INSERT INTO supervisor_tokens (token_hash, credential_id, issued_at, expires_at)
-VALUES (sqlc.arg('token_hash'), sqlc.arg('credential_id'), sqlc.arg('issued_at'), sqlc.arg('expires_at'));
-
--- name: TrimSupervisorTokens :exec
-DELETE FROM supervisor_tokens t
-WHERE t.credential_id = sqlc.arg('credential_id')
-  AND t.token_hash NOT IN (
-      SELECT k.token_hash FROM supervisor_tokens k
-      WHERE k.credential_id = sqlc.arg('credential_id')
-      ORDER BY k.issued_at DESC, k.token_hash DESC
-      LIMIT sqlc.arg('keep'));
-
--- name: ResolveSupervisorToken :one
-SELECT c.supervisor_grn, t.issued_at, t.expires_at
-FROM supervisor_tokens t
-JOIN supervisor_credentials c ON c.id = t.credential_id
-JOIN bot_supervisors s ON s.grn = c.supervisor_grn
-WHERE t.token_hash = $1 AND t.expires_at > now() AND s.ended_at IS NULL;
 
 -- A agent-enrollment.v1 approval (ADR-0102), with the bot and
 -- assignment a replacement expects (ADR-0107). Either unique key
@@ -508,32 +426,3 @@ WHERE id = $1;
 SELECT * FROM bot_enrollment_approvals
 WHERE operation_ref = $1 AND replaced_bot_grn IS NOT NULL AND admitted_at IS NOT NULL;
 
--- ListEnrollments pages an organization's approvals oldest first,
--- selecting no secret hash, key fingerprint, request digest or
--- certificate: what an administrator reads of them in a list.
--- name: ListEnrollments :many
-SELECT id, placement, bot_grn, supervisor_grn, host_name, expected_assignee_grn, expected_epoch,
-       approved_by, expires_at, created_at, withdrawn_at, consumed_at, epoch
-FROM bot_enrollments
-WHERE org_grn = sqlc.arg('org_grn')
-  AND (sqlc.narg('after_at')::timestamptz IS NULL
-       OR (created_at, id) > (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_id')::uuid))
-ORDER BY created_at, id
-LIMIT sqlc.narg('row_limit');
-
--- ListSupervisors pages an organization's supervisor registrations,
--- current and ended, oldest first, with the epoch their enrollment
--- assigned, the latest activation of their bot at that epoch, the
--- isolation their host reported. It selects no serial or credential.
--- name: ListSupervisors :many
-SELECT s.grn, s.bot_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation,
-       e.placement, e.epoch,
-       (SELECT max(a.created_at) FROM bot_activations a
-        WHERE a.bot_grn = s.bot_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at
-FROM bot_supervisors s
-JOIN bot_enrollments e ON e.id = s.enrollment_id
-WHERE e.org_grn = sqlc.arg('org_grn')
-  AND (sqlc.narg('after_at')::timestamptz IS NULL
-       OR (s.registered_at, s.grn) > (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_grn')::text))
-ORDER BY s.registered_at, s.grn
-LIMIT sqlc.narg('row_limit');

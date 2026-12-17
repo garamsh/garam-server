@@ -136,7 +136,7 @@ describe("agents", () => {
     expect(screen.getByRole("table")).toHaveTextContent("Field cluster one");
   });
 
-  it("names a PC by its host name, from a supervisor assignee", async () => {
+  it("names a PC by its supervisor's identifier, from a supervisor assignee", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({

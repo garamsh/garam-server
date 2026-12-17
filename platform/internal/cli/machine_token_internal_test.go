@@ -186,11 +186,10 @@ func TestNewMachineRequestCounter_RegistersOnce(t *testing.T) {
 
 // TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod holds
 // the cohort evidence ADR-0102 asks for: an exchange is counted by how
-// it authenticated — a shared-secret supervisor, a private_key_jwt
-// operator, or a credential neither, which an operator's retired
-// shared secret now is (ADR-0117) — and by how it ended, a route that
-// exchanges nothing is not counted, and no label carries what the
-// caller sent beyond its credential's prefix.
+// it authenticated — a private_key_jwt operator, the one method left
+// (garam ADR-0337) — and by how it ended, a route that exchanges
+// nothing is not counted, the retired /tokens exchange among them, and
+// no label carries what the caller sent.
 func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) {
 	// Internal: an exchange is answered only from Postgres.
 	registry := prometheus.NewRegistry()
@@ -209,8 +208,7 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 	for _, pattern := range []string{"POST /tokens", "POST /oauth/token", "GET /identity"} {
 		mux.Handle(pattern, countTokenExchanges(counter)(http.HandlerFunc(answer)))
 	}
-	operatorSecret := operator.CredentialScheme + " garam_oc_" + strings.Repeat("a", 64)
-	supervisorSecret := operator.CredentialScheme + " " + bot.SupervisorCredentialPrefix + strings.Repeat("b", 64)
+	retiredSecret := "Garam-Credential garam_sc_" + strings.Repeat("a", 64)
 	subject := ""
 	issued := func(g string, do func()) { subject = g; do(); subject = "" }
 	send := func(method, path, authorization string, answered int) {
@@ -223,8 +221,7 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
-	send(http.MethodPost, "/tokens", operatorSecret, http.StatusCreated)
-	send(http.MethodPost, "/tokens", supervisorSecret, http.StatusUnauthorized)
+	send(http.MethodPost, "/tokens", retiredSecret, http.StatusCreated)
 	send(http.MethodPost, "/oauth/token", "", http.StatusOK)
 	issued(grn.New("acme", "operator", "manager").String(), func() { send(http.MethodPost, "/oauth/token", "", http.StatusOK) })
 	send(http.MethodPost, "/oauth/token", "x", http.StatusTooManyRequests)
@@ -234,9 +231,8 @@ func TestCountTokenExchanges_TellsTheCohortsApartByExchangeMethod(t *testing.T) 
 	rec := httptest.NewRecorder()
 	promhttp.HandlerFor(registry, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	scraped := rec.Body.String()
-	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="unrecognised",outcome="issued"} 1`)
-	assert.NotContains(t, scraped, "operator_shared_secret")
-	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="supervisor_shared_secret",outcome="refused"} 1`)
+	assert.NotContains(t, scraped, "unrecognised", "the retired exchange route is counted nowhere")
+	assert.NotContains(t, scraped, "shared_secret")
 	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="operator_private_key_jwt",outcome="issued"} 1`)
 	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="`+grn.New("acme", "operator", "manager").String()+`",method="operator_private_key_jwt",outcome="issued"} 1`)
 	assert.Contains(t, scraped, tokenExchangesMetric+`{client_id="",method="operator_private_key_jwt",outcome="limited"} 1`)
@@ -260,16 +256,14 @@ func (h *heldSightings) Record(_ context.Context, s machine.Sighting) error {
 // a token naming an audience is noted on the audience path as well. A
 // refused exchange reports nothing and is noted nowhere, which the
 // issued one beside it on the same route is the control for; a route
-// that issues nothing is noted nowhere either, and neither is a
-// credential no exchange recognises, an operator's retired shared
-// secret among them (ADR-0117).
+// that issues nothing is noted nowhere either, and neither is the
+// retired /tokens exchange (ADR-0117, garam ADR-0337).
 func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 	// Internal: an issuance is answered only from Postgres.
 	recorder := &heldSightings{}
 	evidence := machine.NewEvidence(recorder, time.Minute, nil)
 	until := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
 	operatorGRN := grn.New("acme", "operator", "manager")
-	supervisorGRN := grn.New("acme", "supervisor", "host-1")
 	botGRN := grn.New("acme", "bot", "bot-1")
 	reports := map[string]*machine.Issuance{}
 	answer := func(w http.ResponseWriter, r *http.Request) {
@@ -284,8 +278,7 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 	for _, pattern := range []string{"POST /tokens", "POST /oauth/token", "POST /bots/{bot}/tokens", "GET /identity"} {
 		mux.Handle(pattern, recordIssuances(evidence)(http.HandlerFunc(answer)))
 	}
-	operatorSecret := operator.CredentialScheme + " garam_oc_" + strings.Repeat("a", 64)
-	supervisorSecret := operator.CredentialScheme + " " + bot.SupervisorCredentialPrefix + strings.Repeat("b", 64)
+	retiredSecret := "Garam-Credential garam_sc_" + strings.Repeat("b", 64)
 	send := func(c, method, path, authorization string, issued *machine.Issuance) {
 		req := httptest.NewRequest(method, path, nil)
 		req.Header.Set("Authorization", authorization)
@@ -294,18 +287,15 @@ func TestRecordIssuances_NotesEachIssuanceUnderItsPath(t *testing.T) {
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
-	send("refused secret", http.MethodPost, "/tokens", supervisorSecret, nil)
-	send("operator secret", http.MethodPost, "/tokens", operatorSecret,
+	send("retired exchange", http.MethodPost, "/tokens", retiredSecret,
 		&machine.Issuance{Subject: operatorGRN, Until: until})
-	send("supervisor secret", http.MethodPost, "/tokens", supervisorSecret,
-		&machine.Issuance{Subject: supervisorGRN, Until: until})
+	send("refused assertion", http.MethodPost, "/oauth/token", "", nil)
 	send("assertion", http.MethodPost, "/oauth/token", "", &machine.Issuance{Subject: operatorGRN, Audience: true, Until: until})
 	send("mint", http.MethodPost, "/bots/"+url.PathEscape(botGRN.String())+"/tokens", "Garam-Token "+liveToken,
 		&machine.Issuance{Subject: botGRN, Until: until})
 	send("identity", http.MethodGet, "/identity", "Garam-Token "+liveToken, &machine.Issuance{Subject: botGRN, Until: until})
 
 	assert.Equal(t, []machine.Sighting{
-		{Caller: supervisorGRN, Path: machine.PathSharedSecret, IssuedUntil: until},
 		{Caller: operatorGRN, Path: machine.PathPrivateKeyJWT, IssuedUntil: until},
 		{Caller: operatorGRN, Path: machine.PathAudienceToken, IssuedUntil: until},
 		{Caller: botGRN, Path: machine.PathBotMint, IssuedUntil: until},

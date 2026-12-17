@@ -21,7 +21,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
-	botmocks "github.com/garamsh/garam-server/platform/internal/bot/mocks"
 	operatormocks "github.com/garamsh/garam-server/platform/internal/operator/mocks"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -49,7 +48,6 @@ type fixture struct {
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
 	authority    *operatormocks.MockAuthorityService
-	standalone   *botmocks.MockStandaloneService
 	devices      *fakeDeviceStore
 	apps         *fakeAppStore
 	instanceKeys *fakeInstanceCredentials
@@ -90,7 +88,6 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		provider:    &fakeProvider{name: "google"},
 		decisions:   policydecisionmocks.NewMockService(t),
 		authority:   operatormocks.NewMockAuthorityService(t),
-		standalone:  botmocks.NewMockStandaloneService(t),
 		devices:     &fakeDeviceStore{},
 		apps:        newFakeAppStore(),
 		policies:    &fakePolicies{},
@@ -109,7 +106,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = watches.Receive(ctx) }()
-	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, f.standalone, cfg).
+	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).

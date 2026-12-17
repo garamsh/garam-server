@@ -1,6 +1,5 @@
 import { adminEn } from "./admin.en";
 import { botPluginsEn } from "./bot-plugins.en";
-import { placesEn } from "./places.en";
 import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
@@ -22,7 +21,6 @@ export const en = {
   ...controlEn,
   ...registeredBotsEn,
   ...sharedEn,
-  ...placesEn,
   ...chatEn,
   ...coworkEn,
   ...productsEn,

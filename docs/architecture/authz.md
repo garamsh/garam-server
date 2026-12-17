@@ -287,11 +287,11 @@ true of the platform.
   on the supervisor) and its system policies permit both, until the
   platform's switch rewrites what is stored
   ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
-  The platform feeds the supervisor and the
-  bot it holds (#1917, §Supervisors under Delivery), and still
-  decides its activation itself in
-  `lifecycleAuthorization.supervising`: the policy service holds the
-  entity and no request asks it about it yet. Only an
+  The platform fed the supervisor and the bot it held (#1917) until
+  garam keeps no supervisor ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)): it feeds none
+  now and deleted the ones it had fed (§Supervisors under Delivery),
+  and the policy service's half stays, inert, until garam#3081 removes
+  it. Only an
   owner writes a `permit`, so an administrator keeps assigning the
   roles it holds and writing guardrails and no longer writes an
   `Allow`.
@@ -681,17 +681,13 @@ are), creating and deleting a group or a project, adding and removing
 a member of either, registering and deleting an operator, writing and
 ending an operator's delegation, granting and withdrawing a
 consent, registration, accepting an invitation, the first sign-in
-that created the user, revoking a standalone host's supervisor
-(`Iam::Supervisor`), and on the machine listener creating a managed
-bot, admitting an enrollment of a new bot, admitting one that
-replaces a bot a supervisor holds (on that supervisor's mark) and
-enrolling a standalone bot, new, replaced or replayed, on the new
-supervisor's mark and also on the bot's when it is new. A request
+that created the user, and on the machine listener creating a managed
+bot and admitting an enrollment of a new bot. A request
 that raised several marks names them in one list, role links and
 scoped links included, and waits under one bound. A repeat sign-in, an
 admission that replaces an operator's bot (the store says which an
-enrollment was by `EnrollmentResult.Replaced`), a rename, a withdrawal
-of an approval no host has spent, and every other write raise no mark
+enrollment was by `EnrollmentResult.Replaced`), a rename and every
+other write raise no mark
 and answer at once, whatever older mark is set aside. A first sign-in
 that created the user waits up to the bound and then redirects as on
 success, logging the mark still pending: its session is set and a
@@ -707,9 +703,8 @@ to that long. With the feed off no route waits, and an api with no
 policy address has no gate; the machine listener's gate is always
 there.
 
-`garam policy-feed start` marks every membership, group, project and
-supervisor registration, ended or not, with the rest of the backfill,
-and so
+`garam policy-feed start` marks every membership, group and project
+with the rest of the backfill, and so
 do migrations 000075, 000079 and 000080 for a feed already on, each
 raising a mark's generation if it is there, so running them again
 rewrites the same policies and no second one. Migration 000079's down
@@ -806,62 +801,20 @@ authority).
 
 #### Supervisors
 
-A standalone host's supervisor is fed as ADR-0164 states (migration
-000080): one `Iam::Supervisor` per registration in
-`bot_supervisors`, with parents `Iam::OrgMembers` and `Iam::Org`,
-the `org` attribute, and `bot`, the bot it holds.
-`policy_entity_state` reads all of it back from the relations at each
-delivery, and the pass sends it as `EntityUpsert.bot`, a field name
-the rename leaves (ADR-0203).
-
-**What `bot` is.** The bot the registration names
-(`bot_supervisors.bot_grn`), while the registration is current
-(`ended_at` is null) and `bot_assignments` assigns that bot to this
-supervisor. A current registration whose bot is assigned elsewhere
-(an operator took it by a replacement) is fed with no `bot`, so the
-policy service allows it nothing. This is the test
-`lifecycleAuthorization.supervising` applies, which still decides: no
-request asks the policy service about a supervisor yet, and its tests
-are unchanged. A registration that has ended has no state, so its
-entity is deleted. The organization comes from the bot's row.
-
-No mark kind is added. A trigger on `bot_supervisors` marks the
-registration's supervisor on an insert, a delete and a change of
-`ended_at` or `bot_grn`: enrolling, revoking, replacing and the
-cascade that deletes registrations with a bot or an organization.
-A trigger on `bot_assignments` marks the supervisor that is the
-assignee, the old one and the new one, on an insert, a delete and a
-change of `assignee_grn`, so a bot moved off a supervisor, or onto
-one, is delivered. Any other column (a host's name) marks nothing, and
-neither does withdrawing an approval no host has spent, which writes
-no registration.
-
-**The routes wait on their own marks.** Revoking a supervisor waits on
-its mark, and so do enrolling a standalone bot, a replay and a
-replacement included, and an admission that replaces a bot a
-supervisor holds, as §Delivery says, with the same 503
-`change_not_applied` at 5 seconds. ADR-0165 item 5 says a replacement
-raises no mark; that held while only a bot and its memberships were
-fed, and no longer holds for a replaced supervisor, which item 1
-covers: wait on the marks the write raised. An organization delete
-records the supervisors it takes as it records the rest.
-
-**What stays when the feed is turned off and on.** `start` marks every
-registration, so a supervisor enrolled or moved while the feed was off
-is written, and one revoked while it was off is deleted: an ended
-registration has no state and is delivered as a delete, which the
-service takes as the removal of an entity it may not hold. What stays
-is only what has no row to enumerate, a registration deleted by the
-cascade from a deleted bot or organization while the feed was off
-(ADR-0140's case, as for a membership): its entity stays in the
-policy service as it was when last delivered. Delete bots and
-organizations only with the feed on, and let the outbox empty.
-
-Migration 000080 takes `bot_supervisors` and `bot_assignments`
-in share mode and marks every registration for a feed that is already
-on, raising a mark's generation if it is there. Its down
-removes the triggers and the supervisor marks and leaves the entities
-already written.
+garam keeps no supervisor ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)), so the platform
+feeds no `Iam::Supervisor`. Migration 000080 fed one per registration
+in `bot_supervisors` (ADR-0164); migration
+`platform/migrations/000149_supervisors_removed.up.sql` marks every
+current registration before it drops the table, so a feed that is on
+delivers each as a delete once the outbox is next read, and then drops
+the triggers on `bot_supervisors` and `bot_assignments`, the
+supervisor's branches of `policy_outbox_track` and
+`policy_entity_state`, and the `bot` the state answered. A
+registration that had already ended was delivered as a delete when it
+ended. With the feed off, `start` enumerates no supervisor, so an
+entity delivered before the feed was stopped stays in the policy
+service as last delivered, which allows it nothing a request asks: no
+request names a supervisor. `EntityUpsert.bot` is sent for no entity.
 
 #### Declared bots
 

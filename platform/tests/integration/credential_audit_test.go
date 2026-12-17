@@ -35,7 +35,7 @@ import (
 func auditBrowser(t *testing.T, s *executionStack, decisions policydecision.Service) string {
 	t.Helper()
 	srv := api.NewServer(userpg.New(s.pool), orgpg.New(s.pool), botpg.NewExecutionStore(s.pool), operatorpg.New(s.pool),
-		nil, authnpg.NewSessionStore(s.pool), nil, nil, nil, nil, decisions, nil, nil, api.Config{SessionTTL: time.Hour}).
+		nil, authnpg.NewSessionStore(s.pool), nil, nil, nil, nil, decisions, nil, api.Config{SessionTTL: time.Hour}).
 		WithCredentialAudit(auditpg.NewCredentialStore(s.pool))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
@@ -69,45 +69,37 @@ func credentialEvents(t *testing.T, browser string, cookie *http.Cookie, subject
 	return page.Events, body
 }
 
-// supervisedHost writes a supervisor holding its bot, as a spent
-// approval left it, and answers it and the token it exchanged its
-// credential for.
-func supervisedHost(t *testing.T, s *tokenStack) (credentialed, string) {
+// mintedTwice has the controller mint the stack's bot a token for
+// garam, recorded issued, and then one naming the controller itself as
+// its audience, recorded refused, and answers the token issued.
+func mintedTwice(t *testing.T, s *executionStack) machinegen.BotAccessToken {
 	t.Helper()
-	_, c := s.seedSupervisor(t)
-	status, token := s.supervisorExchange(t, c.credential, `{}`)
-	require.Equal(t, http.StatusCreated, status)
-	return c, token
+	own := s.botAccessToken(t, s.bot, nil)
+	shown := s.send(t, s.controlTLS, http.MethodPost, "/bots/"+pathEscape(s.bot.String())+"/tokens",
+		operator.TokenContractVersion, "", `{"audience":"`+s.controller.String()+`"}`)
+	require.Equal(t, http.StatusBadRequest, shown.status, shown.body)
+	return own
 }
 
-// TestCredentialAudit_RecordsASupervisorsBotsTokens carries a
-// supervisor through the listener `serve machine` composes: its mint
-// of the bot's token is recorded issued with the token's expiry,
-// beside a mint naming an audience recorded refused. A member reads
-// the bot's events newest first, and no body carries a credential or
-// a token. Nothing issues a supervisor's credential since garam
-// ADR-0335 took the approval's spending away, so the supervisor has no
-// event of its own.
-func TestCredentialAudit_RecordsASupervisorsBotsTokens(t *testing.T) {
+// TestCredentialAudit_RecordsABotsTokens carries the controller's
+// mints of its bot's token through the listener `serve machine`
+// composes: the mint for garam is recorded issued with the token's
+// expiry, beside a mint naming an audience it may not recorded
+// refused. A member reads the bot's events newest first, and no body
+// carries a token. A supervisor's GRN is still read, with no event:
+// garam ADR-0337 keeps the events recorded for one and records none.
+func TestCredentialAudit_RecordsABotsTokens(t *testing.T) {
 	p := pool(t)
-	s := &tokenStack{executionStack: newExecutionStack(t, p)}
-	browser := auditBrowser(t, s.executionStack, newCurrentDecisions(p))
+	s := newExecutionStack(t, p)
+	browser := auditBrowser(t, s, newCurrentDecisions(p))
 
-	c, token := supervisedHost(t, s)
-	minted := s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens", operator.TokenContractVersion, token, "", `{}`)
-	require.Equal(t, http.StatusCreated, minted.status, minted.body)
-	var own machinegen.BotAccessToken
-	require.NoError(t, json.Unmarshal([]byte(minted.body), &own))
-	shown := s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens", operator.TokenContractVersion, token, "",
-		`{"audience":"`+s.hosted.String()+`"}`)
-	require.Equal(t, http.StatusBadRequest, shown.status, shown.body)
+	own := mintedTwice(t, s)
 
-	events, raw := credentialEvents(t, browser, s.member, c.supervisor)
+	events, _ := credentialEvents(t, browser, s.member, scopedGRN("acme", "supervisor", "host-1"))
 	assert.Empty(t, events)
-	assert.NotContains(t, raw, c.credential)
 
-	events, raw = credentialEvents(t, browser, s.member, c.bot)
-	require.Len(t, events, 2)
+	events, raw := credentialEvents(t, browser, s.member, s.bot)
+	require.GreaterOrEqual(t, len(events), 2)
 	assert.Equal(t, apigen.EventBotAccessToken, events[0].Credential)
 	assert.Equal(t, apigen.EventRefused, events[0].Outcome, "the mint naming an audience")
 	require.NotNil(t, events[0].RefusalKind)
@@ -118,7 +110,6 @@ func TestCredentialAudit_RecordsASupervisorsBotsTokens(t *testing.T) {
 	assert.True(t, own.ExpiresAt.Truncate(time.Microsecond).Equal(*events[1].NotAfter),
 		"the token's expiry: %v %v", own.ExpiresAt, *events[1].NotAfter)
 	assert.NotContains(t, raw, own.Token)
-	assert.NotContains(t, raw, token)
 }
 
 // TestCredentialAudit_IsReadOnTheSubjectsRead lists an operator's and a
@@ -130,14 +121,11 @@ func TestCredentialAudit_RecordsASupervisorsBotsTokens(t *testing.T) {
 // with 400; the paging is the shared limit and offset.
 func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	p := pool(t)
-	s := &tokenStack{executionStack: newExecutionStack(t, p)}
+	s := newExecutionStack(t, p)
 	decisions := newCurrentDecisions(p)
-	browser := auditBrowser(t, s.executionStack, decisions)
-	c, token := supervisedHost(t, s)
-	require.Equal(t, http.StatusCreated, s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens",
-		operator.TokenContractVersion, token, "", `{}`).status)
-	require.Equal(t, http.StatusBadRequest, s.v2(t, http.MethodPost, "/bots/"+pathEscape(c.bot.String())+"/tokens",
-		operator.TokenContractVersion, token, "", `{"audience":"`+s.hosted.String()+`"}`).status)
+	browser := auditBrowser(t, s, decisions)
+	mintedTwice(t, s)
+	supervisor := scopedGRN("acme", "supervisor", "host-1")
 	status, body := browserDo(t, http.MethodPost, browser+"/v1/orgs/acme/operators", s.owner,
 		jsonReader(t, map[string]string{"identifier": "field-read"}))
 	require.Equal(t, http.StatusCreated, status, body)
@@ -149,12 +137,12 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	}
 	status, body = read(operatorGRN, "")
 	require.Equal(t, http.StatusOK, status, "control, before the forbid: %s", body)
-	status, body = read(c.bot, "&pageSize=1")
+	status, body = read(s.bot, "&pageSize=1")
 	require.Equal(t, http.StatusOK, status, body)
 	var page apigen.CredentialEventPage
 	require.NoError(t, json.Unmarshal([]byte(body), &page))
 	require.NotNil(t, page.NextPageToken)
-	status, body = read(c.bot, "&pageSize=1&pageToken="+url.QueryEscape(*page.NextPageToken))
+	status, body = read(s.bot, "&pageSize=1&pageToken="+url.QueryEscape(*page.NextPageToken))
 	require.Equal(t, http.StatusOK, status, body)
 	page = apigen.CredentialEventPage{}
 	require.NoError(t, json.Unmarshal([]byte(body), &page))
@@ -165,7 +153,7 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 
 	status, body = read(operatorGRN, "")
 	assert.Equal(t, http.StatusForbidden, status, body)
-	status, body = read(c.supervisor, "")
+	status, body = read(supervisor, "")
 	assert.Equal(t, http.StatusOK, status, "a supervisor is read on iam:bot.read: %s", body)
 	status, body = read(scopedGRN("globex", operator.ServiceType, "x"), "")
 	assert.Equal(t, http.StatusBadRequest, status, body)

@@ -58,7 +58,7 @@ func TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly(t *testing.T
 	path := "/bots/" + neturl.PathEscape(target.String()) + "/availability"
 
 	serve := func(caller grn.GRN, decisions *decider) (string, *http.Client) {
-		return serveTLS(t, machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).
+		return serveTLS(t, machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).
 			WithSendPolicy(decisions, holding(caller)).WithBotAvailability(svc), caller)
 	}
 

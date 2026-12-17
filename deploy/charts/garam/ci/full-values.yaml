@@ -72,6 +72,10 @@ api:
     privateKey:
       secretName: garam-apple-signin
       key: AuthKey.p8
+  # The organizations' plugin registry credentials sealed under a key
+  # of their own (garam-server ADR 0335).
+  pluginRegistryCredentialKey:
+    secretName: garam-plugin-registry-key
   # The policy feed delivered, to an address of its own rather than
   # the service this chart deploys, with an injector's annotation
   # putting the signing key file in the pod (ADR-0140). The minimal
@@ -91,6 +95,11 @@ api:
 # file leaves both unset.
 identity:
   issuer: https://garam.example/api
+  # The middle step of a key replacement, so both second-key variables
+  # render on api and machine.
+  secondKey:
+    file: /vault/secrets/identity-second.pem
+    until: "2026-12-18T00:00:00Z"
   serviceKeys:
     secretName: garam-service-keys
     key: keys.json

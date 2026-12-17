@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -18,19 +17,16 @@ import (
 
 // identityTokens answers what a token presented on the machine listener
 // stands for, from the domain that issued it, which its prefix names
-// (ADR-0100): an operator's from internal/operator, a bot's and a
-// supervisor's from internal/bot, and an app's instance's from
-// internal/app (ADR-0184, ADR-0192). It is read on every request that
-// presents a token, so what it reads beside the token — the operator's
-// registration, the bot's assignment and lineage, or the supervisor's
-// registration — refuses a deleted operator, a withdrawn key, a
-// re-issued supervisor credential, a reassignment, a recovery or a
-// revocation from the next request.
+// (ADR-0100): an operator's from internal/operator, a bot's from
+// internal/bot, and an app's instance's from internal/app (ADR-0184,
+// ADR-0192). It is read on every request that presents a token, so
+// what it reads beside the token — the operator's registration or the
+// bot's assignment and lineage — refuses a deleted operator, a
+// withdrawn key, a reassignment or a recovery from the next request.
 type identityTokens struct {
-	operators   operator.TokenStore
-	bots        bot.AccessTokenStore
-	supervisors bot.SupervisorTokenStore
-	instances   app.CredentialStore
+	operators operator.TokenStore
+	bots      bot.AccessTokenStore
+	instances app.CredentialStore
 }
 
 func (k identityTokens) Resolve(ctx context.Context, token string) (machine.Bearer, error) {
@@ -41,8 +37,6 @@ func (k identityTokens) Resolve(ctx context.Context, token string) (machine.Bear
 		return k.operator(ctx, token)
 	case bot.WellFormedAccessToken(token):
 		return k.bot(ctx, token)
-	case bot.WellFormedSupervisorSecret(token, bot.SupervisorTokenPrefix):
-		return k.supervisor(ctx, token)
 	case app.WellFormed(token, app.TokenPrefix):
 		return k.instance(ctx, token)
 	}
@@ -70,16 +64,6 @@ func (k identityTokens) bot(ctx context.Context, token string) (machine.Bearer, 
 	}
 	return machine.Bearer{Subject: holder.Bot, Serial: holder.Serial,
 		IssuedAt: holder.IssuedAt, ExpiresAt: holder.ExpiresAt}, nil
-}
-
-// supervisor resolves a host's supervisor token, read
-// joined to a registration that has not ended (ADR-0100).
-func (k identityTokens) supervisor(ctx context.Context, token string) (machine.Bearer, error) {
-	holder, err := k.supervisors.ResolveSupervisorToken(ctx, bot.HashSupervisorSecret(token))
-	if err != nil {
-		return machine.Bearer{}, unresolved(err)
-	}
-	return machine.Bearer{Subject: holder.Supervisor, IssuedAt: holder.IssuedAt, ExpiresAt: holder.ExpiresAt}, nil
 }
 
 // instance resolves an app's instance's token, read joined to the
@@ -162,22 +146,17 @@ func countMachineRequests(counter *prometheus.CounterVec) func(http.Handler) htt
 }
 
 // tokenExchangesMetric counts the token exchanges the machine listener
-// answered, by how the exchange authenticated and how it ended: what
-// tells a supervisor's shared-secret exchange from an operator's
-// private_key_jwt one, which garam_machine_requests_total cannot,
-// since both present a token afterwards (ADR-0102,
-// docs/plans/2026-10-09-machine-identity-migration.md). Neither label
-// carries anything the caller sent beyond which prefix its credential
-// has, except client_id, which names the subject garam resolved and
+// answered, by how the exchange authenticated and how it ended. An
+// operator's private_key_jwt is the one method left (ADR-0102, garam
+// ADR-0337). No label carries anything the caller sent, except
+// client_id, which names the subject garam resolved and
 // issued a token to and is empty where none was issued, so no value a
 // caller made up becomes a label (ADR-0200).
 const tokenExchangesMetric = "garam_machine_token_exchanges_total"
 
 // The exchange methods tokenExchangesMetric distinguishes.
 const (
-	exchangeSupervisorSharedSecret = "supervisor_shared_secret"
-	exchangeOperatorPrivateKeyJWT  = "operator_private_key_jwt"
-	exchangeUnrecognised           = "unrecognised"
+	exchangeOperatorPrivateKeyJWT = "operator_private_key_jwt"
 )
 
 // newTokenExchangeCounter builds the counter and registers it on
@@ -221,17 +200,11 @@ func countTokenExchanges(counter *prometheus.CounterVec) func(http.Handler) http
 }
 
 // exchangeMethod names how a request to an exchange route
-// authenticates, reading the credential's prefix and nothing more.
+// authenticates, reading the route and nothing more.
 func exchangeMethod(r *http.Request) (string, bool) {
 	switch r.Pattern {
 	case http.MethodPost + " /oauth/token":
 		return exchangeOperatorPrivateKeyJWT, true
-	case http.MethodPost + " /tokens":
-		credential := r.Header.Get("Authorization")
-		if strings.HasPrefix(credential, operator.CredentialScheme+" "+bot.SupervisorCredentialPrefix) {
-			return exchangeSupervisorSharedSecret, true
-		}
-		return exchangeUnrecognised, true
 	}
 	return "", false
 }
@@ -278,8 +251,6 @@ func issuancePath(r *http.Request) (machine.Path, bool) {
 	switch method, _ := exchangeMethod(r); method {
 	case exchangeOperatorPrivateKeyJWT:
 		return machine.PathPrivateKeyJWT, true
-	case exchangeSupervisorSharedSecret:
-		return machine.PathSharedSecret, true
 	}
 	return "", false
 }
@@ -306,4 +277,30 @@ type exchangeStatus struct {
 func (e *exchangeStatus) WriteHeader(code int) {
 	e.status = code
 	e.ResponseWriter.WriteHeader(code)
+}
+
+// identityRegistrations reads whether an organization still holds the
+// record an identity authenticates on (machine.Registration): an
+// operator's record (ADR-0070) or an app's instance. A bot is admitted
+// by the assignment its holder made and is answered without a read.
+type identityRegistrations struct {
+	operators operator.Store
+	instances app.Store
+}
+
+func (r identityRegistrations) Holds(ctx context.Context, subject grn.GRN) error {
+	switch subject.ServiceType {
+	case operator.ServiceType:
+		// Store.Get answers the record's presence and joins the two
+		// tables the enrollment state is derived from, which this has
+		// no question about. It is read through rather than narrowed
+		// because a second way to ask whether an organization holds an
+		// operator is a second answer to keep agreeing with the first.
+		_, err := r.operators.Get(ctx, subject)
+		return err
+	case app.InstanceType:
+		_, err := r.instances.GetInstance(ctx, subject)
+		return err
+	}
+	return nil
 }

@@ -1,6 +1,5 @@
 import { adminKo } from "./admin.ko";
 import { botPluginsKo } from "./bot-plugins.ko";
-import { placesKo } from "./places.ko";
 import { consoleKo } from "./console.ko";
 import { controlKo } from "./control.ko";
 import type { MessageKey } from "./en";
@@ -23,7 +22,6 @@ export const ko: Record<MessageKey, string> = {
   ...controlKo,
   ...registeredBotsKo,
   ...sharedKo,
-  ...placesKo,
   ...chatKo,
   ...coworkKo,
   ...productsKo,

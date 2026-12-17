@@ -69,8 +69,9 @@ func ParseRequestTarget(s string) (RequestTarget, error) {
 }
 
 // Assignment is where a bot runs: what it is assigned to — a
-// controller, or a standalone supervisor no grant covers — and the
-// assignment epoch, which garam treats as opaque here.
+// controller, or the GRN of a standalone supervisor no grant covers,
+// which a bot it held keeps (garam ADR-0337) — and the assignment
+// epoch, which garam treats as opaque here.
 type Assignment struct {
 	Assignee grn.GRN
 	Epoch    string

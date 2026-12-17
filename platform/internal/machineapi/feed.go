@@ -32,12 +32,7 @@ func (s *Server) awaitMarks(ctx context.Context, marks ...policyfeed.Entity) err
 	return s.feed.AwaitMarks(ctx, marks)
 }
 
-// botMark is the mark of a bot's entity, and supervisorMark the
-// mark of a supervisor's (ADR-0164).
+// botMark is the mark of a bot's entity.
 func botMark(g grn.GRN) policyfeed.Entity {
 	return policyfeed.Entity{Type: policyfeed.BotType, ID: g.String()}
-}
-
-func supervisorMark(g grn.GRN) policyfeed.Entity {
-	return policyfeed.Entity{Type: policyfeed.SupervisorType, ID: g.String()}
 }

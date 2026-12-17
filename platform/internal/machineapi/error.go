@@ -178,10 +178,8 @@ func writeJSONAs(w http.ResponseWriter, status int, mediaType string, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// tokenRoute reports whether r is one of the two routes that answer a
-// token under machine-token.v1: an operator's exchange and a bot's
-// mint (ADR-0100).
+// tokenRoute reports whether r is the route that answers a token under
+// machine-token.v1: a bot's mint (ADR-0100).
 func tokenRoute(r *http.Request) bool {
-	return r.URL.Path == "/tokens" ||
-		(strings.HasPrefix(r.URL.Path, "/bots/") && strings.HasSuffix(r.URL.Path, "/tokens"))
+	return strings.HasPrefix(r.URL.Path, "/bots/") && strings.HasSuffix(r.URL.Path, "/tokens")
 }

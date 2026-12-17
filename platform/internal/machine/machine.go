@@ -1,6 +1,6 @@
 // Package machine authenticates a machine identity — a bot, an
-// operator or a standalone host's supervisor — by the token a request
-// presents (ADR-0100, ADR-0118).
+// operator or an app's instance — by the token a request presents
+// (ADR-0100, ADR-0118).
 //
 // What the token asserts is the GRN it was issued to and nothing else:
 // no user row, no session, no organization membership. Its serial and

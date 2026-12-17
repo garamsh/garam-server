@@ -139,7 +139,7 @@ func (s *Server) ListPluginVersions(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	repository, listing, err := s.plugins.Versions(r.Context(), params.Reference)
+	repository, listing, err := s.plugins.Versions(r.Context(), orgGRN(orgSlug), params.Reference)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -162,6 +162,73 @@ func (s *Server) ListPluginVersions(w http.ResponseWriter, r *http.Request, orgS
 		out.Versions = append(out.Versions, version)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ListPluginRegistryCredentials answers the registries the
+// organization's plugins are read from and whether it set a credential
+// for each; never a credential (ADR 0335).
+func (s *Server) ListPluginRegistryCredentials(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	if err := s.pluginCall(r, orgSlug, org.ActionOrgRead); err != nil {
+		writeError(w, err)
+		return
+	}
+	hosts, err := s.plugins.RegistryHosts(r.Context(), orgGRN(orgSlug))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.PluginRegistryCredentialList{Credentials: make([]apigen.PluginRegistryCredential, 0, len(hosts))}
+	for _, h := range hosts {
+		out.Credentials = append(out.Credentials, apigen.PluginRegistryCredential{Host: h.Host, Set: h.Set})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// PutPluginRegistryCredential seals and keeps the organization's
+// credential for one registry host, and answers the host alone.
+func (s *Server) PutPluginRegistryCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, host apigen.RegistryHost) {
+	if err := s.pluginCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.PluginRegistryCredentialWrite
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	// Both are write-only, so the generated body holds pointers; one
+	// left out is the empty string the service refuses.
+	var username, password string
+	if body.Username != nil {
+		username = *body.Username
+	}
+	if body.Password != nil {
+		password = *body.Password
+	}
+	created, err := s.plugins.PutRegistryCredential(r.Context(), orgGRN(orgSlug), host, username, password)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, apigen.PluginRegistryCredential{Host: host, Set: true})
+}
+
+// DeletePluginRegistryCredential removes the organization's credential
+// for one registry host.
+func (s *Server) DeletePluginRegistryCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, host apigen.RegistryHost) {
+	if err := s.pluginCall(r, orgSlug, org.ActionOrgUpdate); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.plugins.DeleteRegistryCredential(r.Context(), orgGRN(orgSlug), host); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // botPluginCall reads the instance a bot is placed on, the caller

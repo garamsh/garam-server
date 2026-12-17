@@ -110,7 +110,7 @@ func TestServer_ServesTheDefaultClusterToTheDeploymentsOperatorOnly(t *testing.T
 
 	serve := func(caller grn.GRN, store clusterStore) (string, *http.Client, *tokenStore, *credentialEvents) {
 		tokens, events := &tokenStore{}, &credentialEvents{}
-		url, client := serveTLS(t, machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).
+		url, client := serveTLS(t, machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).
 			WithCredentialAudit(events).WithDefaultCluster(app.NewDefaultCluster(store, tokens)), caller)
 		return url, client, tokens, events
 	}

@@ -65,7 +65,7 @@ func newDeviceStack(t *testing.T, options ...func(*pgxpool.Pool, *api.Server)) *
 	s.eve, _ = session("eve")
 
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
-		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)), nil,
+		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour}).WithDeviceGrant(authnpg.NewDeviceStore(p))
 	for _, option := range options {
 		option(p, srv)

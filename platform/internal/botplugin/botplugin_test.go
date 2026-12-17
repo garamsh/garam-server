@@ -61,6 +61,12 @@ func (r *registry) Resolve(_ context.Context, repository, reference string) (plu
 
 var acme = grn.Org("acme")
 
+// only answers r for every organization, as a service that reads every
+// registry anonymously would.
+func only(r botplugin.Registry) botplugin.Registries {
+	return func(botplugin.CredentialFunc) botplugin.Registry { return r }
+}
+
 func node(tag, version string) pluginregistry.Version {
 	return pluginregistry.Version{Tag: tag, Digest: "sha256:" + strings.Repeat("ab", 32),
 		Config: pluginregistry.Config{Name: "node", Version: version}}
@@ -71,7 +77,7 @@ func node(tag, version string) pluginregistry.Version {
 // baked, then the organization's repositories less one a default names.
 func TestList_GaramsDefaultsThenTheOrganizations(t *testing.T) {
 	store := heldReferences{acme.String(): {"ghcr.io/acme/plugins/terraform", "ghcr.io/garamsh/plugins/node"}}
-	s := botplugin.NewService(store, &registry{}, botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins/"})
+	s := botplugin.NewService(store, only(&registry{}), botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins/"})
 
 	entries, err := s.List(t.Context(), acme)
 	require.NoError(t, err)
@@ -88,7 +94,7 @@ func TestList_GaramsDefaultsThenTheOrganizations(t *testing.T) {
 	assert.True(t, baked["docker"] && baked["display"] && !baked["node"])
 	assert.Equal(t, botplugin.SourceOrganization, entries[6].Source)
 
-	none := botplugin.NewService(store, &registry{}, botplugin.Config{})
+	none := botplugin.NewService(store, only(&registry{}), botplugin.Config{})
 	entries, err = none.List(t.Context(), acme)
 	require.NoError(t, err)
 	require.Len(t, entries, 2, "no registry for the defaults lists the organization's alone")
@@ -99,7 +105,7 @@ func TestList_GaramsDefaultsThenTheOrganizations(t *testing.T) {
 // at most.
 func TestPutReferences_TakesRepositoriesAlone(t *testing.T) {
 	store := heldReferences{}
-	s := botplugin.NewService(store, &registry{}, botplugin.Config{})
+	s := botplugin.NewService(store, only(&registry{}), botplugin.Config{})
 
 	kept, err := s.PutReferences(t.Context(), acme, []string{"ghcr.io/acme/a", "ghcr.io/acme/b", "ghcr.io/acme/a"})
 	require.NoError(t, err)
@@ -128,27 +134,27 @@ func TestVersions_ReadsTheRepositoryAndAnswersTheLastReadStale(t *testing.T) {
 		"ghcr.io/garamsh/plugins/node": {node("1.2.0", "1.2.0"), node("1.1.0", "1.1.0")},
 		"ghcr.io/acme/notes":           nil,
 	}}
-	s := botplugin.NewService(heldReferences{}, r, botplugin.Config{CacheTTL: time.Nanosecond})
+	s := botplugin.NewService(heldReferences{}, only(r), botplugin.Config{CacheTTL: time.Nanosecond})
 
-	repository, listing, err := s.Versions(t.Context(), "ghcr.io/garamsh/plugins/node:1.1.0")
+	repository, listing, err := s.Versions(t.Context(), acme, "ghcr.io/garamsh/plugins/node:1.1.0")
 	require.NoError(t, err)
 	assert.Equal(t, "ghcr.io/garamsh/plugins/node", repository)
 	require.Len(t, listing.Versions, 2)
 	assert.False(t, listing.Stale)
 
-	_, _, err = s.Versions(t.Context(), "ghcr.io/acme/notes")
+	_, _, err = s.Versions(t.Context(), acme, "ghcr.io/acme/notes")
 	assert.ErrorIs(t, err, botplugin.ErrNotPlugin, "a repository with no built plugin")
-	_, _, err = s.Versions(t.Context(), "nope")
+	_, _, err = s.Versions(t.Context(), acme, "nope")
 	assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
 
 	r.down = true
 	time.Sleep(time.Millisecond)
-	_, listing, err = s.Versions(t.Context(), "ghcr.io/garamsh/plugins/node")
+	_, listing, err = s.Versions(t.Context(), acme, "ghcr.io/garamsh/plugins/node")
 	require.NoError(t, err)
 	assert.True(t, listing.Stale, "the last read, marked stale")
 	assert.Len(t, listing.Versions, 2)
 
-	_, _, err = s.Versions(t.Context(), "ghcr.io/garamsh/plugins/python")
+	_, _, err = s.Versions(t.Context(), acme, "ghcr.io/garamsh/plugins/python")
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err), "nothing kept and nothing read")
 }
 
@@ -159,19 +165,19 @@ func TestResolvePlugin_PinsATagOrRefusesWhatIsNoPlugin(t *testing.T) {
 	r := &registry{versions: map[string][]pluginregistry.Version{
 		"ghcr.io/garamsh/plugins/node": {node("1.2.0", "1.2.0")},
 	}}
-	s := botplugin.NewService(heldReferences{}, r, botplugin.Config{})
+	s := botplugin.NewService(heldReferences{}, only(r), botplugin.Config{})
 
-	p, err := s.ResolvePlugin(t.Context(), "ghcr.io/garamsh/plugins/node", "1.2.0")
+	p, err := s.ResolvePlugin(t.Context(), acme, "ghcr.io/garamsh/plugins/node", "1.2.0")
 	require.NoError(t, err)
 	assert.Equal(t, "ghcr.io/garamsh/plugins/node@sha256:"+strings.Repeat("ab", 32), p.Ref)
 	assert.Equal(t, "node", p.Name)
 	assert.Equal(t, "1.2.0", p.Version)
 
-	_, err = s.ResolvePlugin(t.Context(), "ghcr.io/garamsh/plugins/node", "9")
+	_, err = s.ResolvePlugin(t.Context(), acme, "ghcr.io/garamsh/plugins/node", "9")
 	assert.ErrorIs(t, err, botplugin.ErrNotPlugin, "a tag the repository does not hold")
-	_, err = s.ResolvePlugin(t.Context(), "ghcr.io/acme/image", "1")
+	_, err = s.ResolvePlugin(t.Context(), acme, "ghcr.io/acme/image", "1")
 	assert.ErrorIs(t, err, botplugin.ErrNotPlugin, "a manifest that is not a plugin")
 	r.down = true
-	_, err = s.ResolvePlugin(t.Context(), "ghcr.io/garamsh/plugins/node", "1.2.0")
+	_, err = s.ResolvePlugin(t.Context(), acme, "ghcr.io/garamsh/plugins/node", "1.2.0")
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 }

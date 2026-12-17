@@ -549,6 +549,13 @@ garam's caller certificate and key for it, which the file names under
 `/run/garam/model-keys`; it is produced by whoever runs the cluster's
 mvmd orchestrator, and without it the model key routes answer
 unavailable (ADR-0307).
+The plugin registry credential key Secret, named by
+`api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
+32-byte key under `api.pluginRegistryCredentialKey.key`
+(`plugin-registry-kek.hex` by default), which the organizations'
+registry credentials are sealed under; it is never the machine
+listener's key-encryption key, and without it a registry credential is
+refused and every registry is read anonymously (garam-server ADR 0335).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs
@@ -812,6 +819,23 @@ until it is named states what each requires.
   - no signing key file on the workload. The binary only logs this and
     leaves the issuer off, which a deployment that named an issuer has
     not asked for, so the render refuses it.
+- **`identity.secondKey`** renders `GARAM_IDENTITY_SECOND_KEY_FILE`
+  from `file` and, where set, `GARAM_IDENTITY_SECOND_KEY_UNTIL` from
+  `until` on `serve api` and `serve machine`, beside
+  `GARAM_IDENTITY_ISSUER`
+  ([ADR-0334](../../../docs/architecture/adr/0334-garams-issuer-is-a-standard-oidc-issuer-whose-tokens-name-sub-org-and-aud-and-whose-key-is-replaced-with-two-published.md)).
+  `file` is a path in both containers, written there the way
+  `api.policy.signingKeyFile` is, and `until` an RFC 3339 time.
+  Replacing the signing key is three deployments, in the order
+  `docs/architecture/deployment-contract.md` §The identity issuer is
+  off until it is named gives: the new key as `file` with no `until`;
+  the new key as the signing key and the old as `file`, with `until`
+  past the longest token's life and the verifiers' key cache; then
+  neither. The key set in the Secret `policy.jwks` names moves with
+  each step, and the policy service reads it at start, so each step
+  rolls it out too. The render refuses an `until` with no `file`, which the
+  binary refuses at start, and a `file` with no `identity.issuer`,
+  which nothing would publish.
 - **`identity.serviceKeys`** renders `GARAM_IDENTITY_SERVICE_KEYS_FILE`
   on `serve machine` alone, the one process that reads it, and mounts
   the file there. `secretName` is the Secret and `key` the key it is

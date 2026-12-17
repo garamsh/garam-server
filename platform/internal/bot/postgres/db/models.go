@@ -70,28 +70,6 @@ type BotDeclarationChange struct {
 	WrittenAt     pgtype.Timestamptz
 }
 
-type BotEnrollment struct {
-	ID                   pgtype.UUID
-	OrgGrn               string
-	BotGrn               string
-	SupervisorGrn        string
-	HostName             string
-	ExpectedAssigneeGrn  pgtype.Text
-	ExpectedEpoch        pgtype.Int4
-	RequestID            string
-	ApprovedBy           string
-	SecretSha256         []byte
-	ExpiresAt            pgtype.Timestamptz
-	CreatedAt            pgtype.Timestamptz
-	WithdrawnAt          pgtype.Timestamptz
-	ConsumedAt           pgtype.Timestamptz
-	RequestSha256        []byte
-	Epoch                pgtype.Int4
-	Lineage              pgtype.UUID
-	Placement            string
-	ReplacedActivationID pgtype.UUID
-}
-
 type BotEnrollmentApproval struct {
 	ID                  pgtype.UUID
 	OrgGrn              string
@@ -148,14 +126,4 @@ type BotRecovery struct {
 	BodySha256   []byte
 	Lineage      pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
-}
-
-type BotSupervisor struct {
-	Grn          string
-	BotGrn       string
-	EnrollmentID pgtype.UUID
-	HostName     string
-	RegisteredAt pgtype.Timestamptz
-	EndedAt      pgtype.Timestamptz
-	Isolation    string
 }

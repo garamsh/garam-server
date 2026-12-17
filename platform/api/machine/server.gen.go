@@ -580,7 +580,7 @@ type ActivationRequest struct {
 	ReplacesActivationId *string `json:"replacesActivationId"`
 	RequestId            string  `json:"requestId"`
 
-	// Token The bot's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the bot presented it (ADR-0100).
+	// Token The bot's token its assignee minted to be shown to the caller, exactly as the bot presented it (ADR-0100).
 	Token string `json:"token"`
 }
 
@@ -856,7 +856,7 @@ type ExecutionIntrospection struct {
 	// ActivationId The current activation, null when none is.
 	ActivationId *string `json:"activationId"`
 
-	// Assignee What the bot is assigned to, an operator or a supervisor.
+	// Assignee What the bot is assigned to, an operator.
 	Assignee   string                           `json:"assignee"`
 	Credential ExecutionIntrospectionCredential `json:"credential"`
 
@@ -880,7 +880,7 @@ type ExecutionIntrospectionRequest struct {
 	// Generation A generation to compare with the active one.
 	Generation *string `json:"generation"`
 
-	// Token The bot's token its assignee minted to be shown to the caller, or, where the caller is the assignee itself — a standalone host's supervisor — the token it minted for garam, exactly as the bot presented it (ADR-0100).
+	// Token The bot's token its assignee minted to be shown to the caller, exactly as the bot presented it (ADR-0100).
 	Token string `json:"token"`
 }
 
@@ -923,23 +923,6 @@ type IntrospectionRequest struct {
 
 // IntrospectionRequestClientAssertionType defines model for IntrospectionRequest.ClientAssertionType.
 type IntrospectionRequestClientAssertionType string
-
-// MachineToken defines model for MachineToken.
-type MachineToken struct {
-	// Audience The hosted operator the token is minted for, where one was asked for.
-	Audience *string `json:"audience,omitempty"`
-
-	// ExpiresAt When garam stops accepting the token.
-	ExpiresAt time.Time `json:"expiresAt"`
-
-	// Grn The operator or the supervisor the token authenticates as.
-	//
-	// Example: grn:acme/iam/operator/controller
-	Grn string `json:"grn"`
-
-	// Token The token itself, prefixed `garam_ot_` for an operator and `garam_st_` for a supervisor, answered once. garam stores only its hash.
-	Token string `json:"token"`
-}
 
 // ManagedBot defines model for ManagedBot.
 type ManagedBot struct {
@@ -1173,9 +1156,9 @@ type RuntimeStateReport struct {
 	State RuntimeState `json:"state"`
 }
 
-// TokenExchange What an exchange asks for. A supervisor's token is garam's alone, so the body names nothing.
+// TokenExchange What a mint asks for.
 type TokenExchange struct {
-	// Audience Refused with 400: a supervisor's token is shown to no hosted operator.
+	// Audience Another operator of the bot's organization the token is minted to be shown to, as `mintBotAccessToken` says.
 	Audience *string `json:"audience,omitempty"`
 }
 
@@ -1405,12 +1388,6 @@ type PostOutboxMessageParams struct {
 	DeliveryContractVersion DeliveryContractVersion `json:"Garam-Contract-Version"`
 }
 
-// ExchangeTokenParams defines parameters for ExchangeToken.
-type ExchangeTokenParams struct {
-	// TokenContractVersion Must be `machine-token.v1` (ADR-0100); any other value is refused with 400 naming it.
-	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
-}
-
 // PrepareBotEnrollmentJSONRequestBody defines body for PrepareBotEnrollment for application/json ContentType.
 type PrepareBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 
@@ -1461,9 +1438,6 @@ type CreateManagedBotJSONRequestBody = ManagedBotRequest
 
 // PostOutboxMessageJSONRequestBody defines body for PostOutboxMessage for application/json ContentType.
 type PostOutboxMessageJSONRequestBody = OutboxSubmission
-
-// ExchangeTokenJSONRequestBody defines body for ExchangeToken for application/json ContentType.
-type ExchangeTokenJSONRequestBody = TokenExchange
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1557,9 +1531,6 @@ type ServerInterface interface {
 	// PostOutboxMessage Post a durable reply under the creation instant its outbox entry holds.
 	// (POST /outbox-messages)
 	PostOutboxMessage(w http.ResponseWriter, r *http.Request, params PostOutboxMessageParams)
-	// ExchangeToken Exchange a supervisor's credential for a short-lived token.
-	// (POST /tokens)
-	ExchangeToken(w http.ResponseWriter, r *http.Request, params ExchangeTokenParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2708,51 +2679,6 @@ func (siw *ServerInterfaceWrapper) PostOutboxMessage(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
-// ExchangeToken operation middleware
-func (siw *ServerInterfaceWrapper) ExchangeToken(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ExchangeTokenParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "Garam-Contract-Version" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Garam-Contract-Version")]; found {
-		var TokenContractVersion TokenContractVersion
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Garam-Contract-Version", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Garam-Contract-Version", valueList[0], &TokenContractVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Garam-Contract-Version", Err: err})
-			return
-		}
-
-		params.TokenContractVersion = TokenContractVersion
-
-	} else {
-		err := fmt.Errorf("Header parameter Garam-Contract-Version is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Garam-Contract-Version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExchangeToken(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2874,7 +2800,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/identity", wrapper.GetIdentity)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tokens", wrapper.ExchangeToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.ExchangeClientAssertion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/introspect", wrapper.IntrospectIssuedToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/tokens", wrapper.MintBotAccessToken)
