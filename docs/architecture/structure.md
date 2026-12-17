@@ -42,9 +42,9 @@ Beside it:
   module requires them through a `replace` to their folders and
   imports them directly.
 - **`lib/platform-sdk-go/`**, the Go client generated from
-  `platform/api/openapi.yaml` (`lib/platform-sdk-go/machine` is the
+  garam's `api/openapi.yaml` (`lib/platform-sdk-go/machine` is the
   platform module's second client, generated from
-  `platform/api/machine.yaml` for a caller of the machine listener),
+  garam's `api/machine.yaml` for a caller of the machine listener),
   **`lib/policy-sdk-go/`**, the Go client
   generated from `policy/proto` that the platform feeds the policy
   service through and a service is to ask it through (ADR-0140), and

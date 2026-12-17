@@ -96,7 +96,7 @@ instance, first met here.
   §identityTokens.
 - **A cluster's token reaches the cluster-connection routes alone**
   (AUTH-4): `machineapi.ConfineApps` refuses an instance's token on
-  every route of `platform/api/machine.yaml` its app's machine
+  every route of garam's `api/machine.yaml` its app's machine
   operations do not list, and garam-bot-connector lists none of them.
   The declarations and reports routes refuse with 401 a token of an
   instance whose app does not list them, and any other caller's; the
@@ -411,7 +411,7 @@ instance, first met here.
   and a 429 that spent one would cost the connector its registration
   for a limit it could not see (REG-3, REG-8).
 - Why the wire is vendored rather than restated in
-  `platform/api/machine.yaml`: a second copy of the interface's contract
+  garam's `api/machine.yaml`: a second copy of the interface's contract
   would drift from the one its conformance suite tests (ADR-0186).
   Why it is to stop being vendored: garam-bot must not know garam, so
   the interface whose only server is garam is held where that server

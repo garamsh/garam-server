@@ -236,7 +236,7 @@ and §A PC's supervisor describe the older cohorts, which stay served.
 
 - **What is built.** The hosted control service prepares an approval
   under a member's `iam:bot.create` reference, then admits the bot
-  it binds; `platform/api/machine.yaml` §prepareBotEnrollment and
+  it binds; garam's `api/machine.yaml` §prepareBotEnrollment and
   §admitBotEnrollment are authoritative for the wire and the
   refusal reasons. Credential delivery is `mintBotAccessToken` and
   activation `activateBot`, unchanged. `AdmissionService`
@@ -563,5 +563,5 @@ keeps its name.
   (`platform/internal/bot/standalone.go`, `EnrollmentSummary` and
   `SupervisorSummary`) with no field for a secret's hash, a request
   digest or a credential, so no listing can answer one.
-  `platform/api/machine.yaml` §standalone is authoritative for the wire
+  garam's `api/machine.yaml` §standalone is authoritative for the wire
   and `standalone-enrollment.v2`.

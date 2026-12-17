@@ -130,7 +130,7 @@ container copies the key material as the UID the listener runs as.
 [ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md)'s
 signed client assertions are how an operator obtains a token, the
 shared-secret exchange beside them being gone (ADR-0117).
-`platform/api/machine.yaml` §exchangeClientAssertion is authoritative
+garam's `api/machine.yaml` §exchangeClientAssertion is authoritative
 for the exchange's wire and refusals, and §machineBearer for the alias.
 
 - **`exchangeClientAssertion`, `POST /oauth/token`, is the client
@@ -214,7 +214,7 @@ for the exchange's wire and refusals, and §machineBearer for the alias.
   `Garam-Token`.** `machine.PresentedToken` is the one reading of that
   header the listener and the routes share, so the alias takes the
   same resolver, operations, contract values and header placement;
-  `platform/api/machine.yaml` lists `machineBearer` beside every
+  garam's `api/machine.yaml` lists `machineBearer` beside every
   `machineToken` and a test holds the two lists equal. The scheme
   matches case-insensitively, and a `Bearer` value with no token after
   it is refused rather than read as no token at all.
@@ -304,7 +304,7 @@ credential, and a bot holds the tokens its assignee mints for it
   `agent-enrollment.v1`. The values that travel beside the caller's
   token — an execution token, an operation authority or reference — take
   headers of their own, `Garam-Execution` and `Garam-Operation`.
-- **A token reaches the operations `platform/api/machine.yaml` lists
+- **A token reaches the operations garam's `api/machine.yaml` lists
   `machineToken` on.** Every operation lists it but the four that take
   no token — a standalone enrollment, the two exchanges and the
   published message signing keys — and a test in
@@ -366,7 +366,7 @@ and its place's connector obtains its token. The claims are garam-bot's
   connector's own access token, of type
   `urn:ietf:params:oauth:token-type:access_token`, and
   `subject_token` the bot's GRN, of garam's own type
-  `urn:garam:params:oauth:token-type:bot`. `platform/api/machine.yaml`
+  `urn:garam:params:oauth:token-type:bot`. garam's `api/machine.yaml`
   §exchangeClientAssertion is authoritative for the form and its
   refusals.
 - **Garam's audience is the token endpoint's URL.** ADR-0189 decision 2
@@ -458,7 +458,7 @@ and its place's connector obtains its token. The claims are garam-bot's
   above: the harness in the workspace cannot sign proofs and codehub
   verifies bearer JWTs. Withdrawing the bot stops the next exchange
   and recalls no token issued, and introspection answers it inactive.
-  A bot exchanges at most 30 a minute. `platform/api/machine.yaml`
+  A bot exchanges at most 30 a minute. garam's `api/machine.yaml`
   §exchangeClientAssertion is authoritative for the form.
 - **What is not built.** A bot's token reaches no operation but its
   mailbox, and nothing introspects it. A party that verifies
@@ -491,6 +491,16 @@ else.
   §Current decisions): codehub is both an audience and an app that
   introspects its own tokens. The signing key is the policy feed's
   `GARAM_POLICY_SIGNING_KEY_FILE`, held by the machine listener too.
+
+- **A standard issuer, its key replaced with two published.**
+  [ADR-0334](./adr/0334-garams-issuer-is-a-standard-oidc-issuer-whose-tokens-name-sub-org-and-aud-and-whose-key-is-replaced-with-two-published.md):
+  an OIDC library verifies a token from the discovery document alone;
+  a token names `org` where its subject is under an organization; a
+  second key (`GARAM_IDENTITY_SECOND_KEY_FILE`, until
+  `GARAM_IDENTITY_SECOND_KEY_UNTIL`) is published and accepted beside
+  the signing key while one replaces the other, in the order
+  deployment-contract.md §The identity issuer is off until it is named
+  gives (`platform/internal/identity/issuer_test.go`).
 
 - **An exchange, not a new credential.** A CLI session's access token
   or a bot's browser token (§Browser tokens) is presented as an RFC
@@ -718,12 +728,12 @@ transaction of their own write, so the answer holds when that write
 commits (ADR-0080). Reading a sent
 message's state writes nothing; it asks both in the transaction of its
 read, so a refused caller reads nothing. `getIdentity` asks neither.
-The routes and their schemes are `platform/api/machine.yaml`'s, under
+The routes and their schemes are garam's `api/machine.yaml`'s, under
 the `executionHeader` scheme each declares.
 
 The hosted control service is a lifecycle caller. It activates,
 deactivates, inspects and recovers a bot's execution on the routes
-tagged `execution` in `platform/api/machine.yaml`, which is
+tagged `execution` in garam's `api/machine.yaml`, which is
 authoritative for their wire and their `execution-fence.v2` contract
 value. A PC's supervisor is the other: on the same routes
 it activates, deactivates and inspects the one bot it is registered

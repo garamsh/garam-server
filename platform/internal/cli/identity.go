@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -52,7 +53,42 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger) (*identity.
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envPolicySigningKeyFile))
 	}
-	return identity.NewIssuer(issuer, key, sessions, nil)
+	second, err := identitySecondKey()
+	if err != nil {
+		return nil, err
+	}
+	return identity.NewIssuer(issuer, key, sessions, nil, second...)
+}
+
+// identitySecondKey reads the key the issuer publishes beside its
+// signing key while that key is replaced (ADR-0334):
+// GARAM_IDENTITY_SECOND_KEY_FILE names it, and
+// GARAM_IDENTITY_SECOND_KEY_UNTIL, an RFC 3339 time, is when it leaves
+// the key set and its tokens are refused. The file alone is the key
+// that signs next, published with no end; the time with no file is
+// refused, since it would end nothing. Neither set is no second key.
+func identitySecondKey() ([]identity.Option, error) {
+	file, rawUntil := envOr(envIdentitySecondKeyFile, ""), envOr(envIdentitySecondKeyUntil, "")
+	if file == "" {
+		if rawUntil != "" {
+			return nil, errorx.New(errorx.KindInvalidArgument,
+				string(envIdentitySecondKeyUntil)+" is set and "+string(envIdentitySecondKeyFile)+" is not")
+		}
+		return nil, nil
+	}
+	var until time.Time
+	if rawUntil != "" {
+		parsed, err := time.Parse(time.RFC3339, rawUntil)
+		if err != nil {
+			return nil, errorx.Wrap(err, string(envIdentitySecondKeyUntil)+": an RFC 3339 time", errorx.KindInvalidArgument)
+		}
+		until = parsed
+	}
+	key, err := signer.LoadKey(file)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envIdentitySecondKeyFile))
+	}
+	return []identity.Option{identity.WithSecondKey(key, until)}, nil
 }
 
 // The machine listener serves introspection beside its token endpoint,
