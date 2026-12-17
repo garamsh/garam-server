@@ -1,13 +1,13 @@
-module github.com/garamsh/garam/platform
+module github.com/garamsh/garam-server/platform
 
 go 1.27.4
 
 require (
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/garamsh/garam/bot/api v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/lib/errorx v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/lib/grn v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
+	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
+	github.com/garamsh/garam/bot/api v0.0.0-20261217033608-d255b60ba544
+	github.com/garamsh/garam/lib/errorx v0.0.0-20261217033608-d255b60ba544
+	github.com/garamsh/garam/lib/grn v0.0.0-20261217033608-d255b60ba544
 	github.com/garamsh/mvmd/lib/machineapi v0.0.0-20261214142538-a83ba902577c
 	github.com/garamsh/mvmd/lib/sealed v0.0.0-20261214142538-a83ba902577c
 	github.com/go-jose/go-jose/v4 v4.1.9
@@ -90,6 +90,9 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261217033608-d255b60ba544 // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261217033608-d255b60ba544 // indirect
+	github.com/garamsh/garam/lib/session v0.0.0-20261217033608-d255b60ba544 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -243,6 +246,7 @@ require (
 
 tool (
 	github.com/bufbuild/buf/cmd/buf
+	github.com/garamsh/garam/garam-cli/cmd/garam
 	github.com/go-gremlins/gremlins/cmd/gremlins
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 	github.com/rhysd/actionlint/cmd/actionlint
@@ -255,10 +259,7 @@ tool (
 )
 
 replace (
-	github.com/garamsh/garam/bot/api => ../bot/api
-	github.com/garamsh/garam/lib/errorx => ../lib/errorx
-	github.com/garamsh/garam/lib/grn => ../lib/grn
-	github.com/garamsh/garam/lib/policy-sdk-go => ../lib/policy-sdk-go
+	github.com/garamsh/garam-server/lib/policy-sdk-go => ../lib/policy-sdk-go
 
 	// actionlint 1.7.12, the newest release, compiles only against
 	// go.yaml.in/yaml/v4's pre-4.0.0 API, while oapi-codegen 2.9.0

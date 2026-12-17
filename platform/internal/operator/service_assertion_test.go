@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 )
 
 const issuerIdentifier = "https://garam.test/api/identity"

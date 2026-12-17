@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/authn"
-	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
-	"github.com/garamsh/garam/platform/internal/user"
-	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
 )
 
 // handoffState is a state of the length the receiving app draws.

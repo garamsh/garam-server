@@ -6,10 +6,10 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
 // HostBotCreationRequest approves the signed-in person's PC as the host

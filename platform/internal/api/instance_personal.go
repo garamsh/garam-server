@@ -3,11 +3,11 @@ package api
 import (
 	"net/http"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/bot"
 )
 
 // personalCall is what every route on a person's own default-cluster

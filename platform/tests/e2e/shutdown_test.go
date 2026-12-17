@@ -297,12 +297,13 @@ func buildGaram(t *testing.T) string {
 }
 
 // buildGaramCLI builds garam-cli's garam, the client binary the user
-// commands are in (ADR-0132), from the module beside this one.
+// commands are in (ADR-0132), from garam's github.com/garamsh/garam/garam-cli
+// module at the version this module's go.mod pins as a tool.
 func buildGaramCLI(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "garam")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/garam")
-	build.Dir = filepath.Join(moduleRoot(t), "..", "garam-cli")
+	build := exec.Command("go", "build", "-o", bin, "github.com/garamsh/garam/garam-cli/cmd/garam")
+	build.Dir = moduleRoot(t)
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, "go build: %s", out)
 	return bin

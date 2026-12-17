@@ -5,9 +5,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/identity"
-	"github.com/garamsh/garam/platform/internal/signer"
 )
 
 // identityIssuer reads GARAM_IDENTITY_ISSUER and the signing key and

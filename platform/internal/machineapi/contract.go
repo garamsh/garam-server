@@ -3,9 +3,9 @@ package machineapi
 import (
 	"net/http"
 
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/message"
-	"github.com/garamsh/garam/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 )
 
 // contractValue is the Garam-Contract-Version value one contract is

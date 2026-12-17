@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"strconv"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/audit"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // CredentialAudit reads the machine credential events the machine

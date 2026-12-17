@@ -15,12 +15,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/authn"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	"github.com/garamsh/garam/platform/internal/user"
 )
 
 const (

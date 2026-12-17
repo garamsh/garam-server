@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 )
 
 // TestPolicyOutbox_ADeclaredBotIsFedAsAMemberOfItsOrganization holds

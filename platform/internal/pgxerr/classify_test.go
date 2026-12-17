@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
 // sentinelNotFound is a placeholder notFound error used across tests.

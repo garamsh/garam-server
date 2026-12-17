@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/delivery"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/delivery"
 )
 
 // defaultGatewayURL is where the bot platform's gateway answers when

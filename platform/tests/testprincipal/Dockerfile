@@ -12,13 +12,11 @@ FROM mirror.gcr.io/library/golang:1.27.4-alpine3.24@sha256:0a5f7fe796599ff487605
 
 WORKDIR /src
 
-# platform/go.mod replaces lib/errorx, lib/grn and lib/policy-sdk-go
-# with their folders (ADR-0132), so those modules' manifests come along.
+# platform/go.mod replaces lib/policy-sdk-go with its folder
+# (ADR-0132), so that module's manifest comes along; garam's modules it
+# requires download at the version it pins (ADR-0333).
 COPY platform/go.mod platform/go.sum ./platform/
-COPY lib/errorx/go.mod lib/errorx/go.sum ./lib/errorx/
-COPY lib/grn/go.mod lib/grn/go.sum ./lib/grn/
 COPY lib/policy-sdk-go/go.mod lib/policy-sdk-go/go.sum ./lib/policy-sdk-go/
-COPY bot/api/go.mod bot/api/go.sum ./bot/api/
 RUN go -C platform mod download
 
 COPY . .

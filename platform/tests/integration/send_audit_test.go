@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/ca"
-	"github.com/garamsh/garam/platform/internal/message"
-	"github.com/garamsh/garam/platform/internal/org"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
 )
 
 // sendEvent is one row of the send record as a test reads it back.

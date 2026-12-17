@@ -1,16 +1,6 @@
 go 1.27.4
 
 use (
-	./bot
-	./bot/api
-	./bot/operator
-	./connector
-	./garam-cli
-	./garam-desktop
-	./lib/errorx
-	./lib/grn
-	./lib/platform-sdk-go
 	./lib/policy-sdk-go
-	./lib/session
 	./platform
 )

@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // seedBot puts a bot of the org in the store. It is seeded rather

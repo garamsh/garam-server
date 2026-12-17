@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/garam/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 )
 
 // TestWithDeprecations_MarksOnlyTheRoutesItNames serves two routes

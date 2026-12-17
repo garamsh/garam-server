@@ -12,11 +12,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
 )
 
 // delegableOperations are the operations the policy service lets an

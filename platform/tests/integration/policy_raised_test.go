@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
 )
 
 // TestPolicyRaised_ACascadingDeleteRecordsEveryMarkItRaised holds, for

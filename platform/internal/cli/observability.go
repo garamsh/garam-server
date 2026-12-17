@@ -23,9 +23,9 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/api"
-	"github.com/garamsh/garam/platform/internal/machine"
 )
 
 // The service name every trace, metric and log line carries, so one

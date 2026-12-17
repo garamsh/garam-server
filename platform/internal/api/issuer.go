@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/identity"
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 )
 
 // WithIdentity makes the server garam's OIDC issuer (ADR-0141): its

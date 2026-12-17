@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"time"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/document"
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/policydecision"
-	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // WithCowork gives the server the store of the organizations' Cowork

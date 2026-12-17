@@ -20,15 +20,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	"github.com/garamsh/garam/platform/internal/cli"
-	"github.com/garamsh/garam/platform/internal/operator"
-	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
-	"github.com/garamsh/garam/platform/internal/org"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
-	"github.com/garamsh/garam/platform/internal/policydecision"
 )
 
 // heldClock is the time the machine listener measures tokens and

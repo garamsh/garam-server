@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
 )
 
 // The RFC 8693 exchange a connector makes for a bot garam declared and

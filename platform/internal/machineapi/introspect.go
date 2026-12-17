@@ -3,9 +3,9 @@ package machineapi
 import (
 	"net/http"
 
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/identity"
-	"github.com/garamsh/garam/platform/internal/operator"
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 )
 
 // WithIdentity has the server answer introspection of the tokens

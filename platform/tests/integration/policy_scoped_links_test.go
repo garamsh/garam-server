@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 )
 
 // The identifiers ADR-0163 item 2 states as literals, for the seeded

@@ -6,11 +6,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
-	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 )
 
 // newAppCommand is the deployment's say over the apps organizations

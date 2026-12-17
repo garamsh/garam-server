@@ -10,13 +10,13 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/org"
-	feedgrpc "github.com/garamsh/garam/platform/internal/policyfeed/grpc"
-	"github.com/garamsh/garam/platform/internal/policyrelay"
-	"github.com/garamsh/garam/platform/internal/wire"
 )
 
 // Client implements policyrelay.Service over a policy service client.

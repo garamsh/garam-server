@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // The bounds on a declarations poll (DECL-3, ADR-0187 decision 6).

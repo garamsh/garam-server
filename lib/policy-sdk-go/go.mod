@@ -1,4 +1,4 @@
-module github.com/garamsh/garam/lib/policy-sdk-go
+module github.com/garamsh/garam-server/lib/policy-sdk-go
 
 go 1.27.4
 

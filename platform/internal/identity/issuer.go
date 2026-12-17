@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/authn"
-	"github.com/garamsh/garam/platform/internal/signer"
 )
 
 // The audiences a token may be issued for: a static list held here and

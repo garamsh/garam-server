@@ -3,8 +3,8 @@ package machineapi
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
 )
 
 // BotReader reads a bot garam holds by its GRN, and answers

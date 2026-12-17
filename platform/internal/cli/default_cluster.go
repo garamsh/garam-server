@@ -3,10 +3,10 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // newDefaultClusterCommand constructs `garam default-cluster operator

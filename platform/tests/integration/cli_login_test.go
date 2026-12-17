@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 )
 
 // The client binary the user commands are in, built once for the run
@@ -31,8 +31,9 @@ var (
 	cliErr  error
 )
 
-// garamCLI builds garam-cli's garam (ADR-0132) from the module
-// beside this one, once per run, and answers its path.
+// garamCLI builds garam-cli's garam (ADR-0132) from garam's
+// github.com/garamsh/garam/garam-cli module at the version this
+// module's go.mod pins as a tool, once per run, and answers its path.
 func garamCLI(t *testing.T) string {
 	t.Helper()
 	cliOnce.Do(func() {
@@ -41,8 +42,8 @@ func garamCLI(t *testing.T) string {
 			return
 		}
 		cliBin = filepath.Join(cliDir, "garam")
-		build := exec.Command("go", "build", "-o", cliBin, "./cmd/garam")
-		build.Dir = filepath.Join(filepath.Dir(migrationsDir(t)), "..", "garam-cli")
+		build := exec.Command("go", "build", "-o", cliBin, "github.com/garamsh/garam/garam-cli/cmd/garam")
+		build.Dir = filepath.Dir(migrationsDir(t))
 		if out, err := build.CombinedOutput(); err != nil {
 			cliErr = fmt.Errorf("go build: %w: %s", err, out)
 		}

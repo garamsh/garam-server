@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/policyrelay"
 )
 
 // DeploymentActor is who a purge a server command makes is recorded as.

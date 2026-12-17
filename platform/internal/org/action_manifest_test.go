@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/org"
 )
 
 // declared is every action the manifests declare, as grn.Actions

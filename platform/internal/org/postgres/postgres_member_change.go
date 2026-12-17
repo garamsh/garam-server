@@ -5,12 +5,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/org/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
 )
 
 // changeMembers runs fn in a transaction that holds the org row's lock,

@@ -3,9 +3,9 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
 )
 
 // newInstallationCommand constructs `garam installation revoke|reissue

@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/dpop"
-	dpoppg "github.com/garamsh/garam/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 )
 
 // count answers how many rows of table match where.

@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/cli"
 )
 
 // formerGRN writes a name in the five-segment form that schemas before

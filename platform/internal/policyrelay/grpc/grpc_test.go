@@ -10,12 +10,12 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/policyrelay"
-	relaygrpc "github.com/garamsh/garam/platform/internal/policyrelay/grpc"
 )
 
 // stubClient answers GetPolicy and ListPolicies with what it holds; any

@@ -11,11 +11,11 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/policydecision"
-	feedgrpc "github.com/garamsh/garam/platform/internal/policyfeed/grpc"
 )
 
 // Client implements policydecision.Service over a policy service

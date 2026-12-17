@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"time"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam/lib/errorx"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/authn"
 )
 
 // The bounds of a handoff's state, as the specification states them.

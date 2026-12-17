@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/org"
 )
 
 // TestScopedPolicy_IsTheIdentifierADR0163Holds pins the Go computation

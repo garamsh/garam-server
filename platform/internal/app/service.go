@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // The typ values of a rotation's two JWSs (ROT-1).

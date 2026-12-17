@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 )
 
 // newPolicyFeedCommand constructs `garam policy-feed start|ensure|stop|

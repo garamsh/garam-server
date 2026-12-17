@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // actionEnroll is the action approving, withdrawing and revoking a

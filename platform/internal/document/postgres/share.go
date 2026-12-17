@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/document"
-	"github.com/garamsh/garam/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
 var _ document.ShareStore = (*Store)(nil)

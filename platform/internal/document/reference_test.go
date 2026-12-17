@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/garam/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document"
 )
 
 // TestLinkTo_WritesALinkWhoseTextCannotEndEarly holds ADR-0298's link: a

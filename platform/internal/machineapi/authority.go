@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // IntrospectOperationAuthority answers what an operation authority

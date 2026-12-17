@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/garamsh/garam/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 )
 
 // Store keeps the organizations' Cowork nodes.

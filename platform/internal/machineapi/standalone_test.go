@@ -6,11 +6,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/machine"
+	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam/lib/grn"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/machine"
-	"github.com/garamsh/garam/platform/internal/machineapi"
 )
 
 // confined is what ConfineSupervisors answers a supervisor outside its

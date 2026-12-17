@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/garam/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 )
 
 // Key is a bot's process's ES256 key.

@@ -10,9 +10,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/org"
 )
 
 // Kind is what a policy says, fixed by its first version.

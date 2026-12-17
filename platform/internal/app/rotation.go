@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // Rotate verifies both JWSs before the store is asked, so the bearer

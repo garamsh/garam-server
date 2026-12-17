@@ -19,14 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/app"
-	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
-	"github.com/garamsh/garam/platform/internal/bot"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	"github.com/garamsh/garam/platform/internal/cli"
-	"github.com/garamsh/garam/platform/internal/dpop"
-	"github.com/garamsh/garam/platform/internal/identity"
-	"github.com/garamsh/garam/platform/internal/signer"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 )
 
 // TestServiceToken_IsSignedForABotItsDeclarationNames exchanges a bot's

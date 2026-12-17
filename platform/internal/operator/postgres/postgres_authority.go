@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/operator/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/operator/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 // Compile-time check that Store satisfies operator.AuthorityStore.

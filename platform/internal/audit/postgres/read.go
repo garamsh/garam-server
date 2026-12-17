@@ -6,13 +6,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/audit/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/audit"
-	"github.com/garamsh/garam/platform/internal/audit/postgres/db"
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 // EventStore reads the send and change events an organization's

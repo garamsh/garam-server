@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // IssueRegistrationToken draws g a registration token, stores its hash

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/modelkey"
-	modelkeypg "github.com/garamsh/garam/platform/internal/modelkey/postgres"
+	"github.com/garamsh/garam-server/platform/internal/modelkey"
+	modelkeypg "github.com/garamsh/garam-server/platform/internal/modelkey/postgres"
 )
 
 // TestModelKeyStore_KeepsTheSealedKeyAndAnswersItNever holds ADR-0307

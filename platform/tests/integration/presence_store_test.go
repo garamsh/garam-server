@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/presence"
-	presencepg "github.com/garamsh/garam/platform/internal/presence/postgres"
+	"github.com/garamsh/garam-server/platform/internal/presence"
+	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 )
 
 // TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema holds ADR-0278

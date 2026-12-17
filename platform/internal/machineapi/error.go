@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"strings"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/wire"
 )
 
 // RecoverPanics answers a handler that panicked with a 500, which

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/tests/loopback"
+	"github.com/garamsh/garam-server/platform/tests/loopback"
 )
 
 func TestParseConfig_AcceptsOnlyTargetsOnThisMachine(t *testing.T) {

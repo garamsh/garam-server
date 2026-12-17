@@ -16,12 +16,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/machineapi"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/machineapi"
-	"github.com/garamsh/garam/platform/internal/message"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // exchange posts body to the exchange route presenting header as the

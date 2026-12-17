@@ -14,7 +14,7 @@
 # the list, correctly recording nothing, while the alpine image beside
 # them in the same file is on it.
 #
-# Fifteen pins meet both tests. Twelve record the absence at their own
+# Ten pins meet both tests. Six record the absence at their own
 # site, so the list is checked against the tree rather than trusted:
 #
 #   - HELM in deploy/charts/Makefile and CNPG_MANIFEST in
@@ -25,22 +25,21 @@
 #     deploy/local/minikube/garam.yaml
 #   - imageName in deploy/local/minikube/postgres.yaml
 #   - CVC5_VERSION and its digests in policy/Makefile
-#   - NFPM, linuxdeploy and the AppImage runtime, the last two with a
-#     digest, in garam-desktop/Makefile, and the Arch, Debian and Fedora
-#     test images, each with a digest, in tooling/make/test-images.mk
 #
 # Each says at the pin that no bot proposes a bump and no scheduled
 # review is named, so it is the PM's to move under AGENTS.md §Roles. A
-# thirteenth such record, or a pin without one, is what this list going
+# seventh such record, or a pin without one, is what this list going
 # stale looks like.
 #
-# Three record it here instead: platform/go.mod's `go` directive, which
+# Four record it here instead: platform/go.mod's `go` directive, which
 # the gomod entry never edits; `packageManager`, pinned to pnpm@11.11.0
 # in the root package.json and in each web package's, a file JSON gives
-# no comment syntax; and pnpm-lock.yaml at the root, which is generated.
-# No entry here reaches a web package at all, and no scheduled review is
-# named for any of the three, so each is the PM's to move under
-# AGENTS.md §Roles.
+# no comment syntax; pnpm-lock.yaml at the root, which is generated; and
+# the one garam commit platform/go.mod and the web apps' package.json
+# take garam's modules and packages at (ADR-0333), which the gomod
+# entry ignores. No entry here reaches a web package at all, and no
+# scheduled review is named for any of the four, so each is the PM's
+# to move under AGENTS.md §Roles.
 #
 # The lockfile is one record for every resolution it holds. An exact
 # dependency version in a web package's package.json is a pin only
@@ -112,28 +111,7 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
 
-  # bot/build/*.Dockerfile, bot/operator/Dockerfile and
-  # bot/operator/build/*.Dockerfile (ADR-0218), the images the bot
-  # release publishes, and bot/operator/test/e2e/connector/peers.Dockerfile,
-  # the end-to-end suite's stand-ins, which no release carries.
-  #
-  # Covers and does not cover what the first docker entry states: the
-  # tag-moved case only, with no security-update channel and no
-  # guaranteed digest refresh under an unchanged tag
-  # (bot/docs/architecture/deployment.md §Images and tags carries the
-  # gap). Each directory is its own, because the ecosystem does not
-  # search subdirectories.
-  - package-ecosystem: "docker"
-    directories:
-      - "/bot/build"
-      - "/bot/operator"
-      - "/bot/operator/build"
-      - "/bot/operator/test/e2e/connector"
-    schedule:
-      interval: "weekly"
-
-  # The action pins in .github/workflows/, bot-ci.yml, bot-release.yml
-  # and the operator-*.yml workflows among them.
+  # The action pins in .github/workflows/.
   #
   # Covers a newer release for an action pinned by full commit SHA,
   # rewriting the SHA and the trailing version comment together.
@@ -199,47 +177,23 @@ updates:
       - dependency-name: "golang.org/x/tools"
       - dependency-name: "google.golang.org/grpc/cmd/protoc-gen-go-grpc"
       - dependency-name: "mvdan.cc/sh/v3"
+    ignore:
+      - dependency-name: "github.com/garamsh/garam/*"
 
-  # The requirements of the Go libraries under lib/, of connector, of garam-cli
-  # (ADR-0132, ADR-0133): the tests' assertion library, the generated
-  # clients' runtime, and the client CLI's command, YAML and MCP
-  # libraries. The platform module replaces each library it imports
-  # with its folder and requires several of the same modules itself, so
-  # this entry and the one above move them apart; whichever lands
-  # second takes the other's version with `go work sync`.
+  # The requirements of lib/policy-sdk-go (ADR-0132): the generated
+  # client's gRPC and protobuf runtime. The platform module replaces it
+  # with its folder and requires the same modules itself, so this entry
+  # and the one above move them apart; whichever lands second takes the
+  # other's version with `go work sync`. garam's modules the platform
+  # requires (bot/api, lib/errorx, lib/grn, garam-cli) are pinned to one
+  # garam commit and moved by hand together (ADR-0333), so the entry
+  # above ignores them; the web apps' @garam packages are git
+  # dependencies, which no npm entry proposes.
   - package-ecosystem: "gomod"
     directories:
-      - "/connector"
-      - "/lib/errorx"
-      - "/lib/grn"
-      - "/lib/platform-sdk-go"
       - "/lib/policy-sdk-go"
-      - "/lib/session"
-      - "/garam-cli"
     schedule:
       interval: "weekly"
-
-  # The three Go modules under bot/ (ADR-0218): bot/go.mod, which
-  # covers cmd/, internal/ and pkg/, bot/api/go.mod, the public
-  # interfaces garam imports, and
-  # bot/operator/go.mod, the operator.
-  #
-  # Covers every module requirement, in one pull request a week for the
-  # three modules together: a group spans the entry's directories.
-  # Grouped because separate pull requests edit adjacent go.mod lines
-  # and go.sum, so each merge would conflict the rest. Does not cover
-  # go.mod's `go` directive, which this ecosystem never edits.
-  - package-ecosystem: "gomod"
-    directories:
-      - "/bot"
-      - "/bot/api"
-      - "/bot/operator"
-    schedule:
-      interval: "weekly"
-    groups:
-      go-modules:
-        patterns:
-          - "*"
 
   # policy/Cargo.toml's [workspace.dependencies], with the Cargo.lock
   # beside it.

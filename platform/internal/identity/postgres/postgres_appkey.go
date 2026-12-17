@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/identity/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/identity/postgres/db"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // RegisteredApp reads whether an organization owns the app of slug.

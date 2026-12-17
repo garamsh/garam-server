@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/bot"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	"github.com/garamsh/garam/platform/internal/ca"
-	messagepg "github.com/garamsh/garam/platform/internal/message/postgres"
-	"github.com/garamsh/garam/platform/internal/org"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
+	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther carries a

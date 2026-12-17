@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document"
 )
 
 func TestShareable_PagesSchedulesAndTodosOutsideTheTrash(t *testing.T) {

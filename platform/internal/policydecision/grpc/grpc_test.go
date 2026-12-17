@@ -30,13 +30,13 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	decisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
+	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/policydecision"
-	decisiongrpc "github.com/garamsh/garam/platform/internal/policydecision/grpc"
-	feedgrpc "github.com/garamsh/garam/platform/internal/policyfeed/grpc"
-	"github.com/garamsh/garam/platform/internal/signer"
 )
 
 // fakeService answers the questions it is given with answers and

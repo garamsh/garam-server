@@ -12,11 +12,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/product/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	"github.com/garamsh/garam/platform/internal/product"
-	"github.com/garamsh/garam/platform/internal/product/postgres/db"
 )
 
 // Store keeps the products of the organizations.

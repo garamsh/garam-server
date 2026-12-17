@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/product"
 )
 
 var now = time.Unix(100, 0).UTC()

@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/orgevent"
-	orgeventpg "github.com/garamsh/garam/platform/internal/orgevent/postgres"
-	"github.com/garamsh/garam/platform/internal/user"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
 )
 
 // TestOrgEventStore_EventsAndMailHoldAgainstTheSchema holds ADR-0282

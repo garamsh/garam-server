@@ -14,17 +14,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authdb "github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgdb "github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userdb "github.com/garamsh/garam-server/platform/internal/user/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/api"
-	"github.com/garamsh/garam/platform/internal/authn"
-	authdb "github.com/garamsh/garam/platform/internal/authn/postgres/db"
-	"github.com/garamsh/garam/platform/internal/org"
-	orgdb "github.com/garamsh/garam/platform/internal/org/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	"github.com/garamsh/garam/platform/internal/pgxtype"
-	"github.com/garamsh/garam/platform/internal/user"
-	userdb "github.com/garamsh/garam/platform/internal/user/postgres/db"
 )
 
 // bootstrapLockKey is the Postgres advisory lock that serializes

@@ -52,10 +52,12 @@ GEN_PATHS := $(shell { sed -n 's|^output: ||p' api/oapi-codegen.yaml api/machine
 check-gen:
 	$(go-check-gen)
 
-# cluster-connection v1alpha1's specification is this repository's own,
-# bot/api/cluster-connection/v1alpha1/openapi.yaml; gen reads it in place
-# and no copy is kept (ADR-0196).
-CLUSTER_CONNECTION_SPEC := ../bot/api/cluster-connection/v1alpha1/openapi.yaml
+# cluster-connection v1alpha1's specification is garam's,
+# bot/api/cluster-connection/v1alpha1/openapi.yaml, read from the
+# github.com/garamsh/garam/bot/api module at the version go.mod pins;
+# gen reads it in the module cache and no copy is kept (ADR-0196,
+# ADR-0333). The lookup runs only when gen does.
+CLUSTER_CONNECTION_SPEC = $(shell go mod download -json github.com/garamsh/garam/bot/api | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')/cluster-connection/v1alpha1/openapi.yaml
 
 # The stack the suites below run against: postgres, the openbao
 # `integration` signs against, and the backend policy-service asks the

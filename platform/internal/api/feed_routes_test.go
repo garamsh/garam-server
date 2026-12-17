@@ -3,6 +3,8 @@ package api_test
 import (
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -194,8 +196,9 @@ var feedClassification = map[string]string{
 	"introspectController": "reads", "activateBot": "writes bot_executions",
 	"deactivateBot": "writes bot_executions", "introspectBotExecution": "reads",
 	"recoverBotCredential": "writes bot_executions", "prepareBotEnrollment": "stores an approval",
-	// bot/api/cluster-connection/v1alpha1/openapi.yaml, read in place
-	// (ADR-0196), what raises no mark.
+	// bot/api/cluster-connection/v1alpha1/openapi.yaml, read from garam's
+	// bot/api module at the version go.mod pins (ADR-0196), what raises
+	// no mark.
 	"register":  "writes instance_keys and instance_registration_tokens",
 	"rotateKey": "writes instance_keys",
 	"report":    "answers unimplemented until #2050 decides what it writes",
@@ -208,7 +211,7 @@ var feedClassification = map[string]string{
 func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	written := map[string]string{}
 	for _, spec := range []string{"../../api/openapi.yaml", "../../api/machine.yaml",
-		"../../../bot/api/cluster-connection/v1alpha1/openapi.yaml"} {
+		filepath.Join(pinnedModuleDir(t, "github.com/garamsh/garam/bot/api"), "cluster-connection", "v1alpha1", "openapi.yaml")} {
 		raw, err := os.ReadFile(spec)
 		require.NoError(t, err)
 		var doc struct {
@@ -245,4 +248,16 @@ func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	sort.Strings(gone)
 	assert.Empty(t, undecided, "decide whether each waits for the policy service (ADR-0165)")
 	assert.Empty(t, gone, "these name no written operation")
+}
+
+// pinnedModuleDir answers the folder of the module this module's go.mod
+// pins at path, in the module cache, where the specifications garam
+// owns are read from.
+func pinnedModuleDir(t *testing.T, path string) string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", path).Output()
+	require.NoError(t, err, "go list -m %s", path)
+	dir := strings.TrimSpace(string(out))
+	require.NotEmpty(t, dir, "go list -m %s named no folder: the module is not downloaded", path)
+	return dir
 }

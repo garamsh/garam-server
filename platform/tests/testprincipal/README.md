@@ -40,7 +40,7 @@ session as a cookie. When every process using the database has stopped:
 ./testprincipal drop -contract 1 -server-url "$SERVER_URL" -database "$DATABASE"
 ```
 
-`go run github.com/garamsh/garam/platform/tests/testprincipal@<revision>`
+`go run github.com/garamsh/garam-server/platform/tests/testprincipal@<revision>`
 is not a supported invocation: `-migrations` names a checkout's
 directory, and nothing verifies that a module cache copy serves.
 

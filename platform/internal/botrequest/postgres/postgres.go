@@ -11,12 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botrequest"
+	"github.com/garamsh/garam-server/platform/internal/botrequest/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/botrequest"
-	"github.com/garamsh/garam/platform/internal/botrequest/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
 // Store keeps the bot requests, and the bots their acceptance

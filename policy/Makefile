@@ -1,9 +1,10 @@
 # policy — the Rust workspace behind the policy service (ADR-0130). Its
 # verbs are every module's (#1661); `make -C policy ci` is its fast
 # gate, which needs no Docker, and `stack-up suites` the half that does.
-# Its `gen` writes the GRN catalogue lib/grn commits, from the
+# Its `gen` writes the GRN catalogue garam's lib/grn commits, from the
 # manifests under schema/ (ADR-0143 item 2), and `check-gen` is the one
-# command that fails when the manifests and what is committed disagree.
+# command that fails when the manifests and the catalogue of the lib/grn
+# version platform/go.mod pins disagree (ADR-0333).
 
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
@@ -14,10 +15,20 @@ ci: format lint test build check-gen
 
 # The one reader of the manifests is crates/manifest; the example in
 # crates/server runs its rules and the closed list of callers, and
-# writes the catalogue only when none is broken.
-CATALOGUE = ../lib/grn/catalogue_gen.go
+# writes the catalogue only when none is broken. lib/grn is garam's, so
+# gen writes under target/ by default; a change to the manifests lands
+# in garam first, generated straight into a garam checkout with
+# `make -C policy gen CATALOGUE=<garam>/lib/grn/catalogue_gen.go`, and
+# then here with platform/go.mod pinning the lib/grn version that
+# carries it.
+CATALOGUE ?= target/grn/catalogue_gen.go
+
+# The catalogue of the lib/grn version platform/go.mod pins, read in
+# the module cache; looked up only when check-gen runs.
+PINNED_CATALOGUE = $(shell cd ../platform && go mod download -json github.com/garamsh/garam/lib/grn | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')/catalogue_gen.go
 
 gen:
+	@mkdir -p '$(dir $(CATALOGUE))'
 	cargo run -q --locked -p server --example manifests -- $(CATALOGUE) schema
 	gofmt -w $(CATALOGUE)
 
@@ -29,11 +40,10 @@ gen:
 # a Go test, and `go test` exits 0 on a package
 # where the named test does not exist, so its run is counted.
 check-gen:
-	@test -f '$(CATALOGUE)' || { echo 'check-gen: $(CATALOGUE) is missing — run make -C policy gen'; exit 1; }
-	@$(MAKE) --no-print-directory gen
-	@out="$$(git status --porcelain -- $(CATALOGUE))"; \
-		test -z "$$out" || { echo "check-gen: the committed catalogue is not what the manifests generate — run make -C policy gen and commit:"; echo "$$out"; git diff -- $(CATALOGUE) | head -40; exit 1; }
-	@echo 'check-gen: $(CATALOGUE) is what the manifests generate'
+	@pinned='$(PINNED_CATALOGUE)'; test -f "$$pinned" || { echo "check-gen: the pinned lib/grn has no catalogue at $$pinned"; exit 1; }
+	@$(MAKE) --no-print-directory gen CATALOGUE='$(CURDIR)/target/grn/catalogue_gen.go'
+	@out="$$(diff -u '$(PINNED_CATALOGUE)' '$(CURDIR)/target/grn/catalogue_gen.go')" || { echo "check-gen: the catalogue of the pinned lib/grn is not what the manifests generate — land it in garam's lib/grn, then pin that version in platform/go.mod:"; echo "$$out" | head -40; exit 1; }
+	@echo 'check-gen: the pinned lib/grn catalogue is what the manifests generate'
 	@out="$$(cd ../platform && go test ./internal/identity -run TestAudiencesNameAManifestServiceOrAnException -count=1 -v 2>&1)"; \
 		status=$$?; echo "$$out" | grep -v '^$$'; test $$status -eq 0 || { echo 'check-gen: an audience disagrees with the manifests'; exit 1; }; \
 		echo "$$out" | grep -q -- '--- PASS: TestAudiencesNameAManifestServiceOrAnException' || { echo 'check-gen: the audience test did not run'; exit 1; }

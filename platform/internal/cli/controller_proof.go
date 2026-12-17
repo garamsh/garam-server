@@ -5,10 +5,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	"github.com/garamsh/garam/platform/internal/operator"
-	operatorpg "github.com/garamsh/garam/platform/internal/operator/postgres"
-	"github.com/garamsh/garam/platform/internal/policydecision"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 )
 
 // newProofService composes the proof of a controller's current

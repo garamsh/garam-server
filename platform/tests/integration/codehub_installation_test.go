@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	apppg "github.com/garamsh/garam/platform/internal/app/postgres"
-	"github.com/garamsh/garam/platform/internal/identity"
-	"github.com/garamsh/garam/platform/internal/org"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestCodehubInstallation_ExchangeAnswersTheIssuersTokenForPolicy runs

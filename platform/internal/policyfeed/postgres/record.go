@@ -5,9 +5,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
 // raisedMarks reads the marks the open transaction wrote: a mark's row

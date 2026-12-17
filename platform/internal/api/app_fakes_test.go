@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
 )
 
 // The registration half of fakeAppStore, answering as the Postgres

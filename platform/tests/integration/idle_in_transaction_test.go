@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/cli"
 )
 
 // idleParam is the setting cli.PoolConfig sets on every connection.

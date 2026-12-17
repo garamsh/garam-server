@@ -3,8 +3,8 @@ package operator_test
 import (
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 func operatorGRN(org, id string) grn.GRN {

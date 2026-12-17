@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/garamsh/garam/platform/internal/dpop"
-	"github.com/garamsh/garam/platform/internal/dpop/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 )
 
 // Store satisfies [dpop.Store].

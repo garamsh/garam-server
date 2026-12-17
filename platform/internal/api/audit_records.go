@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/policyrelay"
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 )
 
 // ListAuditRecords reads a page of the organization's audit records

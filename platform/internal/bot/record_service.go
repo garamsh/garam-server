@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // RecordService is what an operator does to the bots it runs — it mints

@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/policydecision"
 )
 
 // evaluationsPerCall is the most questions the policy service answers

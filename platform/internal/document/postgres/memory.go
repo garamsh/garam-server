@@ -3,11 +3,11 @@ package postgres
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/document"
-	"github.com/garamsh/garam/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
 )
 
 // memoryOf answers the path of the bot's own drawer in the memory,

@@ -3,8 +3,8 @@ package bot
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // StandaloneStore persists administrators' approvals of standalone

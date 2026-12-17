@@ -7,8 +7,8 @@ package mocks
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 	mock "github.com/stretchr/testify/mock"
 )
 

@@ -8,11 +8,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/message/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/message"
-	"github.com/garamsh/garam/platform/internal/message/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 // Compile-time check that Store holds the signing keys too.

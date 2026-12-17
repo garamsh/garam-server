@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/garamsh/garam/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/cli"
 )
 
 func main() {

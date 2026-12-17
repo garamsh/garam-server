@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/garam/platform/internal/dpop"
-	"github.com/garamsh/garam/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 )
 
 const tokenURL = "https://machine.garam.test/oauth/token"

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apigen "github.com/garamsh/garam/platform/api"
+	apigen "github.com/garamsh/garam-server/platform/api"
 )
 
 // TestPersonalDeclarations_APersonPlacesBotsOnTheirOwnDefaultInstanceInTheirNamespace

@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/api"
-	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
-	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 )
 
 // botReader is a browser-facing listener over the execution stack's

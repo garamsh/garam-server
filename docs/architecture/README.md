@@ -2608,3 +2608,11 @@ ADRs:
   runtime and control service stay; server and Operator deploy
   together and a registered cluster or PC registers again; supersedes
   decision 5 of 0203; accepted (#2160, #2161)
+- [0333](./adr/0333-garam-server-is-the-private-repository-of-what-runs-on-our-servers-and-takes-garam-by-pinned-version.md)
+  — garam-server (private) holds what runs only on our servers and
+  garam (public) the rest; dependencies point from garam-server to
+  garam; garam-server takes garam's Go modules and web packages at one
+  pinned commit and reads garam's specifications there; a
+  specification change lands on garam and is tagged before the server
+  moves its pin; garam-server's numbering goes on from here; supersedes
+  the repository boundary of 0125 and 0218; accepted (garam#3013)

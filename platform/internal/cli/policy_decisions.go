@@ -3,14 +3,14 @@ package cli
 import (
 	"google.golang.org/grpc"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	policydecisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
+	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	policyrelaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/policydecision"
-	policydecisiongrpc "github.com/garamsh/garam/platform/internal/policydecision/grpc"
-	policyfeedgrpc "github.com/garamsh/garam/platform/internal/policyfeed/grpc"
-	"github.com/garamsh/garam/platform/internal/policyrelay"
-	policyrelaygrpc "github.com/garamsh/garam/platform/internal/policyrelay/grpc"
-	"github.com/garamsh/garam/platform/internal/signer"
 )
 
 // dialPolicyDecisions connects the decision client a send is asked

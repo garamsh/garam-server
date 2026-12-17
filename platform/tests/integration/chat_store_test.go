@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/chat"
-	chatpg "github.com/garamsh/garam/platform/internal/chat/postgres"
-	"github.com/garamsh/garam/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 )
 
 // groupPost keeps a message to a group the way one was kept before

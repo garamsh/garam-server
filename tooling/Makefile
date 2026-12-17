@@ -6,7 +6,7 @@
 
 include make/go.mk
 
-.PHONY: ci lint test check-toolchain check-compose-ports check-bot-boundary
+.PHONY: ci lint test check-toolchain check-compose-ports
 
 # Two more tool directives, pinned and moved on the terms go.mk states
 # and named beside them in `.github/dependabot.yml`. Neither writes
@@ -17,16 +17,16 @@ include make/go.mk
 ACTIONLINT := go tool actionlint
 SHFMT := go tool shfmt
 
-ci: lint test check-toolchain check-compose-ports check-bot-boundary
+ci: lint test check-toolchain check-compose-ports
 
 # What actionlint and shfmt will read, counted on lint's line.
 # actionlint given no path finds the workflows itself and shfmt given a
 # directory walks it, and either sweep coming back empty exits zero
 # reading exactly like the run that read every file — so the paths are
-# listed here and an empty list fails below. The shell sweep takes three
-# roots: `tooling/`, `packaging/` and the repository root.
+# listed here and an empty list fails below. The shell sweep takes two
+# roots: `tooling/` and the repository root.
 WORKFLOW_FILES = $(shell cd $(REPO_ROOT) && find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \))
-SHELL_SCRIPTS = $(shell cd $(REPO_ROOT) && { find . -maxdepth 1 -type f -name '*.sh'; find tooling packaging -type f -name '*.sh'; })
+SHELL_SCRIPTS = $(shell cd $(REPO_ROOT) && { find . -maxdepth 1 -type f -name '*.sh'; find tooling -type f -name '*.sh'; })
 
 # actionlint runs with shellcheck and pyflakes named off, so it is one
 # check on every machine, and its ref-keyed checks reach no action
@@ -46,8 +46,7 @@ lint:
 # tooling/release-index.test.mjs and tooling/release-publish-test.sh (ADR-0231),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/registry-config-test.sh (ADR-0232),
-# tooling/ci/affected-test.sh (#1661),
-# tooling/ci/bot-boundary-test.sh (ADR-0218) and
+# tooling/ci/affected-test.sh (#1661) and
 # tooling/check-compose-ports-test.sh.
 test:
 	@cd $(REPO_ROOT) && tooling/image-build-test.sh
@@ -57,7 +56,6 @@ test:
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/registry-config-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/affected-test.sh
-	@cd $(REPO_ROOT) && tooling/ci/bot-boundary-test.sh
 	@cd $(REPO_ROOT) && tooling/check-compose-ports-test.sh
 
 # The pairs check-toolchain holds together, written as the site
@@ -84,9 +82,3 @@ check-toolchain:
 check-compose-ports:
 	@cd $(REPO_ROOT) && tooling/check-compose-ports.sh \
 		$$(git ls-files --cached --others --exclude-standard -- '*compose*.yml' '*compose*.yaml')
-
-# The module boundary under bot/ (ADR-0218): code under bot/ imports
-# nothing of garam outside bot/, and garam outside bot/ imports only
-# bot/api from it. tooling/ci/bot-boundary.sh states how it reads.
-check-bot-boundary:
-	@cd $(REPO_ROOT) && tooling/ci/bot-boundary.sh

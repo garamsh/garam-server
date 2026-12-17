@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/errorx"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/org"
-	"github.com/garamsh/garam/platform/internal/watch"
 )
 
 // watchCloseTimeout bounds dropping a watch's lease once the stream it

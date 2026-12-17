@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
 )
 
 // GetRegistry answers the services the manifests declare with their

@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
 )
 
 // newBotUsageCommand constructs `garam bot-usage meter|unmeter

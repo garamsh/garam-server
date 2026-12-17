@@ -168,13 +168,14 @@ the pull request shows.
 
 ## This project
 
-- `bot/` is garam-bot's tree, merged with its history (ADR-0218) and a
-  domain of its own. Work under it follows `bot/AGENTS.md` and
-  `bot/docs/convention/`, not this file's conventions, and its own
-  workflows run for a `bot/**` change while garam's `ci.yml` ignores it.
-  The boundary is enforced (`tooling/ci/bot-boundary.sh`): code under
-  `bot/` imports no garam package outside `bot/`, and garam outside
-  `bot/` imports `bot/api` alone.
+- garam-server holds what runs only on our servers; garam holds the
+  rest, and the dependency points from here to garam alone (ADR-0333).
+  What a module takes from garam (`bot/api`, `lib/errorx`, `lib/grn`,
+  `garam-cli`, `@garam/design`, `@garam/platform-sdk-ts`) is pinned to
+  one garam commit in `platform/go.mod` and the web apps'
+  `package.json`; move every pin together. A change to a specification
+  or package garam owns lands on garam first and is tagged there, then
+  here with the pin moved.
 - Secrets never enter a commit. `ci.md` covers them once they reach a
   pipeline; before that, the `.gitignore` and your own attention are the
   whole defence.

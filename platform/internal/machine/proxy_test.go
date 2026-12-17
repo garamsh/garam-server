@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/machine"
 )
 
 const proxyHeader = "PROXY TCP4 203.0.113.9 10.0.0.1 5555 8443\r\n"

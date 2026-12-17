@@ -3,10 +3,10 @@ package postgres
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/org/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxerr"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
 )
 
 // deleteRecording runs a delete that cascades in a transaction of its

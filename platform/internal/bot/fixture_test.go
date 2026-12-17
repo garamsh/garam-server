@@ -3,9 +3,9 @@ package bot_test
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/policydecision"
 )
 
 // tokenURL is garam's audience for a bot's token in these tests.

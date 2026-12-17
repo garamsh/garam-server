@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	"github.com/garamsh/garam/platform/internal/user"
 )
 
 // WithFeed makes a request that changes an organization's membership

@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/garam/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/app"
 )
 
 // TestAppCommands_RefuseAPlatformApp holds that no server command

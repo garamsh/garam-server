@@ -3149,8 +3149,8 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\rPurgePolicies\x12%.garam.policy.v1.PurgePoliciesRequest\x1a&.garam.policy.v1.PurgePoliciesResponse\x12R\n" +
 	"\tGetPolicy\x12!.garam.policy.v1.GetPolicyRequest\x1a\".garam.policy.v1.GetPolicyResponse\x12[\n" +
 	"\fListPolicies\x12$.garam.policy.v1.ListPoliciesRequest\x1a%.garam.policy.v1.ListPoliciesResponse\x12g\n" +
-	"\x10ListAuditRecords\x12(.garam.policy.v1.ListAuditRecordsRequest\x1a).garam.policy.v1.ListAuditRecordsResponseB\xc9\x01\n" +
-	"\x13com.garam.policy.v1B\vPolicyProtoP\x01ZGgithub.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1;policyv1\xa2\x02\x03GPX\xaa\x02\x0fGaram.Policy.V1\xca\x02\x0fGaram\\Policy\\V1\xe2\x02\x1bGaram\\Policy\\V1\\GPBMetadata\xea\x02\x11Garam::Policy::V1b\x06proto3"
+	"\x10ListAuditRecords\x12(.garam.policy.v1.ListAuditRecordsRequest\x1a).garam.policy.v1.ListAuditRecordsResponseB\xd0\x01\n" +
+	"\x13com.garam.policy.v1B\vPolicyProtoP\x01ZNgithub.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1;policyv1\xa2\x02\x03GPX\xaa\x02\x0fGaram.Policy.V1\xca\x02\x0fGaram\\Policy\\V1\xe2\x02\x1bGaram\\Policy\\V1\\GPBMetadata\xea\x02\x11Garam::Policy::V1b\x06proto3"
 
 var (
 	file_garam_policy_v1_policy_proto_rawDescOnce sync.Once

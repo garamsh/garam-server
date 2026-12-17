@@ -10,10 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/bot/postgres/db"
-	"github.com/garamsh/garam/platform/internal/pgxtype"
 )
 
 func (s *ExecutionStore) Activate(ctx context.Context, req bot.ActivationRequest) (*bot.Activation, bool, error) {

@@ -4,8 +4,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // How a bot's mailbox polls are bounded, per replica (ADR-0194

@@ -19,8 +19,8 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
+	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/keyfile"
 )
 
 // MaxLifetime is the longest a token may live (ADR-0138 item 2).

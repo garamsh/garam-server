@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"net/url"
 
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/machine"
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/machine"
 )
 
 // exchangeBotToken answers a token for the bot a connector's RFC 8693

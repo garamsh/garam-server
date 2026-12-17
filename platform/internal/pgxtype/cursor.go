@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/garamsh/garam/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 )
 
 // AfterTime binds the time of a cursor a list ordered by time answered:

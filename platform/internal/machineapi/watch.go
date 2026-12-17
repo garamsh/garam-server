@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/watch"
 )
 
 // ForwardTurnEvent hands one event from the bot's monitoring stream to

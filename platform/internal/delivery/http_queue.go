@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"time"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
 )
 
 // maxAnswerBody bounds what is read from an answer this loop only

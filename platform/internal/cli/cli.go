@@ -162,8 +162,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/internal/bot"
 )
 
 // NewRootCommand constructs the garam command tree.

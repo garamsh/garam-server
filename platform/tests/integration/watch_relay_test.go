@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/watch"
+	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/watch"
-	watchpg "github.com/garamsh/garam/platform/internal/watch/postgres"
 )
 
 // watchRelayAppName is what the relay's connections call themselves, so

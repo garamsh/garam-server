@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/machineapi"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	operatormocks "github.com/garamsh/garam-server/platform/internal/operator/mocks"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	machinegen "github.com/garamsh/garam/platform/api/machine"
-	"github.com/garamsh/garam/platform/internal/machineapi"
-	"github.com/garamsh/garam/platform/internal/operator"
-	operatormocks "github.com/garamsh/garam/platform/internal/operator/mocks"
 )
 
 // authorityListener serves the authority routes over the machine

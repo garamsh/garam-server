@@ -3,8 +3,8 @@ package machineapi
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
 )
 
 // WithFeed makes a route that creates a bot answer once the policy

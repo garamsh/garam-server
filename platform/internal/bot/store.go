@@ -3,9 +3,9 @@ package bot
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/listfilter"
-	"github.com/garamsh/garam/platform/internal/presence"
 )
 
 // Store persists Bots and the operator each one is assigned to, and

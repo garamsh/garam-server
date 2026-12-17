@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/tests/loopback"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/platform/tests/loopback"
 )
 
 // withDatabase answers dsn naming database name instead, and refuses

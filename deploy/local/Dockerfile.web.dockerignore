@@ -6,8 +6,6 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !platform-web
-!lib/design
-!lib/platform-sdk-ts
 !site-web
 **/node_modules
 **/.next

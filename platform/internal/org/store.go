@@ -3,8 +3,8 @@ package org
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/listfilter"
 )
 
 // Patch holds Organization partial-update fields. Nil entries are

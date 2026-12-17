@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/audit"
 )
 
 // CredentialAudit records what the listener decided about a machine

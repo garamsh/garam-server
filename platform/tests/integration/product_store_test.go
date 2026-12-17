@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam/platform/internal/product"
-	productpg "github.com/garamsh/garam/platform/internal/product/postgres"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 )
 
 // TestProductStore_AnItemFlowsAndSplitsAgainstTheSchema holds ADR-0266

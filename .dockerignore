@@ -6,7 +6,6 @@
 .github
 docs
 platform-web
-lib/design
 site-web
 **/node_modules
 deploy

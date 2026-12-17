@@ -7,9 +7,9 @@ package mocks
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/listfilter"
 	mock "github.com/stretchr/testify/mock"
 )
 

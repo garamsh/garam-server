@@ -3,9 +3,9 @@ package identity
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	"github.com/garamsh/garam/platform/internal/operator"
 )
 
 // ErrOrganizationUnknown is what a verified, timely assertion of an

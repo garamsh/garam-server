@@ -7,7 +7,7 @@ package mocks
 import (
 	"context"
 
-	"github.com/garamsh/garam/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	mock "github.com/stretchr/testify/mock"
 )
 

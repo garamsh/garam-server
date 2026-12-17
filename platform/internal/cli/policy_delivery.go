@@ -8,12 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
-	policyv1 "github.com/garamsh/garam/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam/platform/internal/policyfeed"
-	policyfeedgrpc "github.com/garamsh/garam/platform/internal/policyfeed/grpc"
-	policyfeedpg "github.com/garamsh/garam/platform/internal/policyfeed/postgres"
-	"github.com/garamsh/garam/platform/internal/signer"
 )
 
 // policyDeliveryConfig is what GARAM_POLICY_* name.

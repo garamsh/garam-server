@@ -9,14 +9,14 @@ import (
 	"strconv"
 	"time"
 
+	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/machine"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
-	connectiongen "github.com/garamsh/garam/platform/api/cluster-connection/v1alpha1"
-	"github.com/garamsh/garam/platform/internal/app"
-	"github.com/garamsh/garam/platform/internal/bot"
-	"github.com/garamsh/garam/platform/internal/machine"
-	"github.com/garamsh/garam/platform/internal/operator"
-	"github.com/garamsh/garam/platform/internal/wire"
 )
 
 // ClusterConnection serves cluster-connection v1alpha1, the protocol an

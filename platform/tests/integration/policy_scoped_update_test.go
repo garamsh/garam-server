@@ -12,14 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
-	apigen "github.com/garamsh/garam/platform/api"
-	"github.com/garamsh/garam/platform/internal/api"
-	"github.com/garamsh/garam/platform/internal/authn"
-	authnpg "github.com/garamsh/garam/platform/internal/authn/postgres"
-	botpg "github.com/garamsh/garam/platform/internal/bot/postgres"
-	orgpg "github.com/garamsh/garam/platform/internal/org/postgres"
-	userpg "github.com/garamsh/garam/platform/internal/user/postgres"
 )
 
 // patch makes one PATCH as cookie and answers the status and body.
