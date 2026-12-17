@@ -34,6 +34,10 @@ export {
 } from "./api/apps";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
+  listPluginRegistryCredentials,
+  type PluginRegistryCredential,
+} from "./api/plugin-registry-credentials";
+export {
   readBotPlugins,
   type BotPlugin,
   type BotPluginWrite,
