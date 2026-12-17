@@ -79,7 +79,7 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 	}
 	// The request was read before the hold: an app made private or
 	// changed since is not installed on what it no longer says.
-	if i.User != (grn.GRN{}) && !a.InstallableByPerson() || i.User == (grn.GRN{}) && !a.InstallableIn(i.Organization) {
+	if !a.InstallableIn(i.Organization) {
 		return nil, app.ErrAppNotFound
 	}
 	if i.Accept(a, i.AcceptedActions) != nil {
@@ -87,8 +87,7 @@ func (s *Store) CreateInstallation(ctx context.Context, i *app.Installation) (*a
 	}
 	row, err := q.CreateInstallation(ctx, db.CreateInstallationParams{
 		Grn:         i.GRN.String(),
-		OrgGrn:      ownerText(i.Organization),
-		UserGrn:     ownerText(i.User),
+		OrgGrn:      i.Organization.String(),
 		AppGrn:      i.App.String(),
 		Scope:       scope,
 		ProjectGrns: projects,
@@ -117,7 +116,7 @@ func (s *Store) GetInstallation(ctx context.Context, g grn.GRN) (*app.Installati
 
 // ListInstallations reads the organization's installations.
 func (s *Store) ListInstallations(ctx context.Context, orgGRN grn.GRN) ([]*app.Installation, error) {
-	rows, err := s.q.ListInstallations(ctx, pgtype.Text{String: orgGRN.String(), Valid: true})
+	rows, err := s.q.ListInstallations(ctx, orgGRN.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list installations", nil, nil)
 	}
@@ -201,8 +200,7 @@ func (s *Store) CreateInstance(ctx context.Context, i *app.Instance) (*app.Insta
 	}
 	row, err := q.CreateInstance(ctx, db.CreateInstanceParams{
 		Grn:             i.GRN.String(),
-		OrgGrn:          ownerText(i.Organization),
-		UserGrn:         ownerText(i.User),
+		OrgGrn:          i.Organization.String(),
 		InstallationGrn: i.Installation.String(),
 		CreatedBy:       i.CreatedBy.String(),
 		CreatedAt:       pgxtype.Timestamptz(i.CreatedAt),
@@ -343,10 +341,7 @@ func rowToApp(row db.App) (*app.App, error) {
 }
 
 func rowToInstallation(row db.Installation) (*app.Installation, error) {
-	if !row.OrgGrn.Valid {
-		return rowToPersonalInstallation(row)
-	}
-	g, err := storedGRNs("installation", row.Grn, row.OrgGrn.String, row.AppGrn, row.CreatedBy)
+	g, err := storedGRNs("installation", row.Grn, row.OrgGrn, row.AppGrn, row.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -377,15 +372,12 @@ func rowToInstallation(row db.Installation) (*app.Installation, error) {
 // rebuild from its organization names no instance of it, and is
 // refused as storage that broke its own constraint.
 func rowToInstance(row db.Instance) (*app.Instance, error) {
-	if !row.OrgGrn.Valid {
-		return rowToPersonalInstance(row)
-	}
-	g, err := storedGRNs("instance", row.Grn, row.OrgGrn.String, row.InstallationGrn, row.CreatedBy)
+	g, err := storedGRNs("instance", row.Grn, row.OrgGrn, row.InstallationGrn, row.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
 	if want, err := app.InstanceGRN(g[1], g[0].Identifier); err != nil || want != g[0] {
-		return nil, errorx.New(errorx.KindInternal, "stored instance: grn "+row.Grn+" is not an instance of "+row.OrgGrn.String)
+		return nil, errorx.New(errorx.KindInternal, "stored instance: grn "+row.Grn+" is not an instance of "+row.OrgGrn)
 	}
 	return &app.Instance{
 		GRN:          g[0],
@@ -443,12 +435,3 @@ func (s *Store) IsDefaultInstance(ctx context.Context, g grn.GRN) (bool, error) 
 }
 
 var _ app.DefaultClusterStore = (*Store)(nil)
-
-// ownerText is g as the nullable column of an owner: null for the zero
-// GRN, the owner an installation or an instance does not have.
-func ownerText(g grn.GRN) pgtype.Text {
-	if g == (grn.GRN{}) {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: g.String(), Valid: true}
-}

@@ -208,23 +208,12 @@ installation, since no member made them.
   authoritative for them. An instance of another installation is
   answered 404, as one that is not there is. An app the organization
   may not install is answered as one it cannot see.
-- **Decided: an installation is an organization's alone**
+- **An installation and an instance are an organization's alone**
   ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md)).
-  The bullet below describes the code until #2988 removes it.
-- **A person's own installations are the routes under
-  `/v1/me/installations`** (`createMyInstallation`, `listMyInstallations`,
-  `getMyInstallation`, `deleteMyInstallation`, `createMyInstance`,
-  `listMyInstances`, `getMyInstance`, `deleteMyInstance`,
-  `reissueMyInstanceRegistrationToken` and the declaration routes
-  beneath an instance), for a person's own cluster
-  ([ADR-0254](./adr/0254-a-person-registers-a-cluster-of-their-own-as-a-person-owned-connector-installation-and-places-a-personal-bot-on-it.md)).
-  The session names the person and decides everything, so no policy is
-  asked: a person installs a public app that requests no action, since
-  no `permit` can be written on an entity the policy service does not
-  hold. The GRNs are `grn:user-<id>/iam/installation/<app>` and
-  `grn:user-<id>/iam/instance/<id>`, a person holds one installation of
-  an app, and `Lifecycle.Uninstall` and `Lifecycle.Withdraw` purge and
-  withdraw nothing for it.
+  No person installs an app or holds an instance, so there is no route
+  under `/v1/me` for either, and both tables require `org_grn`
+  (`platform/migrations/000144_personal_ownership_removed.up.sql`, which
+  removed what a person held under ADR-0250 and ADR-0254).
 - **The records are held by the tables, not by the code alone.**
   000088 holds one installation per app and organization, an
   installation's GRN naming its app's slug, an instance's GRN naming
