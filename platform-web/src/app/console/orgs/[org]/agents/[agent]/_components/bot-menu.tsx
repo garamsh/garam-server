@@ -12,12 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import { Input } from "@garam/design/ui/input";
-import {
-  renameAgent,
-  revokeAgentSupervisor,
-  type RenameAgentState,
-  type RevokeAgentSupervisorState,
-} from "@/features/orgs/actions";
+import { renameAgent, type RenameAgentState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { AGENT_NAME_MAX_LENGTH } from "@/lib/agent-name";
 
@@ -85,10 +80,8 @@ function NameField({ name }: { name: string | null }) {
 
 /**
  * The bot's actions. Renaming sets the organization's word for it and
- * moves nothing else (ADR-0119). Stopping it revokes the PC's
- * supervisor (ADR-0082), after a dialog saying what stops and what
- * stays; a member hosts it again from their PC (ADR-0315). An item the
- * server denies stays with its reason.
+ * moves nothing else (ADR-0119). An item the server denies stays with
+ * its reason.
  */
 export function BotMenu({
   org,
@@ -96,7 +89,6 @@ export function BotMenu({
   botName,
   name,
   renameDenied,
-  stop,
 }: {
   org: string;
   agent: string;
@@ -104,13 +96,11 @@ export function BotMenu({
   /** What the organization calls it; null where it calls it nothing. */
   name: string | null;
   renameDenied: string | null;
-  /** Set while a PC runs it. */
-  stop?: { supervisor: string; hostName: string; denied: string | null };
 }) {
   const hydrated = useHydrated();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"rename" | "stop" | null>(null);
-  const toggle = (which: "rename" | "stop") => (next: boolean) =>
+  const [open, setOpen] = useState<"rename" | null>(null);
+  const toggle = (which: "rename") => (next: boolean) =>
     setOpen(next ? which : null);
   return (
     <>
@@ -131,15 +121,6 @@ export function BotMenu({
           <Item reason={renameDenied} onChoose={() => setOpen("rename")}>
             Rename…
           </Item>
-          {stop && (
-            <Item
-              destructive
-              reason={stop.denied}
-              onChoose={() => setOpen("stop")}
-            >
-              Stop running on {stop.hostName}…
-            </Item>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ActionDialog<RenameAgentState>
@@ -163,32 +144,6 @@ export function BotMenu({
       >
         {() => <NameField name={name} />}
       </ActionDialog>
-      {stop && (
-        <ActionDialog<RevokeAgentSupervisorState>
-          open={open === "stop"}
-          onOpenChange={toggle("stop")}
-          returnFocus={trigger}
-          title={`Stop running ${botName} on ${stop.hostName}?`}
-          description={
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                garam stops accepting this bot&apos;s work from {stop.hostName}{" "}
-                now. Programs already running on that PC keep running until you
-                stop them there.
-              </li>
-              <li>Join requests waiting for {botName} are cancelled.</li>
-              <li>The bot, its settings and its memory stay.</li>
-            </ul>
-          }
-          action={revokeAgentSupervisor}
-          initialState={{ status: "idle" }}
-          fields={{ org, supervisor: stop.supervisor }}
-          confirmLabel="Stop running"
-          pendingLabel="Stopping…"
-          destructive
-          done={(state) => state.status === "done"}
-        />
-      )}
     </>
   );
 }

@@ -99,7 +99,7 @@ func newEnforcementStack(t *testing.T, decide func(*realPolicy) policydecision.S
 	t.Cleanup(dropGuardrails)
 
 	srv := api.NewServer(users, orgs, s.bots, operatorpg.New(p), nil, authnpg.NewSessionStore(p),
-		nil, nil, nil, nil, decide(rp), nil, nil, api.Config{SessionTTL: time.Hour}).
+		nil, nil, nil, nil, decide(rp), nil, api.Config{SessionTTL: time.Hour}).
 		WithPolicyRelay(relaygrpc.New(rp.client))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)

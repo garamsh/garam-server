@@ -247,66 +247,6 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
-// Defines values for BotEnrollmentPlacement.
-const (
-	Direct     BotEnrollmentPlacement = "direct"
-	Standalone BotEnrollmentPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the BotEnrollmentPlacement enum.
-func (e BotEnrollmentPlacement) Valid() bool {
-	switch e {
-	case Direct:
-		return true
-	case Standalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotEnrollmentListingPlacement.
-const (
-	ListingPlacementDirect     BotEnrollmentListingPlacement = "direct"
-	ListingPlacementStandalone BotEnrollmentListingPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the BotEnrollmentListingPlacement enum.
-func (e BotEnrollmentListingPlacement) Valid() bool {
-	switch e {
-	case ListingPlacementDirect:
-		return true
-	case ListingPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotEnrollmentListingState.
-const (
-	EnrollmentExpired   BotEnrollmentListingState = "expired"
-	EnrollmentPending   BotEnrollmentListingState = "pending"
-	EnrollmentSpent     BotEnrollmentListingState = "spent"
-	EnrollmentWithdrawn BotEnrollmentListingState = "withdrawn"
-)
-
-// Valid indicates whether the value is a known member of the BotEnrollmentListingState enum.
-func (e BotEnrollmentListingState) Valid() bool {
-	switch e {
-	case EnrollmentExpired:
-		return true
-	case EnrollmentPending:
-		return true
-	case EnrollmentSpent:
-		return true
-	case EnrollmentWithdrawn:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for BotEventKind.
 const (
 	Provisioning BotEventKind = "provisioning"
@@ -460,63 +400,6 @@ func (e BotRuntimeState) Valid() bool {
 	case BotRuntimeStateDisconnected:
 		return true
 	case BotRuntimeStateUnknown:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotSupervisorIsolation.
-const (
-	SupervisorIsolated         BotSupervisorIsolation = "isolated"
-	SupervisorIsolationUnknown BotSupervisorIsolation = "unknown"
-	SupervisorOnThisPC         BotSupervisorIsolation = "on_this_pc"
-)
-
-// Valid indicates whether the value is a known member of the BotSupervisorIsolation enum.
-func (e BotSupervisorIsolation) Valid() bool {
-	switch e {
-	case SupervisorIsolated:
-		return true
-	case SupervisorIsolationUnknown:
-		return true
-	case SupervisorOnThisPC:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotSupervisorPlacement.
-const (
-	SupervisorPlacementDirect     BotSupervisorPlacement = "direct"
-	SupervisorPlacementStandalone BotSupervisorPlacement = "standalone"
-)
-
-// Valid indicates whether the value is a known member of the BotSupervisorPlacement enum.
-func (e BotSupervisorPlacement) Valid() bool {
-	switch e {
-	case SupervisorPlacementDirect:
-		return true
-	case SupervisorPlacementStandalone:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BotSupervisorState.
-const (
-	SupervisorActive  BotSupervisorState = "active"
-	SupervisorRevoked BotSupervisorState = "revoked"
-)
-
-// Valid indicates whether the value is a known member of the BotSupervisorState enum.
-func (e BotSupervisorState) Valid() bool {
-	switch e {
-	case SupervisorActive:
-		return true
-	case SupervisorRevoked:
 		return true
 	default:
 		return false
@@ -2282,7 +2165,7 @@ type AuditRecordPage struct {
 
 // Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
 type Bot struct {
-	// Assignment What holds a bot, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
+	// Assignment What holds a bot, at the epoch that binding is on: an operator (ADR-0337). Every assignment raises the epoch and fences the assignee it replaced.
 	Assignment *BotAssignment `json:"assignment,omitempty"`
 
 	// ContactPublic Whether a bot of another organization may send this bot a message (ADR-0321). False until the organization sets it with `setBotContact`; a message from another organization reaches the bot marked `out_of_org`.
@@ -2358,7 +2241,7 @@ type BotApproval struct {
 	SoulVersion int `json:"soulVersion"`
 }
 
-// BotAssignment What holds a bot, at the epoch that binding is on: an operator, or the supervisor of a standalone host (ADR-0082). Every assignment raises the epoch and fences the assignee it replaced.
+// BotAssignment What holds a bot, at the epoch that binding is on: an operator (ADR-0337). Every assignment raises the epoch and fences the assignee it replaced.
 type BotAssignment struct {
 	// AssigneeGrn Example: grn:acme/iam/operator/field-one
 	AssigneeGrn string `json:"assigneeGrn"`
@@ -2407,66 +2290,6 @@ type BotAvailabilityStatus string
 // BotContact Whether a bot's contact is public (ADR-0321).
 type BotContact struct {
 	Public bool `json:"public"`
-}
-
-// BotEnrollment defines model for BotEnrollment.
-type BotEnrollment struct {
-	BotGrn    string                 `json:"botGrn"`
-	ExpiresAt time.Time              `json:"expiresAt"`
-	HostName  string                 `json:"hostName"`
-	Id        openapi_types.UUID     `json:"id"`
-	Placement BotEnrollmentPlacement `json:"placement"`
-
-	// Spent Whether the host has enrolled with it.
-	Spent         bool   `json:"spent"`
-	SupervisorGrn string `json:"supervisorGrn"`
-}
-
-// BotEnrollmentPlacement defines model for BotEnrollment.Placement.
-type BotEnrollmentPlacement string
-
-// BotEnrollmentListing An approval as listed. `replaces` is present for a replacement; `spentAt` and `epoch` once a host enrolled; `withdrawnAt` once withdrawn.
-type BotEnrollmentListing struct {
-	// ApprovedBy The GRN of the user who approved it.
-	ApprovedBy string    `json:"approvedBy"`
-	BotGrn     string    `json:"botGrn"`
-	CreatedAt  time.Time `json:"createdAt"`
-
-	// Epoch The assignment epoch spending it gave the bot.
-	Epoch     *int                          `json:"epoch,omitempty"`
-	ExpiresAt time.Time                     `json:"expiresAt"`
-	HostName  string                        `json:"hostName"`
-	Id        openapi_types.UUID            `json:"id"`
-	Placement BotEnrollmentListingPlacement `json:"placement"`
-
-	// Replaces The assignment a replacement replaces, exactly as it stands when approved.
-	Replaces      *BotEnrollmentReplacement `json:"replaces,omitempty"`
-	SpentAt       *time.Time                `json:"spentAt,omitempty"`
-	State         BotEnrollmentListingState `json:"state"`
-	SupervisorGrn string                    `json:"supervisorGrn"`
-	WithdrawnAt   *time.Time                `json:"withdrawnAt,omitempty"`
-}
-
-// BotEnrollmentListingPlacement defines model for BotEnrollmentListing.Placement.
-type BotEnrollmentListingPlacement string
-
-// BotEnrollmentListingState defines model for BotEnrollmentListing.State.
-type BotEnrollmentListingState string
-
-// BotEnrollmentPage defines model for BotEnrollmentPage.
-type BotEnrollmentPage struct {
-	Enrollments []BotEnrollmentListing `json:"enrollments"`
-
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-}
-
-// BotEnrollmentReplacement The assignment a replacement replaces, exactly as it stands when approved.
-type BotEnrollmentReplacement struct {
-	// AssigneeGrn The supervisor holding the bot now.
-	AssigneeGrn string `json:"assigneeGrn"`
-	BotGrn      string `json:"botGrn"`
-	Epoch       int    `json:"epoch"`
 }
 
 // BotEvent One change of a bot's state.
@@ -2668,43 +2491,6 @@ type BotRuntimeState string
 // BotSoul defines model for BotSoul.
 type BotSoul struct {
 	Soul string `json:"soul"`
-}
-
-// BotSupervisor defines model for BotSupervisor.
-type BotSupervisor struct {
-	BotGrn string `json:"botGrn"`
-
-	// EndedAt When the registration ended; absent while active.
-	EndedAt      *time.Time         `json:"endedAt,omitempty"`
-	EnrollmentId openapi_types.UUID `json:"enrollmentId"`
-	Epoch        int                `json:"epoch"`
-	Grn          string             `json:"grn"`
-	HostName     string             `json:"hostName"`
-
-	// Isolation How the host isolates the bot, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
-	Isolation BotSupervisorIsolation `json:"isolation"`
-
-	// LastActivatedAt The latest activation of the bot at this supervisor's epoch; absent where it never activated.
-	LastActivatedAt *time.Time             `json:"lastActivatedAt,omitempty"`
-	Placement       BotSupervisorPlacement `json:"placement"`
-	RegisteredAt    time.Time              `json:"registeredAt"`
-	State           BotSupervisorState     `json:"state"`
-}
-
-// BotSupervisorIsolation How the host isolates the bot, as it last reported: `on_this_pc` reaches the PC's files. `unknown` is a host that reported none (ADR-0315).
-type BotSupervisorIsolation string
-
-// BotSupervisorPlacement defines model for BotSupervisor.Placement.
-type BotSupervisorPlacement string
-
-// BotSupervisorState defines model for BotSupervisor.State.
-type BotSupervisorState string
-
-// BotSupervisorPage defines model for BotSupervisorPage.
-type BotSupervisorPage struct {
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string         `json:"nextPageToken,omitempty"`
-	Supervisors   []BotSupervisor `json:"supervisors"`
 }
 
 // BotUsage An organization's month of stops of its bots' workspaces (ADR-0326).
@@ -3069,7 +2855,7 @@ type CoworkNodeChange struct {
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
-	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
 	Todo *CoworkTodoDraft `json:"todo,omitempty"`
 
 	// Version The version the body was written over.
@@ -3093,7 +2879,7 @@ type CoworkNodeDraft struct {
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
-	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
 	Todo *CoworkTodoDraft `json:"todo,omitempty"`
 	Type *CoworkNodeType  `json:"type,omitempty"`
 }
@@ -3341,7 +3127,7 @@ type CoworkSharing struct {
 
 // CoworkTodo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
 type CoworkTodo struct {
-	// Accountable The GRN of the member who answers for it, never a bot.
+	// Accountable The GRN of the member or bot who answers for it.
 	Accountable string `json:"accountable"`
 
 	// Assignee The GRN of the member or bot doing it.
@@ -3355,9 +3141,9 @@ type CoworkTodo struct {
 	Status CoworkTodoStatus `json:"status"`
 }
 
-// CoworkTodoDraft A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member: where absent, the assignee where a member, else the writer (ADR-0294).
+// CoworkTodoDraft A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
 type CoworkTodoDraft struct {
-	// Accountable The GRN of the member who answers for it, never a bot.
+	// Accountable The GRN of the member or bot who answers for it.
 	Accountable *string `json:"accountable,omitempty"`
 
 	// Assignee The GRN of the member or bot doing it.
@@ -5635,24 +5421,6 @@ type ListAuditRecordsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
-// ListBotEnrollmentsParams defines parameters for ListBotEnrollments.
-type ListBotEnrollmentsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListBotSupervisorsParams defines parameters for ListBotSupervisors.
-type ListBotSupervisorsParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
 // ListBotsParams defines parameters for ListBots.
 type ListBotsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -6450,21 +6218,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
-	// ListBotEnrollments List the organization's standalone approvals. Requires `iam:bot.read`.
-	// (GET /v1/orgs/{org}/bot-enrollments)
-	ListBotEnrollments(w http.ResponseWriter, r *http.Request, org Org, params ListBotEnrollmentsParams)
-	// WithdrawBotEnrollment Withdraw an unspent standalone approval. Requires current `iam:bot.enroll`.
-	// (DELETE /v1/orgs/{org}/bot-enrollments/{enrollment})
-	WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request, org Org, enrollmentID openapi_types.UUID)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /v1/orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
-	// ListBotSupervisors List the organization's standalone supervisors. Requires `iam:bot.read`.
-	// (GET /v1/orgs/{org}/bot-supervisors)
-	ListBotSupervisors(w http.ResponseWriter, r *http.Request, org Org, params ListBotSupervisorsParams)
-	// RevokeBotSupervisor Revoke a standalone host's supervisor. Requires current `iam:bot.enroll`.
-	// (DELETE /v1/orgs/{org}/bot-supervisors/{supervisor})
-	RevokeBotSupervisor(w http.ResponseWriter, r *http.Request, org Org, supervisorSlug string)
 	// GetBotUsage Read the stops of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -8409,96 +8165,6 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
-// ListBotEnrollments operation middleware
-func (siw *ServerInterfaceWrapper) ListBotEnrollments(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListBotEnrollmentsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListBotEnrollments(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// WithdrawBotEnrollment operation middleware
-func (siw *ServerInterfaceWrapper) WithdrawBotEnrollment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "enrollment" -------------
-	var enrollmentID openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "enrollment", r.PathValue("enrollment"), &enrollmentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enrollment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WithdrawBotEnrollment(w, r, org, enrollmentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListBotRegistrations operation middleware
 func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r *http.Request) {
 
@@ -8516,96 +8182,6 @@ func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotRegistrations(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListBotSupervisors operation middleware
-func (siw *ServerInterfaceWrapper) ListBotSupervisors(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListBotSupervisorsParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListBotSupervisors(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RevokeBotSupervisor operation middleware
-func (siw *ServerInterfaceWrapper) RevokeBotSupervisor(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "supervisor" -------------
-	var supervisorSlug string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "supervisor", r.PathValue("supervisor"), &supervisorSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "supervisor", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RevokeBotSupervisor(w, r, org, supervisorSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17014,10 +16590,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}", wrapper.RenameBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/contact", wrapper.SetBotContact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/watch", wrapper.WatchBot)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments", wrapper.ListBotEnrollments)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-enrollments/{enrollment}", wrapper.WithdrawBotEnrollment)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors", wrapper.ListBotSupervisors)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bot-supervisors/{supervisor}", wrapper.RevokeBotSupervisor)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/credential-events", wrapper.ListCredentialEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/send-events", wrapper.ListSendEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/change-events", wrapper.ListChangeEvents)

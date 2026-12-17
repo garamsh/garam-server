@@ -49,10 +49,6 @@ const (
 	// on current policy past the engine's cache, which this operation
 	// asks too.
 	decidedByDelegation
-	// decidedByEnroll is the check every approval, withdrawal and
-	// revoke of a standalone host runs, on current policy past the
-	// engine's cache, which this operation asks too.
-	decidedByEnroll
 )
 
 // actionRule is how enforcement checks one action: the kinds of
@@ -149,10 +145,13 @@ var actionRules = map[string]actionRule{
 	org.ActionDocumentWrite:      {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionDocumentManage:     {on: []apigen.PermissionResourceType{onOrg}},
 
-	org.ActionBotRead:              {on: []apigen.PermissionResourceType{onOrg, kindBot}},
-	org.ActionBotWatch:             {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotRename:            {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotEnroll:            {on: []apigen.PermissionResourceType{onOrg, kindBot}, decidedBy: decidedByEnroll},
+	org.ActionBotRead:   {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotWatch:  {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotRename: {on: []apigen.PermissionResourceType{kindBot}},
+	// No operation enforces iam:bot.enroll since garam ADR-0337; until
+	// garam#3081 takes it out of the catalogue, Check answers it on what
+	// its writes were asked on.
+	org.ActionBotEnroll:            {on: []apigen.PermissionResourceType{onOrg, kindBot}},
 	org.ActionBotCreate:            {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
 	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotRecover:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
@@ -225,8 +224,6 @@ func (s *Server) decide(r *http.Request, c *caller, target grn.GRN, action strin
 		return s.decideAsMint(r, c, target, action)
 	case decidedByDelegation:
 		return s.decideAsDelegation(r, c)
-	case decidedByEnroll:
-		return s.decideAsEnroll(r, c, target)
 	case decidedByCheck:
 	}
 	allowed, err := s.allows(r, c, target, action)
@@ -263,21 +260,6 @@ func (s *Server) decideAsMint(r *http.Request, c *caller, target grn.GRN, action
 // check is all of their authority, so it answers allow or deny.
 func (s *Server) decideAsDelegation(r *http.Request, c *caller) (apigen.PermissionDecision, error) {
 	err := s.authority.AuthorizeDelegation(policydecision.AsProbe(r.Context()), c.user.GRN, c.org)
-	switch {
-	case err == nil:
-		return apigen.DecisionAllow, nil
-	case errorx.IsKind(err, errorx.KindPermissionDenied):
-		return apigen.DecisionDeny, nil
-	}
-	return "", err
-}
-
-// decideAsEnroll answers iam:bot.enroll with the check every
-// approval, withdrawal and revoke of a standalone host runs, for the
-// same actor and object. That check is all of their authority, so it
-// answers allow or deny.
-func (s *Server) decideAsEnroll(r *http.Request, c *caller, target grn.GRN) (apigen.PermissionDecision, error) {
-	err := s.standalone.AuthorizeEnroll(policydecision.AsProbe(r.Context()), c.user.GRN, c.org, target)
 	switch {
 	case err == nil:
 		return apigen.DecisionAllow, nil

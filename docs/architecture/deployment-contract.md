@@ -404,8 +404,8 @@ instead is who signs them
   trusts garam by.
 - **That authority's certificate is `GARAM_MACHINE_SERVER_ROOT_FILE`,
   and garam hands it beside every credential it issues**
-  (`serverRootPem` in the bot-token mint answer and the standalone
-  enrollment answer, garam's `api/machine.yaml`). It is public, it is
+  (`serverRootPem` in the bot-token mint answer, garam's
+  `api/machine.yaml`). It is public, it is
   read once at startup, and it must be the root the pair above chains to
   — a mismatch reaches every caller and works for none. A deployment
   writing an adapter's files takes that same `serverRootPem` for
@@ -546,7 +546,7 @@ bot's runtime names garam in its configuration's `issuers` entry by
 an exact `iss` (Sherlock v0.4.0, `docs/architecture/gateway.md`
 §Signed messages), which garamsh/garam-agent-operator renders from its
 `--garam-issuer`, and that value must equal this chart's
-`machine.issuer` byte for byte, as a standalone host's must above.
+`machine.issuer` byte for byte.
 Nothing checks the two against each other: a mismatch on either reads
 as 403 `signature rejected: issuer` on every message once the adapter's
 `GARAM_ADAPTER_SIGN_MESSAGES` is on, and not as an error at start

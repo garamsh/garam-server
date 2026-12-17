@@ -76,8 +76,7 @@ type ActivationInput struct {
 
 // ForwardedToken is a bot access token as a lifecycle authority received
 // it from the bot and forwards it: one its assignee minted to be
-// shown to the caller, or, where the caller is a standalone host's
-// supervisor, the token it minted for garam (ADR-0100). Proving it
+// shown to the caller (ADR-0100). Proving it
 // establishes only that it names the bot; whether it is current is
 // the execution fence's to judge.
 type ForwardedToken string
@@ -149,9 +148,8 @@ func NewExecutionService(store Store, executions ExecutionStore, authorizer Life
 }
 
 // prove answers the credential a forwarded token stands for once it
-// names botGRN: minted for the bot to be shown to caller or, for a
-// supervisor caller, by caller for garam. It is not judged current
-// here; the execution fence does that.
+// names botGRN, minted for the bot to be shown to caller. It is not
+// judged current here; the execution fence does that.
 func (s *executionService) prove(ctx context.Context, caller, botGRN grn.GRN, forwarded ForwardedToken) (Credential, error) {
 	// A value no mint could have produced reads nothing.
 	if !WellFormedAccessToken(string(forwarded)) {
@@ -164,11 +162,9 @@ func (s *executionService) prove(ctx context.Context, caller, botGRN grn.GRN, fo
 	if holder.Bot != botGRN {
 		return Credential{}, ErrTokenNotProven
 	}
-	// A token minted for garam proves the bot only to the supervisor
-	// that minted it, which is the assignee and the lifecycle authority
-	// at once; every other caller forwards a token shown to it
-	// (ADR-0100).
-	if holder.Audience == nil && caller.ServiceType != ServiceTypeSupervisor {
+	// A token minted for garam proves the bot to no caller: every
+	// caller forwards a token shown to it (ADR-0100).
+	if holder.Audience == nil {
 		return Credential{}, ErrTokenNotProven
 	}
 	return Credential{Serial: holder.Serial, NotBefore: holder.IssuedAt, NotAfter: holder.ExpiresAt}, nil
@@ -176,11 +172,10 @@ func (s *executionService) prove(ctx context.Context, caller, botGRN grn.GRN, fo
 
 // authorize reads the bot's current assignee and the caller's fresh
 // authority over it. A hosted operator holds lifecycle authority by
-// its grant and a supervisor by its registration (ADR-0082); every
-// other caller, a bot's own execution credential included, holds
-// none.
+// its grant; every other caller, a bot's own execution credential
+// included, holds none.
 func (s *executionService) authorize(ctx context.Context, caller, botGRN grn.GRN, op LifecycleOperation) (*Assignment, Grant, error) {
-	if caller.ServiceType != ServiceTypeOperator && caller.ServiceType != ServiceTypeSupervisor {
+	if caller.ServiceType != ServiceTypeOperator {
 		return nil, Grant{}, ErrNotALifecycleAuthority
 	}
 	assignment, err := s.store.GetAssignment(ctx, botGRN)

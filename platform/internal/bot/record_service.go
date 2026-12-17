@@ -38,8 +38,8 @@ type RecordService interface {
 	// it authenticated as and for no other.
 	ReportPresence(ctx context.Context, caller, botGRN grn.GRN, epoch int, status presence.Status, fence Fencing) error
 	// MintAccessToken answers a token the bot authenticates with in
-	// place of a certificate, for a bot the calling operator or
-	// supervisor holds at the current epoch, accepted by garam where
+	// place of a certificate, for a bot the calling operator holds at
+	// the current epoch, accepted by garam where
 	// audience is nil and by that hosted operator where it names one
 	// (ADR-0100). It is admitted inside the lineage of a bot whose
 	// lifecycle authority opened one; every other caller and bot is
@@ -93,16 +93,10 @@ func NewRecordService(store Store, tokens AccessTokenStore, audiences Registered
 }
 
 func (s *recordService) MintAccessToken(ctx context.Context, caller, botGRN grn.GRN, audience *grn.GRN) (*AccessToken, error) {
-	// An assignee mints: an operator, or the supervisor a standalone
-	// host runs the bot under (ADR-0100). The store answers either for
-	// the bot it holds at the current epoch and no other.
-	if caller.ServiceType != ServiceTypeSupervisor {
-		if err := operates(caller); err != nil {
-			return nil, err
-		}
-	}
-	if audience != nil && caller.ServiceType == ServiceTypeSupervisor {
-		return nil, ErrSupervisorMintAudience
+	// An assignee mints: an operator (ADR-0100). The store answers it
+	// for the bot it holds at the current epoch and no other.
+	if err := operates(caller); err != nil {
+		return nil, err
 	}
 	if audience != nil {
 		if audience.ServiceType != ServiceTypeOperator ||

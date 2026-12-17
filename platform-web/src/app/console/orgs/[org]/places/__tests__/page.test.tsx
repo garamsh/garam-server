@@ -41,12 +41,6 @@ describe("the places list's clusters", () => {
   // Clusters alone, so the count and the empty list are theirs.
   beforeEach(() => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/bot-supervisors`, () =>
-        HttpResponse.json({ supervisors: [] }),
-      ),
-      http.get(`${API_URL}/v1/orgs/acme/bot-enrollments`, () =>
-        HttpResponse.json({ enrollments: [] }),
-      ),
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
         HttpResponse.json([]),
       ),

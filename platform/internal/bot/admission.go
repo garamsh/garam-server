@@ -20,12 +20,13 @@ type Placement string
 const (
 	// PlacementManaged is a runtime the Operator provisions.
 	PlacementManaged Placement = "managed"
-	// PlacementStandalone is a runtime a standalone host's supervisor
-	// starts as its three containers (ADR-0085).
+	// PlacementStandalone was a runtime a standalone host's supervisor
+	// started as its three containers (ADR-0085); garam keeps no
+	// supervisor since garam ADR-0337, so nothing admits it.
 	PlacementStandalone Placement = "standalone"
-	// PlacementDirect is a runtime running independently of the
-	// Operator, which a standalone host's supervisor attaches to and
-	// starts nothing of (ADR-0111).
+	// PlacementDirect was a runtime running independently of the
+	// Operator, which a standalone host's supervisor attached to
+	// (ADR-0111); nothing admits it either.
 	PlacementDirect Placement = "direct"
 )
 
@@ -47,13 +48,12 @@ var (
 		"unsupported Garam-Contract-Version: this route serves "+AdmissionContractVersion)
 	// ErrDirectPlacementRequiresAdministratorApproval refuses direct
 	// placement under this contract, permanently: a direct bot's
-	// authority is an administrator's iam:bot.enroll approval and a
-	// supervisor registered for that one bot, never an operator
-	// (ADR-0111). The wire keeps the reason v1 shipped it under,
+	// authority was a supervisor registered for that one bot, never an
+	// operator (ADR-0111), and garam keeps no supervisor (garam
+	// ADR-0337). The wire keeps the reason v1 shipped it under,
 	// direct_placement_gated.
 	ErrDirectPlacementRequiresAdministratorApproval = errorx.New(errorx.KindFailedPrecondition,
-		"direct placement is admitted by an administrator's approval of a standalone host, not under "+
-			AdmissionContractVersion)
+		"direct placement is not admitted under "+AdmissionContractVersion+": garam keeps no supervisor to hold it")
 	// ErrApprovalBindingConflict refuses a binding other than the one
 	// an approval under the same request identifier holds, and a
 	// reference minted for another assignee or request identifier, or
@@ -85,6 +85,15 @@ func ParseApprovalID(s string) (ApprovalID, error) {
 		return ApprovalID{}, errorx.Wrap(err, "approval id", errorx.KindInvalidArgument)
 	}
 	return ApprovalID(u), nil
+}
+
+// Replacement is the assignment a replacement expects to replace: the
+// assignee holding the bot and the epoch it holds it at when the
+// member approved (ADR-0107).
+type Replacement struct {
+	Bot      grn.GRN
+	Assignee grn.GRN
+	Epoch    int
 }
 
 // EnrollmentBinding is what an approval binds and what admitting it

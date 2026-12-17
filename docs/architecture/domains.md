@@ -52,8 +52,8 @@ the Go package implementing it is in parentheses.
 - [apps.md](./apps.md) — apps, their installations in an organization
   and their instances, and what an instance authenticates with
   (`platform/internal/app`); built in part
-- [bot-records.md](./bot-records.md) — a bot record an operator or a
-  PC's supervisor holds, provisioned outside garam
+- [bot-records.md](./bot-records.md) — a bot record an operator
+  holds, provisioned outside garam
   (`platform/internal/bot`)
 - [machine-identity.md](./machine-identity.md) — who is calling on the
   listener a machine identity authenticates on
@@ -448,8 +448,8 @@ the rule above on every read; the certificate beside it is public. It
 depends on `errorx` only. One domain reads it, the messaging domain's
 `platform/internal/message/transit`, for the OpenBao token on every call
 (ADR-0104); `platform/internal/ca` reads the key-encryption key through
-it, and the composition root reads the machine listener's pair and a
-standalone supervisor's credential through it.
+it, and the composition root reads the machine listener's pair through
+it.
 
 `platform/internal/ca` holds the sealer the key-encryption key opens
 (ADR-0016): the message signing keys are sealed through it unless a

@@ -816,7 +816,7 @@ func TestOrgStore_MembersStayInsideTheirOrg(t *testing.T) {
 		{"group", eng, "group_members", s.AddGroupMember, s.RemoveGroupMember, s.ListGroupMembers, org.ErrGroupMemberNotFound},
 		{"project", web, "project_members", s.AddProjectMember, s.RemoveProjectMember, s.ListProjectMembers, org.ErrProjectMemberNotFound},
 	}
-	kinds := []string{bot.ServiceType, bot.ServiceTypeOperator, bot.ServiceTypeSupervisor, org.ServiceTypeGroup}
+	kinds := []string{bot.ServiceType, bot.ServiceTypeOperator, org.ServiceTypeGroup}
 	for _, c := range containers {
 		t.Run(c.name, func(t *testing.T) {
 			for _, kind := range kinds {

@@ -56,7 +56,7 @@
 //	                       not send one (default: none, ADR-0200)
 //	GARAM_MACHINE_SERVER_ROOT_FILE  the garam server root that signed the
 //	                       pair above, PEM, answered beside every bot
-//	                       token and supervisor credential garam issues
+//	                       token garam issues
 //	                       (required for serve machine)
 //	GARAM_CA_KEY_FILE      hex-encoded key-encryption key the message
 //	                       signing keys are sealed under, readable by its

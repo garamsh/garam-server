@@ -83,7 +83,7 @@ func keyedListener(t *testing.T, set string, private *rsa.PrivateKey, issuerOn b
 		issuer, err = identity.NewIssuer(principalIssuer, key, noSessions{}, nil)
 		require.NoError(t, err)
 	}
-	srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(issuer, principals)
+	srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil).WithIdentity(issuer, principals)
 	base, _ := serveTLS(t, srv, assertingClient)
 	return base, anonymous(t), store, key
 }

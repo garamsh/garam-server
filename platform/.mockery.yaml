@@ -9,9 +9,6 @@ filename: "{{.InterfaceName | snakecase}}.go"
 pkgname: "mocks"
 structname: "Mock{{.InterfaceName}}"
 packages:
-  github.com/garamsh/garam-server/platform/internal/bot:
-    interfaces:
-      StandaloneService: {}
   github.com/garamsh/garam-server/platform/internal/operator:
     interfaces:
       AuthorityService: {}

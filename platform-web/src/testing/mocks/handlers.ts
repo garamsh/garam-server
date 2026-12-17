@@ -7,8 +7,6 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import type { Session, User } from "@/features/auth";
 import type {
   Agent,
-  AgentEnrollmentListing,
-  AgentSupervisor,
   App,
   Group,
   GroupMember,
@@ -400,33 +398,6 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
   },
 };
 
-/** A standalone approval no host has spent yet (ADR-0082). */
-export const pendingApproval: AgentEnrollmentListing = {
-  id: "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f",
-  placement: "standalone",
-  state: "pending",
-  botGrn: "grn:acme/iam/bot/5a6b7c8d9e0f1a2b",
-  supervisorGrn: "grn:acme/iam/supervisor/build-08",
-  hostName: "build-08",
-  approvedBy: alice.grn,
-  createdAt: "2026-10-18T09:00:00Z",
-  expiresAt: "2026-10-18T10:00:00Z",
-};
-
-/** The supervisor of a standalone host running Scout, at epoch 2. */
-export const buildHost: AgentSupervisor = {
-  grn: "grn:acme/iam/supervisor/build-07",
-  botGrn: "grn:acme/iam/bot/9f2ac1b40d8e7a35",
-  enrollmentId: "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
-  placement: "standalone",
-  state: "active",
-  hostName: "build-07",
-  epoch: 2,
-  registeredAt: "2026-10-17T08:00:00Z",
-  lastActivatedAt: "2026-10-18T08:30:00Z",
-  isolation: "unknown",
-};
-
 /**
  * Every route the fixtures model: what it answers signed in, and
  * whether the backend guards it. The split is the one
@@ -575,16 +546,6 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
         },
       ],
     },
-  },
-  {
-    path: "/orgs/acme/bot-enrollments",
-    guarded: true,
-    body: { enrollments: [pendingApproval] },
-  },
-  {
-    path: "/orgs/acme/bot-supervisors",
-    guarded: true,
-    body: { supervisors: [buildHost] },
   },
   { path: "/orgs/acme/iam-policies", guarded: true, body: acmePolicies },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },

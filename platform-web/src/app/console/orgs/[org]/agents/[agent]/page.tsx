@@ -9,7 +9,6 @@ import {
   hostedFor,
   listHostedOperators,
   lookupAgentEvents,
-  lookupAgentSupervisors,
   lookupAgents,
   lookupOperators,
   lookupPresence,
@@ -63,11 +62,6 @@ export default async function AgentPage({ params }: Params) {
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
-      key: "enroll",
-      label: "Stop it on its PC",
-      check: { action: "iam:bot.enroll", resource: self },
-    },
-    {
       key: "rename",
       label: "Rename it",
       check: { action: "iam:bot.rename", resource: self },
@@ -78,7 +72,6 @@ export default async function AgentPage({ params }: Params) {
     agents,
     operators,
     hosted,
-    supervisors,
     events,
     presence,
     readings,
@@ -88,7 +81,6 @@ export default async function AgentPage({ params }: Params) {
     lookupAgents(org),
     lookupOperators(org),
     listHostedOperators(org),
-    lookupAgentSupervisors(org),
     lookupAgentEvents(org, agent),
     lookupPresence(org),
     access,
@@ -131,7 +123,7 @@ export default async function AgentPage({ params }: Params) {
   });
   const decisions = accessDecisions(readings);
   const listed = operators.status === "ok" ? operators.data : [];
-  const held = holderOf(
+  const holder = holderOf(
     reported,
     new Map(listed.map((operator) => [operator.grn, operator.name])),
   );
@@ -139,18 +131,6 @@ export default async function AgentPage({ params }: Params) {
   const place = listed.find(
     (operator) => operator.grn === reported.assignment?.assigneeGrn,
   );
-
-  // The PC holding it, where one does and the list of PCs was read.
-  const pc =
-    held?.kind === "host" && supervisors.status === "ok"
-      ? supervisors.data.find(
-          (supervisor) => supervisor.grn === reported.assignment?.assigneeGrn,
-        )
-      : undefined;
-  // A PC is named as it joined, here and in the menu.
-  const holder = held && pc ? { ...held, name: pc.hostName } : held;
-
-  const denied = decisions.get("enroll") === "denied";
 
   const tabs: DetailTab[] = [
     {
@@ -236,15 +216,6 @@ export default async function AgentPage({ params }: Params) {
                   ? "No policy lets you rename this bot."
                   : null
               }
-              stop={
-                pc?.state === "active"
-                  ? {
-                      supervisor: slugFromGrn(pc.grn),
-                      hostName: pc.hostName,
-                      denied: denied ? "No policy lets you manage PCs." : null,
-                    }
-                  : undefined
-              }
             />
           </>
         }
@@ -264,11 +235,7 @@ export default async function AgentPage({ params }: Params) {
               <div>
                 <dt className="text-xs text-muted-foreground">Runs on</dt>
                 <dd className="wrap-anywhere">
-                  {holder === null
-                    ? "Nowhere yet"
-                    : pc?.state === "revoked"
-                      ? `${holder.name} (stopped)`
-                      : holder.name}
+                  {holder === null ? "Nowhere yet" : holder.name}
                 </dd>
               </div>
               {reported.generation !== undefined && (
