@@ -113,12 +113,7 @@ func supervisorSummaryOf(row db.ListSupervisorsRow) (bot.SupervisorSummary, erro
 		GRN: g, Bot: botGRN, Enrollment: bot.EnrollmentID(row.EnrollmentID.Bytes), Placement: placement,
 		HostName: bot.Name(row.HostName), Epoch: int(row.Epoch.Int32), RegisteredAt: row.RegisteredAt.Time,
 		EndedAt: optionalTime(row.EndedAt), LastActivatedAt: optionalTime(row.LastActivatedAt),
-		Isolation: bot.Isolation(row.Isolation), HostedByName: row.HostedByName,
-	}
-	if row.HostedBy != "" {
-		if sv.HostedBy, err = grn.Parse(row.HostedBy); err != nil {
-			return bot.SupervisorSummary{}, err
-		}
+		Isolation: bot.Isolation(row.Isolation),
 	}
 	return sv, nil
 }

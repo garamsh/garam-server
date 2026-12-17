@@ -53,24 +53,20 @@ func (s *executionStack) supervisorPage(t *testing.T, cookie *http.Cookie, query
 }
 
 // TestStandaloneListing_ListsApprovalsInEveryStateWithoutWhatSpendsThem
-// approves four hosts — one spent, one withdrawn, one pending and one
-// pending replacement of the spent one's bot — and lists them as a
-// member. Each is answered in its own state, in approval order, and
+// writes four approvals as approving left them — one spent, one
+// withdrawn through the route, one pending and one pending replacement
+// of the spent one's bot — and lists them as a member. Each is answered in its own state, in approval order, and
 // nothing a host spends or proves with appears: no secret hash, no key
 // fingerprint, no certificate.
 func TestStandaloneListing_ListsApprovalsInEveryStateWithoutWhatSpendsThem(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	spentHost, spent := s.standaloneOf(t)
-	withdrawnHost := newStandaloneHost(t)
-	withdrawn := s.approved(t, withdrawnHost, nil)
+	spent := s.standaloneOf(t)
+	withdrawn := s.seedApproval(t, nil)
 	status, body := s.browse(t, http.MethodDelete, "/v1/orgs/acme/bot-enrollments/"+withdrawn.ID, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
-	pendingHost := newStandaloneHost(t)
-	pending := s.approved(t, pendingHost, nil)
-	replacementHost := newStandaloneHost(t)
-	replacement := s.approved(t, replacementHost,
-		map[string]any{"botGrn": spent.bot.String(), "assigneeGrn": spent.supervisor.String(), "epoch": spent.epoch})
+	pending := s.seedApproval(t, nil)
+	replacement := s.seedApproval(t, &spent)
 
 	listed, raw := s.enrollmentsListed(t, s.member, "")
 	require.Len(t, listed, 4)
@@ -96,7 +92,7 @@ func TestStandaloneListing_ListsApprovalsInEveryStateWithoutWhatSpendsThem(t *te
 		assert.Equal(t, "laptop", e.HostName)
 	}
 
-	for _, h := range []standaloneHost{spentHost, withdrawnHost, pendingHost, replacementHost} {
+	for _, h := range []seededApproval{spent.approval, withdrawn, pending, replacement} {
 		secret := sha256.Sum256([]byte(h.secret))
 		assert.NotContains(t, raw, hex.EncodeToString(secret[:]), "a secret's hash")
 		assert.NotContains(t, raw, h.secret, "a secret")
@@ -111,10 +107,10 @@ func TestStandaloneListing_ListsApprovalsInEveryStateWithoutWhatSpendsThem(t *te
 func TestStandaloneListing_ListsSupervisorsActiveAndRevoked(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	_, active := s.standaloneOf(t)
+	active := s.standaloneOf(t)
 	got := s.activate(t, active.supervisorTLS, "v-1", generationOf(1), nil, active.botAccessToken)
 	require.Equal(t, http.StatusCreated, got.status, got.body)
-	_, revoked := s.standaloneOf(t)
+	revoked := s.standaloneOf(t)
 	status, body := s.browse(t, http.MethodDelete, "/v1/orgs/acme/bot-supervisors/"+revoked.supervisor.Identifier, s.owner, "")
 	require.Equal(t, http.StatusNoContent, status, body)
 
@@ -160,17 +156,17 @@ func TestStandaloneListing_IsReadOnBotRead(t *testing.T) {
 	}
 }
 
-// TestStandaloneListing_Pages approves three hosts and enrolls two, and
-// reads each list a page at a time, first as approved and then with
+// TestStandaloneListing_Pages writes three approvals, two of them
+// spent, and reads each list a page at a time, first as written and then with
 // every row of a list at one instant: the pages together are the whole
 // list in order, none twice (#2957), and a page token no page answered
 // is refused.
 func TestStandaloneListing_Pages(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
-	_, first := s.standaloneOf(t)
-	_, second := s.standaloneOf(t)
-	third := s.approved(t, newStandaloneHost(t), nil)
+	first := s.standaloneOf(t)
+	second := s.standaloneOf(t)
+	third := s.seedApproval(t, nil)
 
 	whole, _ := s.enrollmentsListed(t, s.member, "")
 	require.Len(t, whole, 3)
@@ -223,32 +219,4 @@ func TestStandaloneListing_Pages(t *testing.T) {
 
 	status, body := s.browse(t, http.MethodGet, "/v1/orgs/acme/bot-enrollments?pageToken=bm9uc2Vuc2U", s.member, "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
-}
-
-// TestStandaloneListing_ASupervisorsLastActivationIsAtItsOwnEpoch
-// activates a host's bot and replaces the host: the bot is the
-// same, at the next epoch, under a new supervisor that has not
-// activated it. The replaced supervisor is listed revoked with the
-// activation its epoch saw; its successor, active, with none — the
-// bot's activation belongs to the epoch it was made at.
-func TestStandaloneListing_ASupervisorsLastActivationIsAtItsOwnEpoch(t *testing.T) {
-	p := pool(t)
-	s := newExecutionStack(t, p)
-	_, former := s.standaloneOf(t)
-	got := s.activate(t, former.supervisorTLS, "r-1", generationOf(1), nil, former.botAccessToken)
-	require.Equal(t, http.StatusCreated, got.status, got.body)
-	next := newStandaloneHost(t)
-	s.approved(t, next, map[string]any{"botGrn": former.bot.String(), "assigneeGrn": former.supervisor.String(), "epoch": former.epoch})
-	successor := s.enrolled(t, next, s.spend(t, next.secret, next.enrollment(t)))
-	require.Equal(t, former.bot, successor.bot)
-
-	listed, _ := s.supervisorsListed(t, s.member, "")
-	require.Len(t, listed, 2)
-	assert.Equal(t, former.supervisor.String(), listed[0].Grn)
-	assert.Equal(t, apigen.SupervisorRevoked, listed[0].State, "a replacement ends the registration it replaced")
-	assert.NotNil(t, listed[0].LastActivatedAt)
-	assert.Equal(t, successor.supervisor.String(), listed[1].Grn)
-	assert.Equal(t, apigen.SupervisorActive, listed[1].State)
-	assert.Equal(t, former.epoch+1, listed[1].Epoch)
-	assert.Nil(t, listed[1].LastActivatedAt, "the bot's activation was at the former epoch")
 }

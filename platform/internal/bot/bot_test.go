@@ -73,13 +73,13 @@ func (s *botTokens) ResolveBotToken(context.Context, string) (bot.HeldBotToken, 
 }
 
 func newBotService() (bot.Service, *botTokens) {
-	svc, store, _ := newHostedBotService()
+	svc, store, _ := newBotServiceWithHosting()
 	return svc, store
 }
 
-// newHostedBotService is newBotService with the installation's hosting
+// newBotServiceWithHosting is newBotService with the installation's hosting
 // the test changes.
-func newHostedBotService() (bot.Service, *botTokens, *hosting) {
+func newBotServiceWithHosting() (bot.Service, *botTokens, *hosting) {
 	store := &botTokens{placed: map[string]bool{"decl-a": true}}
 	hosts := &hosting{hosts: map[grn.GRN]bool{selfInstallation: true}}
 	return bot.NewService(store, nil, nil, store, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: hosts}), store, hosts
@@ -215,7 +215,7 @@ func TestMintBotToken_AuthenticatesTheActorBeforeAnythingElse(t *testing.T) {
 // permit grants it. The same exchange minted while it was granted is
 // the control.
 func TestMintBotToken_RefusesAnActorWhoseInstallationHostsNoBots(t *testing.T) {
-	svc, store, hosts := newHostedBotService()
+	svc, store, hosts := newBotServiceWithHosting()
 	exchange := bot.BotExchange{KeyThumbprint: jkt, SpendProof: spendable, ActorToken: actorToken, Subject: placedBot}
 	_, err := svc.MintBotToken(context.Background(), exchange)
 	require.NoError(t, err, "the control")

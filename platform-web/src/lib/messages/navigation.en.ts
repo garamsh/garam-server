@@ -4,7 +4,6 @@ export const navigationEn = {
   "nav.newOrganization": "New organization",
   "nav.home": "Home",
   "nav.overview": "Overview",
-  "nav.requests": "Requests",
   "nav.mail": "Mail",
   "nav.projects": "Projects",
   "nav.bots": "Bots",

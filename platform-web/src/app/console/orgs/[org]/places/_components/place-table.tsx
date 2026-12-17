@@ -34,7 +34,6 @@ export type PcPlace = {
    * organization's request (ADR-0315), in the reader's language; null
    * for one an administrator approved.
    */
-  hostedBy: string | null;
   /** How the PC isolates the bot, as it reported, in the reader's language. */
   isolation: string;
 };
@@ -88,7 +87,7 @@ function nameOf(place: Place): string {
       return `${manager?.name ?? ""} ${identifier} ${controlService?.name ?? ""} ${controlService?.identifier ?? ""}`;
     }
     case "pc":
-      return `${place.hostName} ${place.identifier} ${place.agent.name} ${place.hostedBy ?? ""}`;
+      return `${place.hostName} ${place.identifier} ${place.agent.name}`;
     case "join":
       return `${place.hostName} ${place.agent.name}`;
     case "app":
@@ -179,7 +178,6 @@ function PlaceCell({
               ) : (
                 runs(0)
               )}
-              {place.hostedBy !== null && <> · {place.hostedBy}</>}
               {" · "}
               {place.isolation}
             </>

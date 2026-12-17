@@ -396,33 +396,11 @@ SELECT * FROM bot_managed_creations WHERE operation_ref = $1;
 
 -- Standalone approvals and supervisors (ADR-0082).
 
--- name: InsertEnrollment :execrows
-INSERT INTO bot_enrollments (
-    id, org_grn, bot_grn, supervisor_grn, host_name,
-    expected_assignee_grn, expected_epoch, request_id,
-    approved_by, secret_sha256, expires_at, created_at, placement, bot_request_id
-) VALUES (
-    sqlc.arg('id'), sqlc.arg('org_grn'), sqlc.arg('bot_grn'), sqlc.arg('supervisor_grn'),
-    sqlc.arg('host_name'), sqlc.narg('expected_assignee_grn'), sqlc.narg('expected_epoch'), sqlc.arg('request_id'),
-    sqlc.arg('approved_by'), sqlc.arg('secret_sha256'), sqlc.arg('expires_at'), sqlc.arg('created_at'),
-    sqlc.arg('placement'), sqlc.narg('bot_request_id')
-)
-ON CONFLICT (org_grn, request_id) DO NOTHING;
-
--- name: GetEnrollmentByRequest :one
-SELECT * FROM bot_enrollments WHERE org_grn = $1 AND request_id = $2;
-
 -- name: GetEnrollment :one
 SELECT * FROM bot_enrollments WHERE org_grn = $1 AND id = $2;
 
--- name: GetEnrollmentBySecret :one
-SELECT * FROM bot_enrollments WHERE secret_sha256 = $1;
-
--- name: GetEnrollmentByID :one
-SELECT * FROM bot_enrollments WHERE id = $1;
-
--- LockEnrollment is what withdrawing and spending an approval
--- serialize on, taken after the execution row where both are taken.
+-- LockEnrollment is what withdrawing an approval serializes on,
+-- taken after the execution row.
 -- name: LockEnrollment :one
 SELECT * FROM bot_enrollments WHERE id = $1 FOR UPDATE;
 
@@ -433,15 +411,6 @@ WHERE id = $1 AND withdrawn_at IS NULL AND consumed_at IS NULL;
 -- name: WithdrawPendingEnrollments :exec
 UPDATE bot_enrollments SET withdrawn_at = $2
 WHERE bot_grn = $1 AND withdrawn_at IS NULL AND consumed_at IS NULL;
-
--- name: SpendEnrollment :exec
-UPDATE bot_enrollments SET
-    consumed_at                = sqlc.arg('consumed_at'),
-    request_sha256             = sqlc.arg('request_sha256'),
-    epoch                      = sqlc.arg('epoch'),
-    lineage                    = sqlc.arg('lineage'),
-    replaced_activation_id     = sqlc.narg('replaced_activation_id')
-WHERE id = sqlc.arg('id');
 
 -- ReassignSupervisor moves a supervisor-held bot to its replacement
 -- only from the assignment the approval expected; any other matches
@@ -456,73 +425,19 @@ WHERE bot_grn = sqlc.arg('bot_grn')
   AND epoch = sqlc.arg('expected_epoch')
 RETURNING epoch;
 
--- name: InsertSupervisor :exec
-INSERT INTO bot_supervisors (grn, bot_grn, enrollment_id, host_name, registered_at)
-VALUES ($1, $2, $3, $4, $5);
-
 -- name: GetSupervisor :one
 SELECT * FROM bot_supervisors WHERE grn = $1;
 
 -- name: LockSupervisor :one
 SELECT * FROM bot_supervisors WHERE grn = $1 FOR UPDATE;
 
--- name: EndCurrentSupervisor :exec
-UPDATE bot_supervisors SET ended_at = $2 WHERE bot_grn = $1 AND ended_at IS NULL;
-
 -- name: EndSupervisor :exec
 UPDATE bot_supervisors SET ended_at = $2 WHERE grn = $1 AND ended_at IS NULL;
-
--- A member hosts the bot a request of theirs created (ADR-0315).
-
--- HostableRequest answers the organization and the bot of a request
--- made of person while it is accepted and the person is a member. It
--- reads the request table internal/botrequest keeps, because a
--- spending reads it in its own transaction: HoldHostableRequest.
--- name: HostableRequest :one
-SELECT r.org_grn, r.bot_grn::text AS bot_grn
-FROM bot_creation_requests r
-JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
-WHERE r.id = sqlc.arg('id') AND r.person_grn = sqlc.arg('person_grn')
-  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL;
-
--- HoldHostableRequest is HostableRequest holding the membership until
--- the spending commits, so a removal waits for it and its sweep of the
--- member's hosts (HostsOfMember) finds the supervisor it registered.
--- name: HoldHostableRequest :one
-SELECT r.bot_grn::text AS bot_grn
-FROM bot_creation_requests r
-JOIN org_members m ON m.org_grn = r.org_grn AND m.user_grn = r.person_grn
-WHERE r.id = sqlc.arg('id') AND r.person_grn = sqlc.arg('person_grn')
-  AND r.state = 'accepted' AND r.bot_grn IS NOT NULL
-FOR SHARE OF m;
-
--- name: CurrentHostOfRequest :one
-SELECT s.* FROM bot_supervisors s
-JOIN bot_enrollments e ON e.id = s.enrollment_id
-WHERE e.bot_request_id = $1 AND s.ended_at IS NULL;
-
--- name: HostsOfMember :many
-SELECT s.grn FROM bot_supervisors s
-JOIN bot_enrollments e ON e.id = s.enrollment_id
-WHERE e.org_grn = sqlc.arg('org_grn') AND e.approved_by = sqlc.arg('person_grn')
-  AND e.bot_request_id IS NOT NULL AND s.ended_at IS NULL
-ORDER BY s.registered_at, s.grn;
-
--- name: SetSupervisorIsolation :execrows
-UPDATE bot_supervisors SET isolation = $2 WHERE grn = $1 AND ended_at IS NULL;
 
 -- A supervisor's credential and tokens under standalone-enrollment.v2
 -- (ADR-0100 G1d). Every read joins the registration and requires it
 -- not to have ended, so a revocation or a replacement refuses the
 -- credential and every token from the next request.
-
--- A retried spending re-issues the credential: deleting the row takes
--- every token minted under it.
--- name: DeleteSupervisorCredential :exec
-DELETE FROM supervisor_credentials WHERE supervisor_grn = $1;
-
--- name: InsertSupervisorCredential :exec
-INSERT INTO supervisor_credentials (supervisor_grn, credential_hash, issued_at) VALUES ($1, $2, $3);
 
 -- name: GetSupervisorCredentialHolder :one
 SELECT c.id, c.supervisor_grn
@@ -609,18 +524,14 @@ LIMIT sqlc.narg('row_limit');
 -- ListSupervisors pages an organization's supervisor registrations,
 -- current and ended, oldest first, with the epoch their enrollment
 -- assigned, the latest activation of their bot at that epoch, the
--- isolation their host reported and, for a member's host, the member
--- (ADR-0315). It selects no serial or credential.
+-- isolation their host reported. It selects no serial or credential.
 -- name: ListSupervisors :many
 SELECT s.grn, s.bot_grn, s.enrollment_id, s.host_name, s.registered_at, s.ended_at, s.isolation,
        e.placement, e.epoch,
        (SELECT max(a.created_at) FROM bot_activations a
-        WHERE a.bot_grn = s.bot_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at,
-       COALESCE(CASE WHEN e.bot_request_id IS NOT NULL THEN e.approved_by END, '')::text AS hosted_by,
-       COALESCE(u.nickname, '') AS hosted_by_name
+        WHERE a.bot_grn = s.bot_grn AND a.epoch = e.epoch)::timestamptz AS last_activated_at
 FROM bot_supervisors s
 JOIN bot_enrollments e ON e.id = s.enrollment_id
-LEFT JOIN users u ON u.grn = e.approved_by AND e.bot_request_id IS NOT NULL
 WHERE e.org_grn = sqlc.arg('org_grn')
   AND (sqlc.narg('after_at')::timestamptz IS NULL
        OR (s.registered_at, s.grn) > (sqlc.narg('after_at')::timestamptz, sqlc.arg('after_grn')::text))

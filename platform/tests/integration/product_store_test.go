@@ -442,7 +442,7 @@ func TestProductStore_ABotsTimeOnAnOrderIsCountedAndLimited(t *testing.T) {
 	store := productpg.New(w.pool)
 	maker := w.owner.String()
 	bot := grnOf("bot", "maker-bot").String()
-	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'owner', 'member_pc', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
 	require.NoError(t, err)
 
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
@@ -499,7 +499,7 @@ func TestProductStore_ABotsStayEndsAtAMoveAtTheSameInstantAndAtADoneItem(t *test
 	store := productpg.New(w.pool)
 	maker := w.owner.String()
 	bot := grnOf("bot", "maker-bot").String()
-	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'owner', 'member_pc', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Makes.', 1)`, bot, w.org.String(), maker)
 	require.NoError(t, err)
 	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
 	require.NoError(t, err)

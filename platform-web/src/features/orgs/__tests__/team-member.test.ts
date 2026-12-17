@@ -88,7 +88,6 @@ const registered = (state: RegisteredBot["state"], grn: string) =>
     grn,
     name: state === "active" ? "Rex" : "Ivy",
     state,
-    startedBy: "owner",
     owner: { grn: "grn:acme/iam/user/ada", name: "Ada" },
     createdAt: "2026-12-01T00:00:00Z",
   }) satisfies RegisteredBot;

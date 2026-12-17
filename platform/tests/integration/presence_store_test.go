@@ -27,7 +27,7 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	other := grnOf("org", "someone-else")
 
 	for grn, state := range map[string]string{bot: "active", ended: "ended"} {
-		_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version, ended_at) VALUES ($1, $2, $3, 'Bot', $4, 'owner', 'member_pc', 'on_this_pc', 'Reads.', 1, CASE WHEN $4 = 'ended' THEN now() END)`, grn, w.org.String(), ada, state)
+		_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, ended_at) VALUES ($1, $2, $3, 'Bot', $4, 'on_this_pc', 'Reads.', 1, CASE WHEN $4 = 'ended' THEN now() END)`, grn, w.org.String(), ada, state)
 		require.NoError(t, err)
 	}
 

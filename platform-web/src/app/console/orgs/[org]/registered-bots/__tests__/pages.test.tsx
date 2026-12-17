@@ -9,7 +9,7 @@ import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
-import { ACTIVE, INVITED, REQUESTED } from "./fixtures";
+import { ACTIVE, REQUESTED } from "./fixtures";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -21,24 +21,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
 }));
 
-const MEMBERS = [
-  {
-    userGrn: "grn:root/iam/user/ada",
-    nickname: "Ada",
-    role: "member",
-    since: "2026-01-01T00:00:00Z",
-  },
-];
-
-function answer(bots: unknown[], may: "allow" | "deny" = "allow") {
+function answer(bots: unknown[]) {
   server.use(
     http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
       HttpResponse.json({ bots }),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/members`, () =>
-      HttpResponse.json(MEMBERS),
-    ),
-    answerPermissionChecks(() => may),
   );
 }
 
@@ -54,40 +41,24 @@ const renderOne = (bot: string) =>
   );
 
 describe("the registered bots list", () => {
-  it("splits active bots from requests and invitations", async () => {
-    answer([ACTIVE, REQUESTED, INVITED]);
+  it("splits active bots from the applications waiting for acceptance", async () => {
+    answer([ACTIVE, REQUESTED]);
     await renderList();
 
     expect(
       screen.getByRole("region", { name: /Registered/ }),
     ).toHaveTextContent("Rex");
-    const open = screen.getByRole("region", {
-      name: /Requests and invitations/,
-    });
-    expect(open).toHaveTextContent("Ivy");
-    expect(open).toHaveTextContent("Kit");
     expect(
-      screen.getByRole("button", { name: "Invite a member's bot" }),
-    ).toBeInTheDocument();
+      screen.getByRole("region", { name: /Waiting for acceptance/ }),
+    ).toHaveTextContent("Ivy");
   });
 
-  it("offers no invitation where the server denies iam:bot.register", async () => {
-    answer([ACTIVE], "deny");
-    await renderList();
-
-    expect(screen.queryByRole("button", { name: /Invite/ })).toBeNull();
-  });
-
-  it("says why no one can be invited when the members could not be read", async () => {
+  it("offers the organization no way to invite or ask for a bot (garam ADR-0335)", async () => {
     answer([ACTIVE]);
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
-        HttpResponse.json({ kind: "unavailable" }, { status: 503 }),
-      ),
-    );
     await renderList();
 
-    expect(screen.getByText(/no one can be invited now/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Invite|Ask/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /requested/i })).toBeNull();
   });
 
   it("says a refusal, never an empty list", async () => {
@@ -95,10 +66,6 @@ describe("the registered bots list", () => {
       http.get(`${API_URL}/v1/orgs/acme/bot-registrations`, () =>
         HttpResponse.json({ kind: "permission_denied" }, { status: 403 }),
       ),
-      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
-        HttpResponse.json(MEMBERS),
-      ),
-      answerPermissionChecks(() => "allow"),
     );
     await renderList();
 
@@ -123,7 +90,7 @@ describe("the registered bots list", () => {
 });
 
 describe("one registration", () => {
-  it("shows the SOUL, the place and the decisions to an administrator", async () => {
+  it("shows the SOUL, the owner's PC and the decisions to an administrator", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/registered-bots/ivy`, () =>
         HttpResponse.json(REQUESTED),
@@ -135,7 +102,7 @@ describe("one registration", () => {
     expect(screen.getByText("Answer in Korean.")).toBeInTheDocument();
     expect(screen.getByText("SOUL version 4")).toBeInTheDocument();
     expect(
-      screen.getByText(/only the organization's admins can enter/),
+      screen.getByText(/the owner and their personal bot can open it/),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("button", { name: "Accept bot" }),
@@ -188,18 +155,6 @@ describe("one registration", () => {
     expect(
       screen.queryByRole("button", { name: "End registration" }),
     ).toBeNull();
-  });
-
-  it("says an invitation waits for its owner", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/registered-bots/kit`, () =>
-        HttpResponse.json(INVITED),
-      ),
-      answerPermissionChecks(() => "allow"),
-    );
-    await renderOne("kit");
-
-    expect(screen.getByText(/Waiting for the owner/)).toBeInTheDocument();
   });
 
   it("says an ended registration is not there", async () => {

@@ -11,19 +11,19 @@ import type { Locale } from "@/lib/locale";
 import { slugFromGrn } from "@/lib/grn";
 import { Button } from "@garam/design/ui/button";
 
-import { isolationLabel, placeLabel } from "./bot-place";
+import { isolationLabel } from "./bot-place";
 
 const TONE: Record<RegisteredBot["state"], StatusTone> = {
   requested: "warn",
-  invited: "info",
   active: "ok",
   ended: "neutral",
 };
 
 /**
- * Registered bots as a table: each bot's place and isolation beside its
- * state, a place change since acceptance, and the way into its review.
- * Nothing in a row refuses a bot for where it runs.
+ * Registered bots as a table: each bot's isolation beside its state, an
+ * isolation change since acceptance, and the way into its review. Every
+ * one runs on its owner's PC (garam ADR-0335), so no column says where.
+ * Nothing in a row refuses a bot for how it runs.
  */
 export function RegisteredBotTable({
   org,
@@ -55,21 +55,6 @@ export function RegisteredBotTable({
           tone={TONE[row.original.state]}
           label={t(`registeredBots.state.${row.original.state}`)}
         />
-      ),
-    },
-    {
-      id: "place",
-      header: t("registeredBots.colPlace"),
-      accessorFn: (bot) => placeLabel(t, bot),
-      cell: ({ row }) => (
-        <div className="flex flex-col">
-          <span>{placeLabel(t, row.original)}</span>
-          {row.original.runsOn !== undefined && (
-            <span className="text-xs text-muted-foreground">
-              {t(`registeredBots.notice.${row.original.runsOn}`)}
-            </span>
-          )}
-        </div>
       ),
     },
     {

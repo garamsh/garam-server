@@ -12,8 +12,7 @@ import (
 
 func TestValidateOffer(t *testing.T) {
 	ok := registration.Offer{
-		Name: "Reviewer", Soul: "Reads pull requests.",
-		RunsOn: registration.RunsOnMemberPC, Isolation: registration.IsolationOnThisPC,
+		Name: "Reviewer", Soul: "Reads pull requests.", Isolation: registration.IsolationOnThisPC,
 	}
 	with := func(change func(*registration.Offer)) registration.Offer {
 		o := ok
@@ -25,10 +24,8 @@ func TestValidateOffer(t *testing.T) {
 		offer registration.Offer
 		valid bool
 	}{
-		{"a bot on a member's PC", ok, true},
-		{"a bot on a cluster, isolated", with(func(o *registration.Offer) {
-			o.RunsOn, o.Isolation = registration.RunsOnCluster, registration.IsolationIsolated
-		}), true},
+		{"a bot on its owner's PC", ok, true},
+		{"an isolated bot", with(func(o *registration.Offer) { o.Isolation = registration.IsolationIsolated }), true},
 		{"a blank name", with(func(o *registration.Offer) { o.Name = " " }), false},
 		{"a name with a NUL", with(func(o *registration.Offer) { o.Name = "a\x00b" }), false},
 		{"a long name", with(func(o *registration.Offer) { o.Name = strings.Repeat("n", registration.MaxName+1) }), false},
@@ -36,7 +33,6 @@ func TestValidateOffer(t *testing.T) {
 		{"a SOUL with a NUL", with(func(o *registration.Offer) { o.Soul = "a\x00" }), false},
 		{"the longest SOUL", with(func(o *registration.Offer) { o.Soul = strings.Repeat("s", registration.MaxSoul) }), true},
 		{"a SOUL too long", with(func(o *registration.Offer) { o.Soul = strings.Repeat("s", registration.MaxSoul+1) }), false},
-		{"an unknown place", with(func(o *registration.Offer) { o.RunsOn = "cloud" }), false},
 		{"an unknown isolation", with(func(o *registration.Offer) { o.Isolation = "strong" }), false},
 	}
 	for _, tc := range tests {

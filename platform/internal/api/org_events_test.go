@@ -211,7 +211,7 @@ func TestOrgAccess_AnAdministratorReadsEveryRegistrationInOneCall(t *testing.T) 
 	var tokens []string
 	var bots []apigen.RegisteredBot
 	for _, n := range names {
-		bot := f.request(t, `{"name":"`+n+`","soul":"Does the work.","runsOn":"member_pc","isolation":"on_this_pc"}`)
+		bot := f.request(t, `{"name":"`+n+`","soul":"Does the work.","isolation":"on_this_pc"}`)
 		require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
 		rec := f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member)
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

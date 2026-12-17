@@ -48,7 +48,6 @@ const SupervisorParser = parserFor<AgentSupervisor>()(
     endedAt: z.string().optional(),
     lastActivatedAt: z.string().optional(),
     isolation: z.enum(["isolated", "on_this_pc", "unknown"]),
-    hostedBy: z.object({ grn: GrnParser, name: z.string() }).optional(),
   }),
 );
 

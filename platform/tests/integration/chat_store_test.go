@@ -44,7 +44,7 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, group, ada)
 	require.NoError(t, err)
-	_, err = w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'owner', 'member_pc', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
+	_, err = w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
 	require.NoError(t, err)
 
 	for who, want := range map[string]bool{ada: true, bob: true, bot: true, stranger: false, group: false} {
@@ -166,7 +166,7 @@ func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 	store := chatpg.New(w.pool)
 	ada := w.owner.String()
 	bot := grnOf("bot", "gone").String()
-	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, started_by, runs_on, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Gone', 'active', 'owner', 'member_pc', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Gone', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
 	require.NoError(t, err)
 	said, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot, Body: "run it"})
 	require.NoError(t, err)

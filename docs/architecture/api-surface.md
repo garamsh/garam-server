@@ -93,10 +93,10 @@ is admitted by a standalone approval that names it, not by
   direct cases differ by placement; it allocates no workload and
   activates nothing, and only managed placement admits. Its refusals
   name a `reason`. Direct placement's is `direct_placement_gated`, and
-  it is permanent, since `approveBotEnrollment` with
-  `placement: direct` is what admits a direct bot. Managed and
-  standalone enrollment keep their approval bindings, retry behavior
-  and refusal semantics.
+  it is permanent: the browser's approval that admitted a direct bot
+  is removed ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). Managed
+  enrollment keeps its approval bindings, retry behavior and refusal
+  semantics.
 
 [bot-records.md](./bot-records.md) §Common managed and direct enrollment owns
 admission; [operators.md](./operators.md) §Issued PEM identity owns
@@ -198,12 +198,11 @@ routes it holds, which standalone enrollment below names.
 every caller, and what authenticates a request is the token it presents.
 A request presenting none carries no identity, and a token that proves
 nothing leaves its request with none and the reason beside it; every
-operation but four refuses a request that carries none. Which operations
-opt out is read from garam's `api/machine.yaml` rather than remembered:
-`enrollStandaloneBot` carries `security: []`, as an operation on the
-browser-facing listener does, and is authenticated by the bootstrap
-secret it spends instead. `getMessageSigningKeys` carries it too and is
-authenticated by nothing, because what it answers is public: the keys a
+operation but the few below refuses a request that carries none. Which
+operations opt out is read from garam's `api/machine.yaml` rather than
+remembered: `getMessageSigningKeys` carries `security: []`, as an
+operation on the browser-facing listener does, and is authenticated by
+nothing, because what it answers is public: the keys a
 verifier anywhere checks garam's signature on a message with
 ([ADR-0101](./adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md)),
 read at the issuer followed by `/message-signing-keys`.
@@ -225,10 +224,11 @@ true of every route.** `platform/internal/machineapi/identity_test.go`,
 in
 `TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches`,
 is authoritative for that: every operation garam's `api/machine.yaml`
-declares except `POST /bot-enrollments`, `GET /message-signing-keys`,
-`POST /tokens` and `POST /oauth/token` answers `401` naming the missing
-identity to a caller carrying none, sent from the same client those four
-answer, so what admitted those four was the route rather than a listener
+declares except `GET /message-signing-keys`, `POST /tokens`,
+`POST /oauth/token`, `POST /oauth/introspect` and the bot's mailbox
+answers `401` naming the missing identity to a caller carrying none,
+sent from the same client those answer, so what admitted those was the
+route rather than a listener
 that had stopped checking. The routes it sends to are derived and not
 listed — read off the registration `make gen` writes from that
 specification, and held against the operation count of the generated
@@ -238,12 +238,11 @@ is the whole of its value: read as a fixture the test is a handful of
 paths someone chose, and a route added unauthenticated would read as one
 nobody thought to cover rather than as one this already covers.
 
-**A standalone host enrolls without a token.** Its supervisor obtains
-its credential with `enrollStandaloneBot`, presenting the bootstrap
-secret whose hash an administrator approved with
-`approveBotEnrollment` (ADR-0082, ADR-0100). **What the enrollment
-answers is the approval's to say and never the request's**, and garam
-keeps only the credential's hash.
+**No standalone host enrolls any more.** The approval of a host and
+its spending for a supervisor's credential are removed
+([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)); a supervisor enrolled before
+exchanges the credential it holds, whose hash alone garam keeps
+(ADR-0082, ADR-0100).
 
 **`registerOperator` writes the record and issues nothing.** An
 operator enters by a key that `issueOperatorKey` issues on the
@@ -312,17 +311,16 @@ for what they decide. No route adds a 5xx of its own (ADR-0050): an
 answer that cannot be decided from current state is the listener's
 503.
 
-**Standalone enrollment is a versioned contract on both listeners**
-(ADR-0082). `approveBotEnrollment`, `withdrawBotEnrollment` and
-`revokeBotSupervisor` on the browser-facing listener are each
-decided on `iam:bot.enroll` from current state and carry no contract
-version, as an operator's registration does not, and
-`listBotEnrollments` and `listBotSupervisors` beside them are
-decided on `iam:bot.read` the same way and answer no secret, hash, key
-fingerprint, certificate or credential; on the machine
-listener `enrollStandaloneBot` requires and answers
-`Garam-Contract-Version: standalone-enrollment.v2`, and an approval
-binds no key (ADR-0100, ADR-0118). A supervisor's token is admitted to
+**What standalone enrollment left is read, withdrawn and revoked
+until garam#3062 decides it** (ADR-0082, garam ADR-0335).
+`withdrawBotEnrollment` and `revokeBotSupervisor` on the
+browser-facing listener are each decided on `iam:bot.enroll` from
+current state and carry no contract version, as an operator's
+registration does not, and `listBotEnrollments` and
+`listBotSupervisors` beside them are decided on `iam:bot.read` the
+same way and answer no secret, hash, key fingerprint, certificate or
+credential; nothing approves a host or spends an approval any more
+(ADR-0100, ADR-0118). A supervisor's token is admitted to
 `getIdentity`, to the three execution routes it holds authority on and
 to its bot's token mint, and refused on every other route at the
 router before a handler runs (`ConfineSupervisors`). The
@@ -684,8 +682,7 @@ and garam's `api/openapi.yaml` declares no scheme for anything else.
   outside `/v1/orgs/{org}` for the organization its GRN names — sign-in,
   sessions, the device grant, `/v1/me`, the organization list and
   creation, and invitations by token — and `issueOperatorKey`,
-  `createInvitation`, `mintOperationAuthority` and
-  `approveBotEnrollment` inside it.
+  `createInvitation` and `mintOperationAuthority` inside it.
 - **What records it.** The request line names the bot's GRN in the
   machine principal's field, not the user's.
 

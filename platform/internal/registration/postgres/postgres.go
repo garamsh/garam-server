@@ -34,22 +34,10 @@ var _ registration.Store = (*Store)(nil)
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
+// Request writes the owner's offer as requested, within the member's
+// bounds. The member's row is held first, so two registrations of one
+// member are counted one after the other.
 func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registration.Offer) (registration.Bot, error) {
-	return s.insert(ctx, org, owner, registration.StateRequested, registration.StartedByOwner, offer, registration.ErrMemberNotFound)
-}
-
-func (s *Store) Invite(ctx context.Context, org, owner grn.GRN, name string) (registration.Bot, error) {
-	return s.insert(ctx, org, owner, registration.StateInvited, registration.StartedByOrganization,
-		registration.Offer{Name: name}, registration.ErrMemberNotFound)
-}
-
-// insert writes a registration of owner, a member of org, within the
-// member's bounds. The member's row is held first, so two registrations
-// of one member are counted one after the other.
-func (s *Store) insert(
-	ctx context.Context, org, owner grn.GRN, state registration.State, by registration.Starter,
-	offer registration.Offer, noMember error,
-) (registration.Bot, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return registration.Bot{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
@@ -57,7 +45,7 @@ func (s *Store) insert(
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
 	if _, err := q.HoldMembership(ctx, db.HoldMembershipParams{OrgGrn: org.String(), UserGrn: owner.String()}); err != nil {
-		return registration.Bot{}, pgxerr.Classify(err, "hold membership", noMember, nil)
+		return registration.Bot{}, pgxerr.Classify(err, "hold membership", registration.ErrMemberNotFound, nil)
 	}
 	held, err := q.CountRegistrations(ctx, db.CountRegistrationsParams{OrgGrn: org.String(), OwnerGrn: owner.String()})
 	if err != nil {
@@ -71,17 +59,10 @@ func (s *Store) insert(
 		return registration.Bot{}, err
 	}
 	bot := registration.NewBotGRN(org, id)
-	params := db.InsertRegisteredBotParams{
+	if err := q.InsertRegisteredBot(ctx, db.InsertRegisteredBotParams{
 		Grn: bot.String(), OrgGrn: org.String(), OwnerGrn: owner.String(), Name: offer.Name,
-		State: string(state), StartedBy: string(by),
-	}
-	if state != registration.StateInvited {
-		params.RunsOn = pgtype.Text{String: string(offer.RunsOn), Valid: true}
-		params.Isolation = pgtype.Text{String: string(offer.Isolation), Valid: true}
-		params.Soul = pgtype.Text{String: offer.Soul, Valid: true}
-		params.SoulVersion = pgtype.Int4{Int32: 1, Valid: true}
-	}
-	if err := q.InsertRegisteredBot(ctx, params); err != nil {
+		Isolation: text(string(offer.Isolation)), Soul: text(offer.Soul),
+	}); err != nil {
 		return registration.Bot{}, pgxerr.Classify(err, "register bot", nil, nil)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -120,33 +101,12 @@ func (s *Store) Approve(ctx context.Context, bot grn.GRN, soulVersion int) (regi
 	return s.read(ctx, bot)
 }
 
-func (s *Store) Answer(ctx context.Context, bot, owner grn.GRN, offer registration.Offer) (registration.Bot, error) {
-	_, err := s.q.AnswerRegisteredBotInvitation(ctx, db.AnswerRegisteredBotInvitationParams{
-		Name: offer.Name, RunsOn: text(string(offer.RunsOn)), Isolation: text(string(offer.Isolation)),
-		Soul: text(offer.Soul), Grn: bot.String(), OwnerGrn: owner.String(),
-	})
-	if err != nil {
-		return registration.Bot{}, s.refused(ctx, err, bot, &owner, "answer invitation")
-	}
-	return s.read(ctx, bot)
-}
-
 func (s *Store) SetIsolation(ctx context.Context, bot, owner grn.GRN, isolation registration.Isolation) (registration.Bot, error) {
 	_, err := s.q.SetRegisteredBotIsolation(ctx, db.SetRegisteredBotIsolationParams{
 		Isolation: text(string(isolation)), Grn: bot.String(), OwnerGrn: owner.String(),
 	})
 	if err != nil {
 		return registration.Bot{}, s.refused(ctx, err, bot, &owner, "set isolation")
-	}
-	return s.read(ctx, bot)
-}
-
-func (s *Store) SetRunsOn(ctx context.Context, bot, owner grn.GRN, runsOn registration.RunsOn) (registration.Bot, error) {
-	_, err := s.q.SetRegisteredBotRunsOn(ctx, db.SetRegisteredBotRunsOnParams{
-		RunsOn: text(string(runsOn)), Grn: bot.String(), OwnerGrn: owner.String(),
-	})
-	if err != nil {
-		return registration.Bot{}, s.refused(ctx, err, bot, &owner, "set runs on")
 	}
 	return s.read(ctx, bot)
 }
@@ -475,8 +435,7 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	}
 	return registration.Bot{
 		GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
-		State: registration.State(r.State), StartedBy: registration.Starter(r.StartedBy),
-		RunsOn: registration.RunsOn(r.RunsOn.String), Isolation: registration.Isolation(r.Isolation.String),
+		State: registration.State(r.State), Isolation: registration.Isolation(r.Isolation.String),
 		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
 		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),
 		PlaceChangedAt: r.PlaceChangedAt.Time.UTC(), TraceFullAt: r.TraceFullAt.Time.UTC(),

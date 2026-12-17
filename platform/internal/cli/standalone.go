@@ -14,8 +14,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// NewStandaloneService composes how an administrator approves,
-// withdraws and revokes a standalone host (ADR-0082) over the database
+// NewStandaloneService composes how an administrator lists, withdraws
+// and revokes a standalone host's approvals (ADR-0082) over the database
 // and the policy service, which decides the administrator's authority
 // from current state. The browser-facing listener serves it, and it
 // signs nothing.
@@ -23,13 +23,10 @@ func NewStandaloneService(pool *pgxpool.Pool, decisions policydecision.Service) 
 	return bot.NewStandaloneService(botpg.NewExecutionStore(pool), currentDecision{decisions: decisions}, nil)
 }
 
-// newSupervisorService composes how a standalone host's supervisor
-// enrolls and exchanges its credential over the database and the policy
-// service, which decides the approving administrator's authority again;
-// serverRoot is answered beside the credential.
-func newSupervisorService(pool *pgxpool.Pool, decisions policydecision.Service, serverRoot []byte, now func() time.Time) bot.SupervisorService {
-	store := botpg.NewExecutionStore(pool)
-	return bot.NewSupervisorService(store, store, currentDecision{decisions: decisions}, serverRoot, now)
+// newSupervisorService composes how a supervisor exchanges its
+// credential over the database.
+func newSupervisorService(pool *pgxpool.Pool, now func() time.Time) bot.SupervisorService {
+	return bot.NewSupervisorService(botpg.NewExecutionStore(pool), now)
 }
 
 // identityRegistrations reads whether an organization still holds the

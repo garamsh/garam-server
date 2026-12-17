@@ -2,10 +2,11 @@
 // organization and the mail the organization's members send them
 // (ADR-0251).
 //
-// A registration is a handshake: the bot's owner asks and an
-// administrator accepts, or an administrator invites a member, the
-// member answers with a bot's SOUL, and an administrator accepts. Only the bot's SOUL crosses, and both
-// sides can read it before the registration is active. The bot is a
+// A registration is a handshake: the bot's owner asks with the bot's
+// SOUL and an administrator accepts (garam ADR-0335). The organization
+// never starts one. Only the bot's SOUL crosses, and both sides can
+// read it before the registration is active. The bot runs on its
+// owner's PC. The bot is a
 // principal of its own in the organization, and its owner is a member
 // whose membership holds the registration.
 package registration
@@ -49,14 +50,14 @@ const (
 var (
 	ErrBotNotFound  = errorx.New(errorx.KindNotFound, "registered bot not found")
 	ErrMailNotFound = errorx.New(errorx.KindNotFound, "mail not found")
-	// ErrMemberNotFound refuses an invitation to a person the
+	// ErrMemberNotFound refuses a registration of a person the
 	// organization does not hold as a member.
 	ErrMemberNotFound = errorx.New(errorx.KindNotFound, "member not found")
 	// ErrNotActive refuses mail to a registration that is not active.
 	ErrNotActive = errorx.New(errorx.KindFailedPrecondition, "the registration is not active")
 	// ErrWrongState refuses a step the registration's state does not
-	// allow: approving what is not requested, answering what is not
-	// invited, or changing an ended one.
+	// allow: approving what is not requested, revising the SOUL of
+	// what is not requested, or changing an ended one.
 	ErrWrongState = errorx.New(errorx.KindFailedPrecondition, "the registration is not in a state that allows this")
 	// ErrSoulChanged refuses an approval of a SOUL that was revised
 	// after the approver read it.
@@ -78,36 +79,12 @@ const (
 	// StateRequested is an owner's request an administrator has not
 	// answered.
 	StateRequested State = "requested"
-	// StateInvited is an administrator's invitation its member has not
-	// answered with a bot.
-	StateInvited State = "invited"
 	// StateActive is a bot the organization may mail.
 	StateActive State = "active"
-	// StateEnded is a registration that was refused, withdrawn,
-	// declined or ended. Its record and its mail stay with the
+	// StateEnded is a registration that was refused, withdrawn or
+	// ended. Its record and its mail stay with the
 	// organization.
 	StateEnded State = "ended"
-)
-
-// Starter is who began a registration.
-type Starter string
-
-const (
-	StartedByOwner        Starter = "owner"
-	StartedByOrganization Starter = "organization"
-)
-
-// RunsOn is where a registered bot runs, which tells the organization
-// who can open it.
-type RunsOn string
-
-const (
-	// RunsOnMemberPC is a bot on its owner's PC, which the PC's owner
-	// and their personal bots can open.
-	RunsOnMemberPC RunsOn = "member_pc"
-	// RunsOnCluster is a bot on a cluster, which only the
-	// organization's administrators can enter.
-	RunsOnCluster RunsOn = "cluster"
 )
 
 // Isolation is how well a registered bot is kept apart from what else
@@ -129,13 +106,9 @@ type Bot struct {
 	Owner        grn.GRN
 	// OwnerName is the owner's name, which the organization's screens
 	// show beside the bot.
-	OwnerName string
-	Name      string
-	State     State
-	StartedBy Starter
-	// RunsOn, Isolation, Soul and SoulVersion are empty or zero for an
-	// invitation, which has no bot yet.
-	RunsOn      RunsOn
+	OwnerName   string
+	Name        string
+	State       State
 	Isolation   Isolation
 	Soul        string
 	SoulVersion int
@@ -147,17 +120,16 @@ type Bot struct {
 	// TraceFullAt is when the bot's access record first refused an
 	// entry for being full, and the zero time if it never did.
 	TraceFullAt time.Time
-	// PlaceChangedAt is when RunsOn or Isolation last changed while
-	// the registration was active, and the zero time if never.
+	// PlaceChangedAt is when Isolation last changed while the
+	// registration was active, and the zero time if never.
 	PlaceChangedAt time.Time
 }
 
-// Offer is what an owner puts forward: a bot's name, SOUL, where it
-// runs and how it is isolated.
+// Offer is what an owner puts forward: a bot's name, SOUL and how it
+// is isolated on the owner's PC.
 type Offer struct {
 	Name      string
 	Soul      string
-	RunsOn    RunsOn
 	Isolation Isolation
 }
 
@@ -187,31 +159,15 @@ type Store interface {
 	// Request records the owner's offer as requested. The owner must be
 	// a member of org. Past the bounds it is ErrTooManyRegistrations.
 	Request(ctx context.Context, org, owner grn.GRN, offer Offer) (Bot, error)
-	// Invite records an invitation of owner, a member of org, to
-	// register a bot called name. A person who is no member is
-	// ErrMemberNotFound.
-	Invite(ctx context.Context, org, owner grn.GRN, name string) (Bot, error)
 	// ReviseSoul replaces the SOUL of owner's requested bot and raises
 	// its version. A bot that is not requested is ErrWrongState.
 	ReviseSoul(ctx context.Context, bot, owner grn.GRN, soul string) (Bot, error)
 	// Approve makes the requested bot active, if its SOUL is still the
 	// version the approver read: a later one is ErrSoulChanged.
 	Approve(ctx context.Context, bot grn.GRN, soulVersion int) (Bot, error)
-	// Answer is the owner's answer to an invitation: it attaches the
-	// offer, SOUL included, and the registration becomes requested, so
-	// an administrator accepts or refuses it with the SOUL in view. A
-	// registration that is not an invitation is ErrWrongState.
-	Answer(ctx context.Context, bot, owner grn.GRN, offer Offer) (Bot, error)
 	// SetIsolation records how the owner's bot is isolated. An ended
 	// registration is ErrWrongState.
 	SetIsolation(ctx context.Context, bot, owner grn.GRN, isolation Isolation) (Bot, error)
-	// SetRunsOn records where the owner's bot runs. While the
-	// registration is requested a change raises the version an
-	// administrator must name to accept it, so what is accepted is what
-	// was read; once it is active a change is recorded in
-	// PlaceChangedAt, shown to the organization and not asked again. An
-	// ended registration is ErrWrongState.
-	SetRunsOn(ctx context.Context, bot, owner grn.GRN, runsOn RunsOn) (Bot, error)
 	// End ends the registration, whatever its state, and revokes its
 	// credential; ending one that is ended changes nothing. The record,
 	// its mail and its access record stay.
@@ -287,15 +243,6 @@ func ValidateSoul(soul string) error {
 	return nil
 }
 
-// ValidateRunsOn refuses a place that is neither a member's PC nor a
-// cluster.
-func ValidateRunsOn(r RunsOn) error {
-	if r != RunsOnMemberPC && r != RunsOnCluster {
-		return errorx.New(errorx.KindInvalidArgument, "a bot runs on a member_pc or a cluster")
-	}
-	return nil
-}
-
 // ValidateIsolation refuses a value that is neither isolated nor on
 // this PC. It is the only thing about isolation that is refused.
 func ValidateIsolation(i Isolation) error {
@@ -305,16 +252,13 @@ func ValidateIsolation(i Isolation) error {
 	return nil
 }
 
-// ValidateOffer refuses an offer with no name, no SOUL, a place that
-// is not a member's PC or a cluster, or an isolation unknown.
+// ValidateOffer refuses an offer with no name, no SOUL or an isolation
+// unknown.
 func ValidateOffer(o Offer) error {
 	if err := ValidateName(o.Name); err != nil {
 		return err
 	}
 	if err := ValidateSoul(o.Soul); err != nil {
-		return err
-	}
-	if err := ValidateRunsOn(o.RunsOn); err != nil {
 		return err
 	}
 	return ValidateIsolation(o.Isolation)
