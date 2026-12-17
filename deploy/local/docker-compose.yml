@@ -243,7 +243,7 @@ services:
   # it a certificate only this stack trusts, once, owned by the account
   # the image runs as. The api trusts that certificate as its CA.
   policy-tls:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["sh", "/policy-tls.sh", "policy", "10001", "DNS:localhost", "IP:127.0.0.1"]
     volumes:
       - ./policy-tls.sh:/policy-tls.sh:ro
@@ -255,7 +255,7 @@ services:
   # service trusts for it. Both are this stack's alone, held in a
   # volume and printed nowhere.
   policy-keys:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["sh", "/policy-keys.sh", "10001"]
     volumes:
       - ./policy-keys.sh:/policy-keys.sh:ro
@@ -312,7 +312,7 @@ services:
   # The key is this stack's alone and is printed nowhere. Run again it
   # copies again, so the files follow the volumes.
   policy-host:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command:
       - sh
       - -c
@@ -357,7 +357,7 @@ services:
   # because the listener refuses key material another account owns
   # (ADR-0017).
   machine-material:
-    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["sh", "/machine-material.sh", "10001"]
     volumes:
       - ./machine-material.sh:/machine-material.sh:ro
