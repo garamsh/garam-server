@@ -142,6 +142,7 @@ function CreateForm({
         name={state.status === "created" ? state.name : ""}
         token={state.status === "created" ? state.registrationToken : null}
         expiresAt={state.status === "created" ? state.expiresAt : undefined}
+        connection={state.status === "created" ? state.connection : undefined}
         onDone={onDone}
       />
     </>

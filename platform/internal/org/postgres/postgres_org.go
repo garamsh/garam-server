@@ -16,10 +16,11 @@ import (
 // CreateOrg persists a new Organization.
 func (s *Store) CreateOrg(ctx context.Context, o *org.Organization) error {
 	err := s.q.CreateOrg(ctx, db.CreateOrgParams{
-		Grn:       o.GRN.String(),
-		Name:      o.Name,
-		CreatedAt: pgxtype.Timestamptz(o.CreatedAt),
-		UpdatedAt: pgxtype.Timestamptz(o.UpdatedAt),
+		Grn:            o.GRN.String(),
+		Name:           o.Name,
+		CreatedAt:      pgxtype.Timestamptz(o.CreatedAt),
+		UpdatedAt:      pgxtype.Timestamptz(o.UpdatedAt),
+		DefaultCluster: s.defaultCluster,
 	})
 	return pgxerr.Classify(err, "create org", nil, nil)
 }

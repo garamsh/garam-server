@@ -36,6 +36,7 @@ spec:
 {{- with .Values.api.pluginRegistryCredentialKey.secretName }}
 {{- $_ := set $registryKey "sources" (list (dict "secretName" . "key" (required "api.pluginRegistryCredentialKey.key is required once api.pluginRegistryCredentialKey.secretName is set" $.Values.api.pluginRegistryCredentialKey.key))) }}
 {{- end }}
+{{- $km := .Values.machine.keyMaterial }}
 {{- $modelKeys := dict "name" "model-keys" "source" "/etc/garam/model-keys-secret" "dest" "/run/garam/model-keys" "mode" "0400" "sources" list }}
 {{- with .Values.api.modelKeys.secretName }}
 {{- $_ := set $modelKeys "sources" (list (dict "secretName" . "key" "clusters.json") (dict "secretName" . "key" "ca.crt") (dict "secretName" . "key" "tls.crt") (dict "secretName" . "key" "tls.key")) }}
@@ -92,6 +93,15 @@ spec:
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}
+{{- include "garam.defaultClusterEnv" . }}
+            # Where a connector reaches garam, answered beside each
+            # registration token (garam#2996): the listener's external
+            # origin, the one serve machine signs as, and the root serve
+            # machine reads.
+            - name: GARAM_MACHINE_ISSUER
+              value: {{ required "machine.issuer is required" .Values.machine.issuer | quote }}
+            - name: GARAM_MACHINE_SERVER_ROOT_FILE
+              value: {{ printf "/etc/garam/machine-root/%s" (required "machine.keyMaterial.serverRootKey is required" $km.serverRootKey) | quote }}
 {{- include "garam.identityIssuerEnv" (dict "root" $ "keyFile" $keyFile "keyFileValue" "api.policy.signingKeyFile") }}
             {{- $google := .Values.api.google }}
             {{- if or $google.clientId $google.redirectUrl $google.clientSecret.secretName $google.clientSecret.secretKey }}
@@ -150,6 +160,9 @@ spec:
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
+            - name: machine-root
+              mountPath: /etc/garam/machine-root
+              readOnly: true
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
       volumes:
 {{- include "garam.ownerOnlyVolumes" $signing }}
@@ -164,6 +177,15 @@ spec:
             items:
               - key: {{ $policy.caKey }}
                 path: {{ $policy.caKey }}
+        # The root the machine listener's certificate chains to, answered
+        # to a connector beside its registration token. It is public, so
+        # it is projected as it is, and alone of the key material.
+        - name: machine-root
+          secret:
+            secretName: {{ default (required "machine.keyMaterial.secretName is required: it names the Secret holding the root the machine listener's certificate chains to" $km.secretName) $km.serverRootSecretName }}
+            items:
+              - key: {{ $km.serverRootKey }}
+                path: {{ $km.serverRootKey }}
 ---
 apiVersion: v1
 kind: Service

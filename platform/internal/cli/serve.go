@@ -67,6 +67,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	defaultCluster, err := defaultClusterOn()
+	if err != nil {
+		return err
+	}
 
 	obs, err := newObservability(ctx, serviceAPI)
 	if err != nil {
@@ -118,6 +122,10 @@ func serveAPI(cmd *cobra.Command) error {
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
+	}
+	connection, err := instanceConnection()
+	if err != nil {
+		return err
 	}
 	providers := []authn.Provider{}
 	if google != nil {
@@ -182,7 +190,7 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool),
+		orgpg.New(pool).WithDefaultCluster(defaultCluster),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -194,9 +202,11 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
+			SessionTTL:     ttl,
+			CookieSecure:   cookieSecure,
+			TokenURL:       tokenURL,
+			Connection:     connection,
+			DefaultCluster: defaultCluster,
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithEventAudit(auditpg.NewEventStore(pool)).

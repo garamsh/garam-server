@@ -19,13 +19,14 @@ import (
 )
 
 // TestDefaultCluster_EveryOrganizationHoldsItsOwnInstance holds
-// ADR-0246 decision 1 at the store: creating an organization writes an
-// installation of garam-default-cluster and one instance of it, each
-// organization its own, beside its automatic installations.
+// ADR-0246 decision 1 at the store where the deployment turned the
+// default cluster on: creating an organization writes an installation
+// of garam-default-cluster and one instance of it, each organization
+// its own, beside its automatic installations.
 func TestDefaultCluster_EveryOrganizationHoldsItsOwnInstance(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgpg.New(p).WithDefaultCluster(true)
 	apps := apppg.New(p)
 	for _, slug := range []string{"acme", "globex"} {
 		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN(slug), slug)))
@@ -59,7 +60,7 @@ func TestDefaultCluster_EveryOrganizationHoldsItsOwnInstance(t *testing.T) {
 func TestDefaultCluster_ABotPlacedOnItsInstanceExchangesAToken(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	orgs := orgpg.New(p)
+	orgs := orgpg.New(p).WithDefaultCluster(true)
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	rows, err := apppg.New(p).ListInstances(ctx, installationOf("acme", defaultClusterSlug))
 	require.NoError(t, err)
@@ -71,6 +72,49 @@ func TestDefaultCluster_ABotPlacedOnItsInstanceExchangesAToken(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, a.mint(ctx, s, "reviewer", "garam_bt_default_cluster"))
 	assert.Equal(t, []string{app.HashSecret("garam_bt_default_cluster")}, botTokenHashes(t, p))
+}
+
+// TestDefaultCluster_OffAnOrganizationRunsItsBotsOnItsRegisteredClusterAlone
+// holds ADR-0325 decision 1 at the store: with the default cluster off,
+// as a deployment that sets no GARAM_DEFAULT_CLUSTER runs it, creating
+// an organization writes no installation of garam-default-cluster and no
+// instance of it, so the one place its bots run is a cluster it
+// registered, where a declaration is placed and its bot token minted.
+// The same organization written with it on is the control.
+func TestDefaultCluster_OffAnOrganizationRunsItsBotsOnItsRegisteredClusterAlone(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	apps := apppg.New(p)
+	require.NoError(t, orgpg.New(p).WithDefaultCluster(true).CreateOrg(ctx, org.NewOrganization(orgRootGRN("globex"), "globex")))
+	on, err := apps.ListInstances(ctx, installationOf("globex", defaultClusterSlug))
+	require.NoError(t, err)
+	require.Len(t, on, 1, "the control: on, the organization holds its default instance")
+
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	installed, err := apps.ListInstallations(ctx, orgRootGRN("acme"))
+	require.NoError(t, err)
+	var slugs []string
+	for _, i := range installed {
+		slugs = append(slugs, i.GRN.Identifier)
+	}
+	assert.Equal(t, []string{codehubSlug}, slugs, "off, the default cluster is not installed")
+	none, err := apps.ListInstances(ctx, installationOf("acme", defaultClusterSlug))
+	require.NoError(t, err)
+	assert.Empty(t, none, "off, no default instance")
+
+	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
+	require.NoError(t, err)
+	i, err := app.NewInstallation(orgRootGRN("acme"), connector, scopedGRN("acme", "user", "ada"), app.Scope{})
+	require.NoError(t, err)
+	own, err := apps.CreateInstallation(ctx, i)
+	require.NoError(t, err)
+	registered := instancesOf(t, p, own, 1)
+	a := connectedOn(t, p, registered)[0]
+	s := botpg.New(p)
+	_, _, err = s.Declare(ctx, a.g, "reviewer", object(t, "reviewer"))
+	require.NoError(t, err)
+	require.NoError(t, a.mint(ctx, s, "reviewer", "garam_bt_registered_cluster"))
+	assert.Equal(t, []string{app.HashSecret("garam_bt_registered_cluster")}, botTokenHashes(t, p))
 }
 
 // TestDefaultCluster_TheMigrationGivesAnExistingOrganizationTheSame

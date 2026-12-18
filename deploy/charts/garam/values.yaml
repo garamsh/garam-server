@@ -77,6 +77,14 @@ image:
   # registry requires is the deployment's to decide.
   pullSecrets: []
 
+# Whether garam runs a default bot cluster for every organization
+# (ADR-0246). Off, the default, an organization is written without its
+# installation and instance, the browser API answers any made before as
+# not there, and the machine listener serves the default cluster's
+# operator nothing (ADR-0325 decision 1). Rendered on `serve api` and
+# `serve machine` from this one value, so the two cannot disagree.
+defaultCluster: false
+
 database:
   # The Secret holding the connection string, and its key. One DSN,
   # consumed as-is.

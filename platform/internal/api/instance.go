@@ -97,7 +97,7 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	registration, err := issueRegistration(r, stores, created.GRN)
+	registration, err := s.issueRegistration(r, stores, created.GRN)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -114,7 +114,7 @@ func (s *Server) ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http
 		writeError(w, err)
 		return
 	}
-	registration, err := issueRegistration(r, stores, i.GRN)
+	registration, err := s.issueRegistration(r, stores, i.GRN)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -123,12 +123,15 @@ func (s *Server) ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusCreated, registration)
 }
 
-func issueRegistration(r *http.Request, stores *appStores, g grn.GRN) (apigen.InstanceRegistrationToken, error) {
+// issueRegistration answers a registration token for g, with where its
+// connector reaches garam where the deployment configures it.
+func (s *Server) issueRegistration(r *http.Request, stores *appStores, g grn.GRN) (apigen.InstanceRegistrationToken, error) {
 	token, expiresAt, err := app.IssueRegistrationToken(r.Context(), stores.credentials, g)
 	if err != nil {
 		return apigen.InstanceRegistrationToken{}, err
 	}
-	return apigen.InstanceRegistrationToken{RegistrationToken: token, ExpiresAt: expiresAt}, nil
+	return apigen.InstanceRegistrationToken{RegistrationToken: token, ExpiresAt: expiresAt,
+		Connection: s.cfg.Connection}, nil
 }
 
 // ListInstanceKeys answers every key the instance held.

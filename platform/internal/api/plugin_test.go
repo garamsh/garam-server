@@ -149,7 +149,7 @@ func TestPluginRegistryCredentials_AreSetByAnAdministratorAndNeverAnswered(t *te
 // bot's plugins are written with each tag pinned to its digest and read
 // back, and a restart writes the bot's spec.workspaceRestart.
 func TestPlugins_ListVersionsDeclareAndRestart(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
 		botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"})).WithDefaultClusterDefinitionsRelease("0.15.0")
 	owner, slug, instancePath := defaultClusterOrg(t, f)
@@ -254,7 +254,7 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 			"the cluster reported its definitions at interface 1 release 0.14.1, before 0.15.0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t)
+			f := newDefaultClusterFixture(t)
 			f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
 				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"})).WithDefaultClusterDefinitionsRelease(tc.release)
 			owner, slug, instancePath := defaultClusterOrg(t, f)
@@ -315,7 +315,7 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 func TestPlugins_AreWrittenWhereTheClusterReportsRelease0150(t *testing.T) {
 	for _, own := range []bool{true, false} {
 		t.Run(fmt.Sprintf("own connector %v", own), func(t *testing.T) {
-			f := newFixture(t)
+			f := newDefaultClusterFixture(t)
 			f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
 				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
 			owner, slug, instancePath := defaultClusterOrg(t, f)

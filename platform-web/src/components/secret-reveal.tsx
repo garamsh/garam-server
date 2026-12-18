@@ -25,6 +25,11 @@ type SecretRevealProps = {
   noun: string;
   /** Offers a download under this name when present. */
   filename?: string;
+  /**
+   * What the secret is handed over with, shown under it. None of it is
+   * secret, so it decides nothing about whether the secret was kept.
+   */
+  details?: React.ReactNode;
   /** Called once the visitor has kept the secret and closes the dialog. */
   onDone: () => void;
 };
@@ -54,6 +59,7 @@ function OpenSecretReveal({
   secret,
   noun,
   filename,
+  details,
   onDone,
 }: SecretRevealProps) {
   const acknowledgeId = useId();
@@ -123,6 +129,7 @@ function OpenSecretReveal({
         {outcome === "failed" && (
           <Refusal>{t("shared.copyFailedManual")}</Refusal>
         )}
+        {details}
         <div className="flex items-start gap-2">
           <input
             id={acknowledgeId}

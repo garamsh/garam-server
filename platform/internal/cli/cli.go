@@ -259,6 +259,7 @@ const (
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envModelKeyClustersFile      envName = "GARAM_MODEL_KEY_CLUSTERS_FILE"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
+	envDefaultCluster            envName = "GARAM_DEFAULT_CLUSTER"
 	envDefaultClusterRelease     envName = "GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"

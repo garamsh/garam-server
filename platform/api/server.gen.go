@@ -3869,6 +3869,22 @@ type Instance struct {
 	OrgGrn string `json:"orgGrn"`
 }
 
+// InstanceConnection Where the instance's connector reaches garam, as the deployment configures its machine listener: what a cluster's `garam-connector` chart is given beside the token (`connector.garamURL` and `connector.garamMachine.url` are `url`, `connector.garamMachine.origin` is `machineOrigin`, and the ConfigMap `connector.garamRoot` names holds `rootCertificate`). Absent where the deployment configures no machine listener for this API to name (#2996).
+type InstanceConnection struct {
+	// MachineOrigin The machine origin every proof and message signature names, `https://<lowercase host>[:<port>]` with no path.
+	//
+	// Example: https://machine.garam.example
+	MachineOrigin string `json:"machineOrigin"`
+
+	// RootCertificate The PEM root the machine listener's certificate chains to, which the connector and every bot pin (ADR-0199). It may hold the old and the new root across a renewal.
+	RootCertificate string `json:"rootCertificate"`
+
+	// Url The machine listener's base URL, with no trailing slash: the cluster-connection routes are under it, and a bot's mailbox is long-polled there.
+	//
+	// Example: https://machine.garam.example
+	Url string `json:"url"`
+}
+
 // InstanceCreation defines model for InstanceCreation.
 type InstanceCreation struct {
 	// Description At most 1000 characters once surrounding space is trimmed. Empty is no description, and on an update clears the one there was.
@@ -3937,7 +3953,9 @@ type InstancePatch struct {
 
 // InstanceRegistrationToken A one-time registration token, answered once. It is good for one registration attempt within the hour: presenting it spends it whatever the outcome (ADR-0184 decision 3).
 type InstanceRegistrationToken struct {
-	ExpiresAt time.Time `json:"expiresAt"`
+	// Connection Where the instance's connector reaches garam, as the deployment configures its machine listener: what a cluster's `garam-connector` chart is given beside the token (`connector.garamURL` and `connector.garamMachine.url` are `url`, `connector.garamMachine.origin` is `machineOrigin`, and the ConfigMap `connector.garamRoot` names holds `rootCertificate`). Absent where the deployment configures no machine listener for this API to name (#2996).
+	Connection *InstanceConnection `json:"connection,omitempty"`
+	ExpiresAt  time.Time           `json:"expiresAt"`
 
 	// RegistrationToken Example: garam_crt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0
 	RegistrationToken string `json:"registrationToken"`

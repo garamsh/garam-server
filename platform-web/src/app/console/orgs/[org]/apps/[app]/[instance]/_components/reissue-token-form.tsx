@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@garam/design/ui/button";
 import {
   reissueInstanceToken,
+  type InstanceConnection,
   type ReissueInstanceTokenState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -35,6 +36,7 @@ export function ReissueTokenForm({
   const [issued, setIssued] = useState<{
     token: string;
     expiresAt: string;
+    connection?: InstanceConnection;
   } | null>(null);
 
   return (
@@ -64,7 +66,11 @@ export function ReissueTokenForm({
         onAnswer={(state) =>
           setIssued(
             state.status === "reissued"
-              ? { token: state.registrationToken, expiresAt: state.expiresAt }
+              ? {
+                  token: state.registrationToken,
+                  expiresAt: state.expiresAt,
+                  connection: state.connection,
+                }
               : null,
           )
         }
@@ -73,6 +79,7 @@ export function ReissueTokenForm({
         name={name}
         token={issued?.token ?? null}
         expiresAt={issued?.expiresAt}
+        connection={issued?.connection}
         onDone={() => setIssued(null)}
       />
     </>

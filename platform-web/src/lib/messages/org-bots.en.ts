@@ -11,7 +11,7 @@ export const orgBotsEn = {
   "orgBots.unread": "garam could not read where a bot can be placed.",
   "orgBots.refused": "You may not see where this organization's bots run.",
   "orgBots.noPlace":
-    "No cluster of this organization hosts bots yet. Install the bot connector and give it bot hosting first.",
+    "No cluster of this organization hosts bots yet. Register one on the Places page: install the bot connector, give it bot hosting and create an instance of it.",
   // The sentence refusal-copy gives the 409 `no_model_route`, so the
   // notice before the form and the refusal after it read the same.
   "orgBots.noModelRoute": refusalCopy({

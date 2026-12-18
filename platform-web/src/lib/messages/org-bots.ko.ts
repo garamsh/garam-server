@@ -10,7 +10,7 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.unread": "garam이 봇을 둘 곳을 읽지 못했습니다.",
   "orgBots.refused": "이 조직의 봇이 도는 곳을 볼 권한이 없습니다.",
   "orgBots.noPlace":
-    "이 조직에는 봇을 둘 클러스터가 아직 없습니다. 봇 커넥터를 설치하고 봇 호스팅을 먼저 허락하세요.",
+    "이 조직에는 봇을 둘 클러스터가 아직 없습니다. 실행 위치 화면에서 먼저 등록하세요: 봇 커넥터를 설치하고, 봇 호스팅을 허락하고, 그 인스턴스를 만드세요.",
   "orgBots.noModelRoute":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
   "orgBots.modelKeysLink": "설정의 모델 키",

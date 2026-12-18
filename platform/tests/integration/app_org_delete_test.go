@@ -67,14 +67,14 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 
 	// Every organization holds an installation of each platform app
 	// installed automatically, so acme's own leave with it beside
-	// globex's of the deleted app.
+	// globex's of the deleted app. The default cluster is off, so acme
+	// holds none of its.
 	var gone []grn.GRN
 	for _, r := range removed {
 		gone = append(gone, r.Installation)
 	}
 	assert.ElementsMatch(t, []grn.GRN{
 		installed.GRN, grn.New("acme", "installation", "codehub"),
-		installationOf("acme", defaultClusterSlug),
 	}, gone)
 	assert.True(t, policies.purgedIn(orgRootGRN("globex"), installed.GRN),
 		"globex's permits for the installation were purged in globex")

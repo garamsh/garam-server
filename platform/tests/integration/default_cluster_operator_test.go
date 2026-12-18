@@ -10,6 +10,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -23,7 +25,10 @@ func TestDefaultClusterOperator_ReadsTheRecordedOperatorAndPagesTheDefaultInstan
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	createOrgs(t, p, "acme", "globex", "initech")
+	for _, name := range []string{"acme", "globex", "initech"} {
+		require.NoError(t, orgpg.New(p).WithDefaultCluster(true).CreateOrg(ctx, org.NewOrganization(orgRootGRN(name), name)))
+	}
+	// hooli is written with the default cluster off, so it holds none.
 	connectorInstallation(t, p, "hooli")
 
 	_, err := s.DefaultClusterOperator(ctx)
@@ -47,7 +52,7 @@ func TestDefaultClusterOperator_ReadsTheRecordedOperatorAndPagesTheDefaultInstan
 
 	all, err := s.ListDefaultInstances(ctx, "", 100)
 	require.NoError(t, err)
-	require.Len(t, all, 4, "one default instance of each organization, and no connector instance")
+	require.Len(t, all, 3, "one default instance of each organization written with it on, and no connector instance")
 	for i, inst := range all {
 		is, err := s.IsDefaultInstance(ctx, inst.GRN)
 		require.NoError(t, err)

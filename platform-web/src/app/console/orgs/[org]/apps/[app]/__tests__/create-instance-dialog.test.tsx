@@ -19,7 +19,14 @@ vi.mock("next/navigation", () => ({
 
 const INSTANCES = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`;
 
-function answerCreate() {
+const CONNECTION = {
+  url: "https://machine.garam.example",
+  machineOrigin: "https://machine.garam.example",
+  rootCertificate:
+    "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+};
+
+function answerCreate(connection?: typeof CONNECTION) {
   const bodies: unknown[] = [];
   server.use(
     http.post(INSTANCES, async ({ request }) => {
@@ -30,6 +37,7 @@ function answerCreate() {
           registration: {
             registrationToken: "reg-token-once",
             expiresAt: "2026-11-03T09:00:00Z",
+            ...(connection && { connection }),
           },
         },
         { status: 201 },
@@ -97,5 +105,43 @@ describe("create instance dialog", () => {
 
     expect(await dialog.findByText(/already exists/)).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("shows where the connector reaches garam beside the token", async () => {
+    answerCreate(CONNECTION);
+    const { user, dialog } = await open();
+
+    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+
+    const reveal = await screen.findByRole("alertdialog", {
+      name: "Registration token",
+    });
+    const connection = within(reveal).getByRole("region", {
+      name: "Connection",
+    });
+    expect(connection).toHaveTextContent(CONNECTION.url);
+    expect(connection).toHaveTextContent("BEGIN CERTIFICATE");
+    expect(
+      within(connection).getByRole("button", {
+        name: "Copy root certificate",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("says garam names no connection where it answers none", async () => {
+    answerCreate();
+    const { user, dialog } = await open();
+
+    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+
+    const reveal = await screen.findByRole("alertdialog", {
+      name: "Registration token",
+    });
+    expect(
+      within(reveal).queryByRole("region", { name: "Connection" }),
+    ).not.toBeInTheDocument();
+    expect(reveal).toHaveTextContent(
+      "This garam names no connection URL or root certificate",
+    );
   });
 });

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -133,6 +134,39 @@ func TestCreateInstance_NamesItByItsIdentifierWhenGivenNone(t *testing.T) {
 	assert.Equal(t, created.Grn[len(created.Grn)-16:], created.Name)
 	assert.Empty(t, created.Description)
 	assert.Empty(t, created.Kind)
+}
+
+// TestRegistration_AnswersWhereTheConnectorReachesGaramAsConfigured
+// holds garam#2996: creating an instance and reissuing its token both
+// answer the connection the deployment configures beside the token, so
+// the person registering a cluster can hand the connector all of it. A
+// deployment that configures none answers none, the control that the
+// value is the configuration's and not a constant.
+func TestRegistration_AnswersWhereTheConnectorReachesGaramAsConfigured(t *testing.T) {
+	connection := &apigen.InstanceConnection{Url: "https://machine.garam.test", MachineOrigin: "https://machine.garam.test",
+		RootCertificate: "-----BEGIN CERTIFICATE-----\nroot\n-----END CERTIFICATE-----\n"}
+	for _, configured := range []*apigen.InstanceConnection{connection, nil} {
+		f := newFixtureConfigured(t, api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL, Connection: configured})
+		owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+		slug := createOrg(t, f, owner, "acme")
+		f.permit(permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
+			permission{userGRNOf("owner-sub"), org.ActionInstanceRegister},
+			permission{userGRNOf("owner-sub"), org.ActionInstanceReissue})
+		installConnector(t, f, slug, owner)
+
+		rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		created := decodeBody[apigen.CreatedInstance](t, rec)
+		require.NotEmpty(t, created.Registration.RegistrationToken)
+		assert.Equal(t, configured, created.Registration.Connection, "created, configured=%v", configured != nil)
+
+		rec = f.do(t, "POST", connectorPath(slug)+"/instances/"+created.Instance.Grn[len(created.Instance.Grn)-16:]+
+			"/registration-token", "", owner)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		reissued := decodeBody[apigen.InstanceRegistrationToken](t, rec)
+		require.NotEmpty(t, reissued.RegistrationToken)
+		assert.Equal(t, configured, reissued.Connection, "reissued, configured=%v", configured != nil)
+	}
 }
 
 // TestCreateInstance_RefusesDetailsItCannotStore covers the details'

@@ -1,5 +1,5 @@
 import { screen, within } from "@testing-library/react";
-import { http } from "msw";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import PlacesPage from "@/app/console/orgs/[org]/places/page";
@@ -72,5 +72,75 @@ describe("the places list's apps", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /Places/ }),
     ).toHaveTextContent(/^Places$/);
+  });
+
+  it("leads to the connector's page to register a cluster where it is installed", async () => {
+    await renderPlaces();
+
+    expect(
+      screen.getByRole("link", { name: "Register a cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/apps/garam-bot-connector");
+  });
+
+  it("leads to the apps to install the connector first where it is not", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([]),
+      ),
+    );
+
+    await renderPlaces();
+
+    expect(
+      screen.getByRole("link", { name: "Register a cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/apps");
+  });
+
+  it("says the bots have nowhere to run where no cluster is registered", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () => HttpResponse.json([]),
+      ),
+    );
+
+    await renderPlaces();
+
+    expect(screen.getByText("No cluster is registered")).toBeInTheDocument();
+  });
+
+  it("says nothing of a missing cluster where one is registered", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+    );
+
+    await renderPlaces();
+
+    expect(
+      screen.queryByText("No cluster is registered"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says nothing of a missing cluster where the list was not read", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () => problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await renderPlaces();
+
+    expect(
+      screen.queryByText("No cluster is registered"),
+    ).not.toBeInTheDocument();
   });
 });

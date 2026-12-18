@@ -29,8 +29,14 @@ instance, first met here.
   An organization's bots run on a cluster it registered and operates, or
   on a desktop connected to it, and a personal bot runs on its owner's
   PC alone, so no person registers a cluster or holds an instance. The
-  code still holds the default cluster (off where a deployment
-  configures none, #2996), which the bullets below describe as built.
+  code still holds the default cluster, which the bullets below
+  describe as built, and it is off unless the deployment sets
+  `GARAM_DEFAULT_CLUSTER` (the chart's `defaultCluster`, garam#2996).
+  Off, `CreateOrg` writes neither its installation nor its instance,
+  the browser API answers its app, installations and instances, any made
+  while it was on included, as not there, so no list offers one and no
+  declaration is placed on one, and the machine listener answers the
+  default cluster's two routes 503. Nothing is deleted.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours and flags no instance as metered, and the
@@ -63,7 +69,11 @@ instance, first met here.
   the store deletes its row before the key is read. An expired hash
   is deleted on the next mint or spend of any instance's token, so with
   no traffic one lingers, granting nothing. A record deleted between
-  the spend and the bind is refused as an unknown token is.
+  the spend and the bind is refused as an unknown token is. The answer
+  carries `connection`, where the connector reaches garam:
+  `GARAM_MACHINE_ISSUER` as the machine listener's URL and origin, and
+  the root `GARAM_MACHINE_SERVER_ROOT_FILE` names, read by `serve api`
+  at start and absent where the root file is unset (garam#2996).
 - **Registration is throttled per source address before the token is
   read** (REG-8): `GARAM_INSTANCE_REGISTRATION_LIMIT` a minute, ten
   unless set, past which a request is answered 429 and spends

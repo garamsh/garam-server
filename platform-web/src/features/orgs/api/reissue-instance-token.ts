@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 
-import { ReissuedRegistrationParser } from "./apps";
+import { ReissuedRegistrationParser, type InstanceConnection } from "./apps";
 
 /**
  * What the reissue control has to show: nothing yet, a refusal, or the
@@ -15,7 +15,13 @@ import { ReissuedRegistrationParser } from "./apps";
 export type ReissueInstanceTokenState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  | { status: "reissued"; registrationToken: string; expiresAt: string };
+  | {
+      status: "reissued";
+      registrationToken: string;
+      expiresAt: string;
+      /** Where the connector reaches garam, where garam names it. */
+      connection?: InstanceConnection;
+    };
 
 const Schema = z.object({
   org: z.string().min(1),
@@ -58,6 +64,7 @@ export async function reissueInstanceToken(
       status: "reissued",
       registrationToken: issued.registrationToken,
       expiresAt: issued.expiresAt,
+      connection: issued.connection,
     };
   } catch (error) {
     return refusal(error);

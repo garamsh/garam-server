@@ -40,6 +40,15 @@ type Config struct {
 	// operator.ParseTokenEndpoint read: what an issued key's assertions
 	// name as their audience (ADR-0102). Empty issues no key.
 	TokenURL string
+	// Connection is where an instance's connector reaches garam, answered
+	// beside each registration token so the person registering a cluster
+	// can hand it to the connector (garam#2996). Nil answers none.
+	Connection *apigen.InstanceConnection
+	// DefaultCluster turns the default cluster on (ADR-0325 decision
+	// 1). Off, its app, every installation of it and their instances
+	// are answered as not there, so no list offers one and no
+	// declaration is placed on one made while it was on.
+	DefaultCluster bool
 }
 
 // Server implements apigen.ServerInterface.
