@@ -3,8 +3,9 @@
 Who is calling on the listener a machine identity authenticates on
 (ADR-0100), what a bot presents to the browser-facing listener
 (ADR-0123), how a first-party service acts in an organization
-(ADR-0129), and the evidence of how each caller authenticated
-(ADR-0109). Implemented by `platform/internal/machine`.
+(ADR-0129), the evidence of how each caller authenticated
+(ADR-0109), and how the programs inside our servers authenticate each
+other (ADR-0337). Implemented by `platform/internal/machine`.
 
 Every machine caller authenticates by a token it presents, and the
 listener asks for no client certificate
@@ -19,6 +20,9 @@ credential, its exchange and its enrollment token are gone
 and so are the supervisor's shared-secret exchange and its tokens
 ([garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md)); `machine-token.v1` stays the bot access
 token's mint.
+Those are callers outside our servers. A program inside them, codehub
+as we run it, is to authenticate by a SPIFFE certificate instead, which
+is unbuilt (§Programs inside our servers).
 A connected cluster is another caller that authenticates by signing
 with a private key it holds, as an operator and a first-party service
 principal do ([ADR-0184](./adr/0184-a-connected-cluster-is-a-machine-identity-that-registers-once-with-a-one-time-token-and-a-key-it-generates.md)).
@@ -808,3 +812,45 @@ Unbuilt:
 
 - **An authorization-code flow** for codehub.
 - **The chart rendering the issuer's settings.**
+
+## Programs inside our servers
+
+**Unbuilt.** Nothing below is implemented; until it is, the policy
+service knows the platform by its `platform` token and codehub proves
+its deployment key (§codehub's principal), as the sections above say.
+[ADR-0337](./adr/0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
+decides the target.
+
+- **Who.** `serve api`, `serve machine`, the policy service and codehub
+  as we run it beside them. Every connection between two of them is
+  mutual TLS 1.3 with X.509-SVIDs; the receiver refuses a peer with no
+  SVID, one that does not chain to the trust bundle, or one whose
+  SPIFFE ID is not on its list, each peer named by its whole ID.
+- **The ID.**
+  `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`, each
+  program under a service account of its own; one trust domain per
+  deployment, set by `GARAM_SPIFFE_TRUST_DOMAIN`
+  (`POLICY_SPIFFE_TRUST_DOMAIN`), `garam.sh` in production, never an
+  organization's.
+- **The certificate.** cert-manager issues one per program from a CA
+  `Issuer` that signs SVIDs alone, 24 hours long and renewed 8 hours
+  before its end; trust-manager publishes the bundle. The program reads
+  `GARAM_SPIFFE_CERT_FILE`, `GARAM_SPIFFE_KEY_FILE` and
+  `GARAM_SPIFFE_BUNDLE_FILE` (the policy service's under
+  `POLICY_SPIFFE_`) again when they change. The machine listener's own
+  pair and the root outside callers pin are not SVIDs and stay
+  ADR-0040's.
+- **What rides on it.** The certificate says which program calls; a call
+  that speaks for a person, a bot or an installation still carries the
+  issuer's token (§The issuer), and the receiver checks both. The
+  platform's own calls to the policy service carry no token. codehub
+  reaches `/oauth/token` and `/oauth/introspect` as RFC 8705's
+  `tls_client_auth`, the machine listener asking for a client
+  certificate without requiring one, and its deployment key goes.
+- **Evidence.** Such an authentication is recorded with the method
+  `spiffe`, the trust domain and the SPIFFE ID (§Authentication
+  evidence), the words of mvmd's node API (mvmd ADR 0125).
+- **Callers outside our servers are unchanged.** A connector instance,
+  a bot and a PC keep registered keys and short tokens over server TLS
+  (ADR-0184, ADR-0192); garam issues no SVID to an organization and
+  hands none our bundle.

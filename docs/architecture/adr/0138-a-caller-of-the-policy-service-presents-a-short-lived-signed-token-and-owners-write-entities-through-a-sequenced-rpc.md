@@ -2,7 +2,9 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0140](./0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)
-> (when the issuer lands)
+> (when the issuer lands); the token the platform presents for its own
+> calls is superseded by [ADR-0337](./0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md), the platform being
+> known by its SPIFFE ID
 > Date: 2026-10-31
 
 Drafted for #1689, which reserves this number and holds the rulings

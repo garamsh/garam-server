@@ -7,6 +7,8 @@
 > [ADR-0118](./0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md).
 > The `aud` rule's one accepted value is superseded in part by
 > [ADR-0214](./0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md).
+> Its server TLS alone is superseded, for a program inside our servers
+> only, by [ADR-0337](./0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md); the connector's `private_key_jwt` stands.
 > Date: 2026-10-13
 
 Operator authentication and agent enrollment direction for #1353,
