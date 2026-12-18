@@ -9,9 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // groupPost keeps a message to a group the way one was kept before
@@ -387,10 +390,19 @@ func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testi
 	store := chatpg.New(w.pool)
 	slug := w.org.Identifier
 
+	// The cluster the organization registered, an instance of its
+	// installation of the connector (ADR-0325).
+	apps := apppg.New(w.pool)
+	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
+	require.NoError(t, err)
+	installation, err := app.NewInstallation(w.org, connector, scopedGRN(slug, "user", "ada"), app.Scope{})
+	require.NoError(t, err)
+	installed, err := apps.CreateInstallation(ctx, installation)
+	require.NoError(t, err)
+	registered := instancesOf(t, w.pool, installed, 1)[0]
 	var instance, name string
-	require.NoError(t, w.pool.QueryRow(ctx, `SELECT i.grn, i.name FROM instances i JOIN installations n ON n.grn = i.installation_grn
-		WHERE i.org_grn = $1 AND n.app_grn = 'grn:root/iam/app/garam-default-cluster'`, w.org.String()).Scan(&instance, &name),
-		"every organization holds its default-cluster instance")
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT grn, name FROM instances WHERE grn = $1`, registered.String()).
+		Scan(&instance, &name))
 	place := func(id, kind, ns string, tombstoned bool) {
 		t.Helper()
 		_, err := w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
@@ -412,7 +424,7 @@ func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testi
 	require.NoError(t, err)
 	assert.Equal(t, []chat.Bot{{
 		GRN: helper, Name: "decl-chatbots-helper", Namespace: "org-" + slug,
-		Instance: instance, InstanceName: name, DefaultCluster: true,
+		Instance: instance, InstanceName: name, DefaultCluster: false,
 	}}, bots)
 
 	for who, want := range map[string]bool{

@@ -122,6 +122,21 @@ so an unset value leaves no blank line behind.
 {{- end -}}
 
 {{/*
+Whether the default cluster is on (ADR-0325 decision 1), read by
+`serve api` and `serve machine` from one value, so the two cannot
+disagree. Rendered either way, so a pod's environment says which.
+
+Indented for a container's env list, as garam.machineTokenUrlEnv is.
+*/}}
+{{- define "garam.defaultClusterEnv" -}}
+{{- if not (kindIs "bool" .Values.defaultCluster) }}
+{{- fail (printf "defaultCluster %v is refused: it is true or false" .Values.defaultCluster) }}
+{{- end }}
+            - name: GARAM_DEFAULT_CLUSTER
+              value: {{ .Values.defaultCluster | quote }}
+{{- end -}}
+
+{{/*
 garam's OIDC issuer (ADR-0141), read by `serve api` and `serve machine`
 from one value, so the two cannot disagree. Unset renders nothing and
 the issuer stays off.

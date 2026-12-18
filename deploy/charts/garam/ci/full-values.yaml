@@ -44,6 +44,9 @@ image:
   pullPolicy: Always
   pullSecrets:
     - garam-registry
+# The default cluster on, which the minimal file leaves off.
+defaultCluster: true
+
 database:
   secretName: garam-database
   secretKey: uri

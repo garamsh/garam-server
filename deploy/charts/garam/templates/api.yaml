@@ -92,6 +92,7 @@ spec:
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}
+{{- include "garam.defaultClusterEnv" . }}
 {{- include "garam.identityIssuerEnv" (dict "root" $ "keyFile" $keyFile "keyFileValue" "api.policy.signingKeyFile") }}
             {{- $google := .Values.api.google }}
             {{- if or $google.clientId $google.redirectUrl $google.clientSecret.secretName $google.clientSecret.secretKey }}

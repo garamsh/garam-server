@@ -59,12 +59,16 @@ func newBootstrapOwnerCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			defaultCluster, err := defaultClusterOn()
+			if err != nil {
+				return err
+			}
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err
 			}
 			defer pool.Close()
-			orgGRN, err := bootstrapOwner(cmd.Context(), pool, username, orgName, authn.Password(password))
+			orgGRN, err := bootstrapOwner(cmd.Context(), pool, username, orgName, authn.Password(password), defaultCluster)
 			if err != nil {
 				return err
 			}
@@ -93,7 +97,7 @@ func readPasswordLine(r io.Reader) (string, error) {
 // organization in one transaction. Every refusal comes before the
 // first write, and a failure or a crash after it rolls the whole run
 // back, so no half-made account stays behind to lock out the next run.
-func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName string, password authn.Password) (grn.GRN, error) {
+func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName string, password authn.Password, defaultCluster bool) (grn.GRN, error) {
 	if strings.TrimSpace(orgName) == "" {
 		return grn.GRN{}, errorx.New(errorx.KindInvalidArgument, "org-name is required")
 	}
@@ -155,6 +159,7 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 	if err := q.CreateOrg(ctx, orgdb.CreateOrgParams{
 		Grn: o.GRN.String(), Name: o.Name,
 		CreatedAt: pgxtype.Timestamptz(o.CreatedAt), UpdatedAt: pgxtype.Timestamptz(o.UpdatedAt),
+		DefaultCluster: defaultCluster,
 	}); err != nil {
 		return grn.GRN{}, pgxerr.Classify(err, "create org", nil, nil)
 	}

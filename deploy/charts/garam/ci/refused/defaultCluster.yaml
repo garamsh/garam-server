@@ -1,0 +1,4 @@
+# A default cluster spelled as a string. The render must refuse and name
+# defaultCluster: serve api and serve machine read true or false, and
+# "yes" would stop both at start.
+defaultCluster: "yes"

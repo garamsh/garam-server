@@ -20,6 +20,10 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	// defaultCluster installs the default cluster's app in an
+	// organization CreateOrg writes; off, it is not installed
+	// (ADR-0325 decision 1).
+	defaultCluster bool
 }
 
 // Compile-time check that Store satisfies org.Store.
@@ -28,6 +32,15 @@ var _ org.Store = (*Store)(nil)
 // New constructs a Postgres-backed org.Store.
 func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
+}
+
+// WithDefaultCluster has CreateOrg install the default cluster's app
+// and write its instance where on is set, as a deployment that turned
+// the default cluster on asks (ADR-0325 decision 1). A Store without it
+// installs neither.
+func (s *Store) WithDefaultCluster(on bool) *Store {
+	s.defaultCluster = on
+	return s
 }
 
 func parseGRNs(ss []string, op string) ([]grn.GRN, error) {

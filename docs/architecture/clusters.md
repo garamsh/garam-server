@@ -29,8 +29,14 @@ instance, first met here.
   An organization's bots run on a cluster it registered and operates, or
   on a desktop connected to it, and a personal bot runs on its owner's
   PC alone, so no person registers a cluster or holds an instance. The
-  code still holds the default cluster (off where a deployment
-  configures none, #2996), which the bullets below describe as built.
+  code still holds the default cluster, which the bullets below
+  describe as built, and it is off unless the deployment sets
+  `GARAM_DEFAULT_CLUSTER` (the chart's `defaultCluster`, garam#2996).
+  Off, `CreateOrg` writes neither its installation nor its instance,
+  the browser API answers its app, installations and instances, any made
+  while it was on included, as not there, so no list offers one and no
+  declaration is placed on one, and the machine listener answers the
+  default cluster's two routes 503. Nothing is deleted.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours and flags no instance as metered, and the

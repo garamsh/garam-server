@@ -42,3 +42,12 @@ func newDefaultClusterCommand() *cobra.Command {
 	})
 	return cmd
 }
+
+// defaultClusterOn reads whether the deployment turned the default
+// cluster on (ADR-0325 decision 1). Unset, it is off: an organization
+// is written without its installation and instance, the routes answer
+// them as not there, and the machine listener serves the default
+// cluster's operator nothing.
+func defaultClusterOn() (bool, error) {
+	return envBool(envDefaultCluster, "false")
+}

@@ -5,20 +5,30 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/modelkey"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
+
+// newDefaultClusterFixture is newFixture with the default cluster on,
+// as a deployment that set GARAM_DEFAULT_CLUSTER runs it.
+func newDefaultClusterFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureConfigured(t, api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL, DefaultCluster: true})
+}
 
 // defaultClusterOrg is an organization written with its default-cluster
 // installation and instance, as the organization's creation writes them
@@ -46,6 +56,7 @@ func defaultClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, inst
 	_, err = f.apps.CreateInstance(testCtx(t), instance)
 	require.NoError(t, err)
 	f.permit(
+		permission{userGRNOf("owner-sub"), org.ActionAppRead},
 		permission{userGRNOf("owner-sub"), org.ActionInstallationCreate},
 		permission{userGRNOf("owner-sub"), org.ActionInstallationRead},
 		permission{userGRNOf("owner-sub"), org.ActionInstallationUpdate},
@@ -72,7 +83,7 @@ func defaultClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, inst
 // update, delete, re-register, key revoke and the installation's hosting
 // withdrawal, each leaving the instance as it was.
 func TestDefaultClusterInstance_IsSeenAndHoldsDeclarationsAndNothingElseChanges(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	owner, slug, path := defaultClusterOrg(t, f)
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/installations/"+app.DefaultClusterSlug+"/instances", "", owner)
@@ -121,7 +132,7 @@ func TestDefaultClusterInstance_IsSeenAndHoldsDeclarationsAndNothingElseChanges(
 // garam-bot-connector answers `defaultCluster: false` and is updated,
 // re-registered and deleted.
 func TestDefaultClusterInstance_AnOwnConnectorInstanceChangesAsBefore(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	owner, slug, _ := defaultClusterOrg(t, f)
 	installConnector(t, f, slug, owner)
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
@@ -143,7 +154,7 @@ func TestDefaultClusterInstance_AnOwnConnectorInstanceChangesAsBefore(t *testing
 // organization's one way to stop its default cluster is a policy write,
 // which the instance routes' refusals do not reach (ADR-0246 decision 2).
 func TestDefaultClusterInstance_AForbidOfBotHostStaysWritable(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	owner, slug, path := defaultClusterOrg(t, f)
 	rec := f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, "the instance is read as before the policy is written")
@@ -166,7 +177,7 @@ func TestDefaultClusterInstance_AForbidOfBotHostStaysWritable(t *testing.T) {
 // organization's own connector takes any namespace, as declaringOrg's
 // tests place on it.
 func TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	owner, slug, path := defaultClusterOrg(t, f)
 	want, err := grn.NamespaceOf(orgGRNOf(slug).String())
 	require.NoError(t, err)
@@ -193,7 +204,7 @@ func TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace(t *tes
 // screen can say to register a route and its key first. A subscription
 // named is made as it is.
 func TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization(t *testing.T) {
-	f := newFixture(t)
+	f := newDefaultClusterFixture(t)
 	owner, slug, path := defaultClusterOrg(t, f)
 	namespace, err := grn.NamespaceOf(orgGRNOf(slug).String())
 	require.NoError(t, err)
@@ -239,4 +250,52 @@ func TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization(t 
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	require.NoError(t, json.Unmarshal(decodeBody[apigen.Declaration](t, rec).Object, &made))
 	assert.Equal(t, "subscription", made.Spec.Agent.Auth)
+}
+
+// TestDefaultClusterOff_ItsAppInstallationAndInstanceAreNotThere holds
+// ADR-0325 decision 1 at the routes: with the default cluster off, an
+// installation and instance an earlier deployment wrote are answered as
+// not there, so no list offers them and no declaration is placed on
+// them. The same organization with it on is the control: every read
+// and the placement are answered as before.
+func TestDefaultClusterOff_ItsAppInstallationAndInstanceAreNotThere(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		f := newFixtureConfigured(t, api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL, DefaultCluster: on})
+		owner, slug, path := defaultClusterOrg(t, f)
+		namespace, err := grn.NamespaceOf(orgGRNOf(slug).String())
+		require.NoError(t, err)
+
+		rec := f.do(t, "GET", "/orgs/"+slug+"/apps", "", owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var apps []string
+		for _, a := range decodeBody[[]apigen.App](t, rec) {
+			apps = append(apps, a.Slug)
+		}
+		require.Contains(t, apps, "garam-bot-connector", "the list was answered")
+		assert.Equal(t, on, slices.Contains(apps, app.DefaultClusterSlug), "apps, on=%v", on)
+
+		rec = f.do(t, "GET", "/orgs/"+slug+"/installations", "", owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var installed []string
+		for _, i := range decodeBody[[]apigen.Installation](t, rec) {
+			installed = append(installed, i.AppGrn)
+		}
+		assert.Equal(t, on, slices.Contains(installed, grn.New(grn.RootOwner, app.AppType, app.DefaultClusterSlug).String()),
+			"installations, on=%v", on)
+
+		found := map[bool]int{true: http.StatusOK, false: http.StatusNotFound}[on]
+		for _, read := range []string{
+			"/orgs/" + slug + "/apps/" + app.DefaultClusterSlug,
+			"/orgs/" + slug + "/installations/" + app.DefaultClusterSlug,
+			"/orgs/" + slug + "/installations/" + app.DefaultClusterSlug + "/instances",
+			path,
+		} {
+			rec = f.do(t, "GET", read, "", owner)
+			assert.Equal(t, found, rec.Code, "%s on=%v: %s", read, on, rec.Body.String())
+		}
+
+		rec = f.do(t, "PUT", path+"/declarations/placed", `{"object":`+declaredBotIn(namespace, "reviewer")+`}`, owner)
+		placed := map[bool]int{true: http.StatusCreated, false: http.StatusNotFound}[on]
+		assert.Equal(t, placed, rec.Code, "placement on=%v: %s", on, rec.Body.String())
+	}
 }

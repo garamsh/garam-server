@@ -83,10 +83,20 @@ func (s *Server) installationCall(r *http.Request, orgSlug apigen.Org, installat
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if s.hidesDefaultCluster(installation.App) {
+		return nil, nil, nil, app.ErrInstallationNotFound
+	}
 	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, action); err != nil {
 		return nil, nil, nil, err
 	}
 	return u, s.apps, installation, nil
+}
+
+// hidesDefaultCluster reports whether the app is the default cluster's
+// while the deployment has it off (ADR-0325 decision 1), which every
+// route answers as an app, installation or instance that is not there.
+func (s *Server) hidesDefaultCluster(a grn.GRN) bool {
+	return !s.cfg.DefaultCluster && a == grn.New(grn.RootOwner, app.AppType, app.DefaultClusterSlug)
 }
 
 // ListApps answers the apps the organization may install.
@@ -103,6 +113,9 @@ func (s *Server) ListApps(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	}
 	out := make([]apigen.App, 0, len(apps))
 	for _, a := range apps {
+		if s.hidesDefaultCluster(a.GRN) {
+			continue
+		}
 		out = append(out, appToAPI(a, orgGRN(orgSlug)))
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -115,7 +128,7 @@ func (s *Server) GetApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 		writeError(w, err)
 		return
 	}
-	a, err := visibleApp(r, stores, orgGRN(orgSlug), appSlug)
+	a, err := s.visibleApp(r, stores, orgGRN(orgSlug), appSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -124,15 +137,16 @@ func (s *Server) GetApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 }
 
 // visibleApp answers the app under slug where orgGRN may see it: its
-// own, or a public one. Any other is ErrAppNotFound, as one that is not
-// there is. A slug is unique across every owner, so it names one app.
-func visibleApp(r *http.Request, stores *appStores, orgGRN grn.GRN, slug string) (*app.App, error) {
+// own, or a public one, and not the default cluster's while it is off.
+// Any other is ErrAppNotFound, as one that is not there is. A slug is
+// unique across every owner, so it names one app.
+func (s *Server) visibleApp(r *http.Request, stores *appStores, orgGRN grn.GRN, slug string) (*app.App, error) {
 	apps, err := stores.records.ListApps(r.Context(), orgGRN)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range apps {
-		if a.Slug == slug {
+		if a.Slug == slug && !s.hidesDefaultCluster(a.GRN) {
 			return a, nil
 		}
 	}
@@ -157,7 +171,7 @@ func (s *Server) CreateInstallation(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	a, err := visibleApp(r, stores, orgGRN(orgSlug), body.App)
+	a, err := s.visibleApp(r, stores, orgGRN(orgSlug), body.App)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -260,10 +274,16 @@ func (s *Server) ListInstallations(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	installations, err := stores.records.ListInstallations(r.Context(), orgGRN(orgSlug))
+	listed, err := stores.records.ListInstallations(r.Context(), orgGRN(orgSlug))
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	installations := make([]*app.Installation, 0, len(listed))
+	for _, i := range listed {
+		if !s.hidesDefaultCluster(i.App) {
+			installations = append(installations, i)
+		}
 	}
 	hosting, err := s.botHosting(r.Context(), installations...)
 	if err != nil {

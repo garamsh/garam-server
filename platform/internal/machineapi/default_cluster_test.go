@@ -174,3 +174,38 @@ func TestServer_ServesTheDefaultClusterToTheDeploymentsOperatorOnly(t *testing.T
 		assert.Empty(t, tokens.issued, name+": still no token")
 	}
 }
+
+// TestServer_AnswersTheDefaultClusterUnavailableWhereItIsOff holds
+// ADR-0325 decision 1 at the machine listener: a server given no default
+// cluster, as `serve machine` builds one with GARAM_DEFAULT_CLUSTER
+// unset, answers both routes 503 to the operator the deployment
+// registered, issuing no token and writing no event. The same caller
+// against a server given it is the control.
+func TestServer_AnswersTheDefaultClusterUnavailableWhereItIsOff(t *testing.T) {
+	deployment := operatorGRN("platform")
+	a := defaultInstance("acme", "0000000000000001")
+	store := clusterStore{registered: deployment, instances: map[grn.GRN]bool{a: true}}
+	tokenPath := "/default-cluster/instances/" + neturl.PathEscape(a.String()) + "/registration-token"
+
+	for _, on := range []bool{true, false} {
+		tokens, events := &tokenStore{}, &credentialEvents{}
+		srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, stubKeyring{}).WithCredentialAudit(events)
+		if on {
+			srv.WithDefaultCluster(app.NewDefaultCluster(store, tokens))
+		}
+		url, client := serveTLS(t, srv, deployment)
+
+		list, body := send(t, client, http.MethodGet, url+"/default-cluster/instances", "")
+		token, _ := send(t, client, http.MethodPost, url+tokenPath, "")
+		if on {
+			assert.Equal(t, http.StatusOK, list, body)
+			assert.Equal(t, http.StatusCreated, token)
+			assert.Len(t, tokens.issued, 1)
+			continue
+		}
+		assert.Equal(t, http.StatusServiceUnavailable, list, body)
+		assert.Equal(t, http.StatusServiceUnavailable, token)
+		assert.Empty(t, tokens.issued, "no token")
+		assert.Empty(t, events.events, "no event")
+	}
+}
