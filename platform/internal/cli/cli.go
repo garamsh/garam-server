@@ -149,6 +149,10 @@
 //	GARAM_IDENTITY_ISSUER  the iss of the OIDC issuer's tokens; where
 //	                       both it and GARAM_POLICY_TOKEN_ISSUER are
 //	                       set they are the same, or start-up fails
+//	GARAM_IDENTITY_CLIENTS  the public clients the issuer signs in by
+//	                       the authorization code with PKCE, a JSON
+//	                       list of {id, kind web or native,
+//	                       redirectUris} (serve api)
 //	GARAM_IDENTITY_SERVICE_KEYS_FILE  each first-party service's
 //	                       public keys, JSON, by service name, at most
 //	                       two each, re-read on every authentication
@@ -292,6 +296,7 @@ const (
 	envIdentityServiceKeysFile   envName = "GARAM_IDENTITY_SERVICE_KEYS_FILE"
 	envIdentitySecondKeyFile     envName = "GARAM_IDENTITY_SECOND_KEY_FILE"
 	envIdentitySecondKeyUntil    envName = "GARAM_IDENTITY_SECOND_KEY_UNTIL"
+	envIdentityClients           envName = "GARAM_IDENTITY_CLIENTS"
 	envAppDeployments            envName = "GARAM_APP_DEPLOYMENTS"
 	envIdentityServiceJWKSURLs   envName = "GARAM_IDENTITY_SERVICE_JWKS_URLS"
 )

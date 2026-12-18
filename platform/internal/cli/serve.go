@@ -145,7 +145,11 @@ func serveAPI(cmd *cobra.Command) error {
 	}()
 
 	sessions := authnpg.NewSessionStore(pool)
-	issuer, err := identityIssuer(sessions, obs.logger)
+	clients, err := identityClients(authnpg.NewAuthorizationCodeStore(pool), sessions, userpg.New(pool))
+	if err != nil {
+		return err
+	}
+	issuer, err := identityIssuer(sessions, obs.logger, clients...)
 	if err != nil {
 		return err
 	}

@@ -64,6 +64,10 @@ type Claims struct {
 	// Actor is the act.sub claim of a delegated token (RFC 8693 §4.1),
 	// which [Key.SignDelegated] requires and [Key.Sign] refuses.
 	Actor string
+	// AuthTime and Nonce are an ID token's `auth_time` and `nonce`
+	// (OpenID Connect Core §2), carried only where set (garam ADR 0340).
+	AuthTime time.Time
+	Nonce    string
 }
 
 // payload is the token's JSON body. aud is a string, never an array.
@@ -78,6 +82,8 @@ type payload struct {
 	SessionID string `json:"sid,omitempty"`
 	Org       string `json:"org,omitempty"`
 	Act       *actor `json:"act,omitempty"`
+	AuthTime  int64  `json:"auth_time,omitempty"`
+	Nonce     string `json:"nonce,omitempty"`
 }
 
 // actor is the `act` claim (RFC 8693 §4.1).
@@ -200,6 +206,10 @@ func (k *Key) sign(c Claims) (string, error) {
 	if c.Actor != "" {
 		act = &actor{Subject: c.Actor}
 	}
+	var authTime int64
+	if !c.AuthTime.IsZero() {
+		authTime = c.AuthTime.Unix()
+	}
 	body, err := json.Marshal(payload{
 		Issuer:    c.Issuer,
 		Subject:   c.Subject,
@@ -210,6 +220,8 @@ func (k *Key) sign(c Claims) (string, error) {
 		SessionID: c.SessionID,
 		Org:       c.Org,
 		Act:       act,
+		AuthTime:  authTime,
+		Nonce:     c.Nonce,
 	})
 	if err != nil {
 		return "", errorx.Wrap(err, "signer: encode claims", errorx.KindInternal)
@@ -263,6 +275,10 @@ func (k *Key) Verify(token string, now time.Time) (Claims, error) {
 	if p.Act != nil {
 		actedBy = p.Act.Subject
 	}
+	var authTime time.Time
+	if p.AuthTime != 0 {
+		authTime = time.Unix(p.AuthTime, 0)
+	}
 	return Claims{
 		Actor:     actedBy,
 		Issuer:    p.Issuer,
@@ -273,5 +289,7 @@ func (k *Key) Verify(token string, now time.Time) (Claims, error) {
 		JTI:       p.JTI,
 		SessionID: p.SessionID,
 		Org:       p.Org,
+		AuthTime:  authTime,
+		Nonce:     p.Nonce,
 	}, nil
 }

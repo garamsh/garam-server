@@ -557,7 +557,7 @@ as 403 `signature rejected: issuer` on every message once the adapter's
 **`GARAM_IDENTITY_ISSUER` turns garam's OIDC issuer on, and a changed
 value is a different issuer**
 ([ADR-0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)).
-`serve api` and `serve machine` serve the issuer's four operations only
+`serve api` and `serve machine` serve the issuer's operations only
 when this and the signing key are both set. The key is the one that
 signs the policy feed, `GARAM_POLICY_SIGNING_KEY_FILE`: there is no
 second signer. The issuer set with no key is logged and leaves the
@@ -594,6 +594,18 @@ so the feed's tokens carry `GARAM_POLICY_TOKEN_ISSUER` and the
 issuer's carry `GARAM_IDENTITY_ISSUER`, and both set and different is
 refused at start, before the signing key is read. Set only one, or set
 both to the same value.
+
+**`GARAM_IDENTITY_CLIENTS` registers the clients that sign in by the
+authorization code** (garam ADR 0340). `serve api` reads it: a JSON
+list of `{"id", "kind", "redirectUris"}`, where `kind` is `web` or
+`native`. Every client is public, so the list holds no secret and
+none is ever added. A web client's redirect URIs are https, or http
+on a `localhost` name for a development deployment, and match byte for
+byte; a native client's are http on `127.0.0.1` or `[::1]` with a
+path, and match on any port (RFC 8252). An id twice, an unknown kind
+or field, or a URI its kind cannot register is refused at start.
+Unset registers none, and `/oauth/authorize` then refuses every
+request as an unknown client.
 
 **`GARAM_IDENTITY_SERVICE_KEYS_FILE` is the keys of the platform
 apps.** It is a JSON object from an app slug (`codehub`) to

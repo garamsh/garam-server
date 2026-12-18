@@ -151,6 +151,21 @@ func (e AuditRecordKind) Valid() bool {
 	}
 }
 
+// Defines values for AuthorizationCodeTokenRequestGrantType.
+const (
+	AuthorizationCode AuthorizationCodeTokenRequestGrantType = "authorization_code"
+)
+
+// Valid indicates whether the value is a known member of the AuthorizationCodeTokenRequestGrantType enum.
+func (e AuthorizationCodeTokenRequestGrantType) Valid() bool {
+	switch e {
+	case AuthorizationCode:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotAccessActor.
 const (
 	BotAccessActorOwner       BotAccessActor = "owner"
@@ -1090,15 +1105,48 @@ func (e InvitationPreviewState) Valid() bool {
 	}
 }
 
-// Defines values for IssuerConfigurationGrantTypesSupported.
+// Defines values for IssuerConfigurationCodeChallengeMethodsSupported.
 const (
-	IssuerConfigurationGrantTypesSupportedUrnIetfParamsOauthGrantTypeTokenExchange IssuerConfigurationGrantTypesSupported = "urn:ietf:params:oauth:grant-type:token-exchange"
+	IssuerConfigurationCodeChallengeMethodsSupportedS256 IssuerConfigurationCodeChallengeMethodsSupported = "S256"
 )
 
-// Valid indicates whether the value is a known member of the IssuerConfigurationGrantTypesSupported enum.
-func (e IssuerConfigurationGrantTypesSupported) Valid() bool {
+// Valid indicates whether the value is a known member of the IssuerConfigurationCodeChallengeMethodsSupported enum.
+func (e IssuerConfigurationCodeChallengeMethodsSupported) Valid() bool {
 	switch e {
-	case IssuerConfigurationGrantTypesSupportedUrnIetfParamsOauthGrantTypeTokenExchange:
+	case IssuerConfigurationCodeChallengeMethodsSupportedS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssuerConfigurationResponseModesSupported.
+const (
+	Query IssuerConfigurationResponseModesSupported = "query"
+)
+
+// Valid indicates whether the value is a known member of the IssuerConfigurationResponseModesSupported enum.
+func (e IssuerConfigurationResponseModesSupported) Valid() bool {
+	switch e {
+	case Query:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssuerConfigurationScopesSupported.
+const (
+	Openid  IssuerConfigurationScopesSupported = "openid"
+	Profile IssuerConfigurationScopesSupported = "profile"
+)
+
+// Valid indicates whether the value is a known member of the IssuerConfigurationScopesSupported enum.
+func (e IssuerConfigurationScopesSupported) Valid() bool {
+	switch e {
+	case Openid:
+		return true
+	case Profile:
 		return true
 	default:
 		return false
@@ -1962,13 +2010,13 @@ func (e TokenExchangeRequestAudience) Valid() bool {
 
 // Defines values for TokenExchangeRequestGrantType.
 const (
-	TokenExchangeRequestGrantTypeUrnIetfParamsOauthGrantTypeTokenExchange TokenExchangeRequestGrantType = "urn:ietf:params:oauth:grant-type:token-exchange"
+	UrnIetfParamsOauthGrantTypeTokenExchange TokenExchangeRequestGrantType = "urn:ietf:params:oauth:grant-type:token-exchange"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestGrantType enum.
 func (e TokenExchangeRequestGrantType) Valid() bool {
 	switch e {
-	case TokenExchangeRequestGrantTypeUrnIetfParamsOauthGrantTypeTokenExchange:
+	case UrnIetfParamsOauthGrantTypeTokenExchange:
 		return true
 	default:
 		return false
@@ -2035,6 +2083,21 @@ func (e WorkState) Valid() bool {
 	case WorkStateWaiting:
 		return true
 	case WorkStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuthorizeParamsCodeChallengeMethod.
+const (
+	AuthorizeParamsCodeChallengeMethodS256 AuthorizeParamsCodeChallengeMethod = "S256"
+)
+
+// Valid indicates whether the value is a known member of the AuthorizeParamsCodeChallengeMethod enum.
+func (e AuthorizeParamsCodeChallengeMethod) Valid() bool {
+	switch e {
+	case AuthorizeParamsCodeChallengeMethodS256:
 		return true
 	default:
 		return false
@@ -2204,6 +2267,25 @@ type AuditRecordPage struct {
 	NextPageToken *string       `json:"nextPageToken,omitempty"`
 	Records       []AuditRecord `json:"records"`
 }
+
+// AuthorizationCodeTokenRequest RFC 6749's access token request under the authorization code grant, with RFC 7636's verifier (ADR-0340).
+type AuthorizationCodeTokenRequest struct {
+	// ClientId The client the code was issued to.
+	ClientId string `json:"client_id"`
+
+	// Code The code `/oauth/authorize` redirected with.
+	Code string `json:"code"`
+
+	// CodeVerifier 43 to 128 characters of RFC 7636's unreserved set.
+	CodeVerifier string                                 `json:"code_verifier"`
+	GrantType    AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
+
+	// RedirectUri The same `redirect_uri` the authorization request sent.
+	RedirectUri string `json:"redirect_uri"`
+}
+
+// AuthorizationCodeTokenRequestGrantType defines model for AuthorizationCodeTokenRequest.GrantType.
+type AuthorizationCodeTokenRequestGrantType string
 
 // Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
 type Bot struct {
@@ -2662,6 +2744,37 @@ type ChatMessageList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
+type ClientRefreshTokenRequest struct {
+	// ClientId The native client the session was opened for.
+	ClientId string `json:"client_id"`
+
+	// GrantType `refresh_token`.
+	GrantType    string `json:"grant_type"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+// ClientTokenResponse RFC 6749's successful token response to a registered client, with OpenID Connect's `id_token` after an authorization code (ADR-0340).
+type ClientTokenResponse struct {
+	// AccessToken The session's token, presented as `Authorization: Bearer` or held as the client host's `garam_session` cookie. garam stores only its hash.
+	AccessToken string `json:"access_token"`
+
+	// ExpiresIn Seconds the access token is accepted for.
+	ExpiresIn int `json:"expires_in"`
+
+	// IdToken The RS256 JWT, answered to an authorization code and not to a refresh.
+	IdToken *string `json:"id_token,omitempty"`
+
+	// RefreshToken A native client's alone. Spent once for the next pair; garam stores only its hash.
+	RefreshToken *string `json:"refresh_token,omitempty"`
+
+	// Scope The scope granted, space-separated.
+	Scope *string `json:"scope,omitempty"`
+
+	// TokenType Always `Bearer`.
+	TokenType string `json:"token_type"`
 }
 
 // ControlEndpointWrite defines model for ControlEndpointWrite.
@@ -3885,13 +3998,23 @@ type IssuedOperatorKey struct {
 	TokenUrl string `json:"tokenUrl"`
 }
 
-// IssuerConfiguration The OIDC discovery document of garam as an issuer (ADR-0141). Every URL is the `issuer` followed by the path the operation of this file is served at.
+// IssuerConfiguration The OIDC discovery document of garam as an issuer (ADR-0141, ADR-0340). Every URL is the `issuer` followed by the path the operation of this file is served at.
 type IssuerConfiguration struct {
-	// ClaimsSupported The claims a token of this issuer may carry: `iss`, `sub` the GRN of the person or bot it speaks for, `aud` the one service it is for, `iat`, `exp`, `jti`, `sid` the session it was exchanged from, `org` the organization its subject acts in, where the subject belongs to one, and `act` the actor of a delegated token.
+	AuthorizationEndpoint string `json:"authorization_endpoint"`
+
+	// AuthorizationResponseIssParameterSupported `true`: the authorization response carries `iss` (RFC 9207).
+	AuthorizationResponseIssParameterSupported bool `json:"authorization_response_iss_parameter_supported"`
+
+	// ClaimsSupported The claims a token of this issuer may carry: `iss`, `sub` the GRN of the person or bot it speaks for, `aud` the one service or client it is for, `iat`, `exp`, `jti`, `sid` the session it was exchanged from or opened, `org` the organization its subject acts in, where the subject belongs to one, `act` the actor of a delegated token, an ID token's `auth_time` and `nonce`, and `name`, which UserInfo answers.
 	//
-	// Example: ["iss","sub","aud","iat","exp","jti","sid","org","act"]
-	ClaimsSupported     []string                                 `json:"claims_supported"`
-	GrantTypesSupported []IssuerConfigurationGrantTypesSupported `json:"grant_types_supported"`
+	// Example: ["iss","sub","aud","iat","exp","jti","sid","org","act","auth_time","nonce","name"]
+	ClaimsSupported []string `json:"claims_supported"`
+
+	// CodeChallengeMethodsSupported Only `S256`, which every authorization request uses.
+	CodeChallengeMethodsSupported []IssuerConfigurationCodeChallengeMethodsSupported `json:"code_challenge_methods_supported"`
+
+	// GrantTypesSupported `authorization_code`, `refresh_token` and `urn:ietf:params:oauth:grant-type:token-exchange`.
+	GrantTypesSupported []string `json:"grant_types_supported"`
 
 	// IdTokenSigningAlgValuesSupported Only `RS256`.
 	IdTokenSigningAlgValuesSupported []string `json:"id_token_signing_alg_values_supported"`
@@ -3902,17 +4025,28 @@ type IssuerConfiguration struct {
 	Issuer  string `json:"issuer"`
 	JwksUri string `json:"jwks_uri"`
 
-	// ResponseTypesSupported Empty, because the issuer has no authorization endpoint.
+	// ResponseModesSupported Only `query`.
+	ResponseModesSupported []IssuerConfigurationResponseModesSupported `json:"response_modes_supported"`
+
+	// ResponseTypesSupported Only `code`.
 	ResponseTypesSupported []string                                   `json:"response_types_supported"`
+	ScopesSupported        []IssuerConfigurationScopesSupported       `json:"scopes_supported"`
 	SubjectTypesSupported  []IssuerConfigurationSubjectTypesSupported `json:"subject_types_supported"`
 	TokenEndpoint          string                                     `json:"token_endpoint"`
 
-	// TokenEndpointAuthMethodsSupported `none`: the exchange is authenticated by its subject token.
+	// TokenEndpointAuthMethodsSupported `none`: every client is public, and the exchange is authenticated by its subject token.
 	TokenEndpointAuthMethodsSupported []IssuerConfigurationTokenEndpointAuthMethodsSupported `json:"token_endpoint_auth_methods_supported"`
+	UserinfoEndpoint                  string                                                 `json:"userinfo_endpoint"`
 }
 
-// IssuerConfigurationGrantTypesSupported defines model for IssuerConfiguration.GrantTypesSupported.
-type IssuerConfigurationGrantTypesSupported string
+// IssuerConfigurationCodeChallengeMethodsSupported defines model for IssuerConfiguration.CodeChallengeMethodsSupported.
+type IssuerConfigurationCodeChallengeMethodsSupported string
+
+// IssuerConfigurationResponseModesSupported defines model for IssuerConfiguration.ResponseModesSupported.
+type IssuerConfigurationResponseModesSupported string
+
+// IssuerConfigurationScopesSupported defines model for IssuerConfiguration.ScopesSupported.
+type IssuerConfigurationScopesSupported string
 
 // IssuerConfigurationSubjectTypesSupported defines model for IssuerConfiguration.SubjectTypesSupported.
 type IssuerConfigurationSubjectTypesSupported string
@@ -4060,7 +4194,7 @@ type NotificationsPatch struct {
 
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
-	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141).
+	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -4068,7 +4202,7 @@ type OAuthError struct {
 	Interval *int `json:"interval,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141).
+// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
 type OAuthErrorError string
 
 // OAuthFormCallback defines model for OAuthFormCallback.
@@ -5365,6 +5499,15 @@ type User struct {
 	Nickname string `json:"nickname"`
 }
 
+// UserInfo OpenID Connect's UserInfo response (ADR-0340).
+type UserInfo struct {
+	// Name The person's nickname.
+	Name *string `json:"name,omitempty"`
+
+	// Sub The person's GRN, the ID token's `sub`.
+	Sub string `json:"sub"`
+}
+
 // UserPatch defines model for UserPatch.
 type UserPatch struct {
 	// Nickname The new nickname, 1 to 100 characters once trimmed.
@@ -5519,6 +5662,43 @@ type RegistryHost = string
 
 // ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type ContractError = Error
+
+// AuthorizeParams defines parameters for Authorize.
+type AuthorizeParams struct {
+	// ResponseType `code`, the one response type served.
+	ResponseType *string `form:"response_type,omitempty" json:"response_type,omitempty"`
+	ClientId     string  `form:"client_id" json:"client_id"`
+	RedirectUri  string  `form:"redirect_uri" json:"redirect_uri"`
+
+	// Scope Space-separated, holding `openid`; `profile` is also accepted.
+	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// State Returned unchanged with the code or the error.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Nonce Carried into the ID token unchanged.
+	Nonce *string `form:"nonce,omitempty" json:"nonce,omitempty"`
+
+	// CodeChallenge BASE64URL(SHA256(code_verifier)), 43 characters.
+	CodeChallenge       *string                             `form:"code_challenge,omitempty" json:"code_challenge,omitempty"`
+	CodeChallengeMethod *AuthorizeParamsCodeChallengeMethod `form:"code_challenge_method,omitempty" json:"code_challenge_method,omitempty"`
+
+	// Prompt `none` answers `login_required` rather than sending the browser to sign in.
+	Prompt *string `form:"prompt,omitempty" json:"prompt,omitempty"`
+}
+
+// AuthorizeParamsCodeChallengeMethod defines parameters for Authorize.
+type AuthorizeParamsCodeChallengeMethod string
+
+// RequestIssuerTokenFormdataBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
+type RequestIssuerTokenFormdataBody struct {
+	union json.RawMessage
+}
+
+// RequestIssuerToken200JSONResponseBody defines the 200 response body for RequestIssuerToken for application/json ContentType.
+type RequestIssuerToken200JSONResponseBody struct {
+	union json.RawMessage
+}
 
 // OauthCallbackParams defines parameters for OauthCallback.
 type OauthCallbackParams struct {
@@ -5910,8 +6090,8 @@ type ListStoreProductsParams struct {
 	Kind *ProductKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
-// ExchangeSessionTokenFormdataRequestBody defines body for ExchangeSessionToken for application/x-www-form-urlencoded ContentType.
-type ExchangeSessionTokenFormdataRequestBody = TokenExchangeRequest
+// RequestIssuerTokenFormdataRequestBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
+type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
@@ -6213,17 +6393,176 @@ type SayToMakerJSONRequestBody = OrderMessageDraft
 // PlaceOrderJSONRequestBody defines body for PlaceOrder for application/json ContentType.
 type PlaceOrderJSONRequestBody = OrderDraft
 
+// AsAuthorizationCodeTokenRequest returns the union data inside the RequestIssuerTokenFormdataBody as a AuthorizationCodeTokenRequest
+func (t RequestIssuerTokenFormdataBody) AsAuthorizationCodeTokenRequest() (AuthorizationCodeTokenRequest, error) {
+	var body AuthorizationCodeTokenRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAuthorizationCodeTokenRequest overwrites any union data inside the RequestIssuerTokenFormdataBody as the provided AuthorizationCodeTokenRequest
+func (t *RequestIssuerTokenFormdataBody) FromAuthorizationCodeTokenRequest(v AuthorizationCodeTokenRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAuthorizationCodeTokenRequest performs a merge with any union data inside the RequestIssuerTokenFormdataBody, using the provided AuthorizationCodeTokenRequest
+func (t *RequestIssuerTokenFormdataBody) MergeAuthorizationCodeTokenRequest(v AuthorizationCodeTokenRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsClientRefreshTokenRequest returns the union data inside the RequestIssuerTokenFormdataBody as a ClientRefreshTokenRequest
+func (t RequestIssuerTokenFormdataBody) AsClientRefreshTokenRequest() (ClientRefreshTokenRequest, error) {
+	var body ClientRefreshTokenRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromClientRefreshTokenRequest overwrites any union data inside the RequestIssuerTokenFormdataBody as the provided ClientRefreshTokenRequest
+func (t *RequestIssuerTokenFormdataBody) FromClientRefreshTokenRequest(v ClientRefreshTokenRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeClientRefreshTokenRequest performs a merge with any union data inside the RequestIssuerTokenFormdataBody, using the provided ClientRefreshTokenRequest
+func (t *RequestIssuerTokenFormdataBody) MergeClientRefreshTokenRequest(v ClientRefreshTokenRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTokenExchangeRequest returns the union data inside the RequestIssuerTokenFormdataBody as a TokenExchangeRequest
+func (t RequestIssuerTokenFormdataBody) AsTokenExchangeRequest() (TokenExchangeRequest, error) {
+	var body TokenExchangeRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTokenExchangeRequest overwrites any union data inside the RequestIssuerTokenFormdataBody as the provided TokenExchangeRequest
+func (t *RequestIssuerTokenFormdataBody) FromTokenExchangeRequest(v TokenExchangeRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTokenExchangeRequest performs a merge with any union data inside the RequestIssuerTokenFormdataBody, using the provided TokenExchangeRequest
+func (t *RequestIssuerTokenFormdataBody) MergeTokenExchangeRequest(v TokenExchangeRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RequestIssuerTokenFormdataBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RequestIssuerTokenFormdataBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsClientTokenResponse returns the union data inside the RequestIssuerToken200JSONResponseBody as a ClientTokenResponse
+func (t RequestIssuerToken200JSONResponseBody) AsClientTokenResponse() (ClientTokenResponse, error) {
+	var body ClientTokenResponse
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromClientTokenResponse overwrites any union data inside the RequestIssuerToken200JSONResponseBody as the provided ClientTokenResponse
+func (t *RequestIssuerToken200JSONResponseBody) FromClientTokenResponse(v ClientTokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeClientTokenResponse performs a merge with any union data inside the RequestIssuerToken200JSONResponseBody, using the provided ClientTokenResponse
+func (t *RequestIssuerToken200JSONResponseBody) MergeClientTokenResponse(v ClientTokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTokenExchangeResponse returns the union data inside the RequestIssuerToken200JSONResponseBody as a TokenExchangeResponse
+func (t RequestIssuerToken200JSONResponseBody) AsTokenExchangeResponse() (TokenExchangeResponse, error) {
+	var body TokenExchangeResponse
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTokenExchangeResponse overwrites any union data inside the RequestIssuerToken200JSONResponseBody as the provided TokenExchangeResponse
+func (t *RequestIssuerToken200JSONResponseBody) FromTokenExchangeResponse(v TokenExchangeResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTokenExchangeResponse performs a merge with any union data inside the RequestIssuerToken200JSONResponseBody, using the provided TokenExchangeResponse
+func (t *RequestIssuerToken200JSONResponseBody) MergeTokenExchangeResponse(v TokenExchangeResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RequestIssuerToken200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RequestIssuerToken200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetIssuerConfiguration Read garam's issuer metadata.
 	// (GET /.well-known/openid-configuration)
 	GetIssuerConfiguration(w http.ResponseWriter, r *http.Request)
+	// Authorize Start a sign-in of one of garam's registered clients.
+	// (GET /oauth/authorize)
+	Authorize(w http.ResponseWriter, r *http.Request, params AuthorizeParams)
 	// GetIssuerKeys Read the keys garam's tokens verify with.
 	// (GET /oauth/jwks)
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
-	// ExchangeSessionToken Exchange a CLI session's access token for a signed token.
+	// RequestIssuerToken Redeem an authorization code, refresh a client's session, or exchange a CLI session's access token.
 	// (POST /oauth/token)
-	ExchangeSessionToken(w http.ResponseWriter, r *http.Request)
+	RequestIssuerToken(w http.ResponseWriter, r *http.Request)
+	// GetUserInfo Read who a session's access token signs in.
+	// (GET /oauth/userinfo)
+	GetUserInfo(w http.ResponseWriter, r *http.Request)
+	// PostUserInfo Read who a session's access token signs in, by POST.
+	// (POST /oauth/userinfo)
+	PostUserInfo(w http.ResponseWriter, r *http.Request)
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /v1/auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
@@ -7053,6 +7392,143 @@ func (siw *ServerInterfaceWrapper) GetIssuerConfiguration(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// Authorize operation middleware
+func (siw *ServerInterfaceWrapper) Authorize(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AuthorizeParams
+
+	// ------------- Optional query parameter "response_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "response_type", r.URL.Query(), &params.ResponseType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "response_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "response_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "nonce" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "nonce", r.URL.Query(), &params.Nonce, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "nonce"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nonce", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge", r.URL.Query(), &params.CodeChallenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge_method" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge_method", r.URL.Query(), &params.CodeChallengeMethod, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge_method"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge_method", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "prompt" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "prompt", r.URL.Query(), &params.Prompt, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "prompt"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prompt", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Authorize(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIssuerKeys operation middleware
 func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.Request) {
 
@@ -7067,11 +7543,39 @@ func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
-// ExchangeSessionToken operation middleware
-func (siw *ServerInterfaceWrapper) ExchangeSessionToken(w http.ResponseWriter, r *http.Request) {
+// RequestIssuerToken operation middleware
+func (siw *ServerInterfaceWrapper) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExchangeSessionToken(w, r)
+		siw.Handler.RequestIssuerToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUserInfo operation middleware
+func (siw *ServerInterfaceWrapper) GetUserInfo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUserInfo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostUserInfo operation middleware
+func (siw *ServerInterfaceWrapper) PostUserInfo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostUserInfo(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16888,8 +17392,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/token", wrapper.DeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/approval", wrapper.DecideDeviceCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/openid-configuration", wrapper.GetIssuerConfiguration)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/authorize", wrapper.Authorize)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/jwks", wrapper.GetIssuerKeys)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.ExchangeSessionToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.RequestIssuerToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/userinfo", wrapper.GetUserInfo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/userinfo", wrapper.PostUserInfo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)

@@ -163,3 +163,40 @@ WHERE device_code_hash = $1;
 
 -- name: DeleteDeviceAuthorization :exec
 DELETE FROM device_authorizations WHERE device_code_hash = $1;
+
+-- An authorization code is issued on a live browser session and names
+-- the sign-in that session belongs to, as a handed-off session does, so
+-- every session a code opens is one step from a sign-in (garam ADR
+-- 0340). A token naming no live browser session writes nothing.
+-- name: IssueAuthorizationCode :execrows
+WITH pruned AS (
+    DELETE FROM oauth_authorization_codes WHERE expires_at <= now()
+)
+INSERT INTO oauth_authorization_codes (code_hash, session_id, client_id, redirect_uri, code_challenge, nonce, scope, expires_at)
+SELECT sqlc.arg('code_hash'), coalesce(s.handed_off_from, s.id), sqlc.arg('client_id'), sqlc.arg('redirect_uri'),
+       sqlc.arg('code_challenge'), sqlc.arg('nonce'), sqlc.arg('scope'), sqlc.arg('expires_at')
+FROM sessions s
+WHERE s.token_hash = sqlc.arg('token_hash') AND s.expires_at > now() AND s.kind = 'browser';
+
+-- Spending deletes the code and reads the sign-in it names in one
+-- statement, so two token requests racing on one code spend it once.
+-- A code whose sign-in has lapsed is spent and answers nothing.
+-- name: SpendAuthorizationCode :one
+WITH spent AS (
+    DELETE FROM oauth_authorization_codes
+    WHERE code_hash = $1 AND expires_at > now()
+    RETURNING session_id, client_id, redirect_uri, code_challenge, nonce, scope
+)
+SELECT spent.session_id, spent.client_id, spent.redirect_uri, spent.code_challenge, spent.nonce, spent.scope,
+       s.user_grn, s.created_at AS signed_in_at
+FROM spent JOIN sessions s ON s.id = spent.session_id
+WHERE s.expires_at > now();
+
+-- A web client's session is one more session of the sign-in, ending
+-- with it, as a handed-off session does.
+-- name: OpenSessionOfSignIn :one
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, handed_off_from)
+SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at, s.id
+FROM sessions s
+WHERE s.id = sqlc.arg('sign_in') AND s.expires_at > now()
+RETURNING *;

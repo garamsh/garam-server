@@ -3,15 +3,19 @@ package api
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 // WithIdentity makes the server garam's OIDC issuer (ADR-0141): its
-// discovery document, its key set and the exchange of a CLI session
-// for a token. Without it the three operations answer 404 as any path
-// the listener has no route for does.
+// discovery document, its key set, its token endpoint, and the
+// authorization and UserInfo endpoints of its registered clients
+// (garam ADR 0340). Without it every one of them answers 404 as any
+// path the listener has no route for does.
 func (s *Server) WithIdentity(issuer *identity.Issuer) *Server {
 	s.issuer = issuer
 	return s
@@ -42,9 +46,41 @@ func writeBytes(w http.ResponseWriter, body []byte) {
 	_, _ = w.Write(body)
 }
 
-// ExchangeSessionToken answers RFC 8693's token exchange: the access
-// token of a CLI session for a token signed for one service.
-func (s *Server) ExchangeSessionToken(w http.ResponseWriter, r *http.Request) {
+// Authorize answers the authorization endpoint (garam ADR 0340): a
+// redirect to the client with a code or an error, or to the site's
+// sign-in page. The sign-in it reads is the browser's cookie on the
+// issuer's host; a bearer is a CLI's and signs no client in. An
+// unknown client or an unregistered redirect URI is answered 400 here,
+// never redirected.
+func (s *Server) Authorize(w http.ResponseWriter, r *http.Request, _ apigen.AuthorizeParams) {
+	if s.issuer == nil {
+		http.NotFound(w, r)
+		return
+	}
+	signIn := ""
+	if token, bearer, ok := presentedSession(r); ok && !bearer {
+		signIn = token
+	}
+	location, err := s.issuer.Authorize(r.Context(), r.URL.Query(), signIn)
+	switch {
+	case errors.Is(err, identity.ErrInvalidClient), errors.Is(err, identity.ErrInvalidRedirectURI),
+		errors.Is(err, identity.ErrInvalidRequest):
+		writeError(w, errorx.New(errorx.KindInvalidArgument,
+			"client_id names no registered client, or redirect_uri is not one it registered"))
+		return
+	case err != nil:
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, location, http.StatusFound)
+}
+
+// RequestIssuerToken answers the issuer's token endpoint, which takes
+// an authorization code, a native client's refresh token, or RFC
+// 8693's exchange of a CLI session's access token (ADR-0141, garam
+// ADR 0340).
+func (s *Server) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 	if s.issuer == nil {
 		http.NotFound(w, r)
 		return
@@ -54,10 +90,102 @@ func (s *Server) ExchangeSessionToken(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, *refusal)
 		return
 	}
-	if form.Get("grant_type") != identity.GrantTypeTokenExchange {
-		writeOAuthError(w, oauthRefusal(apigen.UnsupportedGrantType, "the grant is token exchange"))
+	switch form.Get("grant_type") {
+	case identity.GrantTypeTokenExchange:
+		s.exchangeSessionToken(w, r, form)
+	case identity.GrantTypeAuthorizationCode:
+		tokens, err := s.issuer.RedeemCode(r.Context(), identity.CodeRequest{
+			ClientID:     form.Get("client_id"),
+			Code:         form.Get("code"),
+			RedirectURI:  form.Get("redirect_uri"),
+			CodeVerifier: form.Get("code_verifier"),
+		})
+		writeClientTokens(w, tokens, err)
+	case identity.GrantTypeRefreshToken:
+		tokens, err := s.issuer.RefreshClient(r.Context(), form.Get("client_id"), form.Get("refresh_token"))
+		writeClientTokens(w, tokens, err)
+	default:
+		writeOAuthError(w, oauthRefusal(apigen.UnsupportedGrantType,
+			"the grant is authorization_code, refresh_token or token exchange"))
+	}
+}
+
+// writeClientTokens answers a registered client's token request.
+func writeClientTokens(w http.ResponseWriter, tokens identity.ClientTokens, err error) {
+	switch {
+	case errors.Is(err, identity.ErrInvalidClient):
+		writeOAuthError(w, oauthRefusal(apigen.InvalidClient, "client_id names no registered client"))
+		return
+	case errors.Is(err, identity.ErrInvalidRequest):
+		writeOAuthError(w, oauthRefusal(apigen.InvalidRequest,
+			"a parameter is missing, or code_verifier is not RFC 7636's"))
+		return
+	case errors.Is(err, identity.ErrInvalidGrant):
+		writeOAuthError(w, oauthRefusal(apigen.InvalidGrant,
+			"the code or refresh token is not live for this client, redirect URI and verifier"))
+		return
+	case err != nil:
+		writeError(w, err)
 		return
 	}
+	answer := apigen.ClientTokenResponse{
+		AccessToken: tokens.AccessToken,
+		TokenType:   "Bearer",
+		ExpiresIn:   tokens.ExpiresIn,
+	}
+	if tokens.IDToken != "" {
+		answer.IdToken = &tokens.IDToken
+	}
+	if tokens.RefreshToken != "" {
+		answer.RefreshToken = &tokens.RefreshToken
+	}
+	if tokens.Scope != "" {
+		answer.Scope = &tokens.Scope
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// GetUserInfo answers OpenID Connect's UserInfo endpoint.
+func (s *Server) GetUserInfo(w http.ResponseWriter, r *http.Request) { s.userInfo(w, r) }
+
+// PostUserInfo answers the UserInfo endpoint by POST, as OpenID Connect
+// Core §5.3.1 asks.
+func (s *Server) PostUserInfo(w http.ResponseWriter, r *http.Request) { s.userInfo(w, r) }
+
+// userInfo answers the person of the session whose access token the
+// request presents as a bearer, or 401 as RFC 6750 words it.
+func (s *Server) userInfo(w http.ResponseWriter, r *http.Request) {
+	if s.issuer == nil {
+		http.NotFound(w, r)
+		return
+	}
+	token := ""
+	if scheme, value, found := strings.Cut(r.Header.Get("Authorization"), " "); found && strings.EqualFold(scheme, "Bearer") {
+		token = value
+	}
+	info, err := s.issuer.UserInfo(r.Context(), token)
+	switch {
+	case errors.Is(err, identity.ErrInvalidToken):
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	case err != nil:
+		writeError(w, err)
+		return
+	}
+	answer := apigen.UserInfo{Sub: info.Subject}
+	if info.Name != "" {
+		answer.Name = &info.Name
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// exchangeSessionToken answers RFC 8693's token exchange: the access
+// token of a CLI session for a token signed for one service.
+func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, form url.Values) {
 	// The profile takes none of RFC 8693's other parameters, and
 	// ignoring one would answer a token that is not the one asked for.
 	for _, name := range []string{"scope", "resource", "actor_token", "actor_token_type"} {
