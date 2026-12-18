@@ -39,13 +39,15 @@ gen:
 	$(OAPI_CODEGEN) --config api/cluster-connection-codegen.yaml $(CLUSTER_CONNECTION_SPEC)
 	$(SQLC) generate
 	$(MOCKERY)
+	$(MAKE) -C yjs build
 
 # The output each generator owns, read from its config, since no
 # generator answers "what do I own" and none deletes what it stops
-# producing. The paths are literal rather than globs: a glob expands
+# producing; the Yjs bundle is the one output platform/yjs/build.mjs
+# names (ADR-0338). The paths are literal rather than globs: a glob expands
 # against the working tree, so a deleted generated directory would fall
 # outside it and read as clean (#360).
-GEN_PATHS := $(shell { sed -n 's|^output: ||p' api/oapi-codegen.yaml api/machine-codegen.yaml api/cluster-connection-codegen.yaml; \
+GEN_PATHS := $(shell { echo internal/document/yjs/engine.gen.js; sed -n 's|^output: ||p' api/oapi-codegen.yaml api/machine-codegen.yaml api/cluster-connection-codegen.yaml; \
 	sed -n 's|^        out: ||p' sqlc.yaml; \
 	sed -n 's|^  $(shell sed -n 's/^module //p' go.mod)/\(.*\):$$|\1/mocks|p' .mockery.yaml; } | sort -u)
 

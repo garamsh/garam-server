@@ -1,0 +1,94 @@
+package integration_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/yjs"
+)
+
+// yjsEngine is the engine the platform runs pages' Yjs state on.
+func yjsEngine(t *testing.T) document.Engine {
+	t.Helper()
+	e, err := yjs.New()
+	require.NoError(t, err)
+	return e
+}
+
+// TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchema
+// holds ADR-0338 against the schema: a page written before it had Yjs
+// state is seeded from its body, an editor's pushes become its body and
+// one version a minute, a bot's whole write over the version it read is
+// merged and made one update the editor receives, and a bot that read a
+// version the editor's pushes took over is told to read again.
+func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchema(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "coworklive")
+	engine := yjsEngine(t)
+	store := documentpg.New(w.pool, engine)
+	ada, bot := w.owner.String(), w.sender.String()
+
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Plan", Type: document.NodePage, Body: text("one\n")})
+	require.NoError(t, err)
+
+	joined, err := store.JoinLive(ctx, w.org, page.ID)
+	require.NoError(t, err)
+	assert.Zero(t, joined.Revision)
+	ed, err := engine.Open(joined.Update)
+	require.NoError(t, err)
+	defer ed.Close()
+	got, err := ed.Text()
+	require.NoError(t, err)
+	assert.Equal(t, "one\n", got, "a page without state is seeded from its body")
+
+	first, err := ed.Edit([]document.Op{{Retain: 4}, {Insert: "two\n"}})
+	require.NoError(t, err)
+	pushed, err := store.PushLive(ctx, w.org, ada, page.ID, first)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), pushed.Revision)
+	assert.Equal(t, "one\ntwo\n", pushed.Node.Body)
+	assert.Equal(t, page.Version+1, pushed.Node.Version)
+	readVersion := pushed.Node.Version
+
+	second, err := ed.Edit([]document.Op{{Retain: 8}, {Insert: "three\n"}})
+	require.NoError(t, err)
+	pushed, err = store.PushLive(ctx, w.org, ada, page.ID, second)
+	require.NoError(t, err)
+	versions, err := store.Versions(ctx, w.org, page.ID)
+	require.NoError(t, err)
+	var kept []int
+	for _, v := range versions {
+		kept = append(kept, v.Version)
+	}
+	assert.NotContains(t, kept, readVersion, "the editor's next push within a minute takes over its version")
+	assert.Contains(t, kept, pushed.Node.Version)
+
+	_, err = store.ChangeNode(ctx, w.org, bot, page.ID, document.NodeChange{Body: text("ONE\ntwo\n"), Version: readVersion})
+	require.ErrorIs(t, err, document.ErrConflict, "a bot that read a version taken over reads again")
+
+	changed, err := store.ChangeNode(ctx, w.org, bot, page.ID, document.NodeChange{Body: text("ONE\ntwo\nthree\n"), Version: pushed.Node.Version})
+	require.NoError(t, err)
+	assert.Equal(t, "ONE\ntwo\nthree\n", changed.Body)
+
+	vector, err := ed.StateVector()
+	require.NoError(t, err)
+	missed, err := store.LiveSince(ctx, w.org, page.ID, vector)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), missed.Revision, "the bot's write is one update after the two pushes")
+	require.NoError(t, ed.Apply(missed.Update))
+	got, err = ed.Text()
+	require.NoError(t, err)
+	assert.Equal(t, changed.Body, got)
+
+	todo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Chore", Type: document.NodeTodo})
+	require.NoError(t, err)
+	_, err = store.JoinLive(ctx, w.org, todo.ID)
+	assert.ErrorIs(t, err, document.ErrNotLive)
+	_, err = store.PushLive(ctx, w.org, ada, page.ID, []byte{0xff})
+	assert.ErrorIs(t, err, document.ErrLiveUpdate)
+}

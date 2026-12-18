@@ -7,17 +7,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 )
 
-// Store keeps the organizations' Cowork nodes.
+// Store keeps the organizations' Cowork nodes. Its engine holds the
+// Yjs state of pages and canvases (ADR-0338).
 type Store struct {
-	pool *pgxpool.Pool
-	q    *db.Queries
+	pool   *pgxpool.Pool
+	q      *db.Queries
+	engine document.Engine
 }
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store whose live editing runs on
+// engine.
+func New(pool *pgxpool.Pool, engine document.Engine) *Store {
+	return &Store{pool: pool, q: db.New(pool), engine: engine}
+}
 
 func uuidString(u pgtype.UUID) string {
 	if !u.Valid {

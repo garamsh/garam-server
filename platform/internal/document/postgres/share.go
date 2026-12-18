@@ -679,7 +679,7 @@ func (s *Store) ChangeShared(ctx context.Context, recipient, share, body string,
 			if err != nil {
 				return err
 			}
-			if _, err := change(ctx, q, org, recipient, cur, document.NodeChange{Body: &body, Version: version}, ""); err != nil {
+			if _, err := s.changeHeld(ctx, q, org, recipient, cur, document.NodeChange{Body: &body, Version: version}, ""); err != nil {
 				return err
 			}
 		} else {

@@ -345,7 +345,7 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 			return err
 		}
 		body := document.AppendLine(page.Body, document.ActionItemLine(out))
-		_, err = change(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
+		_, err = s.changeHeld(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
 		return err
 	})
 	return out, err

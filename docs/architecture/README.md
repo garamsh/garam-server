@@ -2661,3 +2661,11 @@ ADRs:
   registered keys and short tokens (0184, 0192); words and settings
   follow mvmd ADR 0125; supersedes in part 0100, 0102, 0138 and 0192
   decision 5; accepted, unbuilt (garam#2955)
+- [0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md)
+  — a page's and a canvas's content is a Yjs `Y.Text` kept in
+  `cowork_live_states` and `cowork_live_updates`, folded after 200
+  updates; Go runs the Yjs reference bundled into goja, as the desktop
+  does; editors exchange updates and catch up by state vector, and a
+  whole text written over a version is merged by `rebase`, then made
+  one update; an editor's pushes make a version a minute; nodes are
+  seeded on first use; accepted (garam#2960)

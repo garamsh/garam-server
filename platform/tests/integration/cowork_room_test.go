@@ -22,7 +22,7 @@ import (
 func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkroom")
-	store := documentpg.New(w.pool)
+	store := documentpg.New(w.pool, yjsEngine(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
