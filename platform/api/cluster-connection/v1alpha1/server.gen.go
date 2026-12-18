@@ -153,6 +153,12 @@ type Report struct {
 
 	// ObservedAt When the client observed the view
 	ObservedAt time.Time `json:"observedAt"`
+
+	// Usage The egress gateway's events the client took and no accepted report carried, oldest first (REP-14, release 0.12.0). The one member of a report that is not the whole view. A server keeps an event once by its source and id.
+	Usage *[]UsageEvent `json:"usage,omitempty"`
+
+	// UsageDropped The events the client dropped, oldest first, since the last report the server accepted, because it held more than it could (REP-14).
+	UsageDropped *int `json:"usageDropped,omitempty"`
 }
 
 // ReportedObject defines model for ReportedObject.
@@ -204,6 +210,55 @@ type TrustPolicySpec struct {
 		Identities *[]string `json:"identities,omitempty"`
 	} `json:"notation,omitempty"`
 	RequireSignature *bool `json:"requireSignature,omitempty"`
+}
+
+// UsageData defines model for UsageData.
+type UsageData struct {
+	// DeclarationId The declaration identifier of the garam-owned Bot whose workspace the event names.
+	DeclarationId string `json:"declarationId"`
+
+	// InputTokens Usage: the tokens of the requests.
+	InputTokens *int `json:"inputTokens,omitempty"`
+
+	// Limit Limit: the limit the request was refused at.
+	Limit any `json:"limit,omitempty"`
+
+	// Model Display data (REP-9).
+	Model string `json:"model"`
+
+	// OutputTokens Usage: the tokens of the answers.
+	OutputTokens *int `json:"outputTokens,omitempty"`
+
+	// Refused Usage: the requests refused for the model or a limit.
+	Refused *int `json:"refused,omitempty"`
+
+	// Requests Usage: the requests the gateway carried.
+	Requests *int `json:"requests,omitempty"`
+
+	// RetryAfter Limit: until when the limit refuses.
+	RetryAfter *time.Time `json:"retryAfter,omitempty"`
+
+	// Route The model route (the gateway's secret) the requests went through. Display data (REP-9).
+	Route string `json:"route"`
+}
+
+// UsageEvent One CloudEvent of the cluster's egress gateway (garamsh/sluice ADR 0006), with its workspace named as the Bot it runs (REP-14). A server ignores an item of a type it does not know.
+type UsageEvent struct {
+	Data UsageData `json:"data"`
+
+	// Id The event's id, unique for its source.
+	Id string `json:"id"`
+
+	// Source The event's source, as the gateway sent it.
+	Source string `json:"source"`
+
+	// Time The usage's minute, or when the limit refused a request.
+	Time time.Time `json:"time"`
+
+	// Type sh.garam.sluice.llm.usage, a workspace's use of one model route for one model in one minute, or sh.garam.sluice.llm.limit, a request refused at one of the route's limits.
+	//
+	// Example: sh.garam.sluice.llm.usage
+	Type string `json:"type"`
 }
 
 // Throttled defines model for Throttled.

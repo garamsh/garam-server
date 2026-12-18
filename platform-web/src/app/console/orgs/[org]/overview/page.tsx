@@ -140,6 +140,19 @@ function eventSentence(event: OrgEvent, t: Translate): string {
         who,
         subject: event.detail,
       });
+    case "bot_model_limit": {
+      // detail is `<route> <model> <limit>` (garam#3103).
+      const [route = "", model = "", limit = ""] = event.detail.split(" ");
+      return t("admin.overview.eventBotModelLimit", {
+        who,
+        model,
+        route,
+        limit:
+          limit === "tokensPerDay"
+            ? t("botModelUsage.limitName.tokens")
+            : t("botModelUsage.limitName.requests"),
+      });
+    }
   }
 }
 

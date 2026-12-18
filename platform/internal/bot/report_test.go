@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -138,7 +139,13 @@ type reports struct {
 	placed map[string]bool
 	asked  []string
 	kept   *bot.Report
+	usage  []connection.UsageEvent
 	err    error
+}
+
+func (s *reports) KeepUsage(_ context.Context, _ grn.GRN, events []connection.UsageEvent) error {
+	s.usage = append(s.usage, events...)
+	return nil
 }
 
 func (s *reports) PlacedDeclarationIDs(_ context.Context, g grn.GRN, ids []string) (map[string]bool, error) {
@@ -225,4 +232,51 @@ func TestReport_IsBoundedPerInstance(t *testing.T) {
 	assert.ErrorAs(t, svc.Report(context.Background(), reporter, r), &exceeded)
 	other := grn.New("acme", app.InstanceType, "0000000000000001")
 	assert.NoError(t, svc.Report(context.Background(), other, r), "the control: another record has its own bound")
+}
+
+// withUsage is report carrying items as its usage (REP-14).
+func withUsage(items ...string) string {
+	return strings.Replace(report, `"objects":[`, `"usage":[`+strings.Join(items, ",")+`],"objects":[`, 1)
+}
+
+// usageItem is a gateway usage event e of declaration id.
+func usageItem(e, id string, requests int) string {
+	b, _ := json.Marshal(map[string]any{"id": e, "source": "/sluice/node-a", "type": connection.UsageTypeLLMUsage,
+		"time": "2026-11-24T11:59:00Z", "data": map[string]any{"declarationId": id, "route": "anthropic",
+			"model": "claude-sonnet", "requests": requests, "inputTokens": 10 * requests}})
+	return string(b)
+}
+
+func TestParseReport_RefusesMalformedUsageAndDropsUnknownTypes(t *testing.T) {
+	unknown := `{"id":"e-9","source":"/sluice/node-a","type":"sh.garam.sluice.dns.refused","time":"2026-11-24T11:59:00Z","data":{}}`
+	r, err := bot.ParseReport([]byte(withUsage(usageItem("e-1", "decl-a", 2), unknown)))
+	require.NoError(t, err)
+	require.Len(t, r.Usage, 1, "an event of a type garam does not know is ignored")
+	assert.Equal(t, "e-1", r.Usage[0].ID)
+
+	for name, item := range map[string]string{
+		"no id":           usageItem("", "decl-a", 1),
+		"no declaration":  usageItem("e-1", "", 1),
+		"a count below 0": usageItem("e-1", "decl-a", -1),
+	} {
+		_, err := bot.ParseReport([]byte(withUsage(item)))
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), name)
+	}
+}
+
+// TestReport_KeepsUsageOfPlacedDeclarationsApartFromTheReport holds
+// REP-14 with REP-8: the events of a declaration placed on the record
+// are kept, another record's are not, and the kept report holds none.
+func TestReport_KeepsUsageOfPlacedDeclarationsApartFromTheReport(t *testing.T) {
+	r, err := bot.ParseReport([]byte(withUsage(usageItem("e-1", "decl-a", 2), usageItem("e-2", "decl-theirs", 4))))
+	require.NoError(t, err)
+	store := &reports{placed: map[string]bool{"decl-a": true}}
+	svc := bot.NewService(nil, nil, store, nil, bot.Config{})
+
+	require.NoError(t, svc.Report(context.Background(), reporter, r))
+
+	require.Len(t, store.usage, 1)
+	assert.Equal(t, "e-1", store.usage[0].ID)
+	assert.Empty(t, store.kept.Usage, "the kept report carries no usage")
+	assert.Contains(t, store.asked, "decl-theirs", "usage's declarations are asked after with the rest")
 }

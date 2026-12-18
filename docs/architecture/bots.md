@@ -283,6 +283,17 @@ connector is `garamsh/garam-bot-operator`'s interface
   `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
 
+- **An org bot's model usage is kept as its cluster's connector
+  reports it, as information** ([ADR-0341](./adr/0341-garam-keeps-each-model-usage-event-a-clusters-connector-reports-once-for-a-bot-placed-on-it-and-shows-the-months-totals-as-information.md), garam#3103).
+  Each event a report's `usage` carries (cluster-connection REP-14) is
+  kept once by instance, source and id in `bot_model_usage` (migration
+  000154), only for a `Bot` declaration placed on the reporting
+  instance, apart from the report. `getBotModelUsage` answers the
+  month's totals per bot, route and model; a limit reached is the
+  organization's `bot_model_limit` event; the bot's page shows the
+  usage in the desktop's words (ADR-0304). Nothing garam decides reads
+  the counts.
+
 - **A bot works in Cowork through fifteen hub tools**, a bot of the
   owner's in the personal Cowork on its PC as a participant, a bot
   registered with an organization in that organization's Cowork as

@@ -6,12 +6,14 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -47,6 +49,29 @@ func (s *Store) KeepReport(ctx context.Context, g grn.GRN, r bot.Report) error {
 	})
 	// A record deleted meanwhile breaks the foreign key.
 	return pgxerr.Classify(err, "keep report", app.ErrInstanceNotFound, nil)
+}
+
+// KeepUsage keeps each of events once by g, its source and its id,
+// where it names a Bot declaration placed on g (REP-14, REP-8).
+func (s *Store) KeepUsage(ctx context.Context, g grn.GRN, events []connection.UsageEvent) error {
+	for _, e := range events {
+		p := db.KeepModelUsageParams{
+			InstanceGrn: g.String(), Source: e.Source, EventID: e.ID, BotID: e.Data.DeclarationID,
+			At: pgxtype.Timestamptz(e.Time), Route: e.Data.Route, Model: e.Data.Model,
+			Requests: e.Data.Requests, InputTokens: e.Data.InputTokens, OutputTokens: e.Data.OutputTokens,
+			Refused: e.Data.Refused,
+		}
+		if e.Type == connection.UsageTypeLLMLimit {
+			p.LimitKind = pgtype.Text{String: e.Data.Limit, Valid: true}
+			if e.Data.RetryAfter != nil {
+				p.RetryAfter = pgxtype.Timestamptz(*e.Data.RetryAfter)
+			}
+		}
+		if _, err := s.q.KeepModelUsage(ctx, p); err != nil {
+			return pgxerr.Classify(err, "keep model usage", app.ErrInstanceNotFound, nil)
+		}
+	}
+	return nil
 }
 
 // LatestReport reads g's kept report.

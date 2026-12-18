@@ -2669,3 +2669,11 @@ ADRs:
   whole text written over a version is merged by `rebase`, then made
   one update; an editor's pushes make a version a minute; nodes are
   seeded on first use; accepted (garam#2960)
+- [0341](./adr/0341-garam-keeps-each-model-usage-event-a-clusters-connector-reports-once-for-a-bot-placed-on-it-and-shows-the-months-totals-as-information.md)
+  — each LLM usage and limit event a cluster's connector reports
+  (cluster-connection REP-14) is kept once by instance, source and id
+  in `bot_model_usage`, for a Bot declaration placed on the instance
+  alone; `getBotModelUsage` answers the month's totals per bot, route
+  and model; a limit reached is the organization's `bot_model_limit`
+  event, a usage minute is not; the bot's page shows the usage as
+  information in the desktop's words (0304); accepted (garam#3103)

@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -17,6 +18,10 @@ type ReportStore interface {
 	// KeepReport replaces g's kept report with r where r was observed
 	// after it, and otherwise keeps the one there is (REP-5).
 	KeepReport(ctx context.Context, g grn.GRN, r Report) error
+	// KeepUsage keeps each of events g's connector reported once by its
+	// source and id, where it names a Bot declaration placed on g
+	// (REP-14, REP-8), and ignores the rest.
+	KeepUsage(ctx context.Context, g grn.GRN, events []connection.UsageEvent) error
 	// LatestReport answers what garam holds of g's reports.
 	LatestReport(ctx context.Context, g grn.GRN) (KeptReport, error)
 }

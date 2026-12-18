@@ -53,6 +53,60 @@ func (q *Queries) AppendDeclarationChange(ctx context.Context, arg AppendDeclara
 	return err
 }
 
+const botModelUsageThisMonth = `-- name: BotModelUsageThisMonth :many
+SELECT bot_id, route, model,
+       sum(requests)::bigint AS requests, sum(input_tokens)::bigint AS input_tokens,
+       sum(output_tokens)::bigint AS output_tokens, sum(refused)::bigint AS refused,
+       count(limit_kind)::bigint AS limits,
+       max(at) FILTER (WHERE limit_kind IS NOT NULL)::timestamptz AS last_limit_at
+FROM bot_model_usage
+WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+GROUP BY bot_id, route, model
+ORDER BY bot_id, route, model
+`
+
+type BotModelUsageThisMonthRow struct {
+	BotID        string
+	Route        string
+	Model        string
+	Requests     int64
+	InputTokens  int64
+	OutputTokens int64
+	Refused      int64
+	Limits       int64
+	LastLimitAt  pgtype.Timestamptz
+}
+
+func (q *Queries) BotModelUsageThisMonth(ctx context.Context, orgGrn string) ([]BotModelUsageThisMonthRow, error) {
+	rows, err := q.db.Query(ctx, botModelUsageThisMonth, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotModelUsageThisMonthRow
+	for rows.Next() {
+		var i BotModelUsageThisMonthRow
+		if err := rows.Scan(
+			&i.BotID,
+			&i.Route,
+			&i.Model,
+			&i.Requests,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.Refused,
+			&i.Limits,
+			&i.LastLimitAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const botRecordExists = `-- name: BotRecordExists :one
 SELECT EXISTS (SELECT 1 FROM bots WHERE grn = $1) AS held
 `
@@ -402,6 +456,62 @@ func (q *Queries) InstanceExists(ctx context.Context, grn string) (string, error
 	var grn_2 string
 	err := row.Scan(&grn_2)
 	return grn_2, err
+}
+
+const keepModelUsage = `-- name: KeepModelUsage :execrows
+
+INSERT INTO bot_model_usage (instance_grn, source, event_id, org_grn, bot_id, period, at, route, model,
+                             requests, input_tokens, output_tokens, refused, limit_kind, retry_after, received_at)
+SELECT i.grn, $1, $2, i.org_grn, d.id,
+       date_trunc('month', $3::timestamptz AT TIME ZONE 'UTC')::date, $3,
+       $4, $5, $6, $7,
+       $8, $9, $10, $11, now()
+FROM instances i
+JOIN bot_declarations d ON d.instance_grn = i.grn AND d.id = $12 AND d.kind = 'Bot'
+WHERE i.grn = $13
+ON CONFLICT (instance_grn, source, event_id) DO NOTHING
+`
+
+type KeepModelUsageParams struct {
+	Source       string
+	EventID      string
+	At           pgtype.Timestamptz
+	Route        string
+	Model        string
+	Requests     int64
+	InputTokens  int64
+	OutputTokens int64
+	Refused      int64
+	LimitKind    pgtype.Text
+	RetryAfter   pgtype.Timestamptz
+	BotID        string
+	InstanceGrn  string
+}
+
+// The egress gateway's usage and limit events an instance's connector
+// reported (garam#3103, REP-14). An event is kept once by the instance,
+// its source and its id, and only where it names a Bot declaration
+// placed on the instance (REP-8); none answers zero rows.
+func (q *Queries) KeepModelUsage(ctx context.Context, arg KeepModelUsageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepModelUsage,
+		arg.Source,
+		arg.EventID,
+		arg.At,
+		arg.Route,
+		arg.Model,
+		arg.Requests,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.Refused,
+		arg.LimitKind,
+		arg.RetryAfter,
+		arg.BotID,
+		arg.InstanceGrn,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const keepReport = `-- name: KeepReport :execrows
