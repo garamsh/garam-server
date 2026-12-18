@@ -287,11 +287,11 @@ fails without them:
   the proxy that carries `/api/*` imports it. `site.apiUrl` is the same
   address for the site, on the same terms (`site-web/src/lib/garam.ts`).
 - `web.siteUrl` and `site.consoleUrl` — where each app sends a visitor
-  to the other (ADR-0131): the console sends a visitor without a
-  session to the site's `/handoff`, and the site sends the code it
-  hands back, and every address under `/console`, to the console. Both
-  are read when a request arrives, so the published images name no
-  deployment's hosts.
+  to the other: the site sends every address under `/console` to the
+  console, and the console names its own origin to the issuer, whose
+  web client it is, by `site.consoleUrl` rendered on it as
+  `GARAM_CONSOLE_URL` (garam ADR-0340). Both are read when a request
+  arrives, so the published images name no deployment's hosts.
 - `site.releasesUrl` and `site.signingKeyFingerprint` — where the
   download page reads the release list from (the release storage's
   address, with `index.json` under it) and the package signing key's
@@ -302,9 +302,9 @@ fails without them:
   issue that publishes the fingerprint.
 
 **Each app holds a host-only session.** A person signs in on the site,
-and the console is handed a session of its own on its host by a
-one-time code (ADR-0131), so the chart sets no cookie domain and the
-two hosts need not share a parent.
+and the console signs in as the issuer's web client and holds a session
+of its own on its host (garam ADR-0340), so the chart sets no cookie
+domain and the two hosts need not share a parent.
 
 **Each image carries the account it declares**, as `runAsUser` and
 `runAsGroup` under `image.server`, `image.web`, `image.site` and
@@ -843,6 +843,13 @@ until it is named states what each requires.
   - no signing key file on the workload. The binary only logs this and
     leaves the issuer off, which a deployment that named an issuer has
     not asked for, so the render refuses it.
+
+  The binary also takes http on a localhost name, which
+  `deploy/local` serves its site on; the render refuses it.
+  With the issuer, `serve api` gets `GARAM_IDENTITY_CLIENTS`: the
+  console, a web client returning to `<site.consoleUrl>/auth/callback`,
+  and the desktop app, a native client returning to
+  `http://127.0.0.1/callback` on any port (garam ADR-0340).
 - **`identity.secondKey`** renders `GARAM_IDENTITY_SECOND_KEY_FILE`
   from `file` and, where set, `GARAM_IDENTITY_SECOND_KEY_UNTIL` from
   `until` on `serve api` and `serve machine`, beside

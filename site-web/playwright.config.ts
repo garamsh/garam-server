@@ -80,6 +80,7 @@ export default defineConfig({
         HOSTNAME: "127.0.0.1",
         PORT: portOf(consoleApp),
         GARAM_SITE_URL: BASE_URL,
+        GARAM_CONSOLE_URL: CONSOLE_URL,
       },
       url: `http://127.0.0.1:${portOf(consoleApp)}/healthz`,
       reuseExistingServer: false,

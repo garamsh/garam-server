@@ -21,7 +21,7 @@ describe("Apple sign-in button", () => {
   });
 
   it("carries the return path in the form body, not the URL", () => {
-    render(<AppleSignInButton returnPath="/console/invitations/tok-1" />);
+    render(<AppleSignInButton next="/console/invitations/tok-1" />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
@@ -32,15 +32,18 @@ describe("Apple sign-in button", () => {
     ).toHaveValue("/console/invitations/tok-1");
   });
 
-  it("names the app the sign-in is for in the form body", () => {
-    render(<AppleSignInButton app="console" returnPath="/console/acme" />);
+  it("carries the authorization request the sign-in continues to in the form body", () => {
+    const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
+    render(<AppleSignInButton next={authorize} />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
       .closest("form");
-    expect(form?.querySelector('input[type="hidden"][name="app"]')).toHaveValue(
-      "console",
-    );
+    expect(
+      form?.querySelector('input[type="hidden"][name="next"]'),
+    ).toHaveValue(authorize);
+    // No app is named: the landing is the whole of what the form carries.
+    expect(form?.querySelector('input[name="app"]')).toBeNull();
   });
 
   it("draws Apple's own logo files for the black and the white button", () => {

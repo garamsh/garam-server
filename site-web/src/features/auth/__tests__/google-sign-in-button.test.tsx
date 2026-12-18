@@ -18,7 +18,7 @@ describe("Google sign-in button", () => {
   });
 
   it("carries the return path in the form body, not the URL", () => {
-    render(<GoogleSignInButton returnPath="/console/invitations/tok-1" />);
+    render(<GoogleSignInButton next="/console/invitations/tok-1" />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Google" })
@@ -29,15 +29,18 @@ describe("Google sign-in button", () => {
     ).toHaveValue("/console/invitations/tok-1");
   });
 
-  it("names the app the sign-in is for in the form body", () => {
-    render(<GoogleSignInButton app="console" returnPath="/console/acme" />);
+  it("carries the authorization request the sign-in continues to in the form body", () => {
+    const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
+    render(<GoogleSignInButton next={authorize} />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Google" })
       .closest("form");
-    expect(form?.querySelector('input[type="hidden"][name="app"]')).toHaveValue(
-      "console",
-    );
+    expect(
+      form?.querySelector('input[type="hidden"][name="next"]'),
+    ).toHaveValue(authorize);
+    // No app is named: the landing is the whole of what the form carries.
+    expect(form?.querySelector('input[name="app"]')).toBeNull();
   });
 
   it("renders Google's own button asset for the light and dark themes", () => {

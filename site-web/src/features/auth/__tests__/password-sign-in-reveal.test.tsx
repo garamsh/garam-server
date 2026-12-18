@@ -67,7 +67,7 @@ describe("password sign-in reveal", () => {
     const user = userEvent.setup();
     render(
       <Navigation>
-        <PasswordSignInReveal returnPath="/console" />
+        <PasswordSignInReveal next="/console" />
       </Navigation>,
     );
     await user.click(
@@ -78,9 +78,7 @@ describe("password sign-in reveal", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(
-      await screen.findByText(
-        "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-      ),
+      await screen.findByText("NEXT_REDIRECT:/console"),
     ).toBeInTheDocument();
   });
 

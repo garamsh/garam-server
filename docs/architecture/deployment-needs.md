@@ -160,6 +160,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_POLICY_ADDR` | no | no policy delivery, and no request that changes a membership waits for one; when set, the three below are required (`policy_delivery.go:127-151`) |
 | `GARAM_POLICY_CA_FILE`, `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER` | with the address | see above; the key is loaded at start (`policy_delivery.go:175`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
+| `GARAM_IDENTITY_CLIENTS` | no | no client signs in by the authorization code, the console and the desktop app included, and `/oauth/authorize` refuses every request as an unknown client; the chart renders it with the issuer (`platform/internal/identity/clients.go`; garam ADR-0340) |
 | `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
 | `GARAM_DEFAULT_CLUSTER` | no | `false`: the default cluster is off, so an organization is written without its installation and instance and the routes answer any made before as not there (garam root ADR-0325); an unparsable value is refused (`default_cluster.go`, `defaultClusterOn`) |
@@ -322,8 +323,9 @@ job.
 |---|---|---|
 | `GARAM_API_URL` | yes | the schema fails when the proxy module loads, which is the first request; the process stays up and every request, probes included, answers 500 (`env.ts:9-12`, [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)) |
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
+| `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
 
-- Both are read when a request arrives and not at build
+- All three are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
@@ -336,8 +338,11 @@ job.
   [ADR-0023](./adr/0023-web-probes.md)).
 - **Calls.** The api, at `GARAM_API_URL`, for `/api/*` with the `/api`
   segment dropped (`proxy.ts:18-21`), and, in `/console`, the
-  backend's `/v1/me` to verify a session (`proxy.ts:24-30`); it sends a
-  visitor without a session to the site (`proxy.ts:44-62`).
+  backend's `/v1/me` to verify a session (`proxy.ts:24-30`); a visitor
+  without a session signs it in as the issuer's `web` client
+  `console`, and its server reads the issuer's discovery document, key
+  set and token endpoint at `GARAM_API_URL` (`src/lib/oidc.ts`, garam
+  ADR-0340).
 - **Before start.** Nothing is read: the probes read nothing of the api
   ([ADR-0023](./adr/0023-web-probes.md)). The local stack starts it
   after the api is healthy (`deploy/local/docker-compose.yml:208-210`),
@@ -440,9 +445,9 @@ leave the cluster.
 | Name | Behind it | What must agree with it |
 |---|---|---|
 | The site | `garam/site`, port 3000, behind a TLS-terminating proxy; `/api/*` reaches the api | `GARAM_SITE_URL` on the console; `GOOGLE_REDIRECT_URL` where Google sign-in is on |
-| The console | `garam/console`, port 3000; `/api/*` reaches the api | `GARAM_CONSOLE_URL` on the site |
+| The console | `garam/console`, port 3000; `/api/*` reaches the api | `GARAM_CONSOLE_URL` on the site and the console; the `console` client's redirect URI `<console>/auth/callback` in `GARAM_IDENTITY_CLIENTS` |
 | The machine listener | `serve machine`, port 8443, TLS terminated by the process | `GARAM_MACHINE_ISSUER`, an https origin with no path and no trailing slash; the certificate named by `GARAM_MACHINE_TLS_CERT_FILE` and the root in `GARAM_MACHINE_SERVER_ROOT_FILE` |
-| The identity issuer | `serve api` and `serve machine` serving the issuer's four operations | `GARAM_IDENTITY_ISSUER`, exactly `https://<host>/api`, lowercase host, no empty port, no trailing slash (`platform/internal/identity/issuer.go:76-92`); and `GARAM_POLICY_TOKEN_ISSUER`, which where both are set must equal it, as must the policy service's `POLICY_TOKEN_ISSUER` ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
+| The identity issuer | `serve api` and `serve machine` serving the issuer's four operations | `GARAM_IDENTITY_ISSUER`, exactly `https://<host>/api`, lowercase host, no empty port, no trailing slash, or `http` for a `localhost` or `.localhost` host (`platform/internal/identity/issuer.go`); the site's origin with `/api`, where the browser reaches the authorization endpoint; and `GARAM_POLICY_TOKEN_ISSUER`, which where both are set must equal it, as must the policy service's `POLICY_TOKEN_ISSUER` ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
 | The token endpoint | `serve machine`'s `/oauth/token` | `GARAM_MACHINE_TOKEN_URL`, an absolute https URL that ends `/oauth/token` where the service-keys file or the JWKS URLs are set (`identity.go:110-121`, `platform/internal/operator/assertion.go:118-137`); the introspection address an assertion names is this value with `/oauth/token` replaced ([deployment-contract.md](./deployment-contract.md) §The identity issuer is off until it is named) |
 
 - The browser API's root, without a prefix, is the web apps'

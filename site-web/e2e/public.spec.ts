@@ -50,7 +50,17 @@ test.describe("signed out", () => {
   }) => {
     await page.goto("/console/orgs");
 
-    await expect(page).toHaveURL("/login?next=%2Fconsole%2Forgs");
+    // The console asks the issuer to sign it in, and the issuer, finding
+    // no one signed in, sends the visitor here continuing to that
+    // request, which carries where they were going (garam ADR-0340).
+    await expect(page).toHaveURL(/\/login\?continue=/);
+    const continueTo = new URL(page.url()).searchParams.get("continue") ?? "";
+    expect(continueTo).toMatch(/^\/api\/oauth\/authorize\?/);
+    expect(
+      new URLSearchParams(continueTo.slice(continueTo.indexOf("?"))).get(
+        "next",
+      ),
+    ).toBe("/console/orgs");
     await expect(
       page.getByRole("heading", { name: "Sign in to garam", exact: true }),
     ).toBeVisible();

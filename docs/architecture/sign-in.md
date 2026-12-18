@@ -39,30 +39,27 @@ identifier space, which a provider subject may not claim, so a password
 account and a provider account can never resolve to one user row.
 
 Every cookie the api sets is host-only (ADR-0131). A person signs in
-on the site, and another of garam's apps is handed a session of its
-own: the site asks `POST /v1/auth/handoff` for a one-time code bound to a
-state the app drew and holds in a cookie, and the app's server redeems
-it through `POST /v1/auth/handoff/redeem` with that state
-(`platform/internal/api/handoff.go`). A code lives one minute, redeems
-once, and is issued only on a browser's session, never on a bearer.
+on the site, and another of garam's apps signs in as a client of the
+issuer, by the authorization code below (garam ADR-0340): the console
+as the `web` client `console`, from its server
+(`platform-web/src/lib/oidc.ts`), and the desktop app as the `native`
+client `desktop`. A return path is a console path, or the issuer's
+authorization request (`/api/oauth/authorize?…`) the site's `/login`
+was sent with as `continue`, under the rule
+`lib/platform-sdk-ts/src/return-path.ts` and
+`platform/internal/api/return_path.go` both hold and
+`api/return-path-vectors.json` tests. A sign-in on the site lands on
+`continue`: a provider sign-in holds it with its state, and a password
+sign-in redirects to it. The console path that request carries as
+`next` is read only to name an invitation and carry it to `/register`
+(`site-web/src/lib/sign-in-target.ts`). Registering lands in the
+organization the invitation joined, unless `continue` is another
+client's than the console's, which it lands on instead.
 
-The handoff's client is a fixed list of one, the console
-([ADR-0245](./adr/0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md)).
-An app is named by an identifier and never by an origin:
-`lib/platform-sdk-ts/src/handoff.ts` holds the list, and the site maps
-each identifier to `GARAM_CONSOLE_URL` (`site-web/src/lib/app-url.ts`).
-One off the list is refused. A return path is a path on the app it is
-for, under the rule `lib/platform-sdk-ts/src/return-path.ts` and
-`platform/internal/api/return_path.go` both hold. A sign-in carries the
-app through `/login`: a provider sign-in holds the destination with its
-state, and a password sign-in goes to the app's origin. Either way the
-app starts the handoff again, and this time the site has a session to
-hand. `/register` stays the console's.
-
-The session a redemption creates records the sign-in it came from
-(`sessions.handed_off_from`) and expires with it, and signing out or
+A `web` client's session records the sign-in it came from
+(`sessions.signed_in_from`) and expires with it, and signing out or
 revoking any session of that family deletes the sign-in, which takes
-every handed-off session with it.
+every client session opened from it with it.
 
 A wrong password and a username no credential belongs to are one
 refusal, in message and in the work done: the second verifies against a
@@ -91,12 +88,16 @@ the test image's included.
 ## Signing a client in by the authorization code
 
 garam's issuer signs its registered clients in by OpenID Connect's
-authorization code with PKCE (garam ADR 0340), which replaces the
-handoff above once the site and the console move to it (#3107) and the
-desktop app does (#3108). `platform/internal/identity/code_flow.go`
-holds the flow; `GARAM_IDENTITY_CLIENTS` the clients
+authorization code with PKCE (garam ADR 0340).
+`platform/internal/identity/code_flow.go` holds the flow;
+`GARAM_IDENTITY_CLIENTS` the clients
 ([deployment-contract.md](./deployment-contract.md) §The identity
-issuer is off until it is named).
+issuer is off until it is named). The issuer is an https URL, except
+that `http` is taken for a `localhost` or `.localhost` host, the one
+rule `ParseIssuer` and a web client's redirect URI share
+(`platform/internal/identity/clients.go`), so the local stack's
+issuer, `http://garam.localhost:3001/api`, is the site's origin; the
+chart renders https alone.
 
 - **Authorization.** `GET /oauth/authorize` under the issuer, which is
   the site's origin with `/api`, so it reads the site's `garam_session`
@@ -111,8 +112,8 @@ issuer is off until it is named).
   row before comparing anything, so a code buys one answer and a
   wrong verifier spends it.
 - **What it opens.** A `web` client's session is one more session of
-  the sign-in (`sessions.handed_off_from`), ending with it, as a
-  handed-off one does, with no refresh token. A `native` client's is a
+  the sign-in (`sessions.signed_in_from`), ending with it, with no
+  refresh token. A `native` client's is a
   session of kind `cli`, named for the client, with the CLI's token
   lifetimes, refreshed at `POST /oauth/token` under `refresh_token`.
 - **What it answers.** `access_token` is the session's token. The ID

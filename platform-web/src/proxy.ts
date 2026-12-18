@@ -4,10 +4,10 @@ import {
   RETURN_PATH_HEADER,
   withReturnPath,
 } from "@garam/platform-sdk-ts/return-path";
-import { HANDOFF_START_PATH } from "@garam/platform-sdk-ts/handoff";
 import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 
 import { env } from "@/env";
+import { SIGN_IN_PATH } from "@/lib/sign-in-path";
 
 /**
  * Answers `/api/*` from the backend at `GARAM_API_URL`, with the `/api`
@@ -22,15 +22,16 @@ function apiRewrite(pathname: string, search: string) {
 
 /**
  * Sends visitors without a session cookie to sign in before the console
- * shell renders. The session cookie is host-only (ADR-0131), so signing
- * in is a handoff from the site, which `HANDOFF_START_PATH` starts. This
- * is a fast path, not the authorization gate: a cookie may be expired or
- * revoked, so `/console` verifies the session against the backend's
- * `/me` and starts the same handoff when it is refused.
+ * shell renders. The session cookie is host-only (ADR-0131), so the
+ * console signs in as the issuer's web client (garam ADR-0340), which
+ * `SIGN_IN_PATH` starts. This is a fast path, not the authorization
+ * gate: a cookie may be expired or revoked, so `/console` verifies the
+ * session against the backend's `/me` and starts the same sign-in when
+ * it is refused.
  *
- * The address asked for travels through the handoff as its return path,
- * so signing in — or registering from an invitation — lands where the
- * visitor was going rather than on the console's front page.
+ * The address asked for travels through the sign-in as its return
+ * path, so signing in — or registering from an invitation — lands where
+ * the visitor was going rather than on the console's front page.
  *
  * `/login` and `/register` were this app's until the site took them,
  * so a bookmark of either is sent on with its query, and this host's
@@ -57,7 +58,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
   return NextResponse.redirect(
-    new URL(withReturnPath(HANDOFF_START_PATH, pathname + search), request.url),
+    new URL(withReturnPath(SIGN_IN_PATH, pathname + search), request.url),
   );
 }
 

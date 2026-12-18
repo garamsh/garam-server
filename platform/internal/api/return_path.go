@@ -9,33 +9,31 @@ import (
 // apps' own rule and the oauth_states column check use.
 const maxReturnPath = 2048
 
-// The apps the site hands a sign-in to (ADR-0135), as the login form
-// names them. A form naming none is the console's.
-const appConsole = "console"
+// authorizePrefix is what an authorization request of the issuer
+// starts with on the site, which the site's sign-in continues to
+// (garam ADR 0340): its endpoint under /api, with a query.
+const authorizePrefix = "/api/oauth/authorize?"
 
-// safeReturnPath answers path where it is one a login for app may land
-// on: an absolute path with no host, inside the console for the
-// console, valid UTF-8 of at most maxReturnPath bytes, with no
+// defaultReturnPath is where a sign-in lands without a return path.
+const defaultReturnPath = "/console"
+
+// safeReturnPath answers path where a sign-in may land on it: the
+// console or a path below it, or an authorization request of the
+// issuer; valid UTF-8 of at most maxReturnPath bytes, with no
 // backslash a browser reads as a slash, no control character a browser
 // drops, and no dot segment a browser resolves — any of which can carry
-// a path off its app or to another origin. It is the rule
-// garam's `lib/platform-sdk-ts/src/return-path.ts` applies to the
-// password sign-in, held here for the provider sign-in, whose redirect
-// this process writes; garam's `api/return-path-vectors.json`, read at
-// the version go.mod pins, is the table both are tested against.
-func safeReturnPath(app, path string) (string, bool) {
+// a path to another origin. It is the rule garam's
+// `lib/platform-sdk-ts/src/return-path.ts` applies to the password
+// sign-in as `safeLandingPath`, held here for the provider sign-in,
+// whose redirect this process writes; garam's
+// `api/return-path-vectors.json`, read at the version go.mod pins, is
+// the table both are tested against.
+func safeReturnPath(path string) (string, bool) {
 	if len(path) > maxReturnPath || !utf8.ValidString(path) {
 		return "", false
 	}
-	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
-		return "", false
-	}
-	switch app {
-	case appConsole:
-		if path != "/console" && !strings.HasPrefix(path, "/console/") {
-			return "", false
-		}
-	default:
+	if path != defaultReturnPath && !strings.HasPrefix(path, defaultReturnPath+"/") &&
+		!strings.HasPrefix(path, authorizePrefix) {
 		return "", false
 	}
 	if strings.ContainsFunc(path, func(r rune) bool {
@@ -49,29 +47,14 @@ func safeReturnPath(app, path string) (string, bool) {
 	return path, true
 }
 
-// loginDestination is where on the site a provider sign-in for app
-// lands, given the return path the form carried, and false for an app
-// not on the list. The console's is the path itself, which the site
-// sends on to the console. A path the rule drops lands on the app's
-// default.
-func loginDestination(app, next string) (string, bool) {
-	if app != appConsole {
-		return "", false
+// loginDestination is where on the site a provider sign-in lands,
+// given the return path the form carried: the path where the rule
+// takes it, and the console otherwise.
+func loginDestination(next string) string {
+	if path, ok := safeReturnPath(next); ok {
+		return path
 	}
-	if path, ok := safeReturnPath(app, next); ok {
-		return path, true
-	}
-	return defaultReturnPath, true
-}
-
-// defaultReturnPath is where a sign-in lands without a return path.
-const defaultReturnPath = "/console"
-
-// safeDestination answers stored where it is a destination
-// loginDestination writes, so a row written by anything else cannot
-// redirect off the apps: a console path.
-func safeDestination(stored string) (string, bool) {
-	return safeReturnPath(appConsole, stored)
+	return defaultReturnPath
 }
 
 // hasDotSegment reports whether p holds a `.` or `..` segment before

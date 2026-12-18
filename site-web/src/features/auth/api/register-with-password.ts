@@ -10,9 +10,13 @@ import {
   parseUsername,
 } from "@garam/platform-sdk-ts/password-credentials";
 import type { components } from "@garam/platform-sdk-ts/api";
+import {
+  CONTINUE_PARAM,
+  safeContinuePath,
+} from "@garam/platform-sdk-ts/return-path";
 
 import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
-import { appUrl } from "@/lib/app-url";
+import { registeredLandingOf } from "@/lib/sign-in-target";
 
 /** A field of the register form a refusal can be about. */
 export type RegisterField = "invitationToken" | "username" | "password";
@@ -33,7 +37,9 @@ const Schema = z.object({
 
 /**
  * Creates the account an invitation names, signs it in, and lands in
- * the organization the invitation joined it to. There is no
+ * the organization the invitation joined it to, or on the authorization
+ * request of another app the form continues to, as
+ * `registeredLandingOf` decides. There is no
  * registration without an invitation: organizations grow by invitation
  * rather than by signup (ADR-0006), and the token is what authorizes
  * the account (ADR-0041). The password travels in this request's body
@@ -83,7 +89,15 @@ export async function registerWithPassword(
     };
   }
 
-  redirect(appUrl("console", await joinedOrgPath(parsed.data.invitationToken)));
+  redirect(
+    registeredLandingOf(
+      {
+        continueTo: safeContinuePath(formData.get(CONTINUE_PARAM)),
+        returnPath: null,
+      },
+      await joinedOrgPath(parsed.data.invitationToken),
+    ),
+  );
 }
 
 /**

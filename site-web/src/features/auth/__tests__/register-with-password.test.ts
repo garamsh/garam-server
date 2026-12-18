@@ -88,9 +88,7 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console\/orgs\/acme$/,
-    );
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console\/orgs\/acme$/);
 
     expect(posted).toEqual([
       { invitationToken: TOKEN, username: "alice", password: PASSWORD },
@@ -107,6 +105,41 @@ describe("registerWithPassword", () => {
       },
     ]);
   });
+
+  it.each([
+    [
+      "the console's own authorization request",
+      "/api/oauth/authorize?client_id=console&next=%2Fconsole%2Finvitations%2Fx",
+      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
+    ],
+    [
+      "an authorization request of another app",
+      "/api/oauth/authorize?client_id=desktop&state=s",
+      /^NEXT_REDIRECT:\/api\/oauth\/authorize\?client_id=desktop&state=s$/,
+    ],
+    [
+      "a continue that is not an authorization request",
+      "/api/oauth/token?client_id=desktop",
+      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
+    ],
+  ])(
+    "lands, continuing %s, where the app that asked is signed in",
+    async (_, continueTo, landing) => {
+      recordRegistrations();
+
+      await expect(
+        registerWithPassword(
+          { status: "idle" },
+          form({
+            invitationToken: TOKEN,
+            username: "alice",
+            password: PASSWORD,
+            continue: continueTo,
+          }),
+        ),
+      ).rejects.toThrow(landing);
+    },
+  );
 
   it("sends the password in the body of a POST and puts it in no URL", async () => {
     const seen: { method: string; url: string }[] = [];
@@ -160,9 +193,7 @@ describe("registerWithPassword", () => {
           password: `${short}a`,
         }),
       ),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console");
     expect(posted).toHaveLength(1);
   });
 
@@ -196,9 +227,7 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console");
     expect(posted).toHaveLength(1);
   });
 

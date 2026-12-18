@@ -33,11 +33,15 @@ platform-web)
 	other=GARAM_SITE_URL
 	other_url=http://site.image-e2e.invalid
 	sent=/login
+	# The console's own origin, which its sign-in's redirect URI is
+	# under (garam ADR-0340); the site names none of its own.
+	own=GARAM_CONSOLE_URL=http://console.image-e2e.invalid
 	;;
 site-web)
 	other=GARAM_CONSOLE_URL
 	other_url=http://console.image-e2e.invalid
 	sent=/console/orgs
+	own=
 	;;
 *)
 	echo "web-image-e2e: APP is '$app', and the apps are platform-web and site-web" >&2
@@ -125,7 +129,7 @@ web() {
 	name=$net-web-$1
 	started="$started $name"
 	docker run -d --name "$name" --network "$net" -e "$other=$other_url" \
-		${2:+-e "GARAM_API_URL=$2"} \
+		${2:+-e "GARAM_API_URL=$2"} ${own:+-e "$own"} \
 		-p "127.0.0.1:$3:3000" "$image" >/dev/null
 }
 

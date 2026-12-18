@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 
 import { axeViolations, expectHydrated, useTheme } from "./axe";
-import { SITE_URL, expect, test } from "./fixtures";
+import { expect, expectSignInContinuing, test } from "./fixtures";
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -141,9 +141,7 @@ test.describe("device sign-in", () => {
   }) => {
     await page.goto("/device?code=WDJB-MJHT");
 
-    await expect(page).toHaveURL(
-      `${SITE_URL}/login?next=${encodeURIComponent("/console/device?code=WDJB-MJHT")}`,
-    );
+    await expectSignInContinuing(page, "/console/device?code=WDJB-MJHT");
   });
 
   for (const theme of ["light", "dark"] as const) {

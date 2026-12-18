@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import {
   Card,
@@ -17,20 +17,17 @@ import {
   listProviders,
 } from "@/features/auth";
 import { Refusal } from "@garam/design/components/refusal";
-import { APP_PARAM, handoffAppOf } from "@garam/platform-sdk-ts/handoff";
-import {
-  DEFAULT_RETURN_PATH,
-  RETURN_PARAM,
-  safeReturnPath,
-  withReturnPath,
-} from "@garam/platform-sdk-ts/return-path";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
   InvitationContext,
   readInvitationContext,
 } from "../_components/invitation-context";
-import { appUrl } from "@/lib/app-url";
+import {
+  landingOf,
+  signInTargetOf,
+  withSignInTarget,
+} from "@/lib/sign-in-target";
 
 /**
  * Head metadata for the sign-in route; Next.js reads it by name. The
@@ -69,9 +66,8 @@ type Props = {
 
 /**
  * The way in. A visitor who already holds a valid session is sent on
- * to the app they came for instead of being offered the form again:
- * the console, unless the address names another (ADR-0135). One off the
- * list has no page here, rather than signing in to another app. An API
+ * to where a sign-in would land instead of being offered the form
+ * again. An API
  * that did not answer is said out loud: every way in from here runs
  * through it, so offering the buttons would be offering a door that is
  * shut.
@@ -83,29 +79,26 @@ type Props = {
  * below them, for an account that holds only a password; where none,
  * the form and the way to register are shown directly.
  *
- * A visitor the proxy sent here carries where they were going as the
- * return path, and signing in lands there. Where that is an invitation,
- * the page names the organization and role it admits to, and the way to
- * register, where offered, carries the invitation along. Invitations and registering
- * are the console's alone, so a path of another app's reads no
- * invitation and that link does not carry it.
+ * A visitor the issuer found signed out carries its authorization
+ * request as `continue` (garam ADR-0340), and every way in lands there.
+ * The console path that request carries, or the one `next` names
+ * without it, is read only for an invitation: the page names the
+ * organization and role it admits to, and the way to register, where
+ * offered, carries the invitation along.
  */
 export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
-  const app = handoffAppOf(params[APP_PARAM]);
-  if (app === null) notFound();
-  const returnPath = safeReturnPath(params[RETURN_PARAM], app);
+  const target = signInTargetOf(params);
+  const landing = landingOf(target);
   const providerOutcome = providerOutcomeOf(params.error);
   const session = await getSession();
-  if (session.status === "signed-in") {
-    redirect(appUrl(app, returnPath ?? DEFAULT_RETURN_PATH[app]));
-  }
+  if (session.status === "signed-in") redirect(landing);
   if (session.status === "unreachable") {
     return <ApiUnreachableCard subject="the way in" />;
   }
   const [providers, invitation] = await Promise.all([
     listProviders(),
-    readInvitationContext(app === "console" ? returnPath : null),
+    readInvitationContext(target.returnPath),
   ]);
   const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
@@ -150,16 +143,12 @@ export default async function LoginPage({ searchParams }: Props) {
         {offersProvider ? (
           // Apple's first, as discussion 9 decided.
           <div className="flex flex-col items-center gap-3">
-            {offersApple && (
-              <AppleSignInButton app={app} returnPath={returnPath} />
-            )}
-            {offersGoogle && (
-              <GoogleSignInButton app={app} returnPath={returnPath} />
-            )}
-            <PasswordSignInReveal app={app} returnPath={returnPath} />
+            {offersApple && <AppleSignInButton next={landing} />}
+            {offersGoogle && <GoogleSignInButton next={landing} />}
+            <PasswordSignInReveal next={landing} />
           </div>
         ) : (
-          <PasswordSignInForm app={app} returnPath={returnPath} />
+          <PasswordSignInForm next={landing} />
         )}
       </CardContent>
       <CardFooter className="flex-col gap-2 text-muted-foreground">
@@ -169,10 +158,7 @@ export default async function LoginPage({ searchParams }: Props) {
               ? "No garam account yet?"
               : "Holding an invitation and no account yet?"}{" "}
             <Link
-              href={withReturnPath(
-                "/register",
-                app === "console" ? returnPath : null,
-              )}
+              href={withSignInTarget("/register", target)}
               // The return path can hold an invitation token: a prefetch
               // would send it in a request nobody asked for.
               prefetch={false}

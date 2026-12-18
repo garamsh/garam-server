@@ -1,46 +1,68 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  HANDOFF_PATH,
-  HANDOFF_REDEEM_PATH,
-  HANDOFF_STATE_COOKIE,
-  HANDOFF_STATE_MAX_AGE,
-  STATE_PARAM,
-  newHandoffState,
-} from "@garam/platform-sdk-ts/handoff";
-import {
+  DEFAULT_RETURN_PATH,
   RETURN_PARAM,
   safeReturnPath,
 } from "@garam/platform-sdk-ts/return-path";
 
-import { siteUrl } from "@/lib/site-url";
+import {
+  CLIENT_ID,
+  FLOW_COOKIE,
+  FLOW_MAX_AGE,
+  challengeOf,
+  discover,
+  randomToken,
+  redirectUri,
+  sealFlow,
+  servedOverTls,
+} from "@/lib/oidc";
+import { CALLBACK_PATH } from "@/lib/sign-in-path";
 
 /**
- * Starts a sign-in handoff (ADR-0131). The session cookie is host-only,
- * so a person signs in on the site and this host is handed a session of
- * its own: a state is drawn and held here in a cookie only the
- * redemption route is sent, and the visitor goes to the site with it.
- * The site answers with a one-time code on `HANDOFF_REDEEM_PATH`, which
- * redeems only with this state, so a code obtained anywhere else meets
- * a browser that never held it.
+ * Starts the console's sign-in as the issuer's web client (garam
+ * ADR-0340). A state, a nonce and a PKCE verifier are drawn and held in
+ * a cookie only the callback is sent, and the visitor goes to the
+ * issuer's authorization endpoint, which signs them in on the site
+ * first where they are not.
+ *
+ * The console path they were going to is held in the same cookie and
+ * also sent to the issuer as `next`, which the issuer carries to the
+ * site's `/login` within `continue`, so an invitation opened signed out
+ * is shown there and carried to registering.
  *
  * A browser navigation lands here, from the proxy or from a page whose
  * session the backend rejected, so this is a route and not an action.
  */
-export function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {
   const next =
     safeReturnPath(request.nextUrl.searchParams.get(RETURN_PARAM)) ??
-    "/console";
-  const state = newHandoffState();
-  const target = new URL(siteUrl(HANDOFF_PATH));
-  target.searchParams.set(RETURN_PARAM, next);
-  target.searchParams.set(STATE_PARAM, state);
-  const response = NextResponse.redirect(target);
+    DEFAULT_RETURN_PATH;
+  const issuer = await discover();
+  const flow = {
+    state: randomToken(),
+    nonce: randomToken(),
+    verifier: randomToken(),
+    next,
+  };
+  const target = new URL(issuer.authorization_endpoint);
+  target.search = new URLSearchParams({
+    response_type: "code",
+    client_id: CLIENT_ID,
+    redirect_uri: redirectUri(),
+    scope: "openid",
+    state: flow.state,
+    nonce: flow.nonce,
+    code_challenge: challengeOf(flow.verifier),
+    code_challenge_method: "S256",
+    ...(next === DEFAULT_RETURN_PATH ? {} : { [RETURN_PARAM]: next }),
+  }).toString();
+  const response = NextResponse.redirect(target, 303);
   response.cookies.set({
-    name: HANDOFF_STATE_COOKIE,
-    value: state,
-    path: HANDOFF_REDEEM_PATH,
-    maxAge: HANDOFF_STATE_MAX_AGE,
+    name: FLOW_COOKIE,
+    value: sealFlow(flow),
+    path: CALLBACK_PATH,
+    maxAge: FLOW_MAX_AGE,
     httpOnly: true,
     sameSite: "lax",
     secure: servedOverTls(request),
@@ -48,15 +70,4 @@ export function GET(request: NextRequest) {
   // The return path can hold an invitation token.
   response.headers.set("referrer-policy", "no-referrer");
   return response;
-}
-
-/**
- * Whether the browser reached this host over TLS. The ingress in front
- * of a deployment terminates it and says so in `x-forwarded-proto`; the
- * local stack serves plain HTTP, where a `Secure` cookie would never
- * come back.
- */
-function servedOverTls(request: NextRequest): boolean {
-  const forwarded = request.headers.get("x-forwarded-proto");
-  return (forwarded ?? request.nextUrl.protocol.replace(":", "")) === "https";
 }

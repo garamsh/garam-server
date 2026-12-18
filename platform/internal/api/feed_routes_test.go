@@ -50,9 +50,8 @@ var feedClassification = map[string]string{
 
 	// openapi.yaml, what raises no mark.
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
-	"oauthFormCallback":   "sets a cookie and redirects to oauthCallback",
-	"issueSessionHandoff": "stores a handoff", "redeemSessionHandoff": "opens a session",
-	"loginPassword": "opens a session of a user that exists", "requestDeviceCode": "stores a device grant",
+	"oauthFormCallback": "sets a cookie and redirects to oauthCallback",
+	"loginPassword":     "opens a session of a user that exists", "requestDeviceCode": "stores a device grant",
 	"deviceToken": "spends a device grant", "decideDeviceCode": "decides a device grant",
 	"requestIssuerToken": "spends a code or refresh token, opens a session, mints a token",
 	"postUserInfo":       "reads the person a session signs in", "revokeMySession": "ends a session",

@@ -1234,21 +1234,6 @@ func (e Language) Valid() bool {
 	}
 }
 
-// Defines values for LoginReturnPathApp.
-const (
-	Console LoginReturnPathApp = "console"
-)
-
-// Valid indicates whether the value is a known member of the LoginReturnPathApp enum.
-func (e LoginReturnPathApp) Valid() bool {
-	switch e {
-	case Console:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ModelKeyProvider.
 const (
 	ModelKeyProviderAnthropic ModelKeyProvider = "anthropic"
@@ -4139,15 +4124,9 @@ type Language string
 
 // LoginReturnPath defines model for LoginReturnPath.
 type LoginReturnPath struct {
-	// App The app the sign-in is for; the console where absent.
-	App *LoginReturnPathApp `json:"app,omitempty"`
-
-	// Next The path on that app to land on once signed in.
+	// Next The path on the site to land on once signed in: a console path, or the issuer's authorization request the site's `/login` was sent to continue to (ADR-0340).
 	Next *string `json:"next,omitempty"`
 }
-
-// LoginReturnPathApp The app the sign-in is for; the console where absent.
-type LoginReturnPathApp string
 
 // Member defines model for Member.
 type Member struct {
@@ -5380,24 +5359,6 @@ type Session struct {
 // SessionKind defines model for Session.Kind.
 type SessionKind string
 
-// SessionHandoff defines model for SessionHandoff.
-type SessionHandoff struct {
-	// Code The one-time code, redeemable once within a minute. Only its hash is stored.
-	Code string `json:"code"`
-}
-
-// SessionHandoffRedemption defines model for SessionHandoffRedemption.
-type SessionHandoffRedemption struct {
-	Code  string `json:"code"`
-	State string `json:"state"`
-}
-
-// SessionHandoffRequest defines model for SessionHandoffRequest.
-type SessionHandoffRequest struct {
-	// State The value the app receiving the handoff holds in a cookie of its own. Only its hash is stored.
-	State string `json:"state"`
-}
-
 // SessionToken A CLI session's tokens, RFC 6749's successful token response (ADR-0120).
 type SessionToken struct {
 	// AccessToken Presented as `Authorization: Bearer <token>`. garam stores only its hash.
@@ -6163,12 +6124,6 @@ type DecideDeviceCodeJSONRequestBody = DeviceDecision
 // DeviceTokenFormdataRequestBody defines body for DeviceToken for application/x-www-form-urlencoded ContentType.
 type DeviceTokenFormdataRequestBody = DeviceTokenRequest
 
-// IssueSessionHandoffJSONRequestBody defines body for IssueSessionHandoff for application/json ContentType.
-type IssueSessionHandoffJSONRequestBody = SessionHandoffRequest
-
-// RedeemSessionHandoffJSONRequestBody defines body for RedeemSessionHandoff for application/json ContentType.
-type RedeemSessionHandoffJSONRequestBody = SessionHandoffRedemption
-
 // LoginWithReturnPathFormdataRequestBody defines body for LoginWithReturnPath for application/x-www-form-urlencoded ContentType.
 type LoginWithReturnPathFormdataRequestBody = LoginReturnPath
 
@@ -6636,16 +6591,10 @@ type ServerInterface interface {
 	// DeviceToken Poll a device sign-in, or refresh a CLI session.
 	// (POST /v1/auth/device/token)
 	DeviceToken(w http.ResponseWriter, r *http.Request)
-	// IssueSessionHandoff Hand the current sign-in to another of garam's apps.
-	// (POST /v1/auth/handoff)
-	IssueSessionHandoff(w http.ResponseWriter, r *http.Request)
-	// RedeemSessionHandoff Redeem a handoff code for a session on this host.
-	// (POST /v1/auth/handoff/redeem)
-	RedeemSessionHandoff(w http.ResponseWriter, r *http.Request)
 	// Login Start the OAuth authorization code flow.
 	// (GET /v1/auth/login/{provider})
 	Login(w http.ResponseWriter, r *http.Request, provider Provider)
-	// LoginWithReturnPath Start the OAuth flow, landing on a path of one of garam's apps afterwards.
+	// LoginWithReturnPath Start the OAuth flow, landing on a console path or an authorization request afterwards.
 	// (POST /v1/auth/login/{provider})
 	LoginWithReturnPath(w http.ResponseWriter, r *http.Request, provider Provider)
 	// Logout Revoke the current session and clear the cookie.
@@ -7760,34 +7709,6 @@ func (siw *ServerInterfaceWrapper) DeviceToken(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeviceToken(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// IssueSessionHandoff operation middleware
-func (siw *ServerInterfaceWrapper) IssueSessionHandoff(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.IssueSessionHandoff(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RedeemSessionHandoff operation middleware
-func (siw *ServerInterfaceWrapper) RedeemSessionHandoff(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RedeemSessionHandoff(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17470,8 +17391,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/handoff", wrapper.IssueSessionHandoff)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/handoff/redeem", wrapper.RedeemSessionHandoff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/login", wrapper.LoginPassword)

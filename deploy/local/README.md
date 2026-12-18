@@ -177,7 +177,7 @@ up after `down -v`, which makes a new pair.
 
 The api reaches the service at `policy:8443` over TLS, trusting the
 certificate `policy-tls` made as its CA, and signs its tokens with the
-key `policy-keys` made, under the issuer `https://garam.localhost/api`
+key `policy-keys` made, under the issuer `http://garam.localhost:3001/api`
 (`GARAM_POLICY_ADDR`, `GARAM_POLICY_CA_FILE`,
 `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER`; ADR-0146).
 A user's and an operator's delegated operation authority and the
@@ -185,7 +185,11 @@ controller proof are the service's decision too, read current, so the
 api refuses to start without `GARAM_POLICY_ADDR` and waits for a
 healthy `policy`. The same name is `GARAM_IDENTITY_ISSUER` on the api
 and on the machine listener, so the identity issuer is on in both,
-signing with the same key.
+signing with the same key. It is the site's origin with `/api`, where
+the browser reaches the issuer's authorization endpoint, and plain HTTP,
+which the api takes for a `localhost` or `.localhost` name alone. The
+api registers the console and the desktop app as its clients
+(`GARAM_IDENTITY_CLIENTS`; garam ADR-0340).
 `policy-feed` turns the feed on once `migrate` has applied the api's
 schema and the service is healthy, and backfills the outbox, so what the
 api wrote before is delivered as well. Running it again changes nothing
@@ -217,7 +221,7 @@ service's assertion is accepted here.
 The policy service decides every send the listener takes (ADR-0168), so
 the listener reaches it as the api does: at `policy:8443`, trusting the
 certificate `policy-tls` made, signing each call with the key
-`policy-keys` made under the issuer `https://garam.localhost/api`
+`policy-keys` made under the issuer `http://garam.localhost:3001/api`
 (`GARAM_POLICY_ADDR`, `GARAM_POLICY_CA_FILE`,
 `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER`). It
 refuses to start without `GARAM_POLICY_ADDR` and waits for a healthy

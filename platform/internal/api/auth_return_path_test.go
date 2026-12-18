@@ -77,7 +77,6 @@ const maxReturnPath = 2048
 type returnPathVectors struct {
 	Vectors []struct {
 		Name     string `json:"name"`
-		App      string `json:"app"`
 		Input    string `json:"input"`
 		InputHex string `json:"inputHex"`
 		Accepted bool   `json:"accepted"`
@@ -85,11 +84,11 @@ type returnPathVectors struct {
 }
 
 // TestLoginWithReturnPath_HoldsTheSharedVectors posts every vector
-// both rules share as `next`, for the app it names, and follows the
-// login to its callback: an accepted console path is where it lands
-// and a dropped one lands on /console (ADR-0135). A cross-site form
-// can post any of them, so what it
-// decides is at most where inside one of the apps the login lands. A
+// both rules share as `next` and follows the login to its callback: an
+// accepted console path or authorization request is where it lands and
+// a dropped one lands on /console (garam ADR 0340). A cross-site form
+// can post any of them, so what it decides is at most which console
+// page or authorization request the login lands on. A
 // path one rule accepts and the other drops fails here or in
 // lib/platform-sdk-ts/src/__tests__/return-path.test.ts; the accepted
 // vectors are the control for the dropped ones.
@@ -107,9 +106,6 @@ func TestLoginWithReturnPath_HoldsTheSharedVectors(t *testing.T) {
 				next = string(decoded)
 			}
 			form := url.Values{"next": {next}}
-			if v.App != "" {
-				form.Set("app", v.App)
-			}
 			f := callbackFixture(t)
 			state, _ := startLoginFor(t, f, form)
 
@@ -139,34 +135,23 @@ func escapeNonASCII(path string) string {
 	return b.String()
 }
 
-// TestLoginWithReturnPath_RefusesAnAppNotOnTheList posts an app the
-// site hands no sign-in to and finds the login refused before any
-// state is issued, rather than read as the console. The console beside
-// it is the control: the same form, starting a login.
-func TestLoginWithReturnPath_RefusesAnAppNotOnTheList(t *testing.T) {
+// TestLoginWithReturnPath_LandsOnTheAuthorizationRequestItContinues
+// walks the provider sign-in the site starts from a /login the issuer
+// sent a signed-out browser to: the callback lands on the
+// authorization request, which the issuer then answers with a code.
+func TestLoginWithReturnPath_LandsOnTheAuthorizationRequestItContinues(t *testing.T) {
+	const next = "/api/oauth/authorize?client_id=console&redirect_uri=https%3A%2F%2Fconsole.example%2Fauth%2Fcallback&state=s1"
 	f := callbackFixture(t)
-	_, control := startLoginFor(t, f, url.Values{"app": {"console"}, "next": {"/console/acme"}})
-	require.Equal(t, http.StatusFound, control.Code)
 
-	for _, app := range []string{"evil", "", "console,evil"} {
-		t.Run(app, func(t *testing.T) {
-			form := url.Values{"app": {app}, "next": {"/console"}}
-			if app == "console,evil" {
-				form = url.Values{"app": {"console", "evil"}, "next": {"/console"}}
-			}
-			req := httptest.NewRequest(http.MethodPost, versioned("/auth/login/google"), strings.NewReader(form.Encode()))
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			rec := httptest.NewRecorder()
-			f.handler.ServeHTTP(rec, req)
+	state, _ := startLoginWith(t, f, next)
+	rec := f.callback(t, state)
 
-			assert.Equal(t, http.StatusBadRequest, rec.Code)
-			assert.Empty(t, rec.Result().Cookies(), "no state is issued")
-		})
-	}
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	assert.Equal(t, next, rec.Header().Get("Location"))
 }
 
 // TestOauthCallback_ChecksTheStoredPathAgain issues a state whose
-// stored destination is off the apps, as a row nothing but this
+// stored destination is off the site's landings, as a row nothing but this
 // surface should write would hold, and finds the callback landing on
 // /console rather than following it. The console path beside them is
 // the control: the same store, the same callback, landing where it was
@@ -179,6 +164,8 @@ func TestOauthCallback_ChecksTheStoredPathAgain(t *testing.T) {
 		{stored: "/acme/page-1", want: "/console"},
 		{stored: "/handoff?app=evil&next=%2F", want: "/console"},
 		{stored: "/handoff?app=console&next=%2Fconsole", want: "/console"},
+		{stored: "/api/oauth/token?grant_type=refresh_token", want: "/console"},
+		{stored: "/api/oauth/authorize?client_id=console", want: "/api/oauth/authorize?client_id=console"},
 	} {
 		t.Run(tc.stored, func(t *testing.T) {
 			f := callbackFixture(t)

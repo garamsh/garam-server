@@ -108,11 +108,13 @@ test.describe("password accounts", () => {
     await signingIn.getByRole("button", { name: "Sign in" }).click();
 
     // Signed in on the site, and shown the console on its own host
-    // without a second sign-in: the console was handed a session of
-    // its own (ADR-0131).
+    // without a second sign-in: the console signed in as the issuer's
+    // web client, and the issuer answered it from the site's sign-in
+    // (garam ADR-0340).
     await expect(signingIn).toHaveURL(`${CONSOLE_URL}/console/orgs`);
     // Each host holds its own host-only cookie, and they differ: the
-    // console's is the handoff's, not the site's carried across.
+    // console's is the one its code opened, not the site's carried
+    // across.
     const held = (await context.cookies()).filter(
       (cookie) => cookie.name === "garam_session",
     );

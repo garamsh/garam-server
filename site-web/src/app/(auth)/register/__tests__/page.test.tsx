@@ -22,6 +22,23 @@ function invitedTo(token: string) {
   };
 }
 
+/**
+ * The page as the issuer sends a visitor it found signed out to it:
+ * continuing to the console's authorization request, which carries
+ * `next` where given.
+ */
+function continuing(next?: string) {
+  const authorize = `/api/oauth/authorize?${new URLSearchParams({
+    client_id: "console",
+    state: "s",
+    ...(next === undefined ? {} : { next }),
+  })}`;
+  return {
+    authorize,
+    props: { searchParams: Promise.resolve({ continue: authorize }) },
+  };
+}
+
 describe("register page", () => {
   it("asks for an invitation rather than offering an open form", async () => {
     server.use(...signedOut());
@@ -45,9 +62,7 @@ describe("register page", () => {
     // instead (ADR-0041).
     await expect(
       renderServerComponent(RegisterPage(NO_PARAMS)),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console");
   });
 
   it("says the API is unreachable instead of failing", async () => {
@@ -109,11 +124,40 @@ describe("register page", () => {
     },
   );
 
+  it("fills in the invitation the authorization request carries, and carries the request on", async () => {
+    server.use(...signedOut());
+    const { authorize, props } = continuing(
+      "/console/invitations/secret-token",
+    );
+
+    const { container } = await renderServerComponent(RegisterPage(props));
+
+    expect(
+      screen.getByRole("heading", { name: "Create an account to join Acme" }),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('input[type="hidden"][name="invitationToken"]'),
+    ).toHaveValue("secret-token");
+    expect(
+      container.querySelector('input[type="hidden"][name="continue"]'),
+    ).toHaveValue(authorize);
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      `/login?${new URLSearchParams({ continue: authorize })}`,
+    );
+  });
+
+  it("sends a signed-in visitor on to the authorization request it continues", async () => {
+    const { authorize, props } = continuing();
+
+    await expect(renderServerComponent(RegisterPage(props))).rejects.toThrow(
+      `NEXT_REDIRECT:${authorize}`,
+    );
+  });
+
   it("sends a signed-in visitor on to the invitation rather than registering again", async () => {
     await expect(
       renderServerComponent(RegisterPage(invitedTo("secret-token"))),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/invitations/secret-token",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console/invitations/secret-token");
   });
 });

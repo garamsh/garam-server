@@ -94,11 +94,14 @@ and there is no ingress, so `make -C deploy/local minikube-forward` is
 the only way in: it forwards the console to port 3000 and the site to
 port 3001.
 
-Signing in is the site's handoff (ADR-0131): the console sends `/login`
-and `/register` to `GARAM_SITE_URL`, and a visitor without a session
-cookie goes to the handoff the site starts. The session cookie is
-host-only, so the two are opened under the names compose serves them
-on, which a browser resolves to this machine without a hosts entry:
+Signing in is the site's (ADR-0131): the console sends `/login` and
+`/register` to `GARAM_SITE_URL`, and a visitor without a session cookie
+signs the console in through the issuer on the site's origin, by the
+authorization code (garam ADR-0340). The issuer is
+`http://garam.localhost:3001/api`, plain HTTP on a `.localhost` name,
+which only such a name may take. The session cookie is host-only, so
+the two are opened under the names compose serves them on, which a
+browser resolves to this machine without a hosts entry:
 
 - `http://console.garam.localhost:3000` — the console.
 - `http://garam.localhost:3001` — the site.

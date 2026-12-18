@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { HandoffApp } from "@garam/platform-sdk-ts/handoff";
-
 import { PasswordSignInForm } from "./password-sign-in-form";
 
 /**
@@ -13,11 +11,9 @@ import { PasswordSignInForm } from "./password-sign-in-form";
  * link reveals the same form on the same page.
  */
 export function PasswordSignInReveal({
-  app = "console",
-  returnPath = null,
+  next = null,
 }: {
-  app?: HandoffApp;
-  returnPath?: string | null;
+  next?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const formBox = useRef<HTMLDivElement>(null);
@@ -32,7 +28,7 @@ export function PasswordSignInReveal({
   if (open) {
     return (
       <div ref={formBox} className="w-full">
-        <PasswordSignInForm app={app} returnPath={returnPath} />
+        <PasswordSignInForm next={next} />
       </div>
     );
   }

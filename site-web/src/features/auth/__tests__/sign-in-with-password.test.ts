@@ -82,9 +82,7 @@ describe("signInWithPassword", () => {
         { status: "idle" },
         form({ username: "alice", password: PASSWORD }),
       ),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console");
 
     expect(sent).toEqual({ username: "alice", password: PASSWORD });
     // The attributes are garam's own, read off the header rather than
@@ -115,9 +113,7 @@ describe("signInWithPassword", () => {
           next: "/console/invitations/secret-token",
         }),
       ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console\/invitations\/secret-token$/,
-    );
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console\/invitations\/secret-token$/);
 
     // The control: a return path off the console is dropped rather
     // than followed, so the landing above is the path and not a
@@ -131,37 +127,32 @@ describe("signInWithPassword", () => {
           next: "https://evil.example/console",
         }),
       ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console$/,
-    );
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
   });
 
-  it("lands on the console the form names, and refuses one off the list", async () => {
+  it("lands on the issuer's authorization request the form continues to", async () => {
     accepts();
+    const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
 
+    await expect(
+      signInWithPassword(
+        { status: "idle" },
+        form({ username: "alice", password: PASSWORD, next: authorize }),
+      ),
+    ).rejects.toThrow(`NEXT_REDIRECT:${authorize}`);
+
+    // The control: another of the issuer's endpoints is dropped, so
+    // the landing above is the authorization request's alone.
     await expect(
       signInWithPassword(
         { status: "idle" },
         form({
           username: "alice",
           password: PASSWORD,
-          app: "console",
-          next: "/console/acme",
+          next: "/api/oauth/token?grant_type=authorization_code",
         }),
       ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console\/acme$/,
-    );
-
-    await expect(
-      signInWithPassword(
-        { status: "idle" },
-        form({ username: "alice", password: PASSWORD, app: "evil" }),
-      ),
-    ).resolves.toEqual({
-      status: "error",
-      message: "The form did not arrive complete.",
-    });
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
   });
 
   it("carries the Secure a backend on HTTPS marks the session with", async () => {
@@ -173,9 +164,7 @@ describe("signInWithPassword", () => {
         { status: "idle" },
         form({ username: "alice", password: PASSWORD }),
       ),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console");
 
     expect(planted[0]).toMatchObject({ secure: true });
   });
