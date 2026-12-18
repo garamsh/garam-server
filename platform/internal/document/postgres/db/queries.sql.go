@@ -164,6 +164,10 @@ SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.
       + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
                   WHERE n.org_grn = o.grn), 0)
       + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l JOIN cowork_nodes n ON n.id = l.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes
 `
 
@@ -189,6 +193,21 @@ func (q *Queries) DeleteCopy(ctx context.Context, arg DeleteCopyParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteLiveUpdatesThrough = `-- name: DeleteLiveUpdatesThrough :exec
+DELETE FROM cowork_live_updates WHERE node_id = $1 AND revision <= $2
+`
+
+type DeleteLiveUpdatesThroughParams struct {
+	NodeID   pgtype.UUID
+	Revision int64
+}
+
+// The updates a fold took in.
+func (q *Queries) DeleteLiveUpdatesThrough(ctx context.Context, arg DeleteLiveUpdatesThroughParams) error {
+	_, err := q.db.Exec(ctx, deleteLiveUpdatesThrough, arg.NodeID, arg.Revision)
+	return err
 }
 
 const deleteNodeWakes = `-- name: DeleteNodeWakes :exec
@@ -251,6 +270,28 @@ func (q *Queries) DrawerDepthUnder(ctx context.Context, arg DrawerDepthUnderPara
 	return depth, err
 }
 
+const dropLiveVersion = `-- name: DropLiveVersion :execrows
+DELETE FROM cowork_node_versions
+WHERE node_id = $1 AND version = $2 AND kind = 'live' AND editor_grn = $3
+  AND at > now() - interval '1 minute'
+`
+
+type DropLiveVersionParams struct {
+	NodeID    pgtype.UUID
+	Version   int32
+	EditorGrn string
+}
+
+// The version an editor's pushes made, where it is the one given, theirs
+// and under a minute old: their next push takes it over.
+func (q *Queries) DropLiveVersion(ctx context.Context, arg DropLiveVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dropLiveVersion, arg.NodeID, arg.Version, arg.EditorGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endMeeting = `-- name: EndMeeting :one
 UPDATE cowork_meetings SET ended_at = now() WHERE id = $1 RETURNING ended_at
 `
@@ -309,6 +350,22 @@ type EnsureReservedNodesParams struct {
 // organization writes and kept from then on.
 func (q *Queries) EnsureReservedNodes(ctx context.Context, arg EnsureReservedNodesParams) error {
 	_, err := q.db.Exec(ctx, ensureReservedNodes, arg.OrgGrn, arg.Drawer)
+	return err
+}
+
+const foldLiveState = `-- name: FoldLiveState :exec
+UPDATE cowork_live_states SET state = $1, revision = $2 WHERE node_id = $3
+`
+
+type FoldLiveStateParams struct {
+	State    []byte
+	Revision int64
+	NodeID   pgtype.UUID
+}
+
+// The state takes in every update through revision.
+func (q *Queries) FoldLiveState(ctx context.Context, arg FoldLiveStateParams) error {
+	_, err := q.db.Exec(ctx, foldLiveState, arg.State, arg.Revision, arg.NodeID)
 	return err
 }
 
@@ -636,6 +693,42 @@ func (q *Queries) InsertCopyComment(ctx context.Context, arg InsertCopyCommentPa
 	var i InsertCopyCommentRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
+}
+
+const insertLiveState = `-- name: InsertLiveState :exec
+INSERT INTO cowork_live_states (node_id, state, revision) VALUES ($1, $2, 0)
+`
+
+type InsertLiveStateParams struct {
+	NodeID pgtype.UUID
+	State  []byte
+}
+
+func (q *Queries) InsertLiveState(ctx context.Context, arg InsertLiveStateParams) error {
+	_, err := q.db.Exec(ctx, insertLiveState, arg.NodeID, arg.State)
+	return err
+}
+
+const insertLiveUpdate = `-- name: InsertLiveUpdate :exec
+INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertLiveUpdateParams struct {
+	NodeID    pgtype.UUID
+	Revision  int64
+	Data      []byte
+	EditorGrn string
+}
+
+func (q *Queries) InsertLiveUpdate(ctx context.Context, arg InsertLiveUpdateParams) error {
+	_, err := q.db.Exec(ctx, insertLiveUpdate,
+		arg.NodeID,
+		arg.Revision,
+		arg.Data,
+		arg.EditorGrn,
+	)
+	return err
 }
 
 const insertMeeting = `-- name: InsertMeeting :one
@@ -1875,6 +1968,52 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 			&i.Version,
 			&i.ChangedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveState = `-- name: LiveState :one
+SELECT state, revision FROM cowork_live_states WHERE node_id = $1
+`
+
+type LiveStateRow struct {
+	State    []byte
+	Revision int64
+}
+
+// A node's Yjs state as folded so far (ADR-0337).
+func (q *Queries) LiveState(ctx context.Context, nodeID pgtype.UUID) (LiveStateRow, error) {
+	row := q.db.QueryRow(ctx, liveState, nodeID)
+	var i LiveStateRow
+	err := row.Scan(&i.State, &i.Revision)
+	return i, err
+}
+
+const liveUpdates = `-- name: LiveUpdates :many
+SELECT revision, data FROM cowork_live_updates WHERE node_id = $1 ORDER BY revision
+`
+
+type LiveUpdatesRow struct {
+	Revision int64
+	Data     []byte
+}
+
+func (q *Queries) LiveUpdates(ctx context.Context, nodeID pgtype.UUID) ([]LiveUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, liveUpdates, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveUpdatesRow
+	for rows.Next() {
+		var i LiveUpdatesRow
+		if err := rows.Scan(&i.Revision, &i.Data); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

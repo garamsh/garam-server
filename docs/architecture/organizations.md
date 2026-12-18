@@ -299,6 +299,17 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   the author's or theirs with `iam:document.manage`. Members do not reach
   the memory, but for the owner of a bot reading its drawer.
 - Every change is a version, merged over the version it was written on.
+- A page's and a canvas's content is also Yjs state, kept beside the
+  node and folded after 200 updates; the body stays its text. People
+  editing on screen exchange Yjs updates, so two changing one paragraph
+  both keep their work, and an editor that comes back is sent what it
+  missed by its state vector. A whole text written over a version, as a
+  bot, the CLI or an import writes, is merged as before and made one
+  update. An editor's pushes make one version a minute, and a write over
+  a version they took over is refused as a conflict. The platform runs
+  the Yjs reference in goja, from the bundle `platform/yjs` builds
+  ([ADR-0337](./adr/0337-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
+  `platform/migrations/000150_cowork_live.up.sql`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most

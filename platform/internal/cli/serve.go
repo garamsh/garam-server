@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/modelkey"
@@ -159,7 +160,13 @@ func serveAPI(cmd *cobra.Command) error {
 	go botpg.ListenAvailability(ctx, bots, availabilityWakes, func(err error, in time.Duration) {
 		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
 	})
-	documents := documentpg.New(pool)
+	// Pages' and canvases' Yjs state runs on one engine in the process
+	// (ADR-0337).
+	yjsEngine, err := yjs.New()
+	if err != nil {
+		return err
+	}
+	documents := documentpg.New(pool, yjsEngine)
 	modelKeys, err := modelKeyService(pool)
 	if err != nil {
 		return err

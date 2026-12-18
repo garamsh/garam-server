@@ -23,7 +23,7 @@ func text(s string) *string { return &s }
 func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkflow")
-	store := documentpg.New(w.pool)
+	store := documentpg.New(w.pool, yjsEngine(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	top, err := store.Children(ctx, w.org, "", listfilter.Filter{})
@@ -154,7 +154,7 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 func TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkagenda")
-	store := documentpg.New(w.pool)
+	store := documentpg.New(w.pool, yjsEngine(t))
 	ada, bob := w.owner.String(), w.sender.String()
 	loa := grnOf("bot", "coworkagenda-loa").String()
 

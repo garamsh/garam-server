@@ -434,7 +434,7 @@ func (s *Store) change(ctx context.Context, org grn.GRN, editor, id string, c do
 		if err != nil {
 			return err
 		}
-		next, err = change(ctx, q, org, editor, cur, c, reach)
+		next, err = s.changeHeld(ctx, q, org, editor, cur, c, reach)
 		return err
 	})
 	return next, err
@@ -467,9 +467,11 @@ func rewrite(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node,
 	return version(ctx, q, pid, kind, next.Editor)
 }
 
-// change changes cur, which q's transaction holds locked, where the
-// drawer reach is all it reaches; reach itself is not changed.
-func change(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange, reach string) (document.Node, error) {
+// changeHeld changes cur, which q's transaction holds locked, where the
+// drawer reach is all it reaches; reach itself is not changed. A page's
+// or canvas's new body is made its Yjs state's by one update, so the
+// people editing it receive it (ADR-0337 decision 3).
+func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange, reach string) (document.Node, error) {
 	if cur.Reserved != "" || document.InTrash(cur.Path) || cur.Path == reach {
 		return document.Node{}, document.ErrReserved
 	}
@@ -480,7 +482,14 @@ func change(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur 
 	pid, _ := nodeID(cur.ID)
 	old := func(v int) (string, error) {
 		body, err := q.NodeVersionBody(ctx, db.NodeVersionBodyParams{NodeID: pid, Version: int32(v)})
-		return body, pgxerr.Classify(err, "read the version", document.ErrVersion, nil)
+		err = pgxerr.Classify(err, "read the version", document.ErrVersion, nil)
+		// A version below the current one is missing only where an
+		// editor's later pushes took it over (ADR-0337 decision 5):
+		// what was read there has changed since.
+		if errors.Is(err, document.ErrVersion) && v < cur.Version {
+			return "", document.ErrConflict
+		}
+		return body, err
 	}
 	next, err := document.ApplyNode(cur, in, editor, c, old)
 	if err != nil {
@@ -493,6 +502,11 @@ func change(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur 
 	}
 	if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
 		return document.Node{}, err
+	}
+	if next.Body != cur.Body {
+		if err := s.liveText(ctx, q, org, next); err != nil {
+			return document.Node{}, err
+		}
 	}
 	if c.Drawer != nil && next.Type == document.NodeDrawer {
 		if err := refit(ctx, q, org, next.Path, next.Drawer); err != nil {

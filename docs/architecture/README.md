@@ -2639,3 +2639,11 @@ ADRs:
   assignee answers by default, the writer where it is assigned to no
   one; mine is unchanged; supersedes 0294 decision 2 and 0295
   decision 6 in part; accepted (#2916)
+- [0337](./adr/0337-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md)
+  — a page's and a canvas's content is a Yjs `Y.Text` kept in
+  `cowork_live_states` and `cowork_live_updates`, folded after 200
+  updates; Go runs the Yjs reference bundled into goja, as the desktop
+  does; editors exchange updates and catch up by state vector, and a
+  whole text written over a version is merged by `rebase`, then made
+  one update; an editor's pushes make a version a minute; nodes are
+  seeded on first use; accepted (garam#2960)

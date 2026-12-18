@@ -156,6 +156,10 @@ SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.
       + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
                   WHERE n.org_grn = o.grn), 0)
       + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l JOIN cowork_nodes n ON n.id = l.node_id, o
+                  WHERE n.org_grn = o.grn), 0)
+      + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id, o
                   WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
 
 -- name: ListNodeTree :many
@@ -523,3 +527,32 @@ LEFT JOIN cowork_copies c ON c.id = s.copy_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.id = @id AND s.recipient_grn = @recipient_grn;
+
+-- name: LiveState :one
+-- A node's Yjs state as folded so far (ADR-0337).
+SELECT state, revision FROM cowork_live_states WHERE node_id = @node_id;
+
+-- name: LiveUpdates :many
+SELECT revision, data FROM cowork_live_updates WHERE node_id = @node_id ORDER BY revision;
+
+-- name: InsertLiveState :exec
+INSERT INTO cowork_live_states (node_id, state, revision) VALUES (@node_id, @state, 0);
+
+-- name: InsertLiveUpdate :exec
+INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn)
+VALUES (@node_id, @revision, @data, @editor_grn);
+
+-- name: FoldLiveState :exec
+-- The state takes in every update through revision.
+UPDATE cowork_live_states SET state = @state, revision = @revision WHERE node_id = @node_id;
+
+-- name: DeleteLiveUpdatesThrough :exec
+-- The updates a fold took in.
+DELETE FROM cowork_live_updates WHERE node_id = @node_id AND revision <= @revision;
+
+-- name: DropLiveVersion :execrows
+-- The version an editor's pushes made, where it is the one given, theirs
+-- and under a minute old: their next push takes it over.
+DELETE FROM cowork_node_versions
+WHERE node_id = @node_id AND version = @version AND kind = 'live' AND editor_grn = @editor_grn
+  AND at > now() - interval '1 minute';

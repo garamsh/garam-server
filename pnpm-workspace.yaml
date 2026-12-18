@@ -5,6 +5,7 @@
 # a registry (ADR-0333).
 packages:
   - platform-web
+  - platform/yjs
   - site-web
 # sharp backs Next.js image optimisation; unrs-resolver backs the ESLint
 # import resolver. Each ships a native binary through an install

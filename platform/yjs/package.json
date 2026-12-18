@@ -1,0 +1,16 @@
+{
+  "name": "@garam/platform-yjs",
+  "private": true,
+  "license": "Proprietary",
+  "description": "The Yjs bundle the platform runs inside goja to hold Cowork pages' and canvases' content (ADR-0337). `pnpm build` writes it beside the Go adapter that embeds it.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
