@@ -20,6 +20,8 @@ export type InstanceKey = components["schemas"]["InstanceKey"];
 /** A one-time registration token, answered once. */
 export type InstanceRegistrationToken =
   components["schemas"]["InstanceRegistrationToken"];
+/** Where an instance's connector reaches garam (garam#2996). */
+export type InstanceConnection = components["schemas"]["InstanceConnection"];
 /** An instance created, with the token it registers with. */
 export type CreatedInstance = components["schemas"]["CreatedInstance"];
 
@@ -83,8 +85,20 @@ const InstanceKeyParser = parserFor<InstanceKey>()(
   }),
 );
 
+const InstanceConnectionParser = parserFor<InstanceConnection>()(
+  z.object({
+    url: z.string(),
+    machineOrigin: z.string(),
+    rootCertificate: z.string(),
+  }),
+);
+
 const InstanceRegistrationTokenParser = parserFor<InstanceRegistrationToken>()(
-  z.object({ registrationToken: z.string(), expiresAt: z.string() }),
+  z.object({
+    registrationToken: z.string(),
+    expiresAt: z.string(),
+    connection: InstanceConnectionParser.optional(),
+  }),
 );
 
 export const CreatedInstanceParser = parserFor<CreatedInstance>()(

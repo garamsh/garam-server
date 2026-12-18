@@ -6,7 +6,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { CreatedInstanceParser } from "./apps";
+import { CreatedInstanceParser, type InstanceConnection } from "./apps";
 
 /**
  * What the create form has to show: nothing yet, a refusal, or the
@@ -23,6 +23,8 @@ export type CreateInstanceState =
       name: string;
       registrationToken: string;
       expiresAt: string;
+      /** Where the connector reaches garam, where garam names it. */
+      connection?: InstanceConnection;
     };
 
 const Schema = z.object({
@@ -80,6 +82,7 @@ export async function createInstance(
       name: created.instance.name,
       registrationToken: created.registration.registrationToken,
       expiresAt: created.registration.expiresAt,
+      connection: created.registration.connection,
     };
   } catch (error) {
     return refusal(error);

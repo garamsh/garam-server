@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import {
   getOrg,
@@ -12,6 +13,8 @@ import {
   lookupOperators,
   slugFromGrn,
 } from "@/features/orgs";
+import { Banner } from "@garam/design/components/banner";
+import { Button } from "@garam/design/ui/button";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -39,14 +42,24 @@ const TITLE = "Places";
 const DESCRIPTION = "Where bots run: your clusters and apps.";
 
 /**
+ * The app a cluster an organization registers is an instance of
+ * (ADR-0192 decision 11, garam ADR-0325).
+ */
+const CONNECTOR = "garam-bot-connector";
+
+/**
  * The instances of every installed app that runs any, each with its
  * last contact. `refused` and `unreachable` say a read was not
  * answered, so a short list is never taken for a whole one.
+ * `connector` is whether the organization installed the connector, and
+ * `registered` how many clusters it registered as its instances.
  */
 async function appPlaces(org: string): Promise<{
   places: AppPlace[];
   refused: boolean;
   unreachable: boolean;
+  connector: boolean;
+  registered: number;
 }> {
   const [apps, installations] = await Promise.all([
     lookupApps(org),
@@ -58,6 +71,8 @@ async function appPlaces(org: string): Promise<{
       places: [],
       refused: statuses.includes("forbidden"),
       unreachable: statuses.includes("unreachable"),
+      connector: false,
+      registered: 0,
     };
   }
   const installed = new Set(
@@ -70,7 +85,7 @@ async function appPlaces(org: string): Promise<{
     running.map(async (app) => {
       const instances = await lookupInstances(org, app.slug);
       if (instances.status !== "ok") {
-        return { status: instances.status, places: [] };
+        return { status: instances.status, slug: app.slug, places: [] };
       }
       const places = await Promise.all(
         instances.data.map(async (instance): Promise<AppPlace> => {
@@ -90,13 +105,17 @@ async function appPlaces(org: string): Promise<{
           };
         }),
       );
-      return { status: instances.status, places };
+      return { status: instances.status, slug: app.slug, places };
     }),
   );
   return {
     places: listed.flatMap((l) => l.places),
     refused: listed.some((l) => l.status === "forbidden"),
     unreachable: listed.some((l) => l.status === "unreachable"),
+    connector: installed.has(CONNECTOR),
+    registered: listed
+      .filter((l) => l.slug === CONNECTOR)
+      .reduce((n, l) => n + l.places.length, 0),
   };
 }
 
@@ -106,6 +125,11 @@ async function appPlaces(org: string): Promise<{
  * (ADR-0124), and its app instances (ADR-0192). garam keeps no PC's
  * supervisor (garam ADR-0337). A list garam refused or did not answer
  * is said, never shown as empty.
+ *
+ * An organization's bots run on a cluster it registered (garam
+ * ADR-0325): **Register a cluster** leads to the connector's page,
+ * where an instance is created, or to the apps to install it first, and
+ * where none is registered the page says the bots have nowhere to run.
  *
  * Connecting a cluster starts by registering, which is
  * `iam:operator.register`; the page leaves the control out only where
@@ -137,15 +161,27 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     row.manager && !row.controlService ? [row.manager] : [],
   );
 
-  const actions = permissions.get("register") !== "denied" && (
-    <ConnectOperatorDialog
-      org={org}
-      managers={openManagers}
-      defaultOpen={connect !== undefined}
-      defaultManager={
-        openManagers.find((manager) => manager.identifier === connect)?.grn
-      }
-    />
+  const registerCluster = (
+    <Button asChild>
+      <Link href={orgHref(org, apps.connector ? `apps/${CONNECTOR}` : "apps")}>
+        Register a cluster
+      </Link>
+    </Button>
+  );
+  const actions = (
+    <>
+      {registerCluster}
+      {permissions.get("register") !== "denied" && (
+        <ConnectOperatorDialog
+          org={org}
+          managers={openManagers}
+          defaultOpen={connect !== undefined}
+          defaultManager={
+            openManagers.find((manager) => manager.identifier === connect)?.grn
+          }
+        />
+      )}
+    </>
   );
 
   if (organization.status === "unreachable") {
@@ -194,6 +230,16 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         ) : status === "forbidden" ? (
           <RefusedRead key={subject} subject={subject} />
         ) : null,
+      )}
+      {/* Only a whole list says none is registered. */}
+      {complete && clusters.length === 0 && apps.registered === 0 && (
+        <Banner tone="info" title="No cluster is registered">
+          This organization&apos;s bots have nowhere to run until you register a
+          cluster it operates.{" "}
+          {apps.connector
+            ? "Create an instance of garam-bot connector, then install its chart on the cluster with the token and values garam shows."
+            : "Install garam-bot connector from Apps, create an instance of it, then install its chart on the cluster with the token and values garam shows."}
+        </Banner>
       )}
       {/* An empty table beside an unread list would claim there is none. */}
       {(places.length > 0 || complete) && (

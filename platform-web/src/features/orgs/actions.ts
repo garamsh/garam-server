@@ -11,6 +11,7 @@ export {
   createInstance,
   type CreateInstanceState,
 } from "./api/create-instance";
+export type { InstanceConnection } from "./api/apps";
 export {
   deleteInstance,
   type DeleteInstanceState,
