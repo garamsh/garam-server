@@ -110,7 +110,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     const holder = holderOf(agent, operatorNames);
     const assignee = agent?.assignment?.assigneeGrn ?? "";
     const place = holder?.name ?? null;
-    const health = agentHealth(entry.reported, agent, place);
+    const health = agentHealth(entry.reported, agent, place, t);
     return {
       kind: "agent",
       grn: entry.grn,
