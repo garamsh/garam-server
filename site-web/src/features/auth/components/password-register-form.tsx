@@ -10,6 +10,7 @@ import {
   PASSWORD_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
 } from "@garam/platform-sdk-ts/password-credentials";
+import { CONTINUE_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import {
   registerWithPassword,
@@ -30,11 +31,17 @@ const initialState: RegisterWithPasswordState = { status: "idle" };
  * before submitting rather than after. A refusal is shown under the
  * field it is about; one about a token the form holds hidden, or about
  * no field, is shown above the button.
+ *
+ * `continueTo` is the issuer's authorization request the visitor was
+ * sent to sign in for (garam ADR-0340), which the action lands on where
+ * it is another app's than the console's.
  */
 export function PasswordRegisterForm({
   invitationToken: invited = null,
+  continueTo = null,
 }: {
   invitationToken?: string | null;
+  continueTo?: string | null;
 }) {
   const [state, formAction, pending] = useActionState(
     registerWithPassword,
@@ -56,6 +63,9 @@ export function PasswordRegisterForm({
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-4">
+      {continueTo !== null && (
+        <input type="hidden" name={CONTINUE_PARAM} value={continueTo} />
+      )}
       {invited !== null ? (
         <input type="hidden" name="invitationToken" value={invited} />
       ) : (

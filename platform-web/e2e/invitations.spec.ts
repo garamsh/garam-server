@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expectHydrated } from "./axe";
-import { SITE_URL, expect, holdSession, test } from "./fixtures";
+import { expect, expectSignInContinuing, holdSession, test } from "./fixtures";
 import { seedExpiredSession, seedSignedInOrg, seedSignedInUser } from "./seed";
 
 test.describe("organization mutations", () => {
@@ -102,9 +102,7 @@ test.describe("organization mutations", () => {
 
     // The proxy sends a visitor without a session to sign in, carrying
     // the invitation along, and the page says what it is for.
-    await expect(visitor).toHaveURL(
-      `${SITE_URL}/login?next=${encodeURIComponent(`/console/invitations/${token}`)}`,
-    );
+    await expectSignInContinuing(visitor, `/console/invitations/${token}`);
     await expect(
       visitor.getByRole("heading", {
         name: `Sign in to join ${signedIn.orgName}`,
@@ -251,9 +249,7 @@ test.describe("organization mutations", () => {
     const invitationPath = new URL(second).pathname;
     await visitor.goto(second);
 
-    await expect(visitor).toHaveURL(
-      `${SITE_URL}/login?next=${encodeURIComponent(invitationPath)}`,
-    );
+    await expectSignInContinuing(visitor, invitationPath);
     await expect(
       visitor.getByRole("heading", {
         name: `Sign in to join ${other.orgName}`,

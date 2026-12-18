@@ -9,18 +9,17 @@ import {
   CardHeader,
 } from "@garam/design/ui/card";
 import { PasswordRegisterForm, getSession } from "@/features/auth";
-import {
-  RETURN_PARAM,
-  safeReturnPath,
-  withReturnPath,
-} from "@garam/platform-sdk-ts/return-path";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
   InvitationContext,
   readInvitationContext,
 } from "../_components/invitation-context";
-import { appUrl } from "@/lib/app-url";
+import {
+  landingOf,
+  signInTargetOf,
+  withSignInTarget,
+} from "@/lib/sign-in-target";
 
 /**
  * Head metadata for the register route; Next.js reads it by name. The
@@ -44,18 +43,20 @@ type Props = {
  * the token. An invitation that can no longer be used is said instead
  * of a form that would be refused. A visitor already holding a session
  * is sent on: registering again would mint a second account and sign
- * this browser into it.
+ * this browser into it, and lands where a sign-in would.
+ *
+ * Sent here from `/login` carrying the issuer's authorization request
+ * (garam ADR-0340), the page reads the invitation from the console path
+ * that request carries, and the form carries the request on.
  */
 export default async function RegisterPage({ searchParams }: Props) {
-  const returnPath = safeReturnPath((await searchParams)[RETURN_PARAM]);
+  const target = signInTargetOf(await searchParams);
   const session = await getSession();
-  if (session.status === "signed-in") {
-    redirect(appUrl("console", returnPath ?? "/console"));
-  }
+  if (session.status === "signed-in") redirect(landingOf(target));
   if (session.status === "unreachable") {
     return <ApiUnreachableCard subject="the registration form" />;
   }
-  const invitation = await readInvitationContext(returnPath);
+  const invitation = await readInvitationContext(target.returnPath);
 
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
@@ -78,6 +79,7 @@ export default async function RegisterPage({ searchParams }: Props) {
         {invitation?.usable === false ? null : (
           <PasswordRegisterForm
             invitationToken={invitation?.usable ? invitation.token : null}
+            continueTo={target.continueTo}
           />
         )}
       </CardContent>
@@ -85,7 +87,7 @@ export default async function RegisterPage({ searchParams }: Props) {
         <p>
           Already registered?{" "}
           <Link
-            href={withReturnPath("/login", returnPath)}
+            href={withSignInTarget("/login", target)}
             // The return path can hold an invitation token: a prefetch
             // would send it in a request nobody asked for.
             prefetch={false}

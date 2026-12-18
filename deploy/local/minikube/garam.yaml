@@ -99,7 +99,7 @@ spec:
               value: 0.0.0.0:8091
             # The issuer the api and the machine listener name.
             - name: POLICY_TOKEN_ISSUER
-              value: https://garam.localhost/api
+              value: http://garam.localhost:3001/api
             - name: POLICY_JWKS_FILE
               value: /etc/policy/jwks.json
             - name: POLICY_TLS_CERT_FILE
@@ -237,9 +237,16 @@ spec:
             - name: GARAM_POLICY_SIGNING_KEY_FILE
               value: /run/garam/policy/signing.pem
             - name: GARAM_POLICY_TOKEN_ISSUER
-              value: https://garam.localhost/api
+              value: http://garam.localhost:3001/api
             - name: GARAM_IDENTITY_ISSUER
-              value: https://garam.localhost/api
+              value: http://garam.localhost:3001/api
+            # The issuer's public clients (garam ADR-0340): the console
+            # at its own /auth/callback, and the desktop app on a
+            # loopback port.
+            - name: GARAM_IDENTITY_CLIENTS
+              value: >-
+                [{"id":"console","kind":"web","redirectUris":["http://console.garam.localhost:3000/auth/callback"]},
+                {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]}]
             # Nothing here is reached over TLS, so the session cookie
             # cannot be Secure.
             - name: GARAM_COOKIE_SECURE
@@ -419,9 +426,9 @@ spec:
             - name: GARAM_POLICY_SIGNING_KEY_FILE
               value: /run/garam/policy/signing.pem
             - name: GARAM_POLICY_TOKEN_ISSUER
-              value: https://garam.localhost/api
+              value: http://garam.localhost:3001/api
             - name: GARAM_IDENTITY_ISSUER
-              value: https://garam.localhost/api
+              value: http://garam.localhost:3001/api
           ports:
             - name: mtls
               containerPort: 8443
@@ -525,6 +532,10 @@ spec:
             # the origin compose sets; the process exits without it.
             - name: GARAM_SITE_URL
               value: "http://garam.localhost:3001"
+            # Where the console itself is served: its sign-in's redirect
+            # URI is under it (garam ADR-0340).
+            - name: GARAM_CONSOLE_URL
+              value: "http://console.garam.localhost:3000"
           ports:
             - name: http
               containerPort: 3000
@@ -562,9 +573,8 @@ spec:
       targetPort: http
 ---
 # The site, where a visitor without a session signs in (ADR-0131). The
-# console sends `/login` there and the site hands the session back to
-# the console's host, so both are reached by the names compose serves
-# them on.
+# console signs in through the issuer on the site's origin (garam
+# ADR-0340), so both are reached by the names compose serves them on.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -1,6 +1,5 @@
 import Image from "next/image";
 
-import { APP_PARAM, type HandoffApp } from "@garam/platform-sdk-ts/handoff";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 /** Apple's approved title, the button's text and its accessible name. */
@@ -33,21 +32,14 @@ const LOGO_HEIGHT = 44;
  * A form posted straight to the backend, as Google's is: it answers
  * with a 302 to Apple and sets the PKCE cookies on this origin, and
  * Apple posts its answer back to the backend's callback (ADR-0235).
- * `returnPath` and the `app` it is a path on travel in the body, so
- * they reach no URL.
+ * `next`, where the sign-in lands, travels in the body, so it reaches no
+ * URL.
  */
-export function AppleSignInButton({
-  app = "console",
-  returnPath = null,
-}: {
-  app?: HandoffApp;
-  returnPath?: string | null;
-}) {
+export function AppleSignInButton({ next = null }: { next?: string | null }) {
   return (
     <form method="post" action="/api/v1/auth/login/apple">
-      <input type="hidden" name={APP_PARAM} value={app} />
-      {returnPath !== null && (
-        <input type="hidden" name={RETURN_PARAM} value={returnPath} />
+      {next !== null && (
+        <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
       <button
         type="submit"

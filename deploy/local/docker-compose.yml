@@ -13,7 +13,7 @@ name: garam-local
 # The identity issuer's name (ADR-0141), which the api and the machine
 # listener serve and the policy service trusts: one string, because the
 # three refuse to start on two.
-x-identity-issuer: &identity-issuer https://garam.localhost/api
+x-identity-issuer: &identity-issuer http://garam.localhost:3001/api
 
 services:
   postgres:
@@ -101,6 +101,11 @@ services:
       GARAM_POLICY_SIGNING_KEY_FILE: /policy-keys/signing.pem
       GARAM_POLICY_TOKEN_ISSUER: *identity-issuer
       GARAM_IDENTITY_ISSUER: *identity-issuer
+      # The issuer's public clients (garam ADR-0340): the console at
+      # its own /auth/callback, and the desktop app on a loopback port.
+      GARAM_IDENTITY_CLIENTS: >-
+        [{"id":"console","kind":"web","redirectUris":["${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}/auth/callback"]},
+        {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]}]
       # Plain HTTP locally, so the session cookie cannot be Secure.
       GARAM_COOKIE_SECURE: "false"
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -172,6 +177,7 @@ services:
     environment:
       GARAM_API_URL: http://api:8080
       GARAM_SITE_URL: ${GARAM_SITE_URL:-http://garam.localhost:3001}
+      GARAM_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
     ports:
       - "127.0.0.1:${GARAM_LOCAL_WEB_PORT:-3000}:3000"
     depends_on:

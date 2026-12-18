@@ -12,28 +12,36 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 )
 
-// TestOAuthStateStore_HoldsOnlyAConsolePath stores the form a provider
-// sign-in for the console holds, which `loginDestination` in
-// platform/internal/api/return_path.go writes, against the schema's
-// check, and reads it back. The handoff forms the site no longer writes
-// are refused by the same check, so the first is the check admitting
-// that form and not a store that admits everything.
-func TestOAuthStateStore_HoldsOnlyAConsolePath(t *testing.T) {
+// TestOAuthStateStore_HoldsOnlyAConsolePathOrAnAuthorizationRequest
+// stores the forms a provider sign-in holds, which `loginDestination` in
+// platform/internal/api/return_path.go writes — a console path, or the
+// issuer's authorization request the site's sign-in continues to (garam
+// ADR 0340) — against the schema's check, and reads each back. The
+// handoff forms the site no longer writes, and another of the issuer's
+// endpoints, are refused by the same check, so the first two are the
+// check admitting those forms and not a store that admits everything.
+func TestOAuthStateStore_HoldsOnlyAConsolePathOrAnAuthorizationRequest(t *testing.T) {
 	ctx := context.Background()
 	s := authnpg.NewOAuthStateStore(pool(t))
 
-	const path = "/console/orgs/acme"
-	state, err := authn.NewToken()
-	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, state, time.Minute, path))
-	returnPath, err := s.Consume(ctx, state)
-	require.NoError(t, err)
-	assert.Equal(t, path, returnPath, "the path is spent with its state")
+	for _, path := range []string{
+		"/console/orgs/acme",
+		"/api/oauth/authorize?client_id=console&state=s",
+	} {
+		state, err := authn.NewToken()
+		require.NoError(t, err)
+		require.NoError(t, s.Issue(ctx, state, time.Minute, path), path)
+		returnPath, err := s.Consume(ctx, state)
+		require.NoError(t, err)
+		assert.Equal(t, path, returnPath, "the path is spent with its state")
+	}
 
 	for _, refused := range []string{
 		"/handoff?app=console&next=%2Fconsole%2Forgs%2Facme",
 		"/handoff?app=cowork&next=%2F",
 		"/handoff?app=evil&next=%2F",
+		"/api/oauth/token?grant_type=authorization_code",
+		"/api/oauth/authorize",
 	} {
 		token, err := authn.NewToken()
 		require.NoError(t, err)

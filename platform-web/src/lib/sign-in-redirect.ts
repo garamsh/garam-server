@@ -9,16 +9,16 @@ import {
   withReturnPath,
 } from "@garam/platform-sdk-ts/return-path";
 
-import { HANDOFF_START_PATH } from "@garam/platform-sdk-ts/handoff";
+import { SIGN_IN_PATH } from "@/lib/sign-in-path";
 
 /**
  * Sends a visitor whose session the backend rejected to sign in again,
- * by the handoff from the site (ADR-0131), carrying the console path the
- * request was for, so an invitation opened with an expired cookie keeps
- * its token through the sign-in that follows. The handoff's redemption
- * replaces the cookie the backend rejected.
+ * as the issuer's web client (garam ADR-0340), carrying the console
+ * path the request was for, so an invitation opened with an expired
+ * cookie keeps its token through the sign-in that follows. The
+ * callback replaces the cookie the backend rejected.
  */
 export async function redirectToSignIn(): Promise<never> {
   const path = safeReturnPath((await headers()).get(RETURN_PATH_HEADER));
-  redirect(withReturnPath(HANDOFF_START_PATH, path));
+  redirect(withReturnPath(SIGN_IN_PATH, path));
 }

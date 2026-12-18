@@ -1,6 +1,5 @@
 import Image from "next/image";
 
-import { APP_PARAM, type HandoffApp } from "@garam/platform-sdk-ts/handoff";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 /** Approved label, carried by the button image and its accessible name. */
@@ -14,23 +13,16 @@ export const GOOGLE_SIGN_IN_LABEL = "Sign in with Google";
  *
  * A form posted straight to the backend rather than a fetch: it answers
  * with a 302 to Google and sets the PKCE cookies on this origin.
- * `returnPath` — where the visitor was going, an invitation among them
- * — and the `app` it is a path on travel in the body, so they reach no
- * URL; the backend holds them with the login's state and lands there
- * once signed in.
+ * `next` — where the sign-in lands, the issuer's authorization request
+ * or a console path — travels in the body, so it reaches no URL; the
+ * backend holds it with the login's state and lands there once signed
+ * in.
  */
-export function GoogleSignInButton({
-  app = "console",
-  returnPath = null,
-}: {
-  app?: HandoffApp;
-  returnPath?: string | null;
-}) {
+export function GoogleSignInButton({ next = null }: { next?: string | null }) {
   return (
     <form method="post" action="/api/v1/auth/login/google">
-      <input type="hidden" name={APP_PARAM} value={app} />
-      {returnPath !== null && (
-        <input type="hidden" name={RETURN_PARAM} value={returnPath} />
+      {next !== null && (
+        <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
       <button
         type="submit"

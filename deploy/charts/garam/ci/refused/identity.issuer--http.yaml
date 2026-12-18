@@ -1,0 +1,11 @@
+# expects: is refused: it must be https
+# An issuer on http, on a localhost name serve api accepts for a
+# development stack (garam ADR-0340), beside a policy token issuer of
+# the same value so that no other guard refuses first. The render must
+# refuse it: a deployment the chart describes serves its issuer over
+# https alone.
+identity:
+  issuer: http://garam.localhost:3001/api
+api:
+  policy:
+    tokenIssuer: http://garam.localhost:3001/api

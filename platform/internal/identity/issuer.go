@@ -80,15 +80,18 @@ type Sessions interface {
 // item 7: https, a lowercase host, no empty port and no user
 // information, the path /api, no trailing slash, query or fragment. The
 // identity is compared byte for byte wherever it is read, so only the
-// one spelling is accepted and none is normalized.
+// one spelling is accepted and none is normalized. http is accepted on
+// a localhost name alone, which a development stack serves its site on
+// (garam ADR 0340); the chart renders https only.
 func ParseIssuer(raw string) (string, error) {
 	invalid := errorx.New(errorx.KindInvalidArgument,
-		"issuer: https, a lowercase host with no empty port, path /api, no trailing slash")
+		"issuer: https (http on a localhost name), a lowercase host with no empty port, path /api, no trailing slash")
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
+	if err != nil || u.Host == "" || u.User != nil ||
+		(u.Scheme != "https" && (u.Scheme != "http" || !localhostName(u.Hostname()))) ||
 		u.Host != strings.ToLower(u.Host) || strings.HasSuffix(u.Host, ":") ||
 		u.Path != "/api" || u.RawQuery != "" || u.Fragment != "" ||
-		raw != "https://"+u.Host+"/api" {
+		raw != u.Scheme+"://"+u.Host+"/api" {
 		return "", invalid
 	}
 	return raw, nil

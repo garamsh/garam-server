@@ -15,11 +15,11 @@ function request(path: string, { signedIn = false } = {}) {
 }
 
 describe("proxy", () => {
-  it("starts a sign-in handoff for a visitor without a session cookie, carrying where they were going", () => {
+  it("starts a sign-in for a visitor without a session cookie, carrying where they were going", () => {
     const response = proxy(request("/console/orgs?subject=team"));
 
-    // The cookie is host-only (ADR-0131): this host starts the handoff
-    // that brings a session from the site.
+    // The cookie is host-only (ADR-0131): this host signs in as the
+    // issuer's web client (garam ADR-0340).
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
       "http://localhost:3000/auth/sign-in?next=%2Fconsole%2Forgs%3Fsubject%3Dteam",

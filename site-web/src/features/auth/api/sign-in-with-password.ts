@@ -5,16 +5,14 @@ import { z } from "zod";
 
 import { GaramApiError, garamRequest, refusal } from "@/lib/garam";
 import { PASSWORD_REFUSED } from "@garam/platform-sdk-ts/password-credentials";
-import { APP_PARAM, handoffAppOf } from "@garam/platform-sdk-ts/handoff";
 import {
   DEFAULT_RETURN_PATH,
   RETURN_PARAM,
-  safeReturnPath,
+  safeLandingPath,
 } from "@garam/platform-sdk-ts/return-path";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
-import { appUrl } from "@/lib/app-url";
 
 /** What the sign-in form has to show: nothing yet, or a refusal. */
 export type SignInWithPasswordState =
@@ -27,9 +25,9 @@ export type SignInWithPasswordState =
 const Schema = z.object({ username: z.string(), password: z.string() });
 
 /**
- * Signs in with a username and a password and lands where the visitor
- * was going — the app and the return path the form carries — or on the
- * console.
+ * Signs in with a username and a password and lands where the form
+ * says — the issuer's authorization request it continues to, or a
+ * console path (garam ADR-0340) — or on the console.
  * The password travels in this request's body and nowhere else: no
  * path, no query, and no field of the state this returns.
  */
@@ -41,8 +39,7 @@ export async function signInWithPassword(
     username: formData.get("username"),
     password: formData.get("password"),
   });
-  const app = handoffAppOf(formData.get(APP_PARAM));
-  if (!parsed.success || app === null) {
+  if (!parsed.success) {
     return { status: "error", message: "The form did not arrive complete." };
   }
 
@@ -69,11 +66,5 @@ export async function signInWithPassword(
     return refusal(error);
   }
 
-  redirect(
-    appUrl(
-      app,
-      safeReturnPath(formData.get(RETURN_PARAM), app) ??
-        DEFAULT_RETURN_PATH[app],
-    ),
-  );
+  redirect(safeLandingPath(formData.get(RETURN_PARAM)) ?? DEFAULT_RETURN_PATH);
 }

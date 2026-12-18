@@ -46,27 +46,18 @@ func (s *Server) Login(w http.ResponseWriter, r *http.Request, provider apigen.P
 }
 
 // LoginWithReturnPath starts the same flow, landing once it completes
-// on the path the form body names, on the app it names (ADR-0135). The
-// destination is held with the login's state rather than echoed
-// anywhere, and a path that is not the app's is dropped for the app's
-// default: a cross-site form can start a login, and the most it decides
-// is where inside one of garam's apps that login lands. An app not on
-// the list is refused rather than read as another.
+// on the path the form body names: a console path, or the issuer's
+// authorization request the site's sign-in continues to (garam ADR
+// 0340). The destination is held with the login's state rather than
+// echoed anywhere, and any other path is dropped for the console: a
+// cross-site form can start a login, and the most it decides is which
+// console page or authorization request that login lands on.
 func (s *Server) LoginWithReturnPath(w http.ResponseWriter, r *http.Request, provider apigen.Provider) {
 	if err := r.ParseForm(); err != nil {
 		writeError(w, errorx.Wrap(err, "login form", errorx.KindInvalidArgument))
 		return
 	}
-	app := appConsole
-	if v, named := r.PostForm["app"]; named {
-		app = strings.Join(v, ",")
-	}
-	destination, ok := loginDestination(app, r.PostForm.Get("next"))
-	if !ok {
-		writeError(w, errorx.New(errorx.KindInvalidArgument, "app names none the site hands a sign-in to"))
-		return
-	}
-	s.startLogin(w, r, provider, destination)
+	s.startLogin(w, r, provider, loginDestination(r.PostForm.Get("next")))
 }
 
 // startLogin issues the state, records it with returnPath, and sends
@@ -159,13 +150,14 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 	s.expireCookie(w, verifierCookie)
 	s.expireCookie(w, nicknameCookie)
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
-	// `/` is the public landing page; a signed-in visitor belongs in
-	// the app the login was started for, at its path where there is
-	// one. It was checked before it was stored, and is checked again
-	// here so a row written by anything else cannot redirect off it.
-	destination, ok := safeDestination(returnPath)
+	// `/` is the public landing page; a signed-in visitor belongs on
+	// the console page or the authorization request the login was
+	// started for. It was checked before it was stored, and is checked
+	// again here so a row written by anything else cannot redirect off
+	// the site.
+	destination, ok := safeReturnPath(returnPath)
 	if !ok {
-		destination = "/console"
+		destination = defaultReturnPath
 	}
 	// Only the sign-in that created the user waits: it stored the one
 	// mark no member's change will raise again, and a user whose entity

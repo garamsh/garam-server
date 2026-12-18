@@ -14,9 +14,6 @@ import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("NEXT_NOT_FOUND");
-  },
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
@@ -28,6 +25,23 @@ const NO_PARAMS = { searchParams: Promise.resolve({}) };
 function invitedTo(token: string) {
   return {
     searchParams: Promise.resolve({ next: `/console/invitations/${token}` }),
+  };
+}
+
+/**
+ * The page as the issuer sends a visitor it found signed out to it:
+ * continuing to the console's authorization request, which carries
+ * `next` where given.
+ */
+function continuing(next?: string) {
+  const authorize = `/api/oauth/authorize?${new URLSearchParams({
+    client_id: "console",
+    state: "s",
+    ...(next === undefined ? {} : { next }),
+  })}`;
+  return {
+    authorize,
+    props: { searchParams: Promise.resolve({ continue: authorize }) },
   };
 }
 
@@ -261,16 +275,14 @@ describe("login page", () => {
 
   it("sends an already signed-in visitor to the console", async () => {
     await expect(renderServerComponent(LoginPage(NO_PARAMS))).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
+      "NEXT_REDIRECT:/console",
     );
   });
 
   it("sends an already signed-in visitor on to where they were going", async () => {
     await expect(
       renderServerComponent(LoginPage(invitedTo("secret-token"))),
-    ).rejects.toThrow(
-      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/invitations/secret-token",
-    );
+    ).rejects.toThrow("NEXT_REDIRECT:/console/invitations/secret-token");
   });
 
   // The control is the console path the same parameter carries above:
@@ -282,9 +294,7 @@ describe("login page", () => {
           searchParams: Promise.resolve({ next: "//evil.example/console" }),
         }),
       ),
-    ).rejects.toThrow(
-      /^NEXT_REDIRECT:http:\/\/console\.garam\.localhost:3000\/console$/,
-    );
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
   });
 
   it("names the invitation it was reached for and carries it to sign-in and to register", async () => {
@@ -326,15 +336,76 @@ describe("login page", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("has no page for an app off the list, rather than signing in to the console", async () => {
+  it("sends an already signed-in visitor on to the authorization request it continues", async () => {
+    const { authorize, props } = continuing("/console/orgs");
+
+    await expect(renderServerComponent(LoginPage(props))).rejects.toThrow(
+      `NEXT_REDIRECT:${authorize}`,
+    );
+  });
+
+  // The control is the authorization request above: only a continue
+  // that is not one is dropped.
+  it.each([
+    ["another endpoint of the issuer", "/api/oauth/token?client_id=console"],
+    ["another origin", "https://evil.example/api/oauth/authorize?x=1"],
+    ["a protocol-relative address", "//evil.example/api/oauth/authorize?x=1"],
+    ["a dot segment", "/api/oauth/authorize/../token?x=1"],
+  ])("drops a continue to %s", async (_, value) => {
     await expect(
       renderServerComponent(
-        LoginPage({
-          searchParams: Promise.resolve({ app: "evil", next: "/console" }),
-        }),
+        LoginPage({ searchParams: Promise.resolve({ continue: value }) }),
       ),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
+    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
   });
+
+  it("names the invitation the authorization request carries, lands on the request, and carries it to register", async () => {
+    server.use(...signedOutWith([]));
+    const { authorize, props } = continuing(
+      "/console/invitations/secret-token",
+    );
+
+    const { container } = await renderServerComponent(LoginPage(props));
+
+    expect(
+      screen.getByRole("heading", { name: "Sign in to join Acme" }),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector('input[type="hidden"][name="next"]'),
+    ).toHaveValue(authorize);
+    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
+      "href",
+      `/register?${new URLSearchParams({ continue: authorize })}`,
+    );
+  });
+
+  it.each([
+    ["another origin", "https://evil.example/console/invitations/secret-token"],
+    ["a path outside the console", "/api/oauth/authorize?next=x"],
+    ["a dot segment", "/console/invitations/%2e%2e"],
+  ])(
+    "reads no invitation from a next inside the request that is %s, and still lands on the request",
+    async (_, next) => {
+      const read: string[] = [];
+      server.use(
+        ...signedOutWith([]),
+        http.get(`${API_URL}/v1/*`, ({ request }) => {
+          read.push(new URL(request.url).pathname);
+        }),
+      );
+      const { authorize, props } = continuing(next);
+
+      const { container } = await renderServerComponent(LoginPage(props));
+
+      expect(
+        screen.getByRole("heading", { name: "Sign in to garam" }),
+      ).toBeInTheDocument();
+      expect(
+        container.querySelector('input[type="hidden"][name="next"]'),
+      ).toHaveValue(authorize);
+      expect(read.filter((path) => !path.startsWith("/v1/auth/"))).toEqual([]);
+    },
+  );
 
   it("hands the Google sign-in the invitation it was reached for, in the form body", async () => {
     server.use(...signedOutWith(["google"]));

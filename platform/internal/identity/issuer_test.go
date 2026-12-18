@@ -217,7 +217,10 @@ func TestIntrospect_IsInactiveForWhatGaramDidNotIssue(t *testing.T) {
 }
 
 func TestParseIssuer(t *testing.T) {
-	for _, ok := range []string{"https://garam.example/api", "https://garam.example:8443/api", "https://10.0.0.1/api"} {
+	for _, ok := range []string{
+		"https://garam.example/api", "https://garam.example:8443/api", "https://10.0.0.1/api",
+		"http://garam.localhost:3001/api", "http://localhost:3001/api",
+	} {
 		got, err := identity.ParseIssuer(ok)
 		require.NoError(t, err, ok)
 		assert.Equal(t, ok, got)
@@ -227,6 +230,9 @@ func TestParseIssuer(t *testing.T) {
 		"https://garam.example/api/", "https://Garam.example/api", "https://garam.example:/api",
 		"https://u@garam.example/api", "https://garam.example/api?x=1", "https://garam.example/api#f",
 		"https://garam.example/API", "https://garam.example/v1", "garam.example/api",
+		"http://example.com/api", "http://localhost.evil.com/api", "http://127.0.0.1.nip.io/api",
+		"http://127.0.0.1:3001/api", "http://garam.localhost.:3001/api", "http://Garam.localhost:3001/api",
+		"ftp://garam.localhost/api",
 	} {
 		_, err := identity.ParseIssuer(bad)
 		assert.Error(t, err, bad)

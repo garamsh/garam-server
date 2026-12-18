@@ -87,12 +87,18 @@ func registrable(kind ClientKind, uri string) bool {
 	host := u.Hostname()
 	switch kind {
 	case ClientWeb:
-		return u.Scheme == "https" ||
-			(u.Scheme == "http" && (host == "localhost" || strings.HasSuffix(host, ".localhost")))
+		return u.Scheme == "https" || (u.Scheme == "http" && localhostName(host))
 	case ClientNative:
 		return u.Scheme == "http" && loopback(host)
 	}
 	return false
+}
+
+// localhostName reports whether host is localhost or a name under it,
+// which RFC 6761 §6.3 has resolve to loopback: what a development
+// stack serves on over http.
+func localhostName(host string) bool {
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
 // loopback reports whether host is a loopback IP literal RFC 8252 §7.3

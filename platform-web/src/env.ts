@@ -18,6 +18,14 @@ const schema = z.object({
     process.env.NODE_ENV === "production"
       ? z.url()
       : z.url().default("http://garam.localhost:3001"),
+  // This console's own origin, which its redirect URI as the issuer's
+  // web client `console` is under (garam ADR-0340). The address a
+  // request reached the process by is the ingress's, not the one the
+  // deployment registered.
+  GARAM_CONSOLE_URL:
+    process.env.NODE_ENV === "production"
+      ? z.url()
+      : z.url().default("http://console.garam.localhost:3000"),
 });
 
 /**
@@ -27,4 +35,5 @@ const schema = z.object({
 export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
   GARAM_SITE_URL: process.env.GARAM_SITE_URL,
+  GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
 });

@@ -103,6 +103,7 @@ spec:
             - name: GARAM_MACHINE_SERVER_ROOT_FILE
               value: {{ printf "/etc/garam/machine-root/%s" (required "machine.keyMaterial.serverRootKey is required" $km.serverRootKey) | quote }}
 {{- include "garam.identityIssuerEnv" (dict "root" $ "keyFile" $keyFile "keyFileValue" "api.policy.signingKeyFile") }}
+{{- include "garam.identityClientsEnv" . }}
             {{- $google := .Values.api.google }}
             {{- if or $google.clientId $google.redirectUrl $google.clientSecret.secretName $google.clientSecret.secretKey }}
             - name: GOOGLE_CLIENT_ID

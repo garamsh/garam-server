@@ -527,3 +527,21 @@ is refused too, since `| int` would read "soon" as 0.
 {{- fail (printf "%s %v is refused: it is the seconds a Job may run before Kubernetes stops it, so it must be a positive whole number" .key .value) }}
 {{- end -}}
 {{- end }}
+
+{{/*
+The public clients garam's issuer signs in by the authorization code
+with PKCE (garam ADR-0340), rendered on `serve api` beside the issuer
+and only with it: the console, a web client returning to its own
+/auth/callback, and the desktop app, a native client returning to a
+loopback port of 127.0.0.1. With no issuer there is no authorization
+endpoint, and the console has no way to sign in.
+*/}}
+{{- define "garam.identityClientsEnv" -}}
+{{- if .Values.identity.issuer }}
+{{- $console := required "site.consoleUrl is required with identity.issuer: the console signs in as the issuer's web client at <site.consoleUrl>/auth/callback (garam ADR-0340)" .Values.site.consoleUrl }}
+{{- $clients := list (dict "id" "console" "kind" "web" "redirectUris" (list (printf "%s/auth/callback" (trimSuffix "/" $console)))) (dict "id" "desktop" "kind" "native" "redirectUris" (list "http://127.0.0.1/callback")) }}
+            # The issuer's public clients (garam ADR-0340).
+            - name: GARAM_IDENTITY_CLIENTS
+              value: {{ toJson $clients | quote }}
+{{- end }}
+{{- end -}}

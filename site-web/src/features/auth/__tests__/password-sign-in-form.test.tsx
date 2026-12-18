@@ -130,7 +130,7 @@ describe("password sign-in form", () => {
     const user = userEvent.setup();
     render(
       <Navigation>
-        <PasswordSignInForm returnPath="/console/invitations/secret-token" />
+        <PasswordSignInForm next="/console/invitations/secret-token" />
       </Navigation>,
     );
     await enter(user, screen.getByLabelText("Username"), "alice");
@@ -139,7 +139,7 @@ describe("password sign-in form", () => {
 
     expect(
       await screen.findByText(
-        "NEXT_REDIRECT:http://console.garam.localhost:3000/console/invitations/secret-token",
+        "NEXT_REDIRECT:/console/invitations/secret-token",
       ),
     ).toBeInTheDocument();
   });

@@ -348,8 +348,9 @@ it sends no referrer, since the code can ride in its address.
 Where the token may appear is fixed:
 
 - **In the invitation link and the sign-in's own URLs only:** the
-  site's `/login?next=…`, `/register?next=…` and `/handoff?next=…`, and
-  the console's `/auth/sign-in?next=…` and `/auth/handoff?next=…`.
+  site's `/login` and `/register` with `next=…` or `continue=…`, the
+  console's `/auth/sign-in?next=…`, and the issuer's authorization
+  request, which carries it as `next` (garam ADR-0340).
   Every one is served or redirected to with `referrer: no-referrer`,
   and a link carrying one does not prefetch. The invitation link is
   the console's and the sign-in the site's, so a redirect between them

@@ -6,7 +6,6 @@ import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
-import { APP_PARAM, type HandoffApp } from "@garam/platform-sdk-ts/handoff";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import { signInWithPassword, type SignInWithPasswordState } from "../actions";
@@ -22,16 +21,11 @@ const initialState: SignInWithPasswordState = { status: "idle" };
  * action returns above the button, marking neither field as the wrong
  * one (ADR-0041).
  *
- * `returnPath` is where the visitor was going before they were sent
- * here, on `app`; the action lands there once signed in.
+ * `next` is where the sign-in lands: the issuer's authorization request
+ * it continues to, or a console path; the action lands there once
+ * signed in.
  */
-export function PasswordSignInForm({
-  app = "console",
-  returnPath = null,
-}: {
-  app?: HandoffApp;
-  returnPath?: string | null;
-}) {
+export function PasswordSignInForm({ next = null }: { next?: string | null }) {
   const [state, formAction, pending] = useActionState(
     signInWithPassword,
     initialState,
@@ -44,9 +38,8 @@ export function PasswordSignInForm({
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-4">
-      <input type="hidden" name={APP_PARAM} value={app} />
-      {returnPath !== null && (
-        <input type="hidden" name={RETURN_PARAM} value={returnPath} />
+      {next !== null && (
+        <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
       <FormField label="Username">
         {(control) => (

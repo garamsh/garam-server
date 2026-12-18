@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { SITE_URL, expect, holdSession, test } from "./fixtures";
+import {
+  SITE_URL,
+  expect,
+  expectSignInContinuing,
+  holdSession,
+  test,
+} from "./fixtures";
 
 /**
  * Adds the session cookie the way the fixture does, at the origin the
@@ -155,10 +161,10 @@ test.describe("signed in", () => {
     // The rejected session is sent to sign in carrying where it was.
     await addSessionCookie(page, baseURL, signedIn.sessionToken);
     await page.goto("/console/orgs");
-    await expect(page).toHaveURL(`${SITE_URL}/login?next=%2Fconsole%2Forgs`);
+    await expectSignInContinuing(page, "/console/orgs");
   });
 
-  test("is handed the site's sign-in, and signing out ends it there too", async ({
+  test("signs in through the site's sign-in, and signing out ends it there too", async ({
     page,
     baseURL,
     signedIn,
@@ -169,8 +175,10 @@ test.describe("signed in", () => {
 
     await page.goto("/console/orgs");
 
-    // No second sign-in: the console was handed a session of its own
-    // (ADR-0131), host-only to it and not the site's.
+    // No second sign-in: the issuer answered the console's
+    // authorization request from the site's sign-in, and the code it
+    // issued opened a session of the console's own (garam ADR-0340),
+    // host-only to it and not the site's.
     await expect(page).toHaveURL("/console/orgs");
     const consoleHost = new URL(baseURL ?? page.url()).hostname;
     const handed = (await page.context().cookies()).find(
@@ -185,9 +193,10 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL(`${SITE_URL}/login`);
 
     // The site's cookie is still in the browser, but the sign-in it
-    // names ended with the console's: the handoff is refused and the
-    // visitor signs in again.
+    // names ended with the console's: the issuer finds no one signed
+    // in and sends the visitor to sign in again, continuing to the
+    // console's authorization request.
     await page.goto("/console/orgs");
-    await expect(page).toHaveURL(`${SITE_URL}/login?next=%2Fconsole%2Forgs`);
+    await expectSignInContinuing(page, "/console/orgs");
   });
 });
