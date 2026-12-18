@@ -301,7 +301,7 @@ instance, first met here.
     Model use is only shown to the organization and is never counted
     against a limit. An organization's model keys are registered on
     its own cluster, never here
-    ([garam ADR-0341](https://github.com/garamsh/garam/blob/cb21efc80b6db2a577f66acf32b2400e9c084c89/docs/architecture/adr/0341-an-organizations-model-routes-and-keys-are-registered-on-its-cluster-and-garam-knows-each-route-by-name-and-state-and-seals-no-key.md),
+    ([garam ADR-0341](https://github.com/garamsh/garam/blob/4fdba72d8a1c2ee629bf6948d414949c9785b708/docs/architecture/adr/0341-an-organizations-model-routes-and-keys-are-registered-on-its-cluster-and-garam-knows-each-route-by-name-and-state-and-seals-no-key.md),
     #2715, which supersedes the model-key path of
     [ADR-0307](./adr/0307-the-platform-seals-an-organizations-model-key-for-a-garam-run-clusters-gateway-and-the-default-cluster-connector-binds-each-bot-to-its-own-organizations-key.md)
     and [ADR-0312](./adr/0312-the-default-cluster-manager-binds-a-bots-machine-to-its-organizations-model-key-under-a-token-it-draws-for-that-machine-and-leaves-the-gateway-address-to-the-runtime-inside.md)):
