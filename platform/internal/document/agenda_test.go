@@ -69,19 +69,25 @@ func TestScheduleValid_RefusesWhatNoScheduleHolds(t *testing.T) {
 	}
 }
 
-func TestTodoPrepare_KeepsAPersonAccountable(t *testing.T) {
+func TestTodoPrepare_TheAssigneeAnswersByDefault(t *testing.T) {
 	td, err := document.Todo{Assignee: bob}.Prepare(alice, nil)
 	require.NoError(t, err)
 	assert.Equal(t, bob, td.Accountable, "a member assigned answers for it")
 
 	td, err = document.Todo{Assignee: loa, Due: "2026-12-17"}.Prepare(alice, nil)
 	require.NoError(t, err)
-	assert.Equal(t, alice, td.Accountable, "who assigned a bot answers for it")
+	assert.Equal(t, loa, td.Accountable, "a bot assigned answers for it")
 
-	_, err = document.Todo{Assignee: loa}.Prepare(loa, nil)
-	assert.ErrorIs(t, err, document.ErrAccountable, "a bot answers for nothing")
-	_, err = document.Todo{Accountable: loa}.Prepare(alice, nil)
-	assert.ErrorIs(t, err, document.ErrAccountable)
+	td, err = document.Todo{Due: "2026-12-17"}.Prepare(alice, nil)
+	require.NoError(t, err)
+	assert.Equal(t, alice, td.Accountable, "where it is assigned to no one its writer answers")
+
+	td, err = document.Todo{Accountable: loa}.Prepare(alice, nil)
+	require.NoError(t, err)
+	assert.Equal(t, loa, td.Accountable, "the participant the editor names stays")
+
+	_, err = document.Todo{Accountable: "alice"}.Prepare(alice, nil)
+	assert.ErrorIs(t, err, document.ErrAccountable, "an accountable is a participant by GRN")
 
 	for name, bad := range map[string]document.Todo{
 		"status":   {Status: "later"},

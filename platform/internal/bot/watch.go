@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -46,15 +47,24 @@ func (s *service) WatchDeclarations(ctx context.Context, caller grn.GRN, after *
 	recheck := time.NewTicker(s.cfg.DeclarationRecheck)
 	defer recheck.Stop()
 	expired := false
-	for {
+	var started *TrustPolicy
+	for read := 0; ; read++ {
 		page, err := s.declarations.DeclarationPage(ctx, caller, after, s.cfg.DeclarationPageSize)
+		if err == nil {
+			page.TrustPolicy, err = s.trustPolicy(ctx, caller)
+		}
 		if errors.Is(err, app.ErrInstanceNotFound) {
 			return Page{}, operator.ErrClientInvalid
 		}
 		if err != nil {
 			return Page{}, err
 		}
-		if page.Full || len(page.Changes) > 0 || expired {
+		if read == 0 {
+			started = page.TrustPolicy
+		}
+		// A change of the organization's trusted signers answers a held
+		// poll at once, with no change of its own (DECL-17).
+		if page.Full || len(page.Changes) > 0 || expired || !reflect.DeepEqual(page.TrustPolicy, started) {
 			return page, nil
 		}
 		select {
@@ -66,4 +76,13 @@ func (s *service) WatchDeclarations(ctx context.Context, caller grn.GRN, after *
 			return Page{}, errorx.Wrap(ctx.Err(), "watch declarations", errorx.KindCanceled)
 		}
 	}
+}
+
+// trustPolicy is the trusted signers caller's organization keeps, nil
+// where it keeps none or no store is configured.
+func (s *service) trustPolicy(ctx context.Context, caller grn.GRN) (*TrustPolicy, error) {
+	if s.cfg.TrustPolicies == nil {
+		return nil, nil
+	}
+	return s.cfg.TrustPolicies.InstanceTrustPolicy(ctx, caller)
 }

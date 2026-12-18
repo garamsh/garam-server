@@ -299,3 +299,59 @@ func TestWatch_IsBoundedPerInstance(t *testing.T) {
 	_, err = d.WatchDeclarations(context.Background(), other, nil, 0)
 	assert.NoError(t, err, "the control: another instance's bound is its own")
 }
+
+// trustPolicies answers the policy a test sets as every instance's
+// organization's; the rest of the store is left to the interface.
+type trustPolicies struct {
+	bot.TrustPolicyStore
+	mu     sync.Mutex
+	policy *bot.TrustPolicy
+}
+
+func (s *trustPolicies) InstanceTrustPolicy(context.Context, grn.GRN) (*bot.TrustPolicy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.policy, nil
+}
+
+func (s *trustPolicies) set(p *bot.TrustPolicy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.policy = p
+}
+
+// TestWatch_CarriesTheOrganizationsTrustPolicyAndAnswersItsChange holds
+// DECL-17 at the poll: a page carries the policy the organization keeps,
+// none where it keeps none, and a held poll is answered once it changes,
+// with no change of its own.
+func TestWatch_CarriesTheOrganizationsTrustPolicyAndAnswersItsChange(t *testing.T) {
+	store, wakes := newPagedStore(), bot.NewWakes()
+	policies := &trustPolicies{}
+	d := bot.NewService(nil, store, nil, nil, bot.Config{Wakes: wakes, DeclarationRecheck: time.Hour,
+		TrustPolicies: policies})
+
+	page, err := d.WatchDeclarations(context.Background(), self, ptr("c.0"), 0)
+	require.NoError(t, err)
+	assert.Nil(t, page.TrustPolicy, "the organization keeps none")
+	for range store.reads {
+		<-store.read
+	}
+
+	answered := make(chan bot.Page)
+	go func() {
+		page, err := d.WatchDeclarations(context.Background(), self, ptr("c.0"), bot.MaxWait)
+		assert.NoError(t, err)
+		answered <- page
+	}()
+	<-store.read
+	kept := &bot.TrustPolicy{RequireSignature: true}
+	policies.set(kept)
+	wakes.Wake(self)
+	select {
+	case page := <-answered:
+		assert.Equal(t, kept, page.TrustPolicy)
+		assert.Empty(t, page.Changes)
+	case <-time.After(10 * time.Second):
+		t.Fatal("a change of the trusted signers did not end the hold")
+	}
+}

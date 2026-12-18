@@ -27,43 +27,62 @@ func (s *Server) WithPlugins(plugins *botplugin.Service) *Server {
 // interface 1 whose definitions the default cluster carries, which
 // garam's deployment knows since garam runs that cluster. A Bot's
 // plugins and restart are written only on a place known to carry
-// release 0.15.0 (garam-bot ADR 0098); no report names the release of a
-// cluster's definitions yet (garam#3083), so a place of any other
-// cluster, and the default cluster's where this is empty, is not.
+// release 0.15.0 (garam-bot ADR 0098). A place's cluster is known by
+// the release its latest report names (REP-12); this setting stands in
+// only for the default cluster's, and only while its report names
+// none, never over a release it reported.
 func (s *Server) WithDefaultClusterDefinitionsRelease(release string) *Server {
 	s.defaultClusterRelease = release
 	return s
 }
 
-// defaultClusterReleases knows the release of the default cluster's
-// definitions, and of no other cluster's.
-type defaultClusterReleases struct {
+// clusterReleases reads a place's release from its latest kept report
+// (REP-12), and the default cluster's from the deployment where its
+// report names none.
+type clusterReleases struct {
 	records app.Store
-	release string
+	reports bot.ReportStore
+	// defaultRelease is the default cluster's release as garam's
+	// deployment sets it, empty for none.
+	defaultRelease string
 }
 
-func (d defaultClusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) (string, bool, error) {
-	i, err := d.records.GetInstance(ctx, place)
-	if err != nil {
-		return "", false, err
+func (c clusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) (bot.ClusterRelease, error) {
+	if c.reports != nil {
+		kept, err := c.reports.LatestReport(ctx, place)
+		if err != nil {
+			return bot.ClusterRelease{}, err
+		}
+		if kept.Report != nil {
+			if release, ok := kept.Report.Connector.DefinitionsRelease(); ok {
+				return bot.ClusterRelease{Release: release, Source: bot.ReleaseReported}, nil
+			}
+		}
 	}
-	installation, err := d.records.GetInstallation(ctx, i.Installation)
+	if c.defaultRelease == "" {
+		return bot.ClusterRelease{}, nil
+	}
+	i, err := c.records.GetInstance(ctx, place)
 	if err != nil {
-		return "", false, err
+		return bot.ClusterRelease{}, err
+	}
+	installation, err := c.records.GetInstallation(ctx, i.Installation)
+	if err != nil {
+		return bot.ClusterRelease{}, err
 	}
 	if !installation.IsDefaultCluster() {
-		return "", false, nil
+		return bot.ClusterRelease{}, nil
 	}
-	return d.release, true, nil
+	return bot.ClusterRelease{Release: c.defaultRelease, Source: bot.ReleaseDeployment}, nil
 }
 
 // pluginSupport answers whether place takes a Bot's plugins and restart.
-func (s *Server) pluginSupport(ctx context.Context, records app.Store, place grn.GRN) (bot.PluginSupport, error) {
-	var releases bot.DefinitionsReleases
-	if s.defaultClusterRelease != "" {
-		releases = defaultClusterReleases{records: records, release: s.defaultClusterRelease}
-	}
-	return bot.ReadPluginSupport(ctx, releases, place)
+// The release read decides only which fields of interface 1 garam
+// writes on place, as REP-12 allows, and nothing else.
+func (s *Server) pluginSupport(ctx context.Context, stores *appStores, place grn.GRN) (bot.PluginSupport, error) {
+	return bot.ReadPluginSupport(ctx, clusterReleases{
+		records: stores.records, reports: stores.reports, defaultRelease: s.defaultClusterRelease,
+	}, place)
 }
 
 // pluginResolver is the plugin service as the declaration's resolver,
@@ -283,7 +302,7 @@ func (s *Server) PutBotPlugins(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	if len(body.Plugins) > 0 {
 		// An empty list names no plugin, so any place takes it.
-		support, err := s.pluginSupport(r.Context(), stores.records, place)
+		support, err := s.pluginSupport(r.Context(), stores, place)
 		if err == nil {
 			err = support.Check()
 		}
@@ -318,7 +337,7 @@ func (s *Server) RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	support, err := s.pluginSupport(r.Context(), stores.records, place)
+	support, err := s.pluginSupport(r.Context(), stores, place)
 	if err == nil {
 		err = support.Check()
 	}
@@ -342,7 +361,7 @@ func (s *Server) writeBotPlugins(w http.ResponseWriter, r *http.Request, stores 
 		writeError(w, err)
 		return
 	}
-	support, err := s.pluginSupport(r.Context(), stores.records, place)
+	support, err := s.pluginSupport(r.Context(), stores, place)
 	if err != nil {
 		writeError(w, err)
 		return

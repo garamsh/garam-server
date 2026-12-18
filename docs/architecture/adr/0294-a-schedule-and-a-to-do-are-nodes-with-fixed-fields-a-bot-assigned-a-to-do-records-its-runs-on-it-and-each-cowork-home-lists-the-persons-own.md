@@ -1,6 +1,9 @@
 # ADR 0294: A schedule and a to-do are nodes with fixed fields, a bot assigned a to-do records its runs on it, and each Cowork home lists the person's own
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0336](./0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md)
+> (decision 2's "accountable is never a bot" and its default; the
+> fields, the runs, mine and the views stand)
 > Date: 2026-12-13
 
 Drafted for #2886, under #2460 and the owner's mockup 14 (screens `03`,

@@ -12,6 +12,7 @@ import {
   getOrgDeletionPreview,
   listModelKeys,
   listPluginRegistryCredentials,
+  readTrustPolicy,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -27,6 +28,7 @@ import {
 import { ModelKeys } from "./_components/model-keys";
 import { PluginRegistries } from "./_components/plugin-registries";
 import { RenameOrgForm } from "./_components/rename-org-form";
+import { TrustedSigners } from "./_components/trusted-signers";
 
 /** Head metadata for the settings route; Next.js reads it by name. */
 export const metadata: Metadata = { title: "Settings — garam" };
@@ -38,7 +40,7 @@ const TITLE = "Settings";
 /**
  * The organization's own settings: its name, its model keys for the
  * default cluster, the credentials its plugins are read with from each
- * registry, and a danger zone that deletes it. The page asks the server once whether the caller may
+ * registry, its trusted signers, and a danger zone that deletes it. The page asks the server once whether the caller may
  * rename and delete, and leaves a control out only on an explicit
  * deny; an unanswered check renders it and the API refuses (ADR-0103).
  *
@@ -47,18 +49,26 @@ const TITLE = "Settings";
  */
 export default async function OrgSettingsPage({ params }: Params) {
   const { org } = await params;
-  const [organization, permissions, preview, modelKeys, registries, locale] =
-    await Promise.all([
-      getOrg(org),
-      checkPermissions(org, {
-        rename: { action: "iam:org.update" },
-        delete: { action: "iam:org.delete" },
-      }),
-      getOrgDeletionPreview(org),
-      listModelKeys(org),
-      listPluginRegistryCredentials(org),
-      readLocale(),
-    ]);
+  const [
+    organization,
+    permissions,
+    preview,
+    modelKeys,
+    registries,
+    trustPolicy,
+    locale,
+  ] = await Promise.all([
+    getOrg(org),
+    checkPermissions(org, {
+      rename: { action: "iam:org.update" },
+      delete: { action: "iam:org.delete" },
+    }),
+    getOrgDeletionPreview(org),
+    listModelKeys(org),
+    listPluginRegistryCredentials(org),
+    readTrustPolicy(org),
+    readLocale(),
+  ]);
   const t = translator(locale);
 
   if (organization.status === "unreachable") {
@@ -147,6 +157,29 @@ export default async function OrgSettingsPage({ params }: Params) {
                   ) : (
                     <p className="text-muted-foreground">
                       {t("pluginRegistries.unread")}
+                    </p>
+                  ),
+              },
+            ]),
+        // The organization's trusted signers (garam-server#45), edited
+        // only while some cluster lets garam write its TrustPolicy.
+        ...(trustPolicy.status === "forbidden"
+          ? []
+          : [
+              {
+                id: "trusted-signers",
+                title: "Trusted signers",
+                content:
+                  trustPolicy.status === "ok" ? (
+                    <TrustedSigners
+                      org={org}
+                      view={trustPolicy.data}
+                      canWrite={permissions.get("rename") !== "denied"}
+                    />
+                  ) : (
+                    <p className="text-muted-foreground">
+                      garam could not read the trusted signers, or keeps none
+                      here.
                     </p>
                   ),
               },
