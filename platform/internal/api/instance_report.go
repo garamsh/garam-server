@@ -87,6 +87,7 @@ func reportToAPI(kept bot.KeptReport, contact *time.Time) apigen.InstanceReportV
 		}
 		out.Objects = append(out.Objects, object)
 	}
+	out.Routes = routesToAPI(r.Routes)
 	view.Report = out
 	return view
 }

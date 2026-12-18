@@ -154,6 +154,9 @@ type Report struct {
 	// ObservedAt When the client observed the view
 	ObservedAt time.Time `json:"observedAt"`
 
+	// Routes Every model or API route of the client's cluster, mvmd's EgressRoute, by name and never its key (REP-15, release 0.13.0). Absent where the client could not list them; a server then does not know the cluster's routes. Empty where the cluster has none.
+	Routes *[]Route `json:"routes,omitempty"`
+
 	// Usage The egress gateway's events the client took and no accepted report carried, oldest first (REP-14, release 0.12.0). The one member of a report that is not the whole view. A server keeps an event once by its source and id.
 	Usage *[]UsageEvent `json:"usage,omitempty"`
 
@@ -183,6 +186,35 @@ type ReportedObject struct {
 	Spec   *map[string]any `json:"spec,omitempty"`
 	Status map[string]any  `json:"status"`
 	Uid    string          `json:"uid"`
+}
+
+// Route One route of the cluster (REP-15): what a Bot names in agent.accounts to reach its model through it. It carries no key and not where the key is kept.
+type Route struct {
+	// Hosts The hosts the route's key is put in for. Display data (REP-9).
+	Hosts []string `json:"hosts"`
+
+	// Llm A model route's model API and the models it allows; absent for another route.
+	Llm *struct {
+		AllowedModels []string `json:"allowedModels"`
+
+		// Provider Example: anthropic
+		Provider string `json:"provider"`
+	} `json:"llm,omitempty"`
+
+	// Name The EgressRoute's name, unique in the report.
+	Name string `json:"name"`
+
+	// Ready The EgressRoute's Ready condition.
+	Ready struct {
+		// Message The cause, never a key or a part of one. Display data (REP-9).
+		Message *string `json:"message,omitempty"`
+
+		// Reason Accepted, KeyMissing or Rejected as mvmd names them. Display data (REP-9).
+		Reason *string `json:"reason,omitempty"`
+
+		// Status Unknown where no node agent wrote it yet.
+		Status any `json:"status"`
+	} `json:"ready"`
 }
 
 // TrustPolicySpec The spec of mvmd's cluster-scoped TrustPolicy (mvmd.garam.sh/v1alpha1), named default: the trusted signers of workspace plugins and images, and whether a signature is required. Keys, certificates and identities are public; it holds no secret.

@@ -132,21 +132,6 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 			return
 		}
 	}
-	// A Bot on the default cluster that reaches its model by a key uses
-	// a key of its own organization, for a model the key allows
-	// (ADR-0307), and is not made with none to use.
-	if namespace != "" && s.modelKeys != nil {
-		if creating {
-			if err := s.modelKeys.CheckNewBot(r.Context(), orgGRN(orgSlug), object); err != nil {
-				writeError(w, err)
-				return
-			}
-		}
-		if err := s.modelKeys.CheckBot(r.Context(), orgGRN(orgSlug), object); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
 	// A cluster with definitions older than interface 1 release 0.15.0
 	// would refuse the Bot (garam-bot ADR 0098), so garam writes it there
 	// not at all.
@@ -160,7 +145,14 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 			return
 		}
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, object)
+	// A Bot that reaches its model by a key names a model route its
+	// cluster reported, for a model the route allows, and is not made
+	// with none to use (garam ADR-0341). The routes are this instance's
+	// alone, so another organization's are never among them. It is asked
+	// of an object the declaration admits, so a malformed one is refused
+	// as such first.
+	routes := func(object json.RawMessage) error { return s.checkBotRoutes(r.Context(), g, object, creating) }
+	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, namespace, object, routes)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -269,7 +269,6 @@ const (
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
-	envModelKeyClustersFile      envName = "GARAM_MODEL_KEY_CLUSTERS_FILE"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
 	envDefaultCluster            envName = "GARAM_DEFAULT_CLUSTER"
 	envDefaultClusterRelease     envName = "GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE"

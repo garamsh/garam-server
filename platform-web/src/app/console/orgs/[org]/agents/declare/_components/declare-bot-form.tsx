@@ -9,13 +9,14 @@ import { FormField } from "@garam/design/components/form-field";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { declareBot, type DeclareBotState } from "@/features/orgs/actions";
-import type { BotPlace, ModelKey } from "@/features/orgs";
+import type { BotPlace, ModelRoute } from "@/features/orgs";
+import { ROUTE_GUIDE, routeTrouble } from "@/lib/model-route-state";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 const idle: DeclareBotState = { status: "idle" };
 
-/** The harnesses garam knows, each with the model API a key of it is for. */
+/** The harnesses garam knows, each with the model API it calls. */
 const HARNESSES = [
   { id: "claude-code", provider: "anthropic" },
   { id: "codex", provider: "openai" },
@@ -29,25 +30,26 @@ const SELECT = "h-8 rounded-md border bg-background px-2";
 /**
  * Declares a Bot of the organization on one of its places (garam-bot
  * ADR 0097 decision 4). Its engine reaches its model with an API key
- * unless the person picks a subscription. On the default cluster the
- * key is one of the organization's model keys, the model route, and
- * where it holds none the form says to register one first and does not
- * submit; garam refuses the same with `no_model_route`, which reads the
- * same sentence. Elsewhere the cluster's own accounts are named.
+ * unless the person picks a subscription, through a model route of the
+ * chosen cluster named in `agent.accounts` (garam ADR-0341). Where the cluster
+ * reported none for the engine the form says to register one on the
+ * cluster first and does not submit; garam refuses the same with
+ * `no_model_route`, which reads the same sentence. A route that cannot
+ * be used says why, as its cluster said.
  */
 export function DeclareBotForm({
   org,
   places,
-  keys,
+  routes,
 }: {
   org: string;
   places: BotPlace[];
   /**
-   * The organization's model keys sealed for the default cluster, or
-   * null where they could not be read: nothing is then blocked ahead,
-   * the route is typed, and garam's refusal says what is missing.
+   * The model routes the organization's clusters reported, or null
+   * where they could not be read: nothing is then blocked ahead, the
+   * route is typed, and garam's refusal says what is missing.
    */
-  keys: ModelKey[] | null;
+  routes: ModelRoute[] | null;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(declareBot, idle);
@@ -59,14 +61,20 @@ export function DeclareBotForm({
 
   const place = places.find((p) => keyOf(p) === placeKey) ?? places[0];
   const provider = HARNESSES.find((h) => h.id === harness)?.provider;
-  const known = keys !== null;
-  const usable = (keys ?? []).filter((key) => key.provider === provider);
-  const routed = place.defaultCluster && auth === "apiKey";
-  const chosen = usable.find((key) => key.name === route) ?? usable[0];
-  // The default cluster refuses a key-auth Bot with no model route.
+  const known = routes !== null;
+  // A place's routes are those its own cluster reported, so a bot never
+  // names another cluster's, or another organization's.
+  const here = (routes ?? []).filter((r) =>
+    r.instanceGrn.endsWith(`/instance/${place.instance}`),
+  );
+  const usable = here.filter((r) => r.provider === provider);
+  const routed = auth === "apiKey";
+  const chosen = usable.find((r) => r.name === route) ?? usable[0];
+  const trouble = chosen ? routeTrouble(chosen.ready) : null;
+  // garam refuses a key-auth Bot with no model route for its engine.
   const blocked = routed && known && usable.length === 0;
   const noRoute =
-    (routed && keys?.length === 0) || state.status === "noModelRoute";
+    (routed && known && here.length === 0) || state.status === "noModelRoute";
 
   return (
     <form action={formAction} className="flex max-w-2xl flex-col gap-4">
@@ -79,14 +87,14 @@ export function DeclareBotForm({
           title={t("orgBots.noModelRoute")}
           action={
             <Button asChild size="sm" variant="outline">
-              <Link href={`/console/orgs/${org}/settings`}>
-                {t("orgBots.modelKeysLink")}
-              </Link>
+              <a href={ROUTE_GUIDE} target="_blank" rel="noreferrer">
+                {t("orgBots.routesGuide")}
+              </a>
             </Button>
           }
         />
       )}
-      {routed && keys !== null && keys.length > 0 && usable.length === 0 && (
+      {routed && here.length > 0 && usable.length === 0 && (
         <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })} />
       )}
       {places.length > 1 && (
@@ -194,25 +202,32 @@ export function DeclareBotForm({
         ))}
       </fieldset>
       {routed && usable.length > 0 && (
-        <label className="flex flex-col gap-1">
-          <span>{t("orgBots.route")}</span>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="org-bot-route">{t("orgBots.route")}</label>
           <select
+            id="org-bot-route"
             name="account"
             value={chosen?.name}
             onChange={(event) => setRoute(event.target.value)}
             disabled={!hydrated}
+            aria-describedby="org-bot-route-hint"
             className={SELECT}
           >
-            {usable.map((key) => (
-              <option key={key.name} value={key.name}>
-                {key.name}
+            {usable.map((r) => (
+              <option key={r.name} value={r.name}>
+                {r.name}
               </option>
             ))}
           </select>
-          <span className="text-muted-foreground">
+          <span id="org-bot-route-hint" className="text-muted-foreground">
             {t("orgBots.routeHint")}
           </span>
-        </label>
+          {trouble !== null && (
+            <span role="status" className="text-warn">
+              {t(trouble.key, trouble.values)}
+            </span>
+          )}
+        </div>
       )}
       {routed && !known && (
         <FormField label={t("orgBots.route")} hint={t("orgBots.routeHint")}>
@@ -222,21 +237,6 @@ export function DeclareBotForm({
               name="account"
               autoComplete="off"
               required
-              disabled={!hydrated}
-            />
-          )}
-        </FormField>
-      )}
-      {!place.defaultCluster && auth === "apiKey" && (
-        <FormField
-          label={t("orgBots.accounts")}
-          hint={t("orgBots.accountsHint")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="account"
-              autoComplete="off"
               disabled={!hydrated}
             />
           )}

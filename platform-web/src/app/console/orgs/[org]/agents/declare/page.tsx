@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { getOrg, listModelKeys, lookupBotPlaces } from "@/features/orgs";
+import { getOrg, listModelRoutes, lookupBotPlaces } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -16,18 +16,19 @@ type Params = { params: Promise<{ org: string }> };
 /**
  * Makes a bot of the organization: a Bot declaration placed on one of
  * the instances that host its bots, the default cluster first
- * (garam-bot ADR 0097 decision 4). The organization's model keys for
- * the default cluster are read beside them, so the form can say before
- * anything is sent that a key-auth bot there has no model route. A key
- * list that cannot be read blocks nothing: the route is then typed, and
- * garam's own 409 `no_model_route` says what is missing.
+ * (garam-bot ADR 0097 decision 4). The model routes the organization's
+ * clusters reported are read beside them, so the form offers the routes
+ * of the cluster chosen by name and says before anything is sent that a
+ * key-auth bot there has none (garam ADR-0341). A route list that cannot be
+ * read blocks nothing: the route is then typed, and garam's own 409
+ * `no_model_route` or 400 says what is missing.
  */
 export default async function DeclareBotPage({ params }: Params) {
   const { org } = await params;
-  const [organization, places, keys, locale] = await Promise.all([
+  const [organization, places, routes, locale] = await Promise.all([
     getOrg(org),
     lookupBotPlaces(org),
-    listModelKeys(org),
+    listModelRoutes(org),
     readLocale(),
   ]);
   const t = translator(locale);
@@ -72,11 +73,7 @@ export default async function DeclareBotPage({ params }: Params) {
       <DeclareBotForm
         org={org}
         places={places.data}
-        keys={
-          keys.status === "ok"
-            ? keys.data.filter((key) => key.cluster === "default")
-            : null
-        }
+        routes={routes.status === "ok" ? routes.data : null}
       />
     </div>
   );

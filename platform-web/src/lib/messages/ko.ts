@@ -4,6 +4,7 @@ import { botPluginsKo } from "./bot-plugins.ko";
 import { pluginRegistriesKo } from "./plugin-registries.ko";
 import { connectionsKo } from "./connections.ko";
 import { orgBotsKo } from "./org-bots.ko";
+import { modelRoutesKo } from "./model-routes.ko";
 import { consoleKo } from "./console.ko";
 import { controlKo } from "./control.ko";
 import type { MessageKey } from "./en";
@@ -38,4 +39,5 @@ export const ko: Record<MessageKey, string> = {
   ...pluginRegistriesKo,
   ...connectionsKo,
   ...orgBotsKo,
+  ...modelRoutesKo,
 };

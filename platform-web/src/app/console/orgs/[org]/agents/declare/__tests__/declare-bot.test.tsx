@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DeclareBotForm } from "@/app/console/orgs/[org]/agents/declare/_components/declare-bot-form";
 import DeclareBotPage from "@/app/console/orgs/[org]/agents/declare/page";
-import type { BotPlace, ModelKey } from "@/features/orgs";
+import type { BotPlace, ModelRoute } from "@/features/orgs";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { enter } from "@/testing/enter";
 import {
@@ -39,16 +39,21 @@ const defaultCluster: BotPlace = {
   defaultCluster: true,
 };
 
-const claude: ModelKey = {
+const claude: ModelRoute = {
   name: "claude",
-  cluster: "default",
+  instanceGrn: "grn:acme/iam/instance/i-default",
+  instanceName: "garam",
+  hosts: ["api.anthropic.com"],
   provider: "anthropic",
   allowedModels: ["claude-sonnet-4-5", "claude-opus-4-5"],
-  limits: { requestsPerMinute: 0, tokensPerDay: 0 },
-  binding: "mk-0123456789abcdef0123456789abcdef01234567",
-  keyId: "k",
-  createdAt: "2026-12-14T00:00:00Z",
-  updatedAt: "2026-12-14T00:00:00Z",
+  ready: { status: "True", reason: "Accepted" },
+};
+
+const field: BotPlace = {
+  installation: "garam-bot-connector",
+  instance: "i-1a2b3c",
+  name: "Field bot",
+  defaultCluster: false,
 };
 
 /** Records each declaration posted, answering it as stored. */
@@ -79,7 +84,7 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} keys={[]} />,
+      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />,
     );
     const form = within(container);
 
@@ -97,7 +102,7 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} keys={[claude]} />,
+      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[claude]} />,
     );
     const form = within(container);
 
@@ -131,16 +136,16 @@ describe("declaring an organization's bot", () => {
     ]);
   });
 
-  it("offers no key of another model API and blocks the engine it does not serve", async () => {
+  it("offers no route of another model API and blocks the engine it does not serve", async () => {
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} keys={[claude]} />,
+      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[claude]} />,
     );
     const form = within(container);
     await user.selectOptions(form.getByLabelText("Engine"), "codex");
 
     expect(
-      form.getByText(/No model key of this organization is for codex/),
+      form.getByText(/No model route of this cluster is for codex/),
     ).toBeInTheDocument();
     expect(form.getByRole("button", { name: "Declare bot" })).toBeDisabled();
   });
@@ -149,7 +154,7 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} keys={[]} />,
+      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />,
     );
     const form = within(container);
     await user.click(form.getByRole("radio", { name: /Subscription/ }));
@@ -182,7 +187,7 @@ describe("declaring an organization's bot", () => {
     );
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} keys={null} />,
+      <DeclareBotForm org="acme" places={[defaultCluster]} routes={null} />,
     );
     const form = within(container);
     expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
@@ -192,19 +197,21 @@ describe("declaring an organization's bot", () => {
     await enter(user, form.getByLabelText("Model"), "claude-sonnet-4-5");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
 
-    // The notice before the form, with its way to the model keys, not a
-    // bare refusal beside the button.
+    // The notice before the form, with its way to registering a route
+    // on the cluster, not a bare refusal beside the button.
     expect(await form.findByRole("status")).toHaveTextContent(NO_ROUTE);
     expect(form.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      form.getByRole("link", { name: "Model keys in settings" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/settings");
+      form.getByRole("link", {
+        name: "How to register a route on the cluster",
+      }),
+    ).toHaveAttribute("href", expect.stringContaining("garamsh/mvmd"));
   });
 
   it("words the notice in Korean", () => {
     const { container } = render(
       <LocaleProvider locale="ko">
-        <DeclareBotForm org="acme" places={[defaultCluster]} keys={[]} />
+        <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />
       </LocaleProvider>,
     );
     expect(container).toHaveTextContent(
@@ -212,7 +219,41 @@ describe("declaring an organization's bot", () => {
     );
   });
 
-  it("asks the namespace on a cluster other than the default one", async () => {
+  it("says why the route it picked cannot be used, as the cluster said", async () => {
+    const user = userEvent.setup();
+    const missing: ModelRoute = {
+      ...claude,
+      ready: { status: "False", reason: "KeyMissing", message: "no Secret" },
+    };
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[defaultCluster]}
+        routes={[
+          claude,
+          { ...missing, name: "spare" },
+          {
+            ...claude,
+            name: "refused",
+            ready: { status: "False", reason: "Rejected" },
+          },
+        ]}
+      />,
+    );
+    const form = within(container);
+    expect(form.queryByRole("status")).not.toBeInTheDocument();
+
+    await user.selectOptions(form.getByLabelText("Model route"), "spare");
+    expect(form.getByRole("status")).toHaveTextContent(
+      /key this route names is not on the cluster/,
+    );
+    await user.selectOptions(form.getByLabelText("Model route"), "refused");
+    expect(form.getByRole("status")).toHaveTextContent(
+      /cluster refused this route/,
+    );
+  });
+
+  it("offers on another cluster its own routes alone, and asks the namespace", async () => {
     const sent: unknown[] = [];
     server.use(
       http.post(
@@ -224,21 +265,24 @@ describe("declaring an organization's bot", () => {
       ),
     );
     const user = userEvent.setup();
-    const field: BotPlace = {
-      installation: "garam-bot-connector",
-      instance: "i-1a2b3c",
-      name: "Field bot",
-      defaultCluster: false,
+    const team: ModelRoute = {
+      ...claude,
+      name: "team-key",
+      instanceGrn: "grn:acme/iam/instance/i-1a2b3c",
+      instanceName: "Field bot",
     };
     const { container } = render(
-      <DeclareBotForm org="acme" places={[field]} keys={[]} />,
+      <DeclareBotForm org="acme" places={[field]} routes={[claude, team]} />,
     );
     const form = within(container);
     expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
+    const choices = within(form.getByLabelText("Model route")).getAllByRole(
+      "option",
+    );
+    expect(choices.map((o) => o.textContent)).toEqual(["team-key"]);
     await enter(user, form.getByLabelText("Namespace"), "bots");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
-    await enter(user, form.getByLabelText("Accounts"), "team-key, spare");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
 
     expect(await form.findByRole("alert")).toBeInTheDocument();
@@ -250,7 +294,8 @@ describe("declaring an organization's bot", () => {
             persona: { role: "Answers questions" },
             agent: {
               harness: "claude-code",
-              accounts: ["team-key", "spare"],
+              model: "claude-sonnet-4-5",
+              accounts: ["team-key"],
               auth: "apiKey",
               paidKeys: true,
             },
@@ -259,6 +304,15 @@ describe("declaring an organization's bot", () => {
       },
     ]);
   });
+
+  it("blocks a key-auth bot on a cluster that reported no route, whatever another reported", () => {
+    const { container } = render(
+      <DeclareBotForm org="acme" places={[field]} routes={[claude]} />,
+    );
+    const form = within(container);
+    expect(form.getByText(NO_ROUTE)).toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Declare bot" })).toBeDisabled();
+  });
 });
 
 describe("the declare-a-bot page", () => {
@@ -266,7 +320,7 @@ describe("the declare-a-bot page", () => {
     return { params: Promise.resolve({ org }) };
   }
 
-  it("opens on the default cluster and blocks a bot where the organization holds no model key", async () => {
+  it("opens on the default cluster and blocks a bot where its cluster reported no model route", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
         HttpResponse.json([
@@ -290,8 +344,8 @@ describe("the declare-a-bot page", () => {
             },
           ]),
       ),
-      http.get(`${API_URL}/v1/orgs/acme/model-keys`, () =>
-        HttpResponse.json({ keys: [] }),
+      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
+        HttpResponse.json({ routes: [] }),
       ),
     );
 
@@ -309,8 +363,8 @@ describe("the declare-a-bot page", () => {
 
   it("says no place hosts bots rather than offering a form", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/model-keys`, () =>
-        HttpResponse.json({ keys: [] }),
+      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
+        HttpResponse.json({ routes: [] }),
       ),
     );
 

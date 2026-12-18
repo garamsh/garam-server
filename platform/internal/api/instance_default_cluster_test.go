@@ -1,8 +1,6 @@
 package api_test
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -10,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
-	"github.com/garamsh/garam-server/platform/internal/modelkey"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -196,24 +192,19 @@ func TestDefaultClusterInstance_ABotIsDeclaredInItsOrganizationsNamespace(t *tes
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }
 
-// TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization
+// TestDefaultClusterInstance_ANewBotReachesItsModelByARouteItsClusterReported
 // holds garam-bot ADR 0097 decision 4 at the declaration route: an
 // organization's new bot that names no auth is declared with
-// `auth: apiKey`, and where the organization holds no model key for the
-// cluster the bot is not made, answered 409 `no_model_route` so a
+// `auth: apiKey`, and where the cluster reported no model route the bot
+// is not made, answered 409 `no_model_route` so a
 // screen can say to register a route and its key first. A subscription
 // named is made as it is.
-func TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization(t *testing.T) {
+func TestDefaultClusterInstance_ANewBotReachesItsModelByARouteItsClusterReported(t *testing.T) {
 	f := newDefaultClusterFixture(t)
 	owner, slug, path := defaultClusterOrg(t, f)
 	namespace, err := grn.NamespaceOf(orgGRNOf(slug).String())
 	require.NoError(t, err)
-	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	key := machineapi.NewGatewayKey(priv.PublicKey().Bytes())
-	keys := modelkey.NewService(&keyStore{keys: map[string]modelkey.Stored{}}, []modelkey.Cluster{{Name: modelkey.DefaultCluster,
-		GatewayKeyID: key.ID, Gateway: &keyGateway{keys: []machineapi.GatewayKey{key}, secrets: map[string]machineapi.SecretRequest{}}}})
-	f.server.WithModelKeys(keys)
+	instance := grn.New(slug, app.InstanceType, path[strings.LastIndex(path, "/")+1:])
 	botWith := func(name, agent string) string {
 		return `{"object":{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"` + namespace +
 			`","name":"` + name + `"},"spec":{"persona":{"role":"Reviewer"},"agent":` + agent + `}}}`
@@ -223,15 +214,13 @@ func TestDefaultClusterInstance_ANewBotReachesItsModelByAKeyOfItsOrganization(t 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	problem := decodeBody[apigen.Error](t, rec)
 	require.NotNil(t, problem.Reason)
-	assert.Equal(t, modelkey.ReasonNoModelRoute, *problem.Reason)
+	assert.Equal(t, bot.ReasonNoModelRoute, *problem.Reason)
 	assert.Contains(t, *problem.Detail, "register a model route and its key on the cluster first")
 	rec = f.do(t, "GET", path+"/declarations", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Empty(t, decodeBody[apigen.DeclarationList](t, rec).Declarations, "no bot is made with nothing to reach its model")
 
-	_, _, err = keys.Put(testCtx(t), orgGRNOf(slug), "claude", modelkey.Write{Cluster: modelkey.DefaultCluster,
-		Value: "sk-ant-secret", Provider: modelkey.ProviderAnthropic, AllowedModels: []string{"claude-sonnet-4-5"}})
-	require.NoError(t, err)
+	reportsRoute(t, f, instance, "claude", "anthropic", "claude-sonnet-4-5")
 	rec = f.do(t, "PUT", path+"/declarations/reviewer",
 		botWith("reviewer", `{"harness":"claude-code","model":"claude-sonnet-4-5","accounts":["claude"]}`), owner)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

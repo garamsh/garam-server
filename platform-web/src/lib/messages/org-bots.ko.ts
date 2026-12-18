@@ -13,9 +13,9 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
     "이 조직에는 봇을 둘 클러스터가 아직 없습니다. 실행 위치 화면에서 먼저 등록하세요: 봇 커넥터를 설치하고, 봇 호스팅을 허락하고, 그 인스턴스를 만드세요.",
   "orgBots.noModelRoute":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
-  "orgBots.modelKeysLink": "설정의 모델 키",
+  "orgBots.routesGuide": "클러스터에 경로를 등록하는 법",
   "orgBots.noKeyForEngine":
-    "이 조직에는 {harness}용 모델 키가 없습니다. 다른 엔진을 고르거나, 설정에서 그 엔진용 키를 더하세요.",
+    "이 클러스터에는 {harness}용 모델 경로가 없습니다. 다른 엔진을 고르거나, 클러스터에 그 엔진용 경로를 등록하세요.",
   "orgBots.place": "클러스터",
   "orgBots.defaultCluster": "{name} (기본 클러스터)",
   "orgBots.namespace": "네임스페이스",
@@ -27,13 +27,11 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.roleHint": "봇이 조직에서 하는 일을 몇 마디로 씁니다.",
   "orgBots.harness": "엔진",
   "orgBots.model": "모델",
-  "orgBots.modelHint": "모델 키가 허락한 모델 하나입니다.",
+  "orgBots.modelHint": "모델 경로가 허락한 모델 하나입니다.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
-  "orgBots.routeHint": "봇이 모델에 닿을 때 쓰는 모델 키입니다.",
-  "orgBots.accounts": "계정",
-  "orgBots.accountsHint":
-    "엔진이 쓸 클러스터의 AI 계정을 쉼표로 나눠 적습니다. 비우면 클러스터의 순서대로 모두 씁니다.",
+  "orgBots.routeHint":
+    "봇이 이 클러스터에서 키로 모델에 닿을 경로입니다. garam은 경로를 이름으로만 알고 키는 모릅니다.",
   "orgBots.auth": "엔진 로그인",
   "orgBots.authApiKey": "API 키",
   "orgBots.authApiKeyHint":

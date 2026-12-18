@@ -20,9 +20,9 @@ export const orgBotsEn = {
     message: "",
     reason: "no_model_route",
   }),
-  "orgBots.modelKeysLink": "Model keys in settings",
+  "orgBots.routesGuide": "How to register a route on the cluster",
   "orgBots.noKeyForEngine":
-    "No model key of this organization is for {harness}. Pick the other engine, or add a key for it in settings.",
+    "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
   "orgBots.place": "Cluster",
   "orgBots.defaultCluster": "{name} (default cluster)",
   "orgBots.namespace": "Namespace",
@@ -34,13 +34,11 @@ export const orgBotsEn = {
   "orgBots.roleHint": "What the bot does in the organization, in a few words.",
   "orgBots.harness": "Engine",
   "orgBots.model": "Model",
-  "orgBots.modelHint": "One the model key allows.",
+  "orgBots.modelHint": "One the model route allows.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
-  "orgBots.routeHint": "The model key the bot reaches its model with.",
-  "orgBots.accounts": "Accounts",
-  "orgBots.accountsHint":
-    "The cluster's AI accounts the engine may use, separated by commas. Empty is every one, in the cluster's order.",
+  "orgBots.routeHint":
+    "The route of this cluster whose key the bot reaches its model with. garam knows it by name, never its key.",
   "orgBots.auth": "Engine sign-in",
   "orgBots.authApiKey": "API key",
   "orgBots.authApiKeyHint":

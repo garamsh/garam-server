@@ -19,11 +19,11 @@ import (
 )
 
 // reasonPackages are the packages whose refusals carry a reason to the
-// browser listener, and the one file of a package whose other `Reason*`
+// browser listener, and the files of a package whose other `Reason*`
 // constants name something else: the bot package's are availability's
 // (ADR-0197). The engine's policy documents' are not among them: they
 // reached HTTP only through the policy endpoints ADR-0174 removes.
-var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../modelkey", "../bot/plugin_support.go"}
+var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
