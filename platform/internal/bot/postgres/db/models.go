@@ -58,6 +58,7 @@ type BotDeclaration struct {
 	Tombstoned  bool
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+	Traceparent pgtype.Text
 }
 
 type BotDeclarationChange struct {
@@ -68,6 +69,7 @@ type BotDeclarationChange struct {
 	Generation    int64
 	Object        []byte
 	WrittenAt     pgtype.Timestamptz
+	Traceparent   pgtype.Text
 }
 
 type BotEnrollmentApproval struct {

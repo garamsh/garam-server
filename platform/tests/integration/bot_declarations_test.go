@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam/lib/grn"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // object is an interface-1 Bot named name, as ParseDeclaredObject
@@ -304,4 +311,91 @@ func TestBotDeclarations_ListAnswersTheLiveOnesInWriteOrder(t *testing.T) {
 	got, err = s.GetDeclaration(ctx, g, "big")
 	require.NoError(t, err)
 	assert.Contains(t, string(got.Object.JSON()), `"maxBotsPerPod":50`)
+}
+
+// TestBotDeclarations_AnswerTheTraceOfTheRequestThatWroteEachRevision
+// holds DECL-18 against the store: a revision is answered, in the full
+// set and in the log, with the traceparent of the request that wrote
+// it; a later revision carries its own; one written in no trace and a
+// tombstone carry none.
+func TestBotDeclarations_AnswerTheTraceOfTheRequestThatWroteEachRevision(t *testing.T) {
+	p := pool(t)
+	s := botpg.New(p)
+	g := declarationRecords(t, p, 1)[0]
+	in := func(spanID string) context.Context {
+		traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+		span, _ := trace.SpanIDFromHex(spanID)
+		return trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID: traceID, SpanID: span, TraceFlags: trace.FlagsSampled,
+		}))
+	}
+	const first = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	const second = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b8-01"
+
+	_, _, err := s.Declare(in("00f067aa0ba902b7"), g, "a", object(t, "bot-a"))
+	require.NoError(t, err)
+	_, _, err = s.Declare(context.Background(), g, "b", object(t, "bot-b"))
+	require.NoError(t, err)
+	_, _, err = s.Declare(in("00f067aa0ba902b8"), g, "a", object(t, "bot-a"))
+	require.NoError(t, err)
+	_, err = s.Tombstone(in("00f067aa0ba902b9"), g, "b")
+	require.NoError(t, err)
+
+	log := page(t, s, g, "c.0", 100)
+	require.Equal(t, []string{"apply a 1", "apply b 1", "apply a 2", "delete b 2"}, idsOf(log))
+	assert.Equal(t, []string{first, "", second, ""}, tracesOf(log))
+
+	set := page(t, s, g, "", 100)
+	require.True(t, set.Full)
+	require.Equal(t, []string{"apply a 2"}, idsOf(set))
+	assert.Equal(t, []string{second}, tracesOf(set), "the set answers the live revision's trace")
+}
+
+func tracesOf(p bot.Page) []string {
+	out := make([]string, 0, len(p.Changes))
+	for _, c := range p.Changes {
+		out = append(out, c.Traceparent)
+	}
+	return out
+}
+
+// TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest
+// holds DECL-18 through the server's own instrumentation: a request
+// served under otelhttp that writes a declaration stores the traceparent
+// of the server span that request ran in, and the log answers it.
+func TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest(t *testing.T) {
+	p := pool(t)
+	s := botpg.New(p)
+	g := declarationRecords(t, p, 1)[0]
+
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	handler := otelhttp.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _, err := s.Declare(r.Context(), g, "a", object(t, "bot-a"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	}), "declare", otelhttp.WithTracerProvider(provider), otelhttp.WithPropagators(propagation.TraceContext{}))
+	served := httptest.NewServer(handler)
+	t.Cleanup(served.Close)
+
+	const caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, served.URL, nil)
+	require.NoError(t, err)
+	req.Header.Set("traceparent", caller)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	spans := exporter.GetSpans()
+	require.Len(t, spans, 1)
+	sc := spans[0].SpanContext
+	assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", sc.TraceID().String(), "the server span continues the caller's trace")
+	want := "00-" + sc.TraceID().String() + "-" + sc.SpanID().String() + "-01"
+	assert.NotEqual(t, caller, want, "the stored span is the server's, not the caller's")
+
+	log := page(t, s, g, "c.0", 100)
+	assert.Equal(t, []string{want}, tracesOf(log))
 }
