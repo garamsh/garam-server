@@ -826,17 +826,20 @@ decides the target.
   mutual TLS 1.3 with X.509-SVIDs; the receiver refuses a peer with no
   SVID, one that does not chain to the trust bundle, or one whose
   SPIFFE ID is not on its list, each peer named by its whole ID.
-- **The ID.** `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`,
-  each program under a service account of its own; one trust domain per
-  deployment, set by `GARAM_SPIFFE_TRUST_DOMAIN` (`POLICY_SPIFFE_TRUST_DOMAIN`),
-  `garam.sh` in production, never an organization's.
+- **The ID.**
+  `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`, each
+  program under a service account of its own; one trust domain per
+  deployment, set by `GARAM_SPIFFE_TRUST_DOMAIN`
+  (`POLICY_SPIFFE_TRUST_DOMAIN`), `garam.sh` in production, never an
+  organization's.
 - **The certificate.** cert-manager issues one per program from a CA
   `Issuer` that signs SVIDs alone, 24 hours long and renewed 8 hours
   before its end; trust-manager publishes the bundle. The program reads
   `GARAM_SPIFFE_CERT_FILE`, `GARAM_SPIFFE_KEY_FILE` and
-  `GARAM_SPIFFE_BUNDLE_FILE` (the policy service's under `POLICY_SPIFFE_`)
-  again when they change. The machine listener's own pair and the root
-  outside callers pin are not SVIDs and stay ADR-0040's.
+  `GARAM_SPIFFE_BUNDLE_FILE` (the policy service's under
+  `POLICY_SPIFFE_`) again when they change. The machine listener's own
+  pair and the root outside callers pin are not SVIDs and stay
+  ADR-0040's.
 - **What rides on it.** The certificate says which program calls; a call
   that speaks for a person, a bot or an installation still carries the
   issuer's token (§The issuer), and the receiver checks both. The
@@ -849,5 +852,5 @@ decides the target.
   evidence), the words of mvmd's node API (mvmd ADR 0125).
 - **Callers outside our servers are unchanged.** A connector instance,
   a bot and a PC keep registered keys and short tokens over server TLS
-  (ADR-0184, ADR-0192); garam issues no SVID to an organization and hands
-  none our bundle.
+  (ADR-0184, ADR-0192); garam issues no SVID to an organization and
+  hands none our bundle.

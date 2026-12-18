@@ -2648,8 +2648,9 @@ ADRs:
 - [0337](./adr/0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
   — `serve api`, `serve machine`, the policy service and codehub as we
   run it authenticate each other by mutual TLS with X.509-SVIDs whose
-  one URI SAN is `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`,
-  one trust domain per deployment (`garam.sh` in production);
+  one URI SAN is
+  `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`, one
+  trust domain per deployment (`garam.sh` in production);
   cert-manager issues a 24-hour SVID per program from a CA dedicated to
   the trust domain and trust-manager publishes the bundle, every
   program reading both again on change; a call that speaks for a

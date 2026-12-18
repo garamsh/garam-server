@@ -63,8 +63,9 @@ garam's ADR-0337 is another record. Facts about this repository hold at
    presents none, one that does not chain to the trust bundle, or one
    whose SPIFFE ID is not on its list of peers. Callers outside our
    servers are item 6's.
-2. **The SPIFFE ID** is `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`,
-   the one URI SAN of the SVID. Each program runs under a service
+2. **The SPIFFE ID** is
+   `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`, the
+   one URI SAN of the SVID. Each program runs under a service
    account of its own, so the ID names the program. The trust domain is
    one per deployment and set by configuration, `garam.sh` for our
    production, so one deployment's SVIDs are refused by another's. It
