@@ -194,6 +194,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
+		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool)).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).

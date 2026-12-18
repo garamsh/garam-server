@@ -31,6 +31,11 @@ export {
   type PutModelKeyState,
 } from "./api/model-key-writes";
 export {
+  deleteTrustPolicy,
+  putTrustPolicy,
+  type TrustPolicyWriteState,
+} from "./api/write-trust-policy";
+export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,
   type InstallationBotHostingState,

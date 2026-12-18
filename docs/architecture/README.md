@@ -496,8 +496,9 @@ Responsibility documents:
 - [api-surface.md](./api-surface.md) — the listeners garam serves on,
   what admits a caller to each, and what each one's specification is
   authoritative for
-- [adapter.md](./adapter.md) — what the adapter garam ships must do, and
-  what it rests on
+- [adapter.md](./adapter.md) — how garam-server builds the adapter:
+  what refuses its start, the defaults it runs on, the tests that hold
+  it; garam's `adapter.md` holds the contract it meets
 - [cli.md](./cli.md) — the one client CLI, the `garam` binary
   `garam-cli/` builds: how a person signs one in, how a bot runs
   it, what it keeps between runs, and what it calls

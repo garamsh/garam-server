@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -434,6 +435,13 @@ func TestClusterConnection_WatchAnswersThePageAsGaramKeptIt(t *testing.T) {
 	_, _, _ = connect(t, client, http.MethodGet, base+"/clusters/self/declarations", "cluster", "")
 	assert.Nil(t, clusters.after, "an absent cursor reaches the service as none")
 	assert.Equal(t, bot.MaxWait, clusters.wait, "an absent wait is DECL-3's fifty seconds")
+
+	clusters.page = bot.Page{Cursor: "c.2", Changes: []bot.Change{}, TrustPolicy: &bot.TrustPolicy{
+		RequireSignature: true, Notation: connection.NotationTrust{Identities: []string{"*"}}}}
+	status, answer, _ := connect(t, client, http.MethodGet, base+"/clusters/self/declarations", "cluster", "")
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, map[string]any{"requireSignature": true, "notation": map[string]any{"identities": []any{"*"}}},
+		answer["trustPolicy"], "DECL-17: the organization's trusted signers")
 }
 
 // TestClusterConnection_WatchAnswersAPurgedCursorGone holds DECL-6: a

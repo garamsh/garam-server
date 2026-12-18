@@ -225,3 +225,40 @@ SELECT kind, bot_id, noticed_at FROM bot_usage_notices
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
 ORDER BY noticed_at, kind, bot_id;
 
+
+-- The trusted signers an organization keeps for its clusters
+-- (garam-server#45, DECL-17).
+
+-- name: GetTrustPolicy :one
+SELECT policy FROM org_trust_policies WHERE org_grn = $1;
+
+-- No row: the instance is gone. A null policy: its organization keeps
+-- none.
+-- name: GetInstanceTrustPolicy :one
+SELECT p.policy
+FROM instances i
+LEFT JOIN org_trust_policies p ON p.org_grn = i.org_grn
+WHERE i.grn = $1;
+
+-- name: PutTrustPolicy :exec
+INSERT INTO org_trust_policies (org_grn, policy, updated_at)
+VALUES (sqlc.arg('org_grn'), sqlc.arg('policy'), now())
+ON CONFLICT (org_grn) DO UPDATE SET policy = EXCLUDED.policy, updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteTrustPolicy :exec
+DELETE FROM org_trust_policies WHERE org_grn = $1;
+
+-- Wakes the held polls of every instance of the organization.
+-- name: NotifyOrgDeclarations :exec
+SELECT pg_notify('garam_bot_declarations', grn) FROM instances WHERE org_grn = $1;
+
+-- What each instance of the organization that reported says of its
+-- cluster's TrustPolicy (REP-13).
+-- name: ListInstanceTrustPolicies :many
+SELECT i.grn, i.name,
+       COALESCE(r.report -> 'connector' ->> 'trustPolicyAccess', '')::text AS access,
+       (r.report -> 'connector' -> 'trustPolicy')::jsonb AS policy
+FROM instances i
+JOIN bot_reports r ON r.instance_grn = i.grn
+WHERE i.org_grn = $1 AND r.report IS NOT NULL
+ORDER BY i.grn;

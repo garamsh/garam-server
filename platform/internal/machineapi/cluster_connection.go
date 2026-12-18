@@ -109,6 +109,9 @@ type declarationPage struct {
 	Full    bool     `json:"full,omitempty"`
 	More    bool     `json:"more,omitempty"`
 	Changes []change `json:"changes"`
+	// TrustPolicy is the organization's trusted signers, left out
+	// where it keeps none (DECL-17).
+	TrustPolicy *bot.TrustPolicy `json:"trustPolicy,omitempty"`
 }
 
 type change struct {
@@ -119,7 +122,8 @@ type change struct {
 }
 
 // WatchDeclarations long-polls the declarations placed on the calling
-// cluster (DECL-1 to DECL-6).
+// cluster (DECL-1 to DECL-6), with its organization's trusted signers
+// (DECL-17).
 func (c *ClusterConnection) WatchDeclarations(w http.ResponseWriter, r *http.Request, params connectiongen.WatchDeclarationsParams) {
 	caller, ok := connectedInstance(w, r, true)
 	if !ok {
@@ -139,7 +143,7 @@ func (c *ClusterConnection) WatchDeclarations(w http.ResponseWriter, r *http.Req
 		return
 	}
 	out := declarationPage{Cursor: page.Cursor, Full: page.Full, More: page.More,
-		Changes: make([]change, 0, len(page.Changes))}
+		Changes: make([]change, 0, len(page.Changes)), TrustPolicy: page.TrustPolicy}
 	for _, ch := range page.Changes {
 		out.Changes = append(out.Changes, change{Op: ch.Op, ID: ch.ID, Generation: ch.Generation, Object: ch.Object})
 	}

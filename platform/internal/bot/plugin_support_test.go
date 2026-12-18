@@ -13,31 +13,39 @@ import (
 )
 
 // releaseOf knows the release of one place's definitions.
-type releaseOf map[string]string
+type releaseOf map[string]bot.ClusterRelease
 
-func (r releaseOf) DefinitionsRelease(_ context.Context, place grn.GRN) (string, bool, error) {
-	release, ok := r[place.String()]
-	return release, ok, nil
+func (r releaseOf) DefinitionsRelease(_ context.Context, place grn.GRN) (bot.ClusterRelease, error) {
+	return r[place.String()], nil
 }
 
 // TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150 holds
 // that a place's plugins are written only where its definitions are
 // known to be of release 0.15.0 or later: an older release, one that
-// does not parse, and one garam cannot tell are refused, saying why.
+// does not parse, and one garam cannot tell are refused, saying whether
+// the cluster reported an earlier release or none.
 func TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150(t *testing.T) {
 	g := grn.New("acme", "instance", "place-1")
+	reported := func(release string) releaseOf {
+		return releaseOf{g.String(): {Release: release, Source: bot.ReleaseReported}}
+	}
+	set := func(release string) releaseOf {
+		return releaseOf{g.String(): {Release: release, Source: bot.ReleaseDeployment}}
+	}
 	for _, tc := range []struct {
 		releases  bot.DefinitionsReleases
 		supported bool
 		reason    string
 	}{
-		{releaseOf{g.String(): "0.15.0"}, true, ""},
-		{releaseOf{g.String(): "0.16.1"}, true, ""},
-		{releaseOf{g.String(): "1.0.0"}, true, ""},
-		{releaseOf{g.String(): "0.14.9"}, false, "release 0.14.9, before 0.15.0"},
-		{releaseOf{g.String(): "v0.15.0"}, false, "before 0.15.0"},
-		{releaseOf{}, false, "cannot tell"},
-		{nil, false, "cannot tell"},
+		{reported("0.15.0"), true, ""},
+		{reported("0.16.1"), true, ""},
+		{reported("1.0.0"), true, ""},
+		{set("0.15.0"), true, ""},
+		{reported("0.14.9"), false, "the cluster reported its definitions at interface 1 release 0.14.9, before 0.15.0"},
+		{reported("v0.15.0"), false, "before 0.15.0"},
+		{set("0.14.0"), false, "reported no release of interface 1 for its definitions, and garam's deployment sets them at release 0.14.0"},
+		{releaseOf{}, false, "the cluster reported no release of interface 1 for its definitions"},
+		{nil, false, "the cluster reported no release of interface 1 for its definitions"},
 	} {
 		support, err := bot.ReadPluginSupport(t.Context(), tc.releases, g)
 		require.NoError(t, err)

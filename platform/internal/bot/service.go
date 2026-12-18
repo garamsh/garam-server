@@ -52,6 +52,10 @@ type Config struct {
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService
+	// TrustPolicies is the trusted signers each organization keeps,
+	// which every declarations answer carries (DECL-17); nil carries
+	// none.
+	TrustPolicies TrustPolicyStore
 }
 
 // Service is how a connector reads what is declared for its instance
@@ -61,7 +65,9 @@ type Service interface {
 	// WatchDeclarations answers caller's changes after after, holding
 	// an empty page up to wait (DECL-1 to DECL-6). A full set's page is
 	// answered at once, empty or not, and a record deleted meanwhile is
-	// operator.ErrClientInvalid.
+	// operator.ErrClientInvalid. Each page carries the organization's
+	// trusted signers, and a change of them answers a held poll
+	// (DECL-17).
 	WatchDeclarations(ctx context.Context, caller grn.GRN, after *string, wait time.Duration) (Page, error)
 	// Report keeps r as caller's report where it was observed after
 	// the one kept, with only what names a declaration placed on caller
