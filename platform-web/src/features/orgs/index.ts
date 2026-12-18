@@ -34,6 +34,10 @@ export {
 } from "./api/apps";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
+  listPluginRegistryCredentials,
+  type PluginRegistryCredential,
+} from "./api/plugin-registry-credentials";
+export {
   readTrustPolicy,
   type InstanceTrustPolicy,
   type TrustPolicySpec,
@@ -52,9 +56,11 @@ export {
 export {
   listInstanceBots,
   lookupBotAvailability,
+  lookupBotPlaces,
   lookupBots,
   type Availability,
   type Bot,
+  type BotPlace,
   type DeclaredBot,
 } from "./api/bots";
 export {
