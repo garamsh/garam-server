@@ -413,6 +413,16 @@ deleted, so turning it on again finds what was made before; an
 organization written while it was off holds no default instance. A
 value other than `true` or `false` is refused at render.
 
+`serve api` is also given `GARAM_MACHINE_ISSUER` from
+`machine.issuer` and `GARAM_MACHINE_SERVER_ROOT_FILE`, the root
+`machine.keyMaterial` names, projected alone into the api pod as it is
+public. It answers the issuer as the machine listener's URL and origin,
+and the root, beside every registration token, so the person
+registering a cluster hands its connector all of where garam is
+(garam#2996). The issuer is the listener's external name, so a
+connector outside the deployment's cluster reaches it, which
+`machine.tokenUrl` need not be.
+
 The listener also serves the token endpoint under `machine.issuer`
 ([ADR-0214](../../../docs/architecture/adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)):
 an assertion's `aud` may be `machine.tokenUrl`,

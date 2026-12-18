@@ -69,7 +69,11 @@ instance, first met here.
   the store deletes its row before the key is read. An expired hash
   is deleted on the next mint or spend of any instance's token, so with
   no traffic one lingers, granting nothing. A record deleted between
-  the spend and the bind is refused as an unknown token is.
+  the spend and the bind is refused as an unknown token is. The answer
+  carries `connection`, where the connector reaches garam:
+  `GARAM_MACHINE_ISSUER` as the machine listener's URL and origin, and
+  the root `GARAM_MACHINE_SERVER_ROOT_FILE` names, read by `serve api`
+  at start and absent where the root file is unset (garam#2996).
 - **Registration is throttled per source address before the token is
   read** (REG-8): `GARAM_INSTANCE_REGISTRATION_LIMIT` a minute, ten
   unless set, past which a request is answered 429 and spends

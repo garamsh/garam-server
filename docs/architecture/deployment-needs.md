@@ -160,7 +160,8 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_POLICY_ADDR` | no | no policy delivery, and no request that changes a membership waits for one; when set, the three below are required (`policy_delivery.go:127-151`) |
 | `GARAM_POLICY_CA_FILE`, `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER` | with the address | see above; the key is loaded at start (`policy_delivery.go:175`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
-| `GARAM_MACHINE_ISSUER` | no | read here only to refuse an identity issuer equal to it (`identity.go:26-56`) |
+| `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
+| `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
 | `GARAM_DEFAULT_CLUSTER` | no | `false`: the default cluster is off, so an organization is written without its installation and instance and the routes answer any made before as not there (garam root ADR-0325); an unparsable value is refused (`default_cluster.go`, `defaultClusterOn`) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer

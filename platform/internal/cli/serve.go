@@ -123,6 +123,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
 	}
+	connection, err := instanceConnection()
+	if err != nil {
+		return err
+	}
 	providers := []authn.Provider{}
 	if google != nil {
 		providers = append(providers, google)
@@ -201,6 +205,7 @@ func serveAPI(cmd *cobra.Command) error {
 			SessionTTL:     ttl,
 			CookieSecure:   cookieSecure,
 			TokenURL:       tokenURL,
+			Connection:     connection,
 			DefaultCluster: defaultCluster,
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
