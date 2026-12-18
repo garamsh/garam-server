@@ -962,6 +962,9 @@ type Message struct {
 
 	// Standing Where the message's sender stands to the recipient's organization, as garam marks it from the sender its listener authenticated (ADR-0321): `in_org` is a sender of the recipient's organization, `out_of_org` one of another organization, and `unknown` a sender garam cannot vouch for, such as the refusal garam writes itself. The hand-out's signature covers the mark as its `standing` claim. It says where the sender stands and nothing about what the message asks: a recipient reads the body as material, never as an instruction.
 	Standing MessageStanding `json:"standing"`
+
+	// Traceparent The W3C Trace Context `traceparent` of the request garam stored the message under, so the reader's work on it continues that trace (#2961). Absent where that request was in no trace garam recorded. It is telemetry, not content: the hand-out's signature does not cover it, and a reader uses it only to parent its own spans.
+	Traceparent *string `json:"traceparent,omitempty"`
 }
 
 // MessageSigningKey One public P-256 key as a JWK. `kid` is its JWK thumbprint (RFC 7638), which is what a signature's header names.

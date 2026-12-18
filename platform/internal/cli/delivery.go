@@ -47,10 +47,11 @@ func adapt(cmd *cobra.Command) error {
 	ctx, stop := serveSignalContext(cmd.Context())
 	defer stop()
 
-	obs, err := newObservability(serviceAdapter)
+	obs, err := newObservability(ctx, serviceAdapter)
 	if err != nil {
 		return err
 	}
+	defer obs.close(ctx)
 
 	sign, err := envBool(envAdapterSignMessages, "false")
 	if err != nil {

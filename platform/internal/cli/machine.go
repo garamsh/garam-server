@@ -65,10 +65,11 @@ func serveMachine(cmd *cobra.Command) error {
 	ctx, stop := serveSignalContext(cmd.Context())
 	defer stop()
 
-	obs, err := newObservability(serviceMachine)
+	obs, err := newObservability(ctx, serviceMachine)
 	if err != nil {
 		return err
 	}
+	defer obs.close(ctx)
 
 	pool, err := openPool(ctx)
 	if err != nil {

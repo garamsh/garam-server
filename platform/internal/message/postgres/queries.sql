@@ -16,8 +16,8 @@ WHERE completed_at IS NULL
 -- itself, which is what makes RETURNING yield that row. Postgres stamps
 -- created_at, so the window the sweep measures starts on its clock too.
 -- name: EnqueueMessage :one
-INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, now())
+INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, now())
 ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
 RETURNING *;
@@ -42,10 +42,10 @@ WHERE sender_grn = sqlc.arg('sender_grn') AND idempotency_key = sqlc.arg('idempo
 WITH decision AS MATERIALIZED (
     SELECT clock_timestamp() AS decided_at
 ), stored AS (
-    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, created_at)
+    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
     SELECT sqlc.arg('id')::text, sqlc.arg('recipient_grn')::text, sqlc.arg('sender_grn')::text,
            sqlc.arg('idempotency_key')::text, sqlc.arg('body')::text, sqlc.arg('author')::text,
-           decision.decided_at
+           sqlc.narg('traceparent')::text, decision.decided_at
     FROM decision
     WHERE sqlc.arg('created')::timestamptz <= decision.decided_at
       AND sqlc.arg('created')::timestamptz + sqlc.arg('budget')::interval > decision.decided_at

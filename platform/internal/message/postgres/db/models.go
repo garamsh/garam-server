@@ -22,6 +22,7 @@ type Message struct {
 	ClaimedAt      pgtype.Timestamptz
 	Author         string
 	ClaimHolder    pgtype.Text
+	Traceparent    pgtype.Text
 }
 
 type MessageSigningKey struct {

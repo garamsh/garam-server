@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
@@ -26,6 +27,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/tracing"
 )
 
 // The service name every trace, metric and log line carries, so one
@@ -51,12 +53,16 @@ const (
 type observability struct {
 	logger   *slog.Logger
 	registry *prometheus.Registry
+	// shutdown flushes the spans the tracer holds and stops it.
+	shutdown func(context.Context) error
 }
 
 // newObservability builds the logger, the metrics registry and the
 // tracer for one server. Metrics are defined by the otelhttp
 // instrumentation, which finds the providers set here as globals; the registry is the one place they are collected from.
-func newObservability(service string) (*observability, error) {
+// Spans are exported over OTLP where the standard OTEL_* variables name
+// an endpoint, and nowhere otherwise (garam ADR-0339).
+func newObservability(ctx context.Context, service string) (*observability, error) {
 	logger := newLogger(os.Stderr, service)
 	// A line written through the default logger lands in the same
 	// stream as the handler lines below, and carries the same trace id:
@@ -78,16 +84,39 @@ func newObservability(service string) (*observability, error) {
 		sdkmetric.WithReader(reader),
 	))
 
-	// No span exporter: garam has nowhere to ship spans to yet. The
-	// provider still mints the trace_id every line below carries, and
-	// the propagator keeps that id across a call between processes.
-	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithResource(res)))
+	// With no exporter the provider still mints the trace_id every line
+	// below carries, and the propagator keeps that id across a call
+	// between processes.
+	exporter, err := tracing.NewExporter(ctx)
+	if err != nil {
+		return nil, errorx.Wrap(err, "trace exporter", errorx.KindInvalidArgument)
+	}
+	options := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	if exporter != nil {
+		options = append(options, sdktrace.WithBatcher(exporter))
+	}
+	provider := sdktrace.NewTracerProvider(options...)
+	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},
 	))
 
-	return &observability{logger: logger, registry: registry}, nil
+	return &observability{logger: logger, registry: registry, shutdown: provider.Shutdown}, nil
+}
+
+// flushTimeout bounds how long a stopping server waits for its last
+// spans to be sent.
+const flushTimeout = 5 * time.Second
+
+// close sends the spans still held and stops the tracer, on a context
+// of its own: the server's has ended by then.
+func (o *observability) close(ctx context.Context) {
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
+	defer cancel()
+	if err := o.shutdown(flush); err != nil {
+		o.logger.Warn("traces not flushed", slog.String("error", err.Error()))
+	}
 }
 
 // newLogger is the logger one server writes every line through: JSON on
