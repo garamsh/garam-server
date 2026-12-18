@@ -25,20 +25,21 @@ RETURNING head;
 
 -- name: WriteDeclaration :one
 INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name,
-                                  object, last_seq, tombstoned, created_at, updated_at)
+                                  object, last_seq, tombstoned, created_at, updated_at, traceparent)
 VALUES (sqlc.arg('id'), sqlc.arg('instance_grn'), sqlc.arg('generation'), sqlc.arg('kind'),
         sqlc.arg('namespace'), sqlc.arg('name'), sqlc.narg('object'), sqlc.arg('last_seq'),
-        sqlc.arg('tombstoned'), sqlc.arg('written_at'), sqlc.arg('written_at'))
+        sqlc.arg('tombstoned'), sqlc.arg('written_at'), sqlc.arg('written_at'), sqlc.narg('traceparent'))
 ON CONFLICT (id) DO UPDATE
 SET generation = EXCLUDED.generation, kind = EXCLUDED.kind, namespace = EXCLUDED.namespace,
     name = EXCLUDED.name, object = EXCLUDED.object, last_seq = EXCLUDED.last_seq,
-    tombstoned = EXCLUDED.tombstoned, updated_at = EXCLUDED.updated_at
+    tombstoned = EXCLUDED.tombstoned, updated_at = EXCLUDED.updated_at,
+    traceparent = EXCLUDED.traceparent
 RETURNING *;
 
 -- name: AppendDeclarationChange :exec
-INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at)
+INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent)
 VALUES (sqlc.arg('instance_grn'), sqlc.arg('seq'), sqlc.arg('op'), sqlc.arg('declaration_id'),
-        sqlc.arg('generation'), sqlc.narg('object'), sqlc.arg('written_at'));
+        sqlc.arg('generation'), sqlc.narg('object'), sqlc.arg('written_at'), sqlc.narg('traceparent'));
 
 -- The changes past retention go, and the record's purged position
 -- moves to the last of them (DECL-6). A record's positions are written

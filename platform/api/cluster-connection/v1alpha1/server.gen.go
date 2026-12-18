@@ -22,6 +22,9 @@ type Change struct {
 	// Object Present on apply, absent on delete.
 	Object *DeclaredObject `json:"object,omitempty"`
 	Op     any             `json:"op"`
+
+	// Traceparent The W3C traceparent of the request that wrote this revision of the declaration (release 0.14.0). Telemetry only: a client uses it to parent its own spans and for nothing else. Absent where the server kept none.
+	Traceparent *string `json:"traceparent,omitempty"`
 }
 
 // Connector defines model for Connector.

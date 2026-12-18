@@ -115,10 +115,13 @@ type declarationPage struct {
 }
 
 type change struct {
-	Op         string          `json:"op"`
-	ID         string          `json:"id"`
-	Generation int64           `json:"generation"`
-	Object     json.RawMessage `json:"object,omitempty"`
+	Op         string `json:"op"`
+	ID         string `json:"id"`
+	Generation int64  `json:"generation"`
+	// Traceparent is the W3C traceparent of the request that wrote the
+	// revision, left out where it had none (DECL-18).
+	Traceparent string          `json:"traceparent,omitempty"`
+	Object      json.RawMessage `json:"object,omitempty"`
 }
 
 // WatchDeclarations long-polls the declarations placed on the calling
@@ -145,7 +148,7 @@ func (c *ClusterConnection) WatchDeclarations(w http.ResponseWriter, r *http.Req
 	out := declarationPage{Cursor: page.Cursor, Full: page.Full, More: page.More,
 		Changes: make([]change, 0, len(page.Changes)), TrustPolicy: page.TrustPolicy}
 	for _, ch := range page.Changes {
-		out.Changes = append(out.Changes, change{Op: ch.Op, ID: ch.ID, Generation: ch.Generation, Object: ch.Object})
+		out.Changes = append(out.Changes, change{Op: ch.Op, ID: ch.ID, Generation: ch.Generation, Traceparent: ch.Traceparent, Object: ch.Object})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

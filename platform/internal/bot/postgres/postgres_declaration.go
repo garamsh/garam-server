@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
@@ -75,7 +77,7 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 		row, err := s.write(ctx, q, g, db.WriteDeclarationParams{
 			ID: id, InstanceGrn: g.String(), Generation: generation,
 			Kind: object.Kind(), Namespace: object.Namespace(), Name: object.Name(),
-			Object: object.JSON(), WrittenAt: pgxtype.Timestamptz(now),
+			Object: object.JSON(), WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
 		}, bot.OpApply, now)
 		if err != nil {
 			return err
@@ -127,7 +129,7 @@ func (s *Store) write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteD
 	}
 	if err := q.AppendDeclarationChange(ctx, db.AppendDeclarationChangeParams{
 		InstanceGrn: g.String(), Seq: seq, Op: op, DeclarationID: d.ID,
-		Generation: d.Generation, Object: d.Object, WrittenAt: d.WrittenAt,
+		Generation: d.Generation, Object: d.Object, WrittenAt: d.WrittenAt, Traceparent: d.Traceparent,
 	}); err != nil {
 		return db.BotDeclaration{}, pgxerr.Classify(err, "append declaration change", nil, nil)
 	}
@@ -207,7 +209,7 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		live := make([]bot.Entry, 0, len(rows))
 		for _, r := range rows {
 			live = append(live, bot.Entry{Seq: r.LastSeq, Change: bot.Change{
-				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Object: r.Object}})
+				Op: bot.OpApply, ID: r.ID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: r.Object}})
 		}
 		page = bot.FullPage(at, live, size)
 	} else {
@@ -219,7 +221,7 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		entries := make([]bot.Entry, 0, len(rows))
 		for _, r := range rows {
 			entries = append(entries, bot.Entry{Seq: r.Seq, Change: bot.Change{
-				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Object: r.Object}})
+				Op: r.Op, ID: r.DeclarationID, Generation: r.Generation, Traceparent: r.Traceparent.String, Object: r.Object}})
 		}
 		page = bot.LogPage(at, entries, size)
 	}
@@ -308,4 +310,14 @@ func (s *Store) listen(ctx context.Context, channel string, parse func(string) (
 		}
 		wakes.Wake(g)
 	}
+}
+
+// traceparentOf is the W3C traceparent of the span ctx carries, NULL
+// where it carries none: the trace a declaration written under ctx is
+// answered with (garam ADR-0339, DECL-18).
+func traceparentOf(ctx context.Context) pgtype.Text {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	value := carrier.Get("traceparent")
+	return pgtype.Text{String: value, Valid: value != ""}
 }
