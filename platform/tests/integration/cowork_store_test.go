@@ -200,15 +200,18 @@ func TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema(t *testing.T) {
 		Todo: &document.Todo{Assignee: loa, Due: "2026-12-17"},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, ada, copyTodo.Todo.Accountable, "who assigned a bot answers for it")
+	assert.Equal(t, loa, copyTodo.Todo.Accountable, "a bot given a to-do answers for it by default (ADR-0336)")
 	plain, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Name: "Restore steps", Type: document.NodeTodo})
 	require.NoError(t, err)
 	assert.Equal(t, document.Todo{Accountable: bob, Status: document.TodoPlanned, Runs: []document.TodoRun{}}, *plain.Todo)
 
-	todos, err := store.MyTodos(ctx, w.org, ada)
+	todos, err := store.MyTodos(ctx, w.org, loa)
 	require.NoError(t, err)
-	require.Len(t, todos, 1)
+	require.Len(t, todos, 1, "a bot's mine is the to-dos it is assigned or answers for")
 	assert.Equal(t, copyTodo.ID, todos[0].ID)
+	todos, err = store.MyTodos(ctx, w.org, ada)
+	require.NoError(t, err)
+	assert.Empty(t, todos, "who assigned the to-do neither does it nor answers for it")
 
 	_, err = store.RecordRun(ctx, w.org, grnOf("bot", "coworkagenda-other").String(), copyTodo.ID, document.TodoRun{Outcome: document.RunDone})
 	assert.ErrorIs(t, err, document.ErrNotAssignee)
