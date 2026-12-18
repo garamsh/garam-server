@@ -84,8 +84,12 @@ type Server struct {
 	orgEvents     orgevent.Store
 	presences     presence.Store
 	cowork        document.NodeStore
-	market        product.Market
-	cfg           Config
+	// live and liveFeed edit and follow pages and canvases as Yjs state
+	// (ADR-0338); nil answers those routes unavailable.
+	live     document.LiveStore
+	liveFeed document.LiveFeed
+	market   product.Market
+	cfg      Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter

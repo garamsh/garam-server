@@ -1,0 +1,143 @@
+package api_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// liveStub answers the live store the routes read.
+type liveStub struct {
+	pushed  []byte
+	editor  string
+	refused error
+}
+
+func (s *liveStub) JoinLive(_ context.Context, _ grn.GRN, _ string) (document.LiveSync, error) {
+	return document.LiveSync{Update: []byte{1, 2}, Revision: 4}, s.refused
+}
+
+func (s *liveStub) PushLive(_ context.Context, _ grn.GRN, editor, id string, update []byte) (document.LivePush, error) {
+	s.pushed, s.editor = update, editor
+	return document.LivePush{Node: document.Node{ID: id, Name: "Plan", Type: document.NodePage, Body: "hi"}, Revision: 5}, s.refused
+}
+
+func (s *liveStub) LiveSince(_ context.Context, _ grn.GRN, _ string, vector []byte) (document.LiveSync, error) {
+	return document.LiveSync{Update: append([]byte{9}, vector...), Revision: 5}, s.refused
+}
+
+func (s *liveStub) CheckLive(context.Context, grn.GRN, string) error { return s.refused }
+
+// feedStub follows through one channel the test sends on.
+type feedStub struct{ events chan document.LiveEvent }
+
+func (f feedStub) Follow(context.Context, string) (<-chan document.LiveEvent, func()) {
+	return f.events, func() {}
+}
+
+func newLiveFixture(t *testing.T) (*registrationFixture, *liveStub, feedStub) {
+	t.Helper()
+	f := newRegistrationFixture(t)
+	f.server.WithCowork(newBotCowork())
+	stub, feed := &liveStub{}, feedStub{events: make(chan document.LiveEvent, 4)}
+	f.server.WithLive(stub, feed)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentWrite}] = true
+	return f, stub, feed
+}
+
+func TestCoworkLive_JoinPushAndCatchUpAnswerAsTheStoreDoes(t *testing.T) {
+	f, stub, _ := newLiveFixture(t)
+	base := f.path("/cowork/nodes/n1/live")
+
+	rec := f.do(t, "GET", base, "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	joined := decodeBody[apigen.CoworkLiveSync](t, rec)
+	assert.Equal(t, []byte{1, 2}, joined.Update)
+	assert.Equal(t, int64(4), joined.Revision)
+
+	rec = f.do(t, "POST", base+"/updates", `{"update":"AwQ="}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []byte{3, 4}, stub.pushed)
+	assert.Equal(t, userGRNOf("member-sub").String(), stub.editor, "the update is the signed-in editor's")
+	assert.Equal(t, int64(5), decodeBody[apigen.CoworkLivePush](t, rec).Revision)
+
+	rec = f.do(t, "POST", base+"/since", `{"stateVector":"BQ=="}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []byte{9, 5}, decodeBody[apigen.CoworkLiveSync](t, rec).Update)
+
+	rec = f.do(t, "POST", base+"/updates", `{"update":""}`, f.member)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "join again from its state")
+}
+
+func TestCoworkLive_ARefusalKeepsItsCodeAndWritingIsRequired(t *testing.T) {
+	f, stub, _ := newLiveFixture(t)
+	base := f.path("/cowork/nodes/n1/live")
+
+	stub.refused = document.ErrNotLive
+	rec := f.do(t, "GET", base, "", f.member)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "only a page or a canvas")
+
+	stub.refused = document.ErrLiveUpdate
+	rec = f.do(t, "POST", base+"/updates", `{"update":"AwQ="}`, f.member)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "join again from its state")
+
+	stub.refused = nil
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", base, ""}, {"POST", base + "/updates", `{"update":"AwQ="}`},
+		{"POST", base + "/since", `{"stateVector":"BQ=="}`}, {"GET", base + "/stream", ""},
+	} {
+		rec = f.do(t, c.method, c.path, c.body, f.reader)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s needs iam:document.write", c.method, c.path)
+	}
+}
+
+func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
+	f, _, feed := newLiveFixture(t)
+	srv := httptest.NewServer(f.handler)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+versioned(f.path("/cowork/nodes/n1/live/stream")), nil)
+	require.NoError(t, err)
+	req.AddCookie(f.member)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	assert.Equal(t, "text/event-stream", res.Header.Get("Content-Type"))
+
+	feed.events <- document.LiveEvent{Update: []byte{7, 8}, Revision: 6}
+	lines := bufio.NewScanner(res.Body)
+	var id, event, data string
+	for lines.Scan() && data == "" {
+		line := lines.Text()
+		switch {
+		case strings.HasPrefix(line, "id: "):
+			id = strings.TrimPrefix(line, "id: ")
+		case strings.HasPrefix(line, "event: "):
+			event = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: "):
+			data = strings.TrimPrefix(line, "data: ")
+		}
+	}
+	assert.Equal(t, "6", id)
+	assert.Equal(t, "update", event)
+	var got apigen.CoworkLiveEvent
+	require.NoError(t, json.Unmarshal([]byte(data), &got))
+	assert.Equal(t, apigen.CoworkLiveEvent{Update: []byte{7, 8}, Revision: 6}, got)
+}

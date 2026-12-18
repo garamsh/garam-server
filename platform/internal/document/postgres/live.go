@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -68,6 +70,13 @@ func (s *Store) keepLive(ctx context.Context, q *db.Queries, id pgtype.UUID, st 
 	rev := st.Revision + 1
 	if err := q.InsertLiveUpdate(ctx, db.InsertLiveUpdateParams{NodeID: id, Revision: rev, Data: update, EditorGrn: editor}); err != nil {
 		return 0, pgxerr.Classify(err, "keep the live update", nil, nil)
+	}
+	payload, err := json.Marshal(liveAnnouncement{Node: uuid.UUID(id.Bytes).String(), Revision: rev})
+	if err != nil {
+		return 0, err
+	}
+	if err := q.AnnounceLive(ctx, string(payload)); err != nil {
+		return 0, pgxerr.Classify(err, "announce the live update", nil, nil)
 	}
 	st.Updates = append(st.Updates, update)
 	if len(st.Updates) < document.FoldAfter {
@@ -199,4 +208,12 @@ func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, up
 		return nil
 	})
 	return out, err
+}
+
+// CheckLive implements document.LiveStore.
+func (s *Store) CheckLive(ctx context.Context, org grn.GRN, id string) error {
+	return s.tx(ctx, org, "check live", func(q *db.Queries) error {
+		_, err := lockLive(ctx, q, org, id)
+		return err
+	})
 }

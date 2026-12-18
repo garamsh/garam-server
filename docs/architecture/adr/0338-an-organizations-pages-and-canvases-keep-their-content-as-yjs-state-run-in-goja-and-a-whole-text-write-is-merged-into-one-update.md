@@ -128,10 +128,10 @@ it was written on" stands, with decision 5's versions taken over.
   more often, for each minute's version is taken over by the next push.
 - The bundle is generated and committed; `check-gen` needs Node and
   pnpm beside Go.
-- The endpoints that carry joins, pushes and catch-ups, and the
-  desktop's organization editor that uses them, follow in their own
-  changes; until then nothing pushes, and a whole-text write keeps any
-  state there is up to date.
+- The endpoints that carry joins, pushes, catch-ups and the stream of
+  updates (garam#3104) are in; the desktop's organization editor that
+  uses them follows in its own change, until which nothing pushes, and a
+  whole-text write keeps any state there is up to date.
 
 ## Signs the decision was wrong
 

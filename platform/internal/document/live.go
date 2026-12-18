@@ -88,6 +88,28 @@ type LiveStore interface {
 	// LiveSince answers, as one update, what a node's state holds that
 	// an editor holding the state vector does not.
 	LiveSince(ctx context.Context, org grn.GRN, id string, vector []byte) (LiveSync, error)
+	// CheckLive refuses a node that is not a page or a canvas the
+	// organization's members reach, as the other methods do, and reads
+	// nothing else.
+	CheckLive(ctx context.Context, org grn.GRN, id string) error
+}
+
+// LiveEvent is one update kept for a node, with the revision it was
+// kept at.
+type LiveEvent struct {
+	Update   []byte
+	Revision int64
+}
+
+// LiveFeed delivers the updates kept for a node to whoever follows it,
+// whichever process kept them. It is best effort and keeps nothing: it
+// begins when a follower does, and one that falls behind loses events,
+// which its revisions show, so it reads what it missed through
+// LiveStore.LiveSince.
+type LiveFeed interface {
+	// Follow delivers the node's updates on the channel until stop is
+	// called or ctx is done.
+	Follow(ctx context.Context, node string) (events <-chan LiveEvent, stop func())
 }
 
 // LiveSync is what an editor is sent to hold a node's state: one update
