@@ -3,7 +3,7 @@ module github.com/garamsh/garam-server/platform
 go 1.27.4
 
 require (
-	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
 	github.com/garamsh/garam/api v0.0.0-20261217235653-6143e13bcc0c
 	github.com/garamsh/garam/bot/api v0.21.1-0.20261217235653-6143e13bcc0c
