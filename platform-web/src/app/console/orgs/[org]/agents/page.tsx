@@ -11,6 +11,8 @@ import {
   lookupOperators,
   slugFromGrn,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import {
   agentHealth,
@@ -49,14 +51,16 @@ const PC = "standalone";
  */
 export default async function AgentsPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const [organization, agents, operators, choices] = await Promise.all([
+  const [organization, agents, operators, choices, locale] = await Promise.all([
     getOrg(org),
     lookupAgents(org),
     lookupOperators(org),
     readMemberChoices(org, query.team, {
       create: { action: "iam:bot.create" },
     }),
+    readLocale(),
   ]);
+  const t = translator(locale);
 
   const create =
     choices.may.get("create") === "denied" ? (
@@ -67,9 +71,15 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         New bot
       </InactiveButton>
     ) : (
-      <Button asChild>
-        <Link href={orgHref(org, "agents/new")}>New bot</Link>
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {/* An organization's own bot, declared on its cluster (#37). */}
+        <Button asChild variant="outline">
+          <Link href={orgHref(org, "agents/declare")}>{t("orgBots.open")}</Link>
+        </Button>
+        <Button asChild>
+          <Link href={orgHref(org, "agents/new")}>New bot</Link>
+        </Button>
+      </div>
     );
 
   if (

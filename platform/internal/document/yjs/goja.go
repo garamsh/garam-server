@@ -1,7 +1,7 @@
 // Package yjs implements document.Engine by running the Yjs reference
 // implementation inside goja, a JavaScript engine written in Go, so the
 // platform stays pure Go and merges by the editor's own rules, as the
-// desktop does (ADR-0337, ADR-0228). The script is engine.gen.js, which
+// desktop does (ADR-0338, ADR-0228). The script is engine.gen.js, which
 // platform/yjs builds.
 package yjs
 
@@ -22,7 +22,7 @@ var bundle string
 
 // Engine is one goja runtime holding the bundle. A runtime runs one
 // call at a time, so every call holds mu: the process's Yjs work runs
-// one call after another (ADR-0337 decision 2).
+// one call after another (ADR-0338 decision 2).
 type Engine struct {
 	mu  sync.Mutex
 	vm  *goja.Runtime

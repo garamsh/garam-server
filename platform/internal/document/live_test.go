@@ -170,7 +170,7 @@ func TestLive_ABotWritingOverAnOlderVersionIsMergedIntoWhatPeopleTypedSince(t *t
 	assert.Equal(t, want, person.text())
 
 	// A bot writing where a person typed since is still refused, as
-	// before (ADR-0337 decision 3).
+	// before (ADR-0338 decision 3).
 	err := s.write(base, "alpha\nbeta 🌱\nGAMMA\n")
 	require.ErrorIs(t, err, document.ErrConflict)
 }

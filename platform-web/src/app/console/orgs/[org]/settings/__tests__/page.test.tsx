@@ -159,6 +159,31 @@ describe("organization settings", () => {
     ).toBeNull();
   });
 
+  it("lists the plugin registries with a form to set a credential", async () => {
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+    const registries = screen.getByRole("region", {
+      name: "Plugin registries",
+    });
+    expect(within(registries).getByText("ghcr.io")).toBeInTheDocument();
+    expect(
+      within(registries).getByLabelText("Password or token"),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the plugin registries out when garam refuses their list", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/plugin-registry-credentials`, () =>
+        refused(403),
+      ),
+    );
+
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(
+      screen.queryByRole("region", { name: "Plugin registries" }),
+    ).toBeNull();
+  });
+
   it("sends a rejected session to the login page", async () => {
     server.use(...signedOut());
 

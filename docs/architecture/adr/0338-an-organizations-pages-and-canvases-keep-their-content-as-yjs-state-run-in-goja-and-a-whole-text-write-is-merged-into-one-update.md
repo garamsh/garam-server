@@ -1,11 +1,11 @@
-# ADR 0337: An organization's pages and canvases keep their content as Yjs state run in goja, and a whole-text write is merged into one update
+# ADR 0338: An organization's pages and canvases keep their content as Yjs state run in goja, and a whole-text write is merged into one update
 
 > Status: accepted
 > Date: 2026-12-18
 
-Drafted for garam#2960, which reserves no number: 0337 is the next free
-one in this repository's sequence on `dev` and in the open pull
-requests, which hold none after 0336.
+Drafted for garam#2960, which reserves no number: 0337 went to SPIFFE
+(garam#2955), so this takes 0338, the next free one in this repository's
+sequence on `dev`.
 
 ## Context
 

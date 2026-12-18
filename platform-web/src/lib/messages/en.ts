@@ -1,5 +1,7 @@
 import { adminEn } from "./admin.en";
 import { botPluginsEn } from "./bot-plugins.en";
+import { pluginRegistriesEn } from "./plugin-registries.en";
+import { orgBotsEn } from "./org-bots.en";
 import { consoleEn } from "./console.en";
 import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
@@ -29,6 +31,8 @@ export const en = {
   ...navigationEn,
   ...orgMailEn,
   ...botPluginsEn,
+  ...pluginRegistriesEn,
+  ...orgBotsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

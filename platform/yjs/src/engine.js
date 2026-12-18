@@ -1,5 +1,5 @@
 // The functions the platform calls on a Cowork page's or canvas's Yjs
-// state (ADR-0337). Every state and update is a Uint8Array in Yjs's
+// state (ADR-0338). Every state and update is a Uint8Array in Yjs's
 // update encoding; the Go adapter converts at the boundary. A node's
 // content is the Y.Text named "content", as the desktop's documents'
 // (ADR-0228), and an index into it counts UTF-16 code units, as a

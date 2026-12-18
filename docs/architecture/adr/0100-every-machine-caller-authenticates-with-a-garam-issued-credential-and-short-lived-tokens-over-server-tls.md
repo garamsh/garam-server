@@ -1,6 +1,10 @@
 # ADR 0100: Every machine caller authenticates with a Garam-issued credential and short-lived tokens over server TLS
 
-> Status: superseded in part by ADR-0102
+> Status: superseded in part by ADR-0102, and by
+> [ADR-0337](./0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
+> (server TLS alone and the retirement of client certificates, for a
+> program inside our servers; every caller outside them keeps this
+> record)
 > Date: 2026-10-09
 
 Drafted for #1251, which reserved this number. The direction is the

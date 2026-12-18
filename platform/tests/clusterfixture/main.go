@@ -53,6 +53,7 @@ const usage = `usage: clusterfixture <subcommand> [arguments]
   delete-cluster GRN
   latest-report GRN
   expire-cursors GRN
+  trust-policy GRN FILE   FILE is a TrustPolicy spec, or null for none
 environment: ` + envAPIURL + `, ` + envSessionToken + `, ` + envOrg + `, and ` + envDatabaseURL + ` for --expired and expire-cursors`
 
 func main() {
@@ -125,6 +126,19 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string) (a
 			return nil, errUsage
 		}
 		return f.tombstone(ctx, rest[0])
+	case "trust-policy":
+		if len(rest) != 2 {
+			return nil, errUsage
+		}
+		g, err := clusterGRN(rest[0])
+		if err != nil {
+			return nil, err
+		}
+		read, err := os.ReadFile(rest[1])
+		if err != nil {
+			return nil, &refusal{Code: "invalid_request", Message: "the trust-policy file could not be read"}
+		}
+		return f.trustPolicy(ctx, g, read)
 	case "revoke-keys", "delete-cluster", "expire-cursors", "latest-report":
 		if len(rest) != 1 {
 			return nil, errUsage
@@ -463,6 +477,36 @@ func (f *fixture) latestReport(ctx context.Context, g grn.GRN) (map[string]json.
 	view["cluster"] = view["instance"]
 	delete(view, "instance")
 	return view, nil
+}
+
+// keptTrustPolicy is what trust-policy prints.
+type keptTrustPolicy struct {
+	Cluster     string          `json:"cluster"`
+	TrustPolicy json.RawMessage `json:"trustPolicy"`
+}
+
+// trustPolicy has g's organization keep the TrustPolicy spec file
+// holds as its trusted signers, or none where it holds null
+// (DECL-17). The record is read first, so one the principal cannot
+// reach is refused as every other subcommand refuses it.
+func (f *fixture) trustPolicy(ctx context.Context, g grn.GRN, file []byte) (keptTrustPolicy, error) {
+	if err := f.call(ctx, http.MethodGet, recordPath(g), "", nil, http.StatusOK); err != nil {
+		return keptTrustPolicy{}, err
+	}
+	path := "/v1/orgs/" + g.Organization + "/trust-policy"
+	out := keptTrustPolicy{Cluster: g.String(), TrustPolicy: json.RawMessage("null")}
+	file = bytes.TrimSpace(file)
+	if bytes.Equal(file, []byte("null")) {
+		return out, f.call(ctx, http.MethodDelete, path, "", nil, http.StatusNoContent)
+	}
+	var view struct {
+		TrustPolicy json.RawMessage `json:"trustPolicy"`
+	}
+	if err := f.call(ctx, http.MethodPut, path, string(file), &view, http.StatusOK); err != nil {
+		return keptTrustPolicy{}, err
+	}
+	out.TrustPolicy = view.TrustPolicy
+	return out, nil
 }
 
 // expireCursors purges g's log and every cursor answered so far

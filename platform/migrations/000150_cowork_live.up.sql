@@ -1,5 +1,5 @@
 -- A Cowork page's or canvas's body is also kept as Yjs state, so the
--- people editing it on screen exchange Yjs updates (ADR-0337 decision
+-- people editing it on screen exchange Yjs updates (ADR-0338 decision
 -- 1). A node's state is made from its body the first time an editor
 -- joins it or pushes to it, so a node written before this migration
 -- needs nothing here; SQL runs no Yjs.
@@ -25,7 +25,7 @@ CREATE TABLE cowork_live_updates (
 );
 
 -- A version an editor's pushes made, which their next pushes within a
--- minute take over (ADR-0337 decision 5).
+-- minute take over (ADR-0338 decision 5).
 ALTER TABLE cowork_node_versions
     DROP CONSTRAINT cowork_node_versions_kind_check,
     ADD CONSTRAINT cowork_node_versions_kind_check

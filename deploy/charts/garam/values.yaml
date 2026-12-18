@@ -137,8 +137,11 @@ api:
   # The release of interface 1 whose definitions (CRDs) the default
   # cluster carries, such as 0.15.0, which whoever installs that cluster
   # knows. A bot's workspace plugins and restart are written only on a
-  # cluster known to carry 0.15.0 (garam-bot ADR 0098); empty leaves the
-  # default cluster's release unknown, so its bots take no plugins.
+  # cluster known to carry 0.15.0 (garam-bot ADR 0098). A cluster's
+  # release is the one its connector reports (cluster-connection REP-12);
+  # this value stands in only while the default cluster's report names
+  # none, never over a reported one. Empty with no reported release
+  # leaves it unknown, so its bots take no plugins.
   defaultClusterDefinitionsRelease: ""
   # The key an organization's plugin registry credentials are sealed
   # under (garam-server ADR 0335): secretName names a Secret holding a

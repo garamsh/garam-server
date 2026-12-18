@@ -67,14 +67,17 @@ type Server struct {
 	// defaultClusterRelease is the interface 1 release the default
 	// cluster's definitions carry, empty where it is not set.
 	defaultClusterRelease string
-	registrations         registration.Store
-	products              product.Store
-	chats                 chat.Store
-	orgEvents             orgevent.Store
-	presences             presence.Store
-	cowork                document.NodeStore
-	market                product.Market
-	cfg                   Config
+	// trustPolicies keeps each organization's trusted signers
+	// (DECL-17); nil answers its routes unavailable.
+	trustPolicies bot.TrustPolicyStore
+	registrations registration.Store
+	products      product.Store
+	chats         chat.Store
+	orgEvents     orgevent.Store
+	presences     presence.Store
+	cowork        document.NodeStore
+	market        product.Market
+	cfg           Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter

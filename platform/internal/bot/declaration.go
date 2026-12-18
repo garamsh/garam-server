@@ -185,6 +185,9 @@ type Page struct {
 	Full    bool
 	More    bool
 	Changes []Change
+	// TrustPolicy is the trusted signers the record's organization
+	// keeps, nil where it keeps none (DECL-17).
+	TrustPolicy *TrustPolicy
 }
 
 // Position is where a record's log stands: the last position written,

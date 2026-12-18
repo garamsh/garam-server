@@ -21,7 +21,7 @@ func yjsEngine(t *testing.T) document.Engine {
 }
 
 // TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchema
-// holds ADR-0337 against the schema: a page written before it had Yjs
+// holds ADR-0338 against the schema: a page written before it had Yjs
 // state is seeded from its body, an editor's pushes become its body and
 // one version a minute, a bot's whole write over the version it read is
 // merged and made one update the editor receives, and a bot that read a

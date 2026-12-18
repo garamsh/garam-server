@@ -470,7 +470,7 @@ func rewrite(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node,
 // changeHeld changes cur, which q's transaction holds locked, where the
 // drawer reach is all it reaches; reach itself is not changed. A page's
 // or canvas's new body is made its Yjs state's by one update, so the
-// people editing it receive it (ADR-0337 decision 3).
+// people editing it receive it (ADR-0338 decision 3).
 func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange, reach string) (document.Node, error) {
 	if cur.Reserved != "" || document.InTrash(cur.Path) || cur.Path == reach {
 		return document.Node{}, document.ErrReserved
@@ -484,7 +484,7 @@ func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, edit
 		body, err := q.NodeVersionBody(ctx, db.NodeVersionBodyParams{NodeID: pid, Version: int32(v)})
 		err = pgxerr.Classify(err, "read the version", document.ErrVersion, nil)
 		// A version below the current one is missing only where an
-		// editor's later pushes took it over (ADR-0337 decision 5):
+		// editor's later pushes took it over (ADR-0338 decision 5):
 		// what was read there has changed since.
 		if errors.Is(err, document.ErrVersion) && v < cur.Version {
 			return "", document.ErrConflict

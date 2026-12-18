@@ -529,7 +529,7 @@ LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.id = @id AND s.recipient_grn = @recipient_grn;
 
 -- name: LiveState :one
--- A node's Yjs state as folded so far (ADR-0337).
+-- A node's Yjs state as folded so far (ADR-0338).
 SELECT state, revision FROM cowork_live_states WHERE node_id = @node_id;
 
 -- name: LiveUpdates :many

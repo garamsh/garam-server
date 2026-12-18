@@ -12,7 +12,7 @@ import (
 )
 
 // Store keeps the organizations' Cowork nodes. Its engine holds the
-// Yjs state of pages and canvases (ADR-0337).
+// Yjs state of pages and canvases (ADR-0338).
 type Store struct {
 	pool   *pgxpool.Pool
 	q      *db.Queries

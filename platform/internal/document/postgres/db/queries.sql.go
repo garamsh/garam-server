@@ -1987,7 +1987,7 @@ type LiveStateRow struct {
 	Revision int64
 }
 
-// A node's Yjs state as folded so far (ADR-0337).
+// A node's Yjs state as folded so far (ADR-0338).
 func (q *Queries) LiveState(ctx context.Context, nodeID pgtype.UUID) (LiveStateRow, error) {
 	row := q.db.QueryRow(ctx, liveState, nodeID)
 	var i LiveStateRow

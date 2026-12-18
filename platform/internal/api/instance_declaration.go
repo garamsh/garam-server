@@ -151,7 +151,7 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 	// would refuse the Bot (garam-bot ADR 0098), so garam writes it there
 	// not at all.
 	if bot.NamesPluginFields(object) {
-		support, err := s.pluginSupport(r.Context(), s.apps.records, g)
+		support, err := s.pluginSupport(r.Context(), s.apps, g)
 		if err == nil {
 			err = support.Check()
 		}

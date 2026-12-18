@@ -159,7 +159,7 @@ func (s *Store) LiveSince(ctx context.Context, org grn.GRN, id string, vector []
 // while the update is merged, so two editors' pushes are kept one after
 // the other. The body it leaves is a version of the editor's, which
 // their next push within a minute takes over, so a person typing makes
-// a version a minute rather than one a keystroke (ADR-0337 decision 5).
+// a version a minute rather than one a keystroke (ADR-0338 decision 5).
 func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, update []byte) (document.LivePush, error) {
 	var out document.LivePush
 	err := s.tx(ctx, org, "push live", func(q *db.Queries) error {

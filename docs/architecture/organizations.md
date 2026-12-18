@@ -308,7 +308,7 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   update. An editor's pushes make one version a minute, and a write over
   a version they took over is refused as a conflict. The platform runs
   the Yjs reference in goja, from the bundle `platform/yjs` builds
-  ([ADR-0337](./adr/0337-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
+  ([ADR-0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
   `platform/migrations/000150_cowork_live.up.sql`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.

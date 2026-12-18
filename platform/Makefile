@@ -44,7 +44,7 @@ gen:
 # The output each generator owns, read from its config, since no
 # generator answers "what do I own" and none deletes what it stops
 # producing; the Yjs bundle is the one output platform/yjs/build.mjs
-# names (ADR-0337). The paths are literal rather than globs: a glob expands
+# names (ADR-0338). The paths are literal rather than globs: a glob expands
 # against the working tree, so a deleted generated directory would fall
 # outside it and read as clean (#360).
 GEN_PATHS := $(shell { echo internal/document/yjs/engine.gen.js; sed -n 's|^output: ||p' api/oapi-codegen.yaml api/machine-codegen.yaml api/cluster-connection-codegen.yaml; \

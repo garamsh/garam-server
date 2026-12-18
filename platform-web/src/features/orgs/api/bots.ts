@@ -75,6 +75,51 @@ export async function lookupBots(org: string): Promise<RefusableRead<Bot[]>> {
   return { status: "ok", data: bots };
 }
 
+/**
+ * An instance a bot may be placed on: one of an installation that hosts
+ * bots, by the two slugs its declarations are written under.
+ */
+export type BotPlace = {
+  installation: string;
+  instance: string;
+  name: string;
+  defaultCluster: boolean;
+};
+
+/**
+ * The instances of every installation that hosts bots, the default
+ * cluster's first. A refusal of any of those reads refuses the whole
+ * list, as `lookupBots` does.
+ */
+export async function lookupBotPlaces(
+  org: string,
+): Promise<RefusableRead<BotPlace[]>> {
+  const installations = await lookupInstallations(org);
+  if (installations.status !== "ok") return installations;
+  const reads = await Promise.all(
+    installations.data
+      .filter((installation) => installation.botHosting)
+      .map(async (installation) => {
+        const slug = slugFromGrn(installation.grn);
+        return { slug, instances: await lookupInstances(org, slug) };
+      }),
+  );
+  const places: BotPlace[] = [];
+  for (const { slug, instances } of reads) {
+    if (instances.status !== "ok") return instances;
+    places.push(
+      ...instances.data.map((instance) => ({
+        installation: slug,
+        instance: slugFromGrn(instance.grn),
+        name: instance.name,
+        defaultCluster: instance.defaultCluster,
+      })),
+    );
+  }
+  places.sort((a, b) => Number(b.defaultCluster) - Number(a.defaultCluster));
+  return { status: "ok", data: places };
+}
+
 /** A bot declared on one instance, at the generation last written. */
 export type DeclaredBot = { id: string; name: string; generation: number };
 

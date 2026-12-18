@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -27,7 +28,10 @@ const ReportsPerInstance = 120
 // the interface names and no others (T-4). Every spec, status and
 // message is display data, kept as it came and never read (REP-9),
 // but a Bot's condition Available and connector.contactInterval
-// (ADR-0197).
+// (ADR-0197). connector.trustPolicyAccess is read only to show whether
+// the organization's trusted signers reach the cluster (REP-13), and
+// connector.definitions.release only to decide which fields of
+// interface 1 garam writes on the record (REP-12).
 type Report struct {
 	ObservedAt   time.Time            `json:"observedAt"`
 	Connector    ReportConnector      `json:"connector"`
@@ -44,6 +48,79 @@ type ReportConnector struct {
 	// ContactInterval is the one member of a report garam reads besides
 	// the identifiers it filters on (REP-11).
 	ContactInterval ContactInterval `json:"contactInterval,omitempty"`
+	// Definitions is the release of interface 1 the cluster's
+	// definitions carry, nil where the connector could not read it
+	// (REP-12). garam reads it only to decide which fields of interface
+	// 1 it writes on the record.
+	Definitions *ReportDefinitions `json:"definitions,omitempty"`
+	// TrustPolicyAccess is the connector's right on its cluster's
+	// TrustPolicy, empty where the report names none (REP-13); Access
+	// reads it.
+	TrustPolicyAccess string `json:"trustPolicyAccess,omitempty"`
+	// TrustPolicy is the cluster's policy as the connector read it,
+	// display data kept as it came (REP-9).
+	TrustPolicy json.RawMessage `json:"trustPolicy,omitempty"`
+}
+
+// ReportDefinitions is a report's connector.definitions (REP-12).
+type ReportDefinitions struct {
+	// Release is the lowest release of interface 1's v1alpha1 the
+	// definitions of the declared kinds carry.
+	Release string `json:"release"`
+}
+
+// DefinitionsRelease is the release of interface 1 c's cluster's
+// definitions carry, known false where the report names none (REP-12).
+func (c ReportConnector) DefinitionsRelease() (string, bool) {
+	if c.Definitions == nil {
+		return "", false
+	}
+	return c.Definitions.Release, true
+}
+
+// checkDefinitions refuses a definitions member that carries no release
+// or one that is not a release <major>.<minor>.<patch> of whole
+// numbers (REP-12).
+func (c ReportConnector) checkDefinitions() error {
+	if c.Definitions == nil {
+		return nil
+	}
+	if _, ok := connection.DefinitionsRelease([]string{c.Definitions.Release}); !ok {
+		return invalidReport("REP-12: connector.definitions.release is missing or not a release <major>.<minor>.<patch>")
+	}
+	return nil
+}
+
+// Access is c's access to its cluster's TrustPolicy, none where the
+// report names none (REP-13).
+func (c ReportConnector) Access() string {
+	if c.TrustPolicyAccess == "" {
+		return TrustPolicyAccessNone
+	}
+	return c.TrustPolicyAccess
+}
+
+// checkTrustPolicy refuses an access REP-13 does not name, and a
+// policy that is not a TrustPolicy spec or that an access of none
+// could not have read. A null policy is none.
+func (c *ReportConnector) checkTrustPolicy() error {
+	if c.TrustPolicyAccess != "" && !slices.Contains(trustPolicyAccesses, c.TrustPolicyAccess) {
+		return invalidReport("REP-13: connector.trustPolicyAccess is unknown")
+	}
+	if bytes.Equal(bytes.TrimSpace(c.TrustPolicy), []byte("null")) {
+		c.TrustPolicy = nil
+	}
+	if c.TrustPolicy == nil {
+		return nil
+	}
+	if c.Access() == TrustPolicyAccessNone {
+		return invalidReport("REP-13: connector.trustPolicy is sent with no access to read it")
+	}
+	var spec TrustPolicy
+	if !bytes.HasPrefix(bytes.TrimSpace(c.TrustPolicy), []byte("{")) || json.Unmarshal(c.TrustPolicy, &spec) != nil {
+		return invalidReport("REP-13: connector.trustPolicy is not a TrustPolicy spec")
+	}
+	return nil
 }
 
 // DeclarationOutcome is what the connector made of one declaration.
@@ -101,6 +178,12 @@ func ParseReport(raw []byte) (Report, error) {
 		return Report{}, invalidReport("connector.version or connector.mode is missing or unknown")
 	case r.Connector.Namespaces == nil || r.Declarations == nil || r.Objects == nil:
 		return Report{}, invalidReport("connector.namespaces, declarations or objects is missing")
+	}
+	if err := r.Connector.checkDefinitions(); err != nil {
+		return Report{}, err
+	}
+	if err := r.Connector.checkTrustPolicy(); err != nil {
+		return Report{}, err
 	}
 	for _, o := range r.Declarations {
 		if o.ID == "" || o.Generation < 1 || !slices.Contains(outcomes, o.Outcome) {

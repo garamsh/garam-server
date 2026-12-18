@@ -13,7 +13,7 @@ import (
 
 // A page's or a canvas's body is also held as Yjs state, so the people
 // editing it on screen exchange Yjs updates and every edit converges
-// (ADR-0337). The body stays the text of that state, so a list, a
+// (ADR-0338). The body stays the text of that state, so a list, a
 // search or a bot's read needs no Yjs. A write of a whole body over a
 // version, as a bot, the CLI or an import makes, is merged by rebase as
 // before and then made the state's by one update.
@@ -105,7 +105,7 @@ type LivePush struct {
 }
 
 // Live reports whether a node of type t keeps its body as Yjs state:
-// a page and a canvas do (ADR-0337 decision 4).
+// a page and a canvas do (ADR-0338 decision 4).
 func Live(t NodeType) bool { return t == NodePage || t == NodeCanvas }
 
 // LiveState is a node's Yjs state as kept: the folded state, the

@@ -572,6 +572,18 @@ certificate and server root, the two CA files for the policy service,
 the Transit CA, `GARAM_IDENTITY_SERVICE_KEYS_FILE` and
 `POLICY_JWKS_FILE`.
 
+**Unbuilt: an SVID for each program.**
+[ADR-0337](./adr/0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
+has `serve api`, `serve machine`, `policy serve` and codehub
+authenticate each other by mutual TLS with SPIFFE X.509-SVIDs, so a
+deployment is to give each its own service account, an owner-only key
+and certificate from cert-manager, and the trust bundle from
+trust-manager, and the platform's token to the policy service,
+`GARAM_POLICY_CA_FILE` and codehub's key in
+`GARAM_IDENTITY_SERVICE_KEYS_FILE` go. No process reads any of it yet;
+[machine-identity.md](./machine-identity.md) §Programs inside our
+servers holds the target.
+
 ## Not established
 
 Not guessed. Each is what the source read does not state; a deployment

@@ -1,5 +1,5 @@
 # platform/yjs — the package that bundles the platform's Yjs engine into
-# the one script its Go adapter embeds (ADR-0337). It holds only the
+# the one script its Go adapter embeds (ADR-0338). It holds only the
 # bundler and Yjs, so it has no gate of its own: what it builds is
 # checked by `make -C platform check-gen`, which runs `build` here.
 

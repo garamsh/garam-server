@@ -63,7 +63,7 @@ jobs:
       - run: tooling/record-runner-image.sh
       # The layer cache ci.yml's web-e2e states, one scope per image.
       - run: tooling/enable-containerd-image-store.sh
-      - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       # One `make` call, so the four checks share one image-build; the
       # test image is built by its own script and checked beside them.
       - run: make web-image-e2e site-image-e2e policy-image-e2e test-image-e2e

@@ -161,7 +161,7 @@ func serveAPI(cmd *cobra.Command) error {
 		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
 	})
 	// Pages' and canvases' Yjs state runs on one engine in the process
-	// (ADR-0337).
+	// (ADR-0338).
 	yjsEngine, err := yjs.New()
 	if err != nil {
 		return err
@@ -201,6 +201,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
+		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool)).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
