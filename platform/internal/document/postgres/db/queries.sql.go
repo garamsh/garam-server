@@ -25,6 +25,17 @@ func (q *Queries) AddRoomMember(ctx context.Context, arg AddRoomMemberParams) er
 	return err
 }
 
+const announceLive = `-- name: AnnounceLive :exec
+SELECT pg_notify('garam_live_update', $1::text)
+`
+
+// Tells every process listening that a node kept an update. The
+// notification is sent when the transaction commits.
+func (q *Queries) AnnounceLive(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, announceLive, payload)
+	return err
+}
+
 const childProperties = `-- name: ChildProperties :many
 SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent = $2 ORDER BY name FOR UPDATE
 `
@@ -1993,6 +2004,23 @@ func (q *Queries) LiveState(ctx context.Context, nodeID pgtype.UUID) (LiveStateR
 	var i LiveStateRow
 	err := row.Scan(&i.State, &i.Revision)
 	return i, err
+}
+
+const liveUpdateAt = `-- name: LiveUpdateAt :one
+SELECT data FROM cowork_live_updates WHERE node_id = $1 AND revision = $2
+`
+
+type LiveUpdateAtParams struct {
+	NodeID   pgtype.UUID
+	Revision int64
+}
+
+// The update kept at a revision, which a fold may have taken in since.
+func (q *Queries) LiveUpdateAt(ctx context.Context, arg LiveUpdateAtParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, liveUpdateAt, arg.NodeID, arg.Revision)
+	var data []byte
+	err := row.Scan(&data)
+	return data, err
 }
 
 const liveUpdates = `-- name: LiveUpdates :many

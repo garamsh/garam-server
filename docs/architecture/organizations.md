@@ -310,6 +310,18 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   the Yjs reference in goja, from the bundle `platform/yjs` builds
   ([ADR-0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
   `platform/migrations/000151_cowork_live.up.sql`).
+- The editors reach that state by four routes under a node's `live`,
+  each needing `iam:document.write`: join answers the whole state and
+  its revision, push merges one update, catch-up answers what a state
+  vector lacks, and a server-sent stream carries every later update with
+  its revision. Each update is announced over Postgres LISTEN/NOTIFY from
+  the transaction that kept it, naming only the node and the revision, so
+  a stream in any process reads the update from the table and a bot's
+  whole-text write reaches it as one update. The stream replays nothing
+  and drops for a reader that falls behind; the editor reads the
+  revisions and catches up. Only a page or a canvas is edited live
+  (`cowork.not_live`), and an update that does not apply is refused
+  (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most

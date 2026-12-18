@@ -542,6 +542,15 @@ INSERT INTO cowork_live_states (node_id, state, revision) VALUES (@node_id, @sta
 INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn)
 VALUES (@node_id, @revision, @data, @editor_grn);
 
+-- name: LiveUpdateAt :one
+-- The update kept at a revision, which a fold may have taken in since.
+SELECT data FROM cowork_live_updates WHERE node_id = @node_id AND revision = @revision;
+
+-- name: AnnounceLive :exec
+-- Tells every process listening that a node kept an update. The
+-- notification is sent when the transaction commits.
+SELECT pg_notify('garam_live_update', @payload::text);
+
 -- name: FoldLiveState :exec
 -- The state takes in every update through revision.
 UPDATE cowork_live_states SET state = @state, revision = @revision WHERE node_id = @node_id;

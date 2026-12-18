@@ -180,6 +180,16 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	documents := documentpg.New(pool, yjsEngine)
+	// An update kept by any process reaches the streams open here over
+	// the feed's one connection; losing it leaves the streams without
+	// others' edits and every durable path untouched, and the editors'
+	// catch-up makes up for what was missed (ADR-0338).
+	liveFeed := documentpg.NewFeed(pool)
+	go func() {
+		if err := liveFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			obs.logger.Error("live feed stopped", slog.String("error", err.Error()))
+		}
+	}()
 	plugins, err := pluginService(pool)
 	if err != nil {
 		return err
@@ -223,6 +233,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presencepg.New(pool)).
 		WithCowork(documents).
+		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).

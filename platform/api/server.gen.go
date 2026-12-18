@@ -3075,6 +3075,44 @@ type CoworkFile struct {
 	MediaType string `json:"mediaType"`
 }
 
+// CoworkLiveEvent defines model for CoworkLiveEvent.
+type CoworkLiveEvent struct {
+	// Revision The revision the update was kept at.
+	Revision int64 `json:"revision"`
+
+	// Update A Yjs update, base64.
+	Update []byte `json:"update"`
+}
+
+// CoworkLivePush defines model for CoworkLivePush.
+type CoworkLivePush struct {
+	Node CoworkNode `json:"node"`
+
+	// Revision The revision the update was kept at.
+	Revision int64 `json:"revision"`
+}
+
+// CoworkLiveSync defines model for CoworkLiveSync.
+type CoworkLiveSync struct {
+	// Revision The revision the update brings the editor to.
+	Revision int64 `json:"revision"`
+
+	// Update A Yjs update, base64.
+	Update []byte `json:"update"`
+}
+
+// CoworkLiveUpdate defines model for CoworkLiveUpdate.
+type CoworkLiveUpdate struct {
+	// Update One Yjs update, base64.
+	Update []byte `json:"update"`
+}
+
+// CoworkLiveVector defines model for CoworkLiveVector.
+type CoworkLiveVector struct {
+	// StateVector The editor's Yjs state vector, base64.
+	StateVector []byte `json:"stateVector"`
+}
+
 // CoworkMeeting defines model for CoworkMeeting.
 type CoworkMeeting struct {
 	// EndedAt Absent while the meeting is on.
@@ -6342,6 +6380,12 @@ type CheckCoworkBotReadJSONRequestBody = CoworkBotReadCheckRequest
 // CommentCoworkNodeJSONRequestBody defines body for CommentCoworkNode for application/json ContentType.
 type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
 
+// CatchUpCoworkLiveJSONRequestBody defines body for CatchUpCoworkLive for application/json ContentType.
+type CatchUpCoworkLiveJSONRequestBody = CoworkLiveVector
+
+// PushCoworkLiveJSONRequestBody defines body for PushCoworkLive for application/json ContentType.
+type PushCoworkLiveJSONRequestBody = CoworkLiveUpdate
+
 // MoveCoworkNodeJSONRequestBody defines body for MoveCoworkNode for application/json ContentType.
 type MoveCoworkNodeJSONRequestBody = CoworkNodeMove
 
@@ -6992,6 +7036,18 @@ type ServerInterface interface {
 	// PutCoworkFile Keep a file in a file node. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/file)
 	PutCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// JoinCoworkLive Open a page or a canvas for live editing. Requires `iam:document.write`.
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/live)
+	JoinCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// CatchUpCoworkLive Receive what a page or a canvas holds that the editor does not. Requires `iam:document.write`.
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/live/since)
+	CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// StreamCoworkLive Follow the edits made to a page or a canvas. Requires `iam:document.write`.
+	// (GET /v1/orgs/{org}/cowork/nodes/{node}/live/stream)
+	StreamCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// PushCoworkLive Send an editor's Yjs update to a page or a canvas. Requires `iam:document.write`.
+	// (POST /v1/orgs/{org}/cowork/nodes/{node}/live/updates)
+	PushCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// MoveCoworkNode Move or rename a node within the organization's Cowork. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/move)
 	MoveCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -10773,6 +10829,146 @@ func (siw *ServerInterfaceWrapper) PutCoworkFile(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutCoworkFile(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinCoworkLive operation middleware
+func (siw *ServerInterfaceWrapper) JoinCoworkLive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinCoworkLive(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CatchUpCoworkLive operation middleware
+func (siw *ServerInterfaceWrapper) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CatchUpCoworkLive(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamCoworkLive operation middleware
+func (siw *ServerInterfaceWrapper) StreamCoworkLive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamCoworkLive(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PushCoworkLive operation middleware
+func (siw *ServerInterfaceWrapper) PushCoworkLive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PushCoworkLive(w, r, org, coworkNodeID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17853,6 +18049,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.GetCoworkNode)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.ChangeCoworkNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live", wrapper.JoinCoworkLive)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/updates", wrapper.PushCoworkLive)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/since", wrapper.CatchUpCoworkLive)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/stream", wrapper.StreamCoworkLive)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/move", wrapper.MoveCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/restore", wrapper.RestoreCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/purge", wrapper.PurgeCoworkNode)
