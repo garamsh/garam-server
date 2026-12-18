@@ -12,6 +12,7 @@ import {
   lookupAgents,
   lookupOperators,
   lookupPresence,
+  readBotModelUsage,
   readBotPlugins,
   slugFromGrn,
 } from "@/features/orgs";
@@ -36,6 +37,7 @@ import {
 } from "../../../../_components/your-access";
 import { ExecutionPanel } from "../_components/execution-panel";
 import { BotEventsCard } from "./_components/bot-events-card";
+import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotStatusCard } from "./_components/bot-status-card";
@@ -76,6 +78,7 @@ export default async function AgentPage({ params }: Params) {
     presence,
     readings,
     plugins,
+    modelUsage,
   ] = await Promise.all([
     getOrg(org),
     lookupAgents(org),
@@ -85,9 +88,11 @@ export default async function AgentPage({ params }: Params) {
     lookupPresence(org),
     access,
     readBotPlugins(org, agent),
+    readBotModelUsage(org),
   ]);
 
-  const t = translator(await readLocale());
+  const locale = await readLocale();
+  const t = translator(locale);
   const fallback = <PageHeader title="Agent" />;
   if (
     organization.status === "unreachable" ||
@@ -140,6 +145,14 @@ export default async function AgentPage({ params }: Params) {
         <div className="flex flex-col gap-4">
           <p className="text-muted-foreground">{origin(holder)}</p>
           <BotEventsCard events={events.status === "ok" ? events.data : null} />
+          {plugins.status === "ok" && (
+            <BotModelUsageCard
+              usage={modelUsage}
+              bot={agentGrn}
+              t={t}
+              locale={locale}
+            />
+          )}
         </div>
       ),
     },

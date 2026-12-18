@@ -32,6 +32,11 @@ export {
   type Instance,
   type InstanceKey,
 } from "./api/apps";
+export {
+  readBotModelUsage,
+  type BotModelUsage,
+  type BotModelUsageMonth,
+} from "./api/bot-model-usage";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
   listPluginRegistryCredentials,

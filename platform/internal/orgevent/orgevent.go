@@ -46,12 +46,16 @@ const (
 	BotRegistered      Kind = "bot_registered"
 	BotEnded           Kind = "bot_ended"
 	MailSent           Kind = "mail_sent"
+	// BotModelLimit is a limit of a model route an org bot's calls
+	// reached, as its cluster's egress gateway reported it (garam#3103).
+	BotModelLimit Kind = "bot_model_limit"
 )
 
 // Event is one thing that happened in the organization. Who is the
 // principal it concerns: the member who joined or accepted, the owner of
-// the bot registered or ended, the sender of the mail. Detail is the
-// role a member came in with, the bot's name, or the mail's subject.
+// the bot registered or ended, the sender of the mail, the bot that
+// reached a model limit. Detail is the role a member came in with, the
+// bot's name, the mail's subject, or the route, model and limit.
 type Event struct {
 	ID      string
 	Kind    Kind

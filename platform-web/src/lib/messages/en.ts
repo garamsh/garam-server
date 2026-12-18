@@ -1,4 +1,5 @@
 import { adminEn } from "./admin.en";
+import { botModelUsageEn } from "./bot-model-usage.en";
 import { botPluginsEn } from "./bot-plugins.en";
 import { pluginRegistriesEn } from "./plugin-registries.en";
 import { orgBotsEn } from "./org-bots.en";
@@ -31,6 +32,7 @@ export const en = {
   ...navigationEn,
   ...orgMailEn,
   ...botPluginsEn,
+  ...botModelUsageEn,
   ...pluginRegistriesEn,
   ...orgBotsEn,
 } as const;

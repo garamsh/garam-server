@@ -53,8 +53,9 @@ const usage = `usage: clusterfixture <subcommand> [arguments]
   delete-cluster GRN
   latest-report GRN
   expire-cursors GRN
+  usage GRN
   trust-policy GRN FILE   FILE is a TrustPolicy spec, or null for none
-environment: ` + envAPIURL + `, ` + envSessionToken + `, ` + envOrg + `, and ` + envDatabaseURL + ` for --expired and expire-cursors`
+environment: ` + envAPIURL + `, ` + envSessionToken + `, ` + envOrg + `, and ` + envDatabaseURL + ` for --expired, expire-cursors and usage`
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
@@ -139,7 +140,7 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string) (a
 			return nil, &refusal{Code: "invalid_request", Message: "the trust-policy file could not be read"}
 		}
 		return f.trustPolicy(ctx, g, read)
-	case "revoke-keys", "delete-cluster", "expire-cursors", "latest-report":
+	case "revoke-keys", "delete-cluster", "expire-cursors", "latest-report", "usage":
 		if len(rest) != 1 {
 			return nil, errUsage
 		}
@@ -154,6 +155,8 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string) (a
 			return f.deleteCluster(ctx, g)
 		case "latest-report":
 			return f.latestReport(ctx, g)
+		case "usage":
+			return f.usage(ctx, g, getenv(envDatabaseURL))
 		}
 		return f.expireCursors(ctx, g, getenv(envDatabaseURL))
 	}
@@ -548,4 +551,61 @@ func (f *fixture) expireCursors(ctx context.Context, g grn.GRN, databaseURL stri
 		return named{}, errors.New("the record's cursors could not be expired")
 	}
 	return named{Cluster: g.String()}, nil
+}
+
+// usageTotal is what the usage events garam kept of one Bot
+// declaration, route and model sum to (REP-14).
+type usageTotal struct {
+	DeclarationID string `json:"declarationId"`
+	Route         string `json:"route"`
+	Model         string `json:"model"`
+	Requests      int64  `json:"requests"`
+	InputTokens   int64  `json:"inputTokens"`
+	OutputTokens  int64  `json:"outputTokens"`
+	Refused       int64  `json:"refused"`
+	Limits        int64  `json:"limits"`
+}
+
+type usageAnswer struct {
+	Cluster string       `json:"cluster"`
+	Usage   []usageTotal `json:"usage"`
+}
+
+// usage reads what the usage events g reported and garam kept sum to,
+// by declaration, route and model. getBotModelUsage answers the
+// organization's month, not one record's, so the read is the database's.
+func (f *fixture) usage(ctx context.Context, g grn.GRN, databaseURL string) (usageAnswer, error) {
+	cfg, err := localDatabase(databaseURL)
+	if err != nil {
+		return usageAnswer{}, err
+	}
+	if err := f.call(ctx, http.MethodGet, recordPath(g), "", nil, http.StatusOK); err != nil {
+		return usageAnswer{}, err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return usageAnswer{}, errors.New("the database could not be reached")
+	}
+	defer pool.Close()
+	rows, err := pool.Query(ctx, `SELECT bot_id, route, model, sum(requests)::bigint, sum(input_tokens)::bigint,
+		sum(output_tokens)::bigint, sum(refused)::bigint, count(limit_kind)::bigint
+		FROM bot_model_usage WHERE instance_grn = $1 GROUP BY bot_id, route, model ORDER BY bot_id, route, model`,
+		g.String())
+	if err != nil {
+		return usageAnswer{}, errors.New("the record's usage could not be read")
+	}
+	defer rows.Close()
+	answer := usageAnswer{Cluster: g.String(), Usage: []usageTotal{}}
+	for rows.Next() {
+		var t usageTotal
+		if err := rows.Scan(&t.DeclarationID, &t.Route, &t.Model, &t.Requests, &t.InputTokens, &t.OutputTokens,
+			&t.Refused, &t.Limits); err != nil {
+			return usageAnswer{}, errors.New("the record's usage could not be read")
+		}
+		answer.Usage = append(answer.Usage, t)
+	}
+	if rows.Err() != nil {
+		return usageAnswer{}, errors.New("the record's usage could not be read")
+	}
+	return answer, nil
 }

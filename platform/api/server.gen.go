@@ -1597,6 +1597,7 @@ func (e OrgBotAccessTarget) Valid() bool {
 // Defines values for OrgEventKind.
 const (
 	BotEnded           OrgEventKind = "bot_ended"
+	BotModelLimit      OrgEventKind = "bot_model_limit"
 	BotRegistered      OrgEventKind = "bot_registered"
 	InvitationAccepted OrgEventKind = "invitation_accepted"
 	MailSent           OrgEventKind = "mail_sent"
@@ -1607,6 +1608,8 @@ const (
 func (e OrgEventKind) Valid() bool {
 	switch e {
 	case BotEnded:
+		return true
+	case BotModelLimit:
 		return true
 	case BotRegistered:
 		return true
@@ -2484,6 +2487,41 @@ type BotMailList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// BotModelUsage A bot's month of calls to one model through one model route, as its cluster's egress gateway counted them (garam#3103).
+type BotModelUsage struct {
+	// Bot The bot's GRN.
+	Bot         string `json:"bot"`
+	InputTokens int64  `json:"inputTokens"`
+
+	// LastLimitAt When the gateway last reported reaching a limit, where it did this month.
+	LastLimitAt *time.Time `json:"lastLimitAt,omitempty"`
+
+	// Limits How many times the gateway reported reaching a limit of the route.
+	Limits int64 `json:"limits"`
+
+	// Model The model the calls named, display data.
+	Model        string `json:"model"`
+	OutputTokens int64  `json:"outputTokens"`
+
+	// Refused The calls the gateway refused under a limit.
+	Refused int64 `json:"refused"`
+
+	// Requests The calls the gateway passed.
+	Requests int64 `json:"requests"`
+
+	// Route The name of the model route the calls went through, display data.
+	Route string `json:"route"`
+}
+
+// BotModelUsageMonth An organization's month of its bots' model usage (garam#3103).
+type BotModelUsageMonth struct {
+	// Models One item per bot, model route and model that had a call or a limit this month, by bot GRN and then route and model.
+	Models []BotModelUsage `json:"models"`
+
+	// Period The first day of the month, UTC.
+	Period openapi_types.Date `json:"period"`
 }
 
 // BotOffer What a registration hands over, the bot's SOUL and how its owner's PC isolates it, and nothing else of the bot.
@@ -4559,17 +4597,19 @@ type OrgDeletionPreview struct {
 type OrgEvent struct {
 	At time.Time `json:"at"`
 
-	// Detail The role a member came in with, the bot's name, or the mail's subject.
-	Detail string       `json:"detail"`
-	Id     string       `json:"id"`
-	Kind   OrgEventKind `json:"kind"`
+	// Detail The role a member came in with, the bot's name, the mail's subject, or, for `bot_model_limit`, the route, the model and the limit, as `<route> <model> <limit>`.
+	Detail string `json:"detail"`
+	Id     string `json:"id"`
+
+	// Kind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103).
+	Kind OrgEventKind `json:"kind"`
 
 	// Who The GRN of the principal it concerns.
 	Who     string `json:"who"`
 	WhoName string `json:"whoName"`
 }
 
-// OrgEventKind defines model for OrgEvent.Kind.
+// OrgEventKind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103).
 type OrgEventKind string
 
 // OrgEventList defines model for OrgEventList.
@@ -6710,6 +6750,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// GetBotModelUsage Read the model usage of the organization's bots this month. Requires the `member` role.
+	// (GET /v1/orgs/{org}/bot-model-usage)
+	GetBotModelUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /v1/orgs/{org}/bot-registrations)
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
@@ -8831,6 +8874,32 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditRecords(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotModelUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetBotModelUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotModelUsage(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17506,6 +17575,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.GetTrustPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.PutTrustPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-usage", wrapper.GetBotUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-model-usage", wrapper.GetBotModelUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/plugins", wrapper.GetBotPlugins)

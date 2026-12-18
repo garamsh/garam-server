@@ -37,6 +37,13 @@ type Report struct {
 	Connector    ReportConnector      `json:"connector"`
 	Declarations []DeclarationOutcome `json:"declarations"`
 	Objects      []ReportedObject     `json:"objects"`
+	// Usage are the egress gateway's usage and limit events the
+	// connector carried (REP-14), of the types garam knows; garam keeps
+	// each once by source and id apart from the report, and never in it.
+	Usage []connection.UsageEvent `json:"usage,omitempty"`
+	// UsageDropped is how many events the connector dropped before this
+	// report, display data.
+	UsageDropped int `json:"usageDropped,omitempty"`
 }
 
 // ReportConnector is a report's connector member (REP-1).
@@ -185,6 +192,11 @@ func ParseReport(raw []byte) (Report, error) {
 	if err := r.Connector.checkTrustPolicy(); err != nil {
 		return Report{}, err
 	}
+	usage, err := connection.CheckUsage(r.Usage)
+	if err != nil || r.UsageDropped < 0 {
+		return Report{}, invalidReport("REP-14: an item of usage is malformed, or usage is too long")
+	}
+	r.Usage = usage
 	for _, o := range r.Declarations {
 		if o.ID == "" || o.Generation < 1 || !slices.Contains(outcomes, o.Outcome) {
 			return Report{}, invalidReport("a declaration outcome is incomplete or unknown")
@@ -216,6 +228,9 @@ func (r Report) identifiers() []string {
 			ids = append(ids, o.DeclarationID)
 		}
 	}
+	for _, e := range r.Usage {
+		ids = append(ids, e.Data.DeclarationID)
+	}
 	slices.Sort(ids)
 	return slices.Compact(ids)
 }
@@ -232,6 +247,9 @@ func (r Report) placedOn(g grn.GRN, placed map[string]bool) Report {
 			return o.DeclarationID != "" && !placed[o.DeclarationID]
 		}
 		return !placed[o.DeclarationID] || (o.Cluster != "" && o.Cluster != g.String())
+	})
+	r.Usage = slices.DeleteFunc(slices.Clone(r.Usage), func(e connection.UsageEvent) bool {
+		return !placed[e.Data.DeclarationID]
 	})
 	return r
 }
@@ -258,7 +276,15 @@ func (s *service) Report(ctx context.Context, caller grn.GRN, r Report) error {
 	if err != nil {
 		return err
 	}
-	err = s.reports.KeepReport(ctx, caller, r.placedOn(caller, placed))
+	kept := r.placedOn(caller, placed)
+	usage := kept.Usage
+	kept.Usage, kept.UsageDropped = nil, 0
+	// The usage is kept whether or not the report replaces the one kept:
+	// an event taken is a change of its own (REP-14).
+	err = s.reports.KeepUsage(ctx, caller, usage)
+	if err == nil {
+		err = s.reports.KeepReport(ctx, caller, kept)
+	}
 	if err == nil && s.cfg.Availability != nil {
 		err = s.cfg.Availability.Evaluate(ctx, caller)
 	}

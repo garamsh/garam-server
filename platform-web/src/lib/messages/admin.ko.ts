@@ -58,6 +58,8 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
     "{who}님이 {role} 초대를 수락했어요",
   "admin.overview.eventBotRegistered": "{who}님이 {bot}을(를) 등록했어요",
   "admin.overview.eventBotEnded": "{who}님의 {bot} 등록이 끝났어요",
+  "admin.overview.eventBotModelLimit":
+    "{who} 봇이 {model}({route})에서 {limit} 한도에 닿았어요",
   "admin.overview.eventMailSent":
     "{who}님이 모두에게 메일을 보냈어요: {subject}",
   "admin.overview.subject.events": "최근 활동",

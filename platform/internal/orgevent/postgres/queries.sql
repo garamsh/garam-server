@@ -31,6 +31,15 @@ UNION ALL
 SELECT 'mail:' || k.id::text, 'mail_sent', k.sender_grn, COALESCE(u.nickname, ''), k.subject, k.sent_at
 FROM org_mail k LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE k.org_grn = @org_grn AND k.sent_at <= @before
+UNION ALL
+-- A limit of a model route an org bot's calls reached, as its cluster's
+-- egress gateway reported it (garam#3103); its usage minutes are totals,
+-- not events. Who is the bot, named by its declaration.
+SELECT 'bot-model-limit:' || bu.instance_grn || ':' || bu.source || ':' || bu.event_id, 'bot_model_limit',
+       'grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, bd.name,
+       bu.route || ' ' || bu.model || ' ' || bu.limit_kind, bu.at
+FROM bot_model_usage bu JOIN bot_declarations bd ON bd.id = bu.bot_id
+WHERE bu.org_grn = @org_grn AND bu.limit_kind IS NOT NULL AND bu.at <= @before
 ) e
 WHERE e.at < @before OR (e.at = @before AND e.id < @before_id::text)
 ORDER BY e.at DESC, e.id DESC

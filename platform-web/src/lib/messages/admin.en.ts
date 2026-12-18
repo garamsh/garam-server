@@ -55,6 +55,8 @@ export const adminEn = {
     "{who} accepted an invitation as {role}",
   "admin.overview.eventBotRegistered": "{who} registered {bot}",
   "admin.overview.eventBotEnded": "{who}'s registration of {bot} ended",
+  "admin.overview.eventBotModelLimit":
+    "{who} reached its {limit} limit on {model} ({route})",
   "admin.overview.eventMailSent": "{who} mailed everyone: {subject}",
   "admin.overview.subject.events": "its recent events",
   "admin.overview.unknownFigure": "unknown",

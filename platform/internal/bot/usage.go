@@ -39,8 +39,36 @@ type Usage struct {
 	Notices []UsageNoticeRecord
 }
 
+// ModelUsage is a bot's month of calls to one model through one model
+// route, as its cluster's egress gateway counted them (garam#3103):
+// display data, on which garam sets no limit.
+type ModelUsage struct {
+	Bot          grn.GRN
+	Route        string
+	Model        string
+	Requests     int64
+	InputTokens  int64
+	OutputTokens int64
+	Refused      int64
+	// Limits counts the limits of the route the gateway reported the
+	// bot's calls reached, and LastLimitAt is the latest, zero where none.
+	Limits      int64
+	LastLimitAt time.Time
+}
+
+// ModelUsageMonth is an organization's month of its bots' model usage.
+type ModelUsageMonth struct {
+	Organization grn.GRN
+	// Period is the first day of the month, UTC.
+	Period time.Time
+	// Models are by bot, then route and model.
+	Models []ModelUsage
+}
+
 // UsageStore reads what the organization was told.
 type UsageStore interface {
 	// Usage reads the organization's month: the notices kept.
 	Usage(ctx context.Context, organization grn.GRN) (Usage, error)
+	// ModelUsage reads the organization's month of its bots' model usage.
+	ModelUsage(ctx context.Context, organization grn.GRN) (ModelUsageMonth, error)
 }
