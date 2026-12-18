@@ -88,6 +88,11 @@ api:
   # of their own (garam-server ADR 0335).
   pluginRegistryCredentialKey:
     secretName: garam-plugin-registry-key
+  # The organizations' app connections, with one provider's client
+  # secret (ADR 0342).
+  connections:
+    secretName: garam-connections
+    clientSecrets: [tracker-client-secret]
   # The policy feed delivered, to an address of its own rather than
   # the service this chart deploys, with an injector's annotation
   # putting the signing key file in the pod (ADR-0140). The minimal

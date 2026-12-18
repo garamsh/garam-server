@@ -1,0 +1,240 @@
+package api_test
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// memConnections keeps connections and flows in memory, as the Postgres
+// store keeps them, without the audit record.
+type memConnections struct {
+	mu      sync.Mutex
+	flows   map[string]connection.Flow
+	records map[string]connection.Record
+	sealed  map[string]connection.Sealed
+}
+
+func newMemConnections() *memConnections {
+	return &memConnections{flows: map[string]connection.Flow{}, records: map[string]connection.Record{},
+		sealed: map[string]connection.Sealed{}}
+}
+
+func connectionKey(org grn.GRN, name string) string { return org.String() + "/" + name }
+
+func (m *memConnections) PutFlow(_ context.Context, hash []byte, f connection.Flow) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.flows[string(hash)] = f
+	return nil
+}
+
+func (m *memConnections) TakeFlow(_ context.Context, hash []byte, user grn.GRN) (connection.Flow, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f, ok := m.flows[string(hash)]
+	if !ok || f.User != user {
+		return connection.Flow{}, connection.ErrFlowNotLive
+	}
+	delete(m.flows, string(hash))
+	return f, nil
+}
+
+func (m *memConnections) Connect(_ context.Context, r connection.Record, s connection.Sealed) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	held, ok := m.records[connectionKey(r.Org, r.Name)]
+	if ok {
+		if held.Provider != r.Provider {
+			return false, connection.ErrProviderMismatch
+		}
+		r.AllowList = held.AllowList
+	}
+	m.records[connectionKey(r.Org, r.Name)], m.sealed[connectionKey(r.Org, r.Name)] = r, s
+	return ok, nil
+}
+
+func (m *memConnections) List(_ context.Context, org grn.GRN) ([]connection.Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []connection.Record
+	for _, r := range m.records {
+		if r.Org == org {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b connection.Record) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+func (m *memConnections) Get(_ context.Context, org grn.GRN, name string) (connection.Record, connection.Sealed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.records[connectionKey(org, name)]
+	if !ok {
+		return connection.Record{}, connection.Sealed{}, connection.ErrNotFound
+	}
+	return r, m.sealed[connectionKey(org, name)], nil
+}
+
+func (m *memConnections) Delete(_ context.Context, org grn.GRN, name string, _ grn.GRN) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.records[connectionKey(org, name)]; !ok {
+		return connection.ErrNotFound
+	}
+	delete(m.records, connectionKey(org, name))
+	delete(m.sealed, connectionKey(org, name))
+	return nil
+}
+
+func (m *memConnections) SetAllowList(_ context.Context, org grn.GRN, name string, list connection.AllowList, _ grn.GRN) (connection.Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.records[connectionKey(org, name)]
+	if !ok {
+		return connection.Record{}, connection.ErrNotFound
+	}
+	r.AllowList = list
+	m.records[connectionKey(org, name)] = r
+	return r, nil
+}
+
+func (m *memConnections) Renew(_ context.Context, org grn.GRN, name string,
+	decide func(connection.Record, connection.Sealed) (connection.Renewal, error)) (connection.Record, connection.Sealed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.records[connectionKey(org, name)]
+	if !ok {
+		return connection.Record{}, connection.Sealed{}, connection.ErrNotFound
+	}
+	s := m.sealed[connectionKey(org, name)]
+	renewal, err := decide(r, s)
+	if err != nil {
+		return connection.Record{}, connection.Sealed{}, err
+	}
+	if renewal.ReconnectNeeded {
+		r.Status = connection.StatusReconnectNeeded
+	}
+	if renewal.Sealed != nil {
+		s = *renewal.Sealed
+	}
+	m.records[connectionKey(org, name)], m.sealed[connectionKey(org, name)] = r, s
+	return r, s, nil
+}
+
+// tokenProvider answers every code and renewal with the one access
+// token it holds.
+func tokenProvider(t *testing.T, access string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "expires_in": 3600,
+			"refresh_token": access + "-refresh"})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken holds
+// ADR 0342 at the browser routes: a person without iam:org.update
+// starts no connection; an administrator's start answers the provider's
+// authorization URL, and the callback spends its state for them alone
+// and redirects to the console; the list and the allow list answer no
+// token; an allow list naming another organization's bot is refused;
+// and a platform with no connection key answers 503.
+func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) {
+	f := newFixture(t)
+	key := make([]byte, ca.KeySize)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	sealer, err := ca.NewAESGCMSealer(key)
+	require.NoError(t, err)
+	provider := tokenProvider(t, "provider-access-token")
+	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Authorization: provider.URL + "/authorize",
+			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
+			Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"},
+			Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
+	f.server.WithConnections(connection.NewService(newMemConnections(),
+		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgUpdate}, permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	path := "/orgs/" + slug + "/connections"
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/connection-providers", "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, []apigen.ConnectionProvider{{Id: "tracker", DisplayName: "Tracker",
+		Scopes: []string{"issues:read"}, Hosts: []string{"api.tracker.example"}}},
+		decodeBody[apigen.ConnectionProviderList](t, rec).Providers)
+	assert.NotContains(t, rec.Body.String(), "deployment-secret")
+
+	other := f.sessionCookieFor(t, "other-sub", "Other")
+	start := `{"name":"tracker","provider":"tracker"}`
+	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", path, start, other).Code)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", path, `{"name":"Tracker!","provider":"tracker"}`, owner).Code)
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", path, `{"name":"tracker","provider":"absent"}`, owner).Code)
+
+	rec = f.do(t, "POST", path, start, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	location, err := url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	assert.Equal(t, provider.URL+"/authorize", location.Scheme+"://"+location.Host+location.Path)
+	assert.Equal(t, "S256", location.Query().Get("code_challenge_method"))
+	state := location.Query().Get("state")
+
+	callback := "/connections/callback?state=" + url.QueryEscape(state) + "&code=the-code"
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", callback, "", other).Code, "only the person who started it completes it")
+	rec = f.do(t, "GET", callback, "", owner)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=connected", rec.Header().Get("Location"))
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", callback, "", owner).Code, "a state is spent once")
+
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	listed := decodeBody[apigen.ConnectionList](t, rec).Connections
+	require.Len(t, listed, 1)
+	assert.Equal(t, apigen.ConnectionStatusConnected, listed[0].Status)
+	assert.Equal(t, userGRNOf("owner-sub").String(), listed[0].ConnectedBy)
+	assert.Equal(t, apigen.ConnectionAllowList{AllBots: false, Bots: []string{}}, listed[0].AllowList)
+	assert.NotContains(t, rec.Body.String(), "provider-access-token")
+
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", path+"/tracker/allow-list",
+		`{"allBots":false,"bots":["grn:globex/iam/bot/b1"]}`, owner).Code, "another organization's bot")
+	rec = f.do(t, "PUT", path+"/tracker/allow-list", `{"allBots":false,"bots":["grn:`+slug+`/iam/bot/b1"]}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"grn:" + slug + "/iam/bot/b1"}, decodeBody[apigen.Connection](t, rec).AllowList.Bots)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", path+"/absent/allow-list", `{"allBots":true,"bots":[]}`, owner).Code)
+
+	assert.Equal(t, http.StatusForbidden, f.do(t, "DELETE", path+"/tracker", "", other).Code)
+	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", path+"/tracker", "", owner).Code)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "DELETE", path+"/tracker", "", owner).Code)
+
+	rec = f.do(t, "POST", path, start, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	location, err = url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+"&error=access_denied", "", owner)
+	require.Equal(t, http.StatusFound, rec.Code)
+	assert.Equal(t, "/console/orgs/"+slug+"/connections?connection=tracker&result=denied", rec.Header().Get("Location"))
+
+	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{Providers: providers}))
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "POST", path, start, owner).Code)
+}

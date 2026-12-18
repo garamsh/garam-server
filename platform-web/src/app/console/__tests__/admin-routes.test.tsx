@@ -6,6 +6,7 @@ import MembersPage from "@/app/console/orgs/[org]/members/page";
 import OverviewPage from "@/app/console/orgs/[org]/overview/page";
 import RegisteredBotsPage from "@/app/console/orgs/[org]/registered-bots/page";
 import AppsPage from "@/app/console/orgs/[org]/apps/page";
+import ConnectionsPage from "@/app/console/orgs/[org]/connections/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
 import PlacesPage from "@/app/console/orgs/[org]/places/page";
@@ -60,6 +61,11 @@ const ROUTES = [
   ["projects", () => ProjectsPage(params), "this organization's projects"],
   ["places", () => PlacesPage(withSearch), "this organization's clusters"],
   ["apps", () => AppsPage(params), "this organization's apps"],
+  [
+    "connections",
+    () => ConnectionsPage(withSearch),
+    "this organization's app connections",
+  ],
   [
     "permissions",
     () => PermissionsPage(params),

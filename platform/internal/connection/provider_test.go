@@ -1,0 +1,56 @@
+package connection_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/connection"
+)
+
+// TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS
+// holds ADR 0342 decision 2: the providers file names each provider's
+// https endpoints, its client or a registration endpoint, and its hosts;
+// the client secret comes from a file of its own, and the header
+// defaults to a bearer token in Authorization.
+func TestLoadProviders_ReadsTheDeploymentsProvidersAndRefusesAnyNotOverHTTPS(t *testing.T) {
+	dir := t.TempDir()
+	secret := filepath.Join(dir, "secret")
+	require.NoError(t, os.WriteFile(secret, []byte("client-secret\n"), 0o600))
+	write := func(body string) string {
+		path := filepath.Join(dir, "providers.json")
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+		return path
+	}
+
+	got, err := connection.LoadProviders(write(`{"redirectUrl":"https://garam.example/api/v1/connections/callback",
+		"providers":[{"id":"tracker","authorizationEndpoint":"https://tracker.example/authorize",
+		"tokenEndpoint":"https://tracker.example/token","clientId":"garam","clientSecretFile":"` + secret + `",
+		"hosts":["api.tracker.example"]},
+		{"id":"mail","displayName":"Mail","authorizationEndpoint":"https://mail.example/authorize",
+		"tokenEndpoint":"https://mail.example/token","registrationEndpoint":"https://mail.example/register",
+		"hosts":["mail.example"],"header":{"name":"X-Token","scheme":""}}]}`))
+	require.NoError(t, err)
+	require.Len(t, got.List, 2)
+	assert.Equal(t, "client-secret", got.List[0].ClientSecret)
+	assert.Equal(t, "tracker", got.List[0].DisplayName)
+	assert.Equal(t, connection.Header{Name: "Authorization", Scheme: "Bearer"}, got.List[0].Header)
+	assert.Equal(t, connection.Header{Name: "X-Token"}, got.List[1].Header)
+
+	for name, body := range map[string]string{
+		"an http endpoint": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
+			"authorizationEndpoint":"http://t.example/a","tokenEndpoint":"https://t.example/t","clientId":"c","hosts":["t.example"]}]}`,
+		"no client": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
+			"authorizationEndpoint":"https://t.example/a","tokenEndpoint":"https://t.example/t","hosts":["t.example"]}]}`,
+		"no host": `{"redirectUrl":"https://garam.example/cb","providers":[{"id":"t",
+			"authorizationEndpoint":"https://t.example/a","tokenEndpoint":"https://t.example/t","clientId":"c"}]}`,
+		"no redirect URL":  `{"providers":[]}`,
+		"an unknown field": `{"redirectUrl":"https://garam.example/cb","providers":[],"clientSecret":"x"}`,
+	} {
+		_, err := connection.LoadProviders(write(body))
+		assert.Error(t, err, name)
+	}
+}

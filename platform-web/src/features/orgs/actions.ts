@@ -33,6 +33,13 @@ export {
 } from "./api/model-key-writes";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export {
+  deleteConnection,
+  putConnectionAllowList,
+  startConnection,
+  type ConnectionWriteState,
+  type StartConnectionState,
+} from "./api/connection-writes";
+export {
   deletePluginRegistryCredential,
   putPluginRegistryCredential,
   type DeletePluginRegistryCredentialState,

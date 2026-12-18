@@ -202,6 +202,7 @@ describe("the list column", () => {
       "Projects",
       "Places",
       "Apps",
+      "App connections",
       "Permissions",
       "Access log",
     ]);

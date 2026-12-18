@@ -332,6 +332,35 @@ instance, first met here.
     events from the Machine API's event log and shows each bot's usage
     of a model key on the Secrets screen
     ([ADR-0304](./adr/0304-the-desktop-reads-the-llm-gateways-usage-and-limit-events-from-mvmds-event-log-and-shows-each-bots-model-usage-of-a-model-key-as-information.md)).
+- **An organization's app connections are kept here, sealed**
+  ([garam ADR-0342](https://github.com/garamsh/garam/blob/127376bb8a5157fce4b3c73e11138fc3b36d5778/docs/architecture/adr/0342-garam-server-keeps-an-organizations-app-connection-tokens-sealed-and-renews-them-in-one-place-and-a-gateway-gets-only-a-short-access-token-for-an-allowed-bot.md),
+  garam#3120). `platform/internal/connection` keeps an app the
+  organization signed in to by OAuth from a provider `serve api` reads
+  from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`):
+  `startConnection` answers the provider's authorization URL, by the
+  deployment's client or one registered for the connection by RFC 7591,
+  with PKCE `S256` and a state held ten minutes in `connection_flows` as
+  its SHA-256, for the person who started it; `/v1/connections/callback`
+  spends it, checks `iam:org.update` again, exchanges the code and
+  redirects to the console's connections. The access and refresh
+  tokens, a registered client's secret and a flow's verifier are sealed
+  with `internal/ca`'s AES-256-GCM `Sealer` under
+  `GARAM_CONNECTION_KEY_FILE`, bound to the organization, the connection
+  and the column, in `connections` (migration 000157); none is answered
+  or logged. An access token lapsing within a minute is renewed under
+  the row's `FOR UPDATE` lock; a 400 or 401 from the token endpoint marks
+  the connection `reconnect_needed`, an unreachable provider changes
+  nothing. The allow list is `allow_all_bots` or the bots in
+  `connection_allowed_bots`, empty for a new connection; connecting,
+  connecting again, disconnecting (after an RFC 7009 revocation where the
+  provider names an endpoint), a changed allow list and a refused renewal
+  are each a row of `audit_connection_events`, which no route reads yet.
+  The App connections screen of an organization's console
+  (`/console/orgs/{org}/connections`, under Admin → Settings) connects,
+  lists, allows and disconnects them. `connection.Service.AccessTokenFor` is
+  what `sluice.token.v1.TokenBroker/IssueToken` will answer from, once
+  it has decided the bot from the caller's credential and placement;
+  that call waits on sluice's `tokenapi` tag.
 - **garam's host connector holds a record of the same kind for a PC or
   mvmd-host place**, built in part
   ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).

@@ -68,6 +68,18 @@
 //	                       optional for serve api — unset, registries
 //	                       are read anonymously and a credential is
 //	                       refused)
+//	GARAM_CONNECTION_PROVIDERS_FILE  JSON naming the OAuth providers an
+//	                       organization may connect an app from and the
+//	                       redirect URL they send the browser back to
+//	                       (ADR 0342; optional for serve api — unset, no
+//	                       app connection is offered and its routes
+//	                       answer 503)
+//	GARAM_CONNECTION_KEY_FILE  hex-encoded key the organizations' app
+//	                       connection tokens are sealed under, readable
+//	                       by its owner alone and neither
+//	                       GARAM_CA_KEY_FILE's nor the registry
+//	                       credentials' (ADR 0342; unset, a connection
+//	                       is neither made nor used)
 //	GARAM_TRANSIT_ADDR     https base URL of the OpenBao or Vault that
 //	                       holds the message signing keys (ADR-0104;
 //	                       optional for serve machine — unset, they are
@@ -262,6 +274,8 @@ const (
 	envDefaultCluster            envName = "GARAM_DEFAULT_CLUSTER"
 	envDefaultClusterRelease     envName = "GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
+	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
+	envConnectionKeyFile         envName = "GARAM_CONNECTION_KEY_FILE"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"
 	envMachineHealthAddr         envName = "GARAM_MACHINE_HEALTH_ADDR"
 	envMachineTLSCertFile        envName = "GARAM_MACHINE_TLS_CERT_FILE"

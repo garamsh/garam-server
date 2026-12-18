@@ -15,6 +15,7 @@ export const navigationEn = {
   "nav.products": "Products",
   "nav.groups": "Groups and leads",
   "nav.settings": "Settings",
+  "nav.connections": "App connections",
   "nav.places": "Places",
   "nav.apps": "Apps",
   "nav.permissions": "Permissions",

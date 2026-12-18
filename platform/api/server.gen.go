@@ -478,6 +478,24 @@ func (e ChatMessageKind) Valid() bool {
 	}
 }
 
+// Defines values for ConnectionStatus.
+const (
+	ConnectionStatusConnected       ConnectionStatus = "connected"
+	ConnectionStatusReconnectNeeded ConnectionStatus = "reconnect_needed"
+)
+
+// Valid indicates whether the value is a known member of the ConnectionStatus enum.
+func (e ConnectionStatus) Valid() bool {
+	switch e {
+	case ConnectionStatusConnected:
+		return true
+	case ConnectionStatusReconnectNeeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CoworkBotReadCheckAnswerDecision.
 const (
 	CoworkBotReadCheckAnswerDecisionAllow CoworkBotReadCheckAnswerDecision = "allow"
@@ -2798,6 +2816,87 @@ type ClientTokenResponse struct {
 
 	// TokenType Always `Bearer`.
 	TokenType string `json:"token_type"`
+}
+
+// Connection One app an organization connected by OAuth, whose tokens garam keeps sealed and from which it issues a gateway a short access token for an allowed bot (ADR-0342). It never carries a token, sealed or not.
+type Connection struct {
+	// AllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
+	AllowList ConnectionAllowList `json:"allowList"`
+
+	// ConnectedAt When it was last connected.
+	ConnectedAt time.Time `json:"connectedAt"`
+
+	// ConnectedBy The GRN of the person who last connected it.
+	ConnectedBy string `json:"connectedBy"`
+
+	// Name The connection's name within the organization.
+	Name string `json:"name"`
+
+	// Provider The id of the provider it is connected to.
+	Provider string `json:"provider"`
+
+	// Scopes The scopes the provider granted, or those asked for where it named none.
+	Scopes []string `json:"scopes"`
+
+	// Status `connected` while garam holds a token it can use or renew; `reconnect_needed` once the provider refused to renew it, from which no access token is issued until a person connects it again.
+	Status ConnectionStatus `json:"status"`
+}
+
+// ConnectionStatus `connected` while garam holds a token it can use or renew; `reconnect_needed` once the provider refused to renew it, from which no access token is issued until a person connects it again.
+type ConnectionStatus string
+
+// ConnectionAllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
+type ConnectionAllowList struct {
+	// AllBots Every bot of the organization, present and future.
+	AllBots bool `json:"allBots"`
+
+	// Bots The GRNs of the bots allowed, by GRN; ignored where `allBots` is true.
+	Bots []string `json:"bots"`
+}
+
+// ConnectionAuthorization defines model for ConnectionAuthorization.
+type ConnectionAuthorization struct {
+	// AuthorizationUrl The provider's authorization URL the person opens to sign in to the app.
+	AuthorizationUrl string `json:"authorizationUrl"`
+}
+
+// ConnectionList defines model for ConnectionList.
+type ConnectionList struct {
+	// Connections By name; at most 100.
+	Connections []Connection `json:"connections"`
+}
+
+// ConnectionProvider An app the deployment lets an organization connect by OAuth (ADR-0342). It never carries the deployment's client secret.
+type ConnectionProvider struct {
+	// DisplayName The app's name as a person reads it.
+	DisplayName string `json:"displayName"`
+
+	// Hosts The hosts a gateway sends the connection's access token to.
+	Hosts []string `json:"hosts"`
+
+	// Id The provider's id, as a connection names it.
+	Id string `json:"id"`
+
+	// Scopes The scopes a connection asks for where it names none.
+	Scopes []string `json:"scopes"`
+}
+
+// ConnectionProviderList defines model for ConnectionProviderList.
+type ConnectionProviderList struct {
+	// Providers By id.
+	Providers []ConnectionProvider `json:"providers"`
+}
+
+// ConnectionStart defines model for ConnectionStart.
+type ConnectionStart struct {
+	// Name The connection's name; one the organization holds is connected again.
+	Name string `json:"name"`
+
+	// Provider The id of a provider `listConnectionProviders` answers.
+	Provider string `json:"provider"`
+
+	// Scopes The scopes to ask for; absent or empty, the provider's.
+	Scopes *[]string `json:"scopes,omitempty"`
 }
 
 // ControlEndpointWrite defines model for ControlEndpointWrite.
@@ -5589,6 +5688,9 @@ type ChatUpTo = string
 // ChatWith defines model for chatWith.
 type ChatWith = string
 
+// ConnectionName defines model for connection.
+type ConnectionName = string
+
 // ContractVersion defines model for contractVersion.
 type ContractVersion = string
 
@@ -5723,6 +5825,15 @@ type RequestIssuerToken200JSONResponseBody struct {
 type OauthCallbackParams struct {
 	Code  string `form:"code" json:"code"`
 	State string `form:"state" json:"state"`
+}
+
+// CompleteConnectionParams defines parameters for CompleteConnection.
+type CompleteConnectionParams struct {
+	State string  `form:"state" json:"state"`
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// Error The provider's error code, such as `access_denied`.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
 }
 
 // ListMyBotRepliesParams defines parameters for ListMyBotReplies.
@@ -6184,6 +6295,12 @@ type PutBotPluginsJSONRequestBody = BotPluginsWrite
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
 
+// StartConnectionJSONRequestBody defines body for StartConnection for application/json ContentType.
+type StartConnectionJSONRequestBody = ConnectionStart
+
+// PutConnectionAllowListJSONRequestBody defines body for PutConnectionAllowList for application/json ContentType.
+type PutConnectionAllowListJSONRequestBody = ConnectionAllowList
+
 // RememberCoworkJSONRequestBody defines body for RememberCowork for application/json ContentType.
 type RememberCoworkJSONRequestBody = CoworkNodeDraft
 
@@ -6609,6 +6726,9 @@ type ServerInterface interface {
 	// ListProviders List the enabled sign-in providers.
 	// (GET /v1/auth/providers)
 	ListProviders(w http.ResponseWriter, r *http.Request)
+	// CompleteConnection Complete connecting an app, as the provider redirects back to it.
+	// (GET /v1/connections/callback)
+	CompleteConnection(w http.ResponseWriter, r *http.Request, params CompleteConnectionParams)
 	// GetInvitation Read what an invitation would admit its holder to.
 	// (GET /v1/invitations/{token})
 	GetInvitation(w http.ResponseWriter, r *http.Request, token string)
@@ -6780,6 +6900,21 @@ type ServerInterface interface {
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
+	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.
+	// (GET /v1/orgs/{org}/connection-providers)
+	ListConnectionProviders(w http.ResponseWriter, r *http.Request, org Org)
+	// ListConnections List the organization's app connections. Requires the `member` role.
+	// (GET /v1/orgs/{org}/connections)
+	ListConnections(w http.ResponseWriter, r *http.Request, org Org)
+	// StartConnection Start connecting an app, or connecting it again, and answer where to sign in to it. Requires the `owner` or `admin` role.
+	// (POST /v1/orgs/{org}/connections)
+	StartConnection(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteConnection Disconnect an app and forget its tokens. Requires the `owner` or `admin` role.
+	// (DELETE /v1/orgs/{org}/connections/{connection})
+	DeleteConnection(w http.ResponseWriter, r *http.Request, org Org, connectionName ConnectionName)
+	// PutConnectionAllowList Set which of the organization's bots may use an app connection. Requires the `owner` or `admin` role.
+	// (PUT /v1/orgs/{org}/connections/{connection}/allow-list)
+	PutConnectionAllowList(w http.ResponseWriter, r *http.Request, org Org, connectionName ConnectionName)
 	// ListCoworkMemory List or search a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/memory/{bot})
 	ListCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryParams)
@@ -7817,6 +7952,65 @@ func (siw *ServerInterfaceWrapper) ListProviders(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListProviders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteConnection operation middleware
+func (siw *ServerInterfaceWrapper) CompleteConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompleteConnectionParams
+
+	// ------------- Required query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteConnection(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9674,6 +9868,154 @@ func (siw *ServerInterfaceWrapper) ReadChat(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReadChat(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConnectionProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListConnectionProviders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnectionProviders(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnections(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartConnection operation middleware
+func (siw *ServerInterfaceWrapper) StartConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartConnection(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteConnection(w, r, org, connectionName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutConnectionAllowList operation middleware
+func (siw *ServerInterfaceWrapper) PutConnectionAllowList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "connection" -------------
+	var connectionName ConnectionName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connectionName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutConnectionAllowList(w, r, org, connectionName)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17508,6 +17850,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials", wrapper.ListPluginRegistryCredentials)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.DeletePluginRegistryCredential)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.PutPluginRegistryCredential)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connection-providers", wrapper.ListConnectionProviders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.ListConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/connections", wrapper.StartConnection)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}", wrapper.DeleteConnection)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/connections/{connection}/allow-list", wrapper.PutConnectionAllowList)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connections/callback", wrapper.CompleteConnection)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.DeleteTrustPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.GetTrustPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.PutTrustPolicy)

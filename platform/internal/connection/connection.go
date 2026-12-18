@@ -1,0 +1,217 @@
+// Package connection keeps an organization's app connections (ADR
+// 0342): an app it signed in to by OAuth, from a provider the
+// deployment names, whose tokens garam seals at once, renews in one
+// place, and opens only to hand a gateway an access token for a bot the
+// connection allows. No answer, error or log line carries a token, a
+// client secret, a code or a PKCE verifier.
+package connection
+
+import (
+	"context"
+	"regexp"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Bounds an organization's connections and flows are held to.
+const (
+	// MaxConnections is how many connections an organization holds, so
+	// its list answers whole.
+	MaxConnections = 100
+	// MaxAllowedBots is how many bots an allow list names.
+	MaxAllowedBots = 100
+	// MaxLiveFlows is how many connecting flows an organization holds
+	// at once.
+	MaxLiveFlows = 50
+	// FlowTTL is how long a connecting flow waits for its callback.
+	FlowTTL = 10 * time.Minute
+	// renewBefore is how long before its expiry an access token is
+	// renewed rather than handed out.
+	renewBefore = time.Minute
+	maxScopes   = 50
+	maxScopeLen = 256
+)
+
+// namePattern is a connection's name as a gateway names it.
+var namePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// Status is where a connection stands.
+type Status string
+
+// The statuses of a connection.
+const (
+	// StatusConnected is a connection whose token garam can use or
+	// renew.
+	StatusConnected Status = "connected"
+	// StatusReconnectNeeded is a connection whose provider refused to
+	// renew it; nothing is issued from it until a person connects it
+	// again.
+	StatusReconnectNeeded Status = "reconnect_needed"
+)
+
+// Event is a change to a connection the audit record keeps.
+type Event string
+
+// The audit events of a connection.
+const (
+	EventConnected        Event = "connected"
+	EventReconnected      Event = "reconnected"
+	EventDisconnected     Event = "disconnected"
+	EventAllowListChanged Event = "allow_list_changed"
+	EventReconnectNeeded  Event = "reconnect_needed"
+)
+
+// The refusals of a connection. None quotes a token or what a provider
+// answered.
+var (
+	ErrNotConfigured = errorx.NewWithCode(errorx.KindUnavailable, "connection.not_configured",
+		"app connections are not configured on this platform", nil)
+	ErrName = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.name",
+		"a connection's name is 1 to 63 lower-case letters, digits and hyphens, starting and ending with a letter or digit", nil)
+	ErrProvider = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.provider",
+		"no such provider is offered on this platform", nil)
+	ErrScopes = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.scopes",
+		"at most 50 scopes of 1 to 256 printable characters with no space", nil)
+	ErrAllowList = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.allow_list",
+		"an allow list names at most 100 bots, each a bot of the organization", nil)
+	ErrNotFound = errorx.NewWithCode(errorx.KindNotFound, "connection.not_found",
+		"the organization holds no such connection", nil)
+	ErrProviderMismatch = errorx.NewWithCode(errorx.KindAlreadyExists, "connection.provider_mismatch",
+		"the organization holds a connection of that name with another provider", nil)
+	ErrTooManyConnections = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many",
+		"the organization holds 100 connections already", nil)
+	ErrTooManyFlows = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.too_many_flows",
+		"too many connections are being made in the organization at once; try again in a few minutes", nil)
+	ErrFlowNotLive = errorx.NewWithCode(errorx.KindInvalidArgument, "connection.flow_not_live",
+		"this connection was not started by you, was already completed, or took longer than ten minutes", nil)
+	ErrNotAllowed = errorx.NewWithCode(errorx.KindPermissionDenied, "connection.not_allowed",
+		"the connection does not allow this bot", nil)
+	ErrReconnectNeeded = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.reconnect_needed",
+		"the app refused to renew this connection; connect it again", nil)
+	ErrProviderUnavailable = errorx.NewWithCode(errorx.KindUnavailable, "connection.provider_unavailable",
+		"the app could not be reached", nil)
+	ErrProviderRefused = errorx.NewWithCode(errorx.KindFailedPrecondition, "connection.provider_refused",
+		"the app refused the sign-in", nil)
+)
+
+// AllowList is which of an organization's bots may use a connection:
+// every one where All is set, and otherwise those Bots names.
+type AllowList struct {
+	All  bool
+	Bots []grn.GRN
+}
+
+// Record is a connection as a person reads it: never a token.
+type Record struct {
+	Org         grn.GRN
+	Name        string
+	Provider    string
+	Scopes      []string
+	ConnectedBy string
+	ConnectedAt time.Time
+	Status      Status
+	AllowList   AllowList
+}
+
+// Sealed is what a connection keeps sealed, with the registered client
+// it renews as where it has one. A nil field is one it does not hold.
+type Sealed struct {
+	ClientID     string
+	ClientSecret []byte
+	AccessToken  []byte
+	// AccessExpiresAt is zero where the provider named no expiry.
+	AccessExpiresAt time.Time
+	RefreshToken    []byte
+}
+
+// Flow is a connecting flow between its start and its callback. Its
+// verifier and client secret are sealed.
+type Flow struct {
+	Org          grn.GRN
+	Name         string
+	Provider     string
+	Scopes       []string
+	User         grn.GRN
+	Verifier     []byte
+	ClientID     string
+	ClientSecret []byte
+	ExpiresAt    time.Time
+}
+
+// Renewal is what a renewal under the connection's lock decided: new
+// tokens to keep, the provider's refusal, or nothing to change.
+type Renewal struct {
+	Sealed          *Sealed
+	ReconnectNeeded bool
+}
+
+// Store keeps an organization's connections, its connecting flows and
+// their audit events.
+type Store interface {
+	// PutFlow keeps a flow under the hash of its state, after dropping
+	// the organization's lapsed flows, or answers ErrTooManyFlows where
+	// MaxLiveFlows are live.
+	PutFlow(ctx context.Context, stateHash []byte, f Flow) error
+	// TakeFlow spends the live flow the hash names that user started,
+	// or answers ErrFlowNotLive.
+	TakeFlow(ctx context.Context, stateHash []byte, user grn.GRN) (Flow, error)
+	// Connect keeps r and its tokens, replacing those of a connection
+	// of that name and keeping its allow list, and records who did it.
+	// It answers whether it replaced one, ErrProviderMismatch where the
+	// name is held with another provider, and ErrTooManyConnections.
+	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
+	// List answers the organization's connections by name.
+	List(ctx context.Context, org grn.GRN) ([]Record, error)
+	// Get answers one connection and what it keeps sealed, or
+	// ErrNotFound.
+	Get(ctx context.Context, org grn.GRN, name string) (Record, Sealed, error)
+	// Delete removes the connection and records who did, or answers
+	// ErrNotFound.
+	Delete(ctx context.Context, org grn.GRN, name string, actor grn.GRN) error
+	// SetAllowList replaces the connection's allow list, records who
+	// did, and answers the connection; ErrNotFound where there is none
+	// and ErrAllowList where a bot is not the organization's.
+	SetAllowList(ctx context.Context, org grn.GRN, name string, list AllowList, actor grn.GRN) (Record, error)
+	// Renew runs decide on the connection under its row lock and keeps
+	// what it decided: the new tokens, or the status reconnect_needed
+	// with its audit event. An error from decide changes nothing.
+	Renew(ctx context.Context, org grn.GRN, name string,
+		decide func(Record, Sealed) (Renewal, error)) (Record, Sealed, error)
+}
+
+// Sealer seals a value under a key the process holds, bound to where
+// it belongs; a ca.Sealer is one.
+type Sealer interface {
+	Seal(ctx context.Context, binding, plaintext []byte) ([]byte, error)
+	Open(ctx context.Context, binding, sealed []byte) ([]byte, error)
+}
+
+// What a sealed value is, as its binding names it.
+const (
+	sealedAccess   = "access-token"
+	sealedRefresh  = "refresh-token"
+	sealedSecret   = "client-secret"
+	sealedVerifier = "pkce-verifier"
+)
+
+// binding names where a sealed value belongs, so the bytes moved to
+// another organization's or connection's row, or to another column,
+// do not open there.
+func binding(org grn.GRN, name, what string) []byte {
+	return []byte("app-connection\x00" + org.String() + "\x00" + name + "\x00" + what)
+}
+
+// flowBinding names a flow's sealed values by the hash of its state.
+func flowBinding(stateHash []byte, what string) []byte {
+	return []byte("app-connection-flow\x00" + string(stateHash) + "\x00" + what)
+}
+
+// CheckName refuses a connection name a gateway could not name.
+func CheckName(name string) error {
+	if !namePattern.MatchString(name) {
+		return ErrName
+	}
+	return nil
+}

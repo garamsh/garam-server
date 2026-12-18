@@ -580,6 +580,16 @@ The plugin registry credential key Secret, named by
 registry credentials are sealed under; it is never the machine
 listener's key-encryption key, and without it a registry credential is
 refused and every registry is read anonymously (garam-server ADR 0335).
+The app connections Secret, named by `api.connections.secretName`,
+holds the providers file under `api.connections.providers`
+(`providers.json` by default), a hex-encoded 32-byte key under
+`api.connections.key` (`connection-kek.hex` by default) which every
+organization's app connection tokens are sealed under, and each
+provider's client secret under the names `api.connections.clientSecrets`
+lists; the providers file names those as files under
+`/run/garam/connections`. The key is neither the machine listener's
+key-encryption key nor the registry credentials' key; without the
+Secret no app connection is offered (ADR 0342).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs
