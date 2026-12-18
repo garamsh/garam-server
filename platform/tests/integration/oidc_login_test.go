@@ -40,7 +40,7 @@ const (
 
 // oidcStack is the browser listener over TLS, serving garam's issuer
 // with a web client, the console, and a native client, the desktop app,
-// registered, as `serve api` wires them (garam ADR 0339). The issuer
+// registered, as `serve api` wires them (garam ADR 0340). The issuer
 // identifier is the listener's own address under /api, so an OIDC
 // library reads everything from it. ada holds a browser session on the
 // issuer's host, the sign-in a code is issued on.

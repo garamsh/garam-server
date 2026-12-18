@@ -91,7 +91,7 @@ the test image's included.
 ## Signing a client in by the authorization code
 
 garam's issuer signs its registered clients in by OpenID Connect's
-authorization code with PKCE (garam ADR 0339), which replaces the
+authorization code with PKCE (garam ADR 0340), which replaces the
 handoff above once the site and the console move to it (#3107) and the
 desktop app does (#3108). `platform/internal/identity/code_flow.go`
 holds the flow; `GARAM_IDENTITY_CLIENTS` the clients

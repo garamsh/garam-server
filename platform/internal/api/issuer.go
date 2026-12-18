@@ -14,7 +14,7 @@ import (
 // WithIdentity makes the server garam's OIDC issuer (ADR-0141): its
 // discovery document, its key set, its token endpoint, and the
 // authorization and UserInfo endpoints of its registered clients
-// (garam ADR 0339). Without it every one of them answers 404 as any
+// (garam ADR 0340). Without it every one of them answers 404 as any
 // path the listener has no route for does.
 func (s *Server) WithIdentity(issuer *identity.Issuer) *Server {
 	s.issuer = issuer
@@ -46,7 +46,7 @@ func writeBytes(w http.ResponseWriter, body []byte) {
 	_, _ = w.Write(body)
 }
 
-// Authorize answers the authorization endpoint (garam ADR 0339): a
+// Authorize answers the authorization endpoint (garam ADR 0340): a
 // redirect to the client with a code or an error, or to the site's
 // sign-in page. The sign-in it reads is the browser's cookie on the
 // issuer's host; a bearer is a CLI's and signs no client in. An
@@ -79,7 +79,7 @@ func (s *Server) Authorize(w http.ResponseWriter, r *http.Request, _ apigen.Auth
 // RequestIssuerToken answers the issuer's token endpoint, which takes
 // an authorization code, a native client's refresh token, or RFC
 // 8693's exchange of a CLI session's access token (ADR-0141, garam
-// ADR 0339).
+// ADR 0340).
 func (s *Server) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 	if s.issuer == nil {
 		http.NotFound(w, r)

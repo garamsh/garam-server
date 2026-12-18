@@ -1,5 +1,5 @@
 -- garam's issuer serves the authorization code flow with PKCE to the
--- clients a deployment registers (garam ADR 0339). One row is one code
+-- clients a deployment registers (garam ADR 0340). One row is one code
 -- in flight: its hash, the sign-in it was issued on, and what a token
 -- request must present again to spend it. A token request deletes the
 -- row before it checks anything, so a code buys one answer; it lives a

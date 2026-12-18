@@ -5,7 +5,7 @@
 > and superseded in part by
 > [ADR-0245](./0245-cowork-is-removed-and-documents-chat-and-mail-take-its-role.md) (the list of apps
 > is the console alone, and cowork's host is gone) and by garam ADR
-> 0339 (the handoff and its list of apps, which registered OIDC
+> 0340 (the handoff and its list of apps, which registered OIDC
 > clients replace)
 > Date: 2026-10-30
 

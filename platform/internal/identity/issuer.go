@@ -2,7 +2,7 @@
 // discovery document and key set it publishes, the RFC 8693 exchange
 // of a CLI session's access token for a signed token, the RFC 7662
 // introspection a service asks of one, and the authorization code flow
-// with PKCE its registered clients sign in by (garam ADR 0339). The
+// with PKCE its registered clients sign in by (garam ADR 0340). The
 // sessions and codes it reads and opens are the sign-in domain's, kept
 // through the stores it is given. What a token vouches for is the
 // session row it names by `sid`, so revoking the session is deleting
@@ -120,7 +120,7 @@ type Issuer struct {
 	// signing key first, then the second.
 	jwksBoth []byte
 	// flow is the authorization code flow, nil where no client is
-	// registered (garam ADR 0339).
+	// registered (garam ADR 0340).
 	flow *codeFlow
 }
 

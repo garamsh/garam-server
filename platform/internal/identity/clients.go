@@ -9,7 +9,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// ClientKind says what a registered client is (garam ADR 0339).
+// ClientKind says what a registered client is (garam ADR 0340).
 type ClientKind string
 
 const (

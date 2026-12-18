@@ -229,7 +229,7 @@ type IssueAuthorizationCodeParams struct {
 // An authorization code is issued on a live browser session and names
 // the sign-in that session belongs to, as a handed-off session does, so
 // every session a code opens is one step from a sign-in (garam ADR
-// 0339). A token naming no live browser session writes nothing.
+// 0340). A token naming no live browser session writes nothing.
 func (q *Queries) IssueAuthorizationCode(ctx context.Context, arg IssueAuthorizationCodeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, issueAuthorizationCode,
 		arg.CodeHash,

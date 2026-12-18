@@ -65,7 +65,7 @@ type Claims struct {
 	// which [Key.SignDelegated] requires and [Key.Sign] refuses.
 	Actor string
 	// AuthTime and Nonce are an ID token's `auth_time` and `nonce`
-	// (OpenID Connect Core §2), carried only where set (garam ADR 0339).
+	// (OpenID Connect Core §2), carried only where set (garam ADR 0340).
 	AuthTime time.Time
 	Nonce    string
 }

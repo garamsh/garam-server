@@ -596,7 +596,7 @@ refused at start, before the signing key is read. Set only one, or set
 both to the same value.
 
 **`GARAM_IDENTITY_CLIENTS` registers the clients that sign in by the
-authorization code** (garam ADR 0339). `serve api` reads it: a JSON
+authorization code** (garam ADR 0340). `serve api` reads it: a JSON
 list of `{"id", "kind", "redirectUris"}`, where `kind` is `web` or
 `native`. Every client is public, so the list holds no secret and
 none is ever added. A web client's redirect URIs are https, or http

@@ -19,7 +19,7 @@ import (
 )
 
 // Paths of the code flow's operations, beneath the issuer (garam ADR
-// 0339).
+// 0340).
 const (
 	AuthorizePath = "/oauth/authorize"
 	UserInfoPath  = "/oauth/userinfo"
@@ -72,7 +72,7 @@ type Users interface {
 }
 
 // codeFlow is the authorization code flow of the issuer's registered
-// clients (garam ADR 0339).
+// clients (garam ADR 0340).
 type codeFlow struct {
 	clients   map[string]Client
 	codes     authn.AuthorizationCodeStore
@@ -83,7 +83,7 @@ type codeFlow struct {
 // WithClients has the issuer serve the authorization code flow to
 // clients: codes through codes, native clients' refreshes through
 // refresher, and the person UserInfo answers through users (garam ADR
-// 0339). Without it the issuer refuses every authorization request as
+// 0340). Without it the issuer refuses every authorization request as
 // an unknown client.
 func WithClients(clients []Client, codes authn.AuthorizationCodeStore, refresher Refresher, users Users) Option {
 	return func(i *Issuer) {

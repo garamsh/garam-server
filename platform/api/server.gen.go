@@ -2268,7 +2268,7 @@ type AuditRecordPage struct {
 	Records       []AuditRecord `json:"records"`
 }
 
-// AuthorizationCodeTokenRequest RFC 6749's access token request under the authorization code grant, with RFC 7636's verifier (ADR-0339).
+// AuthorizationCodeTokenRequest RFC 6749's access token request under the authorization code grant, with RFC 7636's verifier (ADR-0340).
 type AuthorizationCodeTokenRequest struct {
 	// ClientId The client the code was issued to.
 	ClientId string `json:"client_id"`
@@ -2746,7 +2746,7 @@ type ChatMessageList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0339).
+// ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
 type ClientRefreshTokenRequest struct {
 	// ClientId The native client the session was opened for.
 	ClientId string `json:"client_id"`
@@ -2756,7 +2756,7 @@ type ClientRefreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-// ClientTokenResponse RFC 6749's successful token response to a registered client, with OpenID Connect's `id_token` after an authorization code (ADR-0339).
+// ClientTokenResponse RFC 6749's successful token response to a registered client, with OpenID Connect's `id_token` after an authorization code (ADR-0340).
 type ClientTokenResponse struct {
 	// AccessToken The session's token, presented as `Authorization: Bearer` or held as the client host's `garam_session` cookie. garam stores only its hash.
 	AccessToken string `json:"access_token"`
@@ -3998,7 +3998,7 @@ type IssuedOperatorKey struct {
 	TokenUrl string `json:"tokenUrl"`
 }
 
-// IssuerConfiguration The OIDC discovery document of garam as an issuer (ADR-0141, ADR-0339). Every URL is the `issuer` followed by the path the operation of this file is served at.
+// IssuerConfiguration The OIDC discovery document of garam as an issuer (ADR-0141, ADR-0340). Every URL is the `issuer` followed by the path the operation of this file is served at.
 type IssuerConfiguration struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 
@@ -4194,7 +4194,7 @@ type NotificationsPatch struct {
 
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
-	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0339).
+	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -4202,7 +4202,7 @@ type OAuthError struct {
 	Interval *int `json:"interval,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0339).
+// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
 type OAuthErrorError string
 
 // OAuthFormCallback defines model for OAuthFormCallback.
@@ -5499,7 +5499,7 @@ type User struct {
 	Nickname string `json:"nickname"`
 }
 
-// UserInfo OpenID Connect's UserInfo response (ADR-0339).
+// UserInfo OpenID Connect's UserInfo response (ADR-0340).
 type UserInfo struct {
 	// Name The person's nickname.
 	Name *string `json:"name,omitempty"`

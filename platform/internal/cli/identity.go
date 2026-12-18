@@ -62,7 +62,7 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger, extra ...id
 }
 
 // identityClients reads GARAM_IDENTITY_CLIENTS, the public clients the
-// issuer serves the authorization code flow to (garam ADR 0339), and
+// issuer serves the authorization code flow to (garam ADR 0340), and
 // answers the option that registers them over the stores given. Unset
 // registers none, and the authorization endpoint then refuses every
 // request as an unknown client.

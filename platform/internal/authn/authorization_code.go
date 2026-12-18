@@ -9,7 +9,7 @@ import (
 )
 
 // AuthorizationCodeTTL is how long an authorization code can be spent
-// (garam ADR 0339): it crosses one redirect, from the issuer to the
+// (garam ADR 0340): it crosses one redirect, from the issuer to the
 // client that asked for it.
 const AuthorizationCodeTTL = time.Minute
 
@@ -45,7 +45,7 @@ type SpentCode struct {
 }
 
 // AuthorizationCodeStore persists authorization codes by their hash,
-// and opens the session a spent one buys (garam ADR 0339).
+// and opens the session a spent one buys (garam ADR 0340).
 type AuthorizationCodeStore interface {
 	// Issue records code for the sign-in the raw token's live browser
 	// session belongs to, spendable until ttl runs out, or answers
