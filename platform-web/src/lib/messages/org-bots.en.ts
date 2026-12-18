@@ -1,5 +1,3 @@
-import { refusalCopy } from "@garam/platform-sdk-ts/refusal-copy";
-
 // The words of the screen that makes an organization's bot
 // (garam-server#37, garam-bot ADR 0097 decision 4), in English. Merged
 // into `en` in en.ts.
@@ -12,14 +10,11 @@ export const orgBotsEn = {
   "orgBots.refused": "You may not see where this organization's bots run.",
   "orgBots.noPlace":
     "No cluster of this organization hosts bots yet. Register one on the Places page: install the bot connector, give it bot hosting and create an instance of it.",
-  // The sentence refusal-copy gives the 409 `no_model_route`, so the
-  // notice before the form and the refusal after it read the same.
-  "orgBots.noModelRoute": refusalCopy({
-    status: 409,
-    kind: "failed_precondition",
-    message: "",
-    reason: "no_model_route",
-  }),
+  // The sentence the refusal catalogue gives the 409 `no_model_route`
+  // (console.refusal.reason.no_model_route), so the notice before the
+  // form and the refusal after it read the same.
+  "orgBots.noModelRoute":
+    "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
   "orgBots.routesGuide": "How to register a route on the cluster",
   "orgBots.noKeyForEngine":
     "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
