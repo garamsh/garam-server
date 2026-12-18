@@ -504,7 +504,7 @@ func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, edit
 		return document.Node{}, err
 	}
 	if next.Body != cur.Body {
-		if err := s.liveText(ctx, q, org, next); err != nil {
+		if err := s.liveText(ctx, q, next); err != nil {
 			return document.Node{}, err
 		}
 	}

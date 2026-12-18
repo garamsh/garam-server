@@ -309,7 +309,7 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   a version they took over is refused as a conflict. The platform runs
   the Yjs reference in goja, from the bundle `platform/yjs` builds
   ([ADR-0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
-  `platform/migrations/000150_cowork_live.up.sql`).
+  `platform/migrations/000151_cowork_live.up.sql`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most

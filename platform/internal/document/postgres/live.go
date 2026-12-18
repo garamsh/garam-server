@@ -89,7 +89,7 @@ func (s *Store) keepLive(ctx context.Context, q *db.Queries, id pgtype.UUID, st 
 // liveText makes n's body, just written whole, its Yjs state's by one
 // update, where it has a state: one without makes it from the body when
 // an editor first joins.
-func (s *Store) liveText(ctx context.Context, q *db.Queries, org grn.GRN, n document.Node) error {
+func (s *Store) liveText(ctx context.Context, q *db.Queries, n document.Node) error {
 	if !document.Live(n.Type) {
 		return nil
 	}
