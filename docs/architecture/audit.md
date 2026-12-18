@@ -5,9 +5,9 @@ either party it decided between. Implemented by
 `platform/internal/audit`, whose PostgreSQL writer is
 `platform/internal/audit/postgres`.
 
-**Send events, machine credential events and change events are the
-events built.** The policy service holds the record of policy writes and
-denials
+**Send events, machine credential events, change events and app
+connection events are the events built.** The policy service holds the
+record of policy writes and denials
 ([ADR-0148](./adr/0148-the-policy-service-records-every-policy-write-and-every-denial-for-the-organization-it-concerns.md),
 §The policy service's record). Send events and change events are read
 through `listSendEvents` and `listChangeEvents` on `iam:audit.read`
@@ -21,6 +21,7 @@ credential events through `listCredentialEvents`
 | `Decision` | `authorized` or `refused` |
 | `RecordedChange` | one change to who belongs to an organization: the subject, the change, and the role before and after — no actor (ADR-0201) |
 | `Credential` | one issuance, renewal or refusal of a machine credential: the subject, the credential, the outcome, and for a certificate its serial and validity — never the credential |
+| `connection.Event` | one change to an organization's app connection: connected, connected again, disconnected, its allow list changed, or a refused renewal that needs it connected again; the person who acted, none for garam's own renewal — never a token (garam ADR-0342), a row of `audit_connection_events` written in the change's transaction; no route reads it yet |
 
 ## Current decisions
 

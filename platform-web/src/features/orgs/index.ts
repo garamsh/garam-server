@@ -39,6 +39,12 @@ export {
 } from "./api/bot-model-usage";
 export { listModelKeys, type ModelKey } from "./api/model-keys";
 export {
+  listConnectionProviders,
+  listConnections,
+  type Connection,
+  type ConnectionProvider,
+} from "./api/connections";
+export {
   listPluginRegistryCredentials,
   type PluginRegistryCredential,
 } from "./api/plugin-registry-credentials";

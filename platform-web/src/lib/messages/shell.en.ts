@@ -37,6 +37,7 @@ export const shellEn = {
   "shell.admin.permissions": "Permissions",
   "shell.admin.places": "Places",
   "shell.admin.apps": "Apps",
+  "shell.admin.connections": "App connections",
   "shell.admin.audit": "Access log",
   "shell.admin.settings": "Settings",
   "shell.bots.bots": "Bots",

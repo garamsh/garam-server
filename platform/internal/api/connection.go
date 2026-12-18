@@ -1,0 +1,202 @@
+package api
+
+import (
+	"net/http"
+	"net/url"
+	"time"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// WithConnections gives the server the service that keeps an
+// organization's app connections (ADR 0342). A server without it
+// answers their routes unavailable.
+func (s *Server) WithConnections(connections *connection.Service) *Server {
+	s.connections = connections
+	return s
+}
+
+// connectionCall authorizes the caller for action on the organization
+// and answers who they are.
+func (s *Server) connectionCall(r *http.Request, orgSlug apigen.Org, action string) (grn.GRN, error) {
+	if s.connections == nil {
+		return grn.GRN{}, connection.ErrNotConfigured
+	}
+	u, err := s.currentUser(r)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	if err := s.authorize(r, orgGRN(orgSlug), u, action); err != nil {
+		return grn.GRN{}, err
+	}
+	return u.GRN, nil
+}
+
+// ListConnectionProviders answers the apps the deployment offers: none
+// where it offers no app connections.
+func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	u, err := s.currentUser(r)
+	if err == nil {
+		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgRead)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.ConnectionProviderList{Providers: []apigen.ConnectionProvider{}}
+	if s.connections != nil {
+		for _, p := range s.connections.Providers() {
+			out.Providers = append(out.Providers, apigen.ConnectionProvider{Id: p.ID, DisplayName: p.DisplayName,
+				Scopes: nonNil(p.Scopes), Hosts: nonNil(p.Hosts)})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListConnections answers the organization's connections; never a
+// token.
+func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	if _, err := s.connectionCall(r, orgSlug, org.ActionOrgRead); err != nil {
+		writeError(w, err)
+		return
+	}
+	records, err := s.connections.List(r.Context(), orgGRN(orgSlug))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.ConnectionList{Connections: make([]apigen.Connection, 0, len(records))}
+	for _, rec := range records {
+		out.Connections = append(out.Connections, connectionToAPI(rec))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// StartConnection answers where the person signs in to the app.
+func (s *Server) StartConnection(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.ConnectionStart
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	var scopes []string
+	if body.Scopes != nil {
+		scopes = *body.Scopes
+	}
+	location, err := s.connections.Start(r.Context(), orgGRN(orgSlug), user, body.Name, body.Provider, scopes)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.ConnectionAuthorization{AuthorizationUrl: location})
+}
+
+// CompleteConnection takes the provider's redirect back: it spends the
+// flow the state names for the person signed in, and redirects to the
+// organization's connections with the result. A state no live flow of
+// theirs holds is refused, since there is no organization to send them
+// to.
+func (s *Server) CompleteConnection(w http.ResponseWriter, r *http.Request, params apigen.CompleteConnectionParams) {
+	if s.connections == nil {
+		writeError(w, connection.ErrNotConfigured)
+		return
+	}
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	flow, err := s.connections.Take(r.Context(), u.GRN, params.State)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	result := "connected"
+	switch {
+	case params.Error != nil:
+		result = "denied"
+	case params.Code == nil || *params.Code == "":
+		result = "failed"
+	default:
+		if err := s.authorizeOn(r, flow.Org, flow.Org, u, org.ActionOrgUpdate); err != nil {
+			result = "failed"
+		} else if _, err := s.connections.Finish(r.Context(), flow, params.State, *params.Code); err != nil {
+			// A provider's refusal or absence, or a refusal of the
+			// connection, is the person's to see on the console; anything
+			// else is garam's own failure.
+			if kind := errorx.KindOf(err); kind == errorx.KindInternal || kind == errorx.KindUnknown {
+				writeError(w, err)
+				return
+			}
+			result = "failed"
+		}
+	}
+	q := url.Values{"connection": {flow.Name}, "result": {result}}
+	http.Redirect(w, r, "/console/orgs/"+url.PathEscape(flow.Org.Identifier)+"/connections?"+q.Encode(), http.StatusFound)
+}
+
+// DeleteConnection disconnects an app and forgets its tokens.
+func (s *Server) DeleteConnection(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, name apigen.ConnectionName) {
+	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.connections.Disconnect(r.Context(), orgGRN(orgSlug), name, user); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutConnectionAllowList sets which of the organization's bots may use
+// a connection.
+func (s *Server) PutConnectionAllowList(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, name apigen.ConnectionName) {
+	user, err := s.connectionCall(r, orgSlug, org.ActionOrgUpdate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.ConnectionAllowList
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	list := connection.AllowList{All: body.AllBots}
+	if !body.AllBots {
+		for _, b := range body.Bots {
+			g, err := grn.Parse(b)
+			if err != nil {
+				writeError(w, connection.ErrAllowList)
+				return
+			}
+			list.Bots = append(list.Bots, g)
+		}
+	}
+	rec, err := s.connections.SetAllowList(r.Context(), orgGRN(orgSlug), name, list, user)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, connectionToAPI(rec))
+}
+
+func connectionToAPI(rec connection.Record) apigen.Connection {
+	bots := make([]string, 0, len(rec.AllowList.Bots))
+	for _, b := range rec.AllowList.Bots {
+		bots = append(bots, b.String())
+	}
+	return apigen.Connection{Name: rec.Name, Provider: rec.Provider, Scopes: nonNil(rec.Scopes),
+		ConnectedBy: rec.ConnectedBy, ConnectedAt: rec.ConnectedAt.UTC().Truncate(time.Microsecond),
+		Status:    apigen.ConnectionStatus(rec.Status),
+		AllowList: apigen.ConnectionAllowList{AllBots: rec.AllowList.All, Bots: bots}}
+}

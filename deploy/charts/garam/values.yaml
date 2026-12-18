@@ -159,6 +159,18 @@ api:
   pluginRegistryCredentialKey:
     secretName: ""
     key: plugin-registry-kek.hex
+  # An organization's app connections (ADR 0342): secretName names a
+  # Secret holding the providers file under providers, the hex-encoded
+  # 32-byte key their tokens are sealed under under key (never the
+  # machine listener's key-encryption key nor the registry credentials'),
+  # and each provider's client secret file under the names
+  # clientSecrets lists, which the providers file names under
+  # /run/garam/connections. Empty offers no app connection.
+  connections:
+    secretName: ""
+    providers: providers.json
+    key: connection-kek.hex
+    clientSecrets: []
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

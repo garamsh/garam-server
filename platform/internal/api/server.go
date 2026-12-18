@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/modelkey"
@@ -113,6 +114,9 @@ type Server struct {
 	// apps keeps the app system's records (ADR-0192); nil answers its
 	// routes unavailable.
 	apps *appStores
+	// connections keeps an organization's app connections (ADR 0342);
+	// nil answers their routes unavailable.
+	connections *connection.Service
 }
 
 // Compile-time check that Server satisfies the generated interface.

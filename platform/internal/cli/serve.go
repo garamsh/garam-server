@@ -25,6 +25,8 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	appconn "github.com/garamsh/garam-server/platform/internal/connection"
+	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/health"
@@ -188,6 +190,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	connections, err := connectionService(pool, obs.logger)
+	if err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithDefaultCluster(defaultCluster),
@@ -226,6 +232,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithModelKeys(modelKeys).
 		WithPlugins(plugins).
+		WithConnections(connections).
 		WithDefaultClusterDefinitionsRelease(defaultClusterRelease)
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
@@ -280,6 +287,33 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 		return pluginregistry.New(pluginregistry.Options{Credential: credential})
 	}
 	return botplugin.NewService(store, registries, cfg), nil
+}
+
+// connectionService keeps the organizations' app connections (ADR
+// 0342), from the providers GARAM_CONNECTION_PROVIDERS_FILE names, with
+// every token sealed under the key GARAM_CONNECTION_KEY_FILE names, a
+// key of their own and neither the message signing keys' nor the
+// registry credentials'. Without the providers file there is no
+// service and the routes answer unavailable; without the key a
+// connection is listed and none is made or used.
+func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Service, error) {
+	path := envOr(envConnectionProvidersFile, "")
+	if path == "" {
+		return nil, nil
+	}
+	providers, err := appconn.LoadProviders(path)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
+	}
+	cfg := appconn.Config{Providers: providers, Logger: logger}
+	if key := envOr(envConnectionKeyFile, ""); key != "" {
+		sealer, err := ca.NewSealerFromKeyFile(key)
+		if err != nil {
+			return nil, errorx.Wrap(err, string(envConnectionKeyFile))
+		}
+		cfg.Sealer = sealer
+	}
+	return appconn.NewService(appconnpg.New(pool), cfg), nil
 }
 
 // meetingWakeEvery is how often `serve api` takes the meetings' wakes

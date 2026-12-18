@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   MessagesSquare,
   Package,
+  Plug,
   Server,
   ScrollText,
   Settings,
@@ -146,6 +147,14 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     segment: "settings",
     label: "nav.settings",
     icon: Settings,
+    reads: ["iam:org.read"],
+  },
+  {
+    // The apps the organization connected, whose grants garam keeps
+    // sealed and renews (ADR-0342).
+    segment: "connections",
+    label: "nav.connections",
+    icon: Plug,
     reads: ["iam:org.read"],
   },
   {

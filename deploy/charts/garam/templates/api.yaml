@@ -36,6 +36,15 @@ spec:
 {{- with .Values.api.pluginRegistryCredentialKey.secretName }}
 {{- $_ := set $registryKey "sources" (list (dict "secretName" . "key" (required "api.pluginRegistryCredentialKey.key is required once api.pluginRegistryCredentialKey.secretName is set" $.Values.api.pluginRegistryCredentialKey.key))) }}
 {{- end }}
+{{- $conn := .Values.api.connections }}
+{{- $connections := dict "name" "connections" "source" "/etc/garam/connections-secret" "dest" "/run/garam/connections" "mode" "0400" "sources" list }}
+{{- with $conn.secretName }}
+{{- $connSources := list (dict "secretName" . "key" (required "api.connections.providers is required once api.connections.secretName is set" $conn.providers)) (dict "secretName" . "key" (required "api.connections.key is required once api.connections.secretName is set" $conn.key)) }}
+{{- range $conn.clientSecrets }}
+{{- $connSources = append $connSources (dict "secretName" $conn.secretName "key" .) }}
+{{- end }}
+{{- $_ := set $connections "sources" $connSources }}
+{{- end }}
 {{- $km := .Values.machine.keyMaterial }}
 {{- $modelKeys := dict "name" "model-keys" "source" "/etc/garam/model-keys-secret" "dest" "/run/garam/model-keys" "mode" "0400" "sources" list }}
 {{- with .Values.api.modelKeys.secretName }}
@@ -47,13 +56,14 @@ spec:
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
       # The Sign in with Apple key, where api.apple is set, is copied
       # the same way.
-{{- if or $signing.sources $appleKey.sources $modelKeys.sources $registryKey.sources }}
+{{- if or $signing.sources $appleKey.sources $modelKeys.sources $registryKey.sources $connections.sources }}
       initContainers:
 {{- end }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $appleKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $modelKeys) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $registryKey) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $connections) }}
       containers:
         - name: api
           image: {{ include "garam.image" (dict "root" $ "name" "server") }}
@@ -83,6 +93,14 @@ spec:
             # sealed under (garam-server ADR 0335).
             - name: GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE
               value: {{ printf "%s/%s" $registryKey.dest .Values.api.pluginRegistryCredentialKey.key | quote }}
+{{- end }}
+{{- if $connections.sources }}
+            # The OAuth providers an organization connects apps from, and
+            # the key their tokens are sealed under (ADR 0342).
+            - name: GARAM_CONNECTION_PROVIDERS_FILE
+              value: {{ printf "%s/%s" $connections.dest $conn.providers | quote }}
+            - name: GARAM_CONNECTION_KEY_FILE
+              value: {{ printf "%s/%s" $connections.dest $conn.key | quote }}
 {{- end }}
 {{- if $modelKeys.sources }}
             # The garam-run clusters a model key is sealed for, and
@@ -158,6 +176,7 @@ spec:
 {{- include "garam.ownerOnlyMount" $appleKey }}
 {{- include "garam.ownerOnlyMount" $modelKeys }}
 {{- include "garam.ownerOnlyMount" $registryKey }}
+{{- include "garam.ownerOnlyMount" $connections }}
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
@@ -170,6 +189,7 @@ spec:
 {{- include "garam.ownerOnlyVolumes" $appleKey }}
 {{- include "garam.ownerOnlyVolumes" $modelKeys }}
 {{- include "garam.ownerOnlyVolumes" $registryKey }}
+{{- include "garam.ownerOnlyVolumes" $connections }}
         # The root the policy service is verified against. It is public,
         # so it is projected as it is.
         - name: policy-ca

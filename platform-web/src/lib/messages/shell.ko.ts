@@ -38,6 +38,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.admin.permissions": "권한",
   "shell.admin.places": "실행 위치",
   "shell.admin.apps": "앱",
+  "shell.admin.connections": "앱 연결",
   "shell.admin.audit": "접근 기록",
   "shell.admin.settings": "설정",
   "shell.bots.bots": "봇",
