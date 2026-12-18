@@ -10,7 +10,7 @@ import { DescriptionList } from "@/components/description-list";
 import {
   getOrg,
   getOrgDeletionPreview,
-  listModelKeys,
+  listModelRoutes,
   listPluginRegistryCredentials,
   readTrustPolicy,
 } from "@/features/orgs";
@@ -25,7 +25,7 @@ import {
   DeleteOrgDialog,
   type DeletionPreviewRead,
 } from "./_components/delete-org-dialog";
-import { ModelKeys } from "./_components/model-keys";
+import { ModelRoutes } from "./_components/model-routes";
 import { PluginRegistries } from "./_components/plugin-registries";
 import { RenameOrgForm } from "./_components/rename-org-form";
 import { TrustedSigners } from "./_components/trusted-signers";
@@ -38,8 +38,8 @@ type Params = { params: Promise<{ org: string }> };
 const TITLE = "Settings";
 
 /**
- * The organization's own settings: its name, its model keys for the
- * default cluster, the credentials its plugins are read with from each
+ * The organization's own settings: its name, the model routes its
+ * clusters reported, the credentials its plugins are read with from each
  * registry, its trusted signers, and a danger zone that deletes it. The page asks the server once whether the caller may
  * rename and delete, and leaves a control out only on an explicit
  * deny; an unanswered check renders it and the API refuses (ADR-0103).
@@ -53,7 +53,7 @@ export default async function OrgSettingsPage({ params }: Params) {
     organization,
     permissions,
     preview,
-    modelKeys,
+    modelRoutes,
     registries,
     trustPolicy,
     locale,
@@ -64,7 +64,7 @@ export default async function OrgSettingsPage({ params }: Params) {
       delete: { action: "iam:org.delete" },
     }),
     getOrgDeletionPreview(org),
-    listModelKeys(org),
+    listModelRoutes(org),
     listPluginRegistryCredentials(org),
     readTrustPolicy(org),
     readLocale(),
@@ -114,26 +114,21 @@ export default async function OrgSettingsPage({ params }: Params) {
             </div>
           ),
         },
-        // The organization's model keys for the default cluster, which
-        // garam keeps sealed (ADR-0307). A deployment that seals for no
-        // cluster answers the list unavailable, and the section says so.
-        ...(modelKeys.status === "forbidden"
+        // The model routes the organization's clusters reported, by
+        // name and state; a route and its key are registered on the
+        // cluster, and garam takes no key (garam ADR-0341).
+        ...(modelRoutes.status === "forbidden"
           ? []
           : [
               {
-                id: "model-keys",
-                title: "Model keys",
+                id: "model-routes",
+                title: t("modelRoutes.title"),
                 content:
-                  modelKeys.status === "ok" ? (
-                    <ModelKeys
-                      org={org}
-                      keys={modelKeys.data}
-                      canWrite={permissions.get("rename") !== "denied"}
-                    />
+                  modelRoutes.status === "ok" ? (
+                    <ModelRoutes routes={modelRoutes.data} t={t} />
                   ) : (
                     <p className="text-muted-foreground">
-                      garam could not read the model keys, or seals them for no
-                      cluster here.
+                      {t("modelRoutes.unread")}
                     </p>
                   ),
               },

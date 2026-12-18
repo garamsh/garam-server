@@ -1,6 +1,7 @@
 # ADR 0307: The platform seals an organization's model key for a garam-run cluster's gateway, and the default-cluster connector binds each bot to its own organization's key
 
-> Status: accepted
+> Status: accepted;
+> its model-key path superseded by [garam ADR-0341](https://github.com/garamsh/garam/blob/4fdba72d8a1c2ee629bf6948d414949c9785b708/docs/architecture/adr/0341-an-organizations-model-routes-and-keys-are-registered-on-its-cluster-and-garam-knows-each-route-by-name-and-state-and-seals-no-key.md)
 > Date: 2026-12-14
 
 Drafted for #2715, which reserved 0307. It builds the model-key path of

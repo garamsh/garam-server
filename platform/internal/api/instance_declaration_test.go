@@ -19,7 +19,9 @@ import (
 )
 
 // declaredBot is an interface-1 Bot named name, which the connector
-// admits.
+// admits. It reaches its model by a subscription, so it names no model
+// route and is placed whatever routes its cluster reported (garam
+// ADR-0341).
 func declaredBot(name string) string {
 	return declaredBotIn("team-a", name)
 }
@@ -27,7 +29,7 @@ func declaredBot(name string) string {
 // declaredBotIn is declaredBot in namespace.
 func declaredBotIn(namespace, name string) string {
 	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"` + namespace + `","name":"` + name +
-		`"},"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"secrets":["bot-token/value"]}}}`
+		`"},"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"permissions":{"secrets":["bot-token/value"]}}}`
 }
 
 // declarationWrite is a declaration route's body placing declaredBot.
@@ -65,6 +67,7 @@ func declaringOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceG
 		permission{userGRNOf("owner-sub"), org.ActionInstanceRead},
 		permission{userGRNOf("owner-sub"), org.ActionInstanceDelete},
 		permission{userGRNOf("owner-sub"), org.ActionBotPlace},
+		permission{userGRNOf("owner-sub"), org.ActionOrgRead},
 		hosting(slug),
 	)
 	installConnector(t, f, slug, owner)

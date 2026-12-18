@@ -25,12 +25,6 @@ export {
   type PluginVersionsResult,
   type RestartResult,
 } from "./api/bot-plugin-writes";
-export {
-  deleteModelKey,
-  putModelKey,
-  type DeleteModelKeyState,
-  type PutModelKeyState,
-} from "./api/model-key-writes";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export {
   deleteConnection,

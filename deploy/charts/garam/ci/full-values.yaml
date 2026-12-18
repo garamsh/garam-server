@@ -63,11 +63,6 @@ api:
   # 0098). The minimal file leaves it empty, so the env renders on one
   # side.
   pluginRegistryPrefix: registry.example/garam/plugins
-  # The garam-run clusters a model key is sealed for, copied owner-only
-  # like the other keys (ADR-0307). The minimal file leaves it unset, so
-  # the init container, the mount and the env render on one side.
-  modelKeys:
-    secretName: garam-model-keys
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"
     redirectUrl: https://garam.example/v1/auth/callback/google

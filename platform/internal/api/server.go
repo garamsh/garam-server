@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
-	"github.com/garamsh/garam-server/platform/internal/modelkey"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -70,7 +69,6 @@ type Server struct {
 	// the route unavailable.
 	availability *bot.AvailabilityService
 	usage        bot.UsageStore
-	modelKeys    *modelkey.Service
 	// plugins lists workspace plugins and resolves their tags
 	// (garam-bot ADR 0098); nil answers its routes unavailable.
 	plugins *botplugin.Service

@@ -478,6 +478,24 @@ func (e ChatMessageKind) Valid() bool {
 	}
 }
 
+// Defines values for ClusterRouteLlmProvider.
+const (
+	ClusterRouteLlmProviderAnthropic ClusterRouteLlmProvider = "anthropic"
+	ClusterRouteLlmProviderOpenai    ClusterRouteLlmProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the ClusterRouteLlmProvider enum.
+func (e ClusterRouteLlmProvider) Valid() bool {
+	switch e {
+	case ClusterRouteLlmProviderAnthropic:
+		return true
+	case ClusterRouteLlmProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConnectionStatus.
 const (
 	ConnectionStatusConnected       ConnectionStatus = "connected"
@@ -1252,36 +1270,18 @@ func (e Language) Valid() bool {
 	}
 }
 
-// Defines values for ModelKeyProvider.
+// Defines values for ModelRouteProvider.
 const (
-	ModelKeyProviderAnthropic ModelKeyProvider = "anthropic"
-	ModelKeyProviderOpenai    ModelKeyProvider = "openai"
+	ModelRouteProviderAnthropic ModelRouteProvider = "anthropic"
+	ModelRouteProviderOpenai    ModelRouteProvider = "openai"
 )
 
-// Valid indicates whether the value is a known member of the ModelKeyProvider enum.
-func (e ModelKeyProvider) Valid() bool {
+// Valid indicates whether the value is a known member of the ModelRouteProvider enum.
+func (e ModelRouteProvider) Valid() bool {
 	switch e {
-	case ModelKeyProviderAnthropic:
+	case ModelRouteProviderAnthropic:
 		return true
-	case ModelKeyProviderOpenai:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ModelKeyWriteProvider.
-const (
-	ModelKeyWriteProviderAnthropic ModelKeyWriteProvider = "anthropic"
-	ModelKeyWriteProviderOpenai    ModelKeyWriteProvider = "openai"
-)
-
-// Valid indicates whether the value is a known member of the ModelKeyWriteProvider enum.
-func (e ModelKeyWriteProvider) Valid() bool {
-	switch e {
-	case ModelKeyWriteProviderAnthropic:
-		return true
-	case ModelKeyWriteProviderOpenai:
+	case ModelRouteProviderOpenai:
 		return true
 	default:
 		return false
@@ -1939,6 +1939,27 @@ func (e Role) Valid() bool {
 	case RoleMember:
 		return true
 	case RoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RouteReadyStatus.
+const (
+	RouteReadyStatusFalse   RouteReadyStatus = "False"
+	RouteReadyStatusTrue    RouteReadyStatus = "True"
+	RouteReadyStatusUnknown RouteReadyStatus = "Unknown"
+)
+
+// Valid indicates whether the value is a known member of the RouteReadyStatus enum.
+func (e RouteReadyStatus) Valid() bool {
+	switch e {
+	case RouteReadyStatusFalse:
+		return true
+	case RouteReadyStatusTrue:
+		return true
+	case RouteReadyStatusUnknown:
 		return true
 	default:
 		return false
@@ -2818,6 +2839,24 @@ type ClientTokenResponse struct {
 	TokenType string `json:"token_type"`
 }
 
+// ClusterRoute A route of the cluster, an mvmd `EgressRoute`, by name: never its key or where the key is kept (cluster-connection REP-15). Display data.
+type ClusterRoute struct {
+	Hosts []string `json:"hosts"`
+
+	// Llm The model API it reaches, absent for a route that is not one.
+	Llm *struct {
+		AllowedModels []string                `json:"allowedModels"`
+		Provider      ClusterRouteLlmProvider `json:"provider"`
+	} `json:"llm,omitempty"`
+	Name string `json:"name"`
+
+	// Ready A route's `Ready` condition as its cluster reported it (cluster-connection REP-15). Display data, rendered as text.
+	Ready RouteReady `json:"ready"`
+}
+
+// ClusterRouteLlmProvider defines model for ClusterRoute.Llm.Provider.
+type ClusterRouteLlmProvider string
+
 // Connection One app an organization connected by OAuth, whose tokens garam keeps sealed and from which it issues a gateway a short access token for an allowed bot (ADR-0342). It never carries a token, sealed or not.
 type Connection struct {
 	// AllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
@@ -3671,7 +3710,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot on the default cluster that reaches its model by a key and names none, for an organization that holds no model key for the cluster: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -4051,6 +4090,9 @@ type InstanceReport struct {
 	Declarations []DeclarationOutcome `json:"declarations"`
 	Objects      []ReportedObject     `json:"objects"`
 	ObservedAt   time.Time            `json:"observedAt"`
+
+	// Routes The cluster's routes (cluster-connection REP-15), absent where the connector may not list them, empty where the cluster has none.
+	Routes *[]ClusterRoute `json:"routes,omitempty"`
 }
 
 // InstanceReportView What garam holds of an instance's reports.
@@ -4247,61 +4289,30 @@ type MemberUpdate struct {
 	Role Role `json:"role"`
 }
 
-// ModelKey A model key of the organization, without its value, sealed or not (ADR-0307).
-type ModelKey struct {
+// ModelRoute A model route of one of the organization's instances, as the instance's latest report carries it (ADR-0341). Display data.
+type ModelRoute struct {
 	AllowedModels []string `json:"allowedModels"`
+	Hosts         []string `json:"hosts"`
 
-	// Binding The name of the sealed secret in the cluster, and of the LLM gateway's path `/llm/<binding>/`.
-	Binding   string    `json:"binding"`
-	Cluster   string    `json:"cluster"`
-	CreatedAt time.Time `json:"createdAt"`
+	// InstanceGrn The instance whose cluster holds the route.
+	InstanceGrn  string `json:"instanceGrn"`
+	InstanceName string `json:"instanceName"`
 
-	// KeyId The ID of the gateway key the value is sealed to.
-	KeyId string `json:"keyId"`
+	// Name The route's name, which a Bot's `agent.accounts` names.
+	Name     string             `json:"name"`
+	Provider ModelRouteProvider `json:"provider"`
 
-	// Limits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
-	Limits ModelKeyLimits `json:"limits"`
-
-	// Name The key's name, which a Bot's `agent.accounts` names.
-	Name      string           `json:"name"`
-	Provider  ModelKeyProvider `json:"provider"`
-	UpdatedAt time.Time        `json:"updatedAt"`
+	// Ready A route's `Ready` condition as its cluster reported it (cluster-connection REP-15). Display data, rendered as text.
+	Ready RouteReady `json:"ready"`
 }
 
-// ModelKeyProvider defines model for ModelKey.Provider.
-type ModelKeyProvider string
+// ModelRouteProvider defines model for ModelRoute.Provider.
+type ModelRouteProvider string
 
-// ModelKeyLimits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
-type ModelKeyLimits struct {
-	RequestsPerMinute int64 `json:"requestsPerMinute"`
-	TokensPerDay      int64 `json:"tokensPerDay"`
+// ModelRouteList defines model for ModelRouteList.
+type ModelRouteList struct {
+	Routes []ModelRoute `json:"routes"`
 }
-
-// ModelKeyList defines model for ModelKeyList.
-type ModelKeyList struct {
-	Keys []ModelKey `json:"keys"`
-}
-
-// ModelKeyWrite A model key as the organization enters it. `value` is read once, sealed and never answered.
-type ModelKeyWrite struct {
-	// AllowedModels The models the key may be used for, each named once. The gateway refuses a request for any other model, and one that names none (mvmd ADR 0111).
-	AllowedModels []string `json:"allowedModels"`
-
-	// Cluster The garam-run cluster the key is for; `default` is the default cluster.
-	//
-	// Example: default
-	Cluster string `json:"cluster"`
-
-	// Limits What the organization lets its bots use of a model key, which the gateway keeps. Zero is no limit. Never a plan limit.
-	Limits   *ModelKeyLimits       `json:"limits,omitempty"`
-	Provider ModelKeyWriteProvider `json:"provider"`
-
-	// Value The provider's API key.
-	Value *string `json:"value,omitempty"`
-}
-
-// ModelKeyWriteProvider defines model for ModelKeyWrite.Provider.
-type ModelKeyWriteProvider string
 
 // Notifications Which desktop notifications are raised.
 type Notifications struct {
@@ -5411,6 +5422,21 @@ type RequestId = string
 // Role defines model for Role.
 type Role string
 
+// RouteReady A route's `Ready` condition as its cluster reported it (cluster-connection REP-15). Display data, rendered as text.
+type RouteReady struct {
+	// Message What the cluster said of it, never a key.
+	Message *string `json:"message,omitempty"`
+
+	// Reason Why, as mvmd names it: `Accepted`, `KeyMissing` where the key the route names is not on the cluster, `Rejected` where the route was refused.
+	Reason *string `json:"reason,omitempty"`
+
+	// Status `True` where the route was taken and its key is there, `False` where it is not, `Unknown` where the cluster has not said.
+	Status RouteReadyStatus `json:"status"`
+}
+
+// RouteReadyStatus `True` where the route was taken and its key is there, `False` where it is not, `Unknown` where the cluster has not said.
+type RouteReadyStatus string
+
 // ScopedRoles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 type ScopedRoles = []Role
 
@@ -5729,9 +5755,6 @@ type KeyID = string
 
 // MemberGrn defines model for member.
 type MemberGrn = string
-
-// ModelKeyName defines model for modelKey.
-type ModelKeyName = string
 
 // OperatorSlug defines model for operator.
 type OperatorSlug = string
@@ -6381,9 +6404,6 @@ type SendOrgMailJSONRequestBody = OrgMailBody
 
 // UpdateOrgMemberJSONRequestBody defines body for UpdateOrgMember for application/json ContentType.
 type UpdateOrgMemberJSONRequestBody = MemberUpdate
-
-// PutModelKeyJSONRequestBody defines body for PutModelKey for application/json ContentType.
-type PutModelKeyJSONRequestBody = ModelKeyWrite
 
 // MintOperationAuthorityJSONRequestBody defines body for MintOperationAuthority for application/json ContentType.
 type MintOperationAuthorityJSONRequestBody = OperationAuthorityRequest
@@ -7179,15 +7199,9 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
-	// ListModelKeys List the organization's model keys. Requires the `member` role.
-	// (GET /v1/orgs/{org}/model-keys)
-	ListModelKeys(w http.ResponseWriter, r *http.Request, org Org)
-	// DeleteModelKey Delete a model key. Requires the `owner` or `admin` role.
-	// (DELETE /v1/orgs/{org}/model-keys/{modelKey})
-	DeleteModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
-	// PutModelKey Enter or replace a model key. Requires the `owner` or `admin` role.
-	// (PUT /v1/orgs/{org}/model-keys/{modelKey})
-	PutModelKey(w http.ResponseWriter, r *http.Request, org Org, modelKeyName ModelKeyName)
+	// ListModelRoutes List the model routes the organization's clusters reported. Requires the `member` role.
+	// (GET /v1/orgs/{org}/model-routes)
+	ListModelRoutes(w http.ResponseWriter, r *http.Request, org Org)
 	// MintOperationAuthority Hand a delegated operator one operation. Requires the operation's action, decided now.
 	// (POST /v1/orgs/{org}/operation-authorities)
 	MintOperationAuthority(w http.ResponseWriter, r *http.Request, org Org, params MintOperationAuthorityParams)
@@ -13401,8 +13415,8 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
-// ListModelKeys operation middleware
-func (siw *ServerInterfaceWrapper) ListModelKeys(w http.ResponseWriter, r *http.Request) {
+// ListModelRoutes operation middleware
+func (siw *ServerInterfaceWrapper) ListModelRoutes(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -13417,77 +13431,7 @@ func (siw *ServerInterfaceWrapper) ListModelKeys(w http.ResponseWriter, r *http.
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListModelKeys(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteModelKey operation middleware
-func (siw *ServerInterfaceWrapper) DeleteModelKey(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "modelKey" -------------
-	var modelKeyName ModelKeyName
-
-	err = runtime.BindStyledParameterWithOptions("simple", "modelKey", r.PathValue("modelKey"), &modelKeyName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "modelKey", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteModelKey(w, r, org, modelKeyName)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PutModelKey operation middleware
-func (siw *ServerInterfaceWrapper) PutModelKey(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "modelKey" -------------
-	var modelKeyName ModelKeyName
-
-	err = runtime.BindStyledParameterWithOptions("simple", "modelKey", r.PathValue("modelKey"), &modelKeyName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "modelKey", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutModelKey(w, r, org, modelKeyName)
+		siw.Handler.ListModelRoutes(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17841,9 +17785,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/events", wrapper.ListOrgEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/mail", wrapper.SendOrgMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/org-mail", wrapper.ListMyOrgMail)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/model-keys", wrapper.ListModelKeys)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.DeleteModelKey)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/model-keys/{modelKey}", wrapper.PutModelKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/model-routes", wrapper.ListModelRoutes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugins", wrapper.ListPlugins)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-references", wrapper.PutPluginReferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-versions", wrapper.ListPluginVersions)

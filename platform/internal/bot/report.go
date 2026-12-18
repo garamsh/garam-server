@@ -44,6 +44,11 @@ type Report struct {
 	// UsageDropped is how many events the connector dropped before this
 	// report, display data.
 	UsageDropped int `json:"usageDropped,omitempty"`
+	// Routes are the cluster's routes by name, hosts, model API and
+	// state, never their key (REP-15): nil where the connector may not
+	// list them, empty where the cluster has none. A Bot names a model
+	// route of them (garam ADR-0341).
+	Routes []connection.Route `json:"routes,omitzero"`
 }
 
 // ReportConnector is a report's connector member (REP-1).
@@ -197,6 +202,9 @@ func ParseReport(raw []byte) (Report, error) {
 		return Report{}, invalidReport("REP-14: an item of usage is malformed, or usage is too long")
 	}
 	r.Usage = usage
+	if err := connection.CheckRoutes(r.Routes); err != nil {
+		return Report{}, invalidReport("REP-15: a route is malformed, repeated, or routes is too long")
+	}
 	for _, o := range r.Declarations {
 		if o.ID == "" || o.Generation < 1 || !slices.Contains(outcomes, o.Outcome) {
 			return Report{}, invalidReport("a declaration outcome is incomplete or unknown")

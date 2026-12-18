@@ -566,13 +566,6 @@ those systems. So is Sign in with Apple's key, a Secret holding the
 team's `.p8` file under `api.apple.privateKey.key` (`AuthKey.p8` by
 default), named by `api.apple.privateKey.secretName` and produced by
 whoever holds the Apple developer account.
-The model key Secret, named by `api.modelKeys.secretName`, holds
-`clusters.json`, the clusters an organization's model key is sealed
-for, and `ca.crt`, `tls.crt` and `tls.key`, the Machine API's root and
-garam's caller certificate and key for it, which the file names under
-`/run/garam/model-keys`; it is produced by whoever runs the cluster's
-mvmd orchestrator, and without it the model key routes answer
-unavailable (ADR-0307).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`

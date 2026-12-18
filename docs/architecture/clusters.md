@@ -299,38 +299,34 @@ instance, first met here.
     a secret that is not HTTP inside the bot, shown as not protected,
     whose way to the machine is an interface mvmd has not specified.
     Model use is only shown to the organization and is never counted
-    against a limit. The model-key path is built on garam's side
-    ([ADR-0307](./adr/0307-the-platform-seals-an-organizations-model-key-for-a-garam-run-clusters-gateway-and-the-default-cluster-connector-binds-each-bot-to-its-own-organizations-key.md),
-    #2715): `serve api` reads the clusters it seals for from
-    `GARAM_MODEL_KEY_CLUSTERS_FILE` (the chart's `api.modelKeys`), each
-    with its Machine API, garam's caller certificate and the one
-    gateway key id it trusts; `PUT /v1/orgs/{org}/model-keys/{name}`
-    (`iam:org.update`) seals the key to that key alone, puts `sealed`,
-    `keyId`, `hosts` and `llm` under the binding `grn.ModelKeyBinding`
-    gives, as an llm secret of 1 to 64 allowed models (mvmd ADR 0111),
-    and keeps only the sealed value in `model_keys`; the list
-    and the answers never carry it, and `DELETE` takes it out of the
-    Machine API first. The Settings screen of the console enters,
-    lists and deletes keys, and `garam api model-keys` is its CLI. A
-    Bot uses a key with `agent.auth: apiKey` and the key's name first in
-    `agent.accounts`; placing one that names another organization's
-    key, or a model the key does not allow, is refused, and the
-    default-cluster connector writes `llm.garam.sh/binding`,
-    `llm.garam.sh/host` (the model API's `host:port`) and
-    `llm.garam.sh/env` (the engine's base URL through
-    `$(MACHINE_GATEWAY)` and its key `$(MACHINE_LLM_TOKEN)`) from the
-    instance's organization alone. The manager binds the Bot's machine
-    to the binding's secret under a token it draws once for that
-    machine, puts the host on its gateway hosts and the variables, with
-    the token put in, in its environment, and refuses a Bot carrying
-    part of the three
-    ([ADR-0312](./adr/0312-the-default-cluster-manager-binds-a-bots-machine-to-its-organizations-model-key-under-a-token-it-draws-for-that-machine-and-leaves-the-gateway-address-to-the-runtime-inside.md),
-    #2701). Not built: the runtime inside the machine putting in its
-    gateway's address and handing the variables to the engine (#2701),
-    and the platform recording `machine.llm-usage` and
-    `machine.llm-limit` (#2715). On a PC, the desktop reads the two
+    against a limit. An organization's model keys are registered on
+    its own cluster, never here
+    ([garam ADR-0341](https://github.com/garamsh/garam/blob/4fdba72d8a1c2ee629bf6948d414949c9785b708/docs/architecture/adr/0341-an-organizations-model-routes-and-keys-are-registered-on-its-cluster-and-garam-knows-each-route-by-name-and-state-and-seals-no-key.md),
+    #2715, which supersedes the model-key path of
+    [ADR-0307](./adr/0307-the-platform-seals-an-organizations-model-key-for-a-garam-run-clusters-gateway-and-the-default-cluster-connector-binds-each-bot-to-its-own-organizations-key.md)
+    and [ADR-0312](./adr/0312-the-default-cluster-manager-binds-a-bots-machine-to-its-organizations-model-key-under-a-token-it-draws-for-that-machine-and-leaves-the-gateway-address-to-the-runtime-inside.md)):
+    each is an mvmd `EgressRoute` whose key is a `Secret` of the
+    gateway's namespace, and the cluster's connector reports each route
+    by name, hosts, model API and state in the instance's report
+    (cluster-connection REP-15), never its key. garam keeps the routes
+    with the latest report, answers them in `getInstanceReport`, and
+    lists the model routes of every instance of an organization in
+    `GET /v1/orgs/{org}/model-routes` (`listModelRoutes`,
+    `iam:org.read`, `platform/internal/api/model_route.go`). A Bot
+    names its routes in `agent.accounts`; placing one, with
+    `agent.auth: apiKey`, that names a route the latest report of its
+    instance does not carry as a model route, whose model API is not its
+    harness's, or that does not allow its model, is refused 400, and
+    making one that names none where that report carries no route its
+    harness calls is refused 409 `no_model_route`
+    (`platform/internal/bot/route.go`). Another organization's routes
+    are never in the report, so they are never named. The Settings
+    screen lists the routes and why one cannot be used, and the
+    declare-a-bot screen offers the chosen cluster's routes by name;
+    neither takes a key. Migration 000158 drops `model_keys` and the
+    sealed values in it. On a PC, the desktop reads the gateway's usage
     events from the Machine API's event log and shows each bot's usage
-    of a model key on the Secrets screen
+    on the Secrets screen
     ([ADR-0304](./adr/0304-the-desktop-reads-the-llm-gateways-usage-and-limit-events-from-mvmds-event-log-and-shows-each-bots-model-usage-of-a-model-key-as-information.md)).
 - **An organization's app connections are kept here, sealed**
   ([garam ADR-0342](https://github.com/garamsh/garam/blob/127376bb8a5157fce4b3c73e11138fc3b36d5778/docs/architecture/adr/0342-garam-server-keeps-an-organizations-app-connection-tokens-sealed-and-renews-them-in-one-place-and-a-gateway-gets-only-a-short-access-token-for-an-allowed-bot.md),
