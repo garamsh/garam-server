@@ -2,6 +2,7 @@ package bot_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -54,6 +56,70 @@ func TestParseReport_RefusesWhatTheInterfaceRefuses(t *testing.T) {
 	r, err := bot.ParseReport([]byte(report))
 	require.NoError(t, err, "the control: the unchanged report is admitted")
 	assert.Len(t, r.Objects, 2)
+}
+
+// TestParseReport_ReadsTheTrustPolicyAccessREP13Names holds REP-13: an
+// access it names is kept, with the policy read under it as sent; no
+// access is none; an unknown access, a policy an access of none could
+// not have read, and a policy that is not a spec are refused.
+func TestParseReport_ReadsTheTrustPolicyAccessREP13Names(t *testing.T) {
+	with := func(members string) []byte {
+		return []byte(strings.Replace(report, `"namespaces":["team-a"]`, `"namespaces":["team-a"],`+members, 1))
+	}
+	r, err := bot.ParseReport([]byte(report))
+	require.NoError(t, err)
+	assert.Equal(t, bot.TrustPolicyAccessNone, r.Connector.Access(), "a report naming none reads as none")
+
+	policy := `{"requireSignature":true,"cosign":{"publicKeys":["k"]}}`
+	r, err = bot.ParseReport(with(`"trustPolicyAccess":"read","trustPolicy":` + policy))
+	require.NoError(t, err)
+	assert.Equal(t, bot.TrustPolicyAccessRead, r.Connector.Access())
+	assert.JSONEq(t, policy, string(r.Connector.TrustPolicy))
+	r, err = bot.ParseReport(with(`"trustPolicyAccess":"write","trustPolicy":null`))
+	require.NoError(t, err, "write, with no policy read")
+	assert.Nil(t, r.Connector.TrustPolicy)
+
+	for name, members := range map[string]string{
+		"an access it does not name":     `"trustPolicyAccess":"admin"`,
+		"an access that is not a string": `"trustPolicyAccess":true`,
+		"a policy with no access":        `"trustPolicy":` + policy,
+		"a policy under none":            `"trustPolicyAccess":"none","trustPolicy":` + policy,
+		"a policy that is not an object": `"trustPolicyAccess":"read","trustPolicy":[]`,
+		"a policy of the wrong form":     `"trustPolicyAccess":"read","trustPolicy":{"requireSignature":"yes"}`,
+	} {
+		_, err := bot.ParseReport(with(members))
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), name)
+	}
+}
+
+// TestParseReport_KeepsTheDefinitionsReleaseAndRefusesAMalformedOne
+// holds REP-12: a report's connector.definitions.release is read, one
+// without definitions is from a cluster whose release garam does not
+// know, and definitions with no release or one that is not
+// <major>.<minor>.<patch> of whole numbers are refused.
+func TestParseReport_KeepsTheDefinitionsReleaseAndRefusesAMalformedOne(t *testing.T) {
+	with := func(definitions string) []byte {
+		return []byte(strings.Replace(report, `"namespaces":["team-a"]`, `"namespaces":["team-a"],"definitions":`+definitions, 1))
+	}
+	r, err := bot.ParseReport([]byte(report))
+	require.NoError(t, err)
+	_, known := r.Connector.DefinitionsRelease()
+	assert.False(t, known, "a report without definitions names no release")
+
+	r, err = bot.ParseReport(with(`{"release":"0.15.0"}`))
+	require.NoError(t, err)
+	release, known := r.Connector.DefinitionsRelease()
+	assert.True(t, known)
+	assert.Equal(t, "0.15.0", release)
+	kept, err := json.Marshal(r.Connector)
+	require.NoError(t, err)
+	assert.Contains(t, string(kept), `"definitions":{"release":"0.15.0"}`, "kept as sent")
+
+	for _, definitions := range []string{`{}`, `{"release":""}`, `{"release":"0.15"}`, `{"release":"v0.15.0"}`,
+		`{"release":"0.15.0-rc.1"}`, `{"release":"01.2.3"}`, `{"release":"+1.2.3"}`, `{"release":15}`, `"0.15.0"`} {
+		_, err := bot.ParseReport(with(definitions))
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), definitions)
+	}
 }
 
 func TestParseReport_AdmitsARefusedOutcome(t *testing.T) {

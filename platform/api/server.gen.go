@@ -132,19 +132,19 @@ func (e AppRegistrationInstances) Valid() bool {
 
 // Defines values for AuditRecordKind.
 const (
-	Denial         AuditRecordKind = "denial"
-	DenialOverflow AuditRecordKind = "denial-overflow"
-	Write          AuditRecordKind = "write"
+	AuditRecordKindDenial         AuditRecordKind = "denial"
+	AuditRecordKindDenialOverflow AuditRecordKind = "denial-overflow"
+	AuditRecordKindWrite          AuditRecordKind = "write"
 )
 
 // Valid indicates whether the value is a known member of the AuditRecordKind enum.
 func (e AuditRecordKind) Valid() bool {
 	switch e {
-	case Denial:
+	case AuditRecordKindDenial:
 		return true
-	case DenialOverflow:
+	case AuditRecordKindDenialOverflow:
 		return true
-	case Write:
+	case AuditRecordKindWrite:
 		return true
 	default:
 		return false
@@ -1030,6 +1030,27 @@ func (e InstanceKeyState) Valid() bool {
 	}
 }
 
+// Defines values for InstanceTrustPolicyAccess.
+const (
+	InstanceTrustPolicyAccessNone  InstanceTrustPolicyAccess = "none"
+	InstanceTrustPolicyAccessRead  InstanceTrustPolicyAccess = "read"
+	InstanceTrustPolicyAccessWrite InstanceTrustPolicyAccess = "write"
+)
+
+// Valid indicates whether the value is a known member of the InstanceTrustPolicyAccess enum.
+func (e InstanceTrustPolicyAccess) Valid() bool {
+	switch e {
+	case InstanceTrustPolicyAccessNone:
+		return true
+	case InstanceTrustPolicyAccessRead:
+		return true
+	case InstanceTrustPolicyAccessWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InvitationCreateRole.
 const (
 	InvitationCreateRoleAdmin  InvitationCreateRole = "admin"
@@ -1786,6 +1807,27 @@ func (e ReportConnectorMode) Valid() bool {
 	}
 }
 
+// Defines values for ReportConnectorTrustPolicyAccess.
+const (
+	ReportConnectorTrustPolicyAccessNone  ReportConnectorTrustPolicyAccess = "none"
+	ReportConnectorTrustPolicyAccessRead  ReportConnectorTrustPolicyAccess = "read"
+	ReportConnectorTrustPolicyAccessWrite ReportConnectorTrustPolicyAccess = "write"
+)
+
+// Valid indicates whether the value is a known member of the ReportConnectorTrustPolicyAccess enum.
+func (e ReportConnectorTrustPolicyAccess) Valid() bool {
+	switch e {
+	case ReportConnectorTrustPolicyAccessNone:
+		return true
+	case ReportConnectorTrustPolicyAccessRead:
+		return true
+	case ReportConnectorTrustPolicyAccessWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportedObjectKind.
 const (
 	ReportedObjectKindBot            ReportedObjectKind = "Bot"
@@ -2462,10 +2504,10 @@ type BotPluginWrite struct {
 type BotPlugins struct {
 	Plugins []BotPlugin `json:"plugins"`
 
-	// PluginsSupported Whether the cluster of the bot's place is known to carry interface 1 release 0.15.0, whose definitions name `spec.plugins` and `spec.workspaceRestart` (bot ADR 0098). A cluster with older definitions refuses a Bot naming either (SCH-3), so where this is false garam writes neither: setting a plugin, asking a restart, and saving a declaration that names either are refused 409 `plugins_unsupported`, and a screen turns installing off. Setting an empty list, which names no plugin, is still taken.
+	// PluginsSupported Whether the cluster of the bot's place is known to carry interface 1 release 0.15.0, whose definitions name `spec.plugins` and `spec.workspaceRestart` (bot ADR 0098): its latest report's `connector.definitions.release` (cluster-connection REP-12) is that or later, or, for the platform's default cluster where the report names no release, the deployment says so. A cluster with older definitions refuses a Bot naming either (SCH-3), so where this is false garam writes neither: setting a plugin, asking a restart, and saving a declaration that names either are refused 409 `plugins_unsupported`, and a screen turns installing off. Setting an empty list, which names no plugin, is still taken.
 	PluginsSupported bool `json:"pluginsSupported"`
 
-	// PluginsUnsupportedReason Why the cluster is not known to carry 0.15.0, display text. Absent where `pluginsSupported` is true.
+	// PluginsUnsupportedReason Why the cluster is not known to carry 0.15.0, display text: its definitions are of an earlier release, or it reported none. Absent where `pluginsSupported` is true.
 	PluginsUnsupportedReason *string `json:"pluginsUnsupportedReason,omitempty"`
 
 	// RestartRequired Whether a plugin is `RestartRequired` in a workspace and no restart was asked since the latest one observed.
@@ -3768,6 +3810,24 @@ type InstanceReportView struct {
 	Report        *InstanceReport `json:"report"`
 }
 
+// InstanceTrustPolicy One instance's access to its cluster's TrustPolicy and the policy it read, as its latest report says (cluster-connection REP-13).
+type InstanceTrustPolicy struct {
+	// Access The connector's right on its cluster's TrustPolicy; `none` where its report does not say.
+	Access InstanceTrustPolicyAccess `json:"access"`
+
+	// Instance The instance's GRN.
+	Instance string `json:"instance"`
+
+	// Name The instance's name.
+	Name string `json:"name"`
+
+	// TrustPolicy The cluster's policy as the connector read it, display data. Absent where the access is `none` or the cluster holds none.
+	TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
+}
+
+// InstanceTrustPolicyAccess The connector's right on its cluster's TrustPolicy; `none` where its report does not say.
+type InstanceTrustPolicyAccess string
+
 // Invitation defines model for Invitation.
 type Invitation struct {
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -5017,16 +5077,31 @@ type RegistryType struct {
 // ReportConnector defines model for ReportConnector.
 type ReportConnector struct {
 	// ClaimedElsewhere The watched namespaces another release holds, or none does.
-	ClaimedElsewhere *[]string           `json:"claimedElsewhere,omitempty"`
-	Mode             ReportConnectorMode `json:"mode"`
+	ClaimedElsewhere *[]string `json:"claimedElsewhere,omitempty"`
+
+	// Definitions The cluster's definitions of interface 1 (cluster-connection REP-12). Absent where the connector could not read the release of all four declared kinds; garam then does not know the cluster's release.
+	Definitions *struct {
+		// Release The lowest release of interface 1's v1alpha1 the definitions of the declared kinds carry. garam writes a Bot's `spec.plugins` and `spec.workspaceRestart` to the instance only where it is 0.15.0 or later.
+		Release string `json:"release"`
+	} `json:"definitions,omitempty"`
+	Mode ReportConnectorMode `json:"mode"`
 
 	// Namespaces The namespaces the connector acts in.
 	Namespaces []string `json:"namespaces"`
-	Version    string   `json:"version"`
+
+	// TrustPolicy The cluster's TrustPolicy named default, as the connector read it, where `trustPolicyAccess` is `read` or `write` and the cluster holds one. Display data: the policy in force, set by the cluster's operator, never the organization's setting.
+	TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
+
+	// TrustPolicyAccess The right the connector's installer gave it on its cluster's TrustPolicy (cluster-connection REP-13). A report without it, an older connector's among them, is answered as `none`. Only where it is `write` does the connector make its cluster's policy hold the organization's trusted signers (`putTrustPolicy`).
+	TrustPolicyAccess *ReportConnectorTrustPolicyAccess `json:"trustPolicyAccess,omitempty"`
+	Version           string                            `json:"version"`
 }
 
 // ReportConnectorMode defines model for ReportConnector.Mode.
 type ReportConnectorMode string
+
+// ReportConnectorTrustPolicyAccess The right the connector's installer gave it on its cluster's TrustPolicy (cluster-connection REP-13). A report without it, an older connector's among them, is answered as `none`. Only where it is `write` does the connector make its cluster's policy hold the organization's trusted signers (`putTrustPolicy`).
+type ReportConnectorTrustPolicyAccess string
 
 // ReportedObject One object of a declared kind the connector reported. A cluster-owned one is shown read-only, with the cluster as its source.
 type ReportedObject struct {
@@ -5243,6 +5318,45 @@ type TokenExchangeResponse struct {
 
 // TokenExchangeResponseIssuedTokenType defines model for TokenExchangeResponse.IssuedTokenType.
 type TokenExchangeResponseIssuedTokenType string
+
+// TrustPolicySpec Trusted signers of workspace plugins and images, in the form of the spec of mvmd's cluster-scoped TrustPolicy (mvmd.garam.sh/v1alpha1) named default, and whether a signature is required (cluster-connection DECL-17). Keys, certificates and identities are public; it holds no secret.
+type TrustPolicySpec struct {
+	Cosign *struct {
+		// Identities Keyless signers, a Fulcio certificate's issuer and subject, each exact or a regular expression.
+		Identities *[]struct {
+			Issuer        *string `json:"issuer,omitempty"`
+			IssuerRegExp  *string `json:"issuerRegExp,omitempty"`
+			Subject       *string `json:"subject,omitempty"`
+			SubjectRegExp *string `json:"subjectRegExp,omitempty"`
+		} `json:"identities,omitempty"`
+
+		// PublicKeys PEM public keys, each trusted alone.
+		PublicKeys *[]string `json:"publicKeys,omitempty"`
+
+		// TrustedRoot A Sigstore trusted root in JSON; absent means the public-good root.
+		TrustedRoot *string `json:"trustedRoot,omitempty"`
+	} `json:"cosign,omitempty"`
+	Notation *struct {
+		// Certificates PEM certificates a signature's chain must reach.
+		Certificates *[]string `json:"certificates,omitempty"`
+
+		// Identities "*" or "x509.subject: <distinguished name>".
+		Identities *[]string `json:"identities,omitempty"`
+	} `json:"notation,omitempty"`
+	RequireSignature *bool `json:"requireSignature,omitempty"`
+}
+
+// TrustPolicyView An organization's trusted signers and, for each of its instances, whether the organization's setting reaches that instance's cluster.
+type TrustPolicyView struct {
+	// Editable Whether an instance of the organization last reported `trustPolicyAccess` `write`, so the setting reaches a cluster. A screen offers editing only where it is true; elsewhere it shows each cluster's policy as set by the cluster's operator.
+	Editable bool `json:"editable"`
+
+	// Instances The organization's instances that have reported, each as its latest report says.
+	Instances []InstanceTrustPolicy `json:"instances"`
+
+	// TrustPolicy The organization's trusted signers; null where it keeps none.
+	TrustPolicy *TrustPolicySpec `json:"trustPolicy"`
+}
 
 // User defines model for User.
 type User struct {
@@ -6081,6 +6195,9 @@ type ReviseBotSoulJSONRequestBody = BotSoul
 // TransferOrgOwnershipJSONRequestBody defines body for TransferOrgOwnership for application/json ContentType.
 type TransferOrgOwnershipJSONRequestBody = OwnershipTransfer
 
+// PutTrustPolicyJSONRequestBody defines body for PutTrustPolicy for application/json ContentType.
+type PutTrustPolicyJSONRequestBody = TrustPolicySpec
+
 // GiveWorkJSONRequestBody defines body for GiveWork for application/json ContentType.
 type GiveWorkJSONRequestBody = WorkDraft
 
@@ -6851,6 +6968,15 @@ type ServerInterface interface {
 	// TransferOrgOwnership Hand the caller's ownership to another member. Requires `iam:org.delete`.
 	// (POST /v1/orgs/{org}/transfer-ownership)
 	TransferOrgOwnership(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteTrustPolicy Stop keeping trusted signers for the organization's clusters. Requires the `owner` or `admin` role.
+	// (DELETE /v1/orgs/{org}/trust-policy)
+	DeleteTrustPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// GetTrustPolicy Read the organization's trusted signers and what each of its clusters reports of its own. Requires the `member` role.
+	// (GET /v1/orgs/{org}/trust-policy)
+	GetTrustPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// PutTrustPolicy Set or replace the organization's trusted signers. Requires the `owner` or `admin` role.
+	// (PUT /v1/orgs/{org}/trust-policy)
+	PutTrustPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// ListWorkItems List what a member or bot has been given. Requires `iam:work.read`.
 	// (GET /v1/orgs/{org}/work-items)
 	ListWorkItems(w http.ResponseWriter, r *http.Request, org Org, params ListWorkItemsParams)
@@ -16064,6 +16190,84 @@ func (siw *ServerInterfaceWrapper) TransferOrgOwnership(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteTrustPolicy operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTrustPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTrustPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTrustPolicy operation middleware
+func (siw *ServerInterfaceWrapper) GetTrustPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTrustPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTrustPolicy operation middleware
+func (siw *ServerInterfaceWrapper) PutTrustPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTrustPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWorkItems operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkItems(w http.ResponseWriter, r *http.Request) {
 
@@ -16791,6 +16995,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials", wrapper.ListPluginRegistryCredentials)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.DeletePluginRegistryCredential)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/plugin-registry-credentials/{registryHost}", wrapper.PutPluginRegistryCredential)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.DeleteTrustPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.GetTrustPolicy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/trust-policy", wrapper.PutTrustPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-usage", wrapper.GetBotUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/start", wrapper.StartBotWorkspace)

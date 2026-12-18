@@ -53,8 +53,20 @@ func reportToAPI(kept bot.KeptReport, contact *time.Time) apigen.InstanceReportV
 		Declarations: make([]apigen.DeclarationOutcome, 0, len(r.Declarations)),
 		Objects:      make([]apigen.ReportedObject, 0, len(r.Objects)),
 	}
+	if r.Connector.Definitions != nil {
+		out.Connector.Definitions = &struct {
+			Release string `json:"release"`
+		}{Release: r.Connector.Definitions.Release}
+	}
 	if r.Connector.ClaimedElsewhere != nil {
 		out.Connector.ClaimedElsewhere = &r.Connector.ClaimedElsewhere
+	}
+	access := apigen.ReportConnectorTrustPolicyAccess(r.Connector.Access())
+	out.Connector.TrustPolicyAccess = &access
+	if r.Connector.TrustPolicy != nil {
+		// Display data (REP-9): a policy that does not read as a spec
+		// is left out rather than refused.
+		out.Connector.TrustPolicy, _ = trustPolicySpecToAPI(r.Connector.TrustPolicy)
 	}
 	for _, o := range r.Declarations {
 		out.Declarations = append(out.Declarations, apigen.DeclarationOutcome{

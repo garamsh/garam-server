@@ -155,6 +155,8 @@ var feedClassification = map[string]string{
 	"putPluginReferences":                  "writes plugin_references, which feeds nothing",
 	"putPluginRegistryCredential":          "writes plugin_registry_credentials, which feeds nothing",
 	"deletePluginRegistryCredential":       "writes plugin_registry_credentials, which feeds nothing",
+	"putTrustPolicy":                       "writes org_trust_policies, which feeds nothing",
+	"deleteTrustPolicy":                    "writes org_trust_policies, which feeds nothing",
 	"createInvitation":                     "writes invitations", "revokeInvitation": "writes invitations",
 	// The relayed writes (ADR-0169): the service stores in the call.
 	"createIamPolicy": relayed, "createIamPolicyVersion": relayed,
