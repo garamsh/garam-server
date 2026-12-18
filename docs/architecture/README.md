@@ -966,7 +966,9 @@ ADRs:
   credential and tokens, and the tokens it mints for the bots it
   holds, are built with their per-request revocation (G1a, G1b), and
   the rest lands in the steps of
-  `docs/plans/2026-10-09-machine-identity-migration.md`
+  `docs/plans/2026-10-09-machine-identity-migration.md`; its server TLS
+  alone and retirement of client certificates are superseded by 0337
+  for a program inside our servers
 - [0101](./adr/0101-garam-signs-every-message-it-delivers-and-the-agent-verifies-it-alone.md)
   — garam signs each message at every hand-out with an ES256 JWS beside
   the content, binding issuer, sender, audience, organization, message
@@ -985,7 +987,8 @@ ADRs:
   token transport, fencing and existing cohorts. 0101 is unchanged. The
   Operator shared-secret cohort and its removal gate are superseded by
   0117, and the certificate path's removal gate by 0118; its one
-  accepted `aud` is superseded in part by 0214.
+  accepted `aud` is superseded in part by 0214. Its server TLS alone
+  is superseded by 0337 for a program inside our servers.
 - [0103](./adr/0103-the-console-has-one-design-system-and-asks-the-server-what-a-caller-may-do.md)
   — the console is built on one design system: principles, oklch
   tokens in light and dark, Pretendard Variable and Geist Mono, a
@@ -1246,7 +1249,8 @@ ADRs:
   the audience `policy` and at most five minutes to live, verified
   offline against a JWKS file of one or two RS256 keys; an owner writes
   entities through `ApplyEntityChanges`, whose per-entity sequence makes
-  a replayed or reordered delivery a no-op (#1689)
+  a replayed or reordered delivery a no-op (#1689); the token the
+  platform presents for its own calls is superseded by 0337
 - [0139](./adr/0139-an-open-cowork-websocket-is-asked-again-within-a-stated-bound.md)
   — an open cowork WebSocket asks the platform again every 30 seconds
   and closes within 40 of a refusal, with a code the client reads; a
@@ -1753,7 +1757,8 @@ ADRs:
   0129 (decision 1's principal and decision 5's three operations) and
   0189 (decision 2's actor), and reads 0185's "every cluster" as every
   connector; decision 6's manifest check and its list and decision 10's
-  "last contact" superseded by 0193
+  "last contact" superseded by 0193; decision 5's app key, for a
+  platform app running inside our servers, superseded by 0337
 - [0193](./adr/0193-the-floor-is-held-in-an-apps-requested-set-and-not-in-the-schema-and-an-instances-last-contact-stays-the-app-systems.md)
   — the floor of ADR-0192 decision 6 is held where an app's requested
   actions are checked, refusing an action of it whatever principals
@@ -2639,3 +2644,18 @@ ADRs:
   assignee answers by default, the writer where it is assigned to no
   one; mine is unchanged; supersedes 0294 decision 2 and 0295
   decision 6 in part; accepted (#2916)
+- [0337](./adr/0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
+  — `serve api`, `serve machine`, the policy service and codehub as we
+  run it authenticate each other by mutual TLS with X.509-SVIDs whose
+  one URI SAN is `spiffe://<trust domain>/ns/<namespace>/sa/<service account>`,
+  one trust domain per deployment (`garam.sh` in production);
+  cert-manager issues a 24-hour SVID per program from a CA dedicated to
+  the trust domain and trust-manager publishes the bundle, every
+  program reading both again on change; a call that speaks for a
+  subject still carries the issuer's token; the platform's own token
+  to the policy service and codehub's deployment key go, codehub
+  reaching the token endpoint by RFC 8705 `tls_client_auth`; callers
+  outside our servers, organizations' connectors included, keep
+  registered keys and short tokens (0184, 0192); words and settings
+  follow mvmd ADR 0125; supersedes in part 0100, 0102, 0138 and 0192
+  decision 5; accepted, unbuilt (garam#2955)
