@@ -88,6 +88,39 @@ local Postgres (ADR-0092).
 `platform/tests/testprincipal/README.md` is its contract and invocation,
 the test image's included.
 
+## Signing a client in by the authorization code
+
+garam's issuer signs its registered clients in by OpenID Connect's
+authorization code with PKCE (garam ADR 0339), which replaces the
+handoff above once the site and the console move to it (#3107) and the
+desktop app does (#3108). `platform/internal/identity/code_flow.go`
+holds the flow; `GARAM_IDENTITY_CLIENTS` the clients
+([deployment-contract.md](./deployment-contract.md) §The identity
+issuer is off until it is named).
+
+- **Authorization.** `GET /oauth/authorize` under the issuer, which is
+  the site's origin with `/api`, so it reads the site's `garam_session`
+  cookie and never a bearer. With no session it redirects to the
+  site's `/login?continue=` and the request; with one, to the client's
+  redirect URI with `code`, `state` and `iss`. `S256` is required; an
+  unknown client or a redirect URI the client did not register is
+  answered 400 and never redirected.
+- **The code.** `oauth_authorization_codes` holds its hash with the
+  client, the redirect URI, the challenge, the nonce and the sign-in,
+  for `AuthorizationCodeTTL`, a minute. The token request deletes the
+  row before comparing anything, so a code buys one answer and a
+  wrong verifier spends it.
+- **What it opens.** A `web` client's session is one more session of
+  the sign-in (`sessions.handed_off_from`), ending with it, as a
+  handed-off one does, with no refresh token. A `native` client's is a
+  session of kind `cli`, named for the client, with the CLI's token
+  lifetimes, refreshed at `POST /oauth/token` under `refresh_token`.
+- **What it answers.** `access_token` is the session's token. The ID
+  token is RS256 under the issuer's key: `aud` the client, `sid` the
+  session opened, `auth_time` the sign-in's time and the request's
+  `nonce`. `GET` or `POST /oauth/userinfo` answers `sub` and `name`
+  for any live session's token presented as a bearer.
+
 ## Sign in with Apple
 
 Apple is a provider with three differences, each decided in ADR-0235.

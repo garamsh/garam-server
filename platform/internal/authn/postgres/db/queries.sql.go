@@ -204,6 +204,49 @@ func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, 
 	return i, err
 }
 
+const issueAuthorizationCode = `-- name: IssueAuthorizationCode :execrows
+WITH pruned AS (
+    DELETE FROM oauth_authorization_codes WHERE expires_at <= now()
+)
+INSERT INTO oauth_authorization_codes (code_hash, session_id, client_id, redirect_uri, code_challenge, nonce, scope, expires_at)
+SELECT $1, coalesce(s.handed_off_from, s.id), $2, $3,
+       $4, $5, $6, $7
+FROM sessions s
+WHERE s.token_hash = $8 AND s.expires_at > now() AND s.kind = 'browser'
+`
+
+type IssueAuthorizationCodeParams struct {
+	CodeHash      string
+	ClientID      string
+	RedirectUri   string
+	CodeChallenge string
+	Nonce         string
+	Scope         string
+	ExpiresAt     pgtype.Timestamptz
+	TokenHash     string
+}
+
+// An authorization code is issued on a live browser session and names
+// the sign-in that session belongs to, as a handed-off session does, so
+// every session a code opens is one step from a sign-in (garam ADR
+// 0339). A token naming no live browser session writes nothing.
+func (q *Queries) IssueAuthorizationCode(ctx context.Context, arg IssueAuthorizationCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, issueAuthorizationCode,
+		arg.CodeHash,
+		arg.ClientID,
+		arg.RedirectUri,
+		arg.CodeChallenge,
+		arg.Nonce,
+		arg.Scope,
+		arg.ExpiresAt,
+		arg.TokenHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const issueDeviceAuthorization = `-- name: IssueDeviceAuthorization :execrows
 WITH pruned AS (
     DELETE FROM device_authorizations WHERE expires_at <= now() - interval '1 hour'
@@ -384,6 +427,40 @@ func (q *Queries) LockDeviceAuthorization(ctx context.Context, deviceCodeHash st
 	return i, err
 }
 
+const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, handed_off_from)
+SELECT $1, s.user_grn, $2, s.expires_at, s.id
+FROM sessions s
+WHERE s.id = $3 AND s.expires_at > now()
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, handed_off_from
+`
+
+type OpenSessionOfSignInParams struct {
+	TokenHash string
+	CreatedAt pgtype.Timestamptz
+	SignIn    pgtype.UUID
+}
+
+// A web client's session is one more session of the sign-in, ending
+// with it, as a handed-off session does.
+func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSignInParams) (Session, error) {
+	row := q.db.QueryRow(ctx, openSessionOfSignIn, arg.TokenHash, arg.CreatedAt, arg.SignIn)
+	var i Session
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserGrn,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ID,
+		&i.Kind,
+		&i.Name,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
+		&i.HandedOffFrom,
+	)
+	return i, err
+}
+
 const recordPasswordAttempt = `-- name: RecordPasswordAttempt :execrows
 WITH pruned AS (
     DELETE FROM password_attempts WHERE expires_at <= now()
@@ -548,6 +625,48 @@ func (q *Queries) RevokeUserSession(ctx context.Context, arg RevokeUserSessionPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const spendAuthorizationCode = `-- name: SpendAuthorizationCode :one
+WITH spent AS (
+    DELETE FROM oauth_authorization_codes
+    WHERE code_hash = $1 AND expires_at > now()
+    RETURNING session_id, client_id, redirect_uri, code_challenge, nonce, scope
+)
+SELECT spent.session_id, spent.client_id, spent.redirect_uri, spent.code_challenge, spent.nonce, spent.scope,
+       s.user_grn, s.created_at AS signed_in_at
+FROM spent JOIN sessions s ON s.id = spent.session_id
+WHERE s.expires_at > now()
+`
+
+type SpendAuthorizationCodeRow struct {
+	SessionID     pgtype.UUID
+	ClientID      string
+	RedirectUri   string
+	CodeChallenge string
+	Nonce         string
+	Scope         string
+	UserGrn       string
+	SignedInAt    pgtype.Timestamptz
+}
+
+// Spending deletes the code and reads the sign-in it names in one
+// statement, so two token requests racing on one code spend it once.
+// A code whose sign-in has lapsed is spent and answers nothing.
+func (q *Queries) SpendAuthorizationCode(ctx context.Context, codeHash string) (SpendAuthorizationCodeRow, error) {
+	row := q.db.QueryRow(ctx, spendAuthorizationCode, codeHash)
+	var i SpendAuthorizationCodeRow
+	err := row.Scan(
+		&i.SessionID,
+		&i.ClientID,
+		&i.RedirectUri,
+		&i.CodeChallenge,
+		&i.Nonce,
+		&i.Scope,
+		&i.UserGrn,
+		&i.SignedInAt,
+	)
+	return i, err
 }
 
 const touchDeviceAuthorization = `-- name: TouchDeviceAuthorization :exec

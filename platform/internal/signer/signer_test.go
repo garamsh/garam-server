@@ -303,3 +303,23 @@ func TestSignDelegated_CarriesTheActorForUpToAnHour(t *testing.T) {
 		})
 	}
 }
+
+func TestSign_AnIDTokenCarriesAuthTimeAndNonceOnlyWhereSet(t *testing.T) {
+	key := newKey(t)
+	plain, err := key.Sign(claims())
+	require.NoError(t, err)
+	assert.NotContains(t, members(t, plain, 1), "auth_time")
+	assert.NotContains(t, members(t, plain, 1), "nonce")
+
+	c := claims()
+	c.AuthTime, c.Nonce = issuedAt.Add(-time.Hour), "n-1"
+	token, err := key.Sign(c)
+	require.NoError(t, err)
+	body := members(t, token, 1)
+	assert.InDelta(t, float64(issuedAt.Add(-time.Hour).Unix()), body["auth_time"], 0)
+	assert.Equal(t, "n-1", body["nonce"])
+	read, err := key.Verify(token, issuedAt.Add(time.Second))
+	require.NoError(t, err)
+	assert.True(t, read.AuthTime.Equal(c.AuthTime))
+	assert.Equal(t, "n-1", read.Nonce)
+}

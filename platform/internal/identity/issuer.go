@@ -1,10 +1,13 @@
 // Package identity is garam as an OIDC issuer (ADR-0141): the
 // discovery document and key set it publishes, the RFC 8693 exchange
-// of a CLI session's access token for a signed token, and the RFC 7662
-// introspection a service asks of one. It holds no state of its own.
-// What a token vouches for is the session row it names by `sid`, so
-// revoking the session is deleting the row, and the next exchange is
-// refused and the next introspection answers inactive.
+// of a CLI session's access token for a signed token, the RFC 7662
+// introspection a service asks of one, and the authorization code flow
+// with PKCE its registered clients sign in by (garam ADR 0339). The
+// sessions and codes it reads and opens are the sign-in domain's, kept
+// through the stores it is given. What a token vouches for is the
+// session row it names by `sid`, so revoking the session is deleting
+// the row, and the next exchange is refused and the next introspection
+// answers inactive.
 package identity
 
 import (
@@ -93,7 +96,8 @@ func ParseIssuer(raw string) (string, error) {
 
 // ClaimsSupported are the claims a token of the issuer may carry, as
 // the discovery document lists them (ADR-0334).
-var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act"}
+var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act",
+	"auth_time", "nonce", "name"}
 
 // ErrSameKey is a second key that is the signing key itself.
 var ErrSameKey = errorx.New(errorx.KindInvalidArgument,
@@ -115,6 +119,9 @@ type Issuer struct {
 	// jwksBoth is the set while the second key is published: the
 	// signing key first, then the second.
 	jwksBoth []byte
+	// flow is the authorization code flow, nil where no client is
+	// registered (garam ADR 0339).
+	flow *codeFlow
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
@@ -156,14 +163,20 @@ func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() tim
 	}
 	discovery, err := json.Marshal(discoveryDocument{
 		Issuer:                           issuer,
+		AuthorizationEndpoint:            issuer + AuthorizePath,
 		JWKSURI:                          issuer + JWKSPath,
 		TokenEndpoint:                    issuer + TokenPath,
-		GrantTypesSupported:              []string{GrantTypeTokenExchange},
-		ResponseTypesSupported:           []string{},
+		UserInfoEndpoint:                 issuer + UserInfoPath,
+		GrantTypesSupported:              []string{GrantTypeAuthorizationCode, GrantTypeRefreshToken, GrantTypeTokenExchange},
+		ResponseTypesSupported:           []string{"code"},
+		ResponseModesSupported:           []string{"query"},
+		ScopesSupported:                  []string{ScopeOpenID, ScopeProfile},
+		CodeChallengeMethodsSupported:    []string{"S256"},
 		SubjectTypesSupported:            []string{"public"},
 		IDTokenSigningAlgValuesSupported: []string{"RS256"},
 		TokenEndpointAuthMethods:         []string{"none"},
 		ClaimsSupported:                  ClaimsSupported,
+		IssParameterSupported:            true,
 	})
 	if err != nil {
 		return nil, errorx.Wrap(err, "identity: encode discovery document", errorx.KindInternal)
@@ -175,14 +188,20 @@ func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() tim
 // discoveryDocument is the body served at the discovery path.
 type discoveryDocument struct {
 	Issuer                           string   `json:"issuer"`
+	AuthorizationEndpoint            string   `json:"authorization_endpoint"`
 	JWKSURI                          string   `json:"jwks_uri"`
 	TokenEndpoint                    string   `json:"token_endpoint"`
+	UserInfoEndpoint                 string   `json:"userinfo_endpoint"`
 	GrantTypesSupported              []string `json:"grant_types_supported"`
 	ResponseTypesSupported           []string `json:"response_types_supported"`
+	ResponseModesSupported           []string `json:"response_modes_supported"`
+	ScopesSupported                  []string `json:"scopes_supported"`
+	CodeChallengeMethodsSupported    []string `json:"code_challenge_methods_supported"`
 	SubjectTypesSupported            []string `json:"subject_types_supported"`
 	IDTokenSigningAlgValuesSupported []string `json:"id_token_signing_alg_values_supported"`
 	TokenEndpointAuthMethods         []string `json:"token_endpoint_auth_methods_supported"`
 	ClaimsSupported                  []string `json:"claims_supported"`
+	IssParameterSupported            bool     `json:"authorization_response_iss_parameter_supported"`
 }
 
 // Discovery is the discovery document, ready to serve.

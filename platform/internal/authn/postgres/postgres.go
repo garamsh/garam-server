@@ -455,3 +455,101 @@ func (s *DeviceStore) redeem(ctx context.Context, q *db.Queries, row db.LockDevi
 	return &authn.Session{User: user, CreatedAt: now, ExpiresAt: tokens.AccessExpiresAt, Kind: authn.SessionCLI,
 		Name: row.ClientName.String, RefreshExpiresAt: tokens.RefreshExpiresAt}, nil
 }
+
+// AuthorizationCodeStore implements AuthorizationCodeStore against
+// PostgreSQL. Only a code's hash is persisted.
+type AuthorizationCodeStore struct {
+	q *db.Queries
+}
+
+// Compile-time check that AuthorizationCodeStore satisfies
+// AuthorizationCodeStore.
+var _ authn.AuthorizationCodeStore = (*AuthorizationCodeStore)(nil)
+
+// NewAuthorizationCodeStore constructs a Postgres-backed
+// AuthorizationCodeStore.
+func NewAuthorizationCodeStore(pool *pgxpool.Pool) *AuthorizationCodeStore {
+	return &AuthorizationCodeStore{q: db.New(pool)}
+}
+
+// Issue records code for the sign-in the raw token's live browser
+// session belongs to.
+func (s *AuthorizationCodeStore) Issue(ctx context.Context, token, code string, grant authn.AuthorizationCode,
+	ttl time.Duration) error {
+	issued, err := s.q.IssueAuthorizationCode(ctx, db.IssueAuthorizationCodeParams{
+		CodeHash:      authn.HashToken(code),
+		ClientID:      grant.ClientID,
+		RedirectUri:   grant.RedirectURI,
+		CodeChallenge: grant.CodeChallenge,
+		Nonce:         grant.Nonce,
+		Scope:         grant.Scope,
+		ExpiresAt:     pgxtype.Timestamptz(time.Now().Add(ttl)),
+		TokenHash:     authn.HashToken(token),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "issue authorization code", nil, nil)
+	}
+	if issued == 0 {
+		return authn.ErrSessionNotFound
+	}
+	return nil
+}
+
+// Spend deletes a live code and answers it. The statement is the whole
+// decision: two token requests racing on one code, one row deleted, so
+// only one of them is answered.
+func (s *AuthorizationCodeStore) Spend(ctx context.Context, code string) (*authn.SpentCode, error) {
+	row, err := s.q.SpendAuthorizationCode(ctx, authn.HashToken(code))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "spend authorization code", authn.ErrAuthorizationCodeNotLive, nil)
+	}
+	user, err := grn.Parse(row.UserGrn)
+	if err != nil {
+		return nil, errorx.Wrap(err, "authorization code user grn", errorx.KindInternal)
+	}
+	return &authn.SpentCode{
+		AuthorizationCode: authn.AuthorizationCode{ClientID: row.ClientID, RedirectURI: row.RedirectUri,
+			CodeChallenge: row.CodeChallenge, Nonce: row.Nonce, Scope: row.Scope},
+		SignIn:     uuid.UUID(row.SessionID.Bytes).String(),
+		User:       user,
+		SignedInAt: row.SignedInAt.Time,
+	}, nil
+}
+
+// OpenOfSignIn stores a browser session ending with the sign-in.
+func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token string) (*authn.Session, error) {
+	parsed, err := uuid.Parse(signIn)
+	if err != nil {
+		return nil, authn.ErrSessionNotFound
+	}
+	row, err := s.q.OpenSessionOfSignIn(ctx, db.OpenSessionOfSignInParams{
+		TokenHash: authn.HashToken(token),
+		CreatedAt: pgxtype.Timestamptz(time.Now()),
+		SignIn:    pgtype.UUID{Bytes: parsed, Valid: true},
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "open session of sign-in", authn.ErrSessionNotFound, nil)
+	}
+	return rowToSession(row)
+}
+
+// OpenCLI stores a CLI session of user and reads it back for its id.
+func (s *AuthorizationCodeStore) OpenCLI(ctx context.Context, user grn.GRN, name string,
+	tokens authn.CLITokens) (*authn.Session, error) {
+	if err := s.q.CreateCLISession(ctx, db.CreateCLISessionParams{
+		TokenHash:        authn.HashToken(tokens.Access),
+		UserGrn:          user.String(),
+		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
+		ExpiresAt:        pgxtype.Timestamptz(tokens.AccessExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(tokens.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(tokens.RefreshExpiresAt),
+		Name:             pgtype.Text{String: name, Valid: name != ""},
+	}); err != nil {
+		return nil, pgxerr.Classify(err, "open cli session", nil, nil)
+	}
+	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read cli session", authn.ErrSessionNotFound, nil)
+	}
+	return rowToSession(row)
+}

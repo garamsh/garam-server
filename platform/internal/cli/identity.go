@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -24,7 +25,7 @@ import (
 // this identity and GARAM_POLICY_TOKEN_ISSUER names the same one
 // (ADR-0129 item 3): the two set and different is refused here, before
 // the key is read.
-func identityIssuer(sessions identity.Sessions, logger *slog.Logger) (*identity.Issuer, error) {
+func identityIssuer(sessions identity.Sessions, logger *slog.Logger, extra ...identity.Option) (*identity.Issuer, error) {
 	raw, keyFile := envOr(envIdentityIssuer, ""), envOr(envPolicySigningKeyFile, "")
 	if raw == "" {
 		return nil, nil
@@ -57,7 +58,25 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger) (*identity.
 	if err != nil {
 		return nil, err
 	}
-	return identity.NewIssuer(issuer, key, sessions, nil, second...)
+	return identity.NewIssuer(issuer, key, sessions, nil, append(second, extra...)...)
+}
+
+// identityClients reads GARAM_IDENTITY_CLIENTS, the public clients the
+// issuer serves the authorization code flow to (garam ADR 0339), and
+// answers the option that registers them over the stores given. Unset
+// registers none, and the authorization endpoint then refuses every
+// request as an unknown client.
+func identityClients(codes authn.AuthorizationCodeStore, refresher identity.Refresher,
+	users identity.Users) ([]identity.Option, error) {
+	raw := envOr(envIdentityClients, "")
+	if raw == "" {
+		return nil, nil
+	}
+	clients, err := identity.ParseClients([]byte(raw))
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envIdentityClients))
+	}
+	return []identity.Option{identity.WithClients(clients, codes, refresher, users)}, nil
 }
 
 // identitySecondKey reads the key the issuer publishes beside its

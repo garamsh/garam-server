@@ -2,6 +2,7 @@
 
 > Status: accepted; decision 2's return path is superseded by
 > [ADR-0135](./0135-the-site-hands-a-sign-in-to-a-fixed-list-of-apps-and-cowork-shares-one-host-split-by-path.md)
+> and decisions 3 to 6, the handoff, by garam ADR 0339
 > Date: 2026-10-28
 
 ## Context
