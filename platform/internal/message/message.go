@@ -197,6 +197,11 @@ type Message struct {
 	// delivery from a repeat; the count is bounded, and a message that
 	// spends it is not handed out again.
 	Attempts int
+	// Traceparent is the W3C traceparent of the request the queue stored
+	// the message under, which a reader's work on it continues (garam
+	// ADR-0339), and empty where that request was in no trace. It is
+	// telemetry: nothing is decided by it, and no signature covers it.
+	Traceparent string
 }
 
 // New builds a message from what a sender supplied. The recipient is

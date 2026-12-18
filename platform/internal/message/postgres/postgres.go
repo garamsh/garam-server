@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
@@ -125,6 +126,7 @@ func (s *Store) Enqueue(ctx context.Context, m *message.Message, fence *message.
 			IdempotencyKey: m.IdempotencyKey,
 			Body:           pgtype.Text{String: m.Body, Valid: true},
 			Author:         string(m.Author),
+			Traceparent:    traceparentOf(ctx),
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "enqueue", nil, nil)
@@ -206,6 +208,7 @@ func insertWithinBudget(ctx context.Context, q *db.Queries, key db.MessageByKeyP
 		IdempotencyKey: m.IdempotencyKey,
 		Body:           m.Body,
 		Author:         string(m.Author),
+		Traceparent:    traceparentOf(ctx),
 		Budget:         interval(message.SubmissionBudget),
 	})
 	if err != nil {
@@ -404,11 +407,22 @@ func rowToMessage(row db.Message) (*message.Message, error) {
 		// A completed row's body is dropped, and the schema refuses the
 		// half-states, so an absent body reads as none rather than as
 		// corruption.
-		Body:      row.Body.String,
-		Author:    author,
-		CreatedAt: row.CreatedAt.Time,
-		Attempts:  int(row.Attempts),
+		Body:        row.Body.String,
+		Author:      author,
+		CreatedAt:   row.CreatedAt.Time,
+		Attempts:    int(row.Attempts),
+		Traceparent: row.Traceparent.String,
 	}, nil
+}
+
+// traceparentOf is the W3C traceparent of the span ctx carries, NULL
+// where it carries none: the trace a message stored under ctx is handed
+// out with (garam ADR-0339).
+func traceparentOf(ctx context.Context) pgtype.Text {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	value := carrier.Get("traceparent")
+	return pgtype.Text{String: value, Valid: value != ""}
 }
 
 // rowToClaim converts the row a claim just wrote. The claim columns are

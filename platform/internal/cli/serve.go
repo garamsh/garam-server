@@ -68,10 +68,11 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 
-	obs, err := newObservability(serviceAPI)
+	obs, err := newObservability(ctx, serviceAPI)
 	if err != nil {
 		return err
 	}
+	defer obs.close(ctx)
 
 	pool, err := openPool(ctx)
 	if err != nil {

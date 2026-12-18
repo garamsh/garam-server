@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -202,6 +203,39 @@ func TestBotMailbox_ResumesFromItsCursorAfterADroppedConnection(t *testing.T) {
 	assert.True(t, acknowledged)
 	status, _ = b.poll(t, base, "")
 	assert.Equal(t, http.StatusNoContent, status, "an acknowledged message is not handed out again")
+}
+
+// TestBotMailbox_HandsOutTheTraceTheMessageWasStoredUnder holds garam
+// ADR-0339: a message stored inside a request's span is handed out with
+// that span's traceparent, so the bot's task continues the request's
+// trace, and one stored in no trace is handed out with none.
+func TestBotMailbox_HandsOutTheTraceTheMessageWasStoredUnder(t *testing.T) {
+	p := pool(t)
+	bots, _ := placedBots(t, p, "reviewer")
+	b := bots[0]
+	_, sealer := keyEncryptionKey(t)
+	base := machineListener(t, p, sealer)
+	traceID, err := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	require.NoError(t, err)
+	spanID, err := trace.SpanIDFromHex("00f067aa0ba902b7")
+	require.NoError(t, err)
+	posting := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
+	}))
+	m, err := message.New(b.g, grnOf("bot", "sender"), "key-traced", "traced")
+	require.NoError(t, err)
+	_, err = messagepg.New(p).Enqueue(posting, m, nil)
+	require.NoError(t, err)
+	sendTo(t, p, b.g, "key-untraced", "untraced")
+
+	status, traced := b.poll(t, base, "")
+	require.Equal(t, http.StatusOK, status)
+	require.NotNil(t, traced.Message.Traceparent, "the message is handed out with no trace")
+	assert.Equal(t, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", *traced.Message.Traceparent)
+
+	status, untraced := b.poll(t, base, traced.Cursor)
+	require.Equal(t, http.StatusOK, status)
+	assert.Nil(t, untraced.Message.Traceparent, "a message stored in no trace is handed out with one")
 }
 
 // ack is b's acknowledgement of cursor on its own mailbox.

@@ -308,5 +308,15 @@ func messageBody(m *message.Message) machinegen.Message {
 		Body:           m.Body,
 		CreatedAt:      m.CreatedAt,
 		Standing:       machinegen.MessageStanding(m.Standing()),
+		Traceparent:    traceparentField(m.Traceparent),
 	}
+}
+
+// traceparentField is a message's traceparent as the spec's optional
+// field: absent where the message was stored in no trace.
+func traceparentField(traceparent string) *string {
+	if traceparent == "" {
+		return nil
+	}
+	return &traceparent
 }

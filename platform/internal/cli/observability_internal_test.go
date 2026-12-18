@@ -758,7 +758,7 @@ func TestNewLogger_JoinsAHandlersLineToTheRequestItRanIn(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(restore) })
 	// The tracer provider is what mints the span the ids come from, and
 	// newObservability is what installs it.
-	_, err := newObservability("garam-test")
+	_, err := newObservability(t.Context(), "garam-test")
 	require.NoError(t, err)
 
 	var out lines
