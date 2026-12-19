@@ -1037,17 +1037,19 @@ covered and fails when a count is zero:
   of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
   policy Service with `clusterIP: None`.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
-  names the signing key's Secret for api and machine alike and Sign in
-  with Apple's key for api, read for how a Secret's files reach the
-  process as files it owns, in each of the five copies the chart makes:
-  the machine listener's key material and the policy service's pair,
-  installed 0600, the signing key of api and machine, and the Apple key
-  of api, installed 0400. Each is made by an init container
+  names the signing key's Secret for api and machine alike, Sign in
+  with Apple's key and the plugin registry credential key for api, and
+  the app connections' files and live channel SVID for both, read for
+  how a Secret's files reach the process as files it owns, in each of
+  the ten copies the chart makes: the machine listener's key material
+  and the policy service's pair, installed 0600, the signing key, the
+  app connections' files and the SVID of api and machine, and the Apple
+  key and the registry credential key of api, installed 0400. Each is made by an init container
   that sets no `runAsUser` of its own, so the file is owned by the
   pod's account, in a pod that names a non-root `runAsUser` and an
   `fsGroup`, onto a memory-backed directory the process mounts
-  read-only; the signing key's and the Apple key's process also reads
-  the path the copy wrote.
+  read-only; the process of each copy with a file also reads the path
+  the copy wrote.
 - `chart-key-material` — `cluster/key-material-test.sh`, which runs
   `cluster/key-material.sh` (§Producing the Secrets for a cluster)
   against a throwaway directory and holds the files it writes, their
@@ -1131,7 +1133,7 @@ what each is complete over is recorded here rather than inferred.
   whether a drain is refused, is not read, and a Node count the cluster
   lacks passes it.
 - `chart-owner-files` is complete over **the mode, owner and directory
-  of the five copies** as the render states them:
+  of the ten copies** as the render states them:
   the mode is what the copy's command installs and the owner is the
   account the copy runs as. It reads no running pod, so a runtime that
   ignored `fsGroup` would pass it.

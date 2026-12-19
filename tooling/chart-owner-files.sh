@@ -2,7 +2,9 @@
 # chart-owner-files reads off the render how a Secret's files reach the
 # process that reads them as files it owns: the machine listener's key
 # material, the policy service's pair, the token signing key of the api
-# and the machine listener, and the api's Sign in with Apple key. The
+# and the machine listener, the api's Sign in with Apple key and plugin
+# registry credential key, the app connections' files of the api and the
+# machine listener, and the live channel SVID of both. The
 # process refuses a key file it does not own or that any group or other
 # bit is set on (ADR-0015), and a refusal of that kind arrives at the
 # pod's start, one deploy after a render that looked right.
@@ -23,7 +25,7 @@
 # names the signing key's Secret for both workloads.
 
 set -e
-echo "chart-owner-files: key material, policy pair, signing key and Apple key, from $CHART_FULL_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
+echo "chart-owner-files: key material, policy pair, signing key, Apple key, registry credential key, app connections and live channel SVID, from $CHART_FULL_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 $HELM template garam "$CHART_DIR" --values "$CHART_FULL_VALUES" >"$out/raw"
@@ -74,4 +76,9 @@ copy policy tls 0600 /run/garam/policy-tls
 copy api policy-signing 0400 /run/garam/policy-signing signing.pem
 copy machine policy-signing 0400 /run/garam/policy-signing signing.pem
 copy api apple-signin 0400 /run/garam/apple-signin AuthKey.p8 APPLE_PRIVATE_KEY_FILE
-test "$checked" -eq 5 || { echo "chart-owner-files: $checked copies read, expected 5"; exit 1; }
+copy api plugin-registry-key 0400 /run/garam/plugin-registry-key plugin-registry-kek.hex GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE
+copy api connections 0400 /run/garam/connections connection-kek.hex GARAM_CONNECTION_KEY_FILE
+copy machine connections 0400 /run/garam/connections connection-kek.hex GARAM_CONNECTION_KEY_FILE
+copy api spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
+copy machine spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
+test "$checked" -eq 10 || { echo "chart-owner-files: $checked copies read, expected 10"; exit 1; }
