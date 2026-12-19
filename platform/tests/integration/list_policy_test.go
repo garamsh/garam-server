@@ -78,12 +78,20 @@ func (s *enforcementStack) grns(t *testing.T, path, searchKind string, cookie *h
 	require.Equal(t, http.StatusOK, status, body)
 	out := []string{}
 	if searchKind == "" {
-		var objects []struct {
-			Grn string `json:"grn"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(body), &objects))
-		for _, o := range objects {
-			out = append(out, o.Grn)
+		// A page holds its entries under the one field beside
+		// nextPageToken.
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal([]byte(body), &fields))
+		delete(fields, "nextPageToken")
+		require.Len(t, fields, 1, "a page holds one list: %s", body)
+		for _, raw := range fields {
+			var objects []struct {
+				Grn string `json:"grn"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &objects))
+			for _, o := range objects {
+				out = append(out, o.Grn)
+			}
 		}
 		return out
 	}
