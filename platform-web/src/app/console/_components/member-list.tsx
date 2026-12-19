@@ -29,6 +29,8 @@ import {
   addMembersToTeam,
   type AddMembersToTeamState,
 } from "@/features/orgs/actions";
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
 import { InactiveButton } from "./inactive-button";
@@ -70,10 +72,11 @@ const ANY = "any";
 function columns(
   kind: MemberRow["kind"],
   addToTeam: (rows: MemberRow[]) => void,
+  t: Translate,
 ): ColumnDef<MemberRow, unknown>[] {
   const name: ColumnDef<MemberRow, unknown> = {
     id: "member",
-    header: "Name",
+    header: t("console.memberList.columnName"),
     // The identifier is searched too: names repeat and it does not.
     accessorFn: (row) => `${row.name} ${row.identifier}`,
     cell: ({ row: { original: row } }) => (
@@ -97,7 +100,10 @@ function columns(
   };
   const status: ColumnDef<MemberRow, unknown> = {
     id: "status",
-    header: kind === "person" ? "Role" : "Status",
+    header:
+      kind === "person"
+        ? t("console.memberList.columnRole")
+        : t("console.memberList.columnStatus"),
     accessorFn: (row) => row.status.label,
     cell: ({ row: { original: row } }) => (
       <div className="flex flex-col gap-0.5">
@@ -111,7 +117,7 @@ function columns(
   const agentColumns: ColumnDef<MemberRow, unknown>[] = [
     {
       id: "runs",
-      header: "Runs on",
+      header: t("console.memberList.columnRunsOn"),
       accessorFn: (row) => row.runsOn?.label ?? "",
       cell: ({ row: { original: row } }) =>
         row.runsOn ? (
@@ -122,19 +128,23 @@ function columns(
     },
     {
       id: "seen",
-      header: "Last report",
+      header: t("console.memberList.columnLastReport"),
       accessorFn: (row) => row.lastSeen ?? "",
       cell: ({ row: { original: row } }) =>
         row.lastSeen ? (
           <Time value={row.lastSeen} />
         ) : (
-          <span className="text-muted-foreground">Never</span>
+          <span className="text-muted-foreground">
+            {t("console.memberList.never")}
+          </span>
         ),
     },
   ];
   const actions: ColumnDef<MemberRow, unknown> = {
     id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
+    header: () => (
+      <span className="sr-only">{t("console.memberList.actions")}</span>
+    ),
     enableSorting: false,
     cell: ({ row: { original: row } }) => (
       <DropdownMenu>
@@ -143,17 +153,17 @@ function columns(
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={`Actions for ${row.name}`}
+            aria-label={t("console.memberList.actionsFor", { name: row.name })}
           >
             <MoreHorizontal aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link href={row.href}>Open</Link>
+            <Link href={row.href}>{t("console.memberList.open")}</Link>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => addToTeam([row])}>
-            Add to a group…
+            {t("console.memberList.addToGroupItem")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -163,10 +173,20 @@ function columns(
 }
 
 /** "Scout", "Scout and Ada", "3 members". */
-function whom(rows: readonly MemberRow[], kind: MemberRow["kind"]): string {
+function whom(
+  rows: readonly MemberRow[],
+  kind: MemberRow["kind"],
+  t: Translate,
+): string {
   if (rows.length === 1) return rows[0].name;
-  if (rows.length === 2) return `${rows[0].name} and ${rows[1].name}`;
-  return `${rows.length} ${kind === "person" ? "people" : "bots"}`;
+  if (rows.length === 2)
+    return `${rows[0].name}${t("shared.and")}${rows[1].name}`;
+  return t(
+    kind === "person"
+      ? "console.memberList.countPeople"
+      : "console.memberList.countBots",
+    { count: rows.length },
+  );
 }
 
 /** A choice made inside a dialog, carried as a form field. */
@@ -179,6 +199,7 @@ function ChoiceField({
   label: string;
   choices: Choice[];
 }) {
+  const t = useTranslator();
   const id = useId();
   const [value, setValue] = useState("");
   return (
@@ -186,7 +207,9 @@ function ChoiceField({
       <Label htmlFor={id}>{label}</Label>
       <Select value={value} onValueChange={setValue}>
         <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder={`Choose a ${name}`} />
+          <SelectValue
+            placeholder={t("console.memberList.chooseA", { name })}
+          />
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice) => (
@@ -219,13 +242,15 @@ function Refused({
   rows: readonly MemberRow[];
   refused: { member: string; message: string }[];
 }) {
+  const t = useTranslator();
   if (refused.length === 0) return null;
   return (
     <ul role="alert" className="flex flex-col gap-1 text-danger">
       {refused.map((entry) => (
         <li key={entry.member}>
-          {rows.find((row) => row.grn === entry.member)?.name ?? "A member"}:{" "}
-          {entry.message}
+          {rows.find((row) => row.grn === entry.member)?.name ??
+            t("console.memberList.aMember")}
+          : {entry.message}
         </li>
       ))}
     </ul>
@@ -254,6 +279,7 @@ export function MemberList({
   teamChoices: Choice[];
   empty: React.ReactNode;
 }) {
+  const t = useTranslator();
   const router = useRouter();
   const pathname = usePathname();
   // The rows the team dialog is open for; null while it is closed.
@@ -275,12 +301,12 @@ export function MemberList({
       clear();
     };
     return teamChoices.length === 0 ? (
-      <InactiveButton reason="No group you may add to.">
-        Add to group
+      <InactiveButton reason={t("console.memberList.noGroupToAdd")}>
+        {t("console.memberList.addToGroup")}
       </InactiveButton>
     ) : (
       <Button type="button" variant="outline" size="sm" onClick={open}>
-        Add to group
+        {t("console.memberList.addToGroup")}
       </Button>
     );
   };
@@ -290,22 +316,26 @@ export function MemberList({
   return (
     <div className="flex flex-col gap-4">
       <DataTable
-        label={kind === "person" ? "Members" : "Bots"}
-        columns={columns(kind, setAdding)}
+        label={
+          kind === "person"
+            ? t("console.memberList.tablePeople")
+            : t("console.memberList.tableBots")
+        }
+        columns={columns(kind, setAdding, t)}
         data={rows}
         getRowId={(row) => row.grn}
         empty={empty}
         filters={
           <>
             <FilterSelect
-              label="Group"
+              label={t("console.memberList.group")}
               value={filters.team}
               choices={filters.teams}
               onChange={(value) => setFilter("team", value)}
             />
             {filters.runsOn && (
               <FilterSelect
-                label="Runs on"
+                label={t("console.memberList.columnRunsOn")}
                 value={filters.runs}
                 choices={filters.runsOn}
                 onChange={(value) => setFilter("runs", value)}
@@ -313,29 +343,40 @@ export function MemberList({
             )}
           </>
         }
-        search={{ placeholder: "Filter by name or identifier" }}
-        selection={{ name: (row) => `Select ${row.name}`, actions: bulk }}
+        search={{ placeholder: t("console.memberList.search") }}
+        selection={{
+          name: (row) => t("console.memberList.select", { name: row.name }),
+          actions: bulk,
+        }}
       />
       <ActionDialog<AddMembersToTeamState>
         open={adding !== null}
         onOpenChange={(open) => !open && setAdding(null)}
-        title={`Add ${whom(target, kind)} to a group?`}
-        description={<p>Each gains what the group&apos;s policies grant.</p>}
+        title={t("console.memberList.addToGroupTitle", {
+          who: whom(target, kind, t),
+        })}
+        description={<p>{t("console.memberList.addToGroupBody")}</p>}
         action={addMembersToTeam}
         initialState={{ status: "idle" }}
         fields={{ org }}
-        confirmLabel="Add to group"
-        pendingLabel="Adding…"
+        confirmLabel={t("console.memberList.addToGroup")}
+        pendingLabel={t("console.membership.adding")}
         done={(state) => state.status === "done" && state.refused.length === 0}
         outcome={(state) =>
           state.status === "done"
-            ? `Added ${state.added === 1 ? "1 member" : `${state.added} members`}`
+            ? state.added === 1
+              ? t("console.memberList.addedOne")
+              : t("console.memberList.addedMany", { count: state.added })
             : null
         }
       >
         {(state) => (
           <>
-            <ChoiceField name="team" label="Group" choices={teamChoices} />
+            <ChoiceField
+              name="team"
+              label={t("console.memberList.group")}
+              choices={teamChoices}
+            />
             <MemberFields rows={target} />
             {state.status === "done" && (
               <Refused rows={target} refused={state.refused} />
@@ -358,6 +399,7 @@ function FilterSelect({
   choices: Choice[];
   onChange: (value: string) => void;
 }) {
+  const t = useTranslator();
   const id = useId();
   return (
     <div className="flex items-center gap-2">
@@ -369,7 +411,7 @@ function FilterSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ANY}>Any</SelectItem>
+          <SelectItem value={ANY}>{t("console.memberList.any")}</SelectItem>
           {choices.map((choice) => (
             <SelectItem key={choice.value} value={choice.value}>
               {choice.label}

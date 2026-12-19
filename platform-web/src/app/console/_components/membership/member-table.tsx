@@ -5,7 +5,7 @@ import { UsersRound } from "lucide-react";
 import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot } from "@/components/status-dot";
-import type { Lookup } from "@/features/orgs";
+import type { Lookup, SubjectLabel } from "@/features/orgs";
 import type { MessageKey, Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -18,7 +18,7 @@ export type MemberRow = {
   grn: string;
   identifier: string;
   /** Person, Agent or Unknown. */
-  type: string;
+  type: SubjectLabel;
   /** The member's name, or what stands in its place. */
   name: string;
   /** False where `name` stands in for one the page does not have. */
@@ -34,14 +34,17 @@ export type MemberRow = {
 
 /**
  * The row's type and the lists a name would come from, as the pages
- * send them, named for what each is; a caller's own wording stands
- * where the catalogue has none.
+ * send them, named for what each is. Both maps are total over their
+ * inputs' unions, so every row's wording comes from the catalogue.
  */
-const ROW_LABEL: Record<string, MessageKey> = {
+const TYPE_LABEL: Record<SubjectLabel, MessageKey> = {
   Group: "console.membership.typeGroup",
   Member: "console.membership.typeMember",
   Agent: "console.membership.typeAgent",
   Unknown: "console.membership.typeUnknown",
+};
+
+const LISTED_LABEL: Record<MemberRow["listed"], MessageKey> = {
   members: "console.membership.unlistedMembers",
   agents: "console.membership.unlistedAgents",
 };
@@ -82,8 +85,7 @@ function columns(
       id: "type",
       header: t("console.membership.columnType"),
       accessorFn: (member) => member.type,
-      cell: ({ row: { original: member } }) =>
-        t(ROW_LABEL[member.type] ?? member.type),
+      cell: ({ row: { original: member } }) => t(TYPE_LABEL[member.type]),
     },
     {
       id: "status",
@@ -101,7 +103,7 @@ function columns(
             />
             <span className="text-xs text-muted-foreground">
               {t("console.membership.listedRefused", {
-                listed: t(ROW_LABEL[member.listed] ?? member.listed),
+                listed: t(LISTED_LABEL[member.listed]),
               })}
             </span>
           </span>
