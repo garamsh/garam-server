@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
@@ -165,6 +166,12 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
 
+	// A connector asks this listener for an app connection's token, so
+	// it reads the connections as `serve api` does (garam ADR-0344).
+	connections, err := connectionService(pool, obs.logger)
+	if err != nil {
+		return err
+	}
 	srv, err := NewMachineServer(pool, MachineConfig{
 		Availability:     availability,
 		Sealer:           keys.sealer,
@@ -186,6 +193,7 @@ func serveMachine(cmd *cobra.Command) error {
 		ServiceKeys:               idKeys,
 		Decisions:                 decisions,
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
+		Connections:               connections,
 		Logger:                    obs.logger,
 		Metrics:                   obs.registry,
 	})
@@ -290,6 +298,10 @@ type MachineConfig struct {
 	// delivery loop, so the gate only reads the outbox that the loop of
 	// `serve api` empties. Nil waits for nothing.
 	Feed policyfeed.Gate
+	// Connections are the organizations' app connections a cluster's
+	// connector is issued access tokens from (garam ADR-0344). Nil
+	// answers that route unavailable.
+	Connections *appconn.Service
 	// Metrics is where the count of requests by how they authenticated
 	// is registered (ADR-0100). Nil registers it nowhere.
 	Metrics prometheus.Registerer
@@ -436,7 +448,11 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 			// error body reaches that refusal.
 			ErrorHandlerFunc: machineapi.BindingError,
 		})
-	connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(instances, bots, endpoint),
+	clusterConnection := machineapi.NewClusterConnection(instances, bots, endpoint)
+	if cfg.Connections != nil {
+		clusterConnection.WithConnections(cfg.Connections)
+	}
+	connectiongen.HandlerWithOptions(clusterConnection,
 		connectiongen.StdHTTPServerOptions{
 			BaseRouter: mux,
 			Middlewares: []connectiongen.MiddlewareFunc{machineapi.RecoverPanics,

@@ -173,6 +173,7 @@ export {
   type Catalog,
   type Lookup,
   type SubjectKind,
+  type SubjectLabel,
 } from "./subject";
 export {
   lookupBotRegistration,

@@ -22,6 +22,40 @@ type Change struct {
 	// Object Present on apply, absent on delete.
 	Object *DeclaredObject `json:"object,omitempty"`
 	Op     any             `json:"op"`
+
+	// Traceparent The W3C traceparent of the request that wrote this revision of the declaration (release 0.14.0). Telemetry only: a client uses it to parent its own spans and for nothing else. Absent where the server kept none.
+	Traceparent *string `json:"traceparent,omitempty"`
+}
+
+// ConnectionToken defines model for ConnectionToken.
+type ConnectionToken struct {
+	AccessToken string    `json:"accessToken"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	Header      struct {
+		// Name The HTTP field the token goes in.
+		Name string `json:"name"`
+
+		// Scheme Put before the token and a space; empty puts the token alone.
+		Scheme string `json:"scheme"`
+	} `json:"header"`
+	Hosts []string `json:"hosts"`
+}
+
+// ConnectionTokenRequest defines model for ConnectionTokenRequest.
+type ConnectionTokenRequest struct {
+	// Bot The declaration identifier of the garam-owned Bot whose workspace asks (CTOK-2).
+	Bot string `json:"bot"`
+
+	// Connection The app connection's name, as the gateway asked for it.
+	Connection string `json:"connection"`
+
+	// Principal The Sandbox's mvmd.garam.sh/principal as the gateway passed it; compared with the Bot's GRN alone (CTOK-3).
+	Principal string `json:"principal"`
+	Sandbox   struct {
+		Name      string `json:"name"`
+		Namespace string `json:"namespace"`
+		Uid       string `json:"uid"`
+	} `json:"sandbox"`
 }
 
 // Connector defines model for Connector.
@@ -66,7 +100,7 @@ type DeclaredObject struct {
 
 // Error defines model for Error.
 type Error struct {
-	// Error Known codes: invalid_request, registration_refused, invalid_proof, too_many_keys, cursor_expired, report_too_large, throttled, unauthorized, not_found, internal.
+	// Error Known codes: invalid_request, registration_refused, invalid_proof, too_many_keys, cursor_expired, report_too_large, throttled, unauthorized, not_found, internal, connection_not_allowed, connection_not_found, connection_unusable.
 	Error   string `json:"error"`
 	Message string `json:"message"`
 }
@@ -308,6 +342,9 @@ type RotateKeyJSONRequestBody = KeyRotationRequest
 // ReportJSONRequestBody defines body for Report for application/json ContentType.
 type ReportJSONRequestBody = Report
 
+// IssueConnectionTokenJSONRequestBody defines body for IssueConnectionToken for application/json ContentType.
+type IssueConnectionTokenJSONRequestBody = ConnectionTokenRequest
+
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegistrationRequest
 
@@ -322,6 +359,9 @@ type ServerInterface interface {
 	// Report Replace the cluster's report with this one if it is newer (REP-1 to REP-6).
 	// (POST /cluster-connection/v1alpha1/clusters/self/reports)
 	Report(w http.ResponseWriter, r *http.Request)
+	// IssueConnectionToken An access token of an app connection, for a workspace of a Bot placed on this cluster (CTOK-1 to CTOK-6).
+	// (POST /cluster-connection/v1alpha1/connections/token)
+	IssueConnectionToken(w http.ResponseWriter, r *http.Request)
 	// Register Spend a one-time registration token and bind the connector's public key (REG-1 to REG-7).
 	// (POST /cluster-connection/v1alpha1/registrations)
 	Register(w http.ResponseWriter, r *http.Request)
@@ -401,6 +441,20 @@ func (siw *ServerInterfaceWrapper) Report(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Report(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IssueConnectionToken operation middleware
+func (siw *ServerInterfaceWrapper) IssueConnectionToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueConnectionToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -548,6 +602,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/keys", wrapper.RotateKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/declarations", wrapper.WatchDeclarations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/reports", wrapper.Report)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/connections/token", wrapper.IssueConnectionToken)
 
 	return m
 }

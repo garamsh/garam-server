@@ -23,7 +23,10 @@ import {
   accessDecisions,
   readAccess,
 } from "../../../../_components/your-access";
-import { AddMemberForm } from "../../../../_components/membership/add-member-form";
+import {
+  AddMemberForm,
+  type UnlistedKind,
+} from "../../../../_components/membership/add-member-form";
 import { DeleteTeamDialog } from "./_components/delete-team-dialog";
 import { RenameTeamForm } from "./_components/rename-team-form";
 import { MemberTable } from "../../../../_components/membership/member-table";
@@ -116,10 +119,10 @@ export default async function TeamPage({ params }: Params) {
   const directory = { agents, registered };
   const resolved = resolveTeamMembers(members.data, people, directory);
   const agentsUnlisted = agents.status === "forbidden";
-  const unlisted = [
-    ...(people.status === "forbidden" ? ["members"] : []),
-    ...(agentsUnlisted ? ["agents"] : []),
-    ...(registered.status === "forbidden" ? ["registered bots"] : []),
+  const unlisted: UnlistedKind[] = [
+    ...(people.status === "forbidden" ? (["members"] as const) : []),
+    ...(agentsUnlisted ? (["agents"] as const) : []),
+    ...(registered.status === "forbidden" ? (["registered bots"] as const) : []),
   ];
   const memberships =
     resolved.length === 1 ? "1 membership" : `${resolved.length} memberships`;

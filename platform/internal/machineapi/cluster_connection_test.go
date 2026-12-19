@@ -42,6 +42,7 @@ var instanceReach = map[grn.GRN]machine.Reach{
 	connectedGRN: machine.ReachOf([]string{
 		http.MethodGet + " /cluster-connection/v1alpha1/clusters/self/declarations",
 		http.MethodPost + " /cluster-connection/v1alpha1/clusters/self/reports",
+		http.MethodPost + " /cluster-connection/v1alpha1/connections/token",
 	}),
 }
 
@@ -152,11 +153,18 @@ func (c *connectionClusters) Rotate(_ context.Context, caller grn.GRN, jwk []byt
 // "operator" to an operator.
 func serveConnection(t *testing.T, clusters *connectionClusters) (string, *http.Client) {
 	t.Helper()
+	return serveClusterConnection(t, machineapi.NewClusterConnection(clusters, clusters, operator.NewTokenEndpoint(connectionTokenURL, "")))
+}
+
+// serveClusterConnection serves cc behind the machine listener, as
+// serveConnection does.
+func serveClusterConnection(t *testing.T, cc *machineapi.ClusterConnection) (string, *http.Client) {
+	t.Helper()
 	served := machine.NewServer(presentedTokens{
 		"cluster":   connectedGRN,
 		"other-app": otherAppGRN,
 		"operator":  grn.New("acme", operator.ServiceType, "one"),
-	}, nil, loopback(t), connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(clusters, clusters, operator.NewTokenEndpoint(connectionTokenURL, "")),
+	}, nil, loopback(t), connectiongen.HandlerWithOptions(cc,
 		connectiongen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.ConnectionBindingError}))
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -462,4 +470,23 @@ func TestClusterConnection_WatchAnswersAPurgedCursorGone(t *testing.T) {
 		assert.Equal(t, c.status, status, c.code)
 		assert.Equal(t, c.code, body["error"])
 	}
+}
+
+// TestClusterConnection_WatchAnswersAChangesTraceparentWhereItHasOne holds
+// DECL-18 on the wire: a change written in a trace is answered with its
+// traceparent, one written in none is answered without the field.
+func TestClusterConnection_WatchAnswersAChangesTraceparentWhereItHasOne(t *testing.T) {
+	const traced = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	clusters := &connectionClusters{page: bot.Page{Cursor: "c.2", Changes: []bot.Change{
+		{Op: bot.OpApply, ID: "decl-a", Generation: 1, Object: json.RawMessage(`{}`), Traceparent: traced},
+		{Op: bot.OpDelete, ID: "decl-b", Generation: 2},
+	}}}
+	base, client := serveConnection(t, clusters)
+	status, answer, _ := connect(t, client, http.MethodGet, base+"/clusters/self/declarations", "cluster", "")
+	require.Equal(t, http.StatusOK, status)
+	changes, ok := answer["changes"].([]any)
+	require.True(t, ok)
+	require.Len(t, changes, 2)
+	assert.Equal(t, traced, changes[0].(map[string]any)["traceparent"])
+	assert.NotContains(t, changes[1], "traceparent")
 }

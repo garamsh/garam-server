@@ -130,6 +130,33 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (G
 	return i, err
 }
 
+const getTokenPlacement = `-- name: GetTokenPlacement :one
+SELECT i.org_grn,
+       EXISTS (SELECT 1 FROM bot_declarations d
+               WHERE d.id = $1 AND d.instance_grn = i.grn AND d.kind = 'Bot' AND NOT d.tombstoned) AS placed
+FROM instances i
+WHERE i.grn = $2
+`
+
+type GetTokenPlacementParams struct {
+	BotID       string
+	InstanceGrn string
+}
+
+type GetTokenPlacementRow struct {
+	OrgGrn string
+	Placed bool
+}
+
+// The record's organization, and whether a live declaration places the
+// bot declared as @bot_id on it.
+func (q *Queries) GetTokenPlacement(ctx context.Context, arg GetTokenPlacementParams) (GetTokenPlacementRow, error) {
+	row := q.db.QueryRow(ctx, getTokenPlacement, arg.BotID, arg.InstanceGrn)
+	var i GetTokenPlacementRow
+	err := row.Scan(&i.OrgGrn, &i.Placed)
+	return i, err
+}
+
 const insertConnectionAllowedBot = `-- name: InsertConnectionAllowedBot :exec
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 VALUES ($1, $2, $3)
@@ -204,11 +231,46 @@ func (q *Queries) InsertConnectionFlow(ctx context.Context, arg InsertConnection
 	return err
 }
 
+const insertConnectionTokenEvent = `-- name: InsertConnectionTokenEvent :exec
+INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, sandbox_namespace, sandbox_name,
+    sandbox_uid, connection, outcome)
+VALUES ($1, $2, $3, $4, $5,
+    $6, $7, $8)
+`
+
+type InsertConnectionTokenEventParams struct {
+	OrgGrn           string
+	InstanceGrn      string
+	BotGrn           string
+	SandboxNamespace string
+	SandboxName      string
+	SandboxUid       string
+	Connection       string
+	Outcome          string
+}
+
+func (q *Queries) InsertConnectionTokenEvent(ctx context.Context, arg InsertConnectionTokenEventParams) error {
+	_, err := q.db.Exec(ctx, insertConnectionTokenEvent,
+		arg.OrgGrn,
+		arg.InstanceGrn,
+		arg.BotGrn,
+		arg.SandboxNamespace,
+		arg.SandboxName,
+		arg.SandboxUid,
+		arg.Connection,
+		arg.Outcome,
+	)
+	return err
+}
+
 const listConnectionAllowedBots = `-- name: ListConnectionAllowedBots :many
-SELECT name, bot_grn
-FROM connection_allowed_bots
-WHERE org_grn = $1
-ORDER BY name, bot_grn
+SELECT a.name, a.bot_grn
+FROM connection_allowed_bots a
+WHERE a.org_grn = $1
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
+       OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned))
+ORDER BY a.name, a.bot_grn
 `
 
 type ListConnectionAllowedBotsRow struct {
@@ -216,6 +278,8 @@ type ListConnectionAllowedBotsRow struct {
 	BotGrn string
 }
 
+// The bots the organization's allow lists name that a bots row or a
+// live Bot declaration on one of its records still holds.
 func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) ([]ListConnectionAllowedBotsRow, error) {
 	rows, err := q.db.Query(ctx, listConnectionAllowedBots, orgGrn)
 	if err != nil {
@@ -345,6 +409,26 @@ type MarkConnectionReconnectNeededParams struct {
 func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkConnectionReconnectNeededParams) error {
 	_, err := q.db.Exec(ctx, markConnectionReconnectNeeded, arg.OrgGrn, arg.Name)
 	return err
+}
+
+const orgHoldsBot = `-- name: OrgHoldsBot :one
+SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text)
+    OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+               WHERE i.org_grn = $2::text AND d.id = grn_id($1::text) AND d.kind = 'Bot' AND NOT d.tombstoned))::boolean AS held
+`
+
+type OrgHoldsBotParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// Whether a bots row or a live Bot declaration on one of the
+// organization's records holds the bot.
+func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, orgHoldsBot, arg.BotGrn, arg.OrgGrn)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
 }
 
 const setConnectionAllowAll = `-- name: SetConnectionAllowAll :execrows

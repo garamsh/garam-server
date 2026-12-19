@@ -3,44 +3,59 @@ import { BOT_STATUS } from "@garam/design/lib/bot-status";
 import type { StatusTone } from "@/components/status-dot";
 import type { Agent, Reported } from "@/features/orgs";
 import { parseGrn, slugFromGrn } from "@/lib/grn";
+import type { MessageKey, Translate } from "@/lib/messages";
 
 /** A state as a status dot draws it: what it means and what it says. */
 export type AgentDot = { tone: StatusTone; label: string };
+
+/** A state before its words: a tone and the catalogue key naming it. */
+type AgentDotKey = { tone: StatusTone; label: MessageKey };
 
 /**
  * What the operator reports about the pod, in ui-words.md's words. Only
  * a state that needs attention is drawn as danger.
  */
-const SETUP: Record<Agent["provisioningState"], AgentDot> = {
-  pending: { tone: "info", label: "Setting up" },
-  provisioned: { tone: "info", label: "Setting up" },
-  ready: { tone: "ok", label: "Done" },
-  failed: { tone: "danger", label: "Failed" },
+const SETUP: Record<Agent["provisioningState"], AgentDotKey> = {
+  pending: { tone: "info", label: "console.agentStatus.settingUp" },
+  provisioned: { tone: "info", label: "console.agentStatus.settingUp" },
+  ready: { tone: "ok", label: "console.agentStatus.done" },
+  failed: { tone: "danger", label: "console.agentStatus.failed" },
 };
 
 /**
  * What the agent reports about itself. `unknown` is an agent that has
  * not reported since it was created.
  */
-const CONNECTION: Record<Agent["runtimeState"], AgentDot> = {
-  unknown: { tone: "neutral", label: "No report yet" },
-  connected: { tone: "ok", label: "Connected" },
-  disconnected: { tone: "danger", label: "Lost" },
+const CONNECTION: Record<Agent["runtimeState"], AgentDotKey> = {
+  unknown: { tone: "neutral", label: "console.agentStatus.noReportYet" },
+  connected: { tone: "ok", label: "console.agentStatus.connected" },
+  disconnected: { tone: "danger", label: "console.agentStatus.lost" },
 };
 
-const NOT_CHECKED: AgentDot = { tone: "neutral", label: "Not checked" };
+const NOT_CHECKED: AgentDotKey = {
+  tone: "neutral",
+  label: "console.agentStatus.notChecked",
+};
+
+/** A state drawn with the words of `t`. */
+function dot(state: AgentDotKey, t: Translate): AgentDot {
+  return { tone: state.tone, label: t(state.label) };
+}
 
 /**
  * The two states the operator and the agent itself reported, kept apart
  * and neither summarized into the other (ADR-0053).
  */
-export function reportedDots(agent: Agent): {
+export function reportedDots(
+  agent: Agent,
+  t: Translate,
+): {
   setup: AgentDot;
   connection: AgentDot;
 } {
   return {
-    setup: SETUP[agent.provisioningState],
-    connection: CONNECTION[agent.runtimeState],
+    setup: dot(SETUP[agent.provisioningState], t),
+    connection: dot(CONNECTION[agent.runtimeState], t),
   };
 }
 
@@ -76,17 +91,21 @@ export function reportedSince(agent: Agent): string {
  * The one sentence for a reported state, on the bot's card and under its
  * state in the list. It names the place and never the bot.
  */
-export function botSentence(state: ReportedState, place: string | null) {
-  if (place === null) return "Nothing runs it now.";
+export function botSentence(
+  state: ReportedState,
+  place: string | null,
+  t: Translate,
+) {
+  if (place === null) return t("console.agentStatus.nothingRuns");
   switch (state) {
     case "working":
-      return `Reporting normally on ${place}.`;
+      return t("console.agentStatus.reportingNormally", { place });
     case "starting":
-      return `Still starting on ${place}.`;
+      return t("console.agentStatus.stillStarting", { place });
     case "notResponding":
-      return `No report from it, on ${place}.`;
+      return t("console.agentStatus.noReportOn", { place });
     case "setupFailed":
-      return `${place} could not set up this bot.`;
+      return t("console.agentStatus.setupFailed", { place });
   }
 }
 
@@ -102,18 +121,22 @@ export function agentHealth(
   reported: Reported,
   agent: Agent | undefined,
   place: string | null,
+  t: Translate,
 ): AgentHealth {
   if (reported === "unchecked") {
-    return { ...NOT_CHECKED, detail: "Reports are not shown to you." };
+    return {
+      ...dot(NOT_CHECKED, t),
+      detail: t("console.agentStatus.reportsHidden"),
+    };
   }
   if (agent === undefined) {
     return {
       ...BOT_STATUS.notPlaced,
-      detail: "Nothing runs it yet.",
+      detail: t("console.agentStatus.nothingRunsYet"),
     };
   }
   const state = reportedState(agent);
-  return { ...BOT_STATUS[state], detail: botSentence(state, place) };
+  return { ...BOT_STATUS[state], detail: botSentence(state, place, t) };
 }
 
 /** What holds an agent, as its header and the list name it. */

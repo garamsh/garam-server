@@ -36,15 +36,7 @@ spec:
 {{- with .Values.api.pluginRegistryCredentialKey.secretName }}
 {{- $_ := set $registryKey "sources" (list (dict "secretName" . "key" (required "api.pluginRegistryCredentialKey.key is required once api.pluginRegistryCredentialKey.secretName is set" $.Values.api.pluginRegistryCredentialKey.key))) }}
 {{- end }}
-{{- $conn := .Values.api.connections }}
-{{- $connections := dict "name" "connections" "source" "/etc/garam/connections-secret" "dest" "/run/garam/connections" "mode" "0400" "sources" list }}
-{{- with $conn.secretName }}
-{{- $connSources := list (dict "secretName" . "key" (required "api.connections.providers is required once api.connections.secretName is set" $conn.providers)) (dict "secretName" . "key" (required "api.connections.key is required once api.connections.secretName is set" $conn.key)) }}
-{{- range $conn.clientSecrets }}
-{{- $connSources = append $connSources (dict "secretName" $conn.secretName "key" .) }}
-{{- end }}
-{{- $_ := set $connections "sources" $connSources }}
-{{- end }}
+{{- $connections := include "garam.connections" . | fromYaml }}
 {{- $km := .Values.machine.keyMaterial }}
       # The signing key, where a Secret names it, is projected 0440, so
       # the pod's group decides who reads it: fsGroup makes that group
@@ -90,12 +82,7 @@ spec:
               value: {{ printf "%s/%s" $registryKey.dest .Values.api.pluginRegistryCredentialKey.key | quote }}
 {{- end }}
 {{- if $connections.sources }}
-            # The OAuth providers an organization connects apps from, and
-            # the key their tokens are sealed under (ADR 0342).
-            - name: GARAM_CONNECTION_PROVIDERS_FILE
-              value: {{ printf "%s/%s" $connections.dest $conn.providers | quote }}
-            - name: GARAM_CONNECTION_KEY_FILE
-              value: {{ printf "%s/%s" $connections.dest $conn.key | quote }}
+            {{- include "garam.connectionsEnv" (dict "root" $ "connections" $connections) | nindent 12 }}
 {{- end }}
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}

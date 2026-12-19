@@ -71,9 +71,10 @@
 //	GARAM_CONNECTION_PROVIDERS_FILE  JSON naming the OAuth providers an
 //	                       organization may connect an app from and the
 //	                       redirect URL they send the browser back to
-//	                       (ADR 0342; optional for serve api — unset, no
-//	                       app connection is offered and its routes
-//	                       answer 503)
+//	                       (ADR 0342; optional for serve api and serve
+//	                       machine — unset, no app connection is offered
+//	                       and its routes, a connector's token request
+//	                       among them, answer 503)
 //	GARAM_CONNECTION_KEY_FILE  hex-encoded key the organizations' app
 //	                       connection tokens are sealed under, readable
 //	                       by its owner alone and neither

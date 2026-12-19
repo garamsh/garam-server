@@ -100,6 +100,53 @@ export const consoleEn = {
   "console.membership.plural.groups": "groups",
   "console.membership.plural.projects": "projects",
 
+  // The member list (_components/member-list.tsx): the people and the
+  // agents tables, their filters and the add-to-a-group dialog.
+  "console.memberList.columnName": "Name",
+  "console.memberList.columnRole": "Role",
+  "console.memberList.columnStatus": "Status",
+  "console.memberList.columnRunsOn": "Runs on",
+  "console.memberList.columnLastReport": "Last report",
+  "console.memberList.never": "Never",
+  "console.memberList.actions": "Actions",
+  "console.memberList.actionsFor": "Actions for {name}",
+  "console.memberList.open": "Open",
+  "console.memberList.addToGroupItem": "Add to a group…",
+  "console.memberList.countPeople": "{count} people",
+  "console.memberList.countBots": "{count} bots",
+  "console.memberList.chooseA": "Choose a {name}",
+  "console.memberList.aMember": "A member",
+  "console.memberList.noGroupToAdd": "No group you may add to.",
+  "console.memberList.addToGroup": "Add to group",
+  "console.memberList.tablePeople": "Members",
+  "console.memberList.tableBots": "Bots",
+  "console.memberList.group": "Group",
+  "console.memberList.search": "Filter by name or identifier",
+  "console.memberList.select": "Select {name}",
+  "console.memberList.addToGroupTitle": "Add {who} to a group?",
+  "console.memberList.addToGroupBody":
+    "Each gains what the group's policies grant.",
+  "console.memberList.addedOne": "Added 1 member",
+  "console.memberList.addedMany": "Added {count} members",
+  "console.memberList.any": "Any",
+
+  // Agent health (_components/agent-status.ts): the two reported states
+  // and the sentences derived from them (ADR-0053).
+  "console.agentStatus.settingUp": "Setting up",
+  "console.agentStatus.done": "Done",
+  "console.agentStatus.failed": "Failed",
+  "console.agentStatus.noReportYet": "No report yet",
+  "console.agentStatus.connected": "Connected",
+  "console.agentStatus.lost": "Lost",
+  "console.agentStatus.notChecked": "Not checked",
+  "console.agentStatus.nothingRuns": "Nothing runs it now.",
+  "console.agentStatus.reportingNormally": "Reporting normally on {place}.",
+  "console.agentStatus.stillStarting": "Still starting on {place}.",
+  "console.agentStatus.noReportOn": "No report from it, on {place}.",
+  "console.agentStatus.setupFailed": "{place} could not set up this bot.",
+  "console.agentStatus.reportsHidden": "Reports are not shown to you.",
+  "console.agentStatus.nothingRunsYet": "Nothing runs it yet.",
+
   // What a person reads when garam refuses a request or cannot be
   // reached (lib/refusal-copy.ts). The English is the platform SDK's
   // own sentences word for word, so the rendered copy is unchanged

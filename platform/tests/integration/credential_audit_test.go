@@ -86,17 +86,13 @@ func mintedTwice(t *testing.T, s *executionStack) machinegen.BotAccessToken {
 // composes: the mint for garam is recorded issued with the token's
 // expiry, beside a mint naming an audience it may not recorded
 // refused. A member reads the bot's events newest first, and no body
-// carries a token. A supervisor's GRN is still read, with no event:
-// garam ADR-0337 keeps the events recorded for one and records none.
+// carries a token.
 func TestCredentialAudit_RecordsABotsTokens(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	browser := auditBrowser(t, s, newCurrentDecisions(p))
 
 	own := mintedTwice(t, s)
-
-	events, _ := credentialEvents(t, browser, s.member, scopedGRN("acme", "supervisor", "host-1"))
-	assert.Empty(t, events)
 
 	events, raw := credentialEvents(t, browser, s.member, s.bot)
 	require.GreaterOrEqual(t, len(events), 2)
@@ -113,28 +109,29 @@ func TestCredentialAudit_RecordsABotsTokens(t *testing.T) {
 }
 
 // TestCredentialAudit_IsReadOnTheSubjectsRead lists an operator's and a
-// supervisor's events as the member, then attaches a Deny of
+// bot's events as the member, then attaches a Deny of
 // iam:operator.read to the member: the operator's events are refused
-// and the supervisor's, read on iam:bot.read, still answered — so
-// what refuses the first is the subject's own read and not a gate on
-// the route. A subject of another organization, and a user, are refused
-// with 400; the paging is the shared limit and offset.
+// and the bot's, read on iam:bot.read, still answered — so what
+// refuses the first is the subject's own read and not a gate on the
+// route. A subject of another organization, a user, and a supervisor,
+// whose events were deleted (garam ADR-0345), are refused with 400;
+// the paging is the shared limit and offset.
 func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 	p := pool(t)
 	s := newExecutionStack(t, p)
 	decisions := newCurrentDecisions(p)
 	browser := auditBrowser(t, s, decisions)
 	mintedTwice(t, s)
-	supervisor := scopedGRN("acme", "supervisor", "host-1")
 	status, body := browserDo(t, http.MethodPost, browser+"/v1/orgs/acme/operators", s.owner,
 		jsonReader(t, map[string]string{"identifier": "field-read"}))
 	require.Equal(t, http.StatusCreated, status, body)
 	operatorGRN := scopedGRN("acme", operator.ServiceType, "field-read")
 
-	read := func(subject grn.GRN, query string) (int, string) {
+	readRaw := func(subject, query string) (int, string) {
 		return browserDo(t, http.MethodGet, browser+"/v1/orgs/acme/credential-events?"+
-			url.Values{"subject": {subject.String()}}.Encode()+query, s.member, nil)
+			url.Values{"subject": {subject}}.Encode()+query, s.member, nil)
 	}
+	read := func(subject grn.GRN, query string) (int, string) { return readRaw(subject.String(), query) }
 	status, body = read(operatorGRN, "")
 	require.Equal(t, http.StatusOK, status, "control, before the forbid: %s", body)
 	status, body = read(s.bot, "&pageSize=1")
@@ -153,8 +150,10 @@ func TestCredentialAudit_IsReadOnTheSubjectsRead(t *testing.T) {
 
 	status, body = read(operatorGRN, "")
 	assert.Equal(t, http.StatusForbidden, status, body)
-	status, body = read(supervisor, "")
-	assert.Equal(t, http.StatusOK, status, "a supervisor is read on iam:bot.read: %s", body)
+	status, body = read(s.bot, "")
+	assert.Equal(t, http.StatusOK, status, "a bot is read on iam:bot.read: %s", body)
+	status, body = readRaw("grn:acme/iam/supervisor/host-1", "")
+	assert.Equal(t, http.StatusBadRequest, status, "a supervisor is no subject: %s", body)
 	status, body = read(scopedGRN("globex", operator.ServiceType, "x"), "")
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	status, body = read(grn.New(grn.RootOwner, user.ServiceType, "ada"), "")

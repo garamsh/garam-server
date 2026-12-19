@@ -175,6 +175,10 @@ type Change struct {
 	Op         string
 	ID         string
 	Generation int64
+	// Traceparent is the W3C traceparent of the request that wrote the
+	// revision, empty on a delete and where that request was in no
+	// recorded trace (DECL-18).
+	Traceparent string
 	// Object is the normalized object of an apply, nil on a delete.
 	Object json.RawMessage
 }

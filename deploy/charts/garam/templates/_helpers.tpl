@@ -351,6 +351,39 @@ machine container alike.
 {{- end -}}
 
 {{/*
+An organization's app connections (ADR 0342) as the owner-only copy
+`serve api` and `serve machine` both read (garam ADR-0344): the
+providers file, the key and each client secret named under
+`api.connections`, or no source where `secretName` is empty. Takes the
+root context.
+*/}}
+{{- define "garam.connections" -}}
+{{- $conn := .Values.api.connections -}}
+{{- $connections := dict "name" "connections" "source" "/etc/garam/connections-secret" "dest" "/run/garam/connections" "mode" "0400" "sources" list -}}
+{{- with $conn.secretName -}}
+{{- $connSources := list (dict "secretName" . "key" (required "api.connections.providers is required once api.connections.secretName is set" $conn.providers)) (dict "secretName" . "key" (required "api.connections.key is required once api.connections.secretName is set" $conn.key)) -}}
+{{- range $conn.clientSecrets -}}
+{{- $connSources = append $connSources (dict "secretName" $conn.secretName "key" .) -}}
+{{- end -}}
+{{- $_ := set $connections "sources" $connSources -}}
+{{- end -}}
+{{- toYaml $connections -}}
+{{- end -}}
+
+{{/*
+The environment naming the app connections' files in the copy
+`garam.connections` makes. Takes `root` and `connections`.
+*/}}
+{{- define "garam.connectionsEnv" -}}
+# The OAuth providers an organization connects apps from, and
+# the key their tokens are sealed under (ADR 0342).
+- name: GARAM_CONNECTION_PROVIDERS_FILE
+  value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.providers | quote }}
+- name: GARAM_CONNECTION_KEY_FILE
+  value: {{ printf "%s/%s" .connections.dest .root.Values.api.connections.key | quote }}
+{{- end -}}
+
+{{/*
 The signing key as the files an owner-only copy is made of: one entry
 when `signingKey.secretName` is set, none when it is not, as a YAML
 list. This is the one place that decides whether a pod copies the key;
