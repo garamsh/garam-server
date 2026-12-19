@@ -42,7 +42,7 @@ impl Config {
             health_addr: required("POLICY_HEALTH_ADDR")?,
             database_url: database_url()?,
             token_issuer: required("POLICY_TOKEN_ISSUER")?,
-            token_issuer_ca_file: std::env::var_os("POLICY_TOKEN_ISSUER_CA_FILE").map(Into::into),
+            token_issuer_ca_file: required("POLICY_TOKEN_ISSUER_CA_FILE").ok().map(Into::into),
             tls_cert_file: required("POLICY_TLS_CERT_FILE")?.into(),
             tls_key_file: required("POLICY_TLS_KEY_FILE")?.into(),
         })
