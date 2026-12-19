@@ -13,13 +13,14 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps the organizations' app connections, their flows and
-// their audit events.
+// Store keeps the organizations' app connections, their flows, their
+// audit events and the record of each token issued from them.
 type Store struct {
 	pool *pgxpool.Pool
 }
@@ -171,8 +172,9 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, name string, actor grn.
 }
 
 // SetAllowList implements connection.Store: the list is replaced in
-// one transaction, so a reader sees the old list or the new. A bot the
-// organization does not hold is refused by its key.
+// one transaction, so a reader sees the old list or the new. A bot
+// that neither a bots row nor a live Bot declaration on one of the
+// organization's records holds is refused.
 func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list connection.AllowList, actor grn.GRN) (connection.Record, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -188,11 +190,15 @@ func (s *Store) SetAllowList(ctx context.Context, org grn.GRN, name string, list
 			return err
 		}
 		for _, b := range list.Bots {
+			held, err := q.OrgHoldsBot(ctx, db.OrgHoldsBotParams{BotGrn: b.String(), OrgGrn: org.String()})
+			if err != nil {
+				return err
+			}
+			if !held {
+				return connection.ErrAllowList
+			}
 			if err := q.InsertConnectionAllowedBot(ctx, db.InsertConnectionAllowedBotParams{
 				OrgGrn: org.String(), Name: name, BotGrn: b.String()}); err != nil {
-				if pgxerr.IsForeignKeyViolation(err) {
-					return connection.ErrAllowList
-				}
 				return err
 			}
 		}
@@ -267,6 +273,29 @@ func (s *Store) allowed(ctx context.Context, q *db.Queries, org grn.GRN) (map[st
 		out[row.Name] = append(out[row.Name], b)
 	}
 	return out, nil
+}
+
+// Placement implements connection.Store.
+func (s *Store) Placement(ctx context.Context, cluster grn.GRN, botID string) (grn.GRN, bool, error) {
+	row, err := db.New(s.pool).GetTokenPlacement(ctx, db.GetTokenPlacementParams{BotID: botID, InstanceGrn: cluster.String()})
+	if err != nil {
+		return grn.GRN{}, false, pgxerr.Classify(err, "read token placement", operator.ErrClientInvalid, nil)
+	}
+	org, err := grn.Parse(row.OrgGrn)
+	if err != nil {
+		return grn.GRN{}, false, errorx.Wrap(err, "read token placement: org grn", errorx.KindInternal)
+	}
+	return org, row.Placed, nil
+}
+
+// RecordIssue implements connection.Store.
+func (s *Store) RecordIssue(ctx context.Context, e connection.IssueEvent) error {
+	err := db.New(s.pool).InsertConnectionTokenEvent(ctx, db.InsertConnectionTokenEventParams{
+		OrgGrn: e.Org.String(), InstanceGrn: e.Cluster.String(), BotGrn: e.Bot.String(),
+		SandboxNamespace: e.Sandbox.Namespace, SandboxName: e.Sandbox.Name, SandboxUid: e.Sandbox.UID,
+		Connection: e.Connection, Outcome: string(e.Outcome),
+	})
+	return pgxerr.Classify(err, "record connection token", nil, nil)
 }
 
 // record writes one audit event; actor is empty for garam's own act.

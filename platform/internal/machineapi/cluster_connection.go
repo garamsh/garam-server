@@ -12,6 +12,7 @@ import (
 	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/wire"
@@ -24,13 +25,14 @@ import (
 // ADR-0192), from the interface's own specification, vendored at
 // api/cluster-connection/v1alpha1/. Registration and rotation are the
 // app system's own, served to an instance of any app; declarations and
-// reports only to an instance whose app lists them among its machine
-// operations. Its refusals carry that interface's error body (T-5)
+// reports and connection tokens only to an instance whose app lists
+// them among its machine operations. Its refusals carry that interface's error body (T-5)
 // rather than this listener's.
 type ClusterConnection struct {
 	instances app.Service
 	bots      bot.Service
 	endpoint  operator.TokenEndpoint
+	tokens    ConnectionTokens
 }
 
 var _ connectiongen.ServerInterface = (*ClusterConnection)(nil)
@@ -230,6 +232,10 @@ var connectionCodes = []struct {
 	// answers.
 	{bot.ErrCursorExpired, "cursor_expired", http.StatusGone},
 	{errReportTooLarge, "report_too_large", http.StatusRequestEntityTooLarge},
+	// CTOK-3's refusals.
+	{connection.ErrNotAllowed, "connection_not_allowed", 0},
+	{connection.ErrNotFound, "connection_not_found", 0},
+	{connection.ErrReconnectNeeded, "connection_unusable", 0},
 }
 
 // connectionStatus is the status a refusal is answered at.
