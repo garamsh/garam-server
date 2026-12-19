@@ -580,7 +580,7 @@ endpoint, and the console has no way to sign in.
 {{- end -}}
 
 {{/*
-The live channel's relay and the preview (garam-server ADR-0346). `serve
+The live channel's relay and the preview (garam-server ADR-0347). `serve
 api` and `serve machine` speak mutual TLS on the relay by the SPIFFE
 SVIDs cert-manager writes to each workload's Secret and the bundle
 trust-manager publishes (ADR-0337). `svid` answers the owner-only copy
@@ -606,7 +606,7 @@ directory (`dest`) too.
 {{- $peer := required (printf "%s.serviceAccount.name is required once liveChannel.trustDomain is set: the workload's SPIFFE ID names its account (ADR-0337)" .peer) (index .root.Values .peer "serviceAccount" "name") }}
             # The live channel's relay between serve api and serve
             # machine: this workload's SVID, the trust bundle and the
-            # whole SPIFFE ID of the other end (ADR-0337, ADR-0346).
+            # whole SPIFFE ID of the other end (ADR-0337, ADR-0347).
             - name: GARAM_SPIFFE_TRUST_DOMAIN
               value: {{ $live.trustDomain | quote }}
             - name: GARAM_SPIFFE_CERT_FILE

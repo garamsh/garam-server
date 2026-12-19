@@ -319,7 +319,7 @@ type MachineConfig struct {
 	// is registered (ADR-0100). Nil registers it nowhere.
 	Metrics prometheus.Registerer
 	// LiveChannel holds the live channels a cluster's connector opens
-	// (garam root ADR-0338, ADR-0346). Nil serves no channel route.
+	// (garam root ADR-0338, ADR-0347). Nil serves no channel route.
 	LiveChannel *livechannel.Hub
 	// Now supplies the time a token and a grant are measured against on
 	// every decision, so a test can move it across an expiry on an open

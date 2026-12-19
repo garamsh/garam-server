@@ -204,7 +204,7 @@ migrate:
     annotations:
       example.com/workload-identity: ci/garam-ci-migrate
 # The live channel's relay on, with a preview host, which the minimal
-# file leaves off (ADR-0346).
+# file leaves off (ADR-0347).
 liveChannel:
   trustDomain: garam.example
   bundle:

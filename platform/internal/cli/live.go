@@ -20,7 +20,7 @@ import (
 )
 
 // relayTLS answers the mutual TLS `serve api` and `serve machine` speak
-// on the live channel's relay (ADR-0346, ADR-0337): this process's SVID
+// on the live channel's relay (ADR-0347, ADR-0337): this process's SVID
 // and the trust bundle from the GARAM_SPIFFE_ files, and the other
 // process's whole SPIFFE ID from GARAM_LIVE_RELAY_PEER. With
 // GARAM_LIVE_RELAY_PEER unset it answers nil, false: the relay is off.
@@ -46,7 +46,7 @@ func relayTLS(server bool) (*tls.Config, bool, error) {
 
 // liveChannel is what `serve machine` holds the live channels with:
 // the hub the channel route serves into, and the relay listener that
-// serves `serve api`'s calls to them (ADR-0346). With
+// serves `serve api`'s calls to them (ADR-0347). With
 // GARAM_LIVE_RELAY_ADDR unset there is neither, and the channel route
 // is not served. The relay's address `serve api` reaches is this pod's
 // GARAM_POD_IP at the relay's port.
