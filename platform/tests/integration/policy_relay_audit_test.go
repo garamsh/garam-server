@@ -86,9 +86,9 @@ func TestPolicyRelay_AnOwnerAndAnAdministratorReadTheAuditRecords(t *testing.T) 
 			var write, denial *apigen.AuditRecord
 			for i, r := range page.Records {
 				switch {
-				case r.Kind == apigen.Write && len(r.PolicyIds) == 1 && r.PolicyIds[0] == policyRef(id):
+				case r.Kind == apigen.AuditRecordKindWrite && len(r.PolicyIds) == 1 && r.PolicyIds[0] == policyRef(id):
 					write = &page.Records[i]
-				case r.Kind == apigen.Denial && r.Subject == "grn:root/iam/user/bob":
+				case r.Kind == apigen.AuditRecordKindDenial && r.Subject == "grn:root/iam/user/bob":
 					denial = &page.Records[i]
 				}
 			}
