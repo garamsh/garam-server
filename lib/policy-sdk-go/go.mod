@@ -1,6 +1,6 @@
 module github.com/garamsh/garam-server/lib/policy-sdk-go
 
-go 1.27.4
+go 1.27.5
 
 require (
 	google.golang.org/grpc v1.86.0
