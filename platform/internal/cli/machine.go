@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	identitypg "github.com/garamsh/garam-server/platform/internal/identity/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
+	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	machinepg "github.com/garamsh/garam-server/platform/internal/machine/postgres"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
@@ -172,7 +173,19 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+
+	live, err := newLiveChannel(pool, obs.logger)
+	if err != nil {
+		return err
+	}
+	var hub *livechannel.Hub
+	if live != nil {
+		hub = live.hub
+		go live.serve(ctx, obs.logger)
+	}
+
 	srv, err := NewMachineServer(pool, MachineConfig{
+		LiveChannel:      hub,
 		Availability:     availability,
 		Sealer:           keys.sealer,
 		SigningCustodian: signingCustodian,
@@ -305,6 +318,9 @@ type MachineConfig struct {
 	// Metrics is where the count of requests by how they authenticated
 	// is registered (ADR-0100). Nil registers it nowhere.
 	Metrics prometheus.Registerer
+	// LiveChannel holds the live channels a cluster's connector opens
+	// (garam root ADR-0338, ADR-0346). Nil serves no channel route.
+	LiveChannel *livechannel.Hub
 	// Now supplies the time a token and a grant are measured against on
 	// every decision, so a test can move it across an expiry on an open
 	// connection. Zero takes time.Now.
@@ -459,6 +475,12 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 				obs.logMachineRequests, countMachineRequests(requests)},
 			ErrorHandlerFunc: machineapi.ConnectionBindingError,
 		})
+	if cfg.LiveChannel != nil {
+		// Outside the generated router and its middleware, whose
+		// response writers would hide the connection the channel takes
+		// over.
+		mux.Handle(machineapi.ChannelRoute, machineapi.LiveChannel(cfg.LiveChannel))
+	}
 	handler := http.Handler(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
 }

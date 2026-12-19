@@ -578,3 +578,66 @@ endpoint, and the console has no way to sign in.
               value: {{ toJson $clients | quote }}
 {{- end }}
 {{- end -}}
+
+{{/*
+The live channel's relay and the preview (garam-server ADR-0346). `serve
+api` and `serve machine` speak mutual TLS on the relay by the SPIFFE
+SVIDs cert-manager writes to each workload's Secret and the bundle
+trust-manager publishes (ADR-0337). `svid` answers the owner-only copy
+of the workload's SVID, empty while liveChannel.trustDomain is; `env`
+renders the settings that name it, the bundle and the other end's whole
+SPIFFE ID. Each takes the root and the workload's values key
+(`component`); `env` takes the other end's (`peer`) and the copy's
+directory (`dest`) too.
+*/}}
+{{- define "garam.liveChannelSVID" -}}
+{{- $live := .root.Values.liveChannel -}}
+{{- $svid := dict "name" "spiffe-svid" "source" "/etc/garam/spiffe-svid-secret" "dest" "/run/garam/spiffe-svid" "mode" "0400" "sources" list -}}
+{{- if $live.trustDomain -}}
+{{- $secret := required (printf "liveChannel.%s.svidSecretName is required once liveChannel.trustDomain is set: it names the Secret cert-manager writes the workload's SVID to" .component) (index $live .component "svidSecretName") -}}
+{{- $_ := set $svid "sources" (list (dict "secretName" $secret "key" "tls.crt") (dict "secretName" $secret "key" "tls.key")) -}}
+{{- end -}}
+{{- toYaml $svid -}}
+{{- end -}}
+
+{{- define "garam.liveChannelEnv" }}
+{{- $live := .root.Values.liveChannel }}
+{{- $own := required (printf "%s.serviceAccount.name is required once liveChannel.trustDomain is set: the workload's SPIFFE ID names its account (ADR-0337)" .component) (index .root.Values .component "serviceAccount" "name") }}
+{{- $peer := required (printf "%s.serviceAccount.name is required once liveChannel.trustDomain is set: the workload's SPIFFE ID names its account (ADR-0337)" .peer) (index .root.Values .peer "serviceAccount" "name") }}
+            # The live channel's relay between serve api and serve
+            # machine: this workload's SVID, the trust bundle and the
+            # whole SPIFFE ID of the other end (ADR-0337, ADR-0346).
+            - name: GARAM_SPIFFE_TRUST_DOMAIN
+              value: {{ $live.trustDomain | quote }}
+            - name: GARAM_SPIFFE_CERT_FILE
+              value: {{ printf "%s/tls.crt" .dest | quote }}
+            - name: GARAM_SPIFFE_KEY_FILE
+              value: {{ printf "%s/tls.key" .dest | quote }}
+            - name: GARAM_SPIFFE_BUNDLE_FILE
+              value: {{ printf "/etc/garam/spiffe-bundle/%s" (required "liveChannel.bundle.key is required" $live.bundle.key) | quote }}
+            - name: GARAM_LIVE_RELAY_PEER
+              value: {{ printf "spiffe://%s/ns/%s/sa/%s" $live.trustDomain .root.Release.Namespace $peer | quote }}
+{{- end -}}
+
+{{- define "garam.liveChannelBundleMount" }}
+{{- if .Values.liveChannel.trustDomain }}
+            - name: spiffe-bundle
+              mountPath: /etc/garam/spiffe-bundle
+              readOnly: true
+{{- end }}
+{{- end -}}
+
+{{- define "garam.liveChannelBundleVolume" }}
+{{- $live := .Values.liveChannel }}
+{{- if $live.trustDomain }}
+        # The trust bundle the other end's SVID is checked against. It is
+        # public, and mounted as a directory so a replaced authority
+        # reaches the file read on every handshake (ADR-0337).
+        - name: spiffe-bundle
+          configMap:
+            name: {{ required "liveChannel.bundle.configMapName is required once liveChannel.trustDomain is set: it names the ConfigMap trust-manager publishes the trust bundle to" $live.bundle.configMapName }}
+            items:
+              - key: {{ $live.bundle.key }}
+                path: {{ $live.bundle.key }}
+{{- end }}
+{{- end -}}

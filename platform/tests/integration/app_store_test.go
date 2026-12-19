@@ -22,8 +22,9 @@ import (
 // TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes
 // holds ADR-0192 decision 11's seed: garam-bot-connector is the
 // platform's, any organization sees it, and its machine operations
-// are the three cluster-connection routes a connector calls beyond the
-// app system's own, the connection token among them (migration 000161).
+// are the four cluster-connection routes a connector calls beyond the
+// app system's own, the connection token (migration 000161) and the
+// live channel (migration 000162) among them.
 func TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
@@ -43,6 +44,7 @@ func TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes(t *tes
 		"GET /cluster-connection/v1alpha1/clusters/self/declarations",
 		"POST /cluster-connection/v1alpha1/clusters/self/reports",
 		"POST /cluster-connection/v1alpha1/connections/token",
+		"GET /cluster-connection/v1alpha2/clusters/self/channel",
 	}, connector.MachineOperations)
 	assert.True(t, connector.InstallableIn(orgRootGRN("acme")))
 

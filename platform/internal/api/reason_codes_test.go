@@ -23,7 +23,8 @@ import (
 // constants name something else: the bot package's are availability's
 // (ADR-0197). The engine's policy documents' are not among them: they
 // reached HTTP only through the policy endpoints ADR-0174 removes.
-var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go"}
+var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
+	"../livechannel", "../preview"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this

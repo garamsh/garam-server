@@ -1,6 +1,7 @@
 import { adminEn } from "./admin.en";
 import { botModelUsageEn } from "./bot-model-usage.en";
 import { botPluginsEn } from "./bot-plugins.en";
+import { botPortsEn } from "./bot-ports.en";
 import { pluginRegistriesEn } from "./plugin-registries.en";
 import { connectionsEn } from "./connections.en";
 import { orgBotsEn } from "./org-bots.en";
@@ -34,6 +35,7 @@ export const en = {
   ...navigationEn,
   ...orgMailEn,
   ...botPluginsEn,
+  ...botPortsEn,
   ...botModelUsageEn,
   ...pluginRegistriesEn,
   ...connectionsEn,

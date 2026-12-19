@@ -444,6 +444,37 @@ machine:
   # §Values a deployment must supply.
   resources: {}
 
+# The live channel a cluster's connector opens on the machine listener
+# and the preview of a bot workspace's guest port it carries
+# (garam-server ADR-0346, garam root ADR-0338 and ADR-0343). Off while
+# trustDomain is empty: serve machine serves no channel route, and serve
+# api answers a bot workspace's routes 503 and no preview address. serve
+# api reaches the replica of serve machine that holds a cluster's
+# channel over mutual TLS with SPIFFE SVIDs (ADR-0337): each workload
+# names the Secret cert-manager writes its SVID to (`tls.crt`,
+# `tls.key`), and both read the bundle trust-manager publishes. Each
+# workload's SPIFFE ID is
+# `spiffe://<trustDomain>/ns/<release namespace>/sa/<serviceAccount.name>`,
+# so both need `serviceAccount.name`. The SVID is copied owner-only at
+# pod start, as the machine listener's pair is, so a renewed one is
+# taken at the next restart.
+liveChannel:
+  trustDomain: ""
+  bundle:
+    configMapName: ""
+    key: ca.crt
+  api:
+    svidSecretName: ""
+  machine:
+    svidSecretName: ""
+  # The port serve machine serves the relay on, at its pod's address.
+  relayPort: 8445
+  # The host previews are served below, `{port}-{sandbox}.preview.<host>`.
+  # Empty serves no preview. Its DNS and wildcard certificate, and the
+  # route that sends `*.preview.<host>` to serve api, are the
+  # deployment's (§Exposure is the cluster owner's).
+  previewHost: ""
+
 web:
   # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
   # deployment with one schedulable Node sets one; zero is refused.

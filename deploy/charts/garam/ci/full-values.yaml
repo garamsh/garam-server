@@ -203,3 +203,15 @@ migrate:
     create: true
     annotations:
       example.com/workload-identity: ci/garam-ci-migrate
+# The live channel's relay on, with a preview host, which the minimal
+# file leaves off (ADR-0346).
+liveChannel:
+  trustDomain: garam.example
+  bundle:
+    configMapName: garam-spiffe-bundle
+    key: bundle.pem
+  api:
+    svidSecretName: garam-api-svid
+  machine:
+    svidSecretName: garam-machine-svid
+  previewHost: garam.example

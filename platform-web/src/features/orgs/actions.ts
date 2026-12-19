@@ -25,6 +25,17 @@ export {
   type PluginVersionsResult,
   type RestartResult,
 } from "./api/bot-plugin-writes";
+export {
+  closeBotWorkspacePort,
+  listBotWorkspacePorts,
+  openBotWorkspacePort,
+  openBotWorkspacePortPreview,
+  type BotWorkspacePort,
+  type BotWorkspacePortPreviewResult,
+  type BotWorkspacePortWriteResult,
+  type BotWorkspacePortsResult,
+  type PortRefusal,
+} from "./api/bot-workspace-ports";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export {
   deleteConnection,

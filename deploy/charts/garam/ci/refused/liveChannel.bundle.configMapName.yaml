@@ -1,0 +1,14 @@
+# The relay on with no trust bundle. The render must refuse and name
+# liveChannel.bundle.configMapName: neither end could check the other.
+api:
+  serviceAccount:
+    name: garam-api
+machine:
+  serviceAccount:
+    name: garam-machine
+liveChannel:
+  trustDomain: garam.example
+  api:
+    svidSecretName: garam-api-svid
+  machine:
+    svidSecretName: garam-machine-svid

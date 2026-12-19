@@ -37,6 +37,7 @@ spec:
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $machinePolicy "value" "machine.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $machinePolicy) | fromYamlArray) }}
 {{- $connections := include "garam.connections" . | fromYaml }}
+{{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "machine") | fromYaml }}
       initContainers:
         # The machine container's figure reaches each copy too. A quota
         # admits a pod only when every container carries the resource it
@@ -47,6 +48,7 @@ spec:
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $keyMaterial) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $signing) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $connections) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $svid) }}
       containers:
         - name: machine
           image: {{ include "garam.image" (dict "root" $ "name" "server") }}
@@ -135,6 +137,17 @@ spec:
               value: {{ required "machine.policy.signingKeyFile is required unless machine.policy.signingKey.secretName names the Secret to copy it from: it names the file the token signing key is read from in the machine container" $keyFile | quote }}
             - name: GARAM_POLICY_TOKEN_ISSUER
               value: {{ required "api.policy.tokenIssuer is required: it is the issuer the policy service trusts" $policy.tokenIssuer | quote }}
+{{- if $svid.sources }}
+            # The relay serve api sends a cluster's live channel calls
+            # through, at this pod's own address (ADR-0346).
+            - name: GARAM_LIVE_RELAY_ADDR
+              value: {{ printf ":%v" (required "liveChannel.relayPort is required" .Values.liveChannel.relayPort) | quote }}
+            - name: GARAM_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+{{- include "garam.liveChannelEnv" (dict "root" $ "component" "machine" "peer" "api" "dest" $svid.dest) }}
+{{- end }}
 {{- $transit := .Values.machine.transit }}
 {{- if $transit.address }}
             # The message signing keys are held in Transit (ADR-0104).
@@ -156,6 +169,10 @@ spec:
               containerPort: 8443
             - name: health
               containerPort: 8444
+{{- if $svid.sources }}
+            - name: live-relay
+              containerPort: {{ .Values.liveChannel.relayPort }}
+{{- end }}
           # The mtls listener serves no probe route, so the probes
           # answer on a plaintext listener of their own (ADR-0021).
           livenessProbe:
@@ -171,6 +188,8 @@ spec:
 {{- include "garam.ownerOnlyMount" $keyMaterial }}
 {{- include "garam.ownerOnlyMount" $signing }}
 {{- include "garam.ownerOnlyMount" $connections }}
+{{- include "garam.ownerOnlyMount" $svid }}
+{{- include "garam.liveChannelBundleMount" . }}
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
@@ -195,6 +214,8 @@ spec:
 {{- include "garam.ownerOnlyVolumes" $keyMaterial }}
 {{- include "garam.ownerOnlyVolumes" $signing }}
 {{- include "garam.ownerOnlyVolumes" $connections }}
+{{- include "garam.ownerOnlyVolumes" $svid }}
+{{- include "garam.liveChannelBundleVolume" . }}
         # The root the policy service is verified against. It is public,
         # so it is projected as it is.
         - name: policy-ca

@@ -158,6 +158,14 @@ func (a *AvailabilityService) Known(ctx context.Context, bot grn.GRN) error {
 	return err
 }
 
+// Place answers the instance the live Bot declaration bot names is
+// placed on, the record whose live channel reaches its workspaces, and
+// ErrBotNotFound for one of another organization's and one that does
+// not exist. It judges nothing.
+func (a *AvailabilityService) Place(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+	return a.place(ctx, bot)
+}
+
 func (a *AvailabilityService) place(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	place, err := a.store.BotPlace(ctx, bot)
 	if err != nil {
