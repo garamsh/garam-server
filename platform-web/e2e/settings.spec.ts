@@ -112,7 +112,9 @@ test.describe("organization settings", () => {
     await expect(
       page.getByRole("button", { name: "Delete organization" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save", exact: true }),
+    ).toBeVisible();
 
     const member = await seedMember(signedIn);
     await context.clearCookies();
@@ -123,7 +125,9 @@ test.describe("organization settings", () => {
     await expect(
       general.getByText(signedIn.orgName, { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Save", exact: true }),
+    ).toBeHidden();
     await expect(
       page.getByRole("region", { name: "Danger zone" }),
     ).toBeHidden();
