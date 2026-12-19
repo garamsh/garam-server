@@ -14,11 +14,7 @@ import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
-vi.mock("next/navigation", () => ({
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  },
-}));
+vi.mock("@/lib/navigate", () => ({ navigate: vi.fn() }));
 
 /** The password these tests register with; it is a fixture, not a value. */
 const PASSWORD = "correct-horse-battery-staple";

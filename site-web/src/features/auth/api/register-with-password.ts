@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { joinedOrgPath } from "@/features/invitations";
@@ -27,7 +26,9 @@ export type RegisterField = "invitationToken" | "username" | "password";
  */
 export type RegisterWithPasswordState =
   | { status: "idle" }
-  | { status: "error"; message: string; field?: RegisterField };
+  | { status: "error"; message: string; field?: RegisterField }
+  // Registered and signed in: the form takes the visitor to `to` itself.
+  | { status: "redirect"; to: string };
 
 const Schema = z.object({
   invitationToken: z.string().trim(),
@@ -89,15 +90,16 @@ export async function registerWithPassword(
     };
   }
 
-  redirect(
-    registeredLandingOf(
+  return {
+    status: "redirect",
+    to: registeredLandingOf(
       {
         continueTo: safeContinuePath(formData.get(CONTINUE_PARAM)),
         returnPath: null,
       },
       await joinedOrgPath(parsed.data.invitationToken),
     ),
-  );
+  };
 }
 
 /**

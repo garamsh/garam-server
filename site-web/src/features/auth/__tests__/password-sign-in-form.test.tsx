@@ -1,22 +1,24 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { Component, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PasswordSignInForm } from "@/features/auth/components/password-sign-in-form";
 import { PASSWORD_REFUSED } from "@garam/platform-sdk-ts/password-credentials";
+import { navigate } from "@/lib/navigate";
 import { enter } from "@/testing/enter";
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
-vi.mock("next/navigation", () => ({
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  },
-}));
+vi.mock("@/lib/navigate", () => ({ navigate: vi.fn() }));
 
 /** The password these tests sign in with; it is a fixture, not a value. */
 const PASSWORD = "correct-horse-battery-staple";
@@ -46,20 +48,6 @@ async function signIn(username: string, password: string) {
 
   const refusal = await form.findByRole("alert");
   return { refusal: refusal.textContent, rendered: container.textContent };
-}
-
-/** Shows where the action's `redirect()` was sending the reader. */
-class Navigation extends Component<
-  { children: ReactNode },
-  { to: string | null }
-> {
-  state = { to: null };
-  static getDerivedStateFromError(error: Error) {
-    return { to: error.message };
-  }
-  render() {
-    return this.state.to ?? this.props.children;
-  }
 }
 
 describe("password sign-in form", () => {
@@ -128,20 +116,16 @@ describe("password sign-in form", () => {
       ),
     );
     const user = userEvent.setup();
-    render(
-      <Navigation>
-        <PasswordSignInForm next="/console/invitations/secret-token" />
-      </Navigation>,
-    );
+    render(<PasswordSignInForm next="/console/invitations/secret-token" />);
     await enter(user, screen.getByLabelText("Username"), "alice");
     await enter(user, screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(
-      await screen.findByText(
-        "NEXT_REDIRECT:/console/invitations/secret-token",
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        "/console/invitations/secret-token",
       ),
-    ).toBeInTheDocument();
+    );
   });
 
   it("asks nothing about the username before sending it", async () => {

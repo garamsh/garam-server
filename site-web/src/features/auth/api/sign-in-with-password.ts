@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { GaramApiError, garamRequest, refusal } from "@/lib/garam";
@@ -16,7 +15,10 @@ import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 
 /** What the sign-in form has to show: nothing yet, or a refusal. */
 export type SignInWithPasswordState =
-  { status: "idle" } | { status: "error"; message: string };
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  // Signed in: the form takes the visitor to `to` itself.
+  | { status: "redirect"; to: string };
 
 // Neither field is bounded here. What a username may look like is
 // registration's rule, and holding it at sign-in would answer a
@@ -66,5 +68,11 @@ export async function signInWithPassword(
     return refusal(error);
   }
 
-  redirect(safeLandingPath(formData.get(RETURN_PARAM)) ?? DEFAULT_RETURN_PATH);
+  // Not `redirect()`: the server renders a same-host redirect target as
+  // a page, and the issuer's authorization request is an endpoint that
+  // answers with a redirect to the console, so the form navigates.
+  return {
+    status: "redirect",
+    to: safeLandingPath(formData.get(RETURN_PARAM)) ?? DEFAULT_RETURN_PATH,
+  };
 }

@@ -8,14 +8,6 @@ import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
-// `redirect()` throws a control-flow error the router catches; the
-// test only needs to observe where it was sent.
-vi.mock("next/navigation", () => ({
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  },
-}));
-
 // The cookie jar the action writes the session through. The shared
 // setup stubs `next/headers` for every file; this one also reads back
 // what was written, which is how the planted session is observed.
@@ -82,7 +74,7 @@ describe("signInWithPassword", () => {
         { status: "idle" },
         form({ username: "alice", password: PASSWORD }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).resolves.toEqual({ status: "redirect", to: "/console" });
 
     expect(sent).toEqual({ username: "alice", password: PASSWORD });
     // The attributes are garam's own, read off the header rather than
@@ -113,7 +105,10 @@ describe("signInWithPassword", () => {
           next: "/console/invitations/secret-token",
         }),
       ),
-    ).rejects.toThrow(/^NEXT_REDIRECT:\/console\/invitations\/secret-token$/);
+    ).resolves.toEqual({
+      status: "redirect",
+      to: "/console/invitations/secret-token",
+    });
 
     // The control: a return path off the console is dropped rather
     // than followed, so the landing above is the path and not a
@@ -127,7 +122,7 @@ describe("signInWithPassword", () => {
           next: "https://evil.example/console",
         }),
       ),
-    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
+    ).resolves.toEqual({ status: "redirect", to: "/console" });
   });
 
   it("lands on the issuer's authorization request the form continues to", async () => {
@@ -139,7 +134,7 @@ describe("signInWithPassword", () => {
         { status: "idle" },
         form({ username: "alice", password: PASSWORD, next: authorize }),
       ),
-    ).rejects.toThrow(`NEXT_REDIRECT:${authorize}`);
+    ).resolves.toEqual({ status: "redirect", to: authorize });
 
     // The control: another of the issuer's endpoints is dropped, so
     // the landing above is the authorization request's alone.
@@ -152,7 +147,7 @@ describe("signInWithPassword", () => {
           next: "/api/oauth/token?grant_type=authorization_code",
         }),
       ),
-    ).rejects.toThrow(/^NEXT_REDIRECT:\/console$/);
+    ).resolves.toEqual({ status: "redirect", to: "/console" });
   });
 
   it("carries the Secure a backend on HTTPS marks the session with", async () => {
@@ -164,7 +159,7 @@ describe("signInWithPassword", () => {
         { status: "idle" },
         form({ username: "alice", password: PASSWORD }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).resolves.toEqual({ status: "redirect", to: "/console" });
 
     expect(planted[0]).toMatchObject({ secure: true });
   });

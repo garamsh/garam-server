@@ -15,14 +15,6 @@ import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
-// `redirect()` throws a control-flow error the router catches; the
-// test only needs to observe where it was sent.
-vi.mock("next/navigation", () => ({
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  },
-}));
-
 // The cookie jar the action writes the session through. The shared
 // setup stubs `next/headers` for every file; this one also reads back
 // what was written, which is how the planted session is observed.
@@ -88,7 +80,7 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow(/^NEXT_REDIRECT:\/console\/orgs\/acme$/);
+    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
 
     expect(posted).toEqual([
       { invitationToken: TOKEN, username: "alice", password: PASSWORD },
@@ -110,17 +102,17 @@ describe("registerWithPassword", () => {
     [
       "the console's own authorization request",
       "/api/oauth/authorize?client_id=console&next=%2Fconsole%2Finvitations%2Fx",
-      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
+      "/console/orgs/acme",
     ],
     [
       "an authorization request of another app",
       "/api/oauth/authorize?client_id=desktop&state=s",
-      /^NEXT_REDIRECT:\/api\/oauth\/authorize\?client_id=desktop&state=s$/,
+      "/api/oauth/authorize?client_id=desktop&state=s",
     ],
     [
       "a continue that is not an authorization request",
       "/api/oauth/token?client_id=desktop",
-      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
+      "/console/orgs/acme",
     ],
   ])(
     "lands, continuing %s, where the app that asked is signed in",
@@ -137,7 +129,7 @@ describe("registerWithPassword", () => {
             continue: continueTo,
           }),
         ),
-      ).rejects.toThrow(landing);
+      ).resolves.toEqual({ status: "redirect", to: landing });
     },
   );
 
@@ -193,7 +185,7 @@ describe("registerWithPassword", () => {
           password: `${short}a`,
         }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
     expect(posted).toHaveLength(1);
   });
 
@@ -227,7 +219,7 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
     expect(posted).toHaveLength(1);
   });
 
