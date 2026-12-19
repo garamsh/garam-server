@@ -18,6 +18,33 @@ import {
   type Holder,
 } from "../../../../../_components/agent-status";
 
+/** Where the sentence has its time: split there, the element goes between. */
+const TIME_SLOT = "\u0000";
+
+/** The span the state has held, its sentence from the catalogue around the time. */
+function SinceLine({
+  since,
+  lasted,
+  t,
+}: {
+  since: string;
+  lasted: string | null;
+  t: Translate;
+}) {
+  const [before, after] = (
+    lasted
+      ? t("console.botStatus.sinceFor", { time: TIME_SLOT, duration: lasted })
+      : t("console.botStatus.since", { time: TIME_SLOT })
+  ).split(TIME_SLOT);
+  return (
+    <>
+      {before}
+      <Time value={since} />
+      {after}
+    </>
+  );
+}
+
 /**
  * The bot's one state and a sentence for it, with the two reports it is
  * derived from folded under "Status details" (ADR-0053), open where the
@@ -53,8 +80,7 @@ export function BotStatusCard({
         <StatusDot {...status} />
         <p>{botSentence(state, holder?.name ?? null, t)}</p>
         <p className="text-muted-foreground">
-          Since <Time value={since} />
-          {lasted && ` — ${lasted}`}
+          <SinceLine since={since} lasted={lasted} t={t} />
         </p>
       </div>
       {placeHref && holder && (

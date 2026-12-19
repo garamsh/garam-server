@@ -147,6 +147,11 @@ export const consoleEn = {
   "console.agentStatus.reportsHidden": "Reports are not shown to you.",
   "console.agentStatus.nothingRunsYet": "Nothing runs it yet.",
 
+  // The bot's status card (agents/[agent]/_components/bot-status-card.tsx):
+  // how long the state has held, where the time is a tooltip element the
+  // card puts at {time}.
+  "console.botStatus.since": "Since {time}",
+  "console.botStatus.sinceFor": "Since {time} — {duration}",
 
   // What a person reads when garam refuses a request or cannot be
   // reached. The English is the platform SDK's own sentences word for
