@@ -584,7 +584,9 @@ provider's client secret under the names `api.connections.clientSecrets`
 lists; the providers file names those as files under
 `/run/garam/connections`. The key is neither the machine listener's
 key-encryption key nor the registry credentials' key; without the
-Secret no app connection is offered (ADR 0342).
+Secret no app connection is offered (ADR 0342). The machine listener
+copies the same files, since a cluster's connector asks it for a
+connection's access token (garam ADR-0344).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

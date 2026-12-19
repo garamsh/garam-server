@@ -42,6 +42,7 @@ var instanceReach = map[grn.GRN]machine.Reach{
 	connectedGRN: machine.ReachOf([]string{
 		http.MethodGet + " /cluster-connection/v1alpha1/clusters/self/declarations",
 		http.MethodPost + " /cluster-connection/v1alpha1/clusters/self/reports",
+		http.MethodPost + " /cluster-connection/v1alpha1/connections/token",
 	}),
 }
 
@@ -152,11 +153,18 @@ func (c *connectionClusters) Rotate(_ context.Context, caller grn.GRN, jwk []byt
 // "operator" to an operator.
 func serveConnection(t *testing.T, clusters *connectionClusters) (string, *http.Client) {
 	t.Helper()
+	return serveClusterConnection(t, machineapi.NewClusterConnection(clusters, clusters, operator.NewTokenEndpoint(connectionTokenURL, "")))
+}
+
+// serveClusterConnection serves cc behind the machine listener, as
+// serveConnection does.
+func serveClusterConnection(t *testing.T, cc *machineapi.ClusterConnection) (string, *http.Client) {
+	t.Helper()
 	served := machine.NewServer(presentedTokens{
 		"cluster":   connectedGRN,
 		"other-app": otherAppGRN,
 		"operator":  grn.New("acme", operator.ServiceType, "one"),
-	}, nil, loopback(t), connectiongen.HandlerWithOptions(machineapi.NewClusterConnection(clusters, clusters, operator.NewTokenEndpoint(connectionTokenURL, "")),
+	}, nil, loopback(t), connectiongen.HandlerWithOptions(cc,
 		connectiongen.StdHTTPServerOptions{ErrorHandlerFunc: machineapi.ConnectionBindingError}))
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)

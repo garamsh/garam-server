@@ -36,6 +36,7 @@ spec:
 {{- $machinePolicy := .Values.machine.policy }}
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $machinePolicy "value" "machine.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $machinePolicy) | fromYamlArray) }}
+{{- $connections := include "garam.connections" . | fromYaml }}
 {{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "machine") | fromYaml }}
       initContainers:
         # The machine container's figure reaches each copy too. A quota
@@ -46,6 +47,7 @@ spec:
         # figure below.
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $keyMaterial) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $signing) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $connections) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.machine.resources) $svid) }}
       containers:
         - name: machine
@@ -59,6 +61,9 @@ spec:
               value: ":8443"
             - name: GARAM_MACHINE_HEALTH_ADDR
               value: ":8444"
+{{- if $connections.sources }}
+            {{- include "garam.connectionsEnv" (dict "root" $ "connections" $connections) | nindent 12 }}
+{{- end }}
             # These four name files and carry none of their contents.
             #
             # The pair is re-read per handshake, so a replaced one is
@@ -182,6 +187,7 @@ spec:
           volumeMounts:
 {{- include "garam.ownerOnlyMount" $keyMaterial }}
 {{- include "garam.ownerOnlyMount" $signing }}
+{{- include "garam.ownerOnlyMount" $connections }}
 {{- include "garam.ownerOnlyMount" $svid }}
 {{- include "garam.liveChannelBundleMount" . }}
             - name: policy-ca
@@ -207,6 +213,7 @@ spec:
         # projected.
 {{- include "garam.ownerOnlyVolumes" $keyMaterial }}
 {{- include "garam.ownerOnlyVolumes" $signing }}
+{{- include "garam.ownerOnlyVolumes" $connections }}
 {{- include "garam.ownerOnlyVolumes" $svid }}
 {{- include "garam.liveChannelBundleVolume" . }}
         # The root the policy service is verified against. It is public,

@@ -33,7 +33,7 @@ and CH-14. The channel itself is garam root ADR-0338.
 
 1. **`serve machine` holds each record's channel.** The route
    `GET /cluster-connection/v1alpha2/clusters/self/channel` is a machine
-   operation (migration 000161 gives it to the apps
+   operation (migration 000162 gives it to the apps
    `garam-bot-connector` and `garam-default-cluster`), authenticated as
    v1alpha1's AUTH-2 and accepted with `v1alpha2.Accept`. A replica
    holds one channel per record; a newer one replaces the one it held,

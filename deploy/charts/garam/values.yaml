@@ -158,7 +158,8 @@ api:
   # machine listener's key-encryption key nor the registry credentials'),
   # and each provider's client secret file under the names
   # clientSecrets lists, which the providers file names under
-  # /run/garam/connections. Empty offers no app connection.
+  # /run/garam/connections, in the api's pod and the machine listener's.
+  # Empty offers no app connection.
   connections:
     secretName: ""
     providers: providers.json

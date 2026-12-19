@@ -30,10 +30,12 @@ type Pick = { grn: string; at: AddGroupMemberState };
 type Sent = { name: string; at: AddGroupMemberState };
 
 /**
- * The plural nouns a caller may refuse as unlisted, named for what
- * each is; a caller's own wording stands where the catalogue has none.
+ * The plural nouns a caller may refuse as unlisted. A closed set, so
+ * the catalogue names every kind a caller can send.
  */
-const UNLISTED_LABEL: Record<string, MessageKey> = {
+export type UnlistedKind = "members" | "agents" | "registered bots";
+
+const UNLISTED_LABEL: Record<UnlistedKind, MessageKey> = {
   members: "console.membership.unlistedMembers",
   agents: "console.membership.unlistedAgents",
   "registered bots": "console.membership.unlistedRegisteredBots",
@@ -61,7 +63,7 @@ export function AddMemberForm({
   scope: MembershipScope;
   candidates: Candidate[];
   /** The kinds whose list garam refused the caller, as plural nouns. */
-  unlisted: string[];
+  unlisted: readonly UnlistedKind[];
 }) {
   const t = useTranslator();
   const kind = SCOPE_KIND[scope.kind];
@@ -95,7 +97,7 @@ export function AddMemberForm({
 
   // The refused kinds as the catalogue names them, joined in the
   // reader's language.
-  const words = unlisted.map((word) => t(UNLISTED_LABEL[word] ?? word));
+  const words = unlisted.map((word) => t(UNLISTED_LABEL[word]));
   const names =
     words.length < 2
       ? words.join("")

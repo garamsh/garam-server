@@ -179,6 +179,12 @@ type Store interface {
 	// with its audit event. An error from decide changes nothing.
 	Renew(ctx context.Context, org grn.GRN, name string,
 		decide func(Record, Sealed) (Renewal, error)) (Record, Sealed, error)
+	// Placement answers the organization of the record cluster and
+	// whether a live declaration places the bot declared as botID on
+	// it, or operator.ErrClientInvalid where the record is gone.
+	Placement(ctx context.Context, cluster grn.GRN, botID string) (grn.GRN, bool, error)
+	// RecordIssue keeps what one issuance came to, with no token.
+	RecordIssue(ctx context.Context, e IssueEvent) error
 }
 
 // Sealer seals a value under a key the process holds, bound to where

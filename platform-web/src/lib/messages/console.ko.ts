@@ -101,4 +101,52 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.membership.noun.project": "프로젝트",
   "console.membership.plural.groups": "그룹",
   "console.membership.plural.projects": "프로젝트",
+
+  // The member list (_components/member-list.tsx): the people and the
+  // agents tables, their filters and the add-to-a-group dialog.
+  "console.memberList.columnName": "이름",
+  "console.memberList.columnRole": "역할",
+  "console.memberList.columnStatus": "상태",
+  "console.memberList.columnRunsOn": "실행 위치",
+  "console.memberList.columnLastReport": "마지막 보고",
+  "console.memberList.never": "없음",
+  "console.memberList.actions": "동작",
+  "console.memberList.actionsFor": "{name}에 대한 동작",
+  "console.memberList.open": "열기",
+  "console.memberList.addToGroupItem": "그룹에 추가…",
+  "console.memberList.countPeople": "구성원 {count}명",
+  "console.memberList.countBots": "봇 {count}개",
+  "console.memberList.chooseA": "{name} 선택",
+  "console.memberList.aMember": "구성원",
+  "console.memberList.noGroupToAdd": "추가할 수 있는 그룹이 없습니다.",
+  "console.memberList.addToGroup": "그룹에 추가",
+  "console.memberList.tablePeople": "구성원",
+  "console.memberList.tableBots": "봇",
+  "console.memberList.group": "그룹",
+  "console.memberList.search": "이름 또는 식별자로 필터",
+  "console.memberList.select": "{name} 선택",
+  "console.memberList.addToGroupTitle": "{who}을(를) 그룹에 추가할까요?",
+  "console.memberList.addToGroupBody":
+    "각각은 그룹 정책에 부여된 권한을 얻습니다.",
+  "console.memberList.addedOne": "구성원 1명을 추가했습니다.",
+  "console.memberList.addedMany": "구성원 {count}명을 추가했습니다.",
+  "console.memberList.any": "전체",
+
+  // Agent health (_components/agent-status.ts): the two reported states
+  // and the sentences derived from them (ADR-0053).
+  "console.agentStatus.settingUp": "설정 중",
+  "console.agentStatus.done": "완료",
+  "console.agentStatus.failed": "실패",
+  "console.agentStatus.noReportYet": "아직 보고 없음",
+  "console.agentStatus.connected": "연결됨",
+  "console.agentStatus.lost": "연결 끊김",
+  "console.agentStatus.notChecked": "확인하지 않음",
+  "console.agentStatus.nothingRuns": "지금 실행 중인 것이 없습니다.",
+  "console.agentStatus.reportingNormally":
+    "{place}에서 정상적으로 보고 중입니다.",
+  "console.agentStatus.stillStarting": "아직 {place}에서 시작 중입니다.",
+  "console.agentStatus.noReportOn": "{place}에서 이 봇의 보고가 없습니다.",
+  "console.agentStatus.setupFailed": "{place}에서 이 봇을 설정하지 못했습니다.",
+  "console.agentStatus.reportsHidden": "보고가 사용자에게 표시되지 않습니다.",
+  "console.agentStatus.nothingRunsYet": "아직 실행 중인 것이 없습니다.",
 };

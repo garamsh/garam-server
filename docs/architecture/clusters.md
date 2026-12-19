@@ -347,16 +347,38 @@ instance, first met here.
   the row's `FOR UPDATE` lock; a 400 or 401 from the token endpoint marks
   the connection `reconnect_needed`, an unreachable provider changes
   nothing. The allow list is `allow_all_bots` or the bots in
-  `connection_allowed_bots`, empty for a new connection; connecting,
+  `connection_allowed_bots`, empty for a new connection, each held by a
+  `bots` row or by a live Bot declaration on one of the organization's
+  records when it is set and listed while one still holds it (migration
+  000161 dropped the key to `bots`, which refused every declared bot);
+  connecting,
   connecting again, disconnecting (after an RFC 7009 revocation where the
   provider names an endpoint), a changed allow list and a refused renewal
   are each a row of `audit_connection_events`, which no route reads yet.
   The App connections screen of an organization's console
   (`/console/orgs/{org}/connections`, under Admin → Settings) connects,
-  lists, allows and disconnects them. `connection.Service.AccessTokenFor` is
-  what `sluice.token.v1.TokenBroker/IssueToken` will answer from, once
-  it has decided the bot from the caller's credential and placement;
-  that call waits on sluice's `tokenapi` tag.
+  lists, allows and disconnects them.
+- **A cluster's connector is handed a connection's access token for one
+  of its workspaces**
+  ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).
+  The connector brokers sluice's `TokenBroker/IssueToken` and asks
+  `POST /cluster-connection/v1alpha1/connections/token` (CTOK-1 to
+  CTOK-6), which `machineapi` §ClusterConnection serves on the machine
+  listener to an instance whose app lists the route (migration 000161
+  adds it to the connector and the default cluster), and which
+  `connection.Service.Issue` decides from garam's records alone, in
+  this order: a live declaration places the Bot on the asking record,
+  the Sandbox's `principal` is that Bot's GRN (compared, never
+  trusted), the record's organization holds the connection, its allow
+  list names the Bot, and the token is usable or renewed. Each answer,
+  issued or refused, is first a row of `audit_connection_tokens` with
+  the record, the Bot, the Sandbox, the connection and the outcome, and
+  never the token; an answer that cannot be recorded is not given. A
+  token its provider named no expiry for is answered as lapsing in five
+  minutes, so a gateway asks again. A record asks at most
+  `IssuesPerCluster` times a minute and past it is answered 429 with
+  no row. `serve machine` reads the connections as `serve api` does,
+  from the chart's `api.connections` secret.
 - **garam's host connector holds a record of the same kind for a PC or
   mvmd-host place**, built in part
   ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).

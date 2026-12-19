@@ -193,9 +193,10 @@ var feedClassification = map[string]string{
 	// bot/api/cluster-connection/v1alpha1/openapi.yaml, read from garam's
 	// bot/api module at the version go.mod pins (ADR-0196), what raises
 	// no mark.
-	"register":  "writes instance_keys and instance_registration_tokens",
-	"rotateKey": "writes instance_keys",
-	"report":    "answers unimplemented until #2050 decides what it writes",
+	"register":             "writes instance_keys and instance_registration_tokens",
+	"rotateKey":            "writes instance_keys",
+	"report":               "answers unimplemented until #2050 decides what it writes",
+	"issueConnectionToken": "writes audit_connection_tokens and, renewing, connections and audit_connection_events, which feed nothing",
 }
 
 // TestFeedClassification_NamesEveryOperationThatWrites holds that the

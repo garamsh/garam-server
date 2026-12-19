@@ -87,12 +87,39 @@ WHERE org_grn = @org_grn AND name = @name;
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 VALUES (@org_grn, @name, @bot_grn);
 
+-- The bots the organization's allow lists name that a bots row or a
+-- live Bot declaration on one of its records still holds.
 -- name: ListConnectionAllowedBots :many
-SELECT name, bot_grn
-FROM connection_allowed_bots
-WHERE org_grn = @org_grn
-ORDER BY name, bot_grn;
+SELECT a.name, a.bot_grn
+FROM connection_allowed_bots a
+WHERE a.org_grn = @org_grn
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
+       OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned))
+ORDER BY a.name, a.bot_grn;
+
+-- Whether a bots row or a live Bot declaration on one of the
+-- organization's records holds the bot.
+-- name: OrgHoldsBot :one
+SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = @bot_grn::text)
+    OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+               WHERE i.org_grn = @org_grn::text AND d.id = grn_id(@bot_grn::text) AND d.kind = 'Bot' AND NOT d.tombstoned))::boolean AS held;
 
 -- name: InsertConnectionEvent :exec
 INSERT INTO audit_connection_events (org_grn, connection, event, actor)
 VALUES (@org_grn, @connection, @event, sqlc.narg('actor'));
+
+-- The record's organization, and whether a live declaration places the
+-- bot declared as @bot_id on it.
+-- name: GetTokenPlacement :one
+SELECT i.org_grn,
+       EXISTS (SELECT 1 FROM bot_declarations d
+               WHERE d.id = @bot_id AND d.instance_grn = i.grn AND d.kind = 'Bot' AND NOT d.tombstoned) AS placed
+FROM instances i
+WHERE i.grn = @instance_grn;
+
+-- name: InsertConnectionTokenEvent :exec
+INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, sandbox_namespace, sandbox_name,
+    sandbox_uid, connection, outcome)
+VALUES (@org_grn, @instance_grn, @bot_grn, @sandbox_namespace, @sandbox_name,
+    @sandbox_uid, @connection, @outcome);

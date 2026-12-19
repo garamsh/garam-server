@@ -260,6 +260,7 @@ export default async function AgentPage({ params }: Params) {
             placeHref={
               place && orgHref(org, `places/${slugFromGrn(place.grn)}`)
             }
+            t={t}
           />
         }
         tabs={tabs}
