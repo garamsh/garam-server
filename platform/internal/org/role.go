@@ -150,12 +150,6 @@ const (
 	// stays ActionBotRead. A registration hands over a SOUL and grants
 	// nothing else, so membership alone does not grant it.
 	ActionBotRegister = "iam:bot.register"
-	// ActionBotRequest was asking a member to create a bot for the
-	// organization (ADR-0257). Nothing asks it since garam ADR-0335
-	// took the requests away; it stays while the pinned lib/grn
-	// catalogue declares it, and leaves with the manifests
-	// (garam#3068).
-	ActionBotRequest = "iam:bot.request"
 
 	// The organization's products (ADR-0266). Reading them, their board
 	// and the orders they received is ActionProductRead and working the
@@ -292,7 +286,7 @@ var actions = []string{
 	ActionInstallationCreate, ActionInstallationRead, ActionInstallationUpdate,
 	ActionInstallationDelete,
 	ActionInstanceRead, ActionInstanceRegister, ActionInstanceUpdate,
-	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister, ActionBotRequest,
+	ActionInstanceReissue, ActionInstanceDelete, ActionBotPlace, ActionBotRead, ActionBotRegister,
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
@@ -359,7 +353,6 @@ var machineActions = []struct {
 	{ActionBotPlace, false},
 	{ActionBotRead, true},
 	{ActionBotRegister, false},
-	{ActionBotRequest, false},
 	{ActionProductRead, true},
 	{ActionProductWork, true},
 	{ActionProductManage, false},

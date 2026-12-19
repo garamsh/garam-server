@@ -126,7 +126,6 @@ var actionRules = map[string]actionRule{
 	org.ActionInstanceDelete:     {on: []apigen.PermissionResourceType{kindInstallation}},
 	org.ActionBotPlace:           {on: []apigen.PermissionResourceType{kindInstance}},
 	org.ActionBotRegister:        {on: []apigen.PermissionResourceType{onOrg, kindBot}},
-	org.ActionBotRequest:         {on: []apigen.PermissionResourceType{onOrg, kindBot}},
 	org.ActionProductRead:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductWork:        {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionProductManage:      {on: []apigen.PermissionResourceType{onOrg}},
