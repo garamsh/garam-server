@@ -56,7 +56,7 @@ check-gen:
 
 # pinned-module-dir answers the folder, in the module cache, of the
 # module go.mod pins at the path it is given, downloading it first.
-pinned-module-dir = $(shell go mod download -json $(1) | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')
+pinned-module-dir = $(shell go mod download $(1) && go list -m -f '{{.Dir}}' $(1))
 
 # The browser API's and the machine API's specifications are garam's,
 # openapi.yaml and machine.yaml in the github.com/garamsh/garam/api
