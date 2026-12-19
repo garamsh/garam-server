@@ -21,8 +21,12 @@
 tooling platform platform-web policy deploy/local
 lib/policy-sdk-go policy
 # The platform's suites run against the stack and ask the policy
-# service it builds from policy.
-platform deploy/local policy
+# service it builds from policy. Its check-gen builds the Yjs bundle in
+# platform/yjs and compares it with the copy it embeds (ADR-0338).
+platform deploy/local policy platform/yjs
+# The Yjs bundle's package holds only the bundler and Yjs, and has no
+# gate of its own: the platform's check-gen checks what it builds.
+platform/yjs
 # A test of policy's role templates reads the platform's role table
 # until roles leave the platform (ADR-0130). It is a test reading a
 # file: policy/ calls no service. Its suites run against the stack. Its
