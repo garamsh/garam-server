@@ -15,12 +15,6 @@ const (
 	// CredentialOperatorCertificate is an operator's client
 	// certificate.
 	CredentialOperatorCertificate CredentialKind = "operator_certificate"
-	// CredentialSupervisorCertificate is a standalone host's
-	// supervisor certificate (ADR-0082).
-	CredentialSupervisorCertificate CredentialKind = "supervisor_certificate"
-	// CredentialSupervisorCredential is the credential a supervisor
-	// enrolled under standalone-enrollment.v2 exchanges for tokens.
-	CredentialSupervisorCredential CredentialKind = "supervisor_credential"
 	// CredentialBotAccessToken is a token a bot's assignee minted for it.
 	CredentialBotAccessToken CredentialKind = "bot_access_token"
 	// CredentialInstanceRegistrationToken is the one-time token the
@@ -52,8 +46,7 @@ const (
 
 // Validity is when an issued credential is accepted. NotBefore is the
 // zero time for a credential that names none, a token among them, and
-// NotAfter for one that never expires, a supervisor's credential among
-// them.
+// NotAfter for one that never expires.
 type Validity struct {
 	NotBefore time.Time
 	NotAfter  time.Time

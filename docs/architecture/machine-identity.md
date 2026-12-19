@@ -667,15 +667,15 @@ what records it.
 
 **Built**
 ([ADR-0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)).
-Every issuance and refusal of a bot access token, and of a supervisor
-credential while one was issued (garam ADR-0335 ended that), is one row of `audit_credential_events` (`platform/migrations/000054`;
+Every issuance and refusal of a bot access token is one row of `audit_credential_events` (`platform/migrations/000054`;
 `000056` dropped the operator credential and enrollment token kinds with
 them), held by the audit domain ([audit.md](./audit.md)); a row an
-earlier release wrote for an operator or a supervisor certificate, or
-for a supervisor credential, stays, though garam
-keeps no supervisor since [garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md). A supervisor's rows are not read back since garam#3081 withdrew the
-`supervisor` GRN type, which `listCredentialEvents` refuses as an
-undeclared subject (garam-server#42). Unlike the evidence above, it is a record and not a
+earlier release wrote for an operator certificate stays. The rows of a
+supervisor, and of a supervisor's certificate or credential, were
+deleted by `platform/migrations/000160_supervisor_rows_removed.up.sql`
+once garam#3081 had withdrawn the `supervisor` GRN type, and the
+stored kinds no longer admit either
+([garam ADR-0345](https://github.com/garamsh/garam/blob/a7fc959542f7a9155a47bf08e83b19160c139598/docs/architecture/adr/0345-the-bots-a-supervisor-held-and-a-supervisors-credential-events-are-deleted-and-the-credential-kinds-name-no-supervisor.md)). Unlike the evidence above, it is a record and not a
 sampling: one row per answer, none coalesced.
 
 - **What a row says.** The subject, the credential, `issue` or `renew`,
