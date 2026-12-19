@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -217,8 +218,8 @@ func (s *Server) sendCall(r *http.Request, record, method, target string) (*http
 	return s.liveCalls.Send(r.Context(), record, req)
 }
 
-// listPorts answers the ports open on ws and the UID of its Sandbox,
-// empty where the connector named none (v1alpha2 CH-14).
+// listPorts answers the ports open on ws, lowest first, and the UID of
+// its Sandbox, empty where the connector named none (v1alpha2 CH-14).
 func (s *Server) listPorts(r *http.Request, record string, ws v1alpha2.Workspace) ([]int, string, error) {
 	resp, err := s.sendCall(r, record, http.MethodGet, ws.URL("ports", nil).String())
 	if err != nil {
@@ -240,6 +241,7 @@ func (s *Server) listPorts(r *http.Request, record string, ws v1alpha2.Workspace
 	for _, p := range body.Ports {
 		ports = append(ports, p.Port)
 	}
+	slices.Sort(ports)
 	return ports, resp.Header.Get(v1alpha2.SandboxHeader), nil
 }
 

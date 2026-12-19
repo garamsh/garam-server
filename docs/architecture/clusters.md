@@ -416,6 +416,19 @@ instance, first met here.
   keeps neither. At garam-bot
   `a94ae92bd324421254cc5000705d02dc2f64cced` the daemon's host child
   does not yet ask it for one.
+- **The live channel is held by `serve machine` and reached through
+  its relay**
+  ([ADR-0346](./adr/0346-serve-machine-holds-each-clusters-live-channel-serve-api-reaches-it-over-spiffe-mutual-tls-and-serves-a-bot-workspaces-port-preview-on-its-own-host.md)).
+  A connector's channel (cluster-connection v1alpha2, garam root
+  ADR-0338) is accepted on the machine listener, one per record per
+  replica, and the replica is recorded as its holder in
+  `live_channels`. `serve api` sends a bot workspace's port calls
+  (garam root ADR-0343) to the holder's relay over HTTP/2 under SPIFFE
+  mutual TLS (ADR-0337), and answers 503 `bot_not_connected` where no
+  replica holds the bot's record. A port preview is served on its own
+  host, with a session of one hour started by a one-time code and
+  rechecked against `iam:bot.read` each minute. Both are off unless the
+  relay and SPIFFE settings are set.
 
 ## Rationale
 

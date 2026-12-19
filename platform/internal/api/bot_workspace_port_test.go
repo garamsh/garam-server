@@ -52,7 +52,7 @@ func (c *fakeCluster) Send(_ context.Context, record string, req *http.Request) 
 	switch call := strings.TrimPrefix(req.URL.Path, prefix); {
 	case call == "ports" && req.Method == http.MethodGet:
 		var ports []string
-		for _, p := range []int{3000, 5173} {
+		for _, p := range []int{8080, 3000, 5173} { // not in order, as a node may answer
 			if c.open[p] {
 				ports = append(ports, `{"port":`+strconv.Itoa(p)+`}`)
 			}
@@ -120,6 +120,14 @@ func TestBotWorkspacePorts_AreOpenedByAnAdministratorAndPreviewedByAReader(t *te
 	require.Len(t, listed.Ports, 1)
 	require.NotNil(t, listed.Ports[0].Url)
 	assert.Equal(t, address, *listed.Ports[0].Url)
+
+	require.Equal(t, http.StatusOK, f.do(t, "PUT", ports+"/8080", "", owner).Code)
+	rec = f.do(t, "GET", ports, "", reader)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	listed = decodeBody[apigen.BotWorkspacePorts](t, rec)
+	require.Len(t, listed.Ports, 2)
+	assert.Equal(t, []int{3000, 8080}, []int{listed.Ports[0].Port, listed.Ports[1].Port}, "lowest first")
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", ports+"/8080", "", owner).Code)
 
 	rec = f.do(t, "POST", ports+"/3000/preview", "", reader)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

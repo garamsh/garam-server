@@ -2680,3 +2680,13 @@ ADRs:
   and model; a limit reached is the organization's `bot_model_limit`
   event, a usage minute is not; the bot's page shows the usage as
   information in the desktop's words (0304); accepted (garam#3103)
+- [0346](./adr/0346-serve-machine-holds-each-clusters-live-channel-serve-api-reaches-it-over-spiffe-mutual-tls-and-serves-a-bot-workspaces-port-preview-on-its-own-host.md)
+  — `serve machine` accepts each record's live channel (v1alpha2,
+  migration 000161) and records itself as holder in `live_channels`;
+  `serve api` sends the workspace port calls through the holder's
+  relay over HTTP/2 and SPIFFE mutual TLS, the first ADR-0337
+  connection, and reads no holder as 503 `bot_not_connected`; a port
+  preview is served on `{port}-{sandbox}.preview.<host>` before the API
+  middleware, started by a one-time code, kept by a host-only cookie
+  for an hour, rechecked each minute, never shown garam's cookies or
+  `Authorization`; accepted (garam#3010)

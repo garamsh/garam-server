@@ -15,6 +15,7 @@ import {
   readBotModelUsage,
   readBotPlugins,
   slugFromGrn,
+  type BotPlugins as BotPluginsData,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -40,6 +41,7 @@ import { BotEventsCard } from "./_components/bot-events-card";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
+import { BotPorts } from "./_components/bot-ports";
 import { BotStatusCard } from "./_components/bot-status-card";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
@@ -202,6 +204,25 @@ export default async function AgentPage({ params }: Params) {
         </Section>
       ),
     });
+    // Its workspaces' guest ports and their preview (garam root
+    // ADR-0343), in the workspaces its cluster reported a plugin state
+    // of; another is typed.
+    tabs.push({
+      value: "ports",
+      label: t("botPorts.title"),
+      content: (
+        <Section
+          className="rounded-xl border bg-card p-4"
+          title={t("botPorts.title")}
+        >
+          <BotPorts
+            org={org}
+            bot={agent}
+            workspaces={workspacesOf(plugins.data)}
+          />
+        </Section>
+      ),
+    });
   }
   return (
     <>
@@ -270,6 +291,14 @@ export default async function AgentPage({ params }: Params) {
       <YourAccess readings={readings} />
     </>
   );
+}
+
+/** The workspaces a bot's cluster reported a plugin state of, by name. */
+function workspacesOf(plugins: BotPluginsData): string[] {
+  const names = plugins.plugins.flatMap((p) =>
+    p.states.map((state) => state.attachment),
+  );
+  return [...new Set(names)].sort();
 }
 
 /** Where a bot garam holds a report of came from, said by what holds it. */
