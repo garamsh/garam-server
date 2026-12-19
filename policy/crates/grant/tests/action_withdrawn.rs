@@ -1,13 +1,17 @@
-//! Migration 000004's withdrawal of `iam:cluster.declare` from the
-//! stored permits (ADR-0193), against Postgres: `make -C policy
-//! stack-up suites`.
+//! The withdrawals of an action from the stored permits, against
+//! Postgres (`make -C policy stack-up suites`): migration 000004's of
+//! `iam:cluster.declare` (ADR-0193) and migration 000008's of
+//! `iam:bot.request` (garam#3068).
 
 #![cfg(test)]
 
 use sqlx::PgPool;
 
-const WITHDRAWAL: &str =
+const CLUSTER_DECLARE_WITHDRAWAL: &str =
     include_str!("../../../migrations/000004_cluster_declare_withdrawn.up.sql");
+
+const BOT_REQUEST_WITHDRAWAL: &str =
+    include_str!("../../../migrations/000008_bot_request_withdrawn.up.sql");
 
 const ACME: &str = "grn:root/iam/org/acme";
 
@@ -49,69 +53,73 @@ fn permit(actions: &str) -> String {
     format!(r#"permit (principal, action {actions}, resource in Iam::Org::"{ACME}");"#)
 }
 
-/// Every permit any version of which names the action goes, whether it
-/// names it alone, in a list beside another action, spaced inside its
-/// name, or only in a version a rollback would bring back, and each
-/// removal is recorded for its organization as the service's purge
-/// records one. The controls are a permit naming another action alone,
-/// one naming an action whose name only begins the same, and a
-/// guardrail naming it beside another action, which stays so that
-/// action's deny is not lifted.
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn the_withdrawal_takes_every_permit_naming_cluster_declare(pool: PgPool) {
+    takes_every_permit_naming(&pool, CLUSTER_DECLARE_WITHDRAWAL, "cluster.declare").await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_withdrawal_takes_every_permit_naming_bot_request(pool: PgPool) {
+    takes_every_permit_naming(&pool, BOT_REQUEST_WITHDRAWAL, "bot.request").await;
+}
+
+/// Every permit any version of which names `action` goes once
+/// `withdrawal` runs, whether it names it alone, in a list beside
+/// another action, spaced inside its name, or only in a version a
+/// rollback would bring back, and each removal is recorded for its
+/// organization as the service's purge records one. The controls are a
+/// permit naming another action alone, one naming an action whose name
+/// only begins the same, and a guardrail naming it beside another
+/// action, which stays so that action's deny is not lifted.
+async fn takes_every_permit_naming(pool: &PgPool, withdrawal: &str, action: &str) {
     sqlx::query(
         "INSERT INTO entities (entity_type, entity_id, sequence, document)
          VALUES ('Iam::Org', $1, 1, '{}'::jsonb)",
     )
     .bind(ACME)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
-    let declare = r#"Iam::Action::"cluster.declare""#;
+    let named = format!(r#"Iam::Action::"{action}""#);
     let read = r#"Iam::Action::"org.read""#;
-    let alone = permit(&format!("== {declare}"));
-    let listed = permit(&format!("in [{read}, {declare}]"));
-    let spaced = permit(r#"== Iam :: Action :: "cluster.declare""#);
+    let alone = permit(&format!("== {named}"));
+    let listed = permit(&format!("in [{read}, {named}]"));
+    let spaced = permit(&format!(r#"== Iam :: Action :: "{action}""#));
     let earlier = [
-        permit(&format!("== {declare}")),
+        permit(&format!("== {named}")),
         permit(&format!("== {read}")),
     ];
-    stored(&pool, "grn:acme/iam/policy/alone", "permit", &[&alone]).await;
-    stored(&pool, "grn:acme/iam/policy/listed", "permit", &[&listed]).await;
-    stored(&pool, "grn:acme/iam/policy/spaced", "permit", &[&spaced]).await;
+    stored(pool, "grn:acme/iam/policy/alone", "permit", &[&alone]).await;
+    stored(pool, "grn:acme/iam/policy/listed", "permit", &[&listed]).await;
+    stored(pool, "grn:acme/iam/policy/spaced", "permit", &[&spaced]).await;
     stored(
-        &pool,
+        pool,
         "grn:acme/iam/policy/earlier",
         "permit",
         &[&earlier[0], &earlier[1]],
     )
     .await;
     let another = permit(&format!("== {read}"));
-    stored(&pool, "grn:acme/iam/policy/another", "permit", &[&another]).await;
-    let prefixed = permit(r#"== Iam::Action::"cluster.declared""#);
-    stored(
-        &pool,
-        "grn:acme/iam/policy/prefixed",
-        "permit",
-        &[&prefixed],
-    )
-    .await;
+    stored(pool, "grn:acme/iam/policy/another", "permit", &[&another]).await;
+    let prefixed = permit(&format!(r#"== Iam::Action::"{action}ed""#));
+    stored(pool, "grn:acme/iam/policy/prefixed", "permit", &[&prefixed]).await;
     let guardrail = format!(
-        r#"forbid (principal, action in [{read}, {declare}], resource in Iam::Org::"{ACME}");"#
+        r#"forbid (principal, action in [{read}, {named}], resource in Iam::Org::"{ACME}");"#
     );
     stored(
-        &pool,
+        pool,
         "grn:acme/iam/policy/guardrail",
         "guardrail",
         &[&guardrail],
     )
     .await;
 
-    sqlx::raw_sql(WITHDRAWAL).execute(&pool).await.unwrap();
+    sqlx::raw_sql(withdrawal).execute(pool).await.unwrap();
 
     let left: Vec<String> = sqlx::query_scalar("SELECT grn FROM policies ORDER BY grn")
-        .fetch_all(&pool)
+        .fetch_all(pool)
         .await
         .unwrap();
     assert_eq!(
@@ -123,7 +131,7 @@ async fn the_withdrawal_takes_every_permit_naming_cluster_declare(pool: PgPool) 
         ]
     );
     let versions: i64 = sqlx::query_scalar("SELECT count(*) FROM policy_versions")
-        .fetch_one(&pool)
+        .fetch_one(pool)
         .await
         .unwrap();
     assert_eq!(versions, 3, "the versions went with their policies");
@@ -131,7 +139,7 @@ async fn the_withdrawal_takes_every_permit_naming_cluster_declare(pool: PgPool) 
         "SELECT org_grn, action, resource, outcome FROM audit_records
          WHERE kind = 'write' ORDER BY resource",
     )
-    .fetch_all(&pool)
+    .fetch_all(pool)
     .await
     .unwrap();
     let removal = |grn: &str| {

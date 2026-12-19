@@ -167,11 +167,6 @@ namespace Iam {
   // registration (ADR-0251). Reading stays `bot.read`.
   action "bot.register" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
-  // Asking a member to create a bot for the organization (ADR-0257).
-  // Nothing asks it since garam ADR-0335; it leaves once garam's
-  // lib/grn catalogue drops it (garam#3068).
-  action "bot.request" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User], resource: [Org, Bot] };
   // An organization's products (ADR-0266): reading them with their
   // board and the orders they received, working the board, and making
   // and publishing the products themselves. A registered bot is a
