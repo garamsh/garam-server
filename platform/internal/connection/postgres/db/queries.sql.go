@@ -267,7 +267,7 @@ const listConnectionAllowedBots = `-- name: ListConnectionAllowedBots :many
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
 WHERE a.org_grn = $1
-  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn AND b.org_grn = a.org_grn)
        OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
                   WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned)
        OR EXISTS (SELECT 1 FROM registered_bots r
@@ -415,7 +415,7 @@ func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkCon
 }
 
 const orgHoldsBot = `-- name: OrgHoldsBot :one
-SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text)
+SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text AND org_grn = $2::text)
     OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
                WHERE i.org_grn = $2::text AND d.id = grn_id($1::text) AND d.kind = 'Bot' AND NOT d.tombstoned)
     OR EXISTS (SELECT 1 FROM registered_bots r
@@ -427,9 +427,8 @@ type OrgHoldsBotParams struct {
 	OrgGrn string
 }
 
-// Whether a bots row, a live Bot declaration on one of the
-// organization's records or an active registration with it holds the
-// bot.
+// Whether a bots row of the organization, a live Bot declaration on one
+// of its records or an active registration with it holds the bot.
 func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool, error) {
 	row := q.db.QueryRow(ctx, orgHoldsBot, arg.BotGrn, arg.OrgGrn)
 	var held bool

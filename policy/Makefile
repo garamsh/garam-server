@@ -25,7 +25,7 @@ CATALOGUE ?= target/grn/catalogue_gen.go
 
 # The catalogue of the lib/grn version platform/go.mod pins, read in
 # the module cache; looked up only when check-gen runs.
-PINNED_CATALOGUE = $(shell cd ../platform && go mod download -json github.com/garamsh/garam/lib/grn | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$$/\1/p')/catalogue_gen.go
+PINNED_CATALOGUE = $(shell cd ../platform && go mod download github.com/garamsh/garam/lib/grn && go list -m -f '{{.Dir}}' github.com/garamsh/garam/lib/grn)/catalogue_gen.go
 
 gen:
 	@mkdir -p '$(dir $(CATALOGUE))'

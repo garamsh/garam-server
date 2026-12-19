@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -256,9 +257,10 @@ func TestRun_ForwardsAfterARestartAReplyWhoseAcknowledgementWasLost(t *testing.T
 }
 
 // TestRun_ReadsAgainAnEntryTheSystemCouldNotOpen is a reply the
-// adapter could not open for a reason that is not the entry's — here a
-// mode that refuses the reader, standing in for a descriptor limit or
-// an I/O error. It is not set aside: once it can be read it is
+// adapter could not open for a reason that is not the entry's — here the
+// system refusing the open, standing in for a descriptor limit or an I/O
+// error. A file mode would do it only for a process that may not
+// override modes, which a test run as root is not. It is not set aside: once it can be read it is
 // forwarded. A planted link beside it is the control: it is set aside
 // and never offered.
 func TestRun_ReadsAgainAnEntryTheSystemCouldNotOpen(t *testing.T) {
@@ -266,15 +268,19 @@ func TestRun_ReadsAgainAnEntryTheSystemCouldNotOpen(t *testing.T) {
 	dir := t.TempDir()
 	writeEntry(t, dir, entryFor("entry-1", "reply"))
 	path := filepath.Join(dir, "entry-1.json")
-	require.NoError(t, os.Chmod(path, 0o000))
 	writeEntry(t, dir, entryFor("entry-target", "reply"))
 	require.NoError(t, os.Rename(filepath.Join(dir, "entry-target.json"), filepath.Join(dir, ".target")))
 	require.NoError(t, os.Symlink(".target", filepath.Join(dir, "entry-link.json")))
-	forwarding(t, queue, dir)
+	outbox, err := delivery.NewOutbox(dir)
+	require.NoError(t, err)
+	var refused atomic.Bool
+	refused.Store(true)
+	outbox.RefuseOpening("entry-1.json", refused.Load)
+	start(t, fencedEnds(t, queue, newBotGateway(t), outbox), brief())
 
 	quietFor()
 	require.Empty(t, queue.submissions(), "an entry that cannot be opened is not offered")
-	require.NoError(t, os.Chmod(path, 0o600))
+	refused.Store(false)
 	eventually(t, gone(path), "once it can be read it is forwarded")
 	assert.Zero(t, count(queue.submissions(), "entry-link"), "the control: a planted link is never offered")
 	assert.FileExists(t, filepath.Join(dir, "entry-link.json"))
