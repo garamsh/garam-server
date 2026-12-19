@@ -293,7 +293,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "declare.json")
 	require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"e2e-bot","object":
 		{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
-		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"secrets":["bot-token/value"]}}}}`), 0o600))
+		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"permissions":{"secrets":["bot-token/value"]}}}}`), 0o600))
 	held := make(chan struct{})
 	type answer struct {
 		status int
@@ -341,7 +341,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "image.json")
 	require.NoError(t, os.WriteFile(bad, []byte(`{"cluster":"`+record+`","object":
 		{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"x"},
-		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"image":"evil:latest"}}}`), 0o600))
+		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"image":"evil:latest"}}}`), 0o600))
 	code, refused := clusterFixture(t, bin, env, "declare", bad)
 	assert.Equal(t, 1, code)
 	assert.Equal(t, "invalid_request", refused["error"], "DECL-9 is refused at garam, before any connector reads it")
@@ -377,7 +377,7 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	assert.Equal(t, map[string]any{"cluster": record, "lastContactAt": nil, "report": nil}, before)
 
 	subject := `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"%s"},
-		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`
 	for _, d := range []struct{ on, id, name string }{{record, "e2e-ours", "reviewer"}, {other["cluster"].(string), "e2e-theirs", "theirs"}} {
 		file := filepath.Join(t.TempDir(), "declare.json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+d.on+`","id":"`+d.id+`","object":`+
@@ -531,7 +531,7 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	dir := t.TempDir()
 	for id, object := range map[string]string{
 		"e2e-bot": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
-			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`,
+			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`,
 		"e2e-class": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"small"},
 			"spec":{"provider":"mvmd","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
 	} {

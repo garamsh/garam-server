@@ -122,7 +122,9 @@ export default async function TeamPage({ params }: Params) {
   const unlisted: UnlistedKind[] = [
     ...(people.status === "forbidden" ? (["members"] as const) : []),
     ...(agentsUnlisted ? (["agents"] as const) : []),
-    ...(registered.status === "forbidden" ? (["registered bots"] as const) : []),
+    ...(registered.status === "forbidden"
+      ? (["registered bots"] as const)
+      : []),
   ];
   const memberships =
     resolved.length === 1 ? "1 membership" : `${resolved.length} memberships`;

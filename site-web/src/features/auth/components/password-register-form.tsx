@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -12,6 +12,7 @@ import {
 } from "@garam/platform-sdk-ts/password-credentials";
 import { CONTINUE_PARAM } from "@garam/platform-sdk-ts/return-path";
 
+import { navigate } from "@/lib/navigate";
 import {
   registerWithPassword,
   type RegisterField,
@@ -53,6 +54,10 @@ export function PasswordRegisterForm({
   // reset leaves the field empty for the next attempt.
   const [invitationToken, setInvitationToken] = useState(invited ?? "");
   const [username, setUsername] = useState("");
+  const redirecting = state.status === "redirect";
+  useEffect(() => {
+    if (state.status === "redirect") navigate(state.to);
+  }, [state]);
   const error = state.status === "error" ? state : null;
   const shown: readonly RegisterField[] =
     invited !== null
@@ -125,8 +130,8 @@ export function PasswordRegisterForm({
         (error.field === undefined || !shown.includes(error.field)) && (
           <Refusal>{error.message}</Refusal>
         )}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create account"}
+      <Button type="submit" disabled={pending || redirecting}>
+        {pending || redirecting ? "Creating…" : "Create account"}
       </Button>
     </form>
   );

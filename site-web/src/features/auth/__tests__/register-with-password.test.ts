@@ -88,7 +88,9 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow(/^NEXT_REDIRECT:\/console\/orgs\/acme$/);
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
 
     expect(posted).toEqual([
       { invitationToken: TOKEN, username: "alice", password: PASSWORD },
@@ -110,17 +112,12 @@ describe("registerWithPassword", () => {
     [
       "the console's own authorization request",
       "/api/oauth/authorize?client_id=console&next=%2Fconsole%2Finvitations%2Fx",
-      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
-    ],
-    [
-      "an authorization request of another app",
-      "/api/oauth/authorize?client_id=desktop&state=s",
-      /^NEXT_REDIRECT:\/api\/oauth\/authorize\?client_id=desktop&state=s$/,
+      "http://console.garam.localhost:3000/console/orgs/acme",
     ],
     [
       "a continue that is not an authorization request",
       "/api/oauth/token?client_id=desktop",
-      /^NEXT_REDIRECT:\/console\/orgs\/acme$/,
+      "http://console.garam.localhost:3000/console/orgs/acme",
     ],
   ])(
     "lands, continuing %s, where the app that asked is signed in",
@@ -137,9 +134,26 @@ describe("registerWithPassword", () => {
             continue: continueTo,
           }),
         ),
-      ).rejects.toThrow(landing);
+      ).rejects.toThrow(`NEXT_REDIRECT:${landing}`);
     },
   );
+
+  it("hands the form an authorization request of another app to land on", async () => {
+    recordRegistrations();
+    const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
+
+    await expect(
+      registerWithPassword(
+        { status: "idle" },
+        form({
+          invitationToken: TOKEN,
+          username: "alice",
+          password: PASSWORD,
+          continue: authorize,
+        }),
+      ),
+    ).resolves.toEqual({ status: "redirect", to: authorize });
+  });
 
   it("sends the password in the body of a POST and puts it in no URL", async () => {
     const seen: { method: string; url: string }[] = [];
@@ -193,7 +207,9 @@ describe("registerWithPassword", () => {
           password: `${short}a`,
         }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
     expect(posted).toHaveLength(1);
   });
 
@@ -227,7 +243,9 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).rejects.toThrow("NEXT_REDIRECT:/console");
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
     expect(posted).toHaveLength(1);
   });
 

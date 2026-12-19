@@ -113,19 +113,21 @@ test.describe("people", () => {
     await expect(members).toContainText(member.nickname);
   });
 
-  test("keeps inviting on a member's page, inactive with the reason", async ({
+  test("refuses a member the Members page, and offers it no invitation", async ({
     page,
     context,
     signedIn,
     baseURL,
   }) => {
+    // The page is Admin's (garam ADR-0271): the member list is readable
+    // by every member, so the page reads the caller's role itself.
     const members = `/console/orgs/${signedIn.orgSlug}/members`;
     const invite = page.getByRole("button", {
       name: "Invite members",
       exact: true,
     });
 
-    // The control: the owner's opens the dialog.
+    // The control: the owner's page offers the invitation.
     await page.goto(members);
     await expect(invite).not.toHaveAttribute("aria-disabled");
 
@@ -135,12 +137,9 @@ test.describe("people", () => {
 
     await page.goto(members);
     await expect(
-      page.getByRole("row", { name: member.nickname }),
-    ).toContainText("Member");
-    await expect(invite).toHaveAttribute("aria-disabled", "true");
-    await expect(invite).toHaveAccessibleDescription(
-      "No policy lets you invite members.",
-    );
+      page.getByText("You can't view this organization's members"),
+    ).toBeVisible();
+    await expect(invite).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {

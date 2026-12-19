@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -8,6 +8,7 @@ import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
+import { navigate } from "@/lib/navigate";
 import { signInWithPassword, type SignInWithPasswordState } from "../actions";
 
 const initialState: SignInWithPasswordState = { status: "idle" };
@@ -35,6 +36,9 @@ export function PasswordSignInForm({ next = null }: { next?: string | null }) {
   // again to read the answer. The password is not held — the reset
   // leaves the field empty for the next attempt.
   const [username, setUsername] = useState("");
+  useEffect(() => {
+    if (state.status === "redirect") navigate(state.to);
+  }, [state]);
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-4">
@@ -67,8 +71,8 @@ export function PasswordSignInForm({ next = null }: { next?: string | null }) {
         )}
       </FormField>
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
+      <Button type="submit" disabled={pending || state.status === "redirect"}>
+        {pending || state.status === "redirect" ? "Signing in…" : "Sign in"}
       </Button>
     </form>
   );

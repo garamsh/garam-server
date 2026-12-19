@@ -112,7 +112,7 @@ policy-service:
 	@echo 'policy-service: the policy service at $(POLICY_HOST_ADDR), trusting and signing with the files in $(POLICY_LOCAL_DIR)'
 	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' POLICY_SERVICE_ADDR='$(POLICY_HOST_ADDR)' \
 		POLICY_SERVICE_CA='$(POLICY_LOCAL_DIR)/ca.pem' POLICY_SERVICE_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
-		POLICY_SERVICE_ISSUER=https://garam.localhost/api \
+		POLICY_SERVICE_ISSUER=http://garam.localhost:3001/api \
 		go test -count=1 -tags policyservice -run 'TestDelegatedAuthorityPolicy_|TestPolicyRelay_|TestEnforcement_|TestConsentedSend_' ./tests/integration/
 
 # e2e runs the built binary as the processes a deployment runs, against

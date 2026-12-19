@@ -52,12 +52,12 @@ export async function useTheme(page: Page, theme: "light" | "dark") {
 }
 
 /**
- * Waits until React has hydrated the console shell: the palette's
- * control is disabled until then, so a scan that follows it reads the
- * page as a visitor can use it.
+ * Waits until React has hydrated the console shell: the palette listens
+ * for its keys from then on, so a scan that follows it reads the page
+ * as a visitor can use it. React marks the document it hydrated.
  */
 export async function expectHydrated(page: Page) {
-  await expect(
-    page.getByRole("button", { name: /Search or jump to/ }),
-  ).toBeEnabled();
+  await page.waitForFunction(() =>
+    Object.keys(document).some((key) => key.startsWith("__reactContainer")),
+  );
 }

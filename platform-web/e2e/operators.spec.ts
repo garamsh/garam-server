@@ -94,7 +94,10 @@ test.describe("operators", () => {
     // POST 503, as on aurora; the next attempt goes through.
     let refused = 0;
     await page.route(`**${operators}`, async (route) => {
-      if (route.request().method() === "POST" && refused === 0) {
+      // Only the registration is refused: the page sends other Server
+      // Actions of its own, which must not use up the 503.
+      const registers = route.request().postData()?.includes("aurora-control");
+      if (route.request().method() === "POST" && registers && refused === 0) {
         refused += 1;
         await route.fulfill({
           status: 503,

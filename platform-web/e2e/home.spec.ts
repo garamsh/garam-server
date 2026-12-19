@@ -131,6 +131,12 @@ test.describe("command palette", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams/engineering`);
     await expectHydrated(page);
+    // The delete action is the Settings tab's, so it is offered once
+    // that tab is the page.
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Delete group", exact: true }),
+    ).toBeVisible();
 
     await page.keyboard.press(".");
     const palette = page.getByRole("dialog", {

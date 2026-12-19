@@ -345,7 +345,7 @@ func apiPolicyEnv(t *testing.T) []string {
 		"GARAM_POLICY_ADDR=" + get("GARAM_TEST_POLICY_ADDR"),
 		"GARAM_POLICY_CA_FILE=" + get("GARAM_TEST_POLICY_CA"),
 		"GARAM_POLICY_SIGNING_KEY_FILE=" + get("GARAM_TEST_POLICY_KEY"),
-		"GARAM_POLICY_TOKEN_ISSUER=https://garam.localhost/api",
+		"GARAM_POLICY_TOKEN_ISSUER=http://garam.localhost:3001/api",
 	}
 }
 
