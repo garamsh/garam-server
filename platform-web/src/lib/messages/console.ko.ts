@@ -149,4 +149,49 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.agentStatus.setupFailed": "{place}에서 이 봇을 설정하지 못했습니다.",
   "console.agentStatus.reportsHidden": "보고가 사용자에게 표시되지 않습니다.",
   "console.agentStatus.nothingRunsYet": "아직 실행 중인 것이 없습니다.",
+
+  // What a person reads when garam refuses a request or cannot be
+  // reached (lib/refusal-copy.ts).
+  "console.refusal.unauthenticated":
+    "세션이 종료되었습니다. 계속하려면 다시 로그인하세요.",
+  "console.refusal.permissionDenied":
+    "이 작업을 할 권한이 없습니다. 조직의 소유자 또는 관리자가 권한을 부여할 수 있습니다.",
+  "console.refusal.notFound":
+    "더 이상 존재하지 않습니다. 삭제되었을 수 있습니다. 페이지를 새로고침해 지금 있는 것을 확인하세요.",
+  "console.refusal.alreadyExists":
+    "이미 존재하므로 아무것도 변경하지 않았습니다.",
+  "console.refusal.tooManyRequests":
+    "garam이 너무 많은 요청을 받고 있습니다. 잠시 후 다시 시도하세요.",
+  "console.refusal.unreachable":
+    "지금은 garam에 닿을 수 없습니다. 잠시 후 다시 시도하세요.",
+  "console.refusal.invitation.notFound":
+    "올바른 초대 링크가 아닙니다. 링크 전체를 열었는지 확인하거나 새로운 초대를 요청하세요.",
+  "console.refusal.invitation.spent":
+    "이 초대는 더 이상 사용할 수 없습니다. 이미 수락되었거나 만료되었습니다. 조직 관리자에게 새로운 초대를 요청하세요.",
+  "console.refusal.deviceCode.invalid":
+    "승인을 기다리는 코드가 아닙니다. 터미널의 코드와 대조해 확인하거나 garam login을 다시 실행하세요. 코드는 10분 동안 유효합니다.",
+  "console.refusal.session.ended": "그 세션은 이미 종료되었습니다.",
+  "console.refusal.order.limited":
+    "이 주문은 접수되지 않았습니다. 판매자가 오늘 더는 주문을 받지 않거나, 이번 달에는 더 받지 않거나, 봇이 허락된 시간을 모두 사용했습니다. 잠시 후 다시 시도하세요.",
+  "console.refusal.invitation.alreadyMember": "이미 이 조직의 구성원입니다.",
+  "console.refusal.register.usernameTaken":
+    "이미 사용 중인 사용자 이름입니다. 다른 이름을 선택하세요.",
+  "console.refusal.reason.change_not_applied":
+    "변경 사항이 저장되었지만 아직 적용되지 않았습니다. 잠시 후 다시 확인하세요. 요청을 반복하지 마세요.",
+  "console.refusal.reason.change_refused":
+    "변경 사항이 저장되었지만 정책 서비스가 거부하여 스스로 적용되지 않습니다. 요청을 반복하지 말고, garam을 운영하는 담당자에게 확인해 달라고 요청하세요.",
+  "console.refusal.reason.invitation_accepted":
+    "이 초대는 이미 사용되었습니다. 조직 관리자에게 새로운 초대를 요청하세요.",
+  "console.refusal.reason.invitation_expired":
+    "이 초대는 만료되었습니다. 조직 관리자에게 새로운 초대를 보내 달라고 요청하세요.",
+  "console.refusal.reason.key_issuance_unconfigured":
+    "이 garam은 운영자 키를 발급하지 않습니다. 머신 토큰 URL이 설정되어 있지 않습니다. garam을 운영하는 담당자가 설정합니다.",
+  "console.refusal.reason.last_owner":
+    "조직에는 소유자가 한 명 이상 필요합니다. 먼저 다른 구성원을 소유자로 만들거나 조직을 삭제하세요.",
+  "console.refusal.reason.no_model_route":
+    "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
+  "console.refusal.reason.plugins_unsupported":
+    "이 봇의 클러스터는 아직 워크스페이스 플러그인을 받지 않습니다. 정의가 인터페이스 1 릴리스 0.15.0보다 오래되었거나, garam이 그것이 무엇인지 알 수 없습니다. 클러스터를 운영하는 담당자가 업그레이드합니다.",
+  "console.refusal.unmapped":
+    "garam이 이 요청을 완료하지 못했습니다. 다음과 같이 답했습니다. “{message}”",
 };
