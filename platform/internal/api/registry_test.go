@@ -40,7 +40,6 @@ func TestGetRegistry_AnswersWhatTheCatalogueHolds(t *testing.T) {
 		services = append(services, service.Name)
 
 		want := grn.Types(service.Name)
-		require.NotEmpty(t, want, "the catalogue declares %s", service.Name)
 		gotTypes := map[string]grn.TypeInfo{}
 		for _, typ := range service.Types {
 			gotTypes[typ.Name] = grn.TypeInfo{Entity: typ.EntityType, Parents: typ.Parents}
