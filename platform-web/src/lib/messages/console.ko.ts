@@ -150,8 +150,9 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.agentStatus.reportsHidden": "보고가 사용자에게 표시되지 않습니다.",
   "console.agentStatus.nothingRunsYet": "아직 실행 중인 것이 없습니다.",
 
+
   // What a person reads when garam refuses a request or cannot be
-  // reached (lib/refusal-copy.ts).
+  // reached.
   "console.refusal.unauthenticated":
     "세션이 종료되었습니다. 계속하려면 다시 로그인하세요.",
   "console.refusal.permissionDenied":

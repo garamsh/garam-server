@@ -147,10 +147,10 @@ export const consoleEn = {
   "console.agentStatus.reportsHidden": "Reports are not shown to you.",
   "console.agentStatus.nothingRunsYet": "Nothing runs it yet.",
 
+
   // What a person reads when garam refuses a request or cannot be
-  // reached (lib/refusal-copy.ts). The English is the platform SDK's
-  // own sentences word for word, so the rendered copy is unchanged
-  // by the move into the catalogue.
+  // reached. The English is the platform SDK's own sentences word for
+  // word.
   "console.refusal.unauthenticated":
     "Your session has ended. Sign in again to continue.",
   "console.refusal.permissionDenied":
