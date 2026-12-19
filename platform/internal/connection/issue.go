@@ -21,9 +21,12 @@ const (
 
 // Issuance is a gateway's request for a connection's access token, as
 // the connector of the record Cluster relays it (cluster-connection
-// v1alpha1 CTOK-1, garam ADR-0344).
+// v1alpha1 CTOK-1, garam ADR-0344), or as a registered bot's PC asks
+// with the bot's own credential (garam ADR-0346), through no record and
+// for no Sandbox.
 type Issuance struct {
-	// Cluster is the record the request's token authenticates.
+	// Cluster is the record the request's token authenticates, zero for
+	// a registered bot's PC.
 	Cluster grn.GRN
 	// Bot is the Bot the request names, in Cluster's organization.
 	Bot        grn.GRN
@@ -82,6 +85,27 @@ func (s *Service) Issue(ctx context.Context, iss Issuance) (Token, error) {
 		return Token{}, err
 	}
 	t, outcome, err := s.issue(ctx, iss, org, placed)
+	if recordErr := s.store.RecordIssue(ctx, IssueEvent{Issuance: iss, Org: org, Outcome: outcome}); recordErr != nil {
+		return Token{}, recordErr
+	}
+	return t, err
+}
+
+// IssueRegistered answers the access token of the connection the
+// registered bot bot, of org, asks for through its PC with its own
+// credential, which the caller has authenticated as bot's (garam
+// ADR-0346): the organization holds the connection, its allow list
+// names the bot, and its token is usable or renewed, refusing as
+// AccessTokenFor does. Each answer is recorded first, with no record
+// or Sandbox, and one that cannot be recorded is not given. Past
+// IssuesPerCluster for the bot it answers *operator.Exceeded, recording
+// nothing.
+func (s *Service) IssueRegistered(ctx context.Context, org, bot grn.GRN, connection string) (Token, error) {
+	if err := s.issueLimit.Check(bot.String()); err != nil {
+		return Token{}, err
+	}
+	iss := Issuance{Bot: bot, Connection: connection, Principal: bot.String()}
+	t, outcome, err := s.issue(ctx, iss, org, true)
 	if recordErr := s.store.RecordIssue(ctx, IssueEvent{Issuance: iss, Org: org, Outcome: outcome}); recordErr != nil {
 		return Token{}, recordErr
 	}

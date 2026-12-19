@@ -24,12 +24,14 @@ import (
 )
 
 // memConnections keeps connections and flows in memory, as the Postgres
-// store keeps them, without the audit record or issuance.
+// store keeps them, and the issuances recorded, without the audit
+// record of changes or a cluster's placements.
 type memConnections struct {
 	mu      sync.Mutex
 	flows   map[string]connection.Flow
 	records map[string]connection.Record
 	sealed  map[string]connection.Sealed
+	issued  []connection.IssueEvent
 }
 
 func newMemConnections() *memConnections {
@@ -140,16 +142,19 @@ func (m *memConnections) Renew(_ context.Context, org grn.GRN, name string,
 	return r, s, nil
 }
 
-// errNoIssuance answers the issuing half of the store, which only the
-// machine listener reaches.
-var errNoIssuance = errors.New("the browser API issues no connection token")
+// errNoPlacement answers a cluster's placement, which only the machine
+// listener reads.
+var errNoPlacement = errors.New("the browser API reads no cluster's placement")
 
 func (m *memConnections) Placement(context.Context, grn.GRN, string) (grn.GRN, bool, error) {
-	return grn.GRN{}, false, errNoIssuance
+	return grn.GRN{}, false, errNoPlacement
 }
 
-func (m *memConnections) RecordIssue(context.Context, connection.IssueEvent) error {
-	return errNoIssuance
+func (m *memConnections) RecordIssue(_ context.Context, e connection.IssueEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.issued = append(m.issued, e)
+	return nil
 }
 
 // tokenProvider answers every code and renewal with the one access

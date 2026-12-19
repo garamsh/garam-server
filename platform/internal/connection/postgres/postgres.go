@@ -291,11 +291,20 @@ func (s *Store) Placement(ctx context.Context, cluster grn.GRN, botID string) (g
 // RecordIssue implements connection.Store.
 func (s *Store) RecordIssue(ctx context.Context, e connection.IssueEvent) error {
 	err := db.New(s.pool).InsertConnectionTokenEvent(ctx, db.InsertConnectionTokenEventParams{
-		OrgGrn: e.Org.String(), InstanceGrn: e.Cluster.String(), BotGrn: e.Bot.String(),
-		SandboxNamespace: e.Sandbox.Namespace, SandboxName: e.Sandbox.Name, SandboxUid: e.Sandbox.UID,
+		OrgGrn: e.Org.String(), InstanceGrn: text(clusterOf(e)), BotGrn: e.Bot.String(),
+		SandboxNamespace: text(e.Sandbox.Namespace), SandboxName: text(e.Sandbox.Name), SandboxUid: text(e.Sandbox.UID),
 		Connection: e.Connection, Outcome: string(e.Outcome),
 	})
 	return pgxerr.Classify(err, "record connection token", nil, nil)
+}
+
+// clusterOf is the record e's issuance came through, and "" for a
+// registered bot's PC, which comes through none (garam ADR-0346).
+func clusterOf(e connection.IssueEvent) string {
+	if e.Cluster.IsZero() {
+		return ""
+	}
+	return e.Cluster.String()
 }
 
 // record writes one audit event; actor is empty for garam's own act.

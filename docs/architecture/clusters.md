@@ -348,9 +348,11 @@ instance, first met here.
   the connection `reconnect_needed`, an unreachable provider changes
   nothing. The allow list is `allow_all_bots` or the bots in
   `connection_allowed_bots`, empty for a new connection, each held by a
-  `bots` row or by a live Bot declaration on one of the organization's
-  records when it is set and listed while one still holds it (migration
-  000161 dropped the key to `bots`, which refused every declared bot);
+  `bots` row, by a live Bot declaration on one of the organization's
+  records or by an active registration with the organization when it is
+  set and listed while one still holds it (migration 000161 dropped the
+  key to `bots`, which refused every declared bot; garam ADR-0346 adds
+  the registered bot);
   connecting,
   connecting again, disconnecting (after an RFC 7009 revocation where the
   provider names an endpoint), a changed allow list and a refused renewal
@@ -379,6 +381,22 @@ instance, first met here.
   `IssuesPerCluster` times a minute and past it is answered 429 with
   no row. `serve machine` reads the connections as `serve api` does,
   from the chart's `api.connections` secret.
+- **A registered bot's PC is handed a connection's access token for
+  that bot's gateway**
+  ([garam ADR-0346](https://github.com/garamsh/garam/blob/861a867a887819a7d54bfd00f13c171e3744b1ed/docs/architecture/adr/0346-a-pcs-desktop-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-with-the-registered-bots-own-credential.md)).
+  The desktop brokers sluice's `TokenBroker/IssueToken` on the PC and
+  asks `issueRegisteredBotConnectionToken`
+  (`POST /v1/orgs/{org}/registered-bots/{bot}/connections/token`) on the
+  browser listener, presenting the bot's own credential, which
+  `internal/api`'s `botCall` holds to the active registration the path
+  names (another bot's credential is 404, a session 401).
+  `connection.Service.IssueRegistered` then decides as `Issue` does from
+  the connection on: the organization holds it, its allow list names the
+  bot, the token is usable or renewed. Each answer is first a row of
+  `audit_connection_tokens` with the bot and the connection and no
+  record or Sandbox (migration 000163 lets those four columns be null
+  together), and never the token. A bot asks at most `IssuesPerCluster`
+  times a minute, the same limiter keyed by the bot's GRN.
 - **garam's host connector holds a record of the same kind for a PC or
   mvmd-host place**, built in part
   ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
