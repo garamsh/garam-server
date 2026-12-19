@@ -450,7 +450,10 @@ instance, first met here.
   replica holds the bot's record. A port preview is served on its own
   host, with a session of one hour started by a one-time code and
   rechecked against `iam:bot.read` each minute. Both are off unless the
-  relay and SPIFFE settings are set.
+  relay and SPIFFE settings are set. The Ports tab of an organization
+  bot's page in the console (`/console/orgs/{org}/agents/{agent}`)
+  lists a workspace's open ports, opens and closes one, and opens a
+  preview in a new tab from the one-time address.
 
 ## Rationale
 

@@ -64,7 +64,7 @@ func (s *Source) ServerConfig(peer string) *tls.Config {
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			return s.pair.Get()
 		},
-		VerifyPeerCertificate: s.verify(peer),
+		VerifyConnection: s.verify(peer),
 	}
 }
 
@@ -80,25 +80,20 @@ func (s *Source) ClientConfig(peer string) *tls.Config {
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 			return s.pair.Get()
 		},
-		InsecureSkipVerify:    true,
-		VerifyPeerCertificate: s.verify(peer),
+		InsecureSkipVerify: true,
+		VerifyConnection:   s.verify(peer),
 	}
 }
 
 // verify takes a peer whose SVID chains to the bundle, as the files
-// hold it now, and names exactly peer.
-func (s *Source) verify(peer string) func([][]byte, [][]*x509.Certificate) error {
-	return func(raw [][]byte, _ [][]*x509.Certificate) error {
-		if len(raw) == 0 {
+// hold it now, and names exactly peer. It runs on every connection, a
+// resumed one included, which a check of the presented certificates
+// alone would skip.
+func (s *Source) verify(peer string) func(tls.ConnectionState) error {
+	return func(state tls.ConnectionState) error {
+		certs := state.PeerCertificates
+		if len(certs) == 0 {
 			return errorx.New(errorx.KindUnauthenticated, "spiffe: the peer presented no SVID")
-		}
-		certs := make([]*x509.Certificate, 0, len(raw))
-		for _, der := range raw {
-			c, err := x509.ParseCertificate(der)
-			if err != nil {
-				return errorx.Wrap(err, "spiffe: the peer's SVID", errorx.KindUnauthenticated)
-			}
-			certs = append(certs, c)
 		}
 		roots, err := s.bundle()
 		if err != nil {

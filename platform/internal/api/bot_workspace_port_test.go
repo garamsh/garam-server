@@ -92,12 +92,22 @@ func TestBotWorkspacePorts_AreOpenedByAnAdministratorAndPreviewedByAReader(t *te
 		permission{userGRNOf("owner-sub"), org.ActionBotRead}, permission{userGRNOf("owner-sub"), org.ActionBotConfigure},
 		permission{userGRNOf("reader-sub"), org.ActionBotRead},
 	)
-	cluster := &fakeCluster{open: map[int]bool{}}
-	f.server.WithLiveCalls(cluster)
 	ports := "/orgs/" + slug + "/bots/rev/workspaces/main/ports"
 
+	// A garam that holds no live channel holds none of the bot's
+	// cluster, which a caller is told only once authorized.
+	rec := f.do(t, "GET", ports, "", owner)
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	unheld := decodeBody[apigen.Error](t, rec)
+	require.NotNil(t, unheld.Reason)
+	assert.Equal(t, livechannel.ReasonNotConnected, *unheld.Reason)
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", ports, "").Code)
+
+	cluster := &fakeCluster{open: map[int]bool{}}
+	f.server.WithLiveCalls(cluster)
+
 	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", ports+"/3000", "", reader).Code, "a reader opens no port")
-	rec := f.do(t, "PUT", ports+"/3000", "", owner)
+	rec = f.do(t, "PUT", ports+"/3000", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	opened := decodeBody[apigen.BotWorkspacePort](t, rec)
 	assert.Equal(t, 3000, opened.Port)

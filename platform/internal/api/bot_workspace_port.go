@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/preview"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -18,8 +20,8 @@ import (
 
 // WithLiveCalls gives the server what sends a workspace call on the
 // live channel of the record a bot is placed on (garam root ADR-0338,
-// ADR-0346). A server without it answers the workspace routes
-// unavailable.
+// ADR-0346). A server without it answers the workspace routes 503
+// bot_not_connected, as no cluster holds a channel to it.
 func (s *Server) WithLiveCalls(calls preview.Sender) *Server {
 	s.liveCalls = calls
 	return s
@@ -116,11 +118,15 @@ func (s *Server) CloseBotWorkspacePort(w http.ResponseWriter, r *http.Request, o
 // iam:bot.read on the bot, the decision the preview host asks again
 // while the session is used.
 func (s *Server) OpenBotWorkspacePortPreview(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botID apigen.BotDeclaration, workspace apigen.BotWorkspace, port apigen.GuestPort) {
+	u, record, ws, err := s.workspaceCall(r, orgSlug, botID, workspace, org.ActionBotRead)
+	if err != nil && !errors.Is(err, livechannel.ErrNotConnected) {
+		writeError(w, err)
+		return
+	}
 	if s.previewHost == "" || s.previewSessions == nil {
 		writeError(w, preview.ErrUnconfigured)
 		return
 	}
-	u, record, ws, err := s.workspaceCall(r, orgSlug, botID, workspace, org.ActionBotRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -186,8 +192,8 @@ func (s *Server) PreviewCheck(r *http.Request, ps preview.Session) (string, erro
 // the caller, the record the bot is placed on and the workspace a call
 // names.
 func (s *Server) workspaceCall(r *http.Request, orgSlug apigen.Org, botID apigen.BotDeclaration, workspace apigen.BotWorkspace, action string) (*user.User, string, v1alpha2.Workspace, error) {
-	if s.availability == nil || s.liveCalls == nil {
-		return nil, "", v1alpha2.Workspace{}, errorx.New(errorx.KindUnavailable, "the live channel is not configured")
+	if s.availability == nil {
+		return nil, "", v1alpha2.Workspace{}, errorx.New(errorx.KindUnavailable, "bot availability is not configured")
 	}
 	ws := v1alpha2.Workspace{Bot: botID, Attachment: workspace}
 	if !ws.Valid() {
@@ -204,6 +210,11 @@ func (s *Server) workspaceCall(r *http.Request, orgSlug apigen.Org, botID apigen
 	place, err := s.availability.Place(r.Context(), target)
 	if err != nil {
 		return nil, "", v1alpha2.Workspace{}, err
+	}
+	if s.liveCalls == nil {
+		// A garam that holds no live channel holds none of this bot's
+		// cluster either.
+		return nil, "", v1alpha2.Workspace{}, livechannel.ErrNotConnected
 	}
 	return u, place.String(), ws, nil
 }
