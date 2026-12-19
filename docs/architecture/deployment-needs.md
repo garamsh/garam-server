@@ -158,8 +158,8 @@ plaintext HTTP port (`serve.go:51-159`).
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
 | `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; an absolute https URL when set (`platform/internal/operator/assertion.go:118-137`) |
 | `GARAM_POLICY_ADDR` | no | no policy delivery, and no request that changes a membership waits for one; when set, the three below are required (`policy_delivery.go:127-151`) |
-| `GARAM_LIVE_RELAY_PEER` | no | no live channel: the workspace port operations answer 503 `bot_not_connected`; when set, the SPIFFE settings are required and it must be a whole SPIFFE ID of the trust domain, the `serve machine` relay's (`live.go`, `relayTLS`; ADR-0346) |
-| `GARAM_SPIFFE_TRUST_DOMAIN`, `GARAM_SPIFFE_BUNDLE_FILE`, `GARAM_SPIFFE_CERT_FILE`, `GARAM_SPIFFE_KEY_FILE` | with the peer | refused at start where the peer is set and any is missing (ADR-0337, ADR-0346) |
+| `GARAM_LIVE_RELAY_PEER` | no | no live channel: the workspace port operations answer 503 `bot_not_connected`; when set, the SPIFFE settings are required and it must be a whole SPIFFE ID of the trust domain, the `serve machine` relay's (`live.go`, `relayTLS`; ADR-0347) |
+| `GARAM_SPIFFE_TRUST_DOMAIN`, `GARAM_SPIFFE_BUNDLE_FILE`, `GARAM_SPIFFE_CERT_FILE`, `GARAM_SPIFFE_KEY_FILE` | with the peer | refused at start where the peer is set and any is missing (ADR-0337, ADR-0347) |
 | `GARAM_PREVIEW_HOST` | no | no port preview: `openBotWorkspacePortPreview` answers 409 `preview_unconfigured`; when set, a host name, and the peer is required (`live.go`, `newLivePreview`) |
 | `GARAM_POLICY_CA_FILE`, `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER` | with the address | see above; the key is loaded at start (`policy_delivery.go:175`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
@@ -213,7 +213,7 @@ migrated is under §Not established.
 **Calls.** PostgreSQL (`GARAM_DATABASE_URL`), the policy service where
 configured, Google where configured, and, where `GARAM_LIVE_RELAY_PEER`
 is set, the `serve machine` replica `live_channels` names as a record's
-holder, over HTTP/2 and SPIFFE mutual TLS (ADR-0346). Where
+holder, over HTTP/2 and SPIFFE mutual TLS (ADR-0347). Where
 `GARAM_PREVIEW_HOST` is set, the same listener answers
 `*.preview.<host>` before the API's middleware. It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
@@ -251,7 +251,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_POLICY_TOKEN_ISSUER` | no | read only for the equality check (`identity.go:26-56`) |
 | `GARAM_IDENTITY_SERVICE_KEYS_FILE` | no | no platform app's installation authenticates (`identity.go:65-100`); the chart does not render it (`deploy/charts/garam/README.md:349`) |
 | `GARAM_IDENTITY_SERVICE_JWKS_URLS` | no | every app is read from the keys file; the chart renders it from `identity.serviceJwksUrls` |
-| `GARAM_LIVE_RELAY_ADDR` | no | no live channel: the channel's route answers as any route the process does not serve; when set, `GARAM_LIVE_RELAY_PEER`, `GARAM_POD_IP` and the SPIFFE settings are required (`live.go`, `newLiveChannel`; ADR-0346) |
+| `GARAM_LIVE_RELAY_ADDR` | no | no live channel: the channel's route answers as any route the process does not serve; when set, `GARAM_LIVE_RELAY_PEER`, `GARAM_POD_IP` and the SPIFFE settings are required (`live.go`, `newLiveChannel`; ADR-0347) |
 | `GARAM_POD_IP` | with the relay address | the relay's origin, `https://<pod IP>:<port>`, recorded in `live_channels`; refused without it |
 | `GARAM_LIVE_RELAY_PEER` | with the relay address | the whole SPIFFE ID of `serve api`, the only client the relay accepts |
 | `GARAM_SPIFFE_TRUST_DOMAIN`, `GARAM_SPIFFE_BUNDLE_FILE`, `GARAM_SPIFFE_CERT_FILE`, `GARAM_SPIFFE_KEY_FILE` | with the relay address | refused at start where any is missing (ADR-0337) |
@@ -303,7 +303,7 @@ owner's states the rule on what may stand in front of it.
   failure is `invalid_client`.
   `GARAM_LIVE_RELAY_ADDR`, where set: HTTPS over HTTP/2 with mutual
   TLS 1.3, which takes only the SVID `GARAM_LIVE_RELAY_PEER` names;
-  its caller is `serve api` (ADR-0346). The live channel's route on
+  its caller is `serve api` (ADR-0347). The live channel's route on
   `GARAM_MACHINE_ADDR` is held open for as long as the connector keeps
   it.
 - **Stop.** The TLS listener through `serveHTTP`, 10s as `serve api`;
@@ -589,7 +589,7 @@ enforces about key material.
 | `GARAM_POLICY_SIGNING_KEY_FILE` | `serve api`, `serve machine` | owner-only RSA PEM |
 | `GARAM_TRANSIT_TOKEN_FILE` | `serve machine` | owner-only file |
 | `GARAM_TRANSIT_IDENTITY_FILE` | `serve machine` | owner-only file |
-| `GARAM_SPIFFE_KEY_FILE` | `serve api`, `serve machine` | owner-only PEM key of the process's X.509-SVID, re-read at each handshake (ADR-0346) |
+| `GARAM_SPIFFE_KEY_FILE` | `serve api`, `serve machine` | owner-only PEM key of the process's X.509-SVID, re-read at each handshake (ADR-0347) |
 | `POLICY_TLS_KEY_FILE` | `policy serve` | owner-only file |
 
 The public files, which need no owner-only mode, are the machine
@@ -609,7 +609,7 @@ trust-manager, and the platform's token to the policy service,
 [machine-identity.md](./machine-identity.md) §Programs inside our
 servers holds the target. The first of these connections is built:
 `serve api` reaches `serve machine`'s live-channel relay over it
-(ADR-0346), from `GARAM_SPIFFE_*` and `GARAM_LIVE_RELAY_PEER`, which
+(ADR-0347), from `GARAM_SPIFFE_*` and `GARAM_LIVE_RELAY_PEER`, which
 the chart renders from `liveChannel`.
 
 ## Not established

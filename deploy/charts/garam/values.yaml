@@ -446,7 +446,7 @@ machine:
 
 # The live channel a cluster's connector opens on the machine listener
 # and the preview of a bot workspace's guest port it carries
-# (garam-server ADR-0346, garam root ADR-0338 and ADR-0343). Off while
+# (garam-server ADR-0347, garam root ADR-0338 and ADR-0343). Off while
 # trustDomain is empty: serve machine serves no channel route, and serve
 # api answers a bot workspace's routes 503 and no preview address. serve
 # api reaches the replica of serve machine that holds a cluster's

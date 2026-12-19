@@ -1,4 +1,4 @@
-# ADR 0346: serve machine holds each cluster's live channel, serve api reaches it over SPIFFE mutual TLS, and serves a bot workspace's port preview on its own host
+# ADR 0347: serve machine holds each cluster's live channel, serve api reaches it over SPIFFE mutual TLS, and serves a bot workspace's port preview on its own host
 
 > Status: accepted
 > Date: 2026-12-19

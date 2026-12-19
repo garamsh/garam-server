@@ -121,7 +121,7 @@ type Server struct {
 	// nil answers their routes unavailable.
 	connections *connection.Service
 	// liveCalls sends a workspace call on a bot's live channel (ADR
-	// 0346); nil answers the workspace routes 503 bot_not_connected.
+	// 0347); nil answers the workspace routes 503 bot_not_connected.
 	liveCalls preview.Sender
 	// previewHost is the host previews are served below, and
 	// previewSessions the sessions they are opened in (garam root

@@ -20,7 +20,7 @@ import (
 
 // WithLiveCalls gives the server what sends a workspace call on the
 // live channel of the record a bot is placed on (garam root ADR-0338,
-// ADR-0346). A server without it answers the workspace routes 503
+// ADR-0347). A server without it answers the workspace routes 503
 // bot_not_connected, as no cluster holds a channel to it.
 func (s *Server) WithLiveCalls(calls preview.Sender) *Server {
 	s.liveCalls = calls

@@ -139,7 +139,7 @@ spec:
               value: {{ required "api.policy.tokenIssuer is required: it is the issuer the policy service trusts" $policy.tokenIssuer | quote }}
 {{- if $svid.sources }}
             # The relay serve api sends a cluster's live channel calls
-            # through, at this pod's own address (ADR-0346).
+            # through, at this pod's own address (ADR-0347).
             - name: GARAM_LIVE_RELAY_ADDR
               value: {{ printf ":%v" (required "liveChannel.relayPort is required" .Values.liveChannel.relayPort) | quote }}
             - name: GARAM_POD_IP

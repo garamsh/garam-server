@@ -71,7 +71,7 @@ func connect(t *testing.T, base string, handler http.Handler) (closeChannel func
 }
 
 // TestHub_RelaysACallToTheChannelOfItsRecordAndForgetsAnEndedOne holds
-// ADR-0346 decisions 1 and 2: a channel the machine listener accepts is
+// ADR-0347 decisions 1 and 2: a channel the machine listener accepts is
 // recorded as held at this replica's relay; `serve api`'s call reaches
 // the connector through that relay at its own path, with the relay's
 // header taken off, and its answer comes back whole; a record with no

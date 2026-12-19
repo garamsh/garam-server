@@ -458,7 +458,7 @@ instance, first met here.
   does not yet ask it for one.
 - **The live channel is held by `serve machine` and reached through
   its relay**
-  ([ADR-0346](./adr/0346-serve-machine-holds-each-clusters-live-channel-serve-api-reaches-it-over-spiffe-mutual-tls-and-serves-a-bot-workspaces-port-preview-on-its-own-host.md)).
+  ([ADR-0347](./adr/0347-serve-machine-holds-each-clusters-live-channel-serve-api-reaches-it-over-spiffe-mutual-tls-and-serves-a-bot-workspaces-port-preview-on-its-own-host.md)).
   A connector's channel (cluster-connection v1alpha2, garam root
   ADR-0338) is accepted on the machine listener, one per record per
   replica, and the replica is recorded as its holder in

@@ -2,7 +2,7 @@
 // cluster's connector dials (garam root ADR-0338, interface 4
 // v1alpha2): the Hub that `serve machine` keeps each record's open
 // channel in, the relay it serves those channels to `serve api` on,
-// and the Calls `serve api` sends a workspace call through (ADR-0346).
+// and the Calls `serve api` sends a workspace call through (ADR-0347).
 // A call's content is neither read nor logged (v1alpha2 CH-10).
 package livechannel
 

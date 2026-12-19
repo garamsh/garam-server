@@ -8,7 +8,7 @@ import (
 )
 
 // TestLiveSettings_ServeNothingUnsetAndRefuseHalfASetting holds the
-// relay's and the preview's settings (ADR-0346): with none set neither
+// relay's and the preview's settings (ADR-0347): with none set neither
 // process holds a channel or serves a preview, which is garam root
 // ADR-0343's "no setting, no preview"; a preview host without the
 // relay, a relay address without its peer, and a peer whose SVID files

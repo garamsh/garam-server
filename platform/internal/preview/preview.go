@@ -1,5 +1,5 @@
 // Package preview is the preview of a bot workspace's guest port
-// (garam root ADR-0343, ADR-0346): the address each guest port of
+// (garam root ADR-0343, ADR-0347): the address each guest port of
 // each Sandbox is served at, the sessions a person opens one in, and
 // the host that serves it over the live channel.
 package preview
