@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
 use manifest::Manifests;
+
+use crate::outside::Registration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -73,13 +75,13 @@ struct Options {
 impl Evaluation {
     pub(super) fn into_proto(
         self,
-        manifests: &Manifests,
+        names: &Names<'_>,
     ) -> Result<proto::EvaluateRequest, ServiceError> {
         Ok(proto::EvaluateRequest {
-            subject: subject(self.subject, manifests)?,
-            action: action(self.action)?,
-            resource: resource(self.resource, manifests)?,
-            context: self.context.map(structure),
+            subject: subject(self.subject, names)?,
+            context: context(self.context, self.action.as_ref(), names)?,
+            action: action(self.action, names)?,
+            resource: resource(self.resource, names)?,
             read: 0,
             probe: self.probe.unwrap_or_default(),
             without_permits: false,
@@ -90,7 +92,7 @@ impl Evaluation {
 impl Evaluations {
     pub(super) fn into_proto(
         self,
-        manifests: &Manifests,
+        names: &Names<'_>,
     ) -> Result<proto::EvaluationsRequest, ServiceError> {
         let semantic = self
             .options
@@ -107,20 +109,20 @@ impl Evaluations {
             .into_iter()
             .map(|entry| {
                 Ok(proto::Evaluation {
-                    subject: subject(entry.subject, manifests)?,
-                    action: action(entry.action)?,
-                    resource: resource(entry.resource, manifests)?,
-                    context: entry.context.map(structure),
+                    subject: subject(entry.subject, names)?,
+                    context: context(entry.context, entry.action.as_ref(), names)?,
+                    action: action(entry.action, names)?,
+                    resource: resource(entry.resource, names)?,
                     probe: entry.probe,
                     without_permits: None,
                 })
             })
             .collect::<Result<_, ServiceError>>()?;
         Ok(proto::EvaluationsRequest {
-            subject: subject(self.subject, manifests)?,
-            action: action(self.action)?,
-            resource: resource(self.resource, manifests)?,
-            context: self.context.map(structure),
+            subject: subject(self.subject, names)?,
+            context: context(self.context, self.action.as_ref(), names)?,
+            action: action(self.action, names)?,
+            resource: resource(self.resource, names)?,
             read: 0,
             evaluations,
             probe: self.probe.unwrap_or_default(),
@@ -129,30 +131,101 @@ impl Evaluations {
     }
 }
 
+/// How a body's names are read: through the manifests, and for a
+/// registered outside service also as that service names them
+/// (ADR-0348): `caller` and `sandbox` for `Mvmd::Caller` and
+/// `Mvmd::Sandbox`, `sandbox.wake` for `mvmd:sandbox.wake`, and what
+/// an action's `properties` carry as context.
+pub(super) struct Names<'a> {
+    pub(super) manifests: &'a Manifests,
+    pub(super) outside: Option<&'a Registration>,
+}
+
+impl Names<'_> {
+    fn entity_type(&self, kind: String, id: &str) -> Result<String, ServiceError> {
+        if let Some(registration) = self.outside
+            && !kind.contains("::")
+            && kind != GRN_TYPE
+            && let Some(full) = self
+                .manifests
+                .entity_type_named(registration.service(), &kind)
+        {
+            return Ok(full.to_owned());
+        }
+        type_of(kind, id, self.manifests)
+    }
+}
+
 /// A subject carries no properties: they are the grounds a decision
-/// reads for itself, and the contract has no field for them.
+/// reads for itself, and the contract has no field for them. An
+/// outside service's are its own description of the caller, which no
+/// decision reads, and are dropped.
 fn subject(
     subject: Option<Entity>,
-    manifests: &Manifests,
+    names: &Names<'_>,
 ) -> Result<Option<proto::Subject>, ServiceError> {
     subject
         .map(|subject| {
-            refuse_properties(subject.properties.as_ref(), "subject properties")?;
+            if names.outside.is_none() {
+                refuse_properties(subject.properties.as_ref(), "subject properties")?;
+            }
             Ok(proto::Subject {
-                r#type: type_of(subject.r#type, &subject.id, manifests)?,
+                r#type: names.entity_type(subject.r#type, &subject.id)?,
                 id: subject.id,
             })
         })
         .transpose()
 }
 
-fn action(action: Option<Action>) -> Result<Option<proto::Action>, ServiceError> {
+fn action(
+    action: Option<Action>,
+    names: &Names<'_>,
+) -> Result<Option<proto::Action>, ServiceError> {
     action
         .map(|action| {
-            refuse_properties(action.properties.as_ref(), "action properties")?;
-            Ok(proto::Action { name: action.name })
+            let name = match names.outside {
+                Some(registration) if !action.name.contains(':') => {
+                    // An id holds one dot, so a verb's own dots are
+                    // hyphens: `sandbox.file.read` is `sandbox.file-read`.
+                    let id = match action.name.split_once('.') {
+                        Some((kind, verb)) => format!("{kind}.{}", verb.replace('.', "-")),
+                        None => action.name,
+                    };
+                    format!("{}:{id}", registration.service())
+                }
+                Some(_) => action.name,
+                None => {
+                    refuse_properties(action.properties.as_ref(), "action properties")?;
+                    action.name
+                }
+            };
+            Ok(proto::Action { name })
         })
         .transpose()
+}
+
+/// The context of a question: what it states, and for an outside
+/// service the action's properties beside it, which is where AuthZEN
+/// puts a file's path or a port.
+fn context(
+    context: Option<Map<String, Value>>,
+    action: Option<&Action>,
+    names: &Names<'_>,
+) -> Result<Option<prost_types::Struct>, ServiceError> {
+    if names.outside.is_none() {
+        return Ok(context.map(structure));
+    }
+    let mut merged = context.unwrap_or_default();
+    {
+        for (key, value) in action
+            .and_then(|a| a.properties.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            merged.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    Ok((!merged.is_empty()).then(|| structure(merged)))
 }
 
 fn refuse_properties(
@@ -167,12 +240,12 @@ fn refuse_properties(
 
 fn resource(
     resource: Option<Entity>,
-    manifests: &Manifests,
+    names: &Names<'_>,
 ) -> Result<Option<proto::Resource>, ServiceError> {
     resource
         .map(|resource| {
             Ok(proto::Resource {
-                r#type: type_of(resource.r#type, &resource.id, manifests)?,
+                r#type: names.entity_type(resource.r#type, &resource.id)?,
                 id: resource.id,
                 properties: resource.properties.map(structure),
             })

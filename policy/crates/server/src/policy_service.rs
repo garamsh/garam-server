@@ -7,6 +7,7 @@ use tonic::{Request, Response, Status};
 use crate::caller::{Principal, Refusal};
 use crate::entity_changes::{parse, within};
 use crate::entity_sink::EntitySink;
+use crate::outside::Fixed;
 use crate::proto;
 use crate::proto::policy_service_server::PolicyService;
 use crate::status::{ServiceError, to_status};
@@ -132,11 +133,44 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         question: Question<'_>,
     ) -> Result<proto::EvaluateResponse, ServiceError> {
-        let evaluation = question.evaluation()?;
+        let evaluation = question.evaluation(principal.outside().is_some())?;
         if !principal.asks(evaluation.action, &evaluation.resource) {
             return Err(ServiceError::OutOfScope("a question"));
         }
-        let decision = if question.without_permits {
+        let decision = if let Some(registration) = principal.outside() {
+            // What a registered service asks reads no store of
+            // entities: the registration binds the organization, and
+            // the question names the rest. The two entities carry the
+            // GRNs the registration gives them (ADR-0348 item 3), so a
+            // role link or a permit of the organization can name them.
+            let caller = registration.caller_grn(evaluation.subject.id);
+            let sandbox = registration.resource_grn(evaluation.resource.id);
+            let evaluation = Evaluation {
+                subject: EntityRef {
+                    entity_type: evaluation.subject.entity_type,
+                    id: &caller,
+                },
+                action: evaluation.action,
+                resource: EntityRef {
+                    entity_type: evaluation.resource.entity_type,
+                    id: &sandbox,
+                },
+                context: evaluation.context.clone(),
+            };
+            let slice = registration.slice(
+                &self.engine,
+                (evaluation.subject.entity_type, &caller),
+                (evaluation.resource.entity_type, &sandbox),
+            )?;
+            let decision = self
+                .engine
+                .evaluate(&self.policies, &Fixed::of(slice), &evaluation)
+                .await?;
+            if decision.outcome == Outcome::Deny && !question.probe {
+                self.note_denial(principal, &evaluation, &decision);
+            }
+            return Ok(response(&decision));
+        } else if question.without_permits {
             grant::evaluate_without_permits(
                 &self.engine,
                 &self.policies,
@@ -213,6 +247,9 @@ impl<P, E: EntitySink> Service<P, E> {
         principal: &Principal,
         request: &proto::ApplyEntityChangesRequest,
     ) -> Result<proto::ApplyEntityChangesResponse, ServiceError> {
+        if principal.outside().is_some() {
+            return Err(ServiceError::OutOfScope("a write"));
+        }
         if request.changes.len() > MAX_CHANGES {
             return Err(ServiceError::TooManyChanges { max: MAX_CHANGES });
         }
@@ -223,7 +260,7 @@ impl<P, E: EntitySink> Service<P, E> {
             .find(|entity| {
                 !principal
                     .caller()
-                    .owns(self.engine.manifests(), &entity.r#type)
+                    .is_some_and(|caller| caller.owns(self.engine.manifests(), &entity.r#type))
             });
         if let Some(entity) = not_owned {
             return Err(ServiceError::NotOwned(entity.r#type.clone()));
@@ -457,13 +494,15 @@ impl<'a> Question<'a> {
         }
     }
 
-    fn evaluation(&self) -> Result<Evaluation<'a>, ServiceError> {
+    fn evaluation(&self, outside: bool) -> Result<Evaluation<'a>, ServiceError> {
         let subject = self.subject.ok_or(ServiceError::Missing("subject"))?;
         let action = self.action.ok_or(ServiceError::Missing("action"))?;
         let resource = self.resource.ok_or(ServiceError::Missing("resource"))?;
         // An owner writes an entity through ApplyEntityChanges, so no
         // question carries one (ADR-0140).
-        if holds_fields(resource.properties.as_ref()) {
+        // An outside service describes the resource it asks about
+        // (ADR-0125 of mvmd); no decision reads it.
+        if !outside && holds_fields(resource.properties.as_ref()) {
             return Err(ServiceError::Grounds("resource properties"));
         }
         Ok(Evaluation {
@@ -502,7 +541,14 @@ fn json_of_value(value: &prost_types::Value) -> serde_json::Value {
     match &value.kind {
         None | Some(Kind::NullValue(_)) => serde_json::Value::Null,
         Some(Kind::BoolValue(flag)) => json!(flag),
-        Some(Kind::NumberValue(number)) => json!(number),
+        Some(Kind::NumberValue(number)) => {
+            // A whole number is an integer, as Cedar's `Long` reads it.
+            if number.fract() == 0.0 && number.abs() < 9.0e15 {
+                json!(*number as i64)
+            } else {
+                json!(number)
+            }
+        }
         Some(Kind::StringValue(text)) => json!(text),
         Some(Kind::ListValue(list)) => {
             serde_json::Value::Array(list.values.iter().map(json_of_value).collect())

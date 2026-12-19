@@ -8,9 +8,10 @@ use crate::error::Error;
 use crate::service::{Action, AppliesTo, EntityType, Service, Writer};
 
 /// The manifests the service embeds, one per service (ADR-0143 item 1).
-const EMBEDDED: [&str; 2] = [
+const EMBEDDED: [&str; 3] = [
     include_str!("../../../schema/iam.cedarschema"),
     include_str!("../../../schema/codehub.cedarschema"),
+    include_str!("../../../schema/mvmd.cedarschema"),
 ];
 
 /// The manifests the service embeds, as source. A manifest in
@@ -128,6 +129,23 @@ impl Manifests {
             })
             .map(|entity| entity.name.as_str())
             .ok_or_else(refused)
+    }
+
+    /// The qualified entity type a service's own short name stands
+    /// for: `caller` of `mvmd` is `Mvmd::Caller`. A name the service
+    /// declares no type by is none.
+    pub fn entity_type_named(&self, service: &str, short: &str) -> Option<&str> {
+        self.services
+            .iter()
+            .find(|found| found.name == service)?
+            .entity_types
+            .iter()
+            .map(|entity| entity.name.as_str())
+            .find(|name| {
+                name.rsplit("::")
+                    .next()
+                    .is_some_and(|last| last.eq_ignore_ascii_case(short))
+            })
     }
 
     /// Whether an entity of `kind` may hold the operation as an

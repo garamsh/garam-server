@@ -1,7 +1,8 @@
 use std::error::Error;
 
 use server::{
-    Config, Listeners, Verifier, connect, database_url, load_identity, migrate, probe, serve,
+    Config, Listeners, Registry, Verifier, connect, database_url, load_identity, migrate, probe,
+    serve,
 };
 use tokio::net::TcpListener;
 
@@ -24,6 +25,10 @@ async fn run_service() -> Result<(), Box<dyn Error>> {
         config.token_issuer_fetch_url.as_deref(),
         config.token_issuer_ca_file.as_deref(),
     )?;
+    let verifier = match &config.outside_services_file {
+        Some(path) => verifier.with_outside(Registry::from_file(path)?),
+        None => verifier,
+    };
     let identity = load_identity(&config.tls_cert_file, &config.tls_key_file)?;
     let pool = connect(&config.database_url).await?;
     let listeners = Listeners {
