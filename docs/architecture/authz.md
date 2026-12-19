@@ -108,9 +108,20 @@ its store and its tables are removed (ADR-0177), and so is the
 `PolicyManager` seam. The parity matrix that reported where the two
 engines differed is retired.
 
+**An outside service asks the policy service** under
+[ADR-0348](./adr/0348-the-policy-service-decides-for-registered-outside-services-by-the-names-mvmd-gives-and-an-outside-service-asks-only-of-its-own-organizations-resources.md):
+a service garam does not run, such as mvmd's node agent, is registered
+by the `sub` of its issuer-signed client-credentials token, with the
+one manifest service it asks about, its organization and the
+namespaces of that organization's resources. It words the question as
+mvmd does (`caller`, `sandbox`, `sandbox.wake`), carries nothing of
+garam's, asks only its own organization's resources, and writes no
+entity. `policy/schema/mvmd.cedarschema` is the manifest, and the
+organization's role links and `permit`s decide for the caller's GRN.
+
 **Two further decisions are taken, both partly built.** The policy
-service loads `policy/schema/iam.cedarschema` and
-`policy/schema/codehub.cedarschema` as one schema, and the platform's
+service loads `policy/schema/iam.cedarschema`,
+`policy/schema/codehub.cedarschema` and `policy/schema/mvmd.cedarschema` as one schema, and the platform's
 role table and console write `iam:<type>.<verb>`. An organization
 writes role links, `forbid` guardrails and `permit` policies, the last
 only in the policy service: nothing sends one yet.

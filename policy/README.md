@@ -51,7 +51,7 @@ it through `garam policy-feed` (#1689, #1888).
   the adapters to the ports,
   reading `POLICY_ADDR`, `POLICY_HEALTH_ADDR`, `POLICY_DATABASE_URL`,
   `POLICY_TOKEN_ISSUER`, optionally `POLICY_TOKEN_ISSUER_CA_FILE` and
-  `POLICY_TOKEN_ISSUER_FETCH_URL`,
+  `POLICY_TOKEN_ISSUER_FETCH_URL`, optionally `POLICY_OUTSIDE_SERVICES_FILE`,
   `POLICY_TLS_CERT_FILE` and `POLICY_TLS_KEY_FILE`. The issuer's keys
   are fetched from the `jwks_uri` of its discovery document, over
   https, or http where the issuer's host is `localhost`, `127.0.0.1`,
@@ -62,6 +62,19 @@ it through `garam policy-feed` (#1689, #1888).
   healthcheck runs on an image with no shell.
 
 ## Callers
+
+- **An outside service is a caller too, by registration** (ADR-0348).
+  `POLICY_OUTSIDE_SERVICES_FILE` is a JSON list of `{sub, service, org,
+  namespaces}`: the `sub` the issuer's client-credentials token for
+  that service carries, the one manifest service it asks about
+  (`mvmd`), the slug of its organization and the namespaces of that
+  organization's resources. It asks `<service>:` actions about
+  resources `<namespace>/<name>` of those namespaces and nothing else,
+  reads and writes no entity, and its caller and resource are decided
+  as `grn:<org>/<service>/caller/<name>` and
+  `grn:<org>/<service>/sandbox/<namespace>.<name>`. A `sub` of the
+  closed list, a service of it or `iam`, a namespace shared by two
+  organizations or a field not named here stops the service at start.
 
 - **A caller is a service this list names, read from its token's
   `sub`.** Any other `sub` is refused with `PERMISSION_DENIED`, however

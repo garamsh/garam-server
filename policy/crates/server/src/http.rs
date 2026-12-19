@@ -122,7 +122,7 @@ where
     let outcome = async {
         let principal = binding.caller(&headers)?;
         let request = wire::read::<wire::Evaluation>(&body_of(body)?)?
-            .into_proto(binding.service.manifests())?;
+            .into_proto(&names(&binding, &principal))?;
         let answer = binding.service.evaluate_one(&principal, &request).await?;
         json(&wire::Decision::from(&answer))
     }
@@ -142,7 +142,7 @@ where
     let outcome = async {
         let principal = binding.caller(&headers)?;
         let request = wire::read::<wire::Evaluations>(&body_of(body)?)?
-            .into_proto(binding.service.manifests())?;
+            .into_proto(&names(&binding, &principal))?;
         let answers = binding.service.answer_batch(&principal, &request).await?;
         json(&wire::Decisions::from(&answers))
     }
@@ -168,6 +168,13 @@ where
     }
     .await;
     reply(&headers, outcome)
+}
+
+fn names<'a, P, E>(binding: &'a Binding<P, E>, principal: &'a Principal) -> wire::Names<'a> {
+    wire::Names {
+        manifests: binding.service.manifests(),
+        outside: principal.outside(),
+    }
 }
 
 fn body_of(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ServiceError> {

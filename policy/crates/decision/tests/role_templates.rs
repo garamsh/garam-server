@@ -174,6 +174,22 @@ fn the_schema_names_every_action_role_go_defines_and_no_other() {
     expected.insert("iam:bot.tool-call".to_string());
     expected.insert("iam:bot.site-reach".to_string());
     expected.insert("iam:bot.secret-use".to_string());
+    // mvmd's, which an outside service asks and no role holds: an
+    // organization allows a caller by a `permit` (ADR-0348).
+    for action in [
+        "exec",
+        "pause",
+        "restart",
+        "terminal",
+        "wake",
+        "file-read",
+        "file-write",
+        "port-close",
+        "port-expose",
+        "port-list",
+    ] {
+        expected.insert(format!("mvmd:sandbox.{action}"));
+    }
 
     let declared: BTreeSet<String> = world
         .engine

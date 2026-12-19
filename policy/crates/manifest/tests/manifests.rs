@@ -32,7 +32,7 @@ fn the_shipped_manifests_break_no_rule() {
 
     assert_eq!(manifests.problems(), Vec::<String>::new());
     let names: Vec<_> = manifests.services().iter().map(|s| &s.name).collect();
-    assert_eq!(names, ["iam", "codehub"]);
+    assert_eq!(names, ["iam", "codehub", "mvmd"]);
 }
 
 #[test]

@@ -1,0 +1,82 @@
+// mvmd's manifest: the entity types and actions of the `mvmd` service
+// (ADR-0348), as mvmd's ADR 0125 names them. mvmd's node agent is the
+// policy enforcement point and asks this service whether a caller may
+// act on one Sandbox. The node agent is no garam principal: it calls
+// as a registered outside service, so nothing of mvmd writes an
+// entity. The service builds the two entities of a question from what
+// the registration binds (`policy/README.md` §Outside services), and
+// `org` of each is the registration's organization.
+//
+// A question names the entity types and actions as ADR 0125 does,
+// `caller`, `sandbox` and `sandbox.wake`; the HTTP binding reads them
+// as `Mvmd::Caller`, `Mvmd::Sandbox` and `mvmd:sandbox.wake` for a
+// registered outside service. An action id holds one dot (ADR-0145),
+// so ADR 0125's `sandbox.file.read` is `sandbox.file-read` here and
+// the binding reads the one as the other.
+//
+// No role group holds these actions: an organization allows a caller
+// by a `permit` naming it (ADR-0348). The context is ADR 0125's: `time`,
+// `request_id`, `remote_address` and `node`, and a file action's
+// `path` or a port action's `port`, which an action's `properties`
+// carry on the wire.
+@service("mvmd")
+namespace Mvmd {
+  // The caller mvmd confirmed, by name. It sits in its organization's
+  // OrgMembers, as every principal of an organization does, which is
+  // what tenant isolation reads of a principal.
+  @caller("none")
+  entity Caller in [Iam::OrgMembers] { org: Iam::Org };
+
+  // One Sandbox, `<namespace>/<name>`. Its organization is the one
+  // the registration of the service asking binds its namespace to.
+  @caller("none")
+  entity Sandbox in [Iam::Org] { org: Iam::Org };
+
+  action "sandbox.port-list"
+    appliesTo {
+      principal: [Caller],
+      resource: [Sandbox],
+      context: {
+        time?: String,
+        request_id?: String,
+        remote_address?: String,
+        node?: String
+      }
+    };
+  action "sandbox.wake", "sandbox.pause", "sandbox.restart",
+         "sandbox.exec", "sandbox.terminal"
+    appliesTo {
+      principal: [Caller],
+      resource: [Sandbox],
+      context: {
+        time?: String,
+        request_id?: String,
+        remote_address?: String,
+        node?: String
+      }
+    };
+  action "sandbox.file-read", "sandbox.file-write"
+    appliesTo {
+      principal: [Caller],
+      resource: [Sandbox],
+      context: {
+        time?: String,
+        request_id?: String,
+        remote_address?: String,
+        node?: String,
+        path?: String
+      }
+    };
+  action "sandbox.port-expose", "sandbox.port-close"
+    appliesTo {
+      principal: [Caller],
+      resource: [Sandbox],
+      context: {
+        time?: String,
+        request_id?: String,
+        remote_address?: String,
+        node?: String,
+        port?: Long
+      }
+    };
+}

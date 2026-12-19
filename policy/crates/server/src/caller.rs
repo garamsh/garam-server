@@ -19,6 +19,7 @@ use tonic::service::Interceptor;
 use tonic::{Request, Status};
 
 use crate::jwks::{FetchError, KeyFetcher};
+use crate::outside::{Registration, Registry};
 use crate::status::{ServiceError, to_status};
 
 /// The audience every caller's token names (ADR-0138).
@@ -82,43 +83,69 @@ impl Caller {
 /// may ask is decided here and nowhere else (ADR-0140). A `sub` is
 /// either the bare name of an unscoped caller, `platform`, or a service
 /// app's installation's GRN, `grn:<org>/iam/installation/<name>`, whose name is a
-/// scoped caller's: that caller is then bound to `<org>`.
+/// scoped caller's: that caller is then bound to `<org>`. Or it is the
+/// `sub` of a registered outside service (ADR-0348), which asks one
+/// service of the manifests about its own organization's resources and
+/// writes nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
-    caller: Caller,
-    org: Option<OrgGrn>,
+    who: Who,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Who {
+    Closed { caller: Caller, org: Option<OrgGrn> },
+    Outside(Arc<Registration>),
 }
 
 impl Principal {
-    /// The caller.
-    pub const fn caller(&self) -> Caller {
-        self.caller
+    /// The caller of the closed list, none for an outside service.
+    pub const fn caller(&self) -> Option<Caller> {
+        match &self.who {
+            Who::Closed { caller, .. } => Some(*caller),
+            Who::Outside(_) => None,
+        }
+    }
+
+    /// The registration of an outside service, none for a caller of
+    /// the closed list.
+    pub fn outside(&self) -> Option<&Registration> {
+        match &self.who {
+            Who::Closed { .. } => None,
+            Who::Outside(registration) => Some(registration),
+        }
     }
 
     /// The `sub` the token carried: the bare name of an unscoped
-    /// caller, or a scoped caller's installation GRN.
+    /// caller, a scoped caller's installation GRN, or an outside
+    /// service's registered `sub`.
     pub fn sub(&self) -> String {
-        match &self.org {
-            None => self.caller.subject().to_owned(),
-            Some(org) => format!(
-                "grn:{}/iam/installation/{}",
-                org.slug(),
-                self.caller.subject()
-            ),
+        match &self.who {
+            Who::Closed { caller, org: None } => caller.subject().to_owned(),
+            Who::Closed {
+                caller,
+                org: Some(org),
+            } => format!("grn:{}/iam/installation/{}", org.slug(), caller.subject()),
+            Who::Outside(registration) => registration.sub().to_owned(),
         }
     }
 
     /// The organization a scoped caller is bound to.
     pub const fn org(&self) -> Option<&OrgGrn> {
-        self.org.as_ref()
+        match &self.who {
+            Who::Closed { org, .. } => org.as_ref(),
+            Who::Outside(_) => None,
+        }
     }
 
-    fn from_subject(subject: &str) -> Option<Self> {
+    pub(crate) fn from_subject(subject: &str) -> Option<Self> {
         if let Some(caller) = Caller::ALL
             .into_iter()
             .find(|caller| !caller.scoped() && caller.subject() == subject)
         {
-            return Some(Self { caller, org: None });
+            return Some(Self {
+                who: Who::Closed { caller, org: None },
+            });
         }
         // No reader of the workspace splits a GRN: this one split reads
         // the organization of a principal's name, and `owns_grn` then
@@ -133,28 +160,43 @@ impl Principal {
         }
         let org = OrgGrn::named(slug);
         org.owns_grn(subject).then_some(Self {
-            caller,
-            org: Some(org),
+            who: Who::Closed {
+                caller,
+                org: Some(org),
+            },
         })
     }
 
     /// Whether the entity is of the organization this caller is bound
     /// to, as its GRN names it. An unscoped caller has no such bound.
     pub fn admits(&self, entity: &EntityUid) -> bool {
-        self.org.as_ref().is_none_or(|org| org.names(entity))
+        self.org().is_none_or(|org| org.names(entity))
     }
 
     /// Whether a question is one this caller may ask: an action of its
     /// own service about a resource of its organization. An unscoped
-    /// caller asks anything.
+    /// caller asks anything. An outside service asks the actions of
+    /// the one service it is registered for, about the resources of
+    /// the namespaces it is registered with.
     pub fn asks(&self, action: &str, resource: &EntityRef<'_>) -> bool {
-        let Some(org) = &self.org else { return true };
+        let (service, of_org) = match &self.who {
+            Who::Closed { org: None, .. } => return true,
+            Who::Closed {
+                caller,
+                org: Some(org),
+            } => (
+                caller.subject(),
+                EntityTypeName::from_str(resource.entity_type)
+                    .map(|name| EntityUid::from_type_name_and_id(name, EntityId::new(resource.id)))
+                    .is_ok_and(|uid| org.names(&uid)),
+            ),
+            Who::Outside(registration) => {
+                (registration.service(), registration.admits(resource.id))
+            }
+        };
         let own_service = action
             .split_once(':')
-            .is_some_and(|(service, _)| service == self.caller.subject());
-        let of_org = EntityTypeName::from_str(resource.entity_type)
-            .map(|name| EntityUid::from_type_name_and_id(name, EntityId::new(resource.id)))
-            .is_ok_and(|uid| org.names(&uid));
+            .is_some_and(|(named, _)| named == service);
         own_service && of_org
     }
 }
@@ -461,6 +503,7 @@ pub struct Verifier {
     keys: Arc<KeyStore>,
     wanted: Option<Arc<Notify>>,
     validation: Validation,
+    outside: Registry,
 }
 
 impl Verifier {
@@ -489,6 +532,7 @@ impl Verifier {
             keys,
             wanted: Some(wanted),
             validation: validation(issuer),
+            outside: Registry::none(),
         };
         Ok((verifier, fetcher))
     }
@@ -506,7 +550,16 @@ impl Verifier {
             keys: Arc::new(keys),
             wanted: None,
             validation: validation(issuer),
+            outside: Registry::none(),
         })
+    }
+
+    /// This verifier also accepts the tokens of the registered outside
+    /// services (ADR-0348).
+    #[must_use]
+    pub fn with_outside(mut self, outside: Registry) -> Self {
+        self.outside = outside;
+        self
     }
 
     /// Whether keys are loaded, so a token can be told from a forged one.
@@ -548,7 +601,15 @@ impl Verifier {
         if claims.sub.is_empty() || claims.nbf.is_some_and(|nbf| nbf > claims.exp) {
             return Err(Refusal::Claims);
         }
-        Principal::from_subject(&claims.sub).ok_or(Refusal::UnknownService)
+        Principal::from_subject(&claims.sub)
+            .or_else(|| {
+                self.outside
+                    .find(&claims.sub)
+                    .map(|registration| Principal {
+                        who: Who::Outside(registration),
+                    })
+            })
+            .ok_or(Refusal::UnknownService)
     }
 }
 

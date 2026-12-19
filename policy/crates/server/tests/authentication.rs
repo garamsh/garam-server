@@ -188,7 +188,7 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
     let verifier = verifier();
 
     let platform = verifier.verify(&signer().sign(&claims())).unwrap();
-    assert_eq!(platform.caller(), Caller::Platform);
+    assert_eq!(platform.caller(), Some(Caller::Platform));
     assert_eq!(platform.org(), None);
 
     let codehub = verifier
@@ -197,7 +197,7 @@ fn a_verified_token_is_read_as_the_service_its_subject_names() {
             ..claims()
         }))
         .unwrap();
-    assert_eq!(codehub.caller(), Caller::Codehub);
+    assert_eq!(codehub.caller(), Some(Caller::Codehub));
     assert_eq!(codehub.org(), Some(&OrgGrn::named("acme")));
 
     let other = verifier.verify(&signer().sign(&Claims {

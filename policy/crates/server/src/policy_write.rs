@@ -15,7 +15,7 @@ use grant::{
 };
 use manifest::is_slug;
 
-use crate::caller::Principal;
+use crate::caller::{Caller, Principal};
 use crate::policy_service::Service;
 use crate::proto;
 use crate::status::ServiceError;
@@ -666,7 +666,7 @@ const SETTLE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Refuses a scoped caller whole: what is asked is the platform's.
 fn platform_only(principal: &Principal, what: &'static str) -> Result<(), ServiceError> {
-    if principal.caller().scoped() {
+    if principal.caller().is_none_or(Caller::scoped) {
         return Err(ServiceError::OutOfScope(what));
     }
     Ok(())
