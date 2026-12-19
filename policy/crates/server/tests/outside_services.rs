@@ -295,11 +295,11 @@ async fn seed(pool: &PgPool) {
                 org: &org,
                 name: "seeded",
                 body,
-                created_by: "test",
+                created_by: "grn:acme/iam/user/owen",
             })
             .await
             .unwrap();
-        store.activate(&org, grn).await.unwrap();
+        store.activate_permit(&org, grn, &right).await.unwrap();
     }
 }
 
