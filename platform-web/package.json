@@ -17,6 +17,7 @@
     "@excalidraw/excalidraw": "0.18.1",
     "@garam/design": "github:garamsh/garam#9b6c5b7240ecfdd5f7346839b87e7ca95af94de9&path:/lib/design",
     "@garam/platform-sdk-ts": "github:garamsh/garam#9b6c5b7240ecfdd5f7346839b87e7ca95af94de9&path:/lib/platform-sdk-ts",
+    "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",
     "cmdk": "1.1.1",
@@ -42,6 +43,7 @@
     "@types/pg": "^8.20.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.0.5",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
@@ -54,7 +56,8 @@
     "shadcn": "4.16.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "ws": "8.18.3"
   },
   "packageManager": "pnpm@11.11.0"
 }

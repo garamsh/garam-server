@@ -42,6 +42,7 @@ import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
+import { BotScreen } from "./_components/bot-screen";
 import { BotStatusCard } from "./_components/bot-status-card";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
@@ -223,6 +224,26 @@ export default async function AgentPage({ params }: Params) {
         </Section>
       ),
     });
+    // Its screen (garam#2995, mvmd ADR 0122): only where the display
+    // plugin is on in a workspace and the bot is running.
+    const screens = screenWorkspacesOf(plugins.data);
+    const running =
+      presence.status === "ok" &&
+      (presence.data.get(agentGrn) ?? "offline") !== "offline";
+    if (screens.length > 0 && running) {
+      tabs.push({
+        value: "screen",
+        label: t("botScreen.title"),
+        content: (
+          <Section
+            className="rounded-xl border bg-card p-4"
+            title={t("botScreen.title")}
+          >
+            <BotScreen org={org} bot={agent} workspaces={screens} />
+          </Section>
+        ),
+      });
+    }
   }
   return (
     <>
@@ -299,6 +320,18 @@ function workspacesOf(plugins: BotPluginsData): string[] {
   const names = plugins.plugins.flatMap((p) =>
     p.states.map((state) => state.attachment),
   );
+  return [...new Set(names)].sort();
+}
+
+/** The workspaces where the display plugin is applied, by name. */
+function screenWorkspacesOf(plugins: BotPluginsData): string[] {
+  const names = plugins.plugins
+    .filter((p) => p.name === "display" && p.enabled)
+    .flatMap((p) =>
+      p.states
+        .filter((st) => st.state === "Applied")
+        .map((st) => st.attachment),
+    );
   return [...new Set(names)].sort();
 }
 
