@@ -128,6 +128,12 @@ services:
       # and the e2e reads; the listener below is reached at
       # machine:8443, and nothing here exchanges a key through this URL.
       GARAM_MACHINE_TOKEN_URL: ${GARAM_MACHINE_TOKEN_URL:-https://machine.garam.localhost/oauth/token}
+    # The name the policy service fetches the issuer's keys at: a
+    # localhost name, which is the one it accepts over http.
+    networks:
+      default:
+        aliases:
+          - api.localhost
     ports:
       - "127.0.0.1:${GARAM_LOCAL_API_PORT:-8080}:8080"
     volumes:
@@ -257,9 +263,9 @@ services:
     restart: "no"
 
   # One-shot: makes, once, the key the api signs the service's tokens
-  # with, owned by the account the api runs as, and the JWKS the
-  # service trusts for it. Both are this stack's alone, held in a
-  # volume and printed nowhere.
+  # with, owned by the account the api runs as, and its public half as a
+  # JWKS. Both are this stack's alone, held in a volume and printed
+  # nowhere.
   policy-keys:
     image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: ["sh", "/policy-keys.sh", "10001"]
@@ -271,8 +277,10 @@ services:
   # The contract's port is published on loopback for the suite on the
   # host that asks the service (platform's policy-service), which dials
   # localhost: the certificate names it beside `policy`, the name the
-  # stack's own callers use. The service is given the JWKS alone of the
-  # keys volume, never the signing key.
+  # stack's own callers use. The service is given no key: it fetches the
+  # issuer's from the api, which this network also names `api.localhost`
+  # because the issuer's own name is the browser's address, and a fetch
+  # over http is accepted on a localhost name alone.
   policy:
     build:
       context: ../..
@@ -285,28 +293,22 @@ services:
       POLICY_HEALTH_ADDR: 0.0.0.0:8091
       POLICY_DATABASE_URL: postgres://garam:garam@postgres:5432/policy?sslmode=disable
       POLICY_TOKEN_ISSUER: *identity-issuer
-      POLICY_JWKS_FILE: /etc/policy/jwks.json
+      POLICY_TOKEN_ISSUER_FETCH_URL: http://api.localhost:8080
       POLICY_TLS_CERT_FILE: /etc/policy/tls/tls.crt
       POLICY_TLS_KEY_FILE: /etc/policy/tls/tls.key
     volumes:
-      - type: volume
-        source: policy-keys
-        target: /etc/policy/jwks.json
-        read_only: true
-        volume:
-          subpath: jwks.json
       - policy-tls:/etc/policy/tls:ro
     depends_on:
       policy-migrate:
         condition: service_completed_successfully
       policy-tls:
         condition: service_completed_successfully
-      policy-keys:
-        condition: service_completed_successfully
-    # /readyz, which answers while the database does. The image is
-    # scratch, so the check runs the binary's own probe subcommand.
+    # /healthz, which reads nothing outside the process: /readyz waits
+    # for the issuer's keys, which the api serves, and the api waits for
+    # this service. The image is scratch, so the check runs the binary's
+    # own probe subcommand.
     healthcheck:
-      test: ["CMD", "/usr/local/bin/policy", "probe", "http://127.0.0.1:8091/readyz"]
+      test: ["CMD", "/usr/local/bin/policy", "probe", "http://127.0.0.1:8091/healthz"]
       interval: 2s
       timeout: 5s
       retries: 10

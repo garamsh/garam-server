@@ -179,7 +179,7 @@ mod tests {
         let recorder = Recorder::new(pool.clone()).bounded(Duration::from_millis(50));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
-        let (verifier, _) = Verifier::discovering("https://issuer.test", None).unwrap();
+        let (verifier, _) = Verifier::discovering("https://issuer.test", None, None).unwrap();
         tokio::spawn(answer(listener, pool, recorder.clone(), verifier));
 
         let before = body_of(&address, "/metrics").await;

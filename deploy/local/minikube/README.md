@@ -144,12 +144,12 @@ keeps its authorities and starts.
 
 `policy-key-material.sh` does the same for the policy service, into a
 second Secret: the certificate it serves under, which `api` and
-`machine` trust as their CA, the RSA key they sign their calls with, and
-the JWKS the service trusts for it. The service is given the
-certificate, its key and the JWKS, and never the signing key. The pair
-is kept whole when it exists, because the service holds the JWKS it
-started with and a new key beside it would be refused until the service
-restarted. Each pod mounts only the Secret keys it copies.
+`machine` trust as their CA, and the RSA key they sign their calls with.
+The service is given the certificate and its key, never the signing key:
+it fetches the issuer's public keys from the `api` Service, which the
+manifest fixes at one ClusterIP so the policy pod can name it
+`api.localhost`, the kind of name the service accepts over http. The
+pair is kept whole when it exists. Each pod mounts only the Secret keys it copies.
 
 The certificate is valid for 30 days and is kept across runs, so a
 cluster older than that refuses the connection. To recover, delete the

@@ -400,6 +400,11 @@ TLS listener (`policy/crates/server/src/lib.rs:106-138`). Commands:
 - `POLICY_HEALTH_ADDR`, the probe address; no default.
 - `POLICY_DATABASE_URL`, its own database (`config.rs:9-11`).
 - `POLICY_TOKEN_ISSUER`, the `iss` a caller's token must name.
+- `POLICY_TOKEN_ISSUER_FETCH_URL`, optional: where the discovery
+  document is fetched when the issuer's name is not an address the
+  service can dial (a development stack's). The issuer, the fetch URL
+  and the `jwks_uri` are https, or http on `localhost`, `127.0.0.1`,
+  `::1` or a `.localhost` name alone.
 - `POLICY_TOKEN_ISSUER_CA_FILE`, optional: the CA the issuer's https
   certificate chains to; unset, the system's CAs are trusted. The keys
   come from the `jwks_uri` of the issuer's discovery document, fetched

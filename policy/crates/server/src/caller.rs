@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -282,11 +284,51 @@ struct Claims {
     nbf: Option<i64>,
 }
 
+/// The most threads a request may hold waiting for a refetch.
+const MAX_WAITERS: usize = 16;
+
+/// Where the refetching stands.
+#[derive(Debug)]
+struct Refetch {
+    /// A fetch is under way or has been asked for.
+    busy: bool,
+    /// When the last fetch ended, whatever its end.
+    last: Option<Instant>,
+    /// How many fetches have ended.
+    generation: u64,
+    /// The least time between two fetches asked for by tokens.
+    min: Duration,
+}
+
+impl Default for Refetch {
+    fn default() -> Self {
+        Self {
+            busy: false,
+            last: None,
+            generation: 0,
+            min: crate::jwks::MIN_REFETCH,
+        }
+    }
+}
+
+/// What asking for a refetch came to.
+enum Asked {
+    /// The caller made the request: the fetcher is to be woken.
+    Started(u64),
+    /// A fetch was already under way.
+    Joined(u64),
+    /// One ended too recently for another.
+    Limited,
+}
+
 /// The issuer's keys as last fetched, which every clone of a
 /// [`Verifier`] reads. Empty until the first fetch succeeds.
 #[derive(Default)]
 pub(crate) struct KeyStore {
     keys: RwLock<Option<HashMap<String, DecodingKey>>>,
+    refetch: Mutex<Refetch>,
+    ended: Condvar,
+    waiting: AtomicUsize,
 }
 
 impl std::fmt::Debug for KeyStore {
@@ -319,6 +361,61 @@ impl KeyStore {
             .is_some()
     }
 
+    fn state(&self) -> std::sync::MutexGuard<'_, Refetch> {
+        self.refetch
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn set_min_refetch(&self, min: Duration) {
+        self.state().min = min;
+    }
+
+    pub(crate) fn min_refetch(&self) -> Duration {
+        self.state().min
+    }
+
+    /// The fetcher starts a fetch, asked for or not.
+    pub(crate) fn begin_attempt(&self) {
+        self.state().busy = true;
+    }
+
+    /// The fetcher ends a fetch and wakes whoever waits on it.
+    pub(crate) fn finish_attempt(&self) {
+        let mut state = self.state();
+        state.busy = false;
+        state.last = Some(Instant::now());
+        state.generation += 1;
+        drop(state);
+        self.ended.notify_all();
+    }
+
+    fn ask(&self) -> Asked {
+        let mut state = self.state();
+        if state.busy {
+            return Asked::Joined(state.generation);
+        }
+        if state.last.is_some_and(|last| last.elapsed() < state.min) {
+            return Asked::Limited;
+        }
+        state.busy = true;
+        Asked::Started(state.generation)
+    }
+
+    /// Waits until a fetch ends after `generation`, or the time a
+    /// fetch is allowed has passed.
+    fn wait_past(&self, generation: u64) {
+        if self.waiting.fetch_add(1, Ordering::SeqCst) < MAX_WAITERS {
+            let guard = self.state();
+            let _ = self.ended.wait_timeout_while(
+                guard,
+                crate::jwks::FETCH_WITHIN + Duration::from_secs(1),
+                |state| state.generation == generation,
+            );
+        }
+        self.waiting.fetch_sub(1, Ordering::SeqCst);
+    }
+
     /// The key named `kid`, or why there is none.
     fn key(&self, kid: &str) -> Result<DecodingKey, Refusal> {
         let guard = self
@@ -327,6 +424,31 @@ impl KeyStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let keys = guard.as_ref().ok_or(Refusal::NotReady)?;
         keys.get(kid).cloned().ok_or(Refusal::UnknownKey)
+    }
+
+    /// The key named `kid` after the issuer was asked again, if it may
+    /// be and this thread may wait for the answer: a token naming a
+    /// key rotated in since the last fetch passes on its own request.
+    fn key_after_refetch(&self, kid: &str, wanted: &Notify) -> Result<DecodingKey, Refusal> {
+        let generation = match self.ask() {
+            Asked::Limited => return Err(Refusal::UnknownKey),
+            Asked::Started(generation) => {
+                wanted.notify_one();
+                generation
+            }
+            Asked::Joined(generation) => generation,
+        };
+        // Only a multi-thread runtime runs the fetcher while this
+        // thread waits; on any other the token is refused and the
+        // fetch lands for the next.
+        let waits = tokio::runtime::Handle::try_current().is_ok_and(|runtime| {
+            runtime.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
+        });
+        if !waits {
+            return Err(Refusal::UnknownKey);
+        }
+        tokio::task::block_in_place(|| self.wait_past(generation));
+        self.key(kid)
     }
 }
 
@@ -343,17 +465,26 @@ pub struct Verifier {
 
 impl Verifier {
     /// A verifier of `issuer`'s tokens whose keys the returned fetcher
-    /// brings from the issuer's discovery document, over https only,
+    /// brings from the issuer's discovery document, over https (or http
+    /// on a localhost name), at `fetch_url` where the issuer's name is
+    /// not an address this process can dial,
     /// trusting `ca_file` if given and the system's CAs if not. Until
     /// the fetcher's `run` has fetched once, every token is refused as
     /// [`Refusal::NotReady`].
     pub fn discovering(
         issuer: &str,
+        fetch_url: Option<&str>,
         ca_file: Option<&Path>,
     ) -> Result<(Self, KeyFetcher), FetchError> {
         let keys = Arc::new(KeyStore::default());
         let wanted = Arc::new(Notify::new());
-        let fetcher = KeyFetcher::new(issuer, ca_file, Arc::clone(&keys), Arc::clone(&wanted))?;
+        let fetcher = KeyFetcher::new(
+            issuer,
+            fetch_url,
+            ca_file,
+            Arc::clone(&keys),
+            Arc::clone(&wanted),
+        )?;
         let verifier = Self {
             keys,
             wanted: Some(wanted),
@@ -398,11 +529,12 @@ impl Verifier {
         if header.typ != "JWT" {
             return Err(Refusal::Header);
         }
-        let key = self.keys.key(&header.kid).inspect_err(|refusal| {
-            if let (Refusal::UnknownKey, Some(wanted)) = (refusal, &self.wanted) {
-                wanted.notify_one();
+        let key = match (self.keys.key(&header.kid), &self.wanted) {
+            (Err(Refusal::UnknownKey), Some(wanted)) => {
+                self.keys.key_after_refetch(&header.kid, wanted)?
             }
-        })?;
+            (key, _) => key?,
+        };
         let claims = decode::<Claims>(token, &key, &self.validation)
             .map_err(Refusal::Invalid)?
             .claims;

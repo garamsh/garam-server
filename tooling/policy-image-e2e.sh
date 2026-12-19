@@ -22,6 +22,8 @@ net=policy-image-e2e-$$
 db=$net-db
 server=$net-server
 keys=$net-keys
+web=$net-web
+issuer=$net-issuer
 db_tls=$net-db-tls
 server_tls=$net-server-tls
 started=
@@ -29,7 +31,7 @@ passed=0
 
 cleanup() {
 	for name in $started; do docker rm -f "$name" >/dev/null 2>&1 || true; done
-	docker volume rm "$db_tls" "$server_tls" "$keys" >/dev/null 2>&1 || true
+	docker volume rm "$db_tls" "$server_tls" "$keys" "$web" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
@@ -62,12 +64,22 @@ pair() {
 pair "$db_tls" "$db" 70
 pair "$server_tls" "$server" 10001
 
-# The JWKS the server trusts, made as the stack makes it. The signing
-# key beside it is not used here.
+# The issuer the server fetches its keys from: a static one over http on
+# a localhost name, serving a discovery document and the JWKS made as
+# the stack makes it. The signing key beside the JWKS is never served.
+issuer_name=http://issuer.localhost:8000
 docker run --rm -v "$PWD/deploy/local/policy-keys.sh:/policy-keys.sh:ro" -v "$keys:/keys" \
 	"$alpine" sh /policy-keys.sh 10001
+docker run --rm -v "$keys:/keys:ro" -v "$web:/www" -e "ISSUER=$issuer_name" "$alpine" sh -ec '
+	mkdir -p /www/.well-known
+	cp /keys/jwks.json /www/jwks.json
+	printf "{\"issuer\":\"%s\",\"jwks_uri\":\"%s/jwks.json\"}\n" "$ISSUER" "$ISSUER" >/www/.well-known/openid-configuration
+	chmod -R a+rX /www'
 
-started=$db
+started="$db $issuer"
+docker run -d --name "$issuer" --network "$net" --network-alias issuer.localhost \
+	-v "$web:/www:ro" -v "$PWD/tooling/policy-image-e2e-issuer.sh:/serve.sh:ro" \
+	"$alpine" nc -lk -p 8000 -e /serve.sh >/dev/null
 docker run -d --name "$db" --network "$net" -v "$db_tls:/tls:ro" \
 	-e POSTGRES_USER=policy -e POSTGRES_PASSWORD=policy -e POSTGRES_DB=policy \
 	"$postgres" -c ssl=on -c ssl_cert_file=/tls/tls.crt -c ssl_key_file=/tls/tls.key >/dev/null
@@ -111,11 +123,10 @@ user=$(docker image inspect -f '{{.Config.User}}' "$image")
 [ "$user" = policy ] || fail "the image runs as '$user', want policy"
 passed=$((passed + 1))
 
-serve_settings="-e POLICY_ADDR=0.0.0.0:8443 -e POLICY_HEALTH_ADDR=0.0.0.0:8091 -e POLICY_TOKEN_ISSUER=https://image-e2e.invalid -e POLICY_JWKS_FILE=/policy-keys/jwks.json"
-jwks="$keys:/policy-keys:ro"
+serve_settings="-e POLICY_ADDR=0.0.0.0:8443 -e POLICY_HEALTH_ADDR=0.0.0.0:8091 -e POLICY_TOKEN_ISSUER=$issuer_name"
 
 # shellcheck disable=SC2086
-if out=$(policy_run -v "$jwks" $serve_settings -e "POLICY_DATABASE_URL=$url" "$image" serve 2>&1); then
+if out=$(policy_run $serve_settings -e "POLICY_DATABASE_URL=$url" "$image" serve 2>&1); then
 	fail "serve started with no certificate: $out"
 fi
 case $out in
@@ -124,9 +135,9 @@ case $out in
 esac
 passed=$((passed + 1))
 
-started="$db $server"
+started="$db $issuer $server"
 # shellcheck disable=SC2086
-docker run -d --name "$server" --network "$net" -v "$db_tls:/db-tls:ro" -v "$jwks" \
+docker run -d --name "$server" --network "$net" -v "$db_tls:/db-tls:ro" \
 	-v "$server_tls:/etc/policy/tls:ro" $serve_settings \
 	-e "POLICY_DATABASE_URL=$url" \
 	-e POLICY_TLS_CERT_FILE=/etc/policy/tls/tls.crt \

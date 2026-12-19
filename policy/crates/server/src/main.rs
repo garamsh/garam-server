@@ -19,8 +19,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 async fn run_service() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
-    let (verifier, fetcher) =
-        Verifier::discovering(&config.token_issuer, config.token_issuer_ca_file.as_deref())?;
+    let (verifier, fetcher) = Verifier::discovering(
+        &config.token_issuer,
+        config.token_issuer_fetch_url.as_deref(),
+        config.token_issuer_ca_file.as_deref(),
+    )?;
     let identity = load_identity(&config.tls_cert_file, &config.tls_key_file)?;
     let pool = connect(&config.database_url).await?;
     let listeners = Listeners {

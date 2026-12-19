@@ -38,7 +38,7 @@ checked=0
 started=
 
 tmp=$(mktemp -d)
-export CODEHUB_E2E_KEYS_DIR=$tmp CODEHUB_E2E_JWKS_FILE=$tmp/jwks.json
+export CODEHUB_E2E_KEYS_DIR=$tmp
 
 compose() {
 	docker compose -p "$project" --profile policy \
@@ -237,7 +237,6 @@ codehub_kid=$(thumbprint "$tmp/codehub.pem")
 printf '{"codehub":{"keys":[{"kty":"RSA","use":"sig","alg":"RS256","kid":"%s","n":"%s","e":"AQAB"}]}}\n' \
 	"$codehub_kid" "$(modulus "$tmp/codehub.pem")" >"$tmp/service-keys.json"
 say "keys: made for this run in a directory only this user reads; the service keys file holds codehub's public key, kid $codehub_kid"
-: >"$tmp/jwks.json"
 
 started=1
 compose up -d --build --wait api machine >"$tmp/up.log" 2>&1 || {
@@ -249,7 +248,7 @@ machine=https://localhost:$(compose port machine 8443 | sed 's/.*://')
 compose cp codehub-keys:/keys/machine.crt "$tmp/machine.crt" >/dev/null 2>&1
 machine_curl="--cacert $tmp/machine.crt"
 
-# The policy service trusts the keys the running issuer publishes.
+# The issuer's key id, read from the keys the running issuer publishes.
 curl -fsS "$api/oauth/jwks" >"$tmp/jwks.json" || fail "the issuer served no JWKS"
 issuer_kid=$(jq -r '.keys[0].kid' "$tmp/jwks.json")
 compose up -d --build --wait policy >"$tmp/up.log" 2>&1 || {

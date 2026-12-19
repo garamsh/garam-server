@@ -25,6 +25,10 @@ pub struct Config {
     pub database_url: String,
     /// `POLICY_TOKEN_ISSUER`, the `iss` a caller's token must name.
     pub token_issuer: String,
+    /// `POLICY_TOKEN_ISSUER_FETCH_URL`, where the issuer's discovery
+    /// document is fetched when the issuer's name is not an address
+    /// this process can dial, as in a development stack.
+    pub token_issuer_fetch_url: Option<String>,
     /// `POLICY_TOKEN_ISSUER_CA_FILE`, the CA the issuer's https
     /// certificate chains to. Unset, the system's CAs are trusted.
     pub token_issuer_ca_file: Option<PathBuf>,
@@ -42,6 +46,7 @@ impl Config {
             health_addr: required("POLICY_HEALTH_ADDR")?,
             database_url: database_url()?,
             token_issuer: required("POLICY_TOKEN_ISSUER")?,
+            token_issuer_fetch_url: required("POLICY_TOKEN_ISSUER_FETCH_URL").ok(),
             token_issuer_ca_file: required("POLICY_TOKEN_ISSUER_CA_FILE").ok().map(Into::into),
             tls_cert_file: required("POLICY_TLS_CERT_FILE")?.into(),
             tls_key_file: required("POLICY_TLS_KEY_FILE")?.into(),

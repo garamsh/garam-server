@@ -32,12 +32,23 @@ struct Issuer {
     ca: PathBuf,
     jwks: Mutex<String>,
     jwks_uri: Mutex<Option<String>>,
+    name: Mutex<Option<String>>,
+    plain: bool,
     up: AtomicBool,
     requests: AtomicUsize,
 }
 
 impl Issuer {
     async fn start(test: &str, jwks: String) -> Arc<Self> {
+        Self::start_as(test, jwks, false).await
+    }
+
+    /// An issuer over plain http, as a development stack's is.
+    async fn start_plain(test: &str, jwks: String) -> Arc<Self> {
+        Self::start_as(test, jwks, true).await
+    }
+
+    async fn start_as(test: &str, jwks: String, plain: bool) -> Arc<Self> {
         let CertifiedKey { cert, signing_key } =
             generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
         let ca =
@@ -57,12 +68,15 @@ impl Issuer {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = Arc::new(Self {
             url: format!(
-                "https://127.0.0.1:{}",
+                "{}://127.0.0.1:{}",
+                if plain { "http" } else { "https" },
                 listener.local_addr().unwrap().port()
             ),
             ca,
             jwks: Mutex::new(jwks),
             jwks_uri: Mutex::new(None),
+            name: Mutex::new(None),
+            plain,
             up: AtomicBool::new(true),
             requests: AtomicUsize::new(0),
         });
@@ -82,9 +96,16 @@ impl Issuer {
         if !self.up.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(mut tls) = acceptor.accept(tcp).await else {
+        if self.plain {
+            return self.respond(tcp).await;
+        }
+        let Ok(tls) = acceptor.accept(tcp).await else {
             return;
         };
+        self.respond(tls).await;
+    }
+
+    async fn respond<S: AsyncReadExt + AsyncWriteExt + Unpin>(&self, mut tls: S) {
         let mut request = Vec::new();
         let mut chunk = [0; 1024];
         while !request.windows(4).any(|window| window == b"\r\n\r\n") {
@@ -96,13 +117,19 @@ impl Issuer {
         let request = String::from_utf8_lossy(&request);
         let path = request.split_whitespace().nth(1).unwrap_or_default();
         let body = if path == "/.well-known/openid-configuration" {
+            let name = self
+                .name
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(self.url.clone());
             let uri = self
                 .jwks_uri
                 .lock()
                 .unwrap()
                 .clone()
-                .unwrap_or_else(|| format!("{}/keys", self.url));
-            serde_json::json!({"issuer": self.url, "jwks_uri": uri}).to_string()
+                .unwrap_or_else(|| format!("{name}/keys"));
+            serde_json::json!({"issuer": name, "jwks_uri": uri}).to_string()
         } else if path == "/keys" {
             self.jwks.lock().unwrap().clone()
         } else {
@@ -135,7 +162,7 @@ impl Issuer {
     /// A verifier fetching from this issuer under `interval`, and the
     /// running fetch.
     fn verifier(&self, at_least: Duration) -> Verifier {
-        let (verifier, fetcher) = Verifier::discovering(&self.url, Some(&self.ca)).unwrap();
+        let (verifier, fetcher) = Verifier::discovering(&self.url, None, Some(&self.ca)).unwrap();
         tokio::spawn(fetcher.every(at_least, Duration::from_secs(3600)).run());
         verifier
     }
@@ -230,15 +257,15 @@ async fn until_a_fetch_succeeds_every_token_is_refused_as_not_ready_and_then_it_
 }
 
 #[tokio::test]
-async fn only_https_is_accepted_for_the_issuer_and_for_the_key_set() {
+async fn http_is_accepted_for_neither_the_issuer_nor_the_key_set_beyond_a_localhost_name() {
     assert!(matches!(
-        Verifier::discovering("http://127.0.0.1:1", None),
+        Verifier::discovering("http://issuer.test", None, None),
         Err(FetchError::NotHttps(_))
     ));
 
     let issuer = Issuer::start("plain", jwks(&[signer()])).await;
-    *issuer.jwks_uri.lock().unwrap() = Some("http://127.0.0.1:1/keys".to_owned());
-    let (verifier, fetcher) = Verifier::discovering(&issuer.url, Some(&issuer.ca)).unwrap();
+    *issuer.jwks_uri.lock().unwrap() = Some("http://issuer.test/keys".to_owned());
+    let (verifier, fetcher) = Verifier::discovering(&issuer.url, None, Some(&issuer.ca)).unwrap();
     assert!(matches!(
         fetcher.fetch().await,
         Err(FetchError::NotHttps(_))
@@ -251,11 +278,71 @@ async fn only_https_is_accepted_for_the_issuer_and_for_the_key_set() {
 async fn an_issuer_the_configured_ca_does_not_vouch_for_is_not_trusted() {
     let issuer = Issuer::start("stranger-ca", jwks(&[signer()])).await;
     let other = Issuer::start("other-ca", jwks(&[signer()])).await;
-    let (verifier, fetcher) = Verifier::discovering(&issuer.url, Some(&other.ca)).unwrap();
+    let (verifier, fetcher) = Verifier::discovering(&issuer.url, None, Some(&other.ca)).unwrap();
     assert!(matches!(
         fetcher.fetch().await,
         Err(FetchError::Transport { .. })
     ));
     let token = signer().sign(&issuer.claims());
     assert!(matches!(verifier.verify(&token), Err(Refusal::NotReady)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_request_naming_a_rotated_in_key_passes_on_that_request() {
+    let old = signer();
+    let new = Signer::new("next");
+    let issuer = Issuer::start("first-request", jwks(&[old])).await;
+    let verifier = issuer.verifier(Duration::from_millis(50));
+    assert!(verifies_within_seconds(&verifier, &old.sign(&issuer.claims())).await);
+
+    *issuer.jwks.lock().unwrap() = jwks(&[old, &new]);
+    // Past the least interval, so the issuer is asked again.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    let token = new.sign(&issuer.claims());
+    assert!(verifier.verify(&token).is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_named_within_the_interval_is_refused_without_asking_the_issuer() {
+    let old = signer();
+    let new = Signer::new("next");
+    let issuer = Issuer::start("within", jwks(&[old])).await;
+    let verifier = issuer.verifier(Duration::from_secs(3600));
+    assert!(verifies_within_seconds(&verifier, &old.sign(&issuer.claims())).await);
+    *issuer.jwks.lock().unwrap() = jwks(&[old, &new]);
+    let settled = issuer.requests();
+
+    let token = new.sign(&issuer.claims());
+    assert!(matches!(verifier.verify(&token), Err(Refusal::UnknownKey)));
+    assert_eq!(issuer.requests(), settled);
+}
+
+#[tokio::test]
+async fn keys_are_fetched_over_http_from_a_localhost_issuer() {
+    let issuer = Issuer::start_plain("http", jwks(&[signer()])).await;
+    let (verifier, fetcher) = Verifier::discovering(&issuer.url, None, None).unwrap();
+    fetcher.fetch().await.unwrap();
+    assert!(verifier.verify(&signer().sign(&issuer.claims())).is_ok());
+}
+
+#[tokio::test]
+async fn an_issuer_named_by_an_address_this_process_cannot_dial_is_fetched_at_the_fetch_url() {
+    let issuer = Issuer::start_plain("fetch-url", jwks(&[signer()])).await;
+    let name = "http://garam.localhost:9/api";
+    *issuer.name.lock().unwrap() = Some(name.to_owned());
+    let (verifier, fetcher) = Verifier::discovering(name, Some(&issuer.url), None).unwrap();
+    fetcher.fetch().await.unwrap();
+    let claims = Claims {
+        iss: name.to_owned(),
+        ..claims()
+    };
+    assert!(verifier.verify(&signer().sign(&claims)).is_ok());
+
+    // Without the fetch URL the name is dialled, where nothing listens.
+    let (_, unreachable) = Verifier::discovering(name, None, None).unwrap();
+    assert!(matches!(
+        unreachable.fetch().await,
+        Err(FetchError::Transport { .. })
+    ));
 }
