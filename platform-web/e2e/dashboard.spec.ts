@@ -34,9 +34,11 @@ test.describe("signed in", () => {
     await expect(
       page.getByRole("main").getByRole("link", { name: signedIn.orgName }),
     ).toBeVisible();
+    // The account button names the caller by its title; its face holds
+    // the initials alone.
     await expect(
-      page.getByText(signedIn.nickname, { exact: true }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Your account" }),
+    ).toHaveAttribute("title", signedIn.nickname);
   });
 
   test("opens an organization on its Home", async ({ page, signedIn }) => {

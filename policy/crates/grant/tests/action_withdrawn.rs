@@ -73,7 +73,7 @@ async fn the_withdrawal_takes_every_permit_naming_bot_request(pool: PgPool) {
 /// permit naming another action alone, one naming an action whose name
 /// only begins the same, and a guardrail naming it beside another
 /// action, which stays so that action's deny is not lifted.
-async fn takes_every_permit_naming(pool: &PgPool, withdrawal: &str, action: &str) {
+async fn takes_every_permit_naming(pool: &PgPool, withdrawal: &'static str, action: &str) {
     sqlx::query(
         "INSERT INTO entities (entity_type, entity_id, sequence, document)
          VALUES ('Iam::Org', $1, 1, '{}'::jsonb)",

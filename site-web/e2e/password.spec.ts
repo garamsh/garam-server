@@ -129,7 +129,7 @@ test.describe("password accounts", () => {
     // password signed in as. Substring on purpose: the card link's
     // accessible name carries the org's slug beside its name.
     await expect(
-      signingIn.getByRole("link", { name: signedIn.orgName }),
+      signingIn.getByRole("main").getByRole("link", { name: signedIn.orgName }),
     ).toBeVisible();
 
     // The password travelled in a body. No request either browser made

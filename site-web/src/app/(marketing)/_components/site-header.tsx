@@ -26,7 +26,9 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button asChild variant="ghost" size="sm">
+          {/* On a phone the footer carries Download: the header's three
+              actions do not fit 390px beside the brand. */}
+          <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
             <Link href="/download">Download</Link>
           </Button>
           <Button asChild variant="ghost" size="sm">

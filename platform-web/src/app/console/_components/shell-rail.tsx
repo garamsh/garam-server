@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus, Store, UserRound } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { BrandMark } from "@garam/design/components/brand-mark";
@@ -89,7 +88,7 @@ export function ShellRail({
           </IntentLink>
         </li>
         <li>
-          <Link
+          <IntentLink
             href="/console/store"
             aria-label={t("store.rail")}
             aria-current={location.kind === "store" ? "page" : undefined}
@@ -100,7 +99,7 @@ export function ShellRail({
             )}
           >
             <Store className="size-4" />
-          </Link>
+          </IntentLink>
         </li>
       </ul>
       <div className="mt-auto flex flex-col items-center gap-3">

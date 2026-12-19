@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { env } from "@/env";
 import { joinedOrgPath } from "@/features/invitations";
 import { GaramApiError, garamRequest, refusal } from "@/lib/garam";
 import {
@@ -27,7 +28,9 @@ export type RegisterField = "invitationToken" | "username" | "password";
  */
 export type RegisterWithPasswordState =
   | { status: "idle" }
-  | { status: "error"; message: string; field?: RegisterField };
+  | { status: "error"; message: string; field?: RegisterField }
+  // Registered and signed in: the form takes the visitor to `to` itself.
+  | { status: "redirect"; to: string };
 
 const Schema = z.object({
   invitationToken: z.string().trim(),
@@ -69,6 +72,10 @@ export async function registerWithPassword(
   const password = parsePassword(parsed.data.password);
   if (password.status === "error") return { ...password, field: "password" };
 
+  // Read before registering: registering uses the invitation up, and a
+  // spent one names no organization to land in.
+  const joined = await joinedOrgPath(parsed.data.invitationToken);
+
   try {
     const response = await garamRequest("/auth/password/register", {
       method: "POST",
@@ -89,15 +96,21 @@ export async function registerWithPassword(
     };
   }
 
-  redirect(
-    registeredLandingOf(
-      {
-        continueTo: safeContinuePath(formData.get(CONTINUE_PARAM)),
-        returnPath: null,
-      },
-      await joinedOrgPath(parsed.data.invitationToken),
-    ),
+  const landing = registeredLandingOf(
+    {
+      continueTo: safeContinuePath(formData.get(CONTINUE_PARAM)),
+      returnPath: null,
+    },
+    joined,
   );
+  // The console is another origin (ADR-0131), so this redirect is a page
+  // load. It is a redirect and not a state the form acts on because the
+  // register page, once the session is planted, sends a signed-in visitor
+  // to the console's front page, and only a redirect outranks that.
+  if (landing.startsWith("/console")) {
+    redirect(new URL(landing, env.GARAM_CONSOLE_URL).href);
+  }
+  return { status: "redirect", to: landing };
 }
 
 /**

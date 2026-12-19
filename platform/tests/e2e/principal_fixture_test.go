@@ -277,7 +277,7 @@ func TestPrincipalFixture_DrivesDelegationThroughThePublicAPI(t *testing.T) {
 	acme := c.createOrg(owner, "acme")
 	globex := c.createOrg(owner, "globex")
 
-	status, body = c.do(http.MethodPost, "/v1/orgs/"+acme+"/v1/invitations", owner, `{"role":"member"}`)
+	status, body = c.do(http.MethodPost, "/v1/orgs/"+acme+"/invitations", owner, `{"role":"member"}`)
 	require.Equal(t, http.StatusCreated, status, body)
 	// The policy service is shared with the integration suite, which
 	// leaves state under the user name bob, so this run's member has a
