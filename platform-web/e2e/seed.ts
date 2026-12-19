@@ -441,7 +441,7 @@ async function guardOperatorRead(
     throw new Error("GARAM_API_URL is unset");
   }
   const call = (path: string, body?: unknown): Promise<Response> =>
-    fetch(`${base}/orgs/${seed.orgSlug}/iam-policies${path}`, {
+    fetch(`${base}/v1/orgs/${seed.orgSlug}/iam-policies${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
