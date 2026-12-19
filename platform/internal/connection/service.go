@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -44,6 +45,8 @@ type Service struct {
 	oauth     oauth
 	logger    *slog.Logger
 	now       func() time.Time
+	// issueLimit counts each record's issuances.
+	issueLimit *operator.Limiter
 }
 
 // NewService makes a Service over store.
@@ -59,6 +62,8 @@ func NewService(store Store, cfg Config) *Service {
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.issueLimit = operator.NewLimiter(operator.LimiterConfig{Limit: IssuesPerCluster,
+		Window: operator.ExchangeWindow, MaxKeys: operator.TrackedClients, Now: s.now})
 	for _, p := range cfg.Providers.List {
 		s.providers[p.ID] = p
 		s.ordered = append(s.ordered, p)
