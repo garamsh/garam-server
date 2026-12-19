@@ -389,19 +389,19 @@ describe("agent page", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("says which PC a bot its supervisor holds joined from", async () => {
+    it("says nothing holds an agent whose assignee is not an operator", async () => {
+      // garam assigns a bot to an operator alone (garam ADR-0345).
       heldBy({
-        assigneeGrn: "grn:acme/iam/supervisor/build-07",
+        assigneeGrn: "grn:acme/iam/user/build-07",
         epoch: 2,
         since: "2026-10-01T00:00:00Z",
       });
 
       await renderAgent();
 
-      expect(headerFact("Runs on")).toHaveTextContent(/^build-07$/);
-      expect(
-        screen.getByText("Joined from the PC build-07."),
-      ).toBeInTheDocument();
+      expect(headerFact("Runs on")).toHaveTextContent(/^Nowhere yet$/);
+      expect(screen.getByText("Nothing holds it yet.")).toBeInTheDocument();
+      expect(screen.queryByText(/build-07/)).not.toBeInTheDocument();
     });
   });
 });

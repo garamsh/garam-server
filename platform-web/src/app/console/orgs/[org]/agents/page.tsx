@@ -40,8 +40,6 @@ const TITLE = "Bots";
 
 /** The runs-on filter's value for an agent nothing holds. */
 const NOWHERE = "nowhere";
-/** The runs-on filter's value for a bot a PC holds. */
-const PC = "standalone";
 
 /**
  * The organization's agents (ADR-0116), failing ones first, filtered
@@ -122,9 +120,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       runsOn:
         holder === null
           ? { key: NOWHERE, label: "Nowhere yet" }
-          : holder.kind === "operator"
-            ? { key: slugFromGrn(assignee), label: holder.name }
-            : { key: PC, label: holder.name },
+          : { key: slugFromGrn(assignee), label: holder.name },
       lastSeen: agent?.updatedAt ?? null,
     };
   });
@@ -159,7 +155,6 @@ export default async function AgentsPage({ params, searchParams }: Params) {
               value: slugFromGrn(operator.grn),
               label: operator.name,
             })),
-            { value: PC, label: "A PC" },
             { value: NOWHERE, label: "Nowhere yet" },
           ],
         }}

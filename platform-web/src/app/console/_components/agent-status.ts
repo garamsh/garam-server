@@ -139,20 +139,19 @@ export function agentHealth(
   return { ...BOT_STATUS[state], detail: botSentence(state, place, t) };
 }
 
-/** What holds an agent, as its header and the list name it. */
+/** The operator that holds an agent, as its header and the list name it. */
 export type Holder = {
-  kind: "operator" | "host";
-  /** The operator's name, or the host's identifier. */
+  /** The operator's name, or its identifier where its list was not read. */
   name: string;
   since: string;
 };
 
 /**
- * What holds the agent at its current epoch, read from the assignee's
- * GRN: an operator, named as the organization calls it where its list
- * was read, or the supervisor a PC held it under, which garam keeps no
- * more (garam ADR-0337) and which leaves the bot fenced until it is
- * deleted. Null where nothing holds it.
+ * The operator that holds the agent at its current epoch, read from the
+ * assignee's GRN and named as the organization calls it where its list
+ * was read. garam assigns a bot to an operator alone (garam ADR-0345),
+ * so an assignee that is not an operator holds nothing here: null, as
+ * where nothing is assigned.
  */
 export function holderOf(
   agent: Agent | undefined,
@@ -161,13 +160,11 @@ export function holderOf(
   const assignment = agent?.assignment;
   if (assignment === undefined) return null;
   const { assigneeGrn, since } = assignment;
-  return parseGrn(assigneeGrn)?.serviceType === "operator"
-    ? {
-        kind: "operator",
-        name: operatorNames.get(assigneeGrn) ?? slugFromGrn(assigneeGrn),
-        since,
-      }
-    : { kind: "host", name: slugFromGrn(assigneeGrn), since };
+  if (parseGrn(assigneeGrn)?.serviceType !== "operator") return null;
+  return {
+    name: operatorNames.get(assigneeGrn) ?? slugFromGrn(assigneeGrn),
+    since,
+  };
 }
 
 /** Whether a derived state is one a reader has to act on. */
