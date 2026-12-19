@@ -53,8 +53,13 @@ func TestMigration000160_DeletesTheRowsThatNameASupervisor(t *testing.T) {
 		execSQL(t, p, "INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)", team, b.bot)
 		execSQL(t, p, "INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)", project, b.bot)
 	}
-	execSQL(t, p, `INSERT INTO bot_access_tokens (token_hash, serial, bot_grn, assignee_grn, epoch, issued_at, expires_at)
-		VALUES ('h-held', 't' || repeat('0', 32), $1, $2, 1, now(), now() + interval '1 hour')`, held, supervisor)
+	for _, tk := range []struct{ hash, digit, bot, assignee string }{
+		{"h-held", "0", held, supervisor},
+		{"h-kept", "1", kept, operator},
+	} {
+		execSQL(t, p, `INSERT INTO bot_access_tokens (token_hash, serial, bot_grn, assignee_grn, epoch, issued_at, expires_at)
+			VALUES ($1, 't' || repeat($2, 32), $3, $4, 1, now(), now() + interval '1 hour')`, tk.hash, tk.digit, tk.bot, tk.assignee)
+	}
 	const event = `INSERT INTO audit_credential_events (subject_grn, org_grn, credential, action, outcome, recorded_at)
 		VALUES ($1, $2, $3, 'issue', 'issued', now())`
 	for _, e := range []struct{ subject, credential string }{
