@@ -786,10 +786,8 @@ func (e CredentialEventAction) Valid() bool {
 
 // Defines values for CredentialEventCredential.
 const (
-	EventBotAccessToken        CredentialEventCredential = "bot_access_token"
-	EventOperatorCertificate   CredentialEventCredential = "operator_certificate"
-	EventSupervisorCertificate CredentialEventCredential = "supervisor_certificate"
-	EventSupervisorCredential  CredentialEventCredential = "supervisor_credential"
+	EventBotAccessToken      CredentialEventCredential = "bot_access_token"
+	EventOperatorCertificate CredentialEventCredential = "operator_certificate"
 )
 
 // Valid indicates whether the value is a known member of the CredentialEventCredential enum.
@@ -798,10 +796,6 @@ func (e CredentialEventCredential) Valid() bool {
 	case EventBotAccessToken:
 		return true
 	case EventOperatorCertificate:
-		return true
-	case EventSupervisorCertificate:
-		return true
-	case EventSupervisorCredential:
 		return true
 	default:
 		return false
@@ -6049,7 +6043,7 @@ type SearchCoworkParams struct {
 
 // ListCredentialEventsParams defines parameters for ListCredentialEvents.
 type ListCredentialEventsParams struct {
-	// Subject The GRN of the operator, bot or supervisor.
+	// Subject The GRN of the operator or bot.
 	Subject string `form:"subject" json:"subject"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.

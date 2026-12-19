@@ -808,6 +808,10 @@ service as last delivered; policy migration
 `policy/migrations/000007_supervisors_removed.up.sql` deletes every
 supervisor and tombstone of one a store still holds. `EntityUpsert`
 reserves field 6, the `bot` a supervisor held.
+`platform/migrations/000160_supervisor_rows_removed.up.sql` deletes the
+bots a supervisor held, and the triggers on `bots`, `group_members` and
+`project_members` mark each one, so a feed that is on delivers its
+delete ([garam ADR-0345](https://github.com/garamsh/garam/blob/a7fc959542f7a9155a47bf08e83b19160c139598/docs/architecture/adr/0345-the-bots-a-supervisor-held-and-a-supervisors-credential-events-are-deleted-and-the-credential-kinds-name-no-supervisor.md)).
 
 #### Declared bots
 
