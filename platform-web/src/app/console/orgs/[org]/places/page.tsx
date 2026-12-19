@@ -122,9 +122,8 @@ async function appPlaces(org: string): Promise<{
 /**
  * Where the organization's bots run, one list (ADR-0204): its clusters,
  * each a manager and the control service whose record names it
- * (ADR-0124), and its app instances (ADR-0192). garam keeps no PC's
- * supervisor (garam ADR-0337). A list garam refused or did not answer
- * is said, never shown as empty.
+ * (ADR-0124), and its app instances (ADR-0192). A list garam refused
+ * or did not answer is said, never shown as empty.
  *
  * An organization's bots run on a cluster it registered (garam
  * ADR-0325): **Register a cluster** leads to the connector's page,

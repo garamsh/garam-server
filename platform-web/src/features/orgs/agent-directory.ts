@@ -6,8 +6,8 @@ import type { Catalog, Lookup } from "./subject";
 /**
  * The list an agent is known by: the agents the organization holds.
  * garam keeps no agent definition (ADR-0118), so every agent it knows
- * is one an operator or a supervisor stood up, carrying the name the
- * organization gave it, if any (ADR-0119).
+ * is one an operator stood up, carrying the name the organization gave
+ * it, if any (ADR-0119).
  */
 export type AgentDirectory = {
   agents: Catalog<Agent>;

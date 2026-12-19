@@ -136,15 +136,17 @@ describe("agents", () => {
     expect(screen.getByRole("table")).toHaveTextContent("Field cluster one");
   });
 
-  it("names a PC by its supervisor's identifier, from a supervisor assignee", async () => {
+  it("runs an agent nowhere where its assignee is not an operator", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
           bots: [
             {
               ...reportedAgent,
+              // garam assigns a bot to an operator alone (garam
+              // ADR-0345); any other assignee holds nothing.
               assignment: {
-                assigneeGrn: "grn:acme/iam/supervisor/build-07",
+                assigneeGrn: "grn:acme/iam/user/build-07",
                 epoch: 1,
                 since: "2026-10-01T00:00:00Z",
               },
@@ -154,14 +156,12 @@ describe("agents", () => {
       ),
     );
 
-    await renderAgents({ runs: "standalone" });
+    await renderAgents({ runs: "nowhere" });
 
     expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
     const table = screen.getByRole("table");
-    expect(table).toHaveTextContent("build-07");
-    expect(table).toHaveTextContent("Setup failed");
-    expect(table).toHaveTextContent("build-07 could not set up this bot.");
-    expect(table).not.toHaveTextContent("standalone");
+    expect(table).toHaveTextContent("Nowhere yet");
+    expect(table).not.toHaveTextContent("build-07");
   });
 
   it("says a refused agents list is refused, never shown as empty", async () => {

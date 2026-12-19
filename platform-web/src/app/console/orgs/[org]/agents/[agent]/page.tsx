@@ -305,7 +305,5 @@ function workspacesOf(plugins: BotPluginsData): string[] {
 /** Where a bot garam holds a report of came from, said by what holds it. */
 function origin(holder: Holder | null): string {
   if (holder === null) return "Nothing holds it yet.";
-  return holder.kind === "operator"
-    ? `Created by ${holder.name}'s control service.`
-    : `Joined from the PC ${holder.name}.`;
+  return `Created by ${holder.name}'s control service.`;
 }

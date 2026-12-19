@@ -19,13 +19,13 @@ describe("AgentParser", () => {
     const held = {
       ...agent,
       assignment: {
-        assigneeGrn: "grn:acme/iam/supervisor/0a1b2c3d4e5f6071",
+        assigneeGrn: "grn:acme/iam/operator/field-one",
         epoch: 1,
         since: "2026-01-02T03:04:05Z",
       },
     };
     expect(AgentParser.parse(held).assignment?.assigneeGrn).toBe(
-      "grn:acme/iam/supervisor/0a1b2c3d4e5f6071",
+      "grn:acme/iam/operator/field-one",
     );
     // The control: the same shape without an assignee is refused, so
     // the loads above are the assignee and not a lax parser.
