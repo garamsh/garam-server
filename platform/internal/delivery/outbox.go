@@ -32,6 +32,12 @@ const entrySuffix = ".json"
 type Outbox struct {
 	dir  string
 	root *os.Root
+	// openFile opens a named entry for reading. It is nil outside tests,
+	// where the root's own OpenFile is used: the system's refusal to
+	// open a file is not something a test can cause with a file mode,
+	// since a process holding the permission to override modes is
+	// refused by none.
+	openFile func(root *os.Root, name string) (*os.File, error)
 }
 
 // NewOutbox names the outbox directory. It need not exist yet: the
@@ -176,7 +182,7 @@ func (o *Outbox) open(name string) ([]byte, os.FileInfo, error) {
 	if !named.Mode().IsRegular() {
 		return nil, nil, errorx.New(errorx.KindFailedPrecondition, "delivery: outbox entry is not a regular file")
 	}
-	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := o.openEntry(root, name)
 	if err != nil {
 		// The name was a regular file a moment ago, so a failed open is
 		// the system's (no descriptor, no permission, an I/O error) or a
@@ -202,6 +208,15 @@ func (o *Outbox) open(name string) ([]byte, os.FileInfo, error) {
 		return nil, nil, errorx.New(errorx.KindFailedPrecondition, "delivery: outbox entry is larger than an entry can be")
 	}
 	return raw, opened, nil
+}
+
+// openEntry opens the named file for reading, never through a link and
+// never blocking on a file that is not regular.
+func (o *Outbox) openEntry(root *os.Root, name string) (*os.File, error) {
+	if o.openFile != nil {
+		return o.openFile(root, name)
+	}
+	return root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 }
 
 // opened is the directory as a root, opened on first use because the
