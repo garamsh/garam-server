@@ -32,8 +32,8 @@ commands read names, counts and statuses.
    a key-encryption key: a second run makes a different one, and every
    message signing key sealed under the first opens under no other.
 3. **Check the Secrets exist.**
-   `kubectl -n garam get secret garam-db garam-policy-db registry-pull garam-machine-key-material garam-policy-tls garam-policy-ca garam-policy-jwks garam-policy-signing-key`
-   lists all eight with `AGE` and no `NotFound`. The key names inside
+   `kubectl -n garam get secret garam-db garam-policy-db registry-pull garam-machine-key-material garam-policy-tls garam-policy-ca garam-policy-signing-key`
+   lists all seven with `AGE` and no `NotFound`. The key names inside
    are read, not printed:
    `kubectl -n garam get secret garam-machine-key-material -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}'`
    prints `ca-kek.hex server-root.pem tls.crt tls.key`.

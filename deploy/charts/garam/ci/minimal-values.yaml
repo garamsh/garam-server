@@ -22,8 +22,6 @@ database:
 policy:
   database:
     secretName: garam-policy-database
-  jwks:
-    secretName: garam-policy-jwks
   tls:
     secretName: garam-policy-tls
 api:

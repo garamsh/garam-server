@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::{Arc, RwLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -11,9 +12,11 @@ use jsonwebtoken::{
 };
 use manifest::{Manifests, is_slug};
 use serde::Deserialize;
+use tokio::sync::Notify;
 use tonic::service::Interceptor;
 use tonic::{Request, Status};
 
+use crate::jwks::{FetchError, KeyFetcher};
 use crate::status::{ServiceError, to_status};
 
 /// The audience every caller's token names (ADR-0138).
@@ -157,21 +160,21 @@ impl Principal {
 /// Why the configured keys do not load.
 #[derive(Debug, thiserror::Error)]
 pub enum KeysError {
-    /// The file cannot be read.
-    #[error("the JWKS file cannot be read")]
-    Read(#[source] std::io::Error),
-    /// The file is not a JWKS of public signing keys. A member none
-    /// is expected to carry, a private one above all, refuses the file.
-    #[error("the JWKS file does not parse")]
+    /// The key set is not valid UTF-8.
+    #[error("the JWKS is not text")]
+    NotText,
+    /// The key set is not a JWKS of public signing keys. A member none
+    /// is expected to carry, a private one above all, refuses it.
+    #[error("the JWKS does not parse")]
     Parse(#[source] serde_json::Error),
     /// No issuer is configured, so no token could name it.
     #[error("no issuer is configured")]
     NoIssuer,
     /// No key would verify any token.
-    #[error("the JWKS file holds no key")]
+    #[error("the JWKS holds no key")]
     Empty,
     /// More keys than a rotation needs.
-    #[error("the JWKS file holds {0} keys, and an issuer has at most {MAX_KEYS}")]
+    #[error("the JWKS holds {0} keys, and an issuer has at most {MAX_KEYS}")]
     TooMany(usize),
     /// Two keys share a `kid`.
     #[error("two keys name kid {0}")]
@@ -207,6 +210,10 @@ pub enum Refusal {
     /// The token names no configured key.
     #[error("the token names no configured key")]
     UnknownKey,
+    /// The issuer's keys have not been fetched once, so no token can
+    /// be told from a forged one.
+    #[error("the issuer's keys are not loaded")]
+    NotReady,
     /// Signature, algorithm, issuer, audience or dates failed.
     #[error("the token does not verify")]
     Invalid(#[source] jsonwebtoken::errors::Error),
@@ -275,60 +282,105 @@ struct Claims {
     nbf: Option<i64>,
 }
 
-/// Verifies callers' tokens offline against configured keys
-/// (ADR-0130 §10, ADR-0138).
-#[derive(Clone)]
-pub struct Verifier {
-    keys: HashMap<String, DecodingKey>,
-    validation: Validation,
+/// The issuer's keys as last fetched, which every clone of a
+/// [`Verifier`] reads. Empty until the first fetch succeeds.
+#[derive(Default)]
+pub(crate) struct KeyStore {
+    keys: RwLock<Option<HashMap<String, DecodingKey>>>,
 }
 
-impl std::fmt::Debug for Verifier {
+impl std::fmt::Debug for KeyStore {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut kids: Vec<&String> = self.keys.keys().collect();
+        let guard = self
+            .keys
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut kids: Vec<&String> = guard.iter().flat_map(HashMap::keys).collect();
         kids.sort();
         formatter
-            .debug_struct("Verifier")
+            .debug_struct("KeyStore")
             .field("keys", &kids)
             .finish()
     }
 }
 
-impl Verifier {
-    /// Reads the issuer's JWKS file.
-    pub fn load(path: &Path, issuer: &str) -> Result<Self, KeysError> {
-        let jwks = std::fs::read_to_string(path).map_err(KeysError::Read)?;
-        Self::from_jwks(&jwks, issuer)
+impl KeyStore {
+    pub(crate) fn replace(&self, keys: HashMap<String, DecodingKey>) {
+        *self
+            .keys
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(keys);
     }
 
-    /// Parses a JWKS under ADR-0102's profile: one or two public
-    /// RS256 signing keys of 2048 to 4096 bits, each with a `kid` of
-    /// its own.
+    pub(crate) fn ready(&self) -> bool {
+        self.keys
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
+    /// The key named `kid`, or why there is none.
+    fn key(&self, kid: &str) -> Result<DecodingKey, Refusal> {
+        let guard = self
+            .keys
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let keys = guard.as_ref().ok_or(Refusal::NotReady)?;
+        keys.get(kid).cloned().ok_or(Refusal::UnknownKey)
+    }
+}
+
+/// Verifies callers' tokens offline against the issuer's keys
+/// (ADR-0130 §10, ADR-0138). The keys are a cache: a [`KeyFetcher`]
+/// fills it from the issuer's `jwks_uri`, and a token that names a key
+/// the cache lacks asks it to fetch again.
+#[derive(Clone, Debug)]
+pub struct Verifier {
+    keys: Arc<KeyStore>,
+    wanted: Option<Arc<Notify>>,
+    validation: Validation,
+}
+
+impl Verifier {
+    /// A verifier of `issuer`'s tokens whose keys the returned fetcher
+    /// brings from the issuer's discovery document, over https only,
+    /// trusting `ca_file` if given and the system's CAs if not. Until
+    /// the fetcher's `run` has fetched once, every token is refused as
+    /// [`Refusal::NotReady`].
+    pub fn discovering(
+        issuer: &str,
+        ca_file: Option<&Path>,
+    ) -> Result<(Self, KeyFetcher), FetchError> {
+        let keys = Arc::new(KeyStore::default());
+        let wanted = Arc::new(Notify::new());
+        let fetcher = KeyFetcher::new(issuer, ca_file, Arc::clone(&keys), Arc::clone(&wanted))?;
+        let verifier = Self {
+            keys,
+            wanted: Some(wanted),
+            validation: validation(issuer),
+        };
+        Ok((verifier, fetcher))
+    }
+
+    /// A verifier holding exactly the keys of a JWKS, under ADR-0102's
+    /// profile: one or two public RS256 signing keys of 2048 to 4096
+    /// bits, each with a `kid` of its own. Nothing refreshes them.
     pub fn from_jwks(jwks: &str, issuer: &str) -> Result<Self, KeysError> {
         if issuer.is_empty() {
             return Err(KeysError::NoIssuer);
         }
-        let set: KeySet = serde_json::from_str(jwks).map_err(KeysError::Parse)?;
-        if set.keys.is_empty() {
-            return Err(KeysError::Empty);
-        }
-        if set.keys.len() > MAX_KEYS {
-            return Err(KeysError::TooMany(set.keys.len()));
-        }
-        let mut keys = HashMap::new();
-        for jwk in set.keys {
-            let key = decoding_key(&jwk)?;
-            if keys.insert(jwk.kid.clone(), key).is_some() {
-                return Err(KeysError::DuplicateKeyId(jwk.kid));
-            }
-        }
-        let mut validation = Validation::new(Algorithm::RS256);
-        validation.set_audience(&[AUDIENCE]);
-        validation.set_issuer(&[issuer]);
-        validation.set_required_spec_claims(&["exp", "iat", "iss", "aud", "sub"]);
-        validation.validate_nbf = true;
-        validation.leeway = CLOCK_SKEW_SECONDS;
-        Ok(Self { keys, validation })
+        let keys = KeyStore::default();
+        keys.replace(parse_keys(jwks)?);
+        Ok(Self {
+            keys: Arc::new(keys),
+            wanted: None,
+            validation: validation(issuer),
+        })
+    }
+
+    /// Whether keys are loaded, so a token can be told from a forged one.
+    pub(crate) fn ready(&self) -> bool {
+        self.keys.ready()
     }
 
     /// Reads the caller off an `authorization` header's value, which
@@ -346,8 +398,12 @@ impl Verifier {
         if header.typ != "JWT" {
             return Err(Refusal::Header);
         }
-        let key = self.keys.get(&header.kid).ok_or(Refusal::UnknownKey)?;
-        let claims = decode::<Claims>(token, key, &self.validation)
+        let key = self.keys.key(&header.kid).inspect_err(|refusal| {
+            if let (Refusal::UnknownKey, Some(wanted)) = (refusal, &self.wanted) {
+                wanted.notify_one();
+            }
+        })?;
+        let claims = decode::<Claims>(token, &key, &self.validation)
             .map_err(Refusal::Invalid)?
             .claims;
         if !(1..=MAX_LIFETIME_SECONDS).contains(&claims.exp.saturating_sub(claims.iat)) {
@@ -362,6 +418,35 @@ impl Verifier {
         }
         Principal::from_subject(&claims.sub).ok_or(Refusal::UnknownService)
     }
+}
+
+/// Parses a JWKS under ADR-0102's profile.
+pub(crate) fn parse_keys(jwks: &str) -> Result<HashMap<String, DecodingKey>, KeysError> {
+    let set: KeySet = serde_json::from_str(jwks).map_err(KeysError::Parse)?;
+    if set.keys.is_empty() {
+        return Err(KeysError::Empty);
+    }
+    if set.keys.len() > MAX_KEYS {
+        return Err(KeysError::TooMany(set.keys.len()));
+    }
+    let mut keys = HashMap::new();
+    for jwk in set.keys {
+        let key = decoding_key(&jwk)?;
+        if keys.insert(jwk.kid.clone(), key).is_some() {
+            return Err(KeysError::DuplicateKeyId(jwk.kid));
+        }
+    }
+    Ok(keys)
+}
+
+fn validation(issuer: &str) -> Validation {
+    let mut validation = Validation::new(Algorithm::RS256);
+    validation.set_audience(&[AUDIENCE]);
+    validation.set_issuer(&[issuer]);
+    validation.set_required_spec_claims(&["exp", "iat", "iss", "aud", "sub"]);
+    validation.validate_nbf = true;
+    validation.leeway = CLOCK_SKEW_SECONDS;
+    validation
 }
 
 fn decoding_key(jwk: &PublicKey) -> Result<DecodingKey, KeysError> {

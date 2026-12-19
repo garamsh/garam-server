@@ -133,7 +133,6 @@ fn files(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("policy-{test}-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
     let pair = Pair::new();
-    fs::write(folder.join("jwks.json"), jwks(&[signer()])).unwrap();
     fs::write(folder.join("tls.crt"), pair.cert).unwrap();
     fs::write(folder.join("tls.key"), pair.key).unwrap();
     fs::set_permissions(folder.join("tls.key"), fs::Permissions::from_mode(0o600)).unwrap();
@@ -152,7 +151,6 @@ fn policy_serve(folder: &Path, unset: &[&str]) -> Output {
             "postgres://nobody@127.0.0.1:1/none?sslmode=none".to_owned(),
         ),
         ("POLICY_TOKEN_ISSUER", ISSUER.to_owned()),
-        ("POLICY_JWKS_FILE", path("jwks.json")),
         ("POLICY_TLS_CERT_FILE", path("tls.crt")),
         ("POLICY_TLS_KEY_FILE", path("tls.key")),
     ];

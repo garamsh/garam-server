@@ -575,9 +575,9 @@ at start. A replacement is three deployments: the new key as the
 second with no time; the new key as `GARAM_POLICY_SIGNING_KEY_FILE`
 and the old as the second, until at least an hour (the longest a token
 lives) and the verifiers' key cache past that deployment; then neither
-second variable. The policy service reads the same set from
-`POLICY_JWKS_FILE`, which holds at most two keys, so the file it is
-given moves with each step.
+second variable. The policy service fetches the same set from the `jwks_uri` of the
+issuer's discovery document, which holds at most two keys, so it
+follows each step with no deployment of its own.
 
 The value is an https URL in one spelling: a lowercase host, no empty
 port, the path `/api` and no trailing slash

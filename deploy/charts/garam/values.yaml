@@ -272,14 +272,15 @@ policy:
     # consumed as-is, and not `database`'s.
     secretName: ""
     secretKey: uri
-  # The public half of the platform's signing key, as a JWKS file
-  # (ADR-0138): the Secret it is read from and the key it is under.
-  # The deployment writes it, and the service reads it once at start,
-  # so replacing it is a rollout. It is public, so it is projected as
-  # it is.
-  jwks:
+  # The service fetches the issuer's signing keys itself, from the
+  # `jwks_uri` of the discovery document at `api.policy.tokenIssuer`
+  # (ADR-0138), over https alone. When the issuer's certificate chains
+  # to a CA the image does not trust, `issuerCa` names the Secret and
+  # the key of the CA certificate; unset, the image's CAs are trusted.
+  # The CA is public, so it is projected as it is.
+  issuerCa:
     secretName: ""
-    key: jwks.json
+    key: ca.crt
   # The certificate and key the service serves TLS under, from one
   # Secret. The key reaches the process as the owner-only file it
   # requires (ADR-0015): the pod copies it as `machine`'s does, from
