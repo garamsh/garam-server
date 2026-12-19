@@ -118,6 +118,25 @@ else
 	has 'affected: app is a workspace module and tooling/ci/modules does not list it'
 fi
 
+# A module inside another's folder owns its own files, as platform/yjs
+# inside platform: a change there selects it, and the outer module only
+# through the edge the table gives it.
+cases=$((cases + 1))
+mkdir -p "$repo/app/bundle"
+printf 'build:\n' >"$repo/app/bundle/Makefile"
+printf '{\n  "name": "bundle",\n  "private": true\n}\n' >"$repo/app/bundle/package.json"
+printf 'packages:\n  - web\n  - app/bundle\n' >"$repo/pnpm-workspace.yaml"
+printf 'lib\napp app/bundle\napp/bundle\nweb lib\ntooling\n' >"$repo/tooling/ci/modules"
+git add -A
+git commit -qm 'a nested module'
+rm -f "$scratch/github-output"
+change app/bundle/package.json
+has '  app/bundle: changed (app/bundle/package.json)'
+has '  app: depends on app/bundle'
+has 'affected: 2 of 5 modules'
+has 'affected: ci=["app"] suites=[] written to '"$scratch/github-output"
+grep -q '^  app: changed' "$out" && fail "the nested module's file was counted as app's: $(cat "$out")"
+
 [ "$failed" -eq 0 ] || {
 	echo "affected-test: $failed failures over $cases cases" >&2
 	exit 1
