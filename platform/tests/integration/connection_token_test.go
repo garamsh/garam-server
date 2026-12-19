@@ -18,6 +18,11 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -311,4 +316,78 @@ func TestConnection_AnAllowListNamesABotARecordOrALiveDeclarationHolds(t *testin
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	assert.Equal(t, []grn.GRN{recorded}, listed[0].AllowList.Bots, "a bot whose declaration is gone is listed no more")
+}
+
+// TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames
+// holds garam ADR-0346 decisions 4 and 6 against Postgres and a
+// provider: an allow list may name an active registered bot, its PC is
+// issued for it with no record or Sandbox, a registration that ended is
+// listed no more and refused, and each answer is a row naming the bot
+// and the connection alone, holding no secret.
+func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	owner := grnOf("user", "connpc-owner")
+	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(owner, "Ada")))
+	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleMember)))
+	regs := registrationpg.New(s.pool)
+	register := func() grn.GRN {
+		b, err := regs.Request(ctx, s.acme, owner, offer)
+		require.NoError(t, err)
+		_, err = regs.Approve(ctx, b.GRN, b.SoulVersion)
+		require.NoError(t, err)
+		return b.GRN
+	}
+	registered, unlisted := register(), register()
+	s.connect(t, "tracker", "tracker")
+	_, err := s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{Bots: []grn.GRN{registered}}, s.ada)
+	require.NoError(t, err, "an allow list names an active registered bot")
+
+	token, err := s.service.IssueRegistered(ctx, s.acme, registered, "tracker")
+	require.NoError(t, err)
+	assert.NotEmpty(t, token.AccessToken)
+	assert.Equal(t, []string{"api.tracker.example"}, token.Hosts)
+	_, err = s.service.IssueRegistered(ctx, s.acme, unlisted, "tracker")
+	assert.ErrorIs(t, err, connection.ErrNotAllowed, "a registered bot the allow list leaves out is refused")
+	_, err = s.service.IssueRegistered(ctx, s.acme, registered, "absent")
+	assert.ErrorIs(t, err, connection.ErrNotFound)
+
+	require.NoError(t, regs.End(ctx, registered))
+	_, err = s.service.IssueRegistered(ctx, s.acme, registered, "tracker")
+	assert.ErrorIs(t, err, connection.ErrNotAllowed, "an ended registration is listed no more")
+	_, err = s.service.SetAllowList(ctx, s.acme, "tracker", connection.AllowList{Bots: []grn.GRN{registered}}, s.ada)
+	assert.ErrorIs(t, err, connection.ErrAllowList, "an ended registration is not named again")
+
+	rows, err := s.pool.Query(ctx, `SELECT t::text, bot_grn, connection, outcome,
+		instance_grn IS NULL AND sandbox_namespace IS NULL AND sandbox_name IS NULL AND sandbox_uid IS NULL
+		FROM audit_connection_tokens t WHERE org_grn = $1 ORDER BY id`, s.acme.String())
+	require.NoError(t, err)
+	type row struct {
+		bot, connection, outcome string
+		placeless                bool
+	}
+	var got []row
+	var held strings.Builder
+	for rows.Next() {
+		var text string
+		var r row
+		require.NoError(t, rows.Scan(&text, &r.bot, &r.connection, &r.outcome, &r.placeless))
+		held.WriteString(text + "\n")
+		got = append(got, r)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []row{
+		{registered.String(), "tracker", "issued", true},
+		{unlisted.String(), "tracker", "not_allowed", true},
+		{registered.String(), "absent", "not_found", true},
+		{registered.String(), "tracker", "not_allowed", true},
+	}, got)
+	require.NotEmpty(t, s.provider.secrets)
+	for _, secret := range s.provider.secrets {
+		assert.NotContains(t, held.String(), secret, "an issuance row holds a secret in the clear")
+		assert.NotContains(t, s.logs.String(), secret, "a log line holds a secret")
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, connection, outcome)
+		VALUES ($1, 'grn:root/app/x', $2, 'tracker', 'issued')`, s.acme.String(), registered.String())
+	assert.Error(t, err, "a record without its Sandbox is refused")
 }

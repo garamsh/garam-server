@@ -163,6 +163,7 @@ var feedClassification = map[string]string{
 	"startConnection":                      "writes connection_flows, which feeds nothing",
 	"deleteConnection":                     "writes connections and audit_connection_events, which feed nothing",
 	"putConnectionAllowList":               "writes connection_allowed_bots and audit_connection_events, which feed nothing",
+	"issueRegisteredBotConnectionToken":    "writes audit_connection_tokens and, renewing, connections and audit_connection_events, which feed nothing",
 	"putTrustPolicy":                       "writes org_trust_policies, which feeds nothing",
 	"deleteTrustPolicy":                    "writes org_trust_policies, which feeds nothing",
 	"createInvitation":                     "writes invitations", "revokeInvitation": "writes invitations",

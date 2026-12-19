@@ -240,11 +240,11 @@ VALUES ($1, $2, $3, $4, $5,
 
 type InsertConnectionTokenEventParams struct {
 	OrgGrn           string
-	InstanceGrn      string
+	InstanceGrn      pgtype.Text
 	BotGrn           string
-	SandboxNamespace string
-	SandboxName      string
-	SandboxUid       string
+	SandboxNamespace pgtype.Text
+	SandboxName      pgtype.Text
+	SandboxUid       pgtype.Text
 	Connection       string
 	Outcome          string
 }
@@ -269,7 +269,9 @@ FROM connection_allowed_bots a
 WHERE a.org_grn = $1
   AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
        OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned))
+                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = a.bot_grn AND r.org_grn = a.org_grn AND r.state = 'active'))
 ORDER BY a.name, a.bot_grn
 `
 
@@ -278,8 +280,9 @@ type ListConnectionAllowedBotsRow struct {
 	BotGrn string
 }
 
-// The bots the organization's allow lists name that a bots row or a
-// live Bot declaration on one of its records still holds.
+// The bots the organization's allow lists name that a bots row, a
+// live Bot declaration on one of its records or an active registration
+// with it still holds (garam ADR-0346).
 func (q *Queries) ListConnectionAllowedBots(ctx context.Context, orgGrn string) ([]ListConnectionAllowedBotsRow, error) {
 	rows, err := q.db.Query(ctx, listConnectionAllowedBots, orgGrn)
 	if err != nil {
@@ -414,7 +417,9 @@ func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkCon
 const orgHoldsBot = `-- name: OrgHoldsBot :one
 SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text)
     OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-               WHERE i.org_grn = $2::text AND d.id = grn_id($1::text) AND d.kind = 'Bot' AND NOT d.tombstoned))::boolean AS held
+               WHERE i.org_grn = $2::text AND d.id = grn_id($1::text) AND d.kind = 'Bot' AND NOT d.tombstoned)
+    OR EXISTS (SELECT 1 FROM registered_bots r
+               WHERE r.grn = $1::text AND r.org_grn = $2::text AND r.state = 'active'))::boolean AS held
 `
 
 type OrgHoldsBotParams struct {
@@ -422,8 +427,9 @@ type OrgHoldsBotParams struct {
 	OrgGrn string
 }
 
-// Whether a bots row or a live Bot declaration on one of the
-// organization's records holds the bot.
+// Whether a bots row, a live Bot declaration on one of the
+// organization's records or an active registration with it holds the
+// bot.
 func (q *Queries) OrgHoldsBot(ctx context.Context, arg OrgHoldsBotParams) (bool, error) {
 	row := q.db.QueryRow(ctx, orgHoldsBot, arg.BotGrn, arg.OrgGrn)
 	var held bool

@@ -2897,6 +2897,24 @@ type Connection struct {
 // ConnectionStatus `connected` while garam holds a token it can use or renew; `reconnect_needed` once the provider refused to renew it, from which no access token is issued until a person connects it again.
 type ConnectionStatus string
 
+// ConnectionAccessToken An app connection's short access token and where it goes, which the gateway keeps in memory alone until the earlier of its expiry and five minutes (ADR-0346, sluice ADR 0008).
+type ConnectionAccessToken struct {
+	// AccessToken The provider's access token, visible ASCII.
+	AccessToken string `json:"accessToken"`
+
+	// ExpiresAt When it expires.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Header The header it goes in, and the scheme before it, empty for none.
+	Header struct {
+		Name   string `json:"name"`
+		Scheme string `json:"scheme"`
+	} `json:"header"`
+
+	// Hosts The destinations it may go to, in the gateway's hosts grammar.
+	Hosts []string `json:"hosts"`
+}
+
 // ConnectionAllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
 type ConnectionAllowList struct {
 	// AllBots Every bot of the organization, present and future.
@@ -5343,6 +5361,12 @@ type RegisteredBot struct {
 // RegisteredBotState defines model for RegisteredBot.State.
 type RegisteredBotState string
 
+// RegisteredBotConnectionTokenRequest defines model for RegisteredBotConnectionTokenRequest.
+type RegisteredBotConnectionTokenRequest struct {
+	// Connection The name of the organization's app connection, as the gateway's broker secret names it.
+	Connection string `json:"connection"`
+}
+
 // RegisteredBotCredential defines model for RegisteredBotCredential.
 type RegisteredBotCredential struct {
 	// Bot The registered bot's GRN.
@@ -6558,6 +6582,9 @@ type ApproveBotRegistrationJSONRequestBody = BotApproval
 // PostBotChatMessageJSONRequestBody defines body for PostBotChatMessage for application/json ContentType.
 type PostBotChatMessageJSONRequestBody = ChatDraft
 
+// IssueRegisteredBotConnectionTokenJSONRequestBody defines body for IssueRegisteredBotConnectionToken for application/json ContentType.
+type IssueRegisteredBotConnectionTokenJSONRequestBody = RegisteredBotConnectionTokenRequest
+
 // PostBotCoworkRoomMessageJSONRequestBody defines body for PostBotCoworkRoomMessage for application/json ContentType.
 type PostBotCoworkRoomMessageJSONRequestBody = CoworkRoomMessageDraft
 
@@ -7499,6 +7526,9 @@ type ServerInterface interface {
 	// ReadBotChat Mark a conversation of the registered bot read. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/read)
 	ReadBotChat(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ReadBotChatParams)
+	// IssueRegisteredBotConnectionToken Answer an app connection's short access token for the registered bot. Presents the bot's credential.
+	// (POST /v1/orgs/{org}/registered-bots/{bot}/connections/token)
+	IssueRegisteredBotConnectionToken(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListBotCoworkRoomMessages Read a chat room the registered bot is in. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID, params ListBotCoworkRoomMessagesParams)
@@ -16656,6 +16686,41 @@ func (siw *ServerInterfaceWrapper) ReadBotChat(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// IssueRegisteredBotConnectionToken operation middleware
+func (siw *ServerInterfaceWrapper) IssueRegisteredBotConnectionToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueRegisteredBotConnectionToken(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBotCoworkRoomMessages operation middleware
 func (siw *ServerInterfaceWrapper) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request) {
 
@@ -18211,6 +18276,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/presence", wrapper.ReportRegisteredBotPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/access", wrapper.ListRegisteredBotAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/access", wrapper.RecordRegisteredBotAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/connections/token", wrapper.IssueRegisteredBotConnectionToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bot-access", wrapper.ListOrgRegisteredBotAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/events", wrapper.ListOrgEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/mail", wrapper.SendOrgMail)

@@ -87,23 +87,29 @@ WHERE org_grn = @org_grn AND name = @name;
 INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
 VALUES (@org_grn, @name, @bot_grn);
 
--- The bots the organization's allow lists name that a bots row or a
--- live Bot declaration on one of its records still holds.
+-- The bots the organization's allow lists name that a bots row, a
+-- live Bot declaration on one of its records or an active registration
+-- with it still holds (garam ADR-0346).
 -- name: ListConnectionAllowedBots :many
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
 WHERE a.org_grn = @org_grn
   AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
        OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned))
+                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned)
+       OR EXISTS (SELECT 1 FROM registered_bots r
+                  WHERE r.grn = a.bot_grn AND r.org_grn = a.org_grn AND r.state = 'active'))
 ORDER BY a.name, a.bot_grn;
 
--- Whether a bots row or a live Bot declaration on one of the
--- organization's records holds the bot.
+-- Whether a bots row, a live Bot declaration on one of the
+-- organization's records or an active registration with it holds the
+-- bot.
 -- name: OrgHoldsBot :one
 SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = @bot_grn::text)
     OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-               WHERE i.org_grn = @org_grn::text AND d.id = grn_id(@bot_grn::text) AND d.kind = 'Bot' AND NOT d.tombstoned))::boolean AS held;
+               WHERE i.org_grn = @org_grn::text AND d.id = grn_id(@bot_grn::text) AND d.kind = 'Bot' AND NOT d.tombstoned)
+    OR EXISTS (SELECT 1 FROM registered_bots r
+               WHERE r.grn = @bot_grn::text AND r.org_grn = @org_grn::text AND r.state = 'active'))::boolean AS held;
 
 -- name: InsertConnectionEvent :exec
 INSERT INTO audit_connection_events (org_grn, connection, event, actor)
@@ -121,5 +127,5 @@ WHERE i.grn = @instance_grn;
 -- name: InsertConnectionTokenEvent :exec
 INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, sandbox_namespace, sandbox_name,
     sandbox_uid, connection, outcome)
-VALUES (@org_grn, @instance_grn, @bot_grn, @sandbox_namespace, @sandbox_name,
-    @sandbox_uid, @connection, @outcome);
+VALUES (@org_grn, sqlc.narg('instance_grn'), @bot_grn, sqlc.narg('sandbox_namespace'), sqlc.narg('sandbox_name'),
+    sqlc.narg('sandbox_uid'), @connection, @outcome);
