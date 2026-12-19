@@ -131,10 +131,11 @@ api:
       secretName: ""
       key: AuthKey.p8
   # The registry and path garam's default workspace plugins are
-  # published under, such as ghcr.io/garamsh/mvmd/plugins (garam-bot
-  # ADR 0098). Empty lists no default plugin; an organization's own
-  # repositories are listed either way.
-  pluginRegistryPrefix: ""
+  # published under (garam-bot ADR 0098): registry.garam.sh/mvmd/plugins,
+  # where every mvmd release publishes them (mvmd ADR 0182). Empty lists
+  # no default plugin; an organization's own repositories are listed
+  # either way.
+  pluginRegistryPrefix: registry.garam.sh/mvmd/plugins
   # The release of interface 1 whose definitions (CRDs) the default
   # cluster carries, such as 0.15.0, which whoever installs that cluster
   # knows. A bot's workspace plugins and restart are written only on a
