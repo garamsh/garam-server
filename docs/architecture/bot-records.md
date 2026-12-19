@@ -21,7 +21,7 @@ garam keeps no template of its own and no browser `operatorGrn`
 | Type | Responsibility |
 |------|----------------|
 | `Bot` | actor owned by an org; carries the state the operator reports about its pod and the state it reports about itself, separately |
-| `Assignment` | what holds a bot — an operator — and the epoch that binding holds; a bot a standalone host's supervisor held keeps that supervisor's GRN (§What the standalone supervisor left) |
+| `Assignment` | what holds a bot — an operator — and the epoch that binding holds; the bots a standalone host's supervisor held were deleted (§What the standalone supervisor left) |
 | `Service` | records the state each party reports (ADR-0053), and mints a bot's access tokens for the operator holding it (ADR-0100) |
 | `ExecutionService` | what a lifecycle authority does to a bot's execution — creates a managed bot, activates a generation, deactivates it, inspects a forwarded token and a generation, and recovers the credential lineage (ADR-0077, ADR-0078) |
 | `ExecutionStore` | the execution row every bot has, its activations and its credential lineage, written under the row's lock (ADR-0080), and a managed bot's creation, which opens its lineage |
@@ -34,10 +34,9 @@ ADR-0014 rests tenancy on its organization segment, so the domain
 refuses a pairing that disagrees rather than trusting its callers, and
 the schema refuses it again where nothing routes around it. An
 assignment stays inside that organization and names an operator
-(ADR-0015), or the supervisor a bot held before
-[garam ADR-0337](https://github.com/garamsh/garam/blob/b9a55c6f1d3ab081791d172080846bc3b905989e/docs/architecture/adr/0337-garam-keeps-no-standalone-hosts-supervisor-and-its-approvals-and-routes-go-with-no-alias.md), which nothing authenticates as any more;
-an operator route compares the operator on the row, so none reaches
-such a bot. This domain reads no operator
+(ADR-0015), which the schema enforces since migration 000160 deleted
+the bots a supervisor held ([garam ADR-0345](https://github.com/garamsh/garam/blob/a7fc959542f7a9155a47bf08e83b19160c139598/docs/architecture/adr/0345-the-bots-a-supervisor-held-and-a-supervisors-credential-events-are-deleted-and-the-credential-kinds-name-no-supervisor.md)).
+This domain reads no operator
 record of its own and addresses an operator by GRN. Every assignment
 raises the
 epoch, and a state report is accepted only at the current one — the
@@ -476,20 +475,24 @@ supervisor's token, since none is issued.
   supervisor ends with them, a member's included, which closes the gap
   garam-server#32 left when a member who leaves no longer ended the
   supervisor their acceptance registered.
-- **A bot a supervisor held is left fenced.** Its assignment still
-  names the supervisor's GRN, which nothing authenticates as, so it
-  activates no generation and mints no token; an administrator deletes
-  it as any bot. The migration counts such bots in a notice and
-  touches none. Since garam#3081 the catalogue declares no
-  `supervisor` type, so such an assignment no longer parses and the
-  organization's bot list and that bot's read answer an internal
-  error; what becomes of these rows waits on garam-server#42.
-- **The audit record stays stored.** Credential events recorded for a
-  supervisor stay in `audit_credential_events`, and nothing records a
-  new one. Since garam#3081 `listCredentialEvents` refuses a
-  supervisor's GRN as an undeclared subject, so they are not read
-  back; garam-server#42 decides whether they are
-  ([machine-identity.md](./machine-identity.md) §Credential events).
+- **The bots a supervisor held are deleted.** 000149 left them
+  fenced, but since garam#3081 the catalogue declares no `supervisor`
+  type, so their assignments no longer parsed and their organization's
+  bot list answered an internal error. Migration
+  `platform/migrations/000160_supervisor_rows_removed.up.sql` deletes
+  every bot whose assignment names a supervisor, with its group and
+  project memberships, and the references cascading from `bots` take
+  its assignment, execution, activations, tokens and events. The
+  assignment's check then admits an operator alone
+  ([garam ADR-0345](https://github.com/garamsh/garam/blob/a7fc959542f7a9155a47bf08e83b19160c139598/docs/architecture/adr/0345-the-bots-a-supervisor-held-and-a-supervisors-credential-events-are-deleted-and-the-credential-kinds-name-no-supervisor.md), superseding garam ADR-0337
+  decision 3).
+- **A supervisor's credential events are deleted.** The same migration
+  deletes every event whose subject is a supervisor or whose
+  credential is a supervisor's certificate or credential, and the
+  stored kinds no longer admit either; it counts the bots and events
+  it deleted in a notice
+  ([machine-identity.md](./machine-identity.md) §Credential events,
+  superseding garam ADR-0337 decision 4).
 - **The policy manifests followed.** The supervisor entity, its
   system policy and the action that approved a standalone host left
   `policy/` and garam's catalogue with garam#3081; policy migration
