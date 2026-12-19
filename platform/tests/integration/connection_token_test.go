@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectiondb "github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -390,4 +391,22 @@ func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testi
 	_, err = s.pool.Exec(ctx, `INSERT INTO audit_connection_tokens (org_grn, instance_grn, bot_grn, connection, outcome)
 		VALUES ($1, 'grn:root/app/x', $2, 'tracker', 'issued')`, s.acme.String(), registered.String())
 	assert.Error(t, err, "a record without its Sandbox is refused")
+}
+
+// TestConnection_ABotsRowHoldsTheBotForItsOwnOrganizationOnly holds the
+// store's own question, which the service's check of the GRN's
+// organization does not stand behind: asked for an organization, a bots
+// row of another organization is no hold.
+func TestConnection_ABotsRowHoldsTheBotForItsOwnOrganizationOnly(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	bots := botpg.NewExecutionStore(s.pool)
+	own, foreign := seedBot(t, bots, s.acme), seedBot(t, bots, s.globex)
+	queries := connectiondb.New(s.pool)
+
+	for who, want := range map[grn.GRN]bool{own: true, foreign: false} {
+		held, err := queries.OrgHoldsBot(ctx, connectiondb.OrgHoldsBotParams{BotGrn: who.String(), OrgGrn: s.acme.String()})
+		require.NoError(t, err)
+		assert.Equal(t, want, held, "%s for %s", who, s.acme)
+	}
 }

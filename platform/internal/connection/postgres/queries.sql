@@ -94,18 +94,17 @@ VALUES (@org_grn, @name, @bot_grn);
 SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
 WHERE a.org_grn = @org_grn
-  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn)
+  AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn AND b.org_grn = a.org_grn)
        OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
                   WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned)
        OR EXISTS (SELECT 1 FROM registered_bots r
                   WHERE r.grn = a.bot_grn AND r.org_grn = a.org_grn AND r.state = 'active'))
 ORDER BY a.name, a.bot_grn;
 
--- Whether a bots row, a live Bot declaration on one of the
--- organization's records or an active registration with it holds the
--- bot.
+-- Whether a bots row of the organization, a live Bot declaration on one
+-- of its records or an active registration with it holds the bot.
 -- name: OrgHoldsBot :one
-SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = @bot_grn::text)
+SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = @bot_grn::text AND org_grn = @org_grn::text)
     OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
                WHERE i.org_grn = @org_grn::text AND d.id = grn_id(@bot_grn::text) AND d.kind = 'Bot' AND NOT d.tombstoned)
     OR EXISTS (SELECT 1 FROM registered_bots r
