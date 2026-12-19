@@ -15,6 +15,14 @@ import { server } from "@/testing/setup";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
+// `redirect()` throws a control-flow error the router catches; the
+// test only needs to observe where it was sent.
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+}));
+
 // The cookie jar the action writes the session through. The shared
 // setup stubs `next/headers` for every file; this one also reads back
 // what was written, which is how the planted session is observed.
@@ -80,7 +88,9 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
 
     expect(posted).toEqual([
       { invitationToken: TOKEN, username: "alice", password: PASSWORD },
@@ -102,17 +112,12 @@ describe("registerWithPassword", () => {
     [
       "the console's own authorization request",
       "/api/oauth/authorize?client_id=console&next=%2Fconsole%2Finvitations%2Fx",
-      "/console/orgs/acme",
-    ],
-    [
-      "an authorization request of another app",
-      "/api/oauth/authorize?client_id=desktop&state=s",
-      "/api/oauth/authorize?client_id=desktop&state=s",
+      "http://console.garam.localhost:3000/console/orgs/acme",
     ],
     [
       "a continue that is not an authorization request",
       "/api/oauth/token?client_id=desktop",
-      "/console/orgs/acme",
+      "http://console.garam.localhost:3000/console/orgs/acme",
     ],
   ])(
     "lands, continuing %s, where the app that asked is signed in",
@@ -129,9 +134,26 @@ describe("registerWithPassword", () => {
             continue: continueTo,
           }),
         ),
-      ).resolves.toEqual({ status: "redirect", to: landing });
+      ).rejects.toThrow(`NEXT_REDIRECT:${landing}`);
     },
   );
+
+  it("hands the form an authorization request of another app to land on", async () => {
+    recordRegistrations();
+    const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
+
+    await expect(
+      registerWithPassword(
+        { status: "idle" },
+        form({
+          invitationToken: TOKEN,
+          username: "alice",
+          password: PASSWORD,
+          continue: authorize,
+        }),
+      ),
+    ).resolves.toEqual({ status: "redirect", to: authorize });
+  });
 
   it("sends the password in the body of a POST and puts it in no URL", async () => {
     const seen: { method: string; url: string }[] = [];
@@ -185,7 +207,9 @@ describe("registerWithPassword", () => {
           password: `${short}a`,
         }),
       ),
-    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
     expect(posted).toHaveLength(1);
   });
 
@@ -219,7 +243,9 @@ describe("registerWithPassword", () => {
           password: PASSWORD,
         }),
       ),
-    ).resolves.toEqual({ status: "redirect", to: "/console/orgs/acme" });
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console/orgs/acme",
+    );
     expect(posted).toHaveLength(1);
   });
 
