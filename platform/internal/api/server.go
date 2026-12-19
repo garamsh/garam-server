@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/presence"
+	"github.com/garamsh/garam-server/platform/internal/preview"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -119,6 +120,14 @@ type Server struct {
 	// connections keeps an organization's app connections (ADR 0342);
 	// nil answers their routes unavailable.
 	connections *connection.Service
+	// liveCalls sends a workspace call on a bot's live channel (ADR
+	// 0344); nil answers the workspace routes unavailable.
+	liveCalls preview.Sender
+	// previewHost is the host previews are served below, and
+	// previewSessions the sessions they are opened in (garam root
+	// ADR-0343); empty answers no preview address.
+	previewHost     string
+	previewSessions *preview.Sessions
 }
 
 // Compile-time check that Server satisfies the generated interface.

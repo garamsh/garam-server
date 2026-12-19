@@ -1,0 +1,4 @@
+# A preview host with the relay off. The render must refuse and name
+# liveChannel.previewHost: a preview travels the relay.
+liveChannel:
+  previewHost: garam.example

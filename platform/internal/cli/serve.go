@@ -249,8 +249,12 @@ func serveAPI(cmd *cobra.Command) error {
 	defer stopDelivery()
 	srv.WithFeed(gate)
 
+	live, err := newLivePreview(pool)
+	if err != nil {
+		return err
+	}
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, obs.apiHandler(srv, health.Database(pool)))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, health.Database(pool)), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }

@@ -45,6 +45,7 @@ spec:
 {{- end }}
 {{- $_ := set $connections "sources" $connSources }}
 {{- end }}
+{{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "api") | fromYaml }}
 {{- $km := .Values.machine.keyMaterial }}
       # The signing key, where a Secret names it, is projected 0440, so
       # the pod's group decides who reads it: fsGroup makes that group
@@ -52,13 +53,14 @@ spec:
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
       # The Sign in with Apple key, where api.apple is set, is copied
       # the same way.
-{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources }}
+{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources }}
       initContainers:
 {{- end }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $appleKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $registryKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $connections) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $svid) }}
       containers:
         - name: api
           image: {{ include "garam.image" (dict "root" $ "name" "server") }}
@@ -96,6 +98,18 @@ spec:
               value: {{ printf "%s/%s" $connections.dest $conn.providers | quote }}
             - name: GARAM_CONNECTION_KEY_FILE
               value: {{ printf "%s/%s" $connections.dest $conn.key | quote }}
+{{- end }}
+{{- if $svid.sources }}
+{{- include "garam.liveChannelEnv" (dict "root" $ "component" "api" "peer" "machine" "dest" $svid.dest) }}
+{{- with .Values.liveChannel.previewHost }}
+            # The host a bot workspace's guest port is previewed below,
+            # `{port}-{sandbox}.preview.<host>` (garam root ADR-0343).
+            # Its DNS and wildcard certificate are the deployment's.
+            - name: GARAM_PREVIEW_HOST
+              value: {{ . | quote }}
+{{- end }}
+{{- else if .Values.liveChannel.previewHost }}
+{{- fail "liveChannel.previewHost is set without liveChannel.trustDomain: a preview travels the live channel's relay, which is off without it" }}
 {{- end }}
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}
@@ -165,6 +179,8 @@ spec:
 {{- include "garam.ownerOnlyMount" $appleKey }}
 {{- include "garam.ownerOnlyMount" $registryKey }}
 {{- include "garam.ownerOnlyMount" $connections }}
+{{- include "garam.ownerOnlyMount" $svid }}
+{{- include "garam.liveChannelBundleMount" . }}
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
@@ -177,6 +193,8 @@ spec:
 {{- include "garam.ownerOnlyVolumes" $appleKey }}
 {{- include "garam.ownerOnlyVolumes" $registryKey }}
 {{- include "garam.ownerOnlyVolumes" $connections }}
+{{- include "garam.ownerOnlyVolumes" $svid }}
+{{- include "garam.liveChannelBundleVolume" . }}
         # The root the policy service is verified against. It is public,
         # so it is projected as it is.
         - name: policy-ca

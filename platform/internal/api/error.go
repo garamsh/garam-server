@@ -11,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
+	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -173,13 +174,16 @@ func writeError(w http.ResponseWriter, err error) {
 	// on, so it is disclosed below 500 whatever the chain's text was,
 	// and on the one 503 that carries a code: a change stored and not
 	// yet applied, and one the service refused for good, are told from
-	// a service down by it alone. No other 503 is built with a reason,
-	// and these two name no other.
+	// a service down by it alone. A bot whose cluster holds no live
+	// channel is told from garam down by its own code the same way
+	// (garam root ADR-0343). No other 503 is built with a reason, and
+	// these three name no other.
 	reason, ok := errorx.ReasonOf(err)
 	notApplied := status == http.StatusServiceUnavailable &&
 		(reason.Code == policyfeed.ReasonChangeNotApplied ||
 			reason.Code == policyfeed.ReasonChangeRefused)
-	if ok && (status < http.StatusInternalServerError || notApplied) {
+	notConnected := status == http.StatusServiceUnavailable && reason.Code == livechannel.ReasonNotConnected
+	if ok && (status < http.StatusInternalServerError || notApplied || notConnected) {
 		body.Reason = &reason.Code
 		if reason.Path != "" {
 			body.Path = &reason.Path

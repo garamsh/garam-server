@@ -182,3 +182,21 @@ sql:
         out: internal/botplugin/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/livechannel/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/livechannel/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/preview/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/preview/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
