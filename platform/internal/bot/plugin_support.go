@@ -58,11 +58,45 @@ type DefinitionsReleases interface {
 	DefinitionsRelease(ctx context.Context, place grn.GRN) (ClusterRelease, error)
 }
 
+// UnsupportedWhy is why a place is not known to carry PluginsRelease.
+type UnsupportedWhy string
+
+const (
+	// UnsupportedNoRelease is a cluster that reported no release of
+	// interface 1 for its definitions, with none set for it either.
+	UnsupportedNoRelease UnsupportedWhy = "no_release"
+	// UnsupportedReportedEarlier is a cluster whose latest report names
+	// a release before PluginsRelease.
+	UnsupportedReportedEarlier UnsupportedWhy = "reported_earlier"
+	// UnsupportedDeploymentEarlier is a cluster that reported none and
+	// whose release garam's deployment sets before PluginsRelease.
+	UnsupportedDeploymentEarlier UnsupportedWhy = "deployment_earlier"
+)
+
 // PluginSupport is whether a place takes a Bot's plugins and restart,
-// and why not where it does not, display text.
+// and why not where it does not. Release is the release Why names,
+// empty for UnsupportedNoRelease.
 type PluginSupport struct {
 	Supported bool
-	Reason    string
+	Why       UnsupportedWhy
+	Release   string
+}
+
+// Reason is Why as the display text an answer carries (garam's
+// `pluginsUnsupportedReason` is text), and empty where p is supported.
+func (p PluginSupport) Reason() string {
+	switch p.Why {
+	case UnsupportedNoRelease:
+		return "the cluster reported no release of interface 1 for its definitions, " +
+			"so garam cannot tell whether they carry " + PluginsRelease
+	case UnsupportedReportedEarlier:
+		return "the cluster reported its definitions at interface 1 release " +
+			p.Release + ", before " + PluginsRelease
+	case UnsupportedDeploymentEarlier:
+		return "the cluster reported no release of interface 1 for its definitions, " +
+			"and garam's deployment sets them at release " + p.Release + ", before " + PluginsRelease
+	}
+	return ""
 }
 
 // ReadPluginSupport answers whether place's cluster is known to carry
@@ -80,16 +114,13 @@ func ReadPluginSupport(ctx context.Context, releases DefinitionsReleases, place 
 	}
 	switch {
 	case known.Source == ReleaseUnknown:
-		return PluginSupport{Reason: "the cluster reported no release of interface 1 for its definitions, " +
-			"so garam cannot tell whether they carry " + PluginsRelease}, nil
+		return PluginSupport{Why: UnsupportedNoRelease}, nil
 	case CarriesRelease(known.Release, PluginsRelease):
 		return PluginSupport{Supported: true}, nil
 	case known.Source == ReleaseReported:
-		return PluginSupport{Reason: "the cluster reported its definitions at interface 1 release " +
-			known.Release + ", before " + PluginsRelease}, nil
+		return PluginSupport{Why: UnsupportedReportedEarlier, Release: known.Release}, nil
 	default:
-		return PluginSupport{Reason: "the cluster reported no release of interface 1 for its definitions, " +
-			"and garam's deployment sets them at release " + known.Release + ", before " + PluginsRelease}, nil
+		return PluginSupport{Why: UnsupportedDeploymentEarlier, Release: known.Release}, nil
 	}
 }
 
@@ -107,7 +138,7 @@ func (p PluginSupport) Check() error {
 	if p.Supported {
 		return nil
 	}
-	return errorx.Wrap(ErrPluginsUnsupported, p.Reason)
+	return errorx.Wrap(ErrPluginsUnsupported, p.Reason())
 }
 
 // NamesPluginFields reports whether raw is a Bot naming a plugin in

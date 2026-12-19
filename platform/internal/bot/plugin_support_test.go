@@ -35,17 +35,18 @@ func TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150(t *testing.T) 
 	for _, tc := range []struct {
 		releases  bot.DefinitionsReleases
 		supported bool
+		why       bot.UnsupportedWhy
 		reason    string
 	}{
-		{reported("0.15.0"), true, ""},
-		{reported("0.16.1"), true, ""},
-		{reported("1.0.0"), true, ""},
-		{set("0.15.0"), true, ""},
-		{reported("0.14.9"), false, "the cluster reported its definitions at interface 1 release 0.14.9, before 0.15.0"},
-		{reported("v0.15.0"), false, "before 0.15.0"},
-		{set("0.14.0"), false, "reported no release of interface 1 for its definitions, and garam's deployment sets them at release 0.14.0"},
-		{releaseOf{}, false, "the cluster reported no release of interface 1 for its definitions"},
-		{nil, false, "the cluster reported no release of interface 1 for its definitions"},
+		{reported("0.15.0"), true, "", ""},
+		{reported("0.16.1"), true, "", ""},
+		{reported("1.0.0"), true, "", ""},
+		{set("0.15.0"), true, "", ""},
+		{reported("0.14.9"), false, bot.UnsupportedReportedEarlier, "the cluster reported its definitions at interface 1 release 0.14.9, before 0.15.0"},
+		{reported("v0.15.0"), false, bot.UnsupportedReportedEarlier, "before 0.15.0"},
+		{set("0.14.0"), false, bot.UnsupportedDeploymentEarlier, "reported no release of interface 1 for its definitions, and garam's deployment sets them at release 0.14.0"},
+		{releaseOf{}, false, bot.UnsupportedNoRelease, "the cluster reported no release of interface 1 for its definitions"},
+		{nil, false, bot.UnsupportedNoRelease, "the cluster reported no release of interface 1 for its definitions"},
 	} {
 		support, err := bot.ReadPluginSupport(t.Context(), tc.releases, g)
 		require.NoError(t, err)
@@ -54,7 +55,8 @@ func TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150(t *testing.T) 
 			assert.NoError(t, support.Check())
 			continue
 		}
-		assert.Contains(t, support.Reason, tc.reason)
+		assert.Equal(t, tc.why, support.Why)
+		assert.Contains(t, support.Reason(), tc.reason)
 		err = support.Check()
 		assert.ErrorIs(t, err, bot.ErrPluginsUnsupported)
 		assert.Equal(t, errorx.KindFailedPrecondition, errorx.KindOf(err))

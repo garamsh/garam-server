@@ -373,7 +373,7 @@ func botPluginsToAPI(p bot.Plugins, support bot.PluginSupport) apigen.BotPlugins
 	out := apigen.BotPlugins{Plugins: make([]apigen.BotPlugin, 0, len(p.Plugins)),
 		WorkspaceRestart: p.WorkspaceRestart, WorkspaceRestartObserved: p.WorkspaceRestartObserved,
 		RestartRequired: p.RestartRequired(), PluginsSupported: support.Supported,
-		PluginsUnsupportedReason: optional(support.Reason)}
+		PluginsUnsupportedReason: optional(support.Reason())}
 	for _, plugin := range p.Plugins {
 		entry := apigen.BotPlugin{Name: plugin.Name, Ref: plugin.Ref, Repository: plugin.Repository,
 			Version: plugin.Version, Enabled: plugin.Enabled, States: make([]apigen.BotPluginState, 0, len(plugin.States))}
