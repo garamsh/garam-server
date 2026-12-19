@@ -12,7 +12,8 @@ import {
   type HostedOperator,
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
-import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../_components/page-header";
@@ -38,6 +39,7 @@ const TITLE = "New agent";
  */
 export default async function NewAgentPage({ params }: Params) {
   const { org } = await params;
+  const t = translator(await readLocale());
   const [organization, hosted, permissions] = await Promise.all([
     getOrg(org),
     listHostedOperators(org),
@@ -60,7 +62,7 @@ export default async function NewAgentPage({ params }: Params) {
     permissions.get("create") === "denied"
       ? {
           status: "blocked",
-          block: { reason: REFUSAL_COPY.permissionDenied, fix: NO_FIX },
+          block: { reason: t("console.refusal.permissionDenied"), fix: NO_FIX },
         }
       : hosted.status !== "ok"
         ? { status: "blocked", block: { reason: hosted.reason, fix: NO_FIX } }

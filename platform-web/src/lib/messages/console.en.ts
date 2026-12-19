@@ -146,4 +146,52 @@ export const consoleEn = {
   "console.agentStatus.setupFailed": "{place} could not set up this bot.",
   "console.agentStatus.reportsHidden": "Reports are not shown to you.",
   "console.agentStatus.nothingRunsYet": "Nothing runs it yet.",
+
+  // What a person reads when garam refuses a request or cannot be
+  // reached (lib/refusal-copy.ts). The English is the platform SDK's
+  // own sentences word for word, so the rendered copy is unchanged
+  // by the move into the catalogue.
+  "console.refusal.unauthenticated":
+    "Your session has ended. Sign in again to continue.",
+  "console.refusal.permissionDenied":
+    "You don't have permission to do this. An owner or admin of the organization can grant it.",
+  "console.refusal.notFound":
+    "This no longer exists. It may have been deleted — reload the page to see what's there now.",
+  "console.refusal.alreadyExists":
+    "That already exists, so nothing was changed.",
+  "console.refusal.tooManyRequests":
+    "garam is receiving too many requests. Wait a moment and try again.",
+  "console.refusal.unreachable":
+    "garam can't be reached right now. Try again in a moment.",
+  "console.refusal.invitation.notFound":
+    "This invitation link isn't valid. Check that you opened the whole link, or ask for a new invitation.",
+  "console.refusal.invitation.spent":
+    "This invitation can no longer be used: it was already accepted or it has expired. Ask an admin of the organization for a new one.",
+  "console.refusal.deviceCode.invalid":
+    "That code isn't waiting for approval. Check it against your terminal, or run garam login again: a code lasts ten minutes.",
+  "console.refusal.session.ended": "That session has already ended.",
+  "console.refusal.order.limited":
+    "This order wasn't placed: the maker takes no more orders from you today, or no more this month, or its bots have spent the hours it allows. Try again later.",
+  "console.refusal.invitation.alreadyMember":
+    "You're already a member of this organization.",
+  "console.refusal.register.usernameTaken":
+    "That username is taken. Choose another one.",
+  "console.refusal.reason.change_not_applied":
+    "Your change is saved but not yet in effect. Wait a moment and check again; don't repeat the request.",
+  "console.refusal.reason.change_refused":
+    "Your change is saved but the policy service refused it, so it will not take effect on its own. Don't repeat the request; ask whoever runs garam to look at it.",
+  "console.refusal.reason.invitation_accepted":
+    "This invitation has already been used. Ask an admin of the organization for a new one.",
+  "console.refusal.reason.invitation_expired":
+    "This invitation has expired. Ask an admin of the organization to send you a new one.",
+  "console.refusal.reason.key_issuance_unconfigured":
+    "This garam doesn't issue operator keys: its machine token URL isn't set. Whoever runs garam sets it.",
+  "console.refusal.reason.last_owner":
+    "An organization keeps at least one owner. Make another member an owner first, or delete the organization.",
+  "console.refusal.reason.no_model_route":
+    "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
+  "console.refusal.reason.plugins_unsupported":
+    "This bot's cluster doesn't take workspace plugins yet: its definitions are older than interface 1 release 0.15.0, or garam can't tell which they are. Whoever runs the cluster upgrades them.",
+  "console.refusal.unmapped":
+    "garam couldn't complete this request. It answered: “{message}”",
 } as const;
