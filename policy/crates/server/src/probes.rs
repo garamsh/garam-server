@@ -8,6 +8,8 @@ use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::routing::get;
 use sqlx::PgPool;
+
+use crate::caller::Verifier;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -15,7 +17,8 @@ use tokio::net::{TcpListener, TcpStream};
 const READY_WITHIN: Duration = Duration::from_secs(2);
 
 /// Answers `/healthz`, which reads nothing outside the process,
-/// `/readyz`, which answers while the database does, and `/metrics`,
+/// `/readyz`, which answers while the database does and the issuer's
+/// keys are loaded, and `/metrics`,
 /// the recorder's counts in the Prometheus text format. A credential
 /// rides none of them, and `/metrics` holds counts and no name, so
 /// this port needs no TLS.
@@ -23,10 +26,11 @@ pub(crate) async fn answer(
     listener: TcpListener,
     pool: PgPool,
     recorder: Recorder,
+    verifier: Verifier,
 ) -> Result<(), std::io::Error> {
     let routes = Router::new()
         .route("/healthz", get(|| async { StatusCode::OK }))
-        .route("/readyz", get(ready).with_state(pool))
+        .route("/readyz", get(ready).with_state((pool, verifier)))
         .route(
             "/metrics",
             get(|| async move { ([(CONTENT_TYPE, METRICS_TYPE)], render(recorder.counts())) }),
@@ -77,7 +81,11 @@ fn render(counts: Counts) -> String {
     text
 }
 
-async fn ready(State(pool): State<PgPool>) -> StatusCode {
+async fn ready(State((pool, verifier)): State<(PgPool, Verifier)>) -> StatusCode {
+    if !verifier.ready() {
+        tracing::warn!("not ready: the issuer's keys are not loaded");
+        return StatusCode::SERVICE_UNAVAILABLE;
+    }
     let answered = tokio::time::timeout(READY_WITHIN, sqlx::query("SELECT 1").execute(&pool));
     match answered.await {
         Ok(Ok(_)) => return StatusCode::OK,
@@ -171,7 +179,8 @@ mod tests {
         let recorder = Recorder::new(pool.clone()).bounded(Duration::from_millis(50));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
-        tokio::spawn(answer(listener, pool, recorder.clone()));
+        let (verifier, _) = Verifier::discovering("https://issuer.test", None, None).unwrap();
+        tokio::spawn(answer(listener, pool, recorder.clone(), verifier));
 
         let before = body_of(&address, "/metrics").await;
         assert!(before.starts_with("HTTP/1.0 200"), "{before}");

@@ -243,9 +243,10 @@ fails without them:
   service's own `POLICY_DATABASE_URL`, read by `policy serve` and
   `policy migrate` alike. The policy service keeps a database of its own
   (ADR-0130), so `database.*` does not reach it.
-- `policy.jwks.secretName` — the Secret holding the JWKS file, the
-  public half of the platform's signing key, which `policy serve` reads
-  once at start (ADR-0138).
+- `policy.issuerCa.secretName` and `.key` — optional: the Secret and
+  key of the CA the issuer's https certificate chains to, when the
+  image does not trust it. `policy serve` fetches the issuer's keys
+  from its `jwks_uri` (ADR-0138).
 - `policy.tls.secretName` — the Secret holding the policy service's
   certificate and key (§The policy service).
 - `api.policy.tokenIssuer`, `api.policy.caSecretName` and one of
@@ -464,6 +465,7 @@ or a name here that the source no longer reads.
 
 | Variable | Why not |
 |---|---|
+| `POLICY_TOKEN_ISSUER_FETCH_URL` | A development stack's setting: where the issuer's discovery is fetched when the issuer's name is a browser's address. A cluster's issuer is an https URL the service dials as named. |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |
@@ -554,7 +556,6 @@ holds:
 | `garam-machine-key-material` | `ca-kek.hex`: the key-encryption key, 64 hex digits. `tls.crt`, `tls.key`: the machine listener's pair. `server-root.pem`: the root that signed it | `machine.keyMaterial.secretName` | the script below |
 | `garam-policy-tls` | `tls.crt`, `tls.key`: the policy service's pair | `policy.tls.secretName` | the script below |
 | `garam-policy-ca` | `ca.crt`: the root the callers verify the policy service against | `api.policy.caSecretName` | the script below |
-| `garam-policy-jwks` | `jwks.json`: the public half of the token signing key | `policy.jwks.secretName` | the script below |
 | `garam-policy-signing-key` | `signing.pem`: the RSA private key the api and the machine listener sign their calls to the policy service with | `api.policy.signingKey.secretName` and `machine.policy.signingKey.secretName` | the script below |
 | `registry-pull` | the registry credential | `image.pullSecrets` | the cluster's registry credential store |
 | `garam-service-keys`, optional | `service-keys.json`: the first-party services' public keys, no secret (§The identity issuer) | `identity.serviceKeys.secretName` | the service that owns the keys |
@@ -761,12 +762,13 @@ must name the Service host `<release>-garam-policy`, which is the host
 the platform dials by default. Both files are read once at start, so a
 rotation is a rollout.
 
-**The JWKS is projected as it is.** `policy.jwks` names the Secret and
-the key of the file holding the public half of the platform's signing
-key, which `policy serve` reads once at start and trusts nothing
-besides. It is public, so it is not copied to an owner-only file. The
-chart does not create it: the deployment provides it, from the key
-`api.policy.signingKeyFile` names the private half of.
+**The issuer's keys are fetched, not mounted.** `policy serve` reads
+the `jwks_uri` of the discovery document at `POLICY_TOKEN_ISSUER`
+over https, keeps the keys, and fetches again, no more than once a
+minute, when a token names a key it lacks. While the issuer is away it
+verifies with the keys it has; until its first fetch it answers not
+ready. `policy.issuerCa` names the CA of the issuer's certificate when
+the image does not trust it.
 
 `POLICY_TOKEN_ISSUER` is rendered from `api.policy.tokenIssuer`, the
 issuer `serve api` signs under, so the one value is both sides' and
@@ -869,9 +871,8 @@ until it is named states what each requires.
   off until it is named gives: the new key as `file` with no `until`;
   the new key as the signing key and the old as `file`, with `until`
   past the longest token's life and the verifiers' key cache; then
-  neither. The key set in the Secret `policy.jwks` names moves with
-  each step, and the policy service reads it at start, so each step
-  rolls it out too. The render refuses an `until` with no `file`, which the
+  neither. The policy service fetches the key set from the issuer, so each
+  step reaches it with no rollout. The render refuses an `until` with no `file`, which the
   binary refuses at start, and a `file` with no `identity.issuer`,
   which nothing would publish.
 - **`identity.serviceKeys`** renders `GARAM_IDENTITY_SERVICE_KEYS_FILE`
@@ -892,7 +893,7 @@ until it is named states what each requires.
 
 **The file is read from a Secret, though it holds no secret.** The
 chart reads every file it mounts from a Secret, the public ones too
-(`policy.jwks`, the policy and Transit CAs), so a cluster owner
+(`policy.issuerCa`, the policy and Transit CAs), so a cluster owner
 supplies one kind of object and the secret store that already writes
 the others writes this. A ConfigMap would be the one exception and would
 need a second path for the same hand-off. The cost is that a Secret

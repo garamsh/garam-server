@@ -105,6 +105,10 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             tracing::info!(error = ?error, "refused a service this one does not serve");
             Status::permission_denied("this service does not serve the caller")
         }
+        ServiceError::Unauthenticated(Refusal::NotReady) => {
+            tracing::warn!("refused a caller: the issuer's keys are not loaded");
+            Status::unavailable("this service has no keys to verify tokens yet")
+        }
         ServiceError::WritesUnavailable => {
             tracing::error!(error = ?error, "a write reached a service with no store");
             Status::unavailable("this service writes no policies")

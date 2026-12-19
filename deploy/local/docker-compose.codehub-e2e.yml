@@ -7,8 +7,8 @@
 #   volume, and the machine listener's certificate, key and
 #   key-encryption key too, in place of `machine-material`; the machine listener keeps the default's policy
 #   service address and CA, and signs with the issuer's key;
-# - policy: trusts the issuer's own keys, fetched from the running api,
-#   in place of the key `policy-keys` made;
+# - policy: verifies with the issuer's own keys, fetched from the running
+#   api as in the default stack;
 # - ports: the api, the machine listener and the policy service each
 #   take a free loopback port, and postgres publishes none.
 # tooling/codehub-e2e.sh
@@ -98,17 +98,14 @@ services:
       timeout: 5s
       retries: 10
 
-  # Trusts the issuer's own keys, which the script fetches from the
-  # running api and writes where this reads them, so the service
-  # verifies what the issuer signed rather than a key made beside it.
-  # The contract's port is published for the run's HTTP calls.
+  # Fetches the issuer's own keys from the running api (the base
+  # file's POLICY_TOKEN_ISSUER_FETCH_URL), so the service verifies what
+  # the issuer signed rather than a key made beside it. The contract's port is published for the run's HTTP calls.
   policy:
     ports: !override
       - "127.0.0.1::8443"
     environment:
       POLICY_TOKEN_ISSUER: *issuer
-    volumes:
-      - ${CODEHUB_E2E_JWKS_FILE:?names the issuer's keys the run fetched}:/etc/policy/jwks.json:ro
 
 volumes:
   codehub-keys:

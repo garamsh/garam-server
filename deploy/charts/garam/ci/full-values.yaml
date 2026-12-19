@@ -130,9 +130,9 @@ policy:
   database:
     secretName: garam-policy-database
     secretKey: dsn
-  jwks:
-    secretName: garam-policy-jwks
-    key: platform.jwks.json
+  issuerCa:
+    secretName: garam-policy-issuer-ca
+    key: issuer-ca.crt
   tls:
     secretName: garam-policy-tls
     certKey: server.crt

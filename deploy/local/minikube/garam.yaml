@@ -42,11 +42,15 @@ spec:
       # fsGroup lets the init container read it.
       securityContext:
         fsGroup: 10001
+      hostAliases:
+        - ip: 10.96.80.80
+          hostnames:
+            - api.localhost
       initContainers:
         # The service refuses a TLS key another account can read, which
         # a Secret volume's file is. The copy is made as the UID the
         # image runs as, with the pins the machine pod's init container
-        # explains. It copies the JWKS and never the signing key, so
+        # explains. It copies the pair and never the signing key, so
         # the serving container holds neither a Secret nor the key the
         # callers sign with.
         - name: key-material
@@ -57,7 +61,7 @@ spec:
           command: ["/bin/sh", "-ec"]
           args:
             - |
-              for f in tls.crt tls.key jwks.json; do
+              for f in tls.crt tls.key; do
                 install -m 0600 "/etc/garam/policy-throwaway/$f" "/etc/policy/$f"
               done
           volumeMounts:
@@ -100,8 +104,11 @@ spec:
             # The issuer the api and the machine listener name.
             - name: POLICY_TOKEN_ISSUER
               value: http://garam.localhost:3001/api
-            - name: POLICY_JWKS_FILE
-              value: /etc/policy/jwks.json
+            # The issuer's name is the browser's address, which no pod
+            # dials. The keys are fetched from the api Service under a
+            # localhost name, the one the service accepts over http.
+            - name: POLICY_TOKEN_ISSUER_FETCH_URL
+              value: http://api.localhost:8080
             - name: POLICY_TLS_CERT_FILE
               value: /etc/policy/tls.crt
             - name: POLICY_TLS_KEY_FILE
@@ -137,8 +144,6 @@ spec:
                 path: tls.crt
               - key: tls.key
                 path: tls.key
-              - key: jwks.json
-                path: jwks.json
             defaultMode: 0440
         # Memory-backed, so the copy the process owns never reaches the
         # node's disk.
@@ -293,6 +298,8 @@ metadata:
   name: api
   namespace: garam-local
 spec:
+  # Fixed, so the policy pod's hostAliases can name it `api.localhost`.
+  clusterIP: 10.96.80.80
   selector:
     app: api
   ports:

@@ -50,8 +50,14 @@ it through `garam policy-feed` (#1689, #1888).
   contract and AuthZEN's HTTP binding, authenticates callers and joins
   the adapters to the ports,
   reading `POLICY_ADDR`, `POLICY_HEALTH_ADDR`, `POLICY_DATABASE_URL`,
-  `POLICY_TOKEN_ISSUER`, `POLICY_JWKS_FILE`, `POLICY_TLS_CERT_FILE` and
-  `POLICY_TLS_KEY_FILE`. `policy migrate` applies the migrations and
+  `POLICY_TOKEN_ISSUER`, optionally `POLICY_TOKEN_ISSUER_CA_FILE` and
+  `POLICY_TOKEN_ISSUER_FETCH_URL`,
+  `POLICY_TLS_CERT_FILE` and `POLICY_TLS_KEY_FILE`. The issuer's keys
+  are fetched from the `jwks_uri` of its discovery document, over
+  https, or http where the issuer's host is `localhost`, `127.0.0.1`,
+  `::1` or ends in `.localhost`, as a development stack's is; a fetch
+  URL says where the discovery is read when the issuer's name is a
+  browser's address. `policy migrate` applies the migrations and
   exits, reading `POLICY_DATABASE_URL`. `policy probe <url>` is what a
   healthcheck runs on an image with no shell.
 

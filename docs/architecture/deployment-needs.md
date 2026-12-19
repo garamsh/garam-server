@@ -400,14 +400,22 @@ TLS listener (`policy/crates/server/src/lib.rs:106-138`). Commands:
 - `POLICY_HEALTH_ADDR`, the probe address; no default.
 - `POLICY_DATABASE_URL`, its own database (`config.rs:9-11`).
 - `POLICY_TOKEN_ISSUER`, the `iss` a caller's token must name.
-- `POLICY_JWKS_FILE`, the issuer's public keys.
+- `POLICY_TOKEN_ISSUER_FETCH_URL`, optional: where the discovery
+  document is fetched when the issuer's name is not an address the
+  service can dial (a development stack's). The issuer, the fetch URL
+  and the `jwks_uri` are https, or http on `localhost`, `127.0.0.1`,
+  `::1` or a `.localhost` name alone.
+- `POLICY_TOKEN_ISSUER_CA_FILE`, optional: the CA the issuer's https
+  certificate chains to; unset, the system's CAs are trusted. The keys
+  come from the `jwks_uri` of the issuer's discovery document, fetched
+  at start and again for a `kid` the cache lacks, at most once a
+  minute.
 - `POLICY_TLS_CERT_FILE` and `POLICY_TLS_KEY_FILE`, the listener's pair.
 
 **Files, three.**
 
-- `POLICY_JWKS_FILE`: public; read once at start; one or two public RSA
-  keys, and a file that does not parse or holds none or more than the
-  limit is refused (`caller.rs:150-170,289-302`).
+- `POLICY_TOKEN_ISSUER_CA_FILE`: public; read once at start; PEM
+  certificates only.
 - `POLICY_TLS_CERT_FILE`: public; read once at start
   (`tls.rs:159-176`).
 - `POLICY_TLS_KEY_FILE`: owner-only and the process's uid, checked on
@@ -595,7 +603,7 @@ enforces about key material.
 The public files, which need no owner-only mode, are the machine
 certificate and server root, the two CA files for the policy service,
 the Transit CA, `GARAM_IDENTITY_SERVICE_KEYS_FILE` and
-`POLICY_JWKS_FILE`.
+`POLICY_TOKEN_ISSUER_CA_FILE`.
 
 **Unbuilt: an SVID for each program.**
 [ADR-0337](./adr/0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)

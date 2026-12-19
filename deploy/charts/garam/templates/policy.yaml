@@ -47,10 +47,14 @@ spec:
             # signs its own calls under, so one value renders both.
             - name: POLICY_TOKEN_ISSUER
               value: {{ required "api.policy.tokenIssuer is required: it is the issuer the policy service trusts and the platform signs under, one value for both" .Values.api.policy.tokenIssuer | quote }}
-            # The public half of the platform's signing key, read once
-            # at start (ADR-0138), so a rotation is a rollout.
-            - name: POLICY_JWKS_FILE
-              value: {{ printf "/etc/garam/policy-jwks/%s" (required "policy.jwks.key is required" .Values.policy.jwks.key) | quote }}
+            # The service fetches the issuer's keys from the `jwks_uri`
+            # of its discovery document, over https, so a rotation is
+            # no rollout. The CA the issuer's certificate chains to is
+            # named when it is not one the image trusts.
+{{- if .Values.policy.issuerCa.secretName }}
+            - name: POLICY_TOKEN_ISSUER_CA_FILE
+              value: {{ printf "/etc/garam/policy-issuer-ca/%s" (required "policy.issuerCa.key is required" .Values.policy.issuerCa.key) | quote }}
+{{- end }}
             # These two name files and carry none of their contents,
             # and the pair is read once at start.
             - name: POLICY_TLS_CERT_FILE
@@ -78,22 +82,25 @@ spec:
             timeoutSeconds: 3
           volumeMounts:
 {{- include "garam.ownerOnlyMount" $pair }}
-            - name: jwks
-              mountPath: /etc/garam/policy-jwks
+{{- if .Values.policy.issuerCa.secretName }}
+            - name: issuer-ca
+              mountPath: /etc/garam/policy-issuer-ca
               readOnly: true
+{{- end }}
           resources: {{- toYaml .Values.policy.resources | nindent 12 }}
       volumes:
         # One source per file, so only the pair is projected from a
         # Secret that may carry more.
 {{- include "garam.ownerOnlyVolumes" $pair }}
-        # The verifying keys are public, so they are projected as they
-        # are rather than copied to an owner-only file.
-        - name: jwks
+{{- if .Values.policy.issuerCa.secretName }}
+        # A CA certificate is public, so it is projected as it is.
+        - name: issuer-ca
           secret:
-            secretName: {{ required "policy.jwks.secretName is required: it names the Secret holding the JWKS file, the public half of the platform's signing key" .Values.policy.jwks.secretName }}
+            secretName: {{ .Values.policy.issuerCa.secretName }}
             items:
-              - key: {{ .Values.policy.jwks.key }}
-                path: {{ .Values.policy.jwks.key }}
+              - key: {{ .Values.policy.issuerCa.key }}
+                path: {{ .Values.policy.issuerCa.key }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service

@@ -19,7 +19,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 async fn run_service() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
-    let verifier = Verifier::load(&config.jwks_file, &config.token_issuer)?;
+    let (verifier, fetcher) = Verifier::discovering(
+        &config.token_issuer,
+        config.token_issuer_fetch_url.as_deref(),
+        config.token_issuer_ca_file.as_deref(),
+    )?;
     let identity = load_identity(&config.tls_cert_file, &config.tls_key_file)?;
     let pool = connect(&config.database_url).await?;
     let listeners = Listeners {
@@ -27,6 +31,7 @@ async fn run_service() -> Result<(), Box<dyn Error>> {
         probes: TcpListener::bind(&config.health_addr).await?,
     };
     tracing::info!(addr = %config.addr, health_addr = %config.health_addr, "serving");
+    tokio::spawn(fetcher.run());
     serve(pool, verifier, identity, listeners, shutdown()).await?;
     Ok(())
 }

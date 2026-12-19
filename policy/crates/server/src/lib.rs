@@ -7,6 +7,7 @@ mod config;
 mod entity_changes;
 mod entity_sink;
 mod http;
+mod jwks;
 mod policy_service;
 mod policy_write;
 mod probes;
@@ -31,6 +32,7 @@ use tonic::transport::Server;
 pub use caller::{Caller, KeysError, Principal, Refusal, Verifier};
 pub use config::{Config, ConfigError, database_url};
 pub use entity_sink::EntitySink;
+pub use jwks::{FetchError, KeyFetcher};
 pub use policy_service::Service;
 pub use probes::{ProbeError, probe};
 pub use tls::{Identity, TlsError, load_identity};
@@ -138,6 +140,7 @@ pub async fn serve_recording(
     )
     .writing_to(PolicyStore::new(pool.clone()))
     .recording_to(recorder.clone());
+    let ready = verifier.clone();
     let incoming = Incoming::new(listeners.contract, identity.acceptor().map_err(Error::Tls)?);
     // The binding's routes join the contract's beside it: one listener,
     // one TLS, and the same service and verifier behind both.
@@ -150,7 +153,7 @@ pub async fn serve_recording(
         .serve_with_incoming_shutdown(incoming, shutdown);
     let stopped = tokio::select! {
         served = contract => served.map_err(Error::Transport),
-        answered = probes::answer(listeners.probes, pool, recorder.clone()) => answered.map_err(Error::Probes),
+        answered = probes::answer(listeners.probes, pool, recorder.clone(), ready) => answered.map_err(Error::Probes),
         () = sweeping(recorder.clone()) => Ok(()),
     };
     // What is still queued is given this long to be recorded; the rest
