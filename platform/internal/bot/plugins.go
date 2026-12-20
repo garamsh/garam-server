@@ -300,5 +300,7 @@ func resolvePlugins(ctx context.Context, resolver PluginResolver, g grn.GRN, raw
 }
 
 // personalOwnerPrefix begins the organization segment of a person's own
-// resources (grn.OwnerSegment).
+// resources, which a person's bot runs on its owner's PC (ADR-0323).
+// garam's lib/grn no longer names it, and the platform stores none, so
+// this is only what refuses or passes over a GRN that still carries it.
 const personalOwnerPrefix = "user-"

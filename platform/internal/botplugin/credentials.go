@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -176,6 +177,7 @@ type reader struct {
 	revision string
 	registry Registry
 	cache    *pluginregistry.Cache
+	lastUsed time.Time
 }
 
 // readerFor answers the organization's reader, made anew where the
@@ -194,15 +196,22 @@ func (s *Service) readerFor(ctx context.Context, org grn.GRN) (*reader, error) {
 	key := org.String()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
 	if r, ok := s.readers[key]; ok && r.revision == revision {
+		r.lastUsed = now
 		return r, nil
+	}
+	for k, r := range s.readers {
+		if now.Sub(r.lastUsed) > s.idle {
+			delete(s.readers, k)
+		}
 	}
 	sealed := make(map[string][]byte, len(held))
 	for _, c := range held {
 		sealed[c.Host] = c.Sealed
 	}
 	registry := s.registries(s.credentialFunc(org, sealed))
-	r := &reader{revision: revision, registry: registry, cache: pluginregistry.NewCache(registry, s.ttl)}
+	r := &reader{revision: revision, registry: registry, cache: pluginregistry.NewCache(registry, s.ttl), lastUsed: now}
 	s.readers[key] = r
 	return r, nil
 }
