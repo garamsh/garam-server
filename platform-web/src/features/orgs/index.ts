@@ -154,6 +154,7 @@ export {
 export { parseGrn, slugFromGrn } from "@/lib/grn";
 export {
   roleLinkChoices,
+  type ListedKind,
   type RoleLinkChoice,
   type RoleLinkChoices,
   type RoleLinkSources,

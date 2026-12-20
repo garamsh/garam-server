@@ -1,7 +1,4 @@
-import type {
-  ListedKind,
-  RoleLinkChoice,
-} from "@/features/orgs/role-link-choices";
+import type { ListedKind, RoleLinkChoice } from "@/features/orgs";
 import { FormField } from "@garam/design/components/form-field";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import {
