@@ -5,7 +5,7 @@ import { ScrollText } from "lucide-react";
 import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Time } from "@/components/time";
-import type { AuditRecord } from "@/features/orgs";
+import { parseGrn, type AuditRecord } from "@/features/orgs";
 
 import type { MessageKey, Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
@@ -49,6 +49,16 @@ function detail(t: Translate, record: AuditRecord): string | null {
   }
 }
 
+/**
+ * A GRN as a row reads it: its own type and identifier, since every
+ * one on this page is the organization's. A pattern or anything else
+ * that spells no GRN is read whole.
+ */
+function shortName(value: string): string {
+  const grn = parseGrn(value);
+  return grn === null ? value : `${grn.serviceType}/${grn.identifier}`;
+}
+
 const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
   {
     id: "time",
@@ -65,9 +75,13 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
       row.original.kind === "denial-overflow" ? (
         <span className="text-muted-foreground">{t("audit.notRecorded")}</span>
       ) : row.original.subject === "" ? (
-        <span className="text-muted-foreground">{t("audit.noOne")}</span>
+        <span className="text-muted-foreground">{t("audit.notRecorded")}</span>
       ) : (
-        <CopyId value={row.original.subject} label={t("audit.subjectLabel")} />
+        <CopyId
+          value={row.original.subject}
+          shown={shortName(row.original.subject)}
+          label={t("audit.subjectLabel")}
+        />
       ),
   },
   {
@@ -97,6 +111,7 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
       ) : (
         <CopyId
           value={row.original.resource}
+          shown={shortName(row.original.resource)}
           label={t("audit.resourceLabel")}
         />
       ),
@@ -131,7 +146,12 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
       ) : (
         <div className="flex flex-col items-start gap-1">
           {row.original.policyIds.map((id) => (
-            <CopyId key={id} value={id} label={t("audit.policyLabel")} />
+            <CopyId
+              key={id}
+              value={id}
+              shown={shortName(id)}
+              label={t("audit.policyLabel")}
+            />
           ))}
         </div>
       ),

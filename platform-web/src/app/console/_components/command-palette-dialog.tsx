@@ -371,7 +371,9 @@ export function CommandPaletteDialog({
                     <CommandItem
                       key={entry.segment}
                       value={`section ${entry.segment}`}
-                      keywords={[t(entry.label)]}
+                      // The address is a name too: "audit" finds the
+                      // Access log it opens.
+                      keywords={[t(entry.label), entry.segment]}
                       onSelect={() =>
                         run(() => router.push(orgHref(org, entry.segment)))
                       }

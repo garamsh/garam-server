@@ -19,7 +19,7 @@ export const navigationEn = {
   "nav.places": "Places",
   "nav.apps": "Apps",
   "nav.permissions": "Permissions",
-  "nav.audit": "Audit log",
+  "nav.audit": "Access log",
   "nav.device": "Sign in the CLI",
   "nav.sessions": "Sessions",
   "palette.title.actions": "Actions on this page",

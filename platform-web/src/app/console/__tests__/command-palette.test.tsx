@@ -153,11 +153,20 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "audit log");
+    await user.type(screen.getByRole("combobox"), "access log");
     await user.keyboard("{Enter}");
 
     expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/audit");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("finds a section by its address as well as its name", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "audit");
+    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
   });
 
   it("matches what was typed as written, not scattered letters", async () => {
@@ -165,13 +174,13 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "udit");
-    expect(screen.getByRole("option", { name: "Audit log" })).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "ccess");
+    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
 
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "au lg");
+    await user.type(screen.getByRole("combobox"), "ac lg");
     expect(
-      screen.queryByRole("option", { name: "Audit log" }),
+      screen.queryByRole("option", { name: "Access log" }),
     ).not.toBeInTheDocument();
     // The organization's objects are searched too, so the answer waits
     // on that search.
