@@ -234,3 +234,108 @@ describe("invite dialog", () => {
     ).toBeInTheDocument();
   });
 });
+
+/** An invitation garam issued under `token` and mailed, as `mail` says. */
+function mailed(token: string, mail: "sent" | "suppressed" | "failed") {
+  return HttpResponse.json(
+    {
+      token,
+      orgGrn: "grn:root/iam/org/acme",
+      role: "member",
+      expiresAt: "2026-01-09T03:04:05Z",
+      mail,
+    },
+    { status: 201 },
+  );
+}
+
+describe("invite dialog where garam mails invitations", () => {
+  it("opens on the address, mails it, and says to whom", async () => {
+    let body: unknown;
+    server.use(
+      http.post(INVITATIONS, async ({ request }) => {
+        body = await request.json();
+        return mailed("secret-token", "sent");
+      }),
+    );
+    const user = userEvent.setup();
+    render(<InviteDialog org="acme" mails />);
+    await open(user);
+
+    const email = screen.getByRole("textbox", { name: "Email" });
+    expect(email).toHaveFocus();
+    await user.type(email, "ada@example.com");
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+
+    const sent = await screen.findByRole("dialog", { name: "Invitation sent" });
+    expect(sent).toHaveAccessibleDescription(
+      "garam mailed ada@example.com an invitation to join as Member. Its link works once, until it expires.",
+    );
+    expect(within(sent).getByRole("button", { name: "Done" })).toHaveFocus();
+    expect(body).toEqual({ role: "member", email: "ada@example.com" });
+  });
+
+  it("makes a link instead under ⋯, sending no address", async () => {
+    let body: unknown;
+    server.use(
+      http.post(INVITATIONS, async ({ request }) => {
+        body = await request.json();
+        return issued("secret-token");
+      }),
+    );
+    const user = userEvent.setup();
+    render(<InviteDialog org="acme" mails />);
+    await open(user);
+
+    await user.click(
+      screen.getByRole("button", { name: "More ways to invite" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Create a link instead" }),
+    );
+
+    const reveal = await screen.findByRole("dialog", {
+      name: "Invitation link",
+    });
+    expect(
+      within(reveal).getByText(
+        "http://localhost:3000/console/invitations/secret-token",
+      ),
+    ).toBeInTheDocument();
+    expect(body).toEqual({ role: "member" });
+  });
+
+  it("shows the link, and why, where no mail went", async () => {
+    server.use(
+      http.post(INVITATIONS, () => mailed("secret-token", "suppressed")),
+    );
+    const user = userEvent.setup();
+    render(<InviteDialog org="acme" mails />);
+    await open(user);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Email" }),
+      "gone@example.com",
+    );
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+
+    const reveal = await screen.findByRole("dialog", {
+      name: "Invitation link",
+    });
+    expect(within(reveal).getByRole("status")).toHaveTextContent(
+      "No mail went to gone@example.com",
+    );
+    expect(within(reveal).getByRole("button", { name: "Copy" })).toHaveFocus();
+  });
+
+  it("asks for no address where garam mails nothing", async () => {
+    const user = userEvent.setup();
+    render(<InviteDialog org="acme" />);
+    await open(user);
+
+    expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Create invitation" }),
+    ).toBeInTheDocument();
+  });
+});

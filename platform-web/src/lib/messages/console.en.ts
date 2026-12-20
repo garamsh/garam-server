@@ -190,6 +190,10 @@ export const consoleEn = {
     "This invitation has already been used. Ask an admin of the organization for a new one.",
   "console.refusal.reason.invitation_expired":
     "This invitation has expired. Ask an admin of the organization to send you a new one.",
+  "console.refusal.reason.invitation_other_account":
+    "This invitation was sent to an email address another garam account joined with. Sign in as that account to accept it.",
+  "console.refusal.reason.mail_unconfigured":
+    "This garam doesn't send email. Copy the invitation link and send it yourself.",
   "console.refusal.reason.key_issuance_unconfigured":
     "This garam doesn't issue operator keys: its machine token URL isn't set. Whoever runs garam sets it.",
   "console.refusal.reason.last_owner":

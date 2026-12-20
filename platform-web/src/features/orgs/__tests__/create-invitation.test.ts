@@ -75,3 +75,47 @@ describe("createInvitation", () => {
     });
   });
 });
+
+describe("createInvitation with an address", () => {
+  it("posts the address and returns what became of the mail", async () => {
+    let body: unknown;
+    server.use(
+      http.post(`${API_URL}/v1/orgs/acme/invitations`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(
+          { ...invitation, mail: "suppressed" },
+          { status: 201 },
+        );
+      }),
+    );
+
+    const state = await createInvitation(
+      { status: "idle" },
+      form({ org: "acme", role: "member", email: " ada@example.com " }),
+    );
+
+    expect(state).toEqual({
+      status: "created",
+      token: "secret-token",
+      mail: "suppressed",
+    });
+    expect(body).toEqual({ role: "member", email: "ada@example.com" });
+  });
+
+  it("sends no address for an empty field", async () => {
+    let body: unknown;
+    server.use(
+      http.post(`${API_URL}/v1/orgs/acme/invitations`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(invitation, { status: 201 });
+      }),
+    );
+
+    await createInvitation(
+      { status: "idle" },
+      form({ org: "acme", role: "member", email: "" }),
+    );
+
+    expect(body).toEqual({ role: "member" });
+  });
+});

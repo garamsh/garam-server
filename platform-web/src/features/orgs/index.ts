@@ -118,6 +118,7 @@ export {
   lookupOperators,
   lookupOrgMembers,
   lookupPendingInvitations,
+  readPendingInvitations,
   lookupProjects,
   type Agent,
   type AgentEvent,
@@ -128,6 +129,7 @@ export {
   type OrgDeletionPreview,
   type Organization,
   type PendingInvitation,
+  type PendingInvitationList,
   type Project,
   type RefusableRead,
 } from "./api/orgs";
