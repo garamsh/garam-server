@@ -327,7 +327,7 @@ export default async function OverviewPage({ params }: Params) {
           value={members.status === "ok" ? members.data.length : null}
           unknown={t("admin.overview.unknownFigure")}
           detail={
-            invitations.status === "ok"
+            invitations.status === "ok" && invitations.data.length > 0
               ? t("admin.overview.peopleWaiting", {
                   count: invitations.data.length,
                 })
@@ -340,7 +340,7 @@ export default async function OverviewPage({ params }: Params) {
           value={agents.status === "ok" ? agents.data.length : null}
           unknown={t("admin.overview.unknownFigure")}
           detail={
-            registered === null
+            registered === null || registered === 0
               ? null
               : t("admin.overview.botsRegistered", { count: registered })
           }
@@ -358,7 +358,8 @@ export default async function OverviewPage({ params }: Params) {
           value={products.status === "ok" ? products.data.length : null}
           unknown={t("admin.overview.unknownFigure")}
           detail={
-            products.status === "ok"
+            products.status === "ok" &&
+            products.data.some((product) => product.openItems > 0)
               ? t("admin.overview.productsOpen", {
                   count: products.data.reduce(
                     (sum, product) => sum + product.openItems,
@@ -386,32 +387,31 @@ export default async function OverviewPage({ params }: Params) {
         t={t}
       />
 
-      <Section title={t("admin.overview.needs")} count={needs.length} region>
-        {needs.length === 0 ? (
-          <p className="text-muted-foreground">
-            {t("admin.overview.needsNone")}
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-xl border">
-            {needs.map((need) => (
-              <li
-                key={need.key}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-              >
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{need.title}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {need.detail}
-                  </span>
-                </div>
-                <Button asChild variant="outline" size="sm">
-                  <Link href={need.href}>{need.action}</Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      {/* Nothing waiting is said by its absence: the part is left out. */}
+      {needs.length > 0 && (
+        <Section title={t("admin.overview.needs")} count={needs.length} region>
+          {
+            <ul className="flex flex-col divide-y rounded-xl border">
+              {needs.map((need) => (
+                <li
+                  key={need.key}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-medium">{need.title}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {need.detail}
+                    </span>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={need.href}>{need.action}</Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          }
+        </Section>
+      )}
       <Section title={t("admin.overview.recent")} region>
         {audit.status !== "ok" &&
         events.status !== "ok" ? null : recent.length === 0 ? (

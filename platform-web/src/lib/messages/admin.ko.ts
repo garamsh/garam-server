@@ -13,7 +13,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.products": "제품",
   "admin.overview.productsOpen": "진행 중인 항목 {count}개",
   "admin.overview.needs": "확인이 필요해요",
-  "admin.overview.needsNone": "기다리는 일이 없어요.",
   "admin.overview.applied": "{owner}님이 {bot} 등록을 신청했어요",
   "admin.overview.appliedDetail": "격리: {isolation}",
   "admin.overview.invitation": "{role} 역할 초대가 아직 수락되지 않았어요",

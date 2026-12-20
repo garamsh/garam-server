@@ -134,12 +134,14 @@ describe("Admin's overview", () => {
     expect(open).toHaveAttribute("href", "/console/orgs/acme/members");
   });
 
-  it("says nothing waits when nothing does", async () => {
+  it("leaves Needs you and the zero lines out when nothing waits", async () => {
     language.value = "en";
     answer({ bots: [], invitations: [] });
     await render();
 
-    expect(screen.getByText("Nothing is waiting on you.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
+    expect(screen.queryByText(/waiting to accept/)).toBeNull();
+    expect(screen.queryByText(/registered by members/)).toBeNull();
   });
 
   it("says a part garam refused instead of counting it as zero", async () => {

@@ -11,7 +11,6 @@ export const adminEn = {
   "admin.overview.products": "Products",
   "admin.overview.productsOpen": "{count} items open",
   "admin.overview.needs": "Needs you",
-  "admin.overview.needsNone": "Nothing is waiting on you.",
   "admin.overview.applied": "{owner} applied to register {bot}",
   "admin.overview.appliedDetail": "{isolation}",
   "admin.overview.invitation": "An invitation as {role} hasn't been accepted",
