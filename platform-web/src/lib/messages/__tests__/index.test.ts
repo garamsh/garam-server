@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { en } from "../en";
-import { translator } from "../index";
+import { translator, type MessageKey } from "../index";
 import { ko } from "../ko";
 
 // Words that read the same in both languages.
@@ -48,5 +48,10 @@ describe("the message catalogue", () => {
     expect(
       translator("ko")("registeredBots.acceptBody", { version: 3 }),
     ).toContain("버전 3");
+  });
+
+  it("answers a key with no word instead of throwing", () => {
+    const missing = "no.such.key" as MessageKey;
+    expect(translator("ko")(missing)).toBe("no.such.key");
   });
 });
