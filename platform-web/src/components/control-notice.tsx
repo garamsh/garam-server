@@ -1,6 +1,8 @@
 import { DELEGATED_OPERATION_LABEL } from "@/lib/delegated-operations";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import type { Translate } from "@/lib/messages";
+
 /** One operation a hosted operator's grant can carry. */
 type DelegatedOperation = components["schemas"]["DelegatedOperation"];
 
@@ -47,6 +49,7 @@ export type ControlReach<H extends ReachableOperator> =
  * disabled.
  */
 export function controlReach<H extends ReachableOperator>(
+  t: Translate,
   hosted: H | null,
   ...operations: DelegatedOperation[]
 ): ControlReach<H> {
@@ -57,23 +60,23 @@ export function controlReach<H extends ReachableOperator>(
   // The operators were read to find the hosted one, so their list and
   // each operator's page are pages the caller can open.
   if (hosted === null) {
-    return blocked(
-      "No control service is registered. Register one on an operator's page.",
-      { at: "operators" },
-    );
+    return blocked(t("control.noService"), { at: "operators" });
   }
   const fix: ControlFix = { at: "operator", identifier: hosted.identifier };
   if (hosted.problem !== null) return blocked(hosted.problem, fix);
   const { delegation } = hosted;
   if (delegation === null) {
-    return blocked(`${hosted.name} holds no delegation.`, fix);
+    return blocked(t("control.noDelegation", { name: hosted.name }), fix);
   }
   const missing = operations.find(
     (operation) => !delegation.operations.some((op) => op === operation),
   );
   if (missing !== undefined) {
     return blocked(
-      `${hosted.name}'s delegation does not include “${DELEGATED_OPERATION_LABEL[missing]}”.`,
+      t("control.missingOperation", {
+        name: hosted.name,
+        operation: t(DELEGATED_OPERATION_LABEL[missing]),
+      }),
       fix,
     );
   }
@@ -82,10 +85,11 @@ export function controlReach<H extends ReachableOperator>(
 
 /** Why a panel cannot reach `operation`, or null where it can. */
 export function controlBlocker(
+  t: Translate,
   hosted: ReachableOperator | null,
   operation: DelegatedOperation,
 ): ControlBlock | null {
-  const reach = controlReach(hosted, operation);
+  const reach = controlReach(t, hosted, operation);
   return reach.status === "blocked" ? reach.block : null;
 }
 

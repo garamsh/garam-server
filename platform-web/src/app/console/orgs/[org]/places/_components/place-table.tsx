@@ -6,6 +6,9 @@ import Link from "next/link";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { Time } from "@/components/time";
+import type { MessageKey, Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot } from "@/lib/messages/slot";
 
 import { EmptyState } from "../../../../_components/empty-state";
 import {
@@ -40,9 +43,9 @@ export type Place =
     }
   | AppPlace;
 
-const KIND_LABEL: Record<Place["kind"], string> = {
-  cluster: "Cluster",
-  app: "App",
+const KIND_LABEL: Record<Place["kind"], MessageKey> = {
+  cluster: "places.kind.cluster",
+  app: "places.kind.app",
 };
 
 /** The name a row is sorted and searched by. */
@@ -72,8 +75,10 @@ function Sub({ children }: { children: React.ReactNode }) {
   return <span className="text-xs text-muted-foreground">{children}</span>;
 }
 
-function runs(bots: number): string {
-  return `Runs ${bots} ${bots === 1 ? "bot" : "bots"}`;
+function runs(t: Translate, bots: number): string {
+  return t(bots === 1 ? "places.runs.one" : "places.runs.other", {
+    count: bots,
+  });
 }
 
 /** A place's name over how many bots it runs, where that is known. */
@@ -99,6 +104,7 @@ function PlaceCell({
   place: Place;
   placesHref: string;
 }) {
+  const t = useTranslator();
   switch (place.kind) {
     case "cluster": {
       // Where no manager is registered, the control service that still
@@ -119,7 +125,7 @@ function PlaceCell({
               identifier
             )
           }
-          bots={place.bots === undefined ? undefined : runs(place.bots)}
+          bots={place.bots === undefined ? undefined : runs(t, place.bots)}
         />
       );
     }
@@ -131,7 +137,7 @@ function PlaceCell({
               {place.name}
             </Link>
           }
-          bots={place.bots === undefined ? undefined : runs(place.bots)}
+          bots={place.bots === undefined ? undefined : runs(t, place.bots)}
         />
       );
   }
@@ -168,14 +174,17 @@ function ClusterState({
   operator: OperatorRow;
   reports: ReportsRead | null;
 }) {
+  const t = useTranslator();
   if (reports?.status === "loading") {
-    return <span className="text-muted-foreground">Checking…</span>;
+    return (
+      <span className="text-muted-foreground">{t("places.checking")}</span>
+    );
   }
   const report = reports === null ? null : reportOf(reports, operator.grn);
   if (report?.status === "control-service") {
     return (
-      <State tone="neutral" word="Control service">
-        not a cluster of its own
+      <State tone="neutral" word={t("places.state.controlService")}>
+        {t("places.state.notACluster")}
       </State>
     );
   }
@@ -183,8 +192,12 @@ function ClusterState({
     report?.status === "reported" ? report.report?.lastContactAt : undefined;
   if (at !== undefined) {
     return (
-      <State tone="ok" word="Connected">
-        last contact <Time value={at} />
+      <State tone="ok" word={t("places.state.connected")}>
+        {withSlot(
+          t("places.state.lastContact", { when: "{when}" }),
+          "when",
+          <Time value={at} />,
+        )}
       </State>
     );
   }
@@ -194,42 +207,42 @@ function ClusterState({
     reports?.answers.some((answer) => answer.read.status !== "ok")
   ) {
     return (
-      <State tone="neutral" word="Not checked">
-        its last contact was not read
+      <State tone="neutral" word={t("places.state.notChecked")}>
+        {t("places.state.notRead")}
       </State>
     );
   }
   if (!operator.controlService) {
     return (
-      <State tone="neutral" word="Not connected">
-        its control service has not connected yet
+      <State tone="neutral" word={t("places.state.notConnected")}>
+        {t("places.state.noControl")}
       </State>
     );
   }
   if (!operator.manager) {
     return (
-      <State tone="neutral" word="Not connected">
-        its cluster manager is not registered
+      <State tone="neutral" word={t("places.state.notConnected")}>
+        {t("places.state.noManager")}
       </State>
     );
   }
   if (report === null) {
     return (
-      <State tone="neutral" word="Not checked">
-        you are not shown its last contact
+      <State tone="neutral" word={t("places.state.notChecked")}>
+        {t("places.state.notShown")}
       </State>
     );
   }
   if (report.status !== "reported") {
     return (
-      <State tone="neutral" word="Not checked">
-        its last contact was not read
+      <State tone="neutral" word={t("places.state.notChecked")}>
+        {t("places.state.notRead")}
       </State>
     );
   }
   return (
-    <State tone="neutral" word="No report yet">
-      no contact is recorded
+    <State tone="neutral" word={t("places.state.noReport")}>
+      {t("places.state.noContact")}
     </State>
   );
 }
@@ -241,27 +254,32 @@ function StatusCell({
   place: Place;
   reports: ReportsRead | null;
 }) {
+  const t = useTranslator();
   switch (place.kind) {
     case "cluster":
       return <ClusterState operator={place.operator} reports={reports} />;
     case "app":
       if (place.lastContact === undefined) {
         return (
-          <State tone="neutral" word="Not checked">
-            its last contact was not read
+          <State tone="neutral" word={t("places.state.notChecked")}>
+            {t("places.state.notRead")}
           </State>
         );
       }
       if (place.lastContact === null) {
         return (
-          <State tone="neutral" word="No report yet">
-            it has not made contact
+          <State tone="neutral" word={t("places.state.noReport")}>
+            {t("places.state.appNoContact")}
           </State>
         );
       }
       return (
-        <State tone="ok" word="Connected">
-          last contact <Time value={place.lastContact} />
+        <State tone="ok" word={t("places.state.connected")}>
+          {withSlot(
+            t("places.state.lastContact", { when: "{when}" }),
+            "when",
+            <Time value={place.lastContact} />,
+          )}
         </State>
       );
   }
@@ -285,11 +303,12 @@ export function PlaceTable({
   places: Place[];
   reports: ReportsSource | null;
 }) {
+  const t = useTranslator();
   const read = useOperatorReports(reports);
   const columns: ColumnDef<Place, unknown>[] = [
     {
       id: "place",
-      header: "Place",
+      header: t("places.col.place"),
       accessorFn: nameOf,
       cell: ({ row }) => (
         <PlaceCell place={row.original} placesHref={placesHref} />
@@ -297,18 +316,18 @@ export function PlaceTable({
     },
     {
       id: "kind",
-      header: "Kind",
-      accessorFn: (place) => KIND_LABEL[place.kind],
+      header: t("places.col.kind"),
+      accessorFn: (place) => t(KIND_LABEL[place.kind]),
       cell: ({ row: { original: place } }) => (
         <div className="flex flex-col gap-0.5">
-          {KIND_LABEL[place.kind]}
+          {t(KIND_LABEL[place.kind])}
           {place.kind === "app" && <Sub>{place.app}</Sub>}
         </div>
       ),
     },
     {
       id: "status",
-      header: "Status",
+      header: t("places.col.status"),
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => <StatusCell place={row.original} reports={read} />,
@@ -321,12 +340,12 @@ export function PlaceTable({
         <ReportsNotice read={read} operatorsHref={placesHref} />
       )}
       <DataTable
-        label="Places"
+        label={t("places.table")}
         columns={columns}
         data={places}
         getRowId={idOf}
-        search={{ placeholder: "Search places" }}
-        empty={<EmptyState icon={ServerIcon} title="No places yet" />}
+        search={{ placeholder: t("places.search") }}
+        empty={<EmptyState icon={ServerIcon} title={t("places.empty")} />}
       />
     </div>
   );

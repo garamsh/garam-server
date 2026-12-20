@@ -12,6 +12,7 @@ import type { DelegatedOperator, HostedOperator } from "@/features/orgs";
 import { CopyField } from "@/components/copy-field";
 import { Button } from "@garam/design/ui/button";
 import { parseGrn } from "@/lib/grn";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../../_components/navigation";
 import { WizardPage } from "../../../../../_components/templates/wizard-page";
@@ -57,10 +58,11 @@ export function NewAgentWizard({
   start: ControlReach<HostedOperator>;
   controllers: Readonly<Record<string, string>>;
 }) {
+  const t = useTranslator();
   const [created, setCreated] = useState<CreatedAgent | null>(null);
   const verifies =
     start.status === "ready" &&
-    controlReach(start.hosted, "iam:bot.execution-read").status === "ready";
+    controlReach(t, start.hosted, "iam:bot.execution-read").status === "ready";
   const wizardSteps = steps(verifies);
   const current =
     start.status === "blocked"

@@ -72,7 +72,7 @@ export function OperatorTemplates({
   const [published, setPublished] = useState<VersionRef | null>(null);
   const base = `/v1/orgs/${segment(org)}`;
   const reach = (operation: DelegatedOperation, path: string) =>
-    hosted !== null && controlBlocker(hosted, operation) === null
+    hosted !== null && controlBlocker(t, hosted, operation) === null
       ? {
           endpoint: hosted.endpoint,
           audience: hosted.grn,
@@ -81,7 +81,7 @@ export function OperatorTemplates({
         }
       : null;
 
-  const read = controlReach(hosted, "iam:bot-template.read");
+  const read = controlReach(t, hosted, "iam:bot-template.read");
   const templates = useControlRead(
     org,
     "iam:bot-template.read",
@@ -129,9 +129,9 @@ export function OperatorTemplates({
     );
   }
 
-  const publish = controlReach(hosted, "iam:bot-template.publish");
+  const publish = controlReach(t, hosted, "iam:bot-template.publish");
   const canPublish = publish.status === "ready" && !publishDenied;
-  const profileBlock = controlBlocker(hosted, "iam:execution-profile.read");
+  const profileBlock = controlBlocker(t, hosted, "iam:execution-profile.read");
   const columns: ColumnDef<Published, unknown>[] = [
     { id: "name", header: "Template", accessorKey: "name" },
     {

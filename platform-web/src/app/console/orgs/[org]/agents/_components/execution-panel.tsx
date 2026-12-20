@@ -34,7 +34,7 @@ export function ExecutionPanel({
   hosted: HostedOperator | null;
 }) {
   const t = useTranslator();
-  const blocker = controlBlocker(hosted, "iam:bot.execution-read");
+  const blocker = controlBlocker(t, hosted, "iam:bot.execution-read");
   const execution = useControlRead(
     org,
     "iam:bot.execution-read",

@@ -16,6 +16,7 @@ import {
 import type { DelegatedOperation, Delegation } from "@/features/orgs";
 import { DELEGATED_OPERATION_LABEL } from "@/lib/delegated-operations";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
@@ -25,19 +26,17 @@ const initialState: DelegationState = { status: "idle" };
  * The operations the form offers a grant, in the order it lists them,
  * each with what it lets the operator do.
  */
-const OPERATIONS: readonly { value: DelegatedOperation; label: string }[] = (
-  [
-    "iam:bot.create",
-    "iam:bot.configure",
-    "iam:bot.activate",
-    "iam:bot.recover",
-    "iam:bot-template.read",
-    "iam:bot-template.publish",
-    "iam:execution-profile.read",
-    "iam:bot.execution-read",
-    "iam:operator.read",
-  ] as const
-).map((value) => ({ value, label: DELEGATED_OPERATION_LABEL[value] }));
+const OPERATIONS: readonly DelegatedOperation[] = [
+  "iam:bot.create",
+  "iam:bot.configure",
+  "iam:bot.activate",
+  "iam:bot.recover",
+  "iam:bot-template.read",
+  "iam:bot-template.publish",
+  "iam:execution-profile.read",
+  "iam:bot.execution-read",
+  "iam:operator.read",
+];
 
 /** An operator a grant may name as a controller. */
 export type Controller = { grn: string; name: string; identifier: string };
@@ -70,6 +69,7 @@ export function DelegationForm({
     initialState,
   );
   const hydrated = useHydrated();
+  const t = useTranslator();
   // Held in state so a refused grant keeps what was chosen: React
   // resets uncontrolled fields to their defaults after the action.
   const [chosenControllers, setChosenControllers] = useState<string[]>(
@@ -86,31 +86,31 @@ export function DelegationForm({
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       {delegation === null ? (
-        <p className="text-muted-foreground">No delegation.</p>
+        <p className="text-muted-foreground">{t("places.delegation.none")}</p>
       ) : (
         <DescriptionList
           items={[
             {
-              term: "Operations",
+              term: t("places.delegation.operations"),
               description: (
                 <ul className="flex flex-col gap-0.5">
                   {delegation.operations.map((operation) => (
                     <li key={operation}>
-                      {DELEGATED_OPERATION_LABEL[operation]}
+                      {t(DELEGATED_OPERATION_LABEL[operation])}
                     </li>
                   ))}
                 </ul>
               ),
             },
             {
-              term: "Controllers",
+              term: t("places.delegation.controllers"),
               description: (
                 <ul className="flex flex-col gap-0.5">
                   {delegation.controllers.map((grn) => (
                     <li key={grn}>
                       {byGrn.get(grn)?.name ?? (
                         <span className="text-muted-foreground">
-                          An operator no longer registered
+                          {t("places.delegation.gone")}
                         </span>
                       )}
                     </li>
@@ -119,7 +119,7 @@ export function DelegationForm({
               ),
             },
             {
-              term: "Expires",
+              term: t("places.delegation.expires"),
               description: <Time value={delegation.expiresAt} />,
             },
           ]}
@@ -136,9 +136,13 @@ export function DelegationForm({
               value={delegation?.grantId ?? ""}
             />
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 font-medium">Controllers</legend>
+              <legend className="mb-1 font-medium">
+                {t("places.delegation.controllers")}
+              </legend>
               {controllers.length === 0 ? (
-                <p className="text-muted-foreground">No other operator.</p>
+                <p className="text-muted-foreground">
+                  {t("places.delegation.noOther")}
+                </p>
               ) : (
                 controllers.map((c) => (
                   <label key={c.grn} className="flex items-center gap-2">
@@ -164,29 +168,31 @@ export function DelegationForm({
               )}
             </fieldset>
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 font-medium">Operations</legend>
-              {OPERATIONS.map((o) => (
-                <label key={o.value} className="flex items-center gap-2">
+              <legend className="mb-1 font-medium">
+                {t("places.delegation.operations")}
+              </legend>
+              {OPERATIONS.map((operation) => (
+                <label key={operation} className="flex items-center gap-2">
                   <input
                     type="checkbox"
                     name="operations"
-                    value={o.value}
-                    checked={chosenOperations.includes(o.value)}
+                    value={operation}
+                    checked={chosenOperations.includes(operation)}
                     onChange={(event) =>
                       setChosenOperations((list) =>
-                        toggle(list, o.value, event.target.checked),
+                        toggle(list, operation, event.target.checked),
                       )
                     }
                     disabled={!hydrated}
                     className="size-4 accent-primary"
                   />
-                  {o.label}
+                  {t(DELEGATED_OPERATION_LABEL[operation])}
                 </label>
               ))}
             </fieldset>
             <FormField
-              label="Days until it expires"
-              hint="From 1 to 30."
+              label={t("places.delegation.days")}
+              hint={t("places.delegation.daysHint")}
               error={granted.status === "error" ? granted.message : undefined}
               className="max-w-48"
             >
@@ -209,8 +215,8 @@ export function DelegationForm({
                 disabled={!hydrated || granting || controllers.length === 0}
               >
                 {delegation === null
-                  ? "Grant delegation"
-                  : "Replace delegation"}
+                  ? t("places.delegation.grant")
+                  : t("places.delegation.replace")}
               </Button>
               {granted.status === "granted" && (
                 <span
@@ -218,7 +224,7 @@ export function DelegationForm({
                   className="flex items-center gap-1 text-muted-foreground"
                 >
                   <Check aria-hidden className="size-4 text-ok" />
-                  Delegation granted
+                  {t("places.delegation.granted")}
                 </span>
               )}
             </div>
@@ -228,23 +234,22 @@ export function DelegationForm({
               <ActionDialog
                 trigger={
                   <Button variant="outline" disabled={!hydrated}>
-                    Withdraw delegation
+                    {t("places.delegation.withdraw")}
                   </Button>
                 }
-                title="Withdraw this delegation?"
+                title={t("places.delegation.withdrawTitle")}
                 action={withdrawDelegation}
                 initialState={initialState}
                 fields={{ org, operator, grantId: delegation.grantId }}
                 command={{
-                  label: "Withdraw delegation",
-                  consequence:
-                    "The grant ends, and the console hands this operator no more operations.",
+                  label: t("places.delegation.withdraw"),
+                  consequence: t("places.delegation.withdrawConsequence"),
                 }}
-                confirmLabel="Withdraw delegation"
-                pendingLabel="Withdrawing…"
+                confirmLabel={t("places.delegation.withdraw")}
+                pendingLabel={t("places.delegation.withdrawing")}
                 destructive
                 done={(state) => state.status === "withdrawn"}
-                outcome={() => "Delegation withdrawn"}
+                outcome={() => t("places.delegation.withdrawn")}
               />
             </div>
           )}

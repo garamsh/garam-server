@@ -14,6 +14,8 @@ import {
 } from "@/features/orgs/actions";
 import type { OperatorKey } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot } from "@/lib/messages/slot";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 import { EmptyState } from "../../../../../_components/empty-state";
@@ -32,11 +34,12 @@ const initialState: RevokeOperatorKeyState = { status: "idle" };
  * against the key installed in the cluster.
  */
 function Fingerprint({ kid }: { kid: string }) {
+  const t = useTranslator();
   return (
     <CopyableCode
       value={kid}
       shown={`${kid.slice(0, 12)}…`}
-      label="fingerprint"
+      label={t("places.keys.fingerprintLabel")}
     />
   );
 }
@@ -52,11 +55,12 @@ function RevokeKey({
   kid: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [revoked, setRevoked] = useState(false);
   if (revoked) {
     return (
       <span role="status" className="text-muted-foreground">
-        Revoked
+        {t("places.keys.revoked")}
       </span>
     );
   }
@@ -65,21 +69,16 @@ function RevokeKey({
       <ActionDialog
         trigger={
           <Button variant="ghost" size="sm" disabled={!hydrated}>
-            Revoke
+            {t("places.keys.revoke")}
           </Button>
         }
-        title="Revoke this key?"
-        description={
-          <p>
-            Whatever on this cluster signs in with this key is disconnected
-            right away: its next request is refused, even on an open connection.
-          </p>
-        }
+        title={t("places.keys.revokeTitle")}
+        description={<p>{t("places.keys.revokeBody")}</p>}
         action={revokeOperatorKey}
         initialState={initialState}
         fields={{ org, operator, kid }}
-        confirmLabel="Revoke key"
-        pendingLabel="Revoking…"
+        confirmLabel={t("places.keys.revokeConfirm")}
+        pendingLabel={t("places.keys.revoking")}
         destructive
         done={(state) => state.status === "revoked"}
         onAnswer={(state) => setRevoked(state.status === "revoked")}
@@ -110,25 +109,33 @@ export function KeysPanel({
   canIssue: boolean;
   canRevoke: boolean;
 }) {
+  const t = useTranslator();
   const live = liveKeys(keys);
   const columns: ColumnDef<OperatorKey, unknown>[] = [
     {
       accessorKey: "kid",
-      header: "Fingerprint",
+      header: t("places.keys.fingerprint"),
       enableSorting: false,
       cell: ({ row }) => <Fingerprint kid={row.original.kid} />,
     },
     {
       accessorKey: "state",
-      header: "State",
+      header: t("places.keys.state"),
       cell: ({ row }) => {
         const key = row.original;
         return (
           <span className="flex flex-wrap items-center gap-x-1.5">
-            <StatusDot {...KEY_STATUS[key.state]} />
+            <StatusDot
+              tone={KEY_STATUS[key.state].tone}
+              label={t(KEY_STATUS[key.state].label)}
+            />
             {key.state === "retiring" && key.retiresAt && (
               <span className="text-muted-foreground">
-                until <Time value={key.retiresAt} />
+                {withSlot(
+                  t("places.keys.until", { when: "{when}" }),
+                  "when",
+                  <Time value={key.retiresAt} />,
+                )}
               </span>
             )}
             {key.state === "revoked" && key.revokedAt && (
@@ -142,22 +149,24 @@ export function KeysPanel({
     },
     {
       accessorKey: "issuedAt",
-      header: "Issued",
+      header: t("places.keys.issued"),
       cell: ({ row }) => <Time value={row.original.issuedAt} />,
     },
     {
       accessorKey: "lastExchangedAt",
-      header: "Last sign-in",
+      header: t("places.keys.lastSignIn"),
       cell: ({ row }) =>
         row.original.lastExchangedAt ? (
           <Time value={row.original.lastExchangedAt} />
         ) : (
-          <span className="text-muted-foreground">Never</span>
+          <span className="text-muted-foreground">
+            {t("places.keys.never")}
+          </span>
         ),
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => <span className="sr-only">{t("places.keys.actions")}</span>,
       enableSorting: false,
       cell: ({ row }) =>
         canRevoke && row.original.state !== "revoked" ? (
@@ -174,20 +183,20 @@ export function KeysPanel({
             <Link href={live.length === 0 ? setupHref : `${setupHref}?rotate`}>
               {live.length === 0 ? <KeyRound /> : <RefreshCw />}
               {live.length === 0
-                ? "Issue a key"
+                ? t("places.keys.issue")
                 : live.length >= MAX_LIVE_KEYS
-                  ? "Replace keys"
-                  : "Rotate key"}
+                  ? t("places.keys.replace")
+                  : t("places.keys.rotate")}
             </Link>
           </Button>
         )}
       </div>
       <DataTable
-        label="Keys"
+        label={t("places.keys.table")}
         columns={columns}
         data={keys}
         getRowId={(key) => key.kid}
-        empty={<EmptyState icon={KeyRound} title="No keys issued" />}
+        empty={<EmptyState icon={KeyRound} title={t("places.keys.empty")} />}
       />
     </div>
   );

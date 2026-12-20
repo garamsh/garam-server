@@ -1,14 +1,15 @@
 import type { StatusTone } from "@/components/status-dot";
 import type { OperatorKey } from "@/features/orgs";
+import type { MessageKey } from "@/lib/messages";
 
-/** A status as a dot's tone and the words beside it. */
-export type Status = { tone: StatusTone; label: string };
+/** A status as a dot's tone and the catalogue key of the words beside it. */
+export type Status = { tone: StatusTone; label: MessageKey };
 
 /** Where one key stands (ADR-0102). */
 export const KEY_STATUS: Record<OperatorKey["state"], Status> = {
-  active: { tone: "ok", label: "Active" },
-  retiring: { tone: "warn", label: "Retiring" },
-  revoked: { tone: "neutral", label: "Revoked" },
+  active: { tone: "ok", label: "apps.key.active" },
+  retiring: { tone: "warn", label: "apps.key.retiring" },
+  revoked: { tone: "neutral", label: "apps.key.revoked" },
 };
 
 /**
@@ -30,9 +31,9 @@ export function liveKeys(keys: readonly OperatorKey[]): OperatorKey[] {
  */
 export function keyConnection(keys: readonly OperatorKey[]): Status {
   const live = liveKeys(keys);
-  if (live.length === 0) return { tone: "neutral", label: "No key" };
+  if (live.length === 0) return { tone: "neutral", label: "places.key.noKey" };
   if (live.some((key) => key.lastExchangedAt !== undefined)) {
-    return { tone: "ok", label: "Key in use" };
+    return { tone: "ok", label: "places.key.inUse" };
   }
-  return { tone: "info", label: "Waiting for first exchange" };
+  return { tone: "info", label: "places.key.waiting" };
 }

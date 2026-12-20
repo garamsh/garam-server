@@ -12,6 +12,7 @@ import type { DelegatedOperator } from "@/features/orgs";
 import { mintOperationAuthority } from "@/features/orgs/actions";
 import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot } from "@/lib/messages/slot";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import {
   OperatorReportsParser,
@@ -239,13 +240,15 @@ function Muted({ children }: { children: React.ReactNode }) {
  * The words for a report that is not there to show, or null where it
  * is: reading, not checked, a control service, or not reported.
  */
-function absent(state: OperatorReportState, reported: boolean) {
-  if (state.status === "loading") return <Muted>Checking…</Muted>;
-  if (state.status === "unchecked") return <Muted>Not checked</Muted>;
-  if (state.status === "control-service") {
-    return <Muted>A control service, not a controller</Muted>;
+function absent(t: Translate, state: OperatorReportState, reported: boolean) {
+  if (state.status === "loading") return <Muted>{t("places.checking")}</Muted>;
+  if (state.status === "unchecked") {
+    return <Muted>{t("places.state.notChecked")}</Muted>;
   }
-  if (!reported) return <Muted>Not reported</Muted>;
+  if (state.status === "control-service") {
+    return <Muted>{t("places.report.controlService")}</Muted>;
+  }
+  if (!reported) return <Muted>{t("places.report.notReported")}</Muted>;
   return null;
 }
 
@@ -268,9 +271,10 @@ export function ReportedImages({
   state: OperatorReportState;
   withDigest: boolean;
 }) {
+  const t = useTranslator();
   const report = state.status === "reported" ? state.report : null;
   const images = report?.images ?? [];
-  const missing = absent(state, images.length > 0);
+  const missing = absent(t, state, images.length > 0);
   if (missing !== null) return missing;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -284,14 +288,14 @@ export function ReportedImages({
               <CopyableCode
                 value={image.ref}
                 shown={image.ref}
-                label={`the ${image.name} image's reference`}
+                label={t("places.report.imageRef", { name: image.name })}
               />
             </span>
             {withDigest && image.digest !== undefined && (
               <CopyableCode
                 value={image.digest}
                 shown={shortDigest(image.digest)}
-                label={`the ${image.name} image's digest`}
+                label={t("places.report.imageDigest", { name: image.name })}
               />
             )}
           </li>
@@ -299,7 +303,11 @@ export function ReportedImages({
       </ul>
       {report?.reportedAt !== undefined && (
         <span className="text-xs text-muted-foreground">
-          Reported <Time value={report.reportedAt} />
+          {withSlot(
+            t("places.report.reported", { when: "{when}" }),
+            "when",
+            <Time value={report.reportedAt} />,
+          )}
         </span>
       )}
     </div>
@@ -311,9 +319,10 @@ export function ReportedImages({
  * no contact is recorded.
  */
 function LastContact({ state }: { state: OperatorReportState }) {
-  if (state.status !== "reported") return absent(state, true);
+  const t = useTranslator();
+  if (state.status !== "reported") return absent(t, state, true);
   const at = state.report?.lastContactAt;
-  if (at === undefined) return <Muted>No contact recorded</Muted>;
+  if (at === undefined) return <Muted>{t("places.report.noContact")}</Muted>;
   return <Time value={at} />;
 }
 

@@ -1,5 +1,6 @@
 import { controlReach } from "@/components/control-notice";
 import type { HostedOperatorsRead } from "@/features/orgs";
+import type { Translate } from "@/lib/messages";
 
 import type { ReportsSource } from "./operator-reports";
 
@@ -16,6 +17,7 @@ import type { ReportsSource } from "./operator-reports";
  * why; where none is hosted, nothing is wrong to report.
  */
 export function reportsSource(
+  t: Translate,
   org: string,
   hosted: HostedOperatorsRead,
 ): ReportsSource {
@@ -25,7 +27,7 @@ export function reportsSource(
     (o) => !identities.includes(o.grn),
   );
   const services = hosted.data.flatMap((h) => {
-    const reach = controlReach(h, "iam:operator.read");
+    const reach = controlReach(t, h, "iam:operator.read");
     const record = hosted.operators.find((o) => o.grn === h.grn);
     return reach.status === "ready" && record !== undefined
       ? [{ operator: reach.hosted, orgGrn: record.orgGrn }]
@@ -34,7 +36,7 @@ export function reportsSource(
   const first = hosted.data[0];
   const reach =
     services.length === 0 && first !== undefined
-      ? controlReach(first, "iam:operator.read")
+      ? controlReach(t, first, "iam:operator.read")
       : null;
   return {
     status: "ready",

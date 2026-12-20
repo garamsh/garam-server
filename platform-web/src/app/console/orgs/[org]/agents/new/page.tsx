@@ -67,6 +67,7 @@ export default async function NewAgentPage({ params }: Params) {
       : hosted.status !== "ok"
         ? { status: "blocked", block: { reason: hosted.reason, fix: NO_FIX } }
         : controlReach(
+            t,
             hostedFor(hosted.data, "iam:bot.create"),
             "iam:bot.create",
             "iam:bot-template.read",

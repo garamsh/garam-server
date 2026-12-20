@@ -29,6 +29,7 @@ import {
   type RegisterOperatorState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 import {
   parseOperatorDescription,
   parseOperatorIdentifier,
@@ -80,6 +81,7 @@ export function ConnectOperatorDialog({
   defaultManager?: string;
   defaultOpen?: boolean;
 }) {
+  const t = useTranslator();
   const [open, setOpen] = useState(defaultOpen);
   // A fresh form each time the dialog opens: a registration shown once
   // is not shown again.
@@ -96,7 +98,7 @@ export function ConnectOperatorDialog({
       <DialogTrigger asChild>
         <Button>
           <Plus />
-          Connect a cluster
+          {t("places.connect.trigger")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -125,6 +127,7 @@ function RegisterStep({
 }) {
   const [state, formAction, pending] = useActionState(register, initialState);
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [identifier, setIdentifier] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -146,7 +149,7 @@ function RegisterStep({
     !pair || controlService === ""
       ? undefined
       : controlService === identifier
-        ? "The control service needs an identifier of its own."
+        ? t("places.connect.controlOwn")
         : errorOf(parseOperatorIdentifier(controlService));
   const nameError = name === "" ? undefined : errorOf(parseOperatorName(name));
   const descriptionError = errorOf(parseOperatorDescription(description));
@@ -157,18 +160,15 @@ function RegisterStep({
   return (
     <form action={formAction} className="flex flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Connect a cluster</DialogTitle>
-        <DialogDescription>
-          Step 1 of 4: register its two identities, the cluster manager and the
-          control service. Each gets its own key in the next step.
-        </DialogDescription>
+        <DialogTitle>{t("places.connect.trigger")}</DialogTitle>
+        <DialogDescription>{t("places.connect.step1")}</DialogDescription>
       </DialogHeader>
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="manager" value={pair ? "" : role} />
       {managers.length > 0 && (
         <FormField
-          label="Register"
-          hint="An Operator connected before both were registered together has no control service yet."
+          label={t("places.connect.register")}
+          hint={t("places.connect.registerHint")}
         >
           {(control) => (
             <Select
@@ -182,10 +182,14 @@ function RegisterStep({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NEW_OPERATOR}>A new Operator</SelectItem>
+                <SelectItem value={NEW_OPERATOR}>
+                  {t("places.connect.newOperator")}
+                </SelectItem>
                 {managers.map((manager) => (
                   <SelectItem key={manager.grn} value={manager.grn}>
-                    <span>The control service of {manager.name}</span>{" "}
+                    <span>
+                      {t("places.connect.controlOf", { name: manager.name })}
+                    </span>{" "}
                     <span className="font-mono text-xs text-muted-foreground">
                       {manager.identifier}
                     </span>
@@ -198,9 +202,9 @@ function RegisterStep({
       )}
       <FormField
         label={
-          pair ? "Cluster manager identifier" : "Control service identifier"
+          pair ? t("places.connect.managerId") : t("places.connect.controlId")
         }
-        hint="Lowercase letters, digits and hyphens. It cannot be changed later."
+        hint={t("places.connect.idHint")}
         error={identifierError}
       >
         {(control) => (
@@ -220,8 +224,8 @@ function RegisterStep({
       </FormField>
       {pair && (
         <FormField
-          label="Control service identifier"
-          hint="The same rule, and different from the cluster manager's."
+          label={t("places.connect.controlId")}
+          hint={t("places.connect.controlIdHint")}
           error={controlServiceError}
         >
           {(control) => (
@@ -243,11 +247,9 @@ function RegisterStep({
         </FormField>
       )}
       <FormField
-        label="Name"
+        label={t("places.connect.name")}
         hint={
-          pair
-            ? "Optional. What the Operator is called. Defaults to the cluster manager's identifier."
-            : "Optional. Defaults to the identifier."
+          pair ? t("places.connect.nameHintPair") : t("places.connect.nameHint")
         }
         error={nameError}
       >
@@ -262,7 +264,11 @@ function RegisterStep({
           />
         )}
       </FormField>
-      <FormField label="Description" hint="Optional." error={descriptionError}>
+      <FormField
+        label={t("places.connect.description")}
+        hint={t("places.connect.optional")}
+        error={descriptionError}
+      >
         {(control) => (
           <Textarea
             {...control}
@@ -277,10 +283,12 @@ function RegisterStep({
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {t("shared.cancel")}
         </Button>
         <Button type="submit" disabled={!hydrated || pending || invalid}>
-          {pending ? "Registering…" : "Register"}
+          {pending
+            ? t("places.connect.registering")
+            : t("places.connect.submit")}
         </Button>
       </DialogFooter>
     </form>

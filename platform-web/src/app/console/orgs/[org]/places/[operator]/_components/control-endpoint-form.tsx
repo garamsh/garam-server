@@ -12,6 +12,7 @@ import {
   type ControlEndpointState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 const initialState: ControlEndpointState = { status: "idle" };
 
@@ -35,6 +36,7 @@ export function ControlEndpointForm({
     initialState,
   );
   const hydrated = useHydrated();
+  const t = useTranslator();
   const current =
     state.status === "saved" ? state.endpoint : (endpoint ?? null);
   // Held in state so a refused save keeps what was typed: React resets
@@ -46,13 +48,13 @@ export function ControlEndpointForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="operator" value={operator} />
       {current === null ? (
-        <p className="text-muted-foreground">No endpoint.</p>
+        <p className="text-muted-foreground">{t("places.endpoint.none")}</p>
       ) : (
-        <CopyField label="Current endpoint" value={current} />
+        <CopyField label={t("places.endpoint.current")} value={current} />
       )}
       <FormField
-        label="Endpoint"
-        hint="An https address."
+        label={t("places.endpoint.label")}
+        hint={t("places.endpoint.hint")}
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -75,7 +77,7 @@ export function ControlEndpointForm({
           value="set"
           disabled={!hydrated || pending}
         >
-          Save endpoint
+          {t("places.endpoint.save")}
         </Button>
         {current !== null && (
           <Button
@@ -85,7 +87,7 @@ export function ControlEndpointForm({
             variant="outline"
             disabled={!hydrated || pending}
           >
-            Clear endpoint
+            {t("places.endpoint.clear")}
           </Button>
         )}
         {state.status === "saved" && (
@@ -94,7 +96,9 @@ export function ControlEndpointForm({
             className="flex items-center gap-1 text-muted-foreground"
           >
             <Check aria-hidden className="size-4 text-ok" />
-            {state.endpoint === null ? "Endpoint cleared" : "Endpoint saved"}
+            {state.endpoint === null
+              ? t("places.endpoint.cleared")
+              : t("places.endpoint.saved")}
           </span>
         )}
       </div>

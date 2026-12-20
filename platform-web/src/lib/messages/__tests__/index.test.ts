@@ -27,6 +27,7 @@ const SAME = new Set([
   "sessions.cli",
   "apps.token.urlHint",
   "apps.page.by",
+  "places.op.by",
   "apps.token.originHint",
   // File formats are named as their files are.
   "cowork.export.markdown",

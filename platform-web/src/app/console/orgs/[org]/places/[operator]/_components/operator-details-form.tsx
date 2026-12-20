@@ -12,6 +12,7 @@ import {
   type UpdateOperatorState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { parseOperatorDescription, parseOperatorName } from "@/lib/operator";
 
 const initialState: UpdateOperatorState = { status: "idle" };
@@ -37,6 +38,7 @@ export function OperatorDetailsForm({
     initialState,
   );
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [draftName, setDraftName] = useState(name);
   const [draftDescription, setDraftDescription] = useState(description);
   const parsedName = parseOperatorName(draftName);
@@ -56,7 +58,7 @@ export function OperatorDetailsForm({
     <form action={formAction} className="flex max-w-xl flex-col gap-4">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="operator" value={operator} />
-      <FormField label="Name" error={nameError}>
+      <FormField label={t("places.details.name")} error={nameError}>
         {(control) => (
           <Input
             {...control}
@@ -69,8 +71,8 @@ export function OperatorDetailsForm({
         )}
       </FormField>
       <FormField
-        label="Description"
-        hint="What this operator is for. Optional."
+        label={t("places.details.description")}
+        hint={t("places.details.descriptionHint")}
         error={descriptionError}
       >
         {(control) => (
@@ -94,7 +96,7 @@ export function OperatorDetailsForm({
             parsedDescription.status === "error"
           }
         >
-          {pending ? "Saving…" : "Save"}
+          {pending ? t("places.details.saving") : t("places.details.save")}
         </Button>
         {state.status === "saved" && (
           <span
@@ -102,7 +104,7 @@ export function OperatorDetailsForm({
             className="flex items-center gap-1 text-muted-foreground"
           >
             <Check aria-hidden className="size-4 text-ok" />
-            Saved as {state.name}
+            {t("places.details.saved", { name: state.name })}
           </span>
         )}
       </div>
