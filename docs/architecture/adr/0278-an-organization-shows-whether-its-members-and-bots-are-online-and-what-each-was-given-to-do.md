@@ -1,6 +1,10 @@
 # ADR 0278: An organization shows whether its members and bots are online and what each was given to do
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (decisions 2 and 6: who reports for an active registered bot or moves
+> its work is whoever holds `iam:bot.pc-host` on it, its owner through
+> the bot-owner role, not a comparison with its owner)
 > Date: 2026-12-13
 
 Drafted for #2820, under #2809 and the owner's mockup 8 (`OPeople`). It

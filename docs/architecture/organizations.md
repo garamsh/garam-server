@@ -400,8 +400,10 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 
 - A participant (a member, a bot or an active registered bot) reports
   `online`, `away` or `offline`; a report holds 90 seconds, then the
-  participant is offline. A member reports for themselves and for the
-  active registered bots they own, and for no one else. An active
+  participant is offline. A member reports for themselves and for an
+  active registered bot they hold `iam:bot.pc-host` on, which its owner
+  holds through the bot-owner role, and for no one else
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
   which the desktop does every 30 seconds while it runs the bot. A
@@ -413,7 +415,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   and a participant who left is not.
 - A work item has an assignee, a title, an optional place, a state
   (`working`, `waiting`, `done`) and who gave it. Any member gives work
-  to a participant; the assignee, the giver and a bot's owner move it.
+  to a participant; the assignee, the giver and a holder of
+  `iam:bot.pc-host` on an assignee bot (its owner) move it.
 - An organization lists what happened in it beyond the audit: a member
   who joined, an invitation accepted, a registered bot registered or
   ended, and mail sent, newest first, read off the tables that hold them

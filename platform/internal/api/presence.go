@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // WithPresence gives the server the store of the organizations'
@@ -72,7 +73,8 @@ func (s *Server) ListPresence(w http.ResponseWriter, r *http.Request, orgSlug ap
 	writeJSON(w, http.StatusOK, out)
 }
 
-// ReportPresence keeps the caller's status, or that of a bot they own.
+// ReportPresence keeps the caller's status, or that of a registered bot
+// the caller runs, which the policy service decides (ADR-0351).
 func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	c, err := s.presenceCall(r, orgSlug, org.ActionPresenceReport)
 	if err != nil {
@@ -91,12 +93,12 @@ func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 	}
 	who := c.user.GRN.String()
 	if body.Who != nil && *body.Who != who {
-		owner, ok, err := s.presences.BotOwner(r.Context(), c.org, *body.Who)
+		hosts, err := s.hostsBot(r, c, *body.Who)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		if !ok || owner != who {
+		if !hosts {
 			writeError(w, presence.ErrParticipant)
 			return
 		}
@@ -133,7 +135,7 @@ func (s *Server) ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	o := orgGRN(orgSlug)
-	if _, ok, err := s.presences.BotOwner(r.Context(), o, held.String()); err != nil {
+	if ok, err := s.presences.ActiveBot(r.Context(), o, held.String()); err != nil {
 		writeError(w, err)
 		return
 	} else if !ok {
@@ -240,12 +242,12 @@ func (s *Server) ChangeWorkItem(w http.ResponseWriter, r *http.Request, orgSlug 
 	}
 	me := c.user.GRN.String()
 	if item.Assignee != me && item.GivenBy != me {
-		owner, ok, err := s.presences.BotOwner(r.Context(), c.org, item.Assignee)
+		hosts, err := s.hostsBot(r, c, item.Assignee)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		if !ok || owner != me {
+		if !hosts {
 			writeError(w, presence.ErrNoItem)
 			return
 		}
@@ -256,4 +258,21 @@ func (s *Server) ChangeWorkItem(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	writeJSON(w, http.StatusOK, workItemToAPI(item))
+}
+
+// hostsBot answers whether who is an active registered bot of the
+// caller's organization that the policy service lets the caller run,
+// iam:bot.pc-host on it: whoever runs a bot on their PC reports its
+// presence and moves its work. The bot's owner holds that through the
+// owner role on it, and no ownership is compared here (ADR-0351).
+func (s *Server) hostsBot(r *http.Request, c *caller, who string) (bool, error) {
+	active, err := s.presences.ActiveBot(r.Context(), c.org, who)
+	if err != nil || !active {
+		return false, err
+	}
+	bot, err := grn.Parse(who)
+	if err != nil {
+		return false, nil
+	}
+	return s.allows(r, c, bot, org.ActionBotPcHost)
 }

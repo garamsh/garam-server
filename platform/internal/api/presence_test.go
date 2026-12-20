@@ -20,12 +20,12 @@ import (
 )
 
 // memoryPresence holds what the Postgres store holds, in the same
-// terms: a participant, a bot's owner, a report and a work item belong
-// to one organization. The store's own contract against Postgres is
+// terms: a participant, an active registered bot, a report and a work
+// item belong to one organization. The store's own contract against Postgres is
 // held by the integration suite.
 type memoryPresence struct {
 	participants map[grn.GRN]map[string]bool
-	botOwners    map[grn.GRN]map[string]string
+	activeBots   map[grn.GRN]map[string]bool
 	entries      map[grn.GRN]map[string]presence.Entry
 	items        map[grn.GRN][]presence.Item
 	refused      int // reports the write floor turned away
@@ -35,9 +35,8 @@ func (m *memoryPresence) Participant(_ context.Context, o grn.GRN, who string) (
 	return m.participants[o][who], nil
 }
 
-func (m *memoryPresence) BotOwner(_ context.Context, o grn.GRN, who string) (string, bool, error) {
-	owner, ok := m.botOwners[o][who]
-	return owner, ok, nil
+func (m *memoryPresence) ActiveBot(_ context.Context, o grn.GRN, who string) (bool, error) {
+	return m.activeBots[o][who], nil
 }
 
 func (m *memoryPresence) Report(_ context.Context, o grn.GRN, who string, s presence.Status, now time.Time) error {
@@ -112,6 +111,9 @@ type presenceFixture struct {
 	*registrationFixture
 	store *memoryPresence
 	bot   string
+	// hosts is who the policy service lets run each bot of the store,
+	// iam:bot.pc-host on it: the link the platform writes for its owner.
+	hosts map[grn.GRN]grn.GRN
 }
 
 func newPresenceFixture(t *testing.T) *presenceFixture {
@@ -124,9 +126,9 @@ func newPresenceFixture(t *testing.T) *presenceFixture {
 			userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true,
 			userGRNOf("reader-sub").String(): true, bot: true,
 		}},
-		botOwners: map[grn.GRN]map[string]string{o: {bot: userGRNOf("member-sub").String()}},
-		entries:   map[grn.GRN]map[string]presence.Entry{},
-		items:     map[grn.GRN][]presence.Item{},
+		activeBots: map[grn.GRN]map[string]bool{o: {bot: true}},
+		entries:    map[grn.GRN]map[string]presence.Entry{},
+		items:      map[grn.GRN][]presence.Item{},
 	}
 	f.server.WithPresence(store)
 	for _, sub := range []string{"admin-sub", "member-sub", "reader-sub"} {
@@ -134,8 +136,14 @@ func newPresenceFixture(t *testing.T) *presenceFixture {
 			f.allowed[permission{userGRNOf(sub), a}] = true
 		}
 	}
-	f.answers(func(q policydecision.Question) (bool, error) { return f.allowed[permission{q.Subject, q.Action}], nil })
-	return &presenceFixture{registrationFixture: f, store: store, bot: bot}
+	p := &presenceFixture{
+		registrationFixture: f, store: store, bot: bot,
+		hosts: map[grn.GRN]grn.GRN{mustGRN(t, bot): userGRNOf("member-sub")},
+	}
+	f.grants = func(q policydecision.Question) bool {
+		return q.Action == org.ActionBotPcHost && p.hosts[q.Resource] == q.Subject
+	}
+	return p
 }
 
 func (f *presenceFixture) statuses(t *testing.T, who *http.Cookie, path string) map[string]apigen.PresenceStatus {
@@ -185,6 +193,32 @@ func TestPresence_AMemberReportsForTheirOwnBotAndNoOneElses(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.path("/presence"), body, f.admin).Code, "an administrator does not report for another's bot")
 	other := `{"status":"online","who":"` + userGRNOf("admin-sub").String() + `"}`
 	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.path("/presence"), other, f.member).Code, "nor for a person")
+}
+
+func TestPresence_ThePolicyDecidesWhoActsForABotNotItsOwnership(t *testing.T) {
+	f := newPresenceFixture(t)
+	bot := mustGRN(t, f.bot)
+	report := `{"status":"online","who":"` + f.bot + `"}`
+	rec := f.do(t, "POST", f.path("/work-items"), `{"assignee":"`+f.bot+`","title":"t"}`, f.admin)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	item := f.path("/work-items/" + decodeBody[apigen.WorkItem](t, rec).Id)
+
+	// The policy service no longer lets the owner run the bot: the
+	// owner neither reports for it nor moves its work.
+	delete(f.hosts, bot)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.path("/presence"), report, f.member).Code)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PATCH", item, `{"state":"waiting"}`, f.member).Code)
+
+	// It lets another member run it, who owns nothing: they do both.
+	f.hosts[bot] = userGRNOf("reader-sub")
+	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), report, f.reader).Code)
+	assert.Equal(t, http.StatusOK, f.do(t, "PATCH", item, `{"state":"waiting"}`, f.reader).Code)
+
+	// A grant on a bot that is not an active registered bot reaches
+	// nothing: the store answers which bots there are.
+	delete(f.store.activeBots[orgGRNOf(f.slug)], f.bot)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.path("/presence"), report, f.reader).Code)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PATCH", item, `{"state":"done"}`, f.reader).Code)
 }
 
 func TestPresence_OnlyAMemberWithTheActionReadsAndReports(t *testing.T) {
@@ -352,7 +386,7 @@ func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.
 	bot, token := f.activeBot(t)
 	o := orgGRNOf(f.slug)
 	f.store.participants[o][bot.Grn] = true
-	f.store.botOwners[o][bot.Grn] = userGRNOf("member-sub").String()
+	f.store.activeBots[o][bot.Grn] = true
 	path := f.botPath(bot, "/presence")
 
 	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
@@ -369,7 +403,7 @@ func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.
 
 	// A registration that is no longer active is not found, whatever
 	// the credential still says.
-	delete(f.store.botOwners[o], bot.Grn)
+	delete(f.store.activeBots[o], bot.Grn)
 	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
 }
 
@@ -378,7 +412,7 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	bot, token := f.activeBot(t)
 	o := orgGRNOf(f.slug)
 	f.store.participants[o][bot.Grn] = true
-	f.store.botOwners[o][bot.Grn] = userGRNOf("member-sub").String()
+	f.store.activeBots[o][bot.Grn] = true
 
 	// A second active bot of the same organization, with its own credential.
 	other := f.request(t, strings.Replace(offerBody, "Reviewer", "Auditor", 1))
@@ -387,7 +421,7 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	otherToken := decodeBody[apigen.RegisteredBotCredential](t, rec).Token
 	f.store.participants[o][other.Grn] = true
-	f.store.botOwners[o][other.Grn] = userGRNOf("member-sub").String()
+	f.store.activeBots[o][other.Grn] = true
 
 	body := `{"status":"online"}`
 	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "PUT", f.botPath(bot, "/presence"), body, otherToken).Code,

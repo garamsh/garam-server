@@ -336,6 +336,9 @@ type registrationFixture struct {
 	reader, nobody *http.Cookie
 	// probe, where set, answers the questions nobody acts on.
 	probe func(policydecision.Question) bool
+	// grants, when set, allows a question beyond allowed and the owner
+	// role: a fixture built on this one grants through it.
+	grants func(policydecision.Question) bool
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -362,7 +365,7 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		if q.Probe && r.probe != nil {
 			return r.probe(q), nil
 		}
-		if r.ownerRole(q) {
+		if r.ownerRole(q) || (r.grants != nil && r.grants(q)) {
 			return true, nil
 		}
 		return allowed[permission{q.Subject, q.Action}], nil

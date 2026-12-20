@@ -130,9 +130,10 @@ type Store interface {
 	// Participant answers whether who is a member, a bot or an active
 	// registered bot of the organization.
 	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)
-	// BotOwner answers the member who owns the active registered bot who
-	// of the organization, and false when who is not one.
-	BotOwner(ctx context.Context, org grn.GRN, who string) (string, bool, error)
+	// ActiveBot answers whether who is an active registered bot of the
+	// organization. Who may act for it is the policy service's to
+	// decide, not this store's (ADR-0351).
+	ActiveBot(ctx context.Context, org grn.GRN, who string) (bool, error)
 	// Report keeps who's status as seen at now, unless a write of the
 	// same status is under MinGap old or a change of status under
 	// MinChangeGap.

@@ -19,7 +19,7 @@ bot and who may stop it, nothing more.
 
 ## Context
 
-Before this record, two paths decided outside the policy service by
+Before this record, three paths decided outside the policy service by
 comparing a request's subject to a stored owner.
 
 - **Registration.** `ownedRegistration` in
@@ -32,6 +32,11 @@ comparing a request's subject to a stored owner.
 - **Cowork memory.** `memoryCall` in `cowork_bot.go` let a bot's owner
   read the bot's memory (ADR-0295 decision 4) by checking the
   registration's owner.
+- **Presence and work.** `ReportPresence` and `ChangeWorkItem` in
+  `presence.go` let a member report for an active registered bot, or
+  move a work item assigned to it, when the presence store's
+  `BotOwner` named them (ADR-0278 decisions 2 and 6, ADR-0279 decision
+  4).
 
 The policy service held the other half. Four system policies permitted
 an `Iam::Bot` what no role gave it:
@@ -110,8 +115,13 @@ The coordinator settled two questions for this change:
    - asks `bot.register` on the bot for reading and ending a
      registration
    - asks `bot.watch` on the bot for reading its memory
+   - asks `bot.pc-host` on the bot for reporting its presence and for
+     moving a work item assigned to it: whoever runs the bot on their PC
+     answers for it, and the owner holds that through the owner role
 
-   The registration store's queries no longer take an owner. A refusal
+   The registration store's queries no longer take an owner, and the
+   presence store answers only whether a GRN is an active registered
+   bot (`ActiveBot`). A refusal
    answers not found, as a row outside the subject's reach did before.
    The bot itself still writes its own memory: that is the subject
    being the resource, not ownership. Ownership stays on the row, and
@@ -123,6 +133,14 @@ The coordinator settled two questions for this change:
    everything a worker does. This replaces ADR-0309 decision 1's
    deletion of a bot that is not active. Its team and project parents
    still come only from active membership.
+
+   A requested, invited or ended registration is therefore an
+   `Iam::Bot` whose parents are its `Iam::Org` and `Iam::OrgMembers`.
+   Tenant isolation admits it as a principal of its organization. What
+   it is allowed is whatever reaches every member of `Iam::OrgMembers`
+   without a link: no role does, and an organization `permit` written
+   for `principal in Iam::OrgMembers` would. An organization that
+   writes such a permit grants it to these bots too.
 5. **The links travel as one outbox mark per bot.** The mark kind is
    `Iam::BotLink`, and its id is the bot's GRN. `policy_bot_link_state`
    answers whether the bot holds a worker link and who its owner is.
@@ -135,6 +153,25 @@ The coordinator settled two questions for this change:
    its worker link.
 6. **The four bot-only system permits are deleted.** The system tier
    holds 13 policies and 8 templates.
+
+### Rolling back
+
+Migration 000166's down removes the mark kind, its triggers and its
+marks, and leaves the worker and owner links in the policy service.
+An older policy service does not know the worker role or the bot
+scope, so it cannot read those link policies. The order is therefore:
+
+1. Roll the platform back, running 000166's down with the binary that
+   holds it. The links stay, and the current policy service goes on
+   deciding with them, so bots keep working.
+2. Delete the link policies from the policy service's store: the rows
+   of `policies` whose `grn` ends in `/iam/policy/link-worker-…` or
+   `/iam/policy/link-bot-owner-…` (their `policy_versions` go with
+   them). From here
+   until step 3 a bot is refused what the worker role held, and an
+   owner what the bot-owner role held.
+3. Roll the policy service back to a version that holds the four
+   `bot-*` system permits.
 
 ## Rejected alternatives
 
@@ -160,8 +197,8 @@ The coordinator settled two questions for this change:
 ## Consequences
 
 - The completion check of #3155 holds: `owner` appears in
-  `cowork_bot.go` and `registration.go` only as data and in comments,
-  never in a decision.
+  `cowork_bot.go`, `registration.go` and `presence.go` only as data and
+  in comments, never in a decision.
 - What a bot can do is unchanged. What an owner can do is unchanged:
   read memory, revise the SOUL, set isolation, issue the credential,
   read and end the registration. Both are now roles that an access
@@ -182,6 +219,8 @@ The coordinator settled two questions for this change:
   - ADR-0295 decisions 3 and 4: the bot's documents permit is now the
     worker role, and the owner's memory read is `bot.watch` through the
     bot-owner role.
+  - ADR-0278 decisions 2 and 6, and ADR-0279 decision 4: reporting for
+    a registered bot and moving its work ask `bot.pc-host` on it.
   - ADR-0309 decision 1: a registered bot is an entity in every state.
 
 ## Signs the decision was wrong

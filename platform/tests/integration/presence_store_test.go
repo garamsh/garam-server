@@ -14,8 +14,8 @@ import (
 
 // TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema holds ADR-0278
 // against the schema: a report is the participant's last, a participant
-// the organization no longer has is not listed, a bot's owner is read
-// only for an active registration, and one organization's participants
+// the organization no longer has is not listed, a registered bot is
+// one only while active, and one organization's participants
 // and work items are none of another's.
 func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
@@ -31,14 +31,13 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	owner, ok, err := store.BotOwner(ctx, w.org, bot)
+	ok, err := store.ActiveBot(ctx, w.org, bot)
 	require.NoError(t, err)
 	assert.True(t, ok)
-	assert.Equal(t, ada, owner)
-	_, ok, err = store.BotOwner(ctx, w.org, ended)
+	ok, err = store.ActiveBot(ctx, w.org, ended)
 	require.NoError(t, err)
-	assert.False(t, ok, "an ended registration has no owner to report for it")
-	_, ok, err = store.BotOwner(ctx, other, bot)
+	assert.False(t, ok, "an ended registration is no bot to report for")
+	ok, err = store.ActiveBot(ctx, other, bot)
 	require.NoError(t, err)
 	assert.False(t, ok, "another organization holds none of this one's bots")
 
