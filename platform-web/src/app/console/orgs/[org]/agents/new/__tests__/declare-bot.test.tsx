@@ -130,6 +130,12 @@ describe("declaring an organization's bot", () => {
               auth: "apiKey",
               paidKeys: true,
             },
+            workspaces: [
+              {
+                name: "main",
+                template: { class: "standard", lifetime: "Bot" },
+              },
+            ],
           },
         },
       },
@@ -172,6 +178,12 @@ describe("declaring an organization's bot", () => {
           spec: {
             persona: { role: "Pairs with a person" },
             agent: { harness: "claude-code", auth: "subscription" },
+            workspaces: [
+              {
+                name: "main",
+                template: { class: "standard", lifetime: "Bot" },
+              },
+            ],
           },
         }),
       },
@@ -301,6 +313,12 @@ describe("declaring an organization's bot", () => {
               auth: "apiKey",
               paidKeys: true,
             },
+            workspaces: [
+              {
+                name: "main",
+                template: { class: "standard", lifetime: "Bot" },
+              },
+            ],
           },
         }),
       },
@@ -357,5 +375,42 @@ describe("the new bot page on a cluster that hosts bots", () => {
 
     expect(screen.getByRole("list", { name: "New bot steps" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Create bot" })).toBeNull();
+  });
+
+  it("names the class the person picked where the cluster reported several", async () => {
+    const sent = recordDeclarations();
+    const user = userEvent.setup();
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        routes={[claude]}
+        classes={{ "garam-bot-connector/i-default": ["large", "standard"] }}
+      />,
+    );
+    const form = within(container);
+
+    const picker = form.getByLabelText(/Workspace class/);
+    expect(picker).toHaveValue("standard");
+    await user.selectOptions(picker, "large");
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
+    await enter(user, form.getByLabelText("Name"), "helper");
+    await enter(user, form.getByLabelText("Role"), "Answers questions");
+    await user.click(form.getByRole("button", { name: "Create bot" }));
+
+    expect(await form.findByRole("status")).toHaveTextContent(
+      "helper is created.",
+    );
+    expect(sent).toMatchObject([
+      {
+        object: {
+          spec: {
+            workspaces: [
+              { name: "main", template: { class: "large", lifetime: "Bot" } },
+            ],
+          },
+        },
+      },
+    ]);
   });
 });

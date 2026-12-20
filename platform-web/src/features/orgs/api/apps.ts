@@ -280,3 +280,35 @@ export function lookupInstanceReport(
     })),
   );
 }
+
+/**
+ * The names of the WorkspaceClasses an instance's latest report holds,
+ * sorted and each once, whichever namespace holds it. A Bot names its
+ * workspace's class by name (garam-bot declaration v1alpha1).
+ */
+export function lookupWorkspaceClasses(
+  org: string,
+  installation: string,
+  instance: string,
+): Promise<RefusableRead<string[]>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      reportPath(org, installation, instance),
+      z.object({
+        report: z
+          .object({
+            objects: z.array(z.object({ kind: z.string(), name: z.string() })),
+          })
+          .nullable(),
+      }),
+    ).then(({ report }) =>
+      [
+        ...new Set(
+          (report?.objects ?? [])
+            .filter((o) => o.kind === "WorkspaceClass")
+            .map((o) => o.name),
+        ),
+      ].sort(),
+    ),
+  );
+}

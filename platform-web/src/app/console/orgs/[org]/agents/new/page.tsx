@@ -14,6 +14,7 @@ import {
   listHostedOperators,
   listModelRoutes,
   lookupBotPlaces,
+  lookupWorkspaceClasses,
   type HostedOperator,
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
@@ -43,7 +44,8 @@ type Params = { params: Promise<{ org: string }> };
  *
  * - where a cluster of it hosts bots, the bot is declared there
  *   (garam-bot ADR 0097 decision 4), on the model routes that cluster
- *   reported (garam ADR-0341);
+ *   reported (garam ADR-0341), with a workspace of a WorkspaceClass
+ *   that cluster reported;
  * - else, where it registered an operator, a control service creates
  *   it from a published template (#1170), and the wizard says why one
  *   cannot where none can;
@@ -83,7 +85,22 @@ export default async function NewAgentPage({ params }: Params) {
     places.data.length > 0 &&
     permissions.get("create") !== "denied"
   ) {
-    const routes = await listModelRoutes(org);
+    const [routes, classes] = await Promise.all([
+      listModelRoutes(org),
+      Promise.all(
+        places.data.map(async (place) => {
+          const read = await lookupWorkspaceClasses(
+            org,
+            place.installation,
+            place.instance,
+          );
+          return [
+            `${place.installation}/${place.instance}`,
+            read.status === "ok" ? read.data : [],
+          ] as const;
+        }),
+      ),
+    ]);
     return (
       <div className="flex flex-col gap-6">
         {header}
@@ -91,6 +108,7 @@ export default async function NewAgentPage({ params }: Params) {
           org={org}
           places={places.data}
           routes={routes.status === "ok" ? routes.data : null}
+          classes={Object.fromEntries(classes)}
         />
       </div>
     );
