@@ -155,7 +155,9 @@ type RegistrationRequest struct {
 
 // Report defines model for Report.
 type Report struct {
-	Connector struct {
+	// Capabilities The capabilities the cluster's sandbox implementation announces on its RuntimeClass, each as announced, `<name>/v<N>` with a lower-case kebab-case name and a whole version from 1 (REP-16, release 0.16.0), one entry for each name and version. Absent where the client could not read the announcement; a server then does not know what the cluster can do. Empty where the cluster announces none, which is the basic functions alone.
+	Capabilities *[]string `json:"capabilities,omitempty"`
+	Connector    struct {
 		// ClaimedElsewhere Watched namespaces with no claim, or a claim naming another release (CLAIM-2).
 		ClaimedElsewhere *[]string `json:"claimedElsewhere,omitempty"`
 
