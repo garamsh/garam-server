@@ -78,7 +78,7 @@ describe("Home", () => {
     await renderServerComponent(HomePage(params("acme")));
 
     const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(needs).toHaveTextContent("Nothing is waiting on you yet.");
+    expect(needs).toHaveTextContent("Start here");
     expect(
       within(needs).getByRole("link", { name: "New bot" }),
     ).toHaveAttribute("href", "/console/orgs/acme/agents/new");

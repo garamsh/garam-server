@@ -6,7 +6,7 @@ export const homeKo: Record<keyof typeof homeEn, string> = {
   "home.subject": "이 조직",
   "home.needs.title": "당신의 차례",
   "home.needs.empty": "당신에게 맡겨진 일과 요청받은 검토가 여기에 나타납니다.",
-  "home.start.lead": "아직 기다리는 일이 없습니다. 여기서 시작하세요:",
+  "home.start.lead": "여기서 시작하세요",
   "home.groups.title": "내 그룹",
   "home.groups.subject": "내 그룹",
   "home.groups.refused": "이 조직의 그룹",

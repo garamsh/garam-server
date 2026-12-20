@@ -5,7 +5,7 @@ export const homeEn = {
   "home.needs.title": "Needs you",
   "home.needs.empty":
     "Work handed to you and reviews you are asked for land here.",
-  "home.start.lead": "Nothing is waiting on you yet. Start here:",
+  "home.start.lead": "Start here",
   "home.groups.title": "Your groups",
   "home.groups.subject": "your groups",
   "home.groups.refused": "this organization's groups",
