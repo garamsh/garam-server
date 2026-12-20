@@ -6,12 +6,12 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261221043819-9daafb46a85c
-	github.com/garamsh/garam/bot/api v0.21.1-0.20261220150554-d42129a796c3
-	github.com/garamsh/garam/lib/errorx v0.0.0-20261220150554-d42129a796c3
-	github.com/garamsh/garam/lib/grn v0.0.0-20261220150554-d42129a796c3
-	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261220150554-d42129a796c3
-	github.com/garamsh/garam/lib/tracing v0.0.0-20261220150554-d42129a796c3
+	github.com/garamsh/garam/api v0.0.0-20261221051217-617e63a7af25
+	github.com/garamsh/garam/bot/api v0.21.1-0.20261221051217-617e63a7af25
+	github.com/garamsh/garam/lib/errorx v0.0.0-20261221051217-617e63a7af25
+	github.com/garamsh/garam/lib/grn v0.0.0-20261221051217-617e63a7af25
+	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221051217-617e63a7af25
+	github.com/garamsh/garam/lib/tracing v0.0.0-20261221051217-617e63a7af25
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
@@ -98,9 +98,9 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20261220150554-d42129a796c3 // indirect
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261220150554-d42129a796c3 // indirect
-	github.com/garamsh/garam/lib/session v0.0.0-20261220150554-d42129a796c3 // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261221051217-617e63a7af25 // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261221051217-617e63a7af25 // indirect
+	github.com/garamsh/garam/lib/session v0.0.0-20261221051217-617e63a7af25 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
