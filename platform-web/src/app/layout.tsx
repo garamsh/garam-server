@@ -11,6 +11,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
+import { ThemeKeeper } from "@/components/theme-keeper";
 import "@garam/design/styles/globals.css";
 
 // `--font-geist-mono` is the variable the theme block in globals.css
@@ -49,6 +50,7 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">
+        <ThemeKeeper />
         <LocaleProvider locale={locale}>{children}</LocaleProvider>
       </body>
     </html>

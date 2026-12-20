@@ -137,28 +137,35 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     ...(kind === "people" ? [] : bots),
   ];
 
+  // A directory of one kind has nothing to narrow to, unless the
+  // address already chose one.
+  const narrows = kind !== "all" || (persons.length > 0 && bots.length > 0);
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("people.title")} count={shown.length} />
-      <nav aria-label={t("people.kinds")} className="flex gap-1">
-        {KINDS.map((name) => (
-          <Link
-            key={name}
-            href={
-              name === "all"
-                ? orgHref(org, "people")
-                : `${orgHref(org, "people")}?kind=${name}`
-            }
-            aria-current={name === kind ? "page" : undefined}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-              name === kind && "bg-accent font-medium",
-            )}
-          >
-            {t(`people.kind.${name}`)}
-          </Link>
-        ))}
-      </nav>
+      {narrows && (
+        <nav aria-label={t("people.kinds")} className="flex gap-1">
+          {KINDS.map((name) => (
+            <Link
+              key={name}
+              href={
+                name === "all"
+                  ? orgHref(org, "people")
+                  : `${orgHref(org, "people")}?kind=${name}`
+              }
+              // The kind chosen, not the page: the menu marks the page.
+              aria-current={name === kind ? "true" : undefined}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+                name === kind && "bg-accent font-medium",
+              )}
+            >
+              {t(`people.kind.${name}`)}
+            </Link>
+          ))}
+        </nav>
+      )}
       {kind !== "people" &&
         (agents.status !== "ok" || registered.status !== "ok") && (
           <Banner

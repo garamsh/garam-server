@@ -19,7 +19,10 @@ export function Section({
 }: {
   title: string;
   description?: string;
-  /** Omitted when the list could not be read, so no count is guessed. */
+  /**
+   * Omitted when the list could not be read, so no count is guessed;
+   * none is shown at zero, which the part says itself.
+   */
   count?: number;
   /** A link at the end of the heading's row, such as to the whole list. */
   action?: React.ReactNode;
@@ -40,7 +43,7 @@ export function Section({
             className="flex items-baseline gap-2 text-base font-semibold"
           >
             {title}
-            {count !== undefined && (
+            {count !== undefined && count > 0 && (
               <span className="text-sm font-normal text-muted-foreground tabular-nums">
                 {count}
               </span>

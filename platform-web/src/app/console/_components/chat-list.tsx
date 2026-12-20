@@ -73,9 +73,6 @@ export function ChatList({
         currentWith={current}
         onNavigate={onNavigate}
       />
-      {rows.length === 0 && (
-        <p className="px-3 text-sm text-muted-foreground">{t("chat.empty")}</p>
-      )}
       {next && (
         <Button
           type="button"

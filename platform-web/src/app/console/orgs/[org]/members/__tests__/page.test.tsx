@@ -322,6 +322,26 @@ describe("members", () => {
     ]);
   });
 
+  it("offers the group filter only where the organization has a group", () => {
+    const list = (teams: MemberFilters["teams"]) => (
+      <TooltipProvider>
+        <MemberList
+          org="acme"
+          kind="person"
+          rows={[ALICE_ROW, BOB_ROW]}
+          filters={{ ...FILTERS, teams }}
+          teamChoices={[]}
+          empty={null}
+        />
+      </TooltipProvider>
+    );
+    const { rerender } = render(list([]));
+    expect(screen.queryByRole("combobox", { name: "Group" })).toBeNull();
+
+    rerender(list([{ value: "eng", label: "Engineering" }]));
+    expect(screen.getByRole("combobox", { name: "Group" })).toBeInTheDocument();
+  });
+
   it("offers no team the server denies adding to", async () => {
     server.use(
       answerPermissionChecks((action) =>

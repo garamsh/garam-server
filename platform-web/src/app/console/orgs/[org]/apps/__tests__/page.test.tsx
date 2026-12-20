@@ -31,14 +31,15 @@ function rowOf(name: string) {
 }
 
 describe("apps list", () => {
-  it("lists each app by name with its slug, and prints no GRN", async () => {
+  it("lists each app by name with its slug where the name does not say it, and prints no GRN", async () => {
     const { container } = await renderPage();
 
     expect(
       screen.getByRole("heading", { level: 1, name: /Apps/ }),
     ).toHaveTextContent("Apps2");
     expect(rowOf("Bot connector")).toHaveTextContent("garam-bot-connector");
-    expect(rowOf("Deploy helper")).toHaveTextContent("deploy-helper");
+    // "Deploy helper" already reads as deploy-helper.
+    expect(rowOf("Deploy helper")).not.toHaveTextContent("deploy-helper");
     expect(container.textContent).not.toContain("grn:");
   });
 

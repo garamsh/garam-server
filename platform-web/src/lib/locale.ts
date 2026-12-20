@@ -5,6 +5,9 @@ export type Locale = (typeof LOCALES)[number];
 /** The cookie holding the language a person chose. */
 export const LOCALE_COOKIE = "garam-locale";
 
+/** The choice that leaves the language to the browser: no cookie. */
+export const LOCALE_SYSTEM = "system";
+
 /** Whether a value is one of the languages the console speaks. */
 export function isLocale(value: string | null | undefined): value is Locale {
   return LOCALES.some((locale) => locale === value);

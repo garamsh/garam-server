@@ -55,26 +55,41 @@ export default async function RegisteredBotsPage({ params }: Params) {
       description={t("registeredBots.description")}
       count={active.length}
     >
-      <Section title={t("registeredBots.active")} count={active.length} region>
-        <RegisteredBotTable
-          org={org}
-          bots={active}
-          locale={locale}
-
-          label={t("registeredBots.active")}
-          empty={t("registeredBots.none")}
-        />
-      </Section>
-      <Section title={t("registeredBots.requests")} count={open.length} region>
-        <RegisteredBotTable
-          org={org}
-          bots={open}
-          locale={locale}
-
-          label={t("registeredBots.requests")}
-          empty={t("registeredBots.noneOpen")}
-        />
-      </Section>
+      {active.length === 0 && open.length === 0 && (
+        <p className="text-muted-foreground">{t("registeredBots.none")}</p>
+      )}
+      {/* What waits for an administrator comes first; a part with
+          nothing in it is left out. */}
+      {open.length > 0 && (
+        <Section
+          title={t("registeredBots.requests")}
+          count={open.length}
+          region
+        >
+          <RegisteredBotTable
+            org={org}
+            bots={open}
+            locale={locale}
+            label={t("registeredBots.requests")}
+            empty={t("registeredBots.noneOpen")}
+          />
+        </Section>
+      )}
+      {active.length > 0 && (
+        <Section
+          title={t("registeredBots.active")}
+          count={active.length}
+          region
+        >
+          <RegisteredBotTable
+            org={org}
+            bots={active}
+            locale={locale}
+            label={t("registeredBots.active")}
+            empty={t("registeredBots.none")}
+          />
+        </Section>
+      )}
     </ListPage>
   );
 }

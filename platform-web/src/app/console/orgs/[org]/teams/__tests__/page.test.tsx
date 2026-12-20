@@ -59,10 +59,10 @@ describe("teams section", () => {
 
     await renderServerComponent(TeamsPage(params("acme")));
 
-    expect(screen.getByText("No groups")).toBeInTheDocument();
-    // One line and the page's action, the header's repeated (ADR-0116).
+    expect(screen.getByText("No group yet.")).toBeInTheDocument();
+    // One line and the page's action, once: the empty state holds it.
     expect(screen.getAllByRole("link", { name: "Create group" })).toHaveLength(
-      2,
+      1,
     );
   });
 
@@ -99,7 +99,7 @@ describe("teams section", () => {
       // Presence: the notice goes on to say where access comes from.
       /^You can't view this organization's groups/,
     );
-    expect(screen.queryByText("No groups")).not.toBeInTheDocument();
+    expect(screen.queryByText("No group yet.")).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
     ).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe("teams section", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No groups")).not.toBeInTheDocument();
+    expect(screen.queryByText("No group yet.")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable when a dependency garam needs is down", async () => {

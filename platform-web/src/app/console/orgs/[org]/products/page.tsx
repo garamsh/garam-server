@@ -73,13 +73,17 @@ export default async function ProductsPage({ params }: Params) {
       />
     );
 
+  // With no product yet, the page is its first step alone: making one,
+  // with no order limits over products that do not exist.
+  const none = products.status === "ok" && products.data.length === 0;
+
   return (
     <ListPage
       title={t("products.title")}
       count={products.status === "ok" ? products.data.length : undefined}
-      primaryAction={make}
+      primaryAction={!none && make}
     >
-      {limits.status === "ok" && (
+      {limits.status === "ok" && !none && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
             <p
@@ -143,7 +147,7 @@ export default async function ProductsPage({ params }: Params) {
       {products.status === "forbidden" ? (
         <RefusedRead subject={t("products.subject")} />
       ) : products.data.length === 0 ? (
-        <EmptyState icon={Package} title={t("products.empty")} />
+        <EmptyState icon={Package} title={t("products.empty")} action={make} />
       ) : (
         <ul className="flex flex-col divide-y rounded-md border">
           {products.data.map((product) => (

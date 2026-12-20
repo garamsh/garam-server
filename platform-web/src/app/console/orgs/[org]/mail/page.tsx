@@ -57,11 +57,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     ? `${base}?${new URLSearchParams({ page: read.data.nextPageToken })}`
     : undefined;
   return (
-    <ListPage
-      title={t("orgMail.title")}
-      description={t("orgMail.description")}
-      count={mail.length}
-    >
+    <ListPage title={t("orgMail.title")} count={mail.length}>
       {mail.length === 0 ? (
         <p role="note" className="text-muted-foreground">
           {t("orgMail.none")}

@@ -284,7 +284,7 @@ async function createInvitationLink(page: Page, orgSlug: string) {
   await dialog.getByRole("button", { name: "Create invitation" }).click();
 
   const link = page
-    .getByRole("alertdialog", { name: "Invitation link" })
+    .getByRole("dialog", { name: "Invitation link" })
     .locator("pre");
   await expect(link).toBeVisible();
   return (await link.textContent()) ?? "";

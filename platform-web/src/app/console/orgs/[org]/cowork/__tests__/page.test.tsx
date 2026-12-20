@@ -194,8 +194,10 @@ describe("the organization's Cowork", () => {
       }),
     );
 
-    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
-    expect(screen.getByText("Items: 2")).toBeInTheDocument();
+    // The count sits beside the title rather than in a sentence.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /^Acme\s*2$/,
+    );
     expect(screen.getByRole("link", { name: /garam release/ })).toHaveAttribute(
       "href",
       "/console/orgs/acme/cowork/n-release",
@@ -204,7 +206,7 @@ describe("the organization's Cowork", () => {
     expect(screen.queryByText(".trash")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cards" })).toHaveAttribute(
       "aria-current",
-      "page",
+      "true",
     );
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
   });
@@ -221,12 +223,10 @@ describe("the organization's Cowork", () => {
       }),
     );
 
-    expect(
-      screen.getByRole("heading", { name: "Meetings" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Items: 1 · new items are Chat room"),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /^Meetings\s*1$/,
+    );
+    expect(screen.getByText("New items are Chat room")).toBeInTheDocument();
     const table = screen.getByRole("table");
     expect(
       within(table).getByRole("columnheader", { name: "Status" }),
@@ -451,6 +451,8 @@ describe("the organization's Cowork", () => {
     expect(
       screen.getByRole("button", { name: "첫 항목 만들기" }),
     ).toBeInTheDocument();
+    // Nothing to view, so no way to view it.
+    expect(screen.queryByRole("navigation", { name: "보기" })).toBeNull();
   });
 
   it("lists the trash with where each came from, and Restore and Delete for good", async () => {
@@ -465,7 +467,9 @@ describe("the organization's Cowork", () => {
       }),
     );
 
-    expect(screen.getByRole("heading", { name: "Trash" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /^Trash/,
+    );
     expect(screen.getByRole("cell", { name: "garam release" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Restore" })).toBeVisible();
     expect(
@@ -692,7 +696,7 @@ describe("schedules and to-dos (ADR-0294)", () => {
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Board" })).toHaveAttribute(
       "aria-current",
-      "page",
+      "true",
     );
   });
 

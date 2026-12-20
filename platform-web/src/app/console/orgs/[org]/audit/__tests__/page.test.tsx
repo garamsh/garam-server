@@ -60,6 +60,20 @@ describe("audit page", () => {
     expect(screen.queryByText("Older records")).not.toBeInTheDocument();
   });
 
+  it("reads a GRN by its type and identifier, and copies it whole", async () => {
+    await renderAudit();
+
+    const denial = screen.getByRole("row", { name: /iam:project\.delete/ });
+    expect(within(denial).getByText("user/bob")).toBeInTheDocument();
+    expect(within(denial).getByText("project/frontend")).toBeInTheDocument();
+    expect(
+      within(denial).queryByText("grn:acme/iam/project/frontend"),
+    ).toBeNull();
+    expect(
+      within(denial).getByTitle("grn:acme/iam/project/frontend"),
+    ).toBeInTheDocument();
+  });
+
   it("reads an overflow record as denials not stored, asked by no one", async () => {
     await renderAudit();
 
@@ -127,7 +141,7 @@ describe("audit page", () => {
     // The control: the organization read answered, the page renders.
     const allowed = await renderAudit();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Audit log" }),
+      screen.getByRole("heading", { level: 1, name: "Access log" }),
     ).toBeInTheDocument();
     allowed.unmount();
 

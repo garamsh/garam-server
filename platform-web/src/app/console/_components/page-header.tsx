@@ -11,7 +11,10 @@ export function PageHeader({
 }: {
   title: string;
   description?: React.ReactNode;
-  /** How many entries a list page holds, shown beside its title. */
+  /**
+   * How many entries a list page holds, shown beside its title. None is
+   * shown at zero: the page's empty state says it once.
+   */
   count?: number;
   children?: React.ReactNode;
 }) {
@@ -20,7 +23,7 @@ export function PageHeader({
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className="flex items-baseline gap-2 text-[1.75rem] leading-tight font-semibold tracking-tight">
           {title}
-          {count !== undefined && (
+          {count !== undefined && count > 0 && (
             <span className="text-sm font-normal text-muted-foreground tabular-nums">
               {count}
             </span>

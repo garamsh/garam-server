@@ -39,7 +39,7 @@ export default async function AuditPage({ params, searchParams }: Params) {
   ]);
 
   return (
-    <ListPage title={t("nav.audit")} description={t("audit.description")}>
+    <ListPage title={t("nav.audit")}>
       {organization.status === "unreachable" ||
       records.status === "unreachable" ? (
         <ApiUnreachable subject={t("audit.subject")} />

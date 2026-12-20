@@ -59,7 +59,7 @@ describe("invite dialog", () => {
     await chooseRole(user, "Admin");
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
 
-    const reveal = await screen.findByRole("alertdialog", {
+    const reveal = await screen.findByRole("dialog", {
       name: "Invitation link",
     });
     expect(
@@ -67,15 +67,41 @@ describe("invite dialog", () => {
         "http://localhost:3000/console/invitations/secret-token",
       ),
     ).toBeInTheDocument();
-    // Presence: the dialog's own note on keeping it follows.
     expect(reveal).toHaveAccessibleDescription(
-      /^Admits one member as Admin, once\./,
+      "Admits one member as Admin, once.",
     );
-    // Shown once: nothing dismisses it before it is kept.
-    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    // Not a key (ADR-0357): nothing to tick before it closes.
+    expect(within(reveal).queryByRole("checkbox")).toBeNull();
+    expect(within(reveal).getByRole("button", { name: "Copy" })).toHaveFocus();
   });
 
-  it("forgets the link with the dialog: reopening offers a new invitation", async () => {
+  it("closes on Copy and offers the same link again beside Invite", async () => {
+    server.use(http.post(INVITATIONS, () => issued("secret-token")));
+    const user = userEvent.setup();
+    render(<InviteDialog org="acme" />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Create invitation" }));
+    const reveal = await screen.findByRole("dialog", {
+      name: "Invitation link",
+    });
+
+    await user.click(within(reveal).getByRole("button", { name: "Copy" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(await navigator.clipboard.readText()).toBe(
+      "http://localhost:3000/console/invitations/secret-token",
+    );
+    await user.click(screen.getByRole("button", { name: "Copied" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Invitation link" })).getByText(
+        "http://localhost:3000/console/invitations/secret-token",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a new invitation on Invite, the last link kept aside", async () => {
     server.use(http.post(INVITATIONS, () => issued("secret-token")));
     const user = userEvent.setup();
     render(<InviteDialog org="acme" />);
@@ -89,18 +115,22 @@ describe("invite dialog", () => {
       ),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox"));
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    // Escape closes it: a link can be made again, so it is no key.
+    await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(
+      screen.getByRole("button", { name: "Invitation link" }),
+    ).toBeInTheDocument();
     await open(user);
 
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(roleField()).toHaveTextContent("Member");
     // Choosing the same role again brings back no old link.
     await chooseRole(user, "Member");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Invitation link" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/secret-token/)).not.toBeInTheDocument();
   });
 
@@ -151,7 +181,7 @@ describe("invite dialog", () => {
     // same role.
     refusing = false;
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
-    await screen.findByRole("alertdialog", { name: "Invitation link" });
+    await screen.findByRole("dialog", { name: "Invitation link" });
     expect(roles).toEqual(["admin", "admin"]);
   });
 
@@ -170,12 +200,11 @@ describe("invite dialog", () => {
     expect(roleField()).toHaveTextContent("Member");
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
 
-    const reveal = await screen.findByRole("alertdialog", {
+    const reveal = await screen.findByRole("dialog", {
       name: "Invitation link",
     });
-    // Presence: the dialog's own note on keeping it follows.
     expect(reveal).toHaveAccessibleDescription(
-      /^Admits one member as Member, once\./,
+      "Admits one member as Member, once.",
     );
     expect(roles).toEqual(["member"]);
   });

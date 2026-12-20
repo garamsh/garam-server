@@ -11,7 +11,7 @@ export const teamsKo: Record<keyof typeof teamsEn, string> = {
   "teams.col.roles": "부여하는 역할",
   "teams.col.none": "없음",
   "teams.search": "그룹 검색",
-  "teams.empty": "그룹이 없습니다",
+  "teams.empty": "아직 그룹이 없습니다.",
   "teams.new.pageTitle": "새 그룹 — garam",
   "teams.new.title": "새 그룹",
   "teams.new.description": "구성원은 다음 페이지에서 추가합니다.",

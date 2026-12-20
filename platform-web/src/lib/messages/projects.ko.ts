@@ -11,7 +11,7 @@ export const projectsKo: Record<keyof typeof projectsEn, string> = {
   "projects.col.roles": "부여하는 역할",
   "projects.col.none": "없음",
   "projects.search": "프로젝트 검색",
-  "projects.empty": "프로젝트가 없습니다",
+  "projects.empty": "아직 프로젝트가 없습니다.",
   "projects.create": "프로젝트 만들기",
   "projects.create.title": "프로젝트 만들기",
   "projects.create.description":

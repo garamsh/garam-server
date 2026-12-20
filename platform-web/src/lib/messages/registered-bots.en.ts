@@ -6,7 +6,7 @@ export const registeredBotsEn = {
     "Personal bots members offered this organization.",
   "registeredBots.active": "Registered",
   "registeredBots.requests": "Waiting for acceptance",
-  "registeredBots.none": "No bot is registered with this organization.",
+  "registeredBots.none": "No registered bot yet.",
   "registeredBots.noneOpen": "No bot is waiting for acceptance.",
   "registeredBots.colName": "Bot",
   "registeredBots.colOwner": "Owner",

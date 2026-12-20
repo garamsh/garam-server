@@ -122,9 +122,7 @@ describe("the organization's Chat", () => {
     );
     await render();
 
-    expect(
-      screen.getByText("There is no bot to chat with yet."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No bot to chat with yet.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
@@ -236,7 +234,7 @@ describe("the organization's Chat", () => {
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     await render(BOT);
 
-    expect(screen.getByText("No message yet.")).toBeInTheDocument();
+    expect(screen.getByText("No messages yet.")).toBeInTheDocument();
   });
 
   it("says a refused read, never an empty chat", async () => {
@@ -297,7 +295,7 @@ describe("the organization's Chat", () => {
     const asked = seen.find((url) => url.pathname.endsWith("/chat/messages"));
     expect(asked?.searchParams.get("pageToken")).toBe("99");
     expect(
-      screen.getByRole("link", { name: "Earlier messages" }),
+      screen.getByRole("link", { name: "Show earlier messages" }),
     ).toHaveAttribute(
       "href",
       `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&page=41`,
@@ -317,7 +315,9 @@ describe("the organization's Chat", () => {
     );
     await render(BOT);
 
-    expect(screen.queryByRole("link", { name: "Earlier messages" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Show earlier messages" }),
+    ).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Back to the latest" }),
     ).toBeNull();

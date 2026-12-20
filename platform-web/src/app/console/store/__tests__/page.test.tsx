@@ -106,6 +106,21 @@ describe("the Store", () => {
     ).toHaveValue("none");
   });
 
+  it("holds one line and nothing to narrow while the Store is empty", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/store/products`, () =>
+        HttpResponse.json({ products: [] }),
+      ),
+    );
+    await renderServerComponent(
+      StorePage({ searchParams: Promise.resolve({}) }),
+    );
+
+    expect(screen.getByText("Nothing in the Store yet.")).toBeVisible();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
   it("says the Store in Korean", async () => {
     language.value = "ko";
     try {

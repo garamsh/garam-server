@@ -41,7 +41,11 @@ export function viewOf(
     : "cards";
 }
 
-/** The four views, each a link that keeps the caller on the page. */
+/**
+ * The four views, each a link that keeps the caller on the page, shown
+ * only over something to view. The view chosen is marked as chosen and
+ * not as the page, which the menu marks.
+ */
 export function ViewToggle({
   href,
   view,
@@ -60,8 +64,8 @@ export function ViewToggle({
         <Link
           key={candidate}
           href={`${href}?view=${candidate}`}
-          aria-current={view === candidate ? "page" : undefined}
-          className="rounded-md px-3 py-1 text-muted-foreground outline-none pointer-coarse:py-2.5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+          aria-current={view === candidate ? "true" : undefined}
+          className="rounded-md px-3 py-1 text-muted-foreground outline-none pointer-coarse:py-2.5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-background aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:shadow-sm"
         >
           {t(`cowork.${candidate}`)}
         </Link>

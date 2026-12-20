@@ -1000,7 +1000,8 @@ ADRs:
   permission-check API what a caller may do and hides or disables what
   is denied, while the server still enforces every write. The
   permission check is built; the rest is unbuilt; its navigation, page
-  model and hiding of a denied action are superseded in part by 0113
+  model and hiding of a denied action are superseded in part by 0113,
+  and its revealing of an invitation link as a secret is amended by 0357
 - [0104](./adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md)
   — a deployment may hold its message signing keys in an OpenBao or
   Vault Transit key that signs each hand-out inside the claim's
@@ -2745,4 +2746,11 @@ ADRs:
   and the account, the Store and the app's settings at its foot; pages
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
+  (garam#3189)
+- [0357](./adr/0357-an-invitation-link-is-not-a-key-so-the-console-shows-it-with-copy-first-and-no-acknowledgement-and-keeps-the-last-one-on-the-page.md)
+  — an invitation link is not a key: it admits one person once and can
+  be revoked and made again, so the invitation dialog shows it with Copy
+  first and no acknowledgement, Copy closes the dialog, and the members
+  page keeps the last link it made in memory, offered again beside
+  Invite until the page is left; amends 0103 §Patterns; accepted
   (garam#3189)

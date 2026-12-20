@@ -3,8 +3,7 @@
 import type { auditEn } from "./audit.en";
 
 export const auditKo: Record<keyof typeof auditEn, string> = {
-  "audit.pageTitle": "감사 기록 — garam",
-  "audit.description": "정책의 변경과 거부를 최신 순으로 보여 줍니다.",
+  "audit.pageTitle": "접근 기록 — garam",
   "audit.subject": "이 조직의 감사 기록",
   "audit.older": "이전 기록",
   "audit.table": "감사 기록",
@@ -20,7 +19,6 @@ export const auditKo: Record<keyof typeof auditEn, string> = {
   "audit.kind.denial": "거부",
   "audit.kind.denial-overflow": "하루 한도를 넘은 거부",
   "audit.notRecorded": "기록 안 됨",
-  "audit.noOne": "지정된 사람 없음",
   "audit.none": "없음",
   "audit.subjectLabel": "요청자",
   "audit.resourceLabel": "대상",

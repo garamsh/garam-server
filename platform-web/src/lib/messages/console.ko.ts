@@ -3,6 +3,7 @@ import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "locale.label": "언어",
+  "locale.system": "브라우저 언어",
   "locale.en": "English",
   "locale.ko": "한국어",
 
