@@ -1,3 +1,4 @@
+import { projectsKo } from "./projects.ko";
 import { teamsKo } from "./teams.ko";
 import { orgsKo } from "./orgs.ko";
 import { adminKo } from "./admin.ko";
@@ -48,4 +49,5 @@ export const ko: Record<MessageKey, string> = {
   ...modelRoutesKo,
   ...orgsKo,
   ...teamsKo,
+  ...projectsKo,
 };

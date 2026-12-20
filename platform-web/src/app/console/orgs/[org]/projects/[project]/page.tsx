@@ -12,6 +12,8 @@ import {
   resolveTeamMembers,
   teamCandidates,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../_components/page-header";
@@ -30,13 +32,12 @@ import { DeleteProjectDialog } from "./_components/delete-project-dialog";
 import { RenameProjectForm } from "./_components/rename-project-form";
 import { MemberTable } from "../../../../_components/membership/member-table";
 
-/** Head metadata for a project's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Project — garam" };
+/** Head metadata for a project's route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("projects.page.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string; project: string }> };
-
-const FALLBACK_TITLE = "Project";
-const FALLBACK_DESCRIPTION = "A project of this organization.";
 
 /**
  * One project: who is in it and who can be added, then its settings,
@@ -54,28 +55,31 @@ const FALLBACK_DESCRIPTION = "A project of this organization.";
  * take, and leaves out only those it answers are denied.
  */
 export default async function ProjectPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org, project } = await params;
+  const fallbackTitle = t("projects.page.title");
+  const fallbackDescription = t("projects.page.description");
   const scope = { type: "project", id: project } as const;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
       key: "rename",
-      label: "Rename it",
+      label: t("teams.access.rename"),
       check: { action: "iam:project.update", resource: scope },
     },
     {
       key: "add",
-      label: "Add members",
+      label: t("teams.access.add"),
       check: { action: "iam:project.member-add", resource: scope },
     },
     {
       key: "remove",
-      label: "Remove members",
+      label: t("teams.access.remove"),
       check: { action: "iam:project.member-remove", resource: scope },
     },
     {
       key: "delete",
-      label: "Delete it",
+      label: t("teams.access.delete"),
       check: { action: "iam:project.delete", resource: scope },
     },
   ]);
@@ -101,16 +105,16 @@ export default async function ProjectPage({ params }: Params) {
   ) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title={FALLBACK_TITLE} description={FALLBACK_DESCRIPTION} />
-        <ApiUnreachable subject="this project" />
+        <PageHeader title={fallbackTitle} description={fallbackDescription} />
+        <ApiUnreachable subject={t("projects.page.subject")} />
       </div>
     );
   }
   if (read.status === "forbidden" || members.status === "forbidden") {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title={FALLBACK_TITLE} description={FALLBACK_DESCRIPTION} />
-        <RefusedRead subject="this project" />
+        <PageHeader title={fallbackTitle} description={fallbackDescription} />
+        <RefusedRead subject={t("projects.page.subject")} />
       </div>
     );
   }
@@ -127,13 +131,15 @@ export default async function ProjectPage({ params }: Params) {
       : []),
   ];
   const memberships =
-    resolved.length === 1 ? "1 membership" : `${resolved.length} memberships`;
+    resolved.length === 1
+      ? t("membership.count.one")
+      : t("membership.count.other", { count: resolved.length });
 
   const overview = (
     <>
       <section aria-labelledby="members-title" className="flex flex-col gap-3">
         <h2 id="members-title" className="text-base">
-          Members
+          {t("teams.page.members")}
         </h2>
         <MemberTable
           org={org}
@@ -143,9 +149,9 @@ export default async function ProjectPage({ params }: Params) {
             grn: member.grn,
             identifier: member.identifier,
             type: KIND_LABEL[member.kind],
-            name: memberName(member),
+            name: memberName(t, member),
             named: member.label !== null,
-            sentence: memberLabel(member),
+            sentence: memberLabel(t, member),
             lookup: member.lookup,
             listed: member.kind === "agent" ? "agents" : "members",
             ...(member.owner === null ? {} : { owner: member.owner }),
@@ -170,11 +176,9 @@ export default async function ProjectPage({ params }: Params) {
     >
       <div className="flex flex-col gap-1 border-b px-4 py-3">
         <h2 id="rename-title" className="text-base">
-          Name
+          {t("teams.page.nameTitle")}
         </h2>
-        <p className="text-muted-foreground">
-          The project&apos;s identifier and members stay as they are.
-        </p>
+        <p className="text-muted-foreground">{t("projects.page.nameNote")}</p>
       </div>
       <div className="p-4">
         <RenameProjectForm org={org} project={project} name={name} />
@@ -187,19 +191,19 @@ export default async function ProjectPage({ params }: Params) {
     <>
       <DetailPage
         name={name}
-        idLabel="Project identifier"
+        idLabel={t("projects.page.idLabel")}
         id={project}
         tabs={[
-          { value: "overview", label: "Overview", content: overview },
+          { value: "overview", label: t("teams.page.overview"), content: overview },
           ...(settings || deletable
-            ? [{ value: "settings", label: "Settings", content: settings }]
+            ? [{ value: "settings", label: t("teams.page.settings"), content: settings }]
             : []),
         ]}
         dangerZone={
           deletable
             ? [
                 {
-                  title: "Delete project",
+                  title: t("projects.delete"),
                   control: (
                     <DeleteProjectDialog
                       org={org}

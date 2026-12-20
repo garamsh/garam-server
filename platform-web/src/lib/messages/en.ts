@@ -1,3 +1,4 @@
+import { projectsEn } from "./projects.en";
 import { teamsEn } from "./teams.en";
 import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
@@ -47,6 +48,7 @@ export const en = {
   ...modelRoutesEn,
   ...orgsEn,
   ...teamsEn,
+  ...projectsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;
