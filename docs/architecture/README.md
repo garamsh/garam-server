@@ -2702,12 +2702,6 @@ ADRs:
   values go, the chart refuses the old values, and migration 000165 deletes
   the app, installations, instances and operator table it wrote; the
   follow-up of garam ADR-0350; supersedes 0246 in what 0325 left; accepted
-- [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
-  — the policy service's manifest for a sandbox executor is
-  `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
-  `sandbox:sandbox.<verb>`, a registration names `sandbox`, and no old
-  name is kept; amends 0348 in the name; the follow-up of garam
-  ADR-0352; accepted (garam#3174)
 - [0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
   — a bot works through `role-worker`, an organization-scope role a
   person can hold too, linked to each live bot; a registration's owner
@@ -2716,3 +2710,9 @@ ADRs:
   `bot-*` system permits and the platform's owner checks are gone;
   a registered bot is an entity in every state; migration 000166
   feeds both links and backfills them; accepted (garam#3155)
+- [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
+  — the policy service's manifest for a sandbox executor is
+  `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
+  `sandbox:sandbox.<verb>`, a registration names `sandbox`, and no old
+  name is kept; amends 0348 in the name; the follow-up of garam
+  ADR-0352; accepted (garam#3174)

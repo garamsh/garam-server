@@ -9,7 +9,7 @@ require (
 	github.com/garamsh/garam/api v0.0.0-20261220080237-184a8ace2616
 	github.com/garamsh/garam/bot/api v0.21.1-0.20261219022045-9b6c5b7240ec
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261219022045-9b6c5b7240ec
-	github.com/garamsh/garam/lib/grn v0.0.0-20261220094357-14417e972c46
+	github.com/garamsh/garam/lib/grn v0.0.0-20261220101320-e624678f7383
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261219022045-9b6c5b7240ec
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261219022045-9b6c5b7240ec
 	github.com/go-jose/go-jose/v4 v4.1.9
