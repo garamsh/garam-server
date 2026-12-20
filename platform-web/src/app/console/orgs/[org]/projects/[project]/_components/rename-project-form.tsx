@@ -61,7 +61,9 @@ export function RenameProjectForm({
           {pending ? t("projects.rename.saving") : t("projects.rename.save")}
         </Button>
         <span role="status" className="text-muted-foreground">
-          {state.status === "saved" ? t("projects.rename.done", { name: state.name }) : ""}
+          {state.status === "saved"
+            ? t("projects.rename.done", { name: state.name })
+            : ""}
         </span>
       </div>
     </form>

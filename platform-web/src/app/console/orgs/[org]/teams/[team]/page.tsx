@@ -194,9 +194,19 @@ export default async function TeamPage({ params }: Params) {
         idLabel={t("teams.page.idLabel")}
         id={team}
         tabs={[
-          { value: "overview", label: t("teams.page.overview"), content: overview },
+          {
+            value: "overview",
+            label: t("teams.page.overview"),
+            content: overview,
+          },
           ...(settings || deletable
-            ? [{ value: "settings", label: t("teams.page.settings"), content: settings }]
+            ? [
+                {
+                  value: "settings",
+                  label: t("teams.page.settings"),
+                  content: settings,
+                },
+              ]
             : []),
         ]}
         dangerZone={

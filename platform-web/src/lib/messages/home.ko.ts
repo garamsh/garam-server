@@ -12,7 +12,8 @@ export const homeKo: Record<keyof typeof homeEn, string> = {
   "home.groups.refused": "이 조직의 그룹",
   "home.groups.none": "이 조직에서 속한 그룹이 없습니다.",
   "home.look.title": "살펴볼 것",
-  "home.look.description": "이 조직에서 읽을 수 있는 것 중 문제가 있는 것입니다.",
+  "home.look.description":
+    "이 조직에서 읽을 수 있는 것 중 문제가 있는 것입니다.",
   "home.look.refused": "이 조직의 에이전트",
   "home.look.none": "읽을 수 있는 것 중 문제가 있는 것이 없습니다.",
   "home.look.agent": "에이전트",

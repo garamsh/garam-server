@@ -205,8 +205,6 @@ export function memberLabel(t: Translate, member: TeamMember): string {
     );
   }
   return t(
-    agent
-      ? "teamMember.label.unnamedAgent"
-      : "teamMember.label.unnamedMember",
+    agent ? "teamMember.label.unnamedAgent" : "teamMember.label.unnamedMember",
   );
 }

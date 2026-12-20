@@ -49,10 +49,10 @@ export function homeLede(
     teams,
     attention,
   }: {
-  /** The caller's teams. */
-  teams: readonly LedeLink[] | null;
-  /** What the caller can read that is failing. */
-  attention: readonly LedeLink[] | null;
+    /** The caller's teams. */
+    teams: readonly LedeLink[] | null;
+    /** What the caller can read that is failing. */
+    attention: readonly LedeLink[] | null;
   },
 ): LedePart[] {
   const parts: LedePart[] = [t("home.lede.nothing")];

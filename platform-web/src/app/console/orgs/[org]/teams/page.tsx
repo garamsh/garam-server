@@ -42,7 +42,9 @@ export default async function TeamsPage({ params }: Params) {
 
   const create = permissions.get("create") !== "denied" && (
     <Button asChild>
-      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>{t("teams.create")}</Link>
+      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>
+        {t("teams.create")}
+      </Link>
     </Button>
   );
 

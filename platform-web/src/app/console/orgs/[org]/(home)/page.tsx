@@ -196,9 +196,7 @@ export default async function HomePage({ params }: Params) {
         ) : teams.status === "forbidden" ? (
           <RefusedRead subject={t("home.groups.refused")} />
         ) : teams.data.length === 0 ? (
-          <p className="text-muted-foreground">
-            {t("home.groups.none")}
-          </p>
+          <p className="text-muted-foreground">{t("home.groups.none")}</p>
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2">
             {teams.data.map((team) => (
@@ -219,9 +217,7 @@ export default async function HomePage({ params }: Params) {
         {agents.status !== "ok" ? (
           <RefusedRead subject={t("home.look.refused")} />
         ) : attention.length === 0 ? (
-          <p className="text-muted-foreground">
-            {t("home.look.none")}
-          </p>
+          <p className="text-muted-foreground">{t("home.look.none")}</p>
         ) : (
           <ul className="flex flex-col divide-y rounded-xl border">
             {attention.map((item) => (
@@ -236,7 +232,9 @@ export default async function HomePage({ params }: Params) {
                 >
                   {item.name}
                 </Link>
-                <span className="text-muted-foreground">{t("home.look.agent")}</span>
+                <span className="text-muted-foreground">
+                  {t("home.look.agent")}
+                </span>
                 <span className="flex flex-wrap gap-x-3 sm:ml-auto">
                   {item.states.map((state) => (
                     <StatusDot key={state.label} {...state} />
@@ -299,9 +297,7 @@ function TeamCard({
         {team.group.name}
       </Link>
       {team.members === null ? (
-        <p className="text-muted-foreground">
-          {t("home.team.hidden")}
-        </p>
+        <p className="text-muted-foreground">{t("home.team.hidden")}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {team.members.map((member) => (

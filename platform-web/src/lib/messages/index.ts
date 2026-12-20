@@ -24,7 +24,8 @@ export function translator(locale: Locale): Translate {
   const words: Partial<Record<string, string>> = CATALOGUE[locale];
   const english: Partial<Record<string, string>> = en;
   return (key, values = {}) =>
-    (words[key] ?? english[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) =>
-      String(values[name] ?? ""),
+    (words[key] ?? english[key] ?? key).replace(
+      /\{(\w+)\}/g,
+      (_, name: string) => String(values[name] ?? ""),
     );
 }

@@ -87,7 +87,11 @@ export function TeamTable({
       getRowId={(team) => team.identifier}
       search={{ placeholder: t("teams.search") }}
       empty={
-        <EmptyState icon={UsersRound} title={t("teams.empty")} action={emptyAction} />
+        <EmptyState
+          icon={UsersRound}
+          title={t("teams.empty")}
+          action={emptyAction}
+        />
       }
     />
   );
