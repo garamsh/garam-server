@@ -6,7 +6,7 @@ import {
   TooltipTrigger,
 } from "@garam/design/ui/tooltip";
 import { formatTime } from "@/lib/format-time";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 
 /**
@@ -24,7 +24,7 @@ export function Time({
   className?: string;
 }) {
   const t = useTranslator();
-  const time = formatTime(value);
+  const time = formatTime(value, { locale: useLocale() });
   if (!time) {
     return (
       <span className={cn("text-muted-foreground", className)}>
