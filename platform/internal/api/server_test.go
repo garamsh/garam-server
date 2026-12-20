@@ -45,6 +45,7 @@ type fixture struct {
 	states       *fakeOAuthStateStore
 	credentials  *fakePasswordCredentialStore
 	attempts     *fakePasswordAttemptStore
+	signUps      *fakeSignUpAttemptStore
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
 	authority    *operatormocks.MockAuthorityService
@@ -85,6 +86,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		states:      newFakeOAuthStateStore(),
 		credentials: newFakePasswordCredentialStore(),
 		attempts:    newFakePasswordAttemptStore(),
+		signUps:     newFakeSignUpAttemptStore(),
 		provider:    &fakeProvider{name: "google"},
 		decisions:   policydecisionmocks.NewMockService(t),
 		authority:   operatormocks.NewMockAuthorityService(t),
@@ -108,6 +110,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	go func() { _ = watches.Receive(ctx) }()
 	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
+		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
 		WithBotAvailability(bot.NewAvailabilityService(f.availability, f.apps, bot.AvailabilityConfig{Recheck: time.Hour}))

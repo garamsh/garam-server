@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -25,9 +27,9 @@ import (
 const registeredPassword = "correct-horse-battery-staple"
 
 // inviteTo seeds an organization and a live invitation into it,
-// returning the token. Registration is authorized by holding one
-// (ADR-0006), so every test here starts from an invitation rather
-// than from an account.
+// returning the token. Joining an organization is authorized by
+// holding one (ADR-0006), so the tests of a registration that joins
+// start from an invitation.
 func inviteTo(t *testing.T, f *fixture, slug, token string) string {
 	t.Helper()
 	orgGRN := grn.Org(slug)
@@ -41,6 +43,12 @@ func inviteTo(t *testing.T, f *fixture, slug, token string) string {
 // registerBody renders a registration request.
 func registerBody(token, username, password string) string {
 	return fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q}`, token, username, password)
+}
+
+// openRegisterBody renders a registration request that presents no
+// invitation (ADR-0353).
+func openRegisterBody(username, password string) string {
+	return fmt.Sprintf(`{"username":%q,"password":%q}`, username, password)
 }
 
 // loginBody renders a sign-in request.
@@ -68,11 +76,13 @@ func TestRegisterPassword_CreatesTheAccountTheInvitationNames(t *testing.T) {
 	rec := f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
 	require.Equal(t, http.StatusCreated, rec.Code)
 
-	m := decodeBody[apigen.Member](t, rec)
-	assert.Equal(t, apigen.RoleMember, m.Role)
+	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
 	// The account sits under the reserved prefix, which is what keeps
 	// it and any provider's account from ever being one row.
-	assert.Equal(t, "grn:root/iam/user/local-alice", m.UserGrn)
+	assert.Equal(t, "grn:root/iam/user/local-alice", created.User.Grn)
+	require.NotNil(t, created.Membership, "the invitation's membership is answered")
+	assert.Equal(t, apigen.RoleMember, created.Membership.Role)
+	assert.Equal(t, "grn:root/iam/user/local-alice", created.Membership.UserGrn)
 
 	cookie := sessionCookie(rec.Result())
 	require.NotNil(t, cookie, "registration signs the new account in")
@@ -80,6 +90,147 @@ func TestRegisterPassword_CreatesTheAccountTheInvitationNames(t *testing.T) {
 	rec = f.do(t, "GET", "/me", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "grn:root/iam/user/local-alice", decodeBody[apigen.User](t, rec).Grn)
+}
+
+// TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization
+// is the open half of ADR-0353: anyone may register, the account is
+// signed in and can sign in again, and it joins no organization.
+func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t *testing.T) {
+	f := newFixture(t)
+
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	require.Equal(t, http.StatusCreated, rec.Code)
+
+	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
+	assert.Equal(t, "grn:root/iam/user/local-bob", created.User.Grn)
+	assert.Nil(t, created.Membership, "no invitation, no membership")
+	assert.Equal(t, 0, f.orgs.claimed(), "no invitation was claimed")
+
+	cookie := sessionCookie(rec.Result())
+	require.NotNil(t, cookie, "registration signs the new account in")
+	rec = f.do(t, "GET", "/me", "", cookie)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "grn:root/iam/user/local-bob", decodeBody[apigen.User](t, rec).Grn)
+
+	rec = f.do(t, "POST", "/auth/password/login", loginBody("bob", registeredPassword))
+	assert.Equal(t, http.StatusOK, rec.Code, "the password signs the account in again")
+
+	rec = f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	assert.Equal(t, http.StatusConflict, rec.Code, "the username is taken")
+}
+
+// signUpFrom posts a registration as a connection from remote would,
+// carrying forwarded as its X-Forwarded-For where it is not empty.
+func signUpFrom(t *testing.T, f *fixture, remote, forwarded, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = remote
+	if forwarded != "" {
+		req.Header.Set("X-Forwarded-For", forwarded)
+	}
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn holds
+// that a flood of sign-ups sheds sign-ups and never a password sign-in:
+// the sign-up keeps a slot in the sign-ups' own bound and none in the
+// password-attempt one, and past its bound it creates nothing.
+func TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn(t *testing.T) {
+	f := newFixture(t)
+	token := inviteTo(t, f, "acme", "invite-tok")
+	require.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
+
+	require.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword)).Code)
+	assert.Len(t, f.signUps.clients(), 1, "the sign-up keeps its slot")
+	assert.Empty(t, f.attempts.expiryOf, "and takes none of the password sign-ins'")
+
+	f.signUps.fill(authn.MaxLiveSignUps)
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("carol", registeredPassword))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "shed before anything is hashed")
+	assert.Nil(t, sessionCookie(rec.Result()))
+	_, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "local-carol"))
+	assert.ErrorIs(t, err, user.ErrUserNotFound, "and nothing is created")
+
+	// The controls: with the sign-up bound full, a password sign-in and
+	// a registration an invitation gates are both answered.
+	assert.Equal(t, http.StatusOK,
+		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
+	second := inviteTo(t, f, "globex", "second-tok")
+	assert.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", registerBody(second, "dave", registeredPassword)).Code)
+}
+
+// TestRegisterPassword_WithoutAnInvitationBoundsEachClientAddress holds
+// the per-address bound: one address takes MaxSignUpsPerClient sign-ups
+// a window, and another address is not refused for it.
+func TestRegisterPassword_WithoutAnInvitationBoundsEachClientAddress(t *testing.T) {
+	f := newFixture(t)
+
+	for i := range authn.MaxSignUpsPerClient {
+		rec := signUpFrom(t, f, "203.0.113.7:4000", "", openRegisterBody(fmt.Sprintf("user-%d", i), registeredPassword))
+		require.Equal(t, http.StatusCreated, rec.Code, "sign-up %d of the address", i)
+	}
+	rec := signUpFrom(t, f, "203.0.113.7:4001", "", openRegisterBody("one-too-many", registeredPassword))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "the address has spent its sign-ups")
+
+	// The control: another address signs up in the same window.
+	rec = signUpFrom(t, f, "198.51.100.4:4000", "", openRegisterBody("elsewhere", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
+}
+
+// TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone holds
+// whose address a sign-up is counted against: X-Forwarded-For is read
+// only from a trusted peer, from its right end, past the trusted hops,
+// so what a client writes into it cannot choose its own key.
+func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T) {
+	cfg := api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL,
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+
+	for _, tc := range []struct {
+		name      string
+		remote    string
+		forwarded string
+		want      string
+	}{
+		{"through a trusted proxy", "10.1.2.3:5000", "203.0.113.9", "203.0.113.9"},
+		{"past trusted hops", "10.1.2.3:5000", "203.0.113.9, 10.0.0.5", "203.0.113.9"},
+		{"a client-written entry left of it", "10.1.2.3:5000", "192.0.2.66, 203.0.113.9", "203.0.113.9"},
+		{"an untrusted peer's header", "198.51.100.4:5000", "203.0.113.9", "198.51.100.4"},
+		{"a trusted peer with no header", "10.1.2.3:5000", "", "10.1.2.3"},
+		{"a hop that does not parse", "10.1.2.3:5000", "not-an-address", "10.1.2.3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixtureConfigured(t, cfg)
+			rec := signUpFrom(t, f, tc.remote, tc.forwarded, openRegisterBody("alice", registeredPassword))
+			require.Equal(t, http.StatusCreated, rec.Code)
+			assert.Equal(t, []string{tc.want}, f.signUps.clients())
+		})
+	}
+}
+
+// TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser holds
+// the cleanup of an open registration: a credential that could not be
+// stored takes the user it was for with it, so the username stays free.
+func TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser(t *testing.T) {
+	f := newFixture(t)
+	alice := grn.New("root", user.ServiceType, "local-alice")
+
+	f.credentials.refuseCreates(true)
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword))
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Nil(t, sessionCookie(rec.Result()))
+	_, err := f.users.Get(testCtx(t), alice)
+	assert.ErrorIs(t, err, user.ErrUserNotFound, "the user it created is gone")
+
+	// The control: once the store answers, the same request succeeds.
+	f.credentials.refuseCreates(false)
+	rec = f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
 }
 
 // TestLoginPassword_RoundTrip signs out and back in, which is the

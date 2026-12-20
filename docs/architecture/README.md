@@ -643,7 +643,8 @@ ADRs:
   superseded by 0100
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
-  minted by an invitation
+  minted by an invitation; invitation-only registration is superseded
+  by 0353
 - [0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
   — a chart at `deploy/charts/garam/` describes the deployment,
   superseding ADR-0020; its "nothing publishes the chart" and pinning
@@ -2716,3 +2717,11 @@ ADRs:
   `sandbox:sandbox.<verb>`, a registration names `sandbox`, and no old
   name is kept; amends 0348 in the name; the follow-up of garam
   ADR-0352; accepted (garam#3174)
+- [0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)
+  — anyone registers a password account and joining an organization
+  stays by invitation: the token is optional, the answer is the user
+  and the membership an invitation made, a registration without one
+  holds a slot in a sign-up bound of its own, per deployment and per
+  address read through the proxies the api trusts, and the login page
+  links to `/register`; supersedes 0041's invitation-only registration;
+  accepted (garam#3189)

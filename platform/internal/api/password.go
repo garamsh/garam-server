@@ -32,16 +32,28 @@ const (
 	passwordAttemptTTL = 10 * time.Minute
 )
 
+// errSignUpUnconfigured refuses a sign-up without an invitation on a
+// server given no store to bound it: an unbounded one is never served.
+var errSignUpUnconfigured = errorx.New(errorx.KindUnavailable, "sign-up without an invitation is not configured")
+
+// WithSignUps gives the server the store that bounds sign-ups without
+// an invitation (ADR-0353). Without it they are refused.
+func (s *Server) WithSignUps(store authn.SignUpAttemptStore) *Server {
+	s.signUps = store
+	return s
+}
+
 // ErrUsernameInvalid refuses a username that cannot name an account.
 // It names the rule and never the value sent.
 var ErrUsernameInvalid = errorx.New(errorx.KindInvalidArgument, "username must be lowercase letters, digits or '-'")
 
-// RegisterPassword creates an account from an invitation and signs it
-// in. There is no registration without one: the token is the
-// unguessable possession proof that authorizes the account, and it is
-// also what gates the hash registerClaimed derives — nothing is
-// computed for a caller who does not hold a live invitation
-// (ADR-0006, ADR-0041).
+// RegisterPassword creates a password account and signs it in. Anyone
+// may register; joining an organization stays by invitation (ADR-0353).
+// With an invitation the token is the unguessable possession proof
+// that admits the account to its organization, and it gates the hash
+// registerClaimed derives. Without one the account joins nothing, and
+// the sign-up takes a slot in the sign-ups' own bounds before anything
+// is hashed or written (registerOpen).
 func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 	var body apigen.PasswordRegistration
 	if err := decodeJSON(r, &body); err != nil {
@@ -59,10 +71,14 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if body.InvitationToken == nil {
+		s.registerOpen(w, r, g, body)
+		return
+	}
 	// The claim spends the invitation before anything is created, so
 	// of two registrations on one token the second creates nothing
 	// (#1381).
-	inv, err := s.orgs.ClaimInvitation(r.Context(), body.InvitationToken)
+	inv, err := s.orgs.ClaimInvitation(r.Context(), *body.InvitationToken)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -91,7 +107,62 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nickname := u.Nickname
-	writeJSON(w, http.StatusCreated, memberToAPI(m, &nickname))
+	member := memberToAPI(m, &nickname)
+	writeJSON(w, http.StatusCreated, apigen.PasswordRegistrationResult{
+		User:       apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname},
+		Membership: &member,
+	})
+}
+
+// registerOpen creates an account no invitation admits, signs it in and
+// answers it with no membership (ADR-0353). Nothing gates the request,
+// so it records a sign-up from the client's address before the verifier
+// is derived and the user written, and keeps it for the sign-up window:
+// the users and hashes an unauthenticated caller can make are bounded
+// for the deployment and per address, by the statement that writes
+// (ADR-0030's shape), in a table of the sign-ups' own so filling it
+// sheds no password sign-in. A failure after the user was created
+// deletes it, which takes the credential with it.
+func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN, body apigen.PasswordRegistration) {
+	ctx := r.Context()
+	if s.signUps == nil {
+		writeError(w, errSignUpUnconfigured)
+		return
+	}
+	attempt, err := randomHex(16)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.signUps.Record(ctx, attempt, clientAddress(r, s.cfg.TrustedProxies)); err != nil {
+		writeError(w, err)
+		return
+	}
+	verifier, err := authn.NewVerifier(authn.Password(body.Password))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	u := user.New(g, body.Username)
+	if err := s.users.Create(ctx, u); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.credentials.Create(ctx, g, verifier); err != nil {
+		s.abandonAccount(r, g)
+		writeError(w, err)
+		return
+	}
+	identify(r, u)
+	// Like a provider's first sign-in, an account in no organization
+	// waits for no mark: no decision here reads it until it joins one.
+	if err := s.startSession(w, r, u); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, apigen.PasswordRegistrationResult{
+		User: apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname},
+	})
 }
 
 // registerClaimed creates the account a claimed invitation admits:

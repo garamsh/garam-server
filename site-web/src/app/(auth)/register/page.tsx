@@ -36,12 +36,11 @@ type Props = {
 };
 
 /**
- * Where an invitation becomes an account. Registration is
- * invitation-only (ADR-0041). Reached from an invitation link, the
- * return path carries its token, so the page names the organization
- * and role and fills the token in; reached without one, it asks for
- * the token. An invitation that can no longer be used is said instead
- * of a form that would be refused. A visitor already holding a session
+ * Where anyone creates a password account (ADR-0353). Reached from an
+ * invitation link, the return path carries its token, so the page
+ * names the organization and role and the account joins it; reached
+ * without one, the account joins nothing yet. An invitation that can
+ * no longer be used is said instead of a form that would be refused. A visitor already holding a session
  * is sent on: registering again would mint a second account and sign
  * this browser into it, and lands where a sign-in would.
  *
@@ -68,7 +67,7 @@ export default async function RegisterPage({ searchParams }: Props) {
         </h1>
         {invitation === null && (
           <p className="text-pretty text-muted-foreground">
-            You need an invitation to create an account.
+            Joining an organization takes an invitation from it.
           </p>
         )}
       </CardHeader>

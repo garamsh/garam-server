@@ -12,6 +12,7 @@ import {
   aliceMembership,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import type { components } from "@garam/platform-sdk-ts/api";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
@@ -29,7 +30,11 @@ vi.mock("next/navigation", () => ({
 const { planted } = vi.hoisted(() => ({
   planted: [] as Record<string, unknown>[],
 }));
+// The request the action runs in, as the proxy in front of the site
+// wrote it.
+const { incoming } = vi.hoisted(() => ({ incoming: new Headers() }));
 vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(incoming),
   cookies: () =>
     Promise.resolve({
       get: (name: string) => ({ name, value: "test-session-token" }),
@@ -56,8 +61,13 @@ function recordRegistrations() {
   const posted: unknown[] = [];
   server.use(
     http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
-      posted.push(await request.json());
-      return HttpResponse.json(aliceMembership, {
+      const body = (await request.json()) as Record<string, unknown>;
+      posted.push(body);
+      const created: components["schemas"]["PasswordRegistrationResult"] = {
+        user: { grn: aliceMembership.userGrn, nickname: "alice" },
+        ...("invitationToken" in body ? { membership: aliceMembership } : {}),
+      };
+      return HttpResponse.json(created, {
         status: 201,
         headers: {
           "set-cookie":
@@ -270,24 +280,58 @@ describe("registerWithPassword", () => {
     expect(posted).toEqual([]);
   });
 
-  it("asks for the invitation when the field arrived blank", async () => {
+  it("registers without an invitation, naming none, and lands on the console's front page", async () => {
+    planted.length = 0;
     const posted = recordRegistrations();
 
     await expect(
       registerWithPassword(
         { status: "idle" },
-        form({
-          invitationToken: "   ",
-          username: "alice",
-          password: PASSWORD,
-        }),
+        form({ username: "alice", password: PASSWORD }),
       ),
-    ).resolves.toEqual({
-      status: "error",
-      message: "Paste the invitation token you were sent.",
-      field: "invitationToken",
-    });
-    expect(posted).toEqual([]);
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
+    );
+    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
+    expect(planted).toHaveLength(1);
+  });
+
+  it("carries the visitor's forwarded address on to the api", async () => {
+    const forwarded: (string | null)[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/register`, ({ request }) => {
+        forwarded.push(request.headers.get("x-forwarded-for"));
+        return problem(409, "already_exists", "user: already exists");
+      }),
+    );
+
+    incoming.set("x-forwarded-for", "203.0.113.9");
+    await registerWithPassword(
+      { status: "idle" },
+      form({ username: "alice", password: PASSWORD }),
+    );
+    // The control: a request with no chain sends none.
+    incoming.delete("x-forwarded-for");
+    await registerWithPassword(
+      { status: "idle" },
+      form({ username: "alice", password: PASSWORD }),
+    );
+
+    expect(forwarded).toEqual(["203.0.113.9", null]);
+  });
+
+  it("names no invitation when the field arrived blank", async () => {
+    const posted = recordRegistrations();
+
+    await expect(
+      registerWithPassword(
+        { status: "idle" },
+        form({ invitationToken: "   ", username: "alice", password: PASSWORD }),
+      ),
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
+    );
+    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
   });
 
   it("shows what garam refused the invitation or the username with", async () => {

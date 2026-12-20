@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 /** Head metadata for every route that does not set its own. */
 export const metadata: Metadata = {
   title: "garam",
-  description: "Identity, organization, and authorization for shared work.",
+  description: "Make bots on your PC and work together with them.",
 };
 
 /**

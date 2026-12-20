@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 
 import { env } from "@/env";
-import { listReleases, ReleaseList, SigningKey } from "@/features/releases";
+import {
+  listReleases,
+  ReleaseList,
+  SigningKey,
+  signingKeyUrlOf,
+} from "@/features/releases";
 
 export const metadata: Metadata = { title: "Download garam" };
 
@@ -9,9 +14,9 @@ export const metadata: Metadata = { title: "Download garam" };
 export const revalidate = 60;
 
 /**
- * Where garam and mvmd are downloaded, the desktop app included: the
- * `garam` package carries the app, and the page shows the key that
- * signs it so a download can be checked.
+ * Where the desktop app is downloaded: the `garam` package carries it,
+ * and the page shows the key that signs it so a download can be
+ * checked.
  */
 export default async function DownloadPage() {
   const listing = await listReleases();
@@ -21,7 +26,7 @@ export default async function DownloadPage() {
         <h1 className="text-3xl font-semibold text-balance">Download garam</h1>
         <p className="max-w-2xl text-pretty text-muted-foreground">
           The <code className="font-mono">garam</code> package installs the
-          desktop app, the connector and the bot daemon together.
+          desktop app and the service that runs your bots on this PC.
         </p>
       </header>
       <ReleaseList listing={listing} />
@@ -30,7 +35,7 @@ export default async function DownloadPage() {
       {listing.state === "ready" && listing.releases.length > 0 && (
         <SigningKey
           fingerprint={env.GARAM_SIGNING_KEY_FINGERPRINT}
-          keyUrl={`${listing.baseUrl}/signing-key.asc`}
+          keyUrl={signingKeyUrlOf(listing.baseUrl)}
         />
       )}
     </div>

@@ -65,10 +65,11 @@ describe("login page", () => {
   });
 
   // #2460 §9: where the backend registers a provider, its buttons are
-  // the whole way in; the password form and the way to register are the
-  // fallback for a deployment that registers none. Each half is the
-  // other's control.
-  it("offers only the provider buttons where one is registered, and the password form and the way to register where none is", async () => {
+  // the way in, and the password form is the fallback for a deployment
+  // that registers none. Each half is the other's control. The way to
+  // register is offered in both, since anyone may create a password
+  // account (ADR-0353).
+  it("offers the provider buttons where one is registered and the password form where none is, and the way to register in both", async () => {
     server.use(...signedOutWith(["google", "apple"]));
     const registered = await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
@@ -86,8 +87,8 @@ describe("login page", () => {
       screen.getByRole("button", { name: "Sign in with password" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Create an account" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("href", "/register");
     expect(screen.queryByText("or")).not.toBeInTheDocument();
     registered.unmount();
 
@@ -244,7 +245,7 @@ describe("login page", () => {
       // Presence: any wording of the sentence is the failure here.
       screen.queryByText(/creates your account/u),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/Have an invitation\?/u)).toBeInTheDocument();
+    expect(screen.getByText(/No account yet\?/u)).toBeInTheDocument();
   });
 
   it("says the API is unreachable instead of failing", async () => {

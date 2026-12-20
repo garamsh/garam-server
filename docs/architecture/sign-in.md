@@ -38,6 +38,25 @@ Accounts minted this way take the reserved `local-` prefix in the user
 identifier space, which a provider subject may not claim, so a password
 account and a provider account can never resolve to one user row.
 
+Anyone may register a password account, and joining an organization
+stays by invitation
+([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
+A registration that presents an invitation creates the membership it
+names and answers it beside the user; one that presents none creates
+the user and the credential alone. Nothing gates the second, so it
+records a row in `sign_up_attempts`, with the client's address, before
+it hashes or writes anything, and keeps it for ten minutes. The
+statement that writes refuses past `MaxLiveSignUps` for the deployment
+or `MaxSignUpsPerClient` for the address (ADR-0030's shape), and past
+either a registration answers 429 and creates nothing. The table is
+the sign-ups' own, so filling it sheds no password sign-in. The
+client's address is the peer, or, from a peer
+`GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
+address no listed proxy holds; the site's register action carries the
+chain on. `registerOpen` in
+`platform/internal/api/password.go` and `clientAddress` in
+`platform/internal/api/client_address.go` carry it.
+
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the
 issuer, by the authorization code below (garam ADR-0340): the console
@@ -53,8 +72,9 @@ was sent with as `continue`, under the rule
 sign-in redirects to it. The console path that request carries as
 `next` is read only to name an invitation and carry it to `/register`
 (`site-web/src/lib/sign-in-target.ts`). Registering lands in the
-organization the invitation joined, unless `continue` is another
-client's than the console's, which it lands on instead.
+organization the invitation joined, or on the console's front page
+where it presented none, unless `continue` is another client's than
+the console's, which it lands on instead.
 
 A `web` client's session records the sign-in it came from
 (`sessions.signed_in_from`) and expires with it, and signing out or

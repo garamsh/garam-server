@@ -18,7 +18,7 @@ export default function AuthLayout({
           className="text-xl text-sidebar-accent-foreground"
         />
         <p className="my-auto max-w-sm text-2xl font-semibold tracking-tight text-balance text-sidebar-accent-foreground">
-          Who belongs to your organization, and what they may do.
+          Make bots on your PC and work together with them.
         </p>
       </aside>
       <main className="flex flex-1 flex-col items-center justify-center gap-8 px-4 py-10 sm:p-6 lg:col-span-7">

@@ -23,11 +23,12 @@ import {
 const initialState: RegisterWithPasswordState = { status: "idle" };
 
 /**
- * Registers the account an invitation names (ADR-0041).
+ * Registers a password account (ADR-0353).
  *
  * Opened from an invitation link, the page already holds the token and
  * hands it in as `invitationToken`: it travels as a hidden field, and
- * nobody copies it by hand. Opened without one, the form asks for it.
+ * the account joins the invitation's organization. Opened without one,
+ * the account joins nothing, and the form asks for no token.
  *
  * The hints state the bounds the action holds, so a person meets them
  * before submitting rather than after. A refusal is shown under the
@@ -49,21 +50,17 @@ export function PasswordRegisterForm({
     registerWithPassword,
     initialState,
   );
-  // React resets a form once its action has run, so the token and the
-  // username are held here: a refusal that cleared them would cost a
-  // person the invitation they pasted. The password is not held — the
-  // reset leaves the field empty for the next attempt.
-  const [invitationToken, setInvitationToken] = useState(invited ?? "");
+  // React resets a form once its action has run, so the username is
+  // held here: a refusal that cleared it would cost a person what they
+  // typed. The password is not held — the reset leaves the field empty
+  // for the next attempt.
   const [username, setUsername] = useState("");
   const redirecting = state.status === "redirect";
   useEffect(() => {
     if (state.status === "redirect") navigate(state.to);
   }, [state]);
   const error = state.status === "error" ? state : null;
-  const shown: readonly RegisterField[] =
-    invited !== null
-      ? ["username", "password"]
-      : ["invitationToken", "username", "password"];
+  const shown: readonly RegisterField[] = ["username", "password"];
   const errorFor = (field: RegisterField) =>
     error?.field === field ? error.message : undefined;
 
@@ -72,27 +69,8 @@ export function PasswordRegisterForm({
       {continueTo !== null && (
         <input type="hidden" name={CONTINUE_PARAM} value={continueTo} />
       )}
-      {invited !== null ? (
+      {invited !== null && (
         <input type="hidden" name="invitationToken" value={invited} />
-      ) : (
-        <FormField
-          label="Invitation token"
-          hint="The last part of the invitation link you were sent. Opening the link itself fills this in."
-          error={errorFor("invitationToken")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="invitationToken"
-              required
-              value={invitationToken}
-              onChange={(event) => setInvitationToken(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-            />
-          )}
-        </FormField>
       )}
       <FormField
         label="Username"

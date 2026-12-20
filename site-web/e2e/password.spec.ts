@@ -32,9 +32,10 @@ async function invitationToken(page: Page, orgSlug: string): Promise<string> {
 }
 
 /**
- * Registers an account in a browser holding no session, at the login
- * page with nothing but the token pasted by hand — the way in for an
- * invitee who has the token and not the link. Registering lands in the
+ * Registers an account in a browser holding no session, from the login
+ * page an invitation link sends a signed-out visitor to, by its
+ * "Create an account" link, which carries the invitation on. The form
+ * asks for no token: the page holds it. Registering lands in the
  * organization the invitation named, on the console's origin: the
  * session the site was handed reaches it (ADR-0131).
  */
@@ -53,11 +54,13 @@ async function registerAccount(
   const page = await context.newPage();
   page.on("request", (request) => urls.push(request.url()));
 
-  await page.goto("/login");
+  // The invitation link's own path, as the console sends a visitor it
+  // finds signed out to the login page with it.
+  const invitation = `/console/invitations/${credential.token}`;
+  await page.goto(`/login?next=${encodeURIComponent(invitation)}`);
   await page.getByRole("link", { name: "Create an account" }).click();
-  await expect(page).toHaveURL("/register");
+  await expect(page).toHaveURL(/\/register\?next=/u);
 
-  await page.getByLabel("Invitation token").fill(credential.token);
   await page.getByLabel("Username").fill(credential.username);
   await page.getByLabel("Password", { exact: true }).fill(credential.password);
   await page.getByRole("button", { name: "Create account" }).click();
@@ -139,6 +142,28 @@ test.describe("password accounts", () => {
     expect(urls.filter((url) => url.includes(password))).toEqual([]);
     expect(signingIn.url()).not.toContain(password);
 
+    await context.close();
+  });
+
+  test("registers without an invitation into no organization", async ({
+    browser,
+    baseURL,
+  }) => {
+    // Anyone may register (ADR-0353); the name is this run's own.
+    const username = `open-${randomBytes(6).toString("hex")}`;
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+
+    await page.goto("/login");
+    await page.getByRole("link", { name: "Create an account" }).click();
+    await expect(page).toHaveURL("/register");
+    await expect(page.getByLabel("Invitation token")).toHaveCount(0);
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Password", { exact: true }).fill(newPassword());
+    await page.getByRole("button", { name: "Create account" }).click();
+
+    // Signed in, on the console, in no organization yet.
+    await expect(page).toHaveURL(new RegExp(`^${CONSOLE_URL}/console`, "u"));
     await context.close();
   });
 

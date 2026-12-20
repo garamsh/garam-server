@@ -97,6 +97,15 @@ api:
   # nothing refuses at startup, every page renders, and sign-in never
   # sticks — see the README, §Exposure is the cluster owner's.
   cookieSecure: true
+  # The HTTP proxies in front of `serve api`, as addresses and CIDR
+  # ranges: the site and the console, whose `/api/*` and server calls
+  # reach it, and what fronts them (ADR-0353). From a listed peer the
+  # rightmost `X-Forwarded-For` address no listed proxy holds is the
+  # client a password sign-up is counted against. Empty, the peer is the
+  # client, so every sign-up through the site shares one address's
+  # bound. The binary refuses an entry that is neither an address nor a
+  # range.
+  trustedProxies: []
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose

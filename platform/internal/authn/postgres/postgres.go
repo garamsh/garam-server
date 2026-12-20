@@ -284,6 +284,42 @@ func (s *PasswordAttemptStore) Release(ctx context.Context, attempt string) erro
 	return pgxerr.Classify(s.q.ReleasePasswordAttempt(ctx, attempt), "release password attempt", nil, nil)
 }
 
+// SignUpAttemptStore implements SignUpAttemptStore against PostgreSQL.
+type SignUpAttemptStore struct {
+	q *db.Queries
+}
+
+// Compile-time check that SignUpAttemptStore satisfies
+// SignUpAttemptStore.
+var _ authn.SignUpAttemptStore = (*SignUpAttemptStore)(nil)
+
+// NewSignUpAttemptStore constructs a Postgres-backed
+// SignUpAttemptStore.
+func NewSignUpAttemptStore(pool *pgxpool.Pool) *SignUpAttemptStore {
+	return &SignUpAttemptStore{q: db.New(pool)}
+}
+
+// Record marks a sign-up from client live, or returns
+// ErrSignUpRateLimited past either bound. The statement decides: it
+// inserts nothing past them, so the rows it reports are the whole
+// answer.
+func (s *SignUpAttemptStore) Record(ctx context.Context, attempt, client string) error {
+	recorded, err := s.q.RecordSignUpAttempt(ctx, db.RecordSignUpAttemptParams{
+		AttemptID:    attempt,
+		Client:       client,
+		ExpiresAt:    pgxtype.Timestamptz(time.Now().UTC().Add(authn.SignUpWindow)),
+		MaxLive:      authn.MaxLiveSignUps,
+		MaxPerClient: authn.MaxSignUpsPerClient,
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "record sign-up attempt", nil, nil)
+	}
+	if recorded == 0 {
+		return authn.ErrSignUpRateLimited
+	}
+	return nil
+}
+
 // DeviceStore implements DeviceStore against PostgreSQL. Only
 // the codes' hashes are persisted.
 type DeviceStore struct {

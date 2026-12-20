@@ -113,6 +113,22 @@ sha256sum -c <(echo "<sha256>  <file>")`}
           </div>
         ))}
       </div>
+      <h3 className="text-base font-semibold">Install on Arch Linux</h3>
+      <p className="text-sm text-muted-foreground">
+        pacman checks the package&apos;s signature itself, so add the key to its
+        keyring first:
+      </p>
+      <pre className="overflow-x-auto rounded-lg border border-border/60 p-4 font-mono text-xs">
+        {[
+          "sudo pacman-key --add signing-key.asc",
+          `sudo pacman-key --lsign-key ${
+            fingerprint
+              ? fingerprint.replace(/\s+/gu, "").toUpperCase()
+              : "<fingerprint>"
+          }`,
+          "sudo pacman -U garam-*.pkg.tar.zst",
+        ].join("\n")}
+      </pre>
     </section>
   );
 }

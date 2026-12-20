@@ -4875,8 +4875,8 @@ type PasswordLogin struct {
 
 // PasswordRegistration defines model for PasswordRegistration.
 type PasswordRegistration struct {
-	// InvitationToken The invitation being accepted. It names the organization and the role the new account joins with.
-	InvitationToken string `json:"invitationToken"`
+	// InvitationToken The invitation being accepted, where the person registers from one. It names the organization and the role the new account joins with. Absent, the account joins nothing.
+	InvitationToken *string `json:"invitationToken,omitempty"`
 
 	// Password At least 15 characters, at most 128 bytes. Handled as the login password is: never returned, logged, or echoed.
 	Password string `json:"password"`
@@ -4885,6 +4885,12 @@ type PasswordRegistration struct {
 	//
 	// Example: alice
 	Username string `json:"username"`
+}
+
+// PasswordRegistrationResult The account a registration created, and the membership its invitation created where one was presented; `membership` is absent when none was.
+type PasswordRegistrationResult struct {
+	Membership *Member `json:"membership,omitempty"`
+	User       User    `json:"user"`
 }
 
 // PendingInvitation An invitation that can still be accepted, without its token.
@@ -6824,7 +6830,7 @@ type ServerInterface interface {
 	// LoginPassword Sign in with a username and a password.
 	// (POST /v1/auth/password/login)
 	LoginPassword(w http.ResponseWriter, r *http.Request)
-	// RegisterPassword Create an account from an invitation and sign in.
+	// RegisterPassword Create a password account and sign in.
 	// (POST /v1/auth/password/register)
 	RegisterPassword(w http.ResponseWriter, r *http.Request)
 	// ListProviders List the enabled sign-in providers.

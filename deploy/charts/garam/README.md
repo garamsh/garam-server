@@ -360,6 +360,20 @@ runs without the bound. A deployment that runs garam-bot-operator's
 conformance suite against itself raises it for that run, since the
 suite registers more than ten times from one address.
 
+`api.trustedProxies` lists the HTTP proxies in front of `serve api`
+as addresses and CIDR ranges, and is empty by default
+([ADR-0353](../../../docs/architecture/adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
+It renders `GARAM_API_TRUSTED_PROXIES`. From a listed peer the
+rightmost `X-Forwarded-For` address no listed proxy holds is the
+client a password sign-up without an invitation is counted against;
+entries left of it are the client's own and are not read. The site
+calls the api from its server and carries on the chain the proxy in
+front of it wrote, so a deployment lists the range the site and the
+console reach the api from, and the proxy in front of the site must
+append the client's address. Empty, the peer is the client, and every
+sign-up through the site shares one address's bound of five per ten
+minutes.
+
 `machine.trustedProxies` lists the L4 proxies in front of the machine
 listener, as addresses and CIDR ranges, and is empty by default
 ([ADR-0200](../../../docs/architecture/adr/0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)).

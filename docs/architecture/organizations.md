@@ -143,8 +143,12 @@ releases the claim. The release matches only the claim's own
 that dies while holding a claim leaves the invitation spent with
 nobody named, which fails closed: an admin issues a new one. One that
 dies after the user was created also leaves an account, possibly with
-a password, and no membership. That account reaches no organization,
-and its username stays taken.
+a password, and no membership. That account reaches no organization
+until it creates one or accepts another invitation, and its username
+stays taken. A registration may also present no invitation at all, and
+then claims nothing and joins nothing
+([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)):
+organizations still grow by invitation alone.
 
 **A pending invitation is listed and revoked by an id that admits no
 one**

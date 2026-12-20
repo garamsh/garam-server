@@ -5,7 +5,7 @@ import { axeViolations, useTheme } from "./axe";
 // The signed-out routes in both themes, and the register form again
 // with a refusal on one of its fields.
 const ROUTES = [
-  { path: "/", heading: "One organization for the people" },
+  { path: "/", heading: "Make bots on your PC" },
   { path: "/login", heading: "Sign in to garam" },
   { path: "/register", heading: "Create your garam account" },
 ];
@@ -31,15 +31,16 @@ test.describe("signed-out pages", () => {
     }) => {
       await useTheme(page, theme);
       await page.goto("/register");
-      await page.getByLabel("Invitation token").fill("no-such-invitation");
-      await page.getByLabel("Username").fill("visitor");
+      // A username the account rule refuses, so the refusal is the
+      // form's own and needs no account to exist.
+      await page.getByLabel("Username").fill("Not A Username");
       await page
         .getByLabel("Password", { exact: true })
         .fill("a-password-long-enough");
       await page.getByRole("button", { name: "Create account" }).click();
 
-      const token = page.getByLabel("Invitation token");
-      await expect(token).toHaveAttribute("aria-invalid", "true");
+      const username = page.getByLabel("Username");
+      await expect(username).toHaveAttribute("aria-invalid", "true");
       expect(await axeViolations(page)).toEqual([]);
     });
   }
