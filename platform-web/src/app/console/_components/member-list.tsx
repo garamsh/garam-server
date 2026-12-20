@@ -79,18 +79,16 @@ function columns(
     // The identifier is searched too: names repeat and it does not.
     accessorFn: (row) => `${row.name} ${row.identifier}`,
     cell: ({ row: { original: row } }) => (
-      <div className="flex min-w-0 items-start gap-2.5">
-        <MemberMark kind={row.kind} name={row.name} className="mt-0.5" />
-        <div className="flex min-w-0 flex-col items-start gap-1">
-          <Link
-            href={row.href}
-            className="font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
-          >
-            {row.name}
-          </Link>
-          {/* An identifier is on its owner's own page; the search
-              still matches it. */}
-        </div>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <MemberMark kind={row.kind} name={row.name} />
+        {/* An identifier is on its owner's own page; the search still
+            matches it. */}
+        <Link
+          href={row.href}
+          className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
+        >
+          {row.name}
+        </Link>
       </div>
     ),
   };
@@ -327,12 +325,15 @@ export function MemberList({
         filters={
           nothing ? undefined : (
             <>
-              <FilterSelect
-                label={t("console.memberList.group")}
-                value={filters.team}
-                choices={filters.teams}
-                onChange={(value) => setFilter("team", value)}
-              />
+              {/* An organization with no group has none to narrow to. */}
+              {(filters.teams.length > 0 || filters.team !== "") && (
+                <FilterSelect
+                  label={t("console.memberList.group")}
+                  value={filters.team}
+                  choices={filters.teams}
+                  onChange={(value) => setFilter("team", value)}
+                />
+              )}
               {filters.runsOn && (
                 <FilterSelect
                   label={t("console.memberList.columnRunsOn")}
