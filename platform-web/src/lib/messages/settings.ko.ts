@@ -51,4 +51,16 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.signers.clearing": "지우는 중…",
   "settings.rename.name": "이름",
   "settings.rename.saved": "{name}(으)로 저장했습니다",
+  "settings.title": "설정",
+  "settings.pageTitle": "설정 — garam",
+  "settings.subject": "이 조직의 설정",
+  "settings.general": "일반",
+  "settings.identifier": "식별자",
+  "settings.nameTerm": "이름",
+  "settings.signers.title": "신뢰 서명자",
+  "settings.signers.unread":
+    "garam이 신뢰 서명자를 읽지 못했거나 여기에 보관하지 않습니다.",
+  "settings.deleteThis": "이 조직 삭제",
+  "settings.sectionsOf": "{title} 섹션",
+  "settings.dangerZone": "위험 구역",
 };

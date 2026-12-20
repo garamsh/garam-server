@@ -9,7 +9,11 @@ import { PageHeader } from "../../../../_components/page-header";
 import { DeclareBotForm } from "./_components/declare-bot-form";
 
 /** Head metadata for the declare-a-bot route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Declare a bot — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translator(await readLocale())("agentPage.declare.pageTitle"),
+  };
+}
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -43,7 +47,7 @@ export default async function DeclareBotPage({ params }: Params) {
     return (
       <>
         {header}
-        <ApiUnreachable subject="where a bot can be placed" />
+        <ApiUnreachable subject={t("agentPage.declare.subject")} />
       </>
     );
   }

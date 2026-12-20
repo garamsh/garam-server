@@ -50,4 +50,16 @@ export const settingsEn = {
   "settings.signers.clearing": "Clearing…",
   "settings.rename.name": "Name",
   "settings.rename.saved": "Saved as {name}",
+  "settings.title": "Settings",
+  "settings.pageTitle": "Settings — garam",
+  "settings.subject": "this organization's settings",
+  "settings.general": "General",
+  "settings.identifier": "Identifier",
+  "settings.nameTerm": "Name",
+  "settings.signers.title": "Trusted signers",
+  "settings.signers.unread":
+    "garam could not read the trusted signers, or keeps none here.",
+  "settings.deleteThis": "Delete this organization",
+  "settings.sectionsOf": "{title} sections",
+  "settings.dangerZone": "Danger zone",
 } as const;

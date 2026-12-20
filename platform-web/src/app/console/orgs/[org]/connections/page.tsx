@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
 
-import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
 import { Banner } from "@garam/design/components/banner";
 import {
   listConnectionProviders,
@@ -68,8 +64,8 @@ export default async function ConnectionsPage({
   if (connections.status === "unreachable") {
     return (
       <ListPage title={title}>
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject={subject} />
+        <Banner tone="warn" title={t("shared.apiUnreachableTitle")}>
+          {t("shared.apiUnreachableBody", { subject })}
         </Banner>
       </ListPage>
     );

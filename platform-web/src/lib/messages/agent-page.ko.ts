@@ -128,4 +128,6 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.tpl.facts.reference": "참조 {ref}",
   "agentPage.tpl.facts.embedding": "임베딩",
   "agentPage.tpl.facts.none": "없음",
+  "agentPage.declare.pageTitle": "봇 선언 — garam",
+  "agentPage.declare.subject": "봇을 놓을 수 있는 곳",
 };

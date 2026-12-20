@@ -75,4 +75,10 @@ export const sharedKo = {
   "shared.somethingWrong": "문제가 생겼습니다",
   "shared.tryAgain": "다시 시도",
   "shared.and": " 및 ",
+  "shared.unknownTime": "알 수 없는 시각",
+  "shared.notFoundShort": "찾을 수 없음",
+  "shared.notFoundHome":
+    "그 페이지가 없거나 회원님이 볼 수 있는 페이지가 아닙니다.",
+  "shared.backHome": "홈으로 돌아가기",
+  "shared.appDescription": "함께 하는 일을 위한 신원, 조직, 권한.",
 } as const;

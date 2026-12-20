@@ -126,4 +126,6 @@ export const agentPageEn = {
   "agentPage.tpl.facts.reference": "reference {ref}",
   "agentPage.tpl.facts.embedding": "Embedding",
   "agentPage.tpl.facts.none": "None",
+  "agentPage.declare.pageTitle": "Declare a bot — garam",
+  "agentPage.declare.subject": "where a bot can be placed",
 } as const;

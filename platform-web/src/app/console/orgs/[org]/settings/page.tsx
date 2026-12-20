@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
 
-import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
 import { Banner } from "@garam/design/components/banner";
 import { CopyId } from "@/components/copy-id";
 import { DescriptionList } from "@/components/description-list";
@@ -31,11 +27,11 @@ import { RenameOrgForm } from "./_components/rename-org-form";
 import { TrustedSigners } from "./_components/trusted-signers";
 
 /** Head metadata for the settings route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Settings — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("settings.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
-
-const TITLE = "Settings";
 
 /**
  * The organization's own settings: its name, the model routes its
@@ -74,9 +70,9 @@ export default async function OrgSettingsPage({ params }: Params) {
   if (organization.status === "unreachable") {
     return (
       <>
-        <PageHeader title={TITLE} />
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this organization's settings" />
+        <PageHeader title={t("settings.title")} />
+        <Banner tone="warn" title={t("shared.apiUnreachableTitle")}>
+          {t("shared.apiUnreachableBody", { subject: t("settings.subject") })}
         </Banner>
       </>
     );
@@ -90,21 +86,21 @@ export default async function OrgSettingsPage({ params }: Params) {
 
   return (
     <SettingsPage
-      title={TITLE}
+      title={t("settings.title")}
       sections={[
         {
           id: "general",
-          title: "General",
+          title: t("settings.general"),
           content: (
             <div className="flex flex-col gap-4">
               <DescriptionList
                 items={[
                   {
-                    term: "Identifier",
+                    term: t("settings.identifier"),
                     description: <CopyId value={org} label={name} />,
                   },
                   ...(permissions.get("rename") === "denied"
-                    ? [{ term: "Name", description: name }]
+                    ? [{ term: t("settings.nameTerm"), description: name }]
                     : []),
                 ]}
               />
@@ -163,7 +159,7 @@ export default async function OrgSettingsPage({ params }: Params) {
           : [
               {
                 id: "trusted-signers",
-                title: "Trusted signers",
+                title: t("settings.signers.title"),
                 content:
                   trustPolicy.status === "ok" ? (
                     <TrustedSigners
@@ -173,8 +169,7 @@ export default async function OrgSettingsPage({ params }: Params) {
                     />
                   ) : (
                     <p className="text-muted-foreground">
-                      garam could not read the trusted signers, or keeps none
-                      here.
+                      {t("settings.signers.unread")}
                     </p>
                   ),
               },
@@ -185,7 +180,7 @@ export default async function OrgSettingsPage({ params }: Params) {
           <DangerZone
             actions={[
               {
-                title: "Delete this organization",
+                title: t("settings.deleteThis"),
                 control: <DeleteOrgDialog org={org} name={name} read={read} />,
               },
             ]}
