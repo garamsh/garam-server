@@ -156,24 +156,23 @@ describe("the menu", () => {
     );
   });
 
-  it("marks Inbox where Home is on screen, and opens Home from it", () => {
+  it("opens Inbox on the mail, and marks no entry where Home is on screen", () => {
     renderSidebar("member");
 
     expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme",
+      "/console/orgs/acme/mail",
+    );
+    expect(screen.getByRole("link", { name: "Inbox" })).not.toHaveAttribute(
+      "aria-current",
     );
   });
 
   it("marks one row as the page on screen, the switcher's organization aside", async () => {
     const user = userEvent.setup();
+    path.current = "/console/orgs/acme/mail";
     renderSidebar("owner");
 
-    // Home is Inbox's page and the organization's address alike.
     await user.click(
       screen.getByRole("button", { name: "Acme, switch organization" }),
     );
@@ -206,7 +205,7 @@ describe("the menu", () => {
 
     expect(screen.queryByRole("button", { name: "Open Inbox" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Bots" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open People" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open People" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open Admin" })).toBeVisible();
   });
 
@@ -244,29 +243,30 @@ describe("the menu", () => {
   });
 
   it("never folds the entry that holds the page on screen", () => {
-    path.current = "/console/orgs/acme/mail";
-    renderSidebar("member");
+    path.current = "/console/orgs/acme/members";
+    renderSidebar("owner");
 
-    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Close People" })).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Mail to everyone" }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Close Admin" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Members" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("keeps what the caller unfolded for each organization apart", async () => {
     const user = userEvent.setup();
-    const view = renderSidebar("member");
-    await user.click(screen.getByRole("button", { name: "Open People" }));
-    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
+    const view = renderSidebar("owner");
+    await user.click(screen.getByRole("button", { name: "Open Admin" }));
+    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
 
     path.current = "/console/orgs/beta";
-    view.rerender(sidebar("member"));
-    expect(screen.queryByRole("list", { name: "People" })).toBeNull();
+    view.rerender(sidebar("owner"));
+    expect(screen.queryByRole("list", { name: "Admin" })).toBeNull();
 
     path.current = "/console/orgs/acme";
-    view.rerender(sidebar("member"));
-    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
+    view.rerender(sidebar("owner"));
+    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
   });
 
   it("leaves out a list the server denies the caller", () => {
@@ -445,6 +445,12 @@ describe("the sidebar under Chat", () => {
 
     expect(screen.getByRole("link", { name: "New chat" })).toBeVisible();
     expect(screen.queryByText("No chat yet.")).toBeNull();
+  });
+
+  it("leaves New chat out where the organization has no bot to chat with", () => {
+    renderChat({ rows: [], next: null, unread: 0, bots: false });
+
+    expect(screen.queryByRole("link", { name: "New chat" })).toBeNull();
   });
 
   it("says the chats could not be read rather than showing none", () => {

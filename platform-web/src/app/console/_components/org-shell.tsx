@@ -27,6 +27,11 @@ export type ShellChats = {
   rows: readonly ShellChat[];
   next: string | null;
   unread: number;
+  /**
+   * Whether the organization has a bot to start a chat with; false
+   * leaves New chat out of the column. Left out where it was not read.
+   */
+  bots?: boolean;
 };
 
 /**

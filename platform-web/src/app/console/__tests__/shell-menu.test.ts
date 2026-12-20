@@ -24,8 +24,9 @@ describe("the organization's menu", () => {
     ).toEqual(["products"]);
   });
 
-  it("opens Inbox on Home, and lists Chat but no Documents", () => {
-    expect(SHELL_MENU.find((entry) => entry.id === "inbox")?.home).toBe("");
+  it("opens Inbox on the mail, leaves Home to no entry, and lists Chat but no Documents", () => {
+    expect(SHELL_MENU.find((entry) => entry.id === "inbox")?.home).toBe("mail");
+    expect(entryOf("")).toBeUndefined();
     expect(entryOf("chat")?.id).toBe("chat");
     expect(entryOf("documents")).toBeUndefined();
   });
@@ -35,8 +36,11 @@ describe("the organization's menu", () => {
       flatItems(entry.items).map((item) => item.segment),
     );
 
+    // Home, the organization's today, is opened from its name.
     expect([...listed].sort()).toEqual(
-      CONSOLE_SECTIONS.map((section) => section.segment).sort(),
+      CONSOLE_SECTIONS.map((section) => section.segment)
+        .filter((segment) => segment !== "")
+        .sort(),
     );
   });
 

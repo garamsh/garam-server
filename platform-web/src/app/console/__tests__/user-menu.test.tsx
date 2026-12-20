@@ -8,6 +8,14 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { THEME_STORAGE_KEY } from "@garam/design/lib/theme";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
+// The settings button's tooltip opens as focus comes back to it from
+// the menu, and Radix measures it with an observer jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // The Server Action revokes the session and redirects; the menu's own
 // contract is that submitting the control reaches it.
 const loggedOut = vi.hoisted(() => vi.fn());

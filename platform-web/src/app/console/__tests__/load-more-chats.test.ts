@@ -91,7 +91,7 @@ describe("moreChats", () => {
   it("is the end of the list where the page has no next page token", async () => {
     answer(() => HttpResponse.json({ conversations: [], unread: 0 }));
 
-    expect(await moreChats("acme", "cursor-2")).toEqual({
+    expect(await moreChats("acme", "cursor-2")).toMatchObject({
       rows: [],
       next: null,
       unread: 0,
