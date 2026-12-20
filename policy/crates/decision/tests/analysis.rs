@@ -367,7 +367,7 @@ async fn no_organization_role_holds_what_a_bots_owner_holds() {
         .into_iter()
         .filter(|request| owners.contains(&action_of(request)))
         .collect();
-    assert_eq!(requests.len(), 5);
+    assert_eq!(requests.len(), 6);
     let mut reached = 0;
     for request in requests {
         let denied = solver
