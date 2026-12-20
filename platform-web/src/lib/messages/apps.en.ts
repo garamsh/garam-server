@@ -3,7 +3,6 @@
 // en.ts.
 export const appsEn = {
   "apps.pageTitle": "Apps — garam",
-  "apps.description": "Installing an app gives it the actions it requests.",
   "apps.subject": "this organization's apps",
   "apps.table": "Apps",
   "apps.search": "Search apps",

@@ -21,6 +21,18 @@ export type AppRow = InstallableApp & { installed: boolean };
  * the way to install it. `projects` are the choices of an install's
  * scope; `canInstall` is false only where the server denied installing.
  */
+/** Folds a name or an identifier to its letters and digits alone. */
+const fold = (text: string) =>
+  text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/**
+ * Whether the name already reads as the identifier, as "garam-bot
+ * connector" does "garam-bot-connector": the second line would say it
+ * again, and the search still matches the identifier.
+ */
+const namesSlug = (app: { name: string; slug: string }) =>
+  fold(app.name) === fold(app.slug);
+
 export function AppTable({
   org,
   appsHref,
@@ -43,9 +55,11 @@ export function AppTable({
       cell: ({ row }) => (
         <div className="flex min-w-0 flex-col py-1.5">
           <span className="font-medium wrap-anywhere">{row.original.name}</span>
-          <span className="font-mono text-xs text-muted-foreground">
-            {row.original.slug}
-          </span>
+          {!namesSlug(row.original) && (
+            <span className="font-mono text-xs text-muted-foreground">
+              {row.original.slug}
+            </span>
+          )}
           {row.original.description && (
             <span className="text-muted-foreground">
               {row.original.description}

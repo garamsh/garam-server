@@ -3,7 +3,6 @@ import type { appsEn } from "./apps.en";
 
 export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.pageTitle": "앱 — garam",
-  "apps.description": "앱을 설치하면 그 앱이 요청한 동작이 허용됩니다.",
   "apps.subject": "이 조직의 앱",
   "apps.table": "앱",
   "apps.search": "앱 검색",
