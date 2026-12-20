@@ -169,7 +169,11 @@ A new Cowork page opens on its own page with its body being written,
 and every other type stays where it was made (ADR-0354). A page's body
 is drawn from its Markdown as the desktop draws it, with `marked`'s
 lexer and HTML shown as text (`src/components/markdown.tsx`), and is
-saved with LF line breaks. Each entry's
+saved with LF line breaks. A schedule's time, and the calendar day it
+stands on, are read in the reader's zone: the console writes the
+browser's IANA zone to the `garam-tz` cookie and draws the page again,
+and a server page reads it (`src/lib/time-zone-server.ts`), UTC until
+the browser has written it. Each entry's
 row opens its page, and an entry with lists under it unfolds them in
 place from a chevron shown on hover and while unfolded; an entry
 holding the page on screen is always unfolded, what the caller unfolds

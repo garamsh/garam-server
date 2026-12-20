@@ -99,6 +99,7 @@ function itemColumns(
   rooms: readonly CoworkNode[],
   t: Translate,
   locale: Locale,
+  timeZone: string,
 ): ItemColumn[] {
   const name = namer(people, t);
   const columns: ItemColumn[] = [];
@@ -107,7 +108,8 @@ function itemColumns(
       {
         key: "time",
         label: t("cowork.column.time"),
-        cell: (n) => (n.schedule ? scheduleSaid(n.schedule, locale) : ""),
+        cell: (n) =>
+          n.schedule ? scheduleSaid(n.schedule, locale, timeZone) : "",
       },
       {
         key: "attendees",
@@ -185,6 +187,7 @@ export function Children({
   rooms = [],
   t,
   locale,
+  timeZone,
 }: {
   org: string;
   nodes: readonly CoworkNode[];
@@ -196,8 +199,11 @@ export function Children({
   rooms?: readonly CoworkNode[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time and day are read in. */
+  timeZone: string;
 }) {
-  const subline = (node: CoworkNode) => sublineOf(node, people, t, locale);
+  const subline = (node: CoworkNode) =>
+    sublineOf(node, people, t, locale, timeZone);
   if (view === "cards") {
     return (
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -299,7 +305,7 @@ export function Children({
     // By day, the earliest first, then what has none: a schedule's
     // start, a to-do's due date, else the drawer's first date field.
     const date = drawer?.fields?.find((field) => field.kind === "date");
-    const day = (node: CoworkNode) => dayOf(node, date?.name);
+    const day = (node: CoworkNode) => dayOf(node, timeZone, date?.name);
     const days = [...new Set(nodes.map(day))].sort((a, b) =>
       a === "" ? 1 : b === "" ? -1 : a.localeCompare(b),
     );
@@ -332,7 +338,7 @@ export function Children({
     );
   }
   const fields = drawer?.fields ?? [];
-  const items = itemColumns(nodes, people, rooms, t, locale);
+  const items = itemColumns(nodes, people, rooms, t, locale, timeZone);
   return (
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">

@@ -10,6 +10,7 @@ import {
   lookupMyCoworkTodos,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
+import { readTimeZone } from "@/lib/time-zone-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
@@ -42,7 +43,7 @@ type Params = {
  */
 export default async function CoworkHome({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const locale = await readLocale();
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
 
   const [found, children, permissions, schedule, todos, people, tree] =
@@ -96,6 +97,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
         people={people}
         t={t}
         locale={locale}
+        timeZone={timeZone}
       />
 
       {nodes.length === 0 ? (
@@ -115,6 +117,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
           rooms={tree.status === "ok" ? tree.data.nodes : []}
           t={t}
           locale={locale}
+          timeZone={timeZone}
         />
       )}
       <Pages
