@@ -72,7 +72,8 @@ because both decide what a stored page is.
      with colours), at most 30, and its views. A value is kept on the
      child by property ID, so a rename rewrites no child.
    - **Built-in properties** are defined on every page without a sheet
-     entry: `status` (`planned`, `doing`, `waiting`, `done`),
+     entry: `status` (`planned`, `doing`, `waiting`, `review`,
+     `done`),
      `assignee` (a member or a bot), `accountable` (a member or a bot,
      the assignee by default, as
      [ADR-0336](./0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md)
@@ -184,9 +185,8 @@ because both decide what a stored page is.
      property write names only the properties it sets and applies
      over the latest version without a conflict check, since each value
      is replaced whole; the title and the sheet are written over a
-     version as ADR-0287 decision 6 has it. An editor's field writes
-     within a minute make one version, as ADR-0338 decision 5 has it for
-     pushes.
+     version as ADR-0287 decision 6 has it. Decision 13 says when
+     changes make a version.
    - Each such write is announced to the page's stream and to its
      parent's, naming the page and its version, so an open view reads
      what changed.
@@ -212,7 +212,8 @@ because both decide what a stored page is.
     the page and keeps its parent, so its access does not change and
     restoring clears the mark. The trash lists the trashed pages whose
     parent is not trashed. `.memory` stays a reserved top page holding
-    each bot's page, as ADR-0295 has it.
+    each bot's page, as ADR-0295 has it, and that page is the bot's
+    home of decision 13.
 11. **The existing Cowork moves in two steps.**
     - **Reshape, in SQL** (the next free migration, one transaction,
       with a down). A drawer becomes a page whose sheet is its fields,
@@ -245,6 +246,41 @@ because both decide what a stored page is.
     agenda shapes and `queryCoworkView` into `api/openapi.yaml`, and
     `lib/cowork` beside it; this ADR's server work implements that
     pinned version.
+
+13. **An edit lands at once; versions, marks and limits keep it
+    safe.** sauce decided this on 2026-12-21; garam's ADR-0363
+    decision 10 is what a client sees of it.
+    - **One original.** A page has no draft copy and no suggestion
+      mode. Every writer changes the live document of decision 8,
+      block by block.
+    - **Versions.** An automatic version closes five minutes after it
+      opened or once 50 blocks have changed in it, whichever comes
+      first. A name may be put on any version by a principal with
+      `document.write`; a bot puts one before and after each task.
+      A version records its authors and, for each change, the cause:
+      the item a bot works on, a restore, or none.
+    - **Taking back.** A restore of a page, or of a page and the pages
+      under it, to a version or a moment is written as new updates.
+      Taking back one principal's changes since a version undoes the
+      updates whose origin is that principal and keeps the rest.
+    - **Writing marks.** A bot's edit marks the blocks it changes as
+      being written by it for three minutes, renewed by each edit. A
+      second bot's edit of a marked block answers `retry` with the
+      time the mark ends. A person's edit is never refused; the mark
+      reaches people as presence.
+    - **One edit operation for bots,** answering `applied` with the
+      version or `retry`. A bot's updates are batched into one write
+      every two seconds at most, and each bot writes at most 60 times a
+      minute in an organization.
+    - **Notices.** What a page's changes tell a person reaches their
+      Inbox as one item per page, replaced while it is unread.
+    - **Storage.** Updates are sealed under the page's key (decision
+      7), and the folding of decision 8 runs after 500 updates or ten
+      minutes without one.
+    - **A bot's place.** Its work is ordinary items. `review` on an
+      item puts one item in the Inbox of the bot's owner. A bot's home
+      page holds its memory, short lines on the page and the detail in
+      pages under it, versioned like any page.
 
 ## What it supersedes, once accepted
 

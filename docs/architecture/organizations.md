@@ -301,9 +301,10 @@ Proposed and not built:
 would make every node a page under a parent with no depth limit, its
 properties defined on the parent and its children shown as a table, a
 board and a calendar filtered in the server's memory; seal every page
-under a key derived from its organization's (garam#3186); and decide
-access per page through IAM. Until it is accepted and built, the list
-below is the Cowork.
+under a key derived from its organization's (garam#3186); decide
+access per page through IAM; and let every edit land at once, with
+versions, bots' writing marks and write limits to keep it safe. Until
+it is accepted and built, the list below is the Cowork.
 
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.

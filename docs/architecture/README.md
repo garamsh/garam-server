@@ -2733,5 +2733,6 @@ ADRs:
   who and when are the only plaintext indexes; every page is sealed
   with AES-GCM under an HKDF key of its organization's key, which the
   Transit key `cowork-root` wraps; a page is an `Iam::Document`;
-  migration reshapes in SQL and seals in Go; implements garam#3186;
-  proposed
+  migration reshapes in SQL and seals in Go; edits land at once, kept
+  safe by versions, bots' writing marks and write limits; implements
+  garam#3186; proposed
