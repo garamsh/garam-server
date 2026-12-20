@@ -17,8 +17,8 @@ vi.mock("@/app/console/_components/console-shell", () => ({
   },
 }));
 
-vi.mock("@/app/console/_components/shell-rail", () => ({
-  ShellRailFallback: () => <p>Sidebar loading</p>,
+vi.mock("@/app/console/_components/shell-sidebar", () => ({
+  ShellSidebarFallback: () => <p>Sidebar loading</p>,
 }));
 
 vi.mock("@/app/console/_components/console-command", () => ({

@@ -11,7 +11,7 @@ import { moreChats } from "./load-more-chats";
 import type { ShellChat, ShellChats } from "./org-shell";
 
 /**
- * What the list column holds under Chat (ADR-0276, mockup 8 OChat): the
+ * What the sidebar's menu holds under Chat (ADR-0276, mockup 8 OChat): the
  * caller's groups and direct chats with an unread count on each, the
  * latest first, and the one on screen marked. The first page is what the
  * organization's layout read; "More chats" reads the next by its cursor

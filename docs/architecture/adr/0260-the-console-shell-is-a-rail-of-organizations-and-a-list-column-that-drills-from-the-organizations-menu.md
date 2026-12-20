@@ -1,6 +1,7 @@
 # ADR 0260: The console shell is a rail of organizations and a list column that drills from the organization's menu
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0355](./0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md) (the rail and the drill-down)
 > Date: 2026-12-13
 
 Drafted for #2809, which Part of #2460 and the owner's mockup 8 specify

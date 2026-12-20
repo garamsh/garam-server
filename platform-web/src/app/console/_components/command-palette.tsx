@@ -14,6 +14,15 @@ const loadDialog = () =>
 // cmdk and the dialog load on first open, not with every page.
 const CommandPaletteDialog = dynamic(loadDialog, { ssr: false });
 
+/** The event a control on screen sends to open the palette. */
+/** The event a control dispatches to open the palette. */
+export const OPEN_PALETTE = "garam:open-palette";
+
+/** Opens the palette from a control, as Ctrl+K does from the keyboard. */
+export function openPalette(): void {
+  window.dispatchEvent(new Event(OPEN_PALETTE));
+}
+
 /** Whether a key press landed where text is being typed. */
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -26,8 +35,8 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /**
- * Jumps anywhere in the console from the keyboard, with no control on
- * screen (mockup 8 has no top bar): ⌘K or Ctrl+K from
+ * Jumps anywhere in the console from the keyboard, or from the
+ * sidebar's search field (ADR-0355): ⌘K or Ctrl+K from
  * anywhere, and `/` from anywhere text is not being typed. `.` from
  * there opens it on the page's own actions alone. None opens it over
  * an alert dialog, which holds the visitor until they answer it — a
@@ -64,8 +73,17 @@ export function CommandPalette({
       setActionsOnly(dot);
       setOpen((wasOpen) => (chord ? !wasOpen : true));
     }
+    function onOpen() {
+      setRequested(true);
+      setActionsOnly(false);
+      setOpen(true);
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_PALETTE, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_PALETTE, onOpen);
+    };
   }, []);
 
   const org =

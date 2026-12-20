@@ -109,7 +109,7 @@ function NotificationChoices() {
 }
 
 /**
- * The app's own settings, the gear at the rail's foot (mockup 8,
+ * The app's own settings, the gear at the sidebar's foot (mockup 8,
  * decision 2): the console's theme and language, which belong to this
  * browser, and the member's notifications, which belong to them.
  */
@@ -126,15 +126,15 @@ export function AppSettingsMenu() {
           type="button"
           aria-label={t("shell.settings")}
           title={t("shell.settings")}
-          className="flex size-9 items-center justify-center rounded-xl text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
         >
-          <Settings className="size-5" />
+          <Settings className="size-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="min-w-56"
         align="end"
-        side="right"
+        side="top"
         sideOffset={8}
       >
         <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -179,7 +179,14 @@ export function AppSettingsMenu() {
  * API did not say who is signed in; the sessions page and signing out
  * stay offered, since neither needs the answer.
  */
-export function UserMenu({ nickname }: { nickname: string | null }) {
+export function UserMenu({
+  nickname,
+  withName = false,
+}: {
+  nickname: string | null;
+  /** Shows the nickname beside the avatar, as the sidebar's foot does. */
+  withName?: boolean;
+}) {
   const t = useTranslator();
 
   return (
@@ -189,9 +196,13 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
           type="button"
           aria-label={t("shell.account")}
           title={nickname ?? t("shell.account")}
-          className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={
+            withName
+              ? "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+              : "rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          }
         >
-          <Avatar className="size-8">
+          <Avatar className={withName ? "size-6" : "size-8"}>
             <AvatarFallback className="text-xs">
               {nickname ? (
                 nickname.slice(0, 2).toUpperCase()
@@ -200,12 +211,15 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
               )}
             </AvatarFallback>
           </Avatar>
+          {withName && nickname && (
+            <span className="min-w-0 flex-1 truncate">{nickname}</span>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="min-w-56"
-        align="end"
-        side="right"
+        align={withName ? "start" : "end"}
+        side={withName ? "top" : "right"}
         sideOffset={8}
       >
         <DropdownMenuItem asChild>

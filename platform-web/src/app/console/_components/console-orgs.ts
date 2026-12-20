@@ -15,8 +15,8 @@ export type ConsoleOrgs =
 
 /**
  * The caller's organizations, stripped to what the console shows.
- * Request-scoped: the rail, the list column and the palette read one
- * list between them.
+ * Request-scoped: the sidebar and the palette read one list between
+ * them.
  */
 export const listConsoleOrgs = cache(async (): Promise<ConsoleOrgs> => {
   try {

@@ -46,11 +46,13 @@ describe("Home", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("puts no sentence over the parts that would repeat them", async () => {
+  it("says under its name how many bots and people it holds, and no more", async () => {
     await renderServerComponent(HomePage(params("acme")));
 
     const title = screen.getByRole("heading", { level: 1 });
-    expect(title.parentElement?.querySelector("p")).toBeNull();
+    expect(title.parentElement?.querySelector("p")).toHaveTextContent(
+      /^1 bot · 1 person$/,
+    );
     expect(
       screen.queryByText(/You are in Engineering/),
     ).not.toBeInTheDocument();
@@ -89,9 +91,9 @@ describe("Home", () => {
     expect(
       screen.queryByRole("region", { name: "Start here" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: /^Needs you/ }),
-    ).toHaveTextContent("Nothing waiting on you.");
+    // Nothing waits on anyone until garam has work items, so no part says so.
+    expect(screen.queryByText("Nothing waiting on you.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "New bot" })).toBeNull();
   });
 
   it("offers no first step once the organization has bots and people", async () => {
@@ -166,28 +168,19 @@ describe("Home", () => {
     expect(teams).toHaveTextContent("Its members were not shown to you.");
   });
 
-  it("lists the failing agents the caller can read, each linked, and no operator", async () => {
-    await renderServerComponent(HomePage(params("acme")));
-
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(
-      within(look).getByRole("link", { name: "1c3d5e7f90a2b4c6" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
-    expect(look).toHaveTextContent(/Provisioning failed.*Disconnected/);
-    // No operator state is a failure Home reports (ADR-0117).
-    expect(look).not.toHaveTextContent(fieldOne.name);
-  });
-
-  it("leaves Worth a look out when nothing it can read is failing", async () => {
+  it("shows the bots as cards, failing ones first, each linked, and no operator", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
           bots: [
             {
               ...reportedAgent,
+              grn: "grn:acme/iam/bot/0000000000000001",
+              name: "Calm",
               provisioningState: "ready",
               runtimeState: "connected",
             },
+            reportedAgent,
           ],
         }),
       ),
@@ -195,19 +188,49 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
+    const bots = screen.getByRole("region", { name: /^Bots/ });
+    const cards = within(bots).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
     expect(
-      screen.queryByRole("region", { name: /^Worth a look/ }),
-    ).not.toBeInTheDocument();
+      within(cards[0]).getByRole("link", { name: /1c3d5e7f90a2b4c6/ }),
+    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    expect(cards[1]).toHaveTextContent("Calm");
+    expect(within(bots).getByRole("link", { name: "All" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents",
+    );
+    // No operator state is a failure Home reports (ADR-0117).
+    expect(bots).not.toHaveTextContent(fieldOne.name);
   });
 
-  it("says it could not read the agents rather than that nothing is failing", async () => {
+  it("shows no more than four bots and leaves the rest to Bots", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({
+          bots: Array.from({ length: 6 }, (_, index) => ({
+            ...reportedAgent,
+            grn: `grn:acme/iam/bot/000000000000000${index}`,
+          })),
+        }),
+      ),
+    );
+
+    await renderServerComponent(HomePage(params("acme")));
+
+    const bots = screen.getByRole("region", { name: /^Bots/ });
+    expect(within(bots).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("says it could not read the bots rather than that there are none", async () => {
     server.use(refuse("bots"));
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(look).toHaveTextContent("You can't view this organization's bots");
-    expect(look).not.toHaveTextContent("Nothing you can read is failing.");
+    const bots = screen.getByRole("region", { name: /^Bots/ });
+    expect(bots).toHaveTextContent("You can't view this organization's bots");
+    expect(
+      screen.queryByRole("region", { name: "Start here" }),
+    ).not.toBeInTheDocument();
   });
 
   it("claims nothing for a reader who can see little", async () => {
@@ -221,10 +244,15 @@ describe("Home", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: /^Worth a look/ })).getByText(
+      within(screen.getByRole("region", { name: /^Bots/ })).getByText(
         "You can't view this organization's bots",
       ),
     ).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("heading", { level: 1 })
+        .parentElement?.querySelector("p"),
+    ).toHaveTextContent(/^1 person$/);
   });
 
   it("answers not found for an organization the caller cannot read", async () => {

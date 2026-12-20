@@ -12,15 +12,16 @@ test.describe("console shell", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    // The rail still marks the organization the page is inside.
+    // The sidebar still names the organization the page is inside and
+    // holds open the part of the menu the page belongs to.
     await expect(
-      page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link", { name: signedIn.orgName }),
-    ).toHaveAttribute("aria-current", "page");
+      page.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      }),
+    ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: /back to the menu/ }),
-    ).toContainText("Admin");
+      page.getByRole("button", { name: "Close Admin" }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   test("offers no sections inside an organization the caller does not hold", async ({

@@ -196,7 +196,7 @@ export function DataTable<TData>({
                     <TableHead
                       key={header.id}
                       aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
-                      className="px-3 text-xs font-medium text-muted-foreground"
+                      className="h-10 px-3 text-xs font-medium text-muted-foreground"
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
@@ -259,7 +259,7 @@ export function DataTable<TData>({
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="px-3">
+                    <TableCell key={cell.id} className="h-12 px-3">
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),
