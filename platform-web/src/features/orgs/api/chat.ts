@@ -12,6 +12,8 @@ export type Conversation = components["schemas"]["Conversation"];
 export type ChatList = components["schemas"]["ChatList"];
 /** A page of one conversation, with the token of the older page. */
 export type ChatMessages = components["schemas"]["ChatMessageList"];
+/** A bot the organization declared on a cluster, which the caller may chat with. */
+export type ChatBot = components["schemas"]["ChatBot"];
 
 const ChatMessageParser = parserFor<ChatMessage>()(
   z.object({
@@ -48,6 +50,37 @@ const ChatMessageListParser = parserFor<ChatMessages>()(
     canPost: z.boolean(),
   }),
 );
+
+const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
+  z.object({
+    bots: z.array(
+      z.object({
+        grn: z.string(),
+        name: z.string(),
+        namespace: z.string(),
+        instance: z.string(),
+        instanceName: z.string(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * The bots the organization declared on its clusters that the caller
+ * may chat with (`iam:chat.read`, ADR-0303), each with the place it runs
+ * on: the list the desktop starts a chat from.
+ */
+export async function lookupChatBots(
+  org: string,
+): Promise<RefusableRead<ChatBot[]>> {
+  const read = await refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/chat/bots`,
+      ChatBotListParser,
+    ),
+  );
+  return read.status === "ok" ? { status: "ok", data: read.data.bots } : read;
+}
 
 /**
  * A page of the caller's conversations, the latest first

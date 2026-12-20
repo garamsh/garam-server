@@ -8,6 +8,7 @@ import { Button } from "@garam/design/ui/button";
 import { getSession } from "@/features/auth";
 import {
   lookupAgents,
+  lookupChatBots,
   lookupChatMessages,
   lookupChats,
   lookupGroups,
@@ -58,12 +59,13 @@ export default async function ChatPage({ params, searchParams }: Params) {
   const open = query.with;
   const locale = await readLocale();
 
-  const [chats, members, agents, bots, groups, session, thread] =
+  const [chats, members, agents, bots, chatBots, groups, session, thread] =
     await Promise.all([
       lookupChats(org),
       lookupOrgMembers(org),
       lookupAgents(org),
       lookupRegisteredBots(org),
+      lookupChatBots(org),
       lookupGroups(org),
       getSession(),
       open
@@ -95,6 +97,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
     members,
     agents,
     bots,
+    chatBots,
     groups,
   });
   const me = session.status === "signed-in" ? session.user.grn : null;
@@ -153,10 +156,11 @@ export default async function ChatPage({ params, searchParams }: Params) {
                       aria-label={t("chat.newTo")}
                       className="flex flex-col gap-1"
                     >
-                      {candidates.map(([grn, name]) => (
+                      {candidates.map(({ grn, name, where }) => (
                         <ChatRow
                           key={grn}
                           org={org}
+                          where={where}
                           chat={{
                             with: grn,
                             group: false,

@@ -194,8 +194,10 @@ export {
   type OrgEventKind,
 } from "./api/org-events";
 export {
+  lookupChatBots,
   lookupChatMessages,
   lookupChats,
+  type ChatBot,
   type ChatList,
   type ChatMessages,
   type ChatMessage,

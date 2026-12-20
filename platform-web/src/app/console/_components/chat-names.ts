@@ -2,6 +2,7 @@ import {
   agentDisplayName,
   slugFromGrn,
   type lookupAgents,
+  type lookupChatBots,
   type lookupGroups,
   type lookupOrgMembers,
   type lookupRegisteredBots,
@@ -12,8 +13,13 @@ export type ChatNameReads = {
   members: Awaited<ReturnType<typeof lookupOrgMembers>>;
   agents: Awaited<ReturnType<typeof lookupAgents>>;
   bots: Awaited<ReturnType<typeof lookupRegisteredBots>>;
+  /** The bots the organization declared on its clusters (ADR-0303). */
+  chatBots: Awaited<ReturnType<typeof lookupChatBots>>;
   groups: Awaited<ReturnType<typeof lookupGroups>>;
 };
+
+/** Someone a new chat can start with, and the place a cluster bot runs on. */
+export type ChatCandidate = { grn: string; name: string; where?: string };
 
 /**
  * Who each GRN of the chat is (ADR-0274): a name where a list gave one,
@@ -42,32 +48,51 @@ export function chatNames(reads: ChatNameReads) {
   if (reads.bots.status === "ok") {
     for (const bot of reads.bots.data) names.set(bot.grn, bot.name);
   }
+  if (reads.chatBots.status === "ok") {
+    for (const bot of reads.chatBots.data) names.set(bot.grn, bot.name);
+  }
   if (reads.groups.status === "ok") {
     for (const group of reads.groups.data) names.set(group.grn, group.name);
   }
   const nameOf = (grn: string) => names.get(grn) ?? slugFromGrn(grn);
 
   /**
-   * Who a new chat can start with: the agents and the registered bots
-   * that are active, which are the ones a message is accepted for, but
-   * for `me` and the chats already `started`. A chat is between a person
-   * and a bot, so no member is offered (ADR-0321).
+   * Who a new chat can start with: the agents, the registered bots that
+   * are active, which are the ones a message is accepted for, and the
+   * bots declared on the organization's clusters, each with the place it
+   * runs on as the desktop names it; but for `me` and the chats already
+   * `started`. A chat is between a person and a bot, so no member is
+   * offered (ADR-0321).
    */
-  const candidates = (me: string | null, started: ReadonlySet<string>) => {
-    const startable = new Map<string, string>();
+  const candidates = (
+    me: string | null,
+    started: ReadonlySet<string>,
+  ): ChatCandidate[] => {
+    const startable = new Map<string, ChatCandidate>();
     if (reads.agents.status === "ok") {
       for (const agent of reads.agents.data) {
-        startable.set(agent.grn, nameOf(agent.grn));
+        startable.set(agent.grn, { grn: agent.grn, name: nameOf(agent.grn) });
       }
     }
     if (reads.bots.status === "ok") {
       for (const bot of reads.bots.data) {
-        if (bot.state === "active") startable.set(bot.grn, bot.name);
+        if (bot.state === "active") {
+          startable.set(bot.grn, { grn: bot.grn, name: bot.name });
+        }
       }
     }
-    return [...startable.entries()]
-      .filter(([grn]) => grn !== me && !started.has(grn))
-      .sort((a, b) => a[1].localeCompare(b[1]));
+    if (reads.chatBots.status === "ok") {
+      for (const bot of reads.chatBots.data) {
+        startable.set(bot.grn, {
+          grn: bot.grn,
+          name: bot.name,
+          where: bot.instanceName,
+        });
+      }
+    }
+    return [...startable.values()]
+      .filter(({ grn }) => grn !== me && !started.has(grn))
+      .sort((a, b) => a.name.localeCompare(b.name));
   };
 
   return { nameOf, candidates };

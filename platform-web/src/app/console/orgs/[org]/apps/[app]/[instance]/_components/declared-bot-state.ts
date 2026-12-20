@@ -36,17 +36,26 @@ export function declaredBotState(
   place: string,
   t: Translate,
 ): DeclaredBotState {
-  const setupFailed = {
-    ...botStatus("setupFailed", t),
-    sentence: t("apps.declared.setupFailed", { place }),
-  };
   const refused = outcomes.some(
     (o) =>
       o.id === bot.id &&
       o.generation === bot.generation &&
       o.outcome !== "applied",
   );
-  if (refused) return setupFailed;
+  if (refused) return setupFailed(place, t);
+  return availabilityState(availability, place, t);
+}
+
+/**
+ * The one state of a bot on `place` from garam's judgement alone
+ * (ADR-0197), for a list that does not read the place's report: the
+ * Bots list's bots declared on a cluster.
+ */
+export function availabilityState(
+  availability: Availability | "refused" | "unread",
+  place: string,
+  t: Translate,
+): DeclaredBotState {
   if (availability === "refused" || availability === "unread") {
     return {
       tone: "neutral",
@@ -65,7 +74,7 @@ export function declaredBotState(
     };
   }
   if (status === "False") {
-    if (reason === "BotInvalid") return setupFailed;
+    if (reason === "BotInvalid") return setupFailed(place, t);
     if (reason === "Stopped") {
       return {
         ...botStatus("stopped", t),
@@ -113,5 +122,13 @@ export function declaredBotState(
       reason === "ReportStale"
         ? t("apps.declared.stale", { place })
         : t("apps.declared.unreadable", { place }),
+  };
+}
+
+/** A bot whose setup its place refused. */
+function setupFailed(place: string, t: Translate): DeclaredBotState {
+  return {
+    ...botStatus("setupFailed", t),
+    sentence: t("apps.declared.setupFailed", { place }),
   };
 }

@@ -232,6 +232,14 @@ export function orgHref(org: string, segment: string): string {
 }
 
 /**
+ * Where a chat opens: the Chat page with that conversation. It is here,
+ * not beside the client row that draws it, so a server page can call it.
+ */
+export function chatHref(org: string, withGrn: string): string {
+  return `${orgHref(org, "chat")}?with=${encodeURIComponent(withGrn)}`;
+}
+
+/**
  * Reads the shell's position out of the pathname. The shell renders in
  * a layout, which does not re-render on navigation, so every part that
  * marks the current route derives it from the live pathname instead.

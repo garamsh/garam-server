@@ -7,6 +7,7 @@ import {
   agentDisplayName,
   getOrg,
   lookupAgents,
+  lookupChatBots,
   lookupChats,
   lookupMyCoworkSchedule,
   lookupMyCoworkTodos,
@@ -20,9 +21,8 @@ import { translator, type Translate } from "@/lib/messages";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { chatHref } from "../../../_components/chat-rows";
 import { coworkHref } from "../../../_components/cowork/types";
-import { orgHref } from "../../../_components/navigation";
+import { chatHref, orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { dueSaid } from "../cowork/_components/items";
 
@@ -69,14 +69,16 @@ export default async function HomePage({ params }: Params) {
   const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
   const { org: slug } = await params;
-  const [org, people, agents, todos, schedule, chats] = await Promise.all([
-    getOrg(slug),
-    lookupOrgMembers(slug),
-    lookupAgents(slug),
-    lookupMyCoworkTodos(slug),
-    lookupMyCoworkSchedule(slug),
-    lookupChats(slug),
-  ]);
+  const [org, people, agents, chatBots, todos, schedule, chats] =
+    await Promise.all([
+      getOrg(slug),
+      lookupOrgMembers(slug),
+      lookupAgents(slug),
+      lookupChatBots(slug),
+      lookupMyCoworkTodos(slug),
+      lookupMyCoworkSchedule(slug),
+      lookupChats(slug),
+    ]);
 
   if (org.status === "unreachable") {
     return (
@@ -93,6 +95,7 @@ export default async function HomePage({ params }: Params) {
     schedule,
     chats,
     agents,
+    chatBots,
     locale,
     timeZone,
   });
@@ -104,15 +107,19 @@ export default async function HomePage({ params }: Params) {
   );
   if (rows.length === 0 && !unread) redirect(orgHref(slug, "chat"));
 
+  // Bots are counted where their records were read, the cluster's
+  // with them where those were.
+  const botCount =
+    agents.status === "ok"
+      ? agents.data.length +
+        (chatBots.status === "ok" ? chatBots.data.length : 0)
+      : null;
   const counts = [
-    ...(agents.status === "ok"
+    ...(botCount !== null
       ? [
-          t(
-            agents.data.length === 1
-              ? "home.count.bot.one"
-              : "home.count.bot.other",
-            { count: agents.data.length },
-          ),
+          t(botCount === 1 ? "home.count.bot.one" : "home.count.bot.other", {
+            count: botCount,
+          }),
         ]
       : []),
     ...(people.status === "ok"
@@ -153,6 +160,7 @@ function todayRows(
     schedule,
     chats,
     agents,
+    chatBots,
     locale,
     timeZone,
   }: {
@@ -161,6 +169,7 @@ function todayRows(
     schedule: Awaited<ReturnType<typeof lookupMyCoworkSchedule>>;
     chats: Awaited<ReturnType<typeof lookupChats>>;
     agents: Awaited<ReturnType<typeof lookupAgents>>;
+    chatBots: Awaited<ReturnType<typeof lookupChatBots>>;
     locale: Locale;
     timeZone: string;
   },
@@ -201,17 +210,25 @@ function todayRows(
       when: startSaid(next, now, locale, timeZone),
     });
   }
-  const bots = new Map(
-    agents.status === "ok"
-      ? agents.data.map((agent) => [
-          agent.grn,
-          agentDisplayName({
-            name: agent.name ?? null,
-            identifier: slugFromGrn(agent.grn),
-          }),
-        ])
-      : [],
-  );
+  // The organization's bots, its records and those declared on its
+  // clusters (ADR-0303), by GRN.
+  const bots = new Map([
+    ...(agents.status === "ok"
+      ? agents.data.map(
+          (agent) =>
+            [
+              agent.grn,
+              agentDisplayName({
+                name: agent.name ?? null,
+                identifier: slugFromGrn(agent.grn),
+              }),
+            ] as const,
+        )
+      : []),
+    ...(chatBots.status === "ok"
+      ? chatBots.data.map((bot) => [bot.grn, bot.name] as const)
+      : []),
+  ]);
   const said =
     chats.status === "ok"
       ? chats.data.conversations
