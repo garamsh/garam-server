@@ -1,7 +1,8 @@
 # ADR 0103: The console has one design system, and asks the server what a caller may do
 
 > Status: superseded in part by ADR-0113 (navigation, page model, and
-> hiding a denied action)
+> hiding a denied action); amended in part by ADR-0357 (an invitation
+> link is shown without SecretReveal)
 > Date: 2026-10-14
 
 The console design system for epic

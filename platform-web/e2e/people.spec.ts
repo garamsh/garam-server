@@ -16,7 +16,7 @@ async function inviteMember(page: Page) {
   await dialog
     .getByRole("button", { name: "Create invitation", exact: true })
     .click();
-  return page.getByRole("alertdialog", { name: "Invitation link" });
+  return page.getByRole("dialog", { name: "Invitation link" });
 }
 
 test.describe("people", () => {
@@ -38,8 +38,7 @@ test.describe("people", () => {
 
     const reveal = await inviteMember(page);
     await expect(reveal).toHaveAccessibleDescription(
-      // Presence: the dialog's note on keeping it follows.
-      /^Admits one member as Member, once\./,
+      "Admits one member as Member, once.",
     );
     await expect(reveal.locator("pre")).toHaveText(
       new RegExp(`/console/invitations/[^/]+$`),
@@ -163,7 +162,7 @@ test.describe("people", () => {
       await page.keyboard.press("Escape");
       const reveal = await inviteMember(page);
       await expect(reveal).toBeVisible();
-      expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
+      expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
 
       await page.goto(
         `/console/orgs/${signedIn.orgSlug}/people/${signedIn.userSlug}`,
