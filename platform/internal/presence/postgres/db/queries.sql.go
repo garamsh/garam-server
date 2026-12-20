@@ -11,21 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activeBotOwner = `-- name: ActiveBotOwner :one
-SELECT b.owner_grn FROM registered_bots b
-WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active'
+const activeRegisteredBot = `-- name: ActiveRegisteredBot :one
+SELECT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active'
+)::boolean AS found
 `
 
-type ActiveBotOwnerParams struct {
+type ActiveRegisteredBotParams struct {
 	OrgGrn string
 	Who    string
 }
 
-func (q *Queries) ActiveBotOwner(ctx context.Context, arg ActiveBotOwnerParams) (string, error) {
-	row := q.db.QueryRow(ctx, activeBotOwner, arg.OrgGrn, arg.Who)
-	var owner_grn string
-	err := row.Scan(&owner_grn)
-	return owner_grn, err
+func (q *Queries) ActiveRegisteredBot(ctx context.Context, arg ActiveRegisteredBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeRegisteredBot, arg.OrgGrn, arg.Who)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const changeWorkItem = `-- name: ChangeWorkItem :one

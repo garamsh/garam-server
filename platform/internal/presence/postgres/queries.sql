@@ -5,9 +5,11 @@ SELECT (
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active')
 )::boolean AS found;
 
--- name: ActiveBotOwner :one
-SELECT b.owner_grn FROM registered_bots b
-WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active';
+-- name: ActiveRegisteredBot :one
+SELECT EXISTS (
+    SELECT 1 FROM registered_bots b
+    WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active'
+)::boolean AS found;
 
 -- name: ReportPresence :exec
 INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)

@@ -42,11 +42,11 @@ func (m *memoryRegistrations) find(g grn.GRN) *registration.Bot {
 	return nil
 }
 
-// owned is the registration of owner, or nothing: another member's is
-// not found.
-func (m *memoryRegistrations) owned(g, owner grn.GRN) (*registration.Bot, error) {
+// held is the registration, or nothing: who may act on it is the
+// policy's to decide, not the store's (ADR-0351).
+func (m *memoryRegistrations) held(g grn.GRN) (*registration.Bot, error) {
 	b := m.find(g)
-	if b == nil || b.Owner != owner {
+	if b == nil {
 		return nil, registration.ErrBotNotFound
 	}
 	return b, nil
@@ -67,8 +67,8 @@ func (m *memoryRegistrations) Request(_ context.Context, o, owner grn.GRN, offer
 	}), nil
 }
 
-func (m *memoryRegistrations) ReviseSoul(_ context.Context, g, owner grn.GRN, soul string) (registration.Bot, error) {
-	b, err := m.owned(g, owner)
+func (m *memoryRegistrations) ReviseSoul(_ context.Context, g grn.GRN, soul string) (registration.Bot, error) {
+	b, err := m.held(g)
 	if err != nil {
 		return registration.Bot{}, err
 	}
@@ -93,8 +93,8 @@ func (m *memoryRegistrations) Approve(_ context.Context, g grn.GRN, version int)
 	return *b, nil
 }
 
-func (m *memoryRegistrations) SetIsolation(_ context.Context, g, owner grn.GRN, i registration.Isolation) (registration.Bot, error) {
-	b, err := m.owned(g, owner)
+func (m *memoryRegistrations) SetIsolation(_ context.Context, g grn.GRN, i registration.Isolation) (registration.Bot, error) {
+	b, err := m.held(g)
 	if err != nil {
 		return registration.Bot{}, err
 	}
@@ -146,10 +146,10 @@ func (m *memoryRegistrations) ListActive(_ context.Context, o grn.GRN) ([]regist
 	return out, nil
 }
 
-func (m *memoryRegistrations) ListAll(_ context.Context, o grn.GRN, owner *grn.GRN) ([]registration.Bot, error) {
+func (m *memoryRegistrations) ListAll(_ context.Context, o grn.GRN) ([]registration.Bot, error) {
 	var out []registration.Bot
 	for _, b := range m.bots {
-		if b.Organization == o && (owner == nil || b.Owner == *owner) {
+		if b.Organization == o {
 			out = append(out, b)
 		}
 	}
@@ -222,8 +222,8 @@ func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body strin
 	return registration.Mail{}, registration.ErrMailNotFound
 }
 
-func (m *memoryRegistrations) IssueCredential(_ context.Context, g, owner grn.GRN, hash string) error {
-	b, err := m.owned(g, owner)
+func (m *memoryRegistrations) IssueCredential(_ context.Context, g grn.GRN, hash string) error {
+	b, err := m.held(g)
 	if err != nil {
 		return err
 	}
@@ -336,6 +336,9 @@ type registrationFixture struct {
 	reader, nobody *http.Cookie
 	// probe, where set, answers the questions nobody acts on.
 	probe func(policydecision.Question) bool
+	// grants, when set, allows a question beyond allowed and the owner
+	// role: a fixture built on this one grants through it.
+	grants func(policydecision.Question) bool
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -362,9 +365,30 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		if q.Probe && r.probe != nil {
 			return r.probe(q), nil
 		}
+		if r.ownerRole(q) || (r.grants != nil && r.grants(q)) {
+			return true, nil
+		}
 		return allowed[permission{q.Subject, q.Action}], nil
 	})
 	return r
+}
+
+// ownerActions are what the owner role on one bot holds of the actions
+// these routes ask (ADR-0351).
+var ownerActions = map[string]bool{
+	org.ActionBotRegister: true, org.ActionBotPcHost: true, org.ActionBotWatch: true,
+}
+
+// ownerRole answers as the link the platform writes for a bot's owner
+// does: one of ownerActions, asked of a bot the store holds, by the
+// member who registered it. The registrations' Owner is read for that
+// alone, as the platform's feed reads it to write the link.
+func (f *registrationFixture) ownerRole(q policydecision.Question) bool {
+	if !ownerActions[q.Action] {
+		return false
+	}
+	b := f.store.find(q.Resource)
+	return b != nil && b.Owner == q.Subject
 }
 
 func (f *registrationFixture) path(rest string) string { return "/orgs/" + f.slug + rest }
@@ -466,6 +490,8 @@ func TestRegistration_TheOrganizationNeitherInvitesNorAsks(t *testing.T) {
 	all := decodeBody[apigen.RegisteredBotList](t, f.do(t, "GET", f.path("/bot-registrations"), "", f.admin)).Bots
 	require.Len(t, all, 1, "only the owner's application is there")
 	assert.Equal(t, apigen.RegisteredBotStateRequested, all[0].State)
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", f.botPath(bot, ""), "", f.admin).Code,
+		"and the administrator reads it as it was offered")
 }
 
 // TestRegistration_EndingKeepsTheRecordAndItsMail holds that ending sets
@@ -492,27 +518,34 @@ func TestRegistration_EndingKeepsTheRecordAndItsMail(t *testing.T) {
 }
 
 // TestRegistration_ApprovalAndEndWaitForTheBotAsAPrincipal holds
-// ADR-0309 decision 2 at the API: accepting a registration and ending
-// it each answer once the policy service holds the bot as it now
-// stands, the entity its approval adds and its end deletes with its
-// group and project memberships. A wait the service does not finish is
-// 503 naming the organization, and the change is stored. The clear
-// gate is the control: the same requests answer 200 and 204.
+// ADR-0309 decision 2 at the API, with ADR-0351's links: a request, an
+// acceptance and an end each answer once the policy service holds the
+// bot as it now stands, its entity and its links: the owner's link a
+// request adds, the worker link an approval adds, and the worker link
+// an end removes with the bot's group and project memberships. A wait
+// the service does not finish is 503 naming the organization, and the
+// change is stored. The clear gate is the control: the same requests
+// answer 201, 200 and 204.
 func TestRegistration_ApprovalAndEndWaitForTheBotAsAPrincipal(t *testing.T) {
 	f := newRegistrationFixture(t)
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
-	botMark := func(b apigen.RegisteredBot) []policyfeed.Entity {
-		return []policyfeed.Entity{{Type: policyfeed.BotType, ID: b.Grn}}
+	botMarks := func(b apigen.RegisteredBot) []policyfeed.Entity {
+		return []policyfeed.Entity{
+			{Type: policyfeed.BotType, ID: b.Grn}, {Type: policyfeed.BotLinkType, ID: b.Grn},
+		}
 	}
 
 	bot := f.request(t, offerBody)
+	stuck := f.request(t, offerBody)
 	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
 	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
-	assert.Equal(t, [][]policyfeed.Entity{botMark(bot), botMark(bot)}, gate.marked)
+	assert.Equal(t, [][]policyfeed.Entity{botMarks(bot), botMarks(stuck), botMarks(bot), botMarks(bot)}, gate.marked)
 
 	gate.err = policyfeed.ErrNotApplied
-	stuck := f.request(t, offerBody)
+	unheard := f.do(t, "POST", f.path("/registered-bots"), offerBody, f.member)
+	notApplied(t, unheard, orgGRNOf(f.slug))
+	assert.Len(t, f.store.bots, 3, "the request is stored")
 	notApplied(t, f.do(t, "POST", f.botPath(stuck, "/approval"), `{"soulVersion":1}`, f.admin), orgGRNOf(f.slug))
 	assert.Equal(t, registration.StateActive, f.store.find(mustGRN(t, stuck.Grn)).State, "the approval is stored")
 	notApplied(t, f.do(t, "DELETE", f.botPath(stuck, ""), "", f.member), orgGRNOf(f.slug))
@@ -814,4 +847,34 @@ func TestRegistration_TheOrganizationReadsWhoOpenedTheBot(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, f.bearerDo(t, "POST", f.botPath(bot, "/access"), body, token).Code)
 	assert.Len(t, decodeBody[apigen.BotAccessList](t, f.do(t, "GET", f.botPath(bot, "/access"), "", f.admin)).Entries, 2,
 		"the record stays with the organization")
+}
+
+// TestRegistration_ThePolicyDecidesWhoRunsABotNotItsOwnership holds
+// ADR-0351 at the routes: revising a SOUL and reporting isolation ask
+// iam:bot.pc-host of the bot, which the owner role on it holds and an
+// organization's administrator does not, though they accept and end
+// registrations. Ownership is not read: a member the policy allows the
+// action acts as the owner does, and the owner's own reach is the link,
+// as the fixture's decider answers it.
+func TestRegistration_ThePolicyDecidesWhoRunsABotNotItsOwnership(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot := f.request(t, offerBody)
+
+	for _, c := range []struct{ method, rest, body string }{
+		{"PUT", "/soul", `{"soul":"Reads everything."}`},
+		{"PUT", "/isolation", `{"isolation":"isolated"}`},
+	} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, c.method, f.botPath(bot, c.rest), c.body, f.admin).Code,
+			"an administrator does not %s %s", c.method, c.rest)
+		assert.Equal(t, http.StatusNotFound, f.do(t, c.method, f.botPath(bot, c.rest), c.body, f.reader).Code,
+			"another member does not %s %s", c.method, c.rest)
+	}
+	assert.Equal(t, "Reads pull requests.", f.store.find(mustGRN(t, bot.Grn)).Soul)
+
+	f.allowed[permission{userGRNOf("reader-sub"), org.ActionBotPcHost}] = true
+	rec := f.do(t, "PUT", f.botPath(bot, "/soul"), `{"soul":"Reads everything."}`, f.reader)
+	require.Equal(t, http.StatusOK, rec.Code, "a member the policy allows revises it: %s", rec.Body.String())
+	assert.Equal(t, "Reads everything.", f.store.find(mustGRN(t, bot.Grn)).Soul)
+	assert.Equal(t, userGRNOf("member-sub"), f.store.find(mustGRN(t, bot.Grn)).Owner,
+		"and the bot's owner stays who registered it")
 }

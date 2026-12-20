@@ -113,8 +113,8 @@ func TestPolicyLinks_ALinkRefusedForGoodIsSetAsideAndTheRestOfThePassIsDelivered
 			// The refused links' marks stay, with the refusal an
 			// operator reads: the organization's refusal reaches its
 			// member's link and its groups' and project's scoped links
-			// alike. Everything else is gone.
-			orgLinkMarks := []string{outboxLinkMark,
+			// alike, and its bot's links. Everything else is gone.
+			orgLinkMarks := []string{outboxBotLinkMark, outboxLinkMark,
 				"Iam::ScopedRoleLink " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam2,
 				"Iam::ScopedRoleLink " + outboxProject}
 			marks := setAsideMarks(t, p)
@@ -157,7 +157,7 @@ func TestPolicyLinks_AFaultThatMayClearFailsThePassAndIsRetried(t *testing.T) {
 			result, err := d.pass(t)
 			require.NoError(t, err, "the retry")
 			assert.Empty(t, result.SetAside)
-			assert.Equal(t, []string{otherLink, "MEMBER " + outboxUser + " " + outboxOrg}, fake.links())
+			assert.Equal(t, []string{otherLink, "MEMBER " + outboxUser + " " + outboxOrg, workerLink}, fake.links())
 			assert.Empty(t, outboxMarks(t, p))
 		})
 	}
@@ -175,7 +175,7 @@ func TestPolicyLinks_ARefusedWriteLeavesTheMemberNoLinkAndNotTheOldRole(t *testi
 
 	require.NoError(t, err)
 	require.Len(t, result.SetAside, 1)
-	assert.Empty(t, fake.links(), "the member holds no role the platform did not give")
+	assert.Equal(t, []string{workerLink}, fake.links(), "the member holds no role the platform did not give")
 	assert.Contains(t, setAsideMarks(t, p), outboxLinkMark)
 }
 
@@ -194,7 +194,7 @@ func TestPolicyLinks_AWriteOfTheMembershipClearsTheSetAside(t *testing.T) {
 	assert.Empty(t, setAsideMarks(t, p), "the write marks it anew")
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"OWNER " + outboxUser + " " + outboxOrg}, fake.links())
+	assert.Equal(t, []string{"OWNER " + outboxUser + " " + outboxOrg, workerLink}, fake.links())
 	assert.Empty(t, outboxMarks(t, p))
 
 	// `garam policy-feed start` clears it too: the stop is the other
@@ -209,7 +209,7 @@ func TestPolicyLinks_AWriteOfTheMembershipClearsTheSetAside(t *testing.T) {
 	assert.Empty(t, setAsideMarks(t, p), "start marks every membership anew")
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.Equal(t, []string{memberLink}, fake.links())
+	assert.Equal(t, []string{memberLink, workerLink}, fake.links())
 }
 
 func TestPolicyGate_AwaitAnswersASetAsideLinkAtOnceBesideTheOrdinaryAnswer(t *testing.T) {
@@ -266,7 +266,7 @@ func TestPolicyFeed_StandingIsReadFromTheMetrics(t *testing.T) {
 	require.NoError(t, err)
 	got = gatherStanding(t, reg)
 	assert.EqualValues(t, 0, got[`marks{state="pending"}`])
-	assert.EqualValues(t, 4, got[`marks{state="set_aside"}`], "the member's link and the three scoped links")
+	assert.EqualValues(t, 5, got[`marks{state="set_aside"}`], "the member's link, the bot's links and the three scoped links")
 }
 
 func TestPolicyFeed_StandingLeavesOutALastSuccessThatNeverCame(t *testing.T) {

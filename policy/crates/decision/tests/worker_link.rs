@@ -1,0 +1,114 @@
+#![cfg(test)]
+
+mod fixture;
+
+use decision::{Outcome, Reason, Role, RoleScope};
+use fixture::{ACME, BOT, KIM, PEER, World, link, worker};
+use serde_json::json;
+
+/// What a live bot does in its organization, each with the context its
+/// action declares: the eight actions `role-worker` holds (ADR-0351).
+fn work() -> Vec<(&'static str, fixture::Named, serde_json::Value)> {
+    vec![
+        ("iam:document.read", ACME, json!({})),
+        ("iam:document.write", ACME, json!({})),
+        ("iam:product.read", ACME, json!({})),
+        ("iam:product.work", ACME, json!({})),
+        ("iam:message.send", PEER, json!({})),
+        ("iam:bot.tool-call", BOT, json!({"tool": "github"})),
+        ("iam:bot.site-reach", BOT, json!({"site": "example.com"})),
+        ("iam:bot.secret-use", BOT, json!({"secret": "deploy-key"})),
+    ]
+}
+
+/// No system policy grants a bot anything: a bot without its worker
+/// link does none of its work, as a person without a role does none of
+/// a member's (ADR-0351).
+#[test]
+fn a_bot_without_a_worker_link_does_none_of_its_work() {
+    let world = World::new();
+    let policies = world.compose(&[], &[]);
+
+    for (action, resource, context) in work() {
+        let decision = world.ask_in(&policies, BOT, action, resource, context);
+        assert_eq!(decision.outcome, Outcome::Deny, "{action}");
+        assert!(
+            decision.reasons.is_empty(),
+            "{action}: {:?}",
+            decision.reasons
+        );
+    }
+}
+
+/// The control: the same questions with the link written.
+#[test]
+fn a_bot_with_its_worker_link_does_all_of_its_work() {
+    let world = World::new();
+    let link = worker(BOT);
+    let policies = world.compose(std::slice::from_ref(&link), &[]);
+
+    for (action, resource, context) in work() {
+        let decision = world.ask_in(&policies, BOT, action, resource, context);
+        assert_eq!(decision.outcome, Outcome::Allow, "{action}");
+        assert_eq!(decision.reasons, vec![Reason::Policy(link.id.clone())]);
+    }
+}
+
+/// The worker role holds no more than its eight actions: none of the
+/// rest of a member's, so a bot makes and renames no bot through it.
+#[test]
+fn the_worker_role_holds_nothing_else_of_a_members() {
+    let world = World::new();
+    let policies = world.compose(&[worker(BOT)], &[]);
+
+    for action in [
+        "iam:bot.create",
+        "iam:bot.rename",
+        "iam:bot.read",
+        "iam:org.read",
+        "iam:group.read",
+    ] {
+        let decision = world.ask(&policies, BOT, action, ACME);
+        assert_eq!(decision.outcome, Outcome::Deny, "{action}");
+    }
+}
+
+/// It is a role as any other: a person linked to it reads and writes
+/// the organization's Cowork, and the actions only a bot is asked stay
+/// out of the question for them.
+#[test]
+fn a_person_linked_to_the_worker_role_holds_its_work() {
+    let world = World::new();
+    let policies = world.compose(
+        &[link(Role::Worker, RoleScope::Organization, KIM, ACME)],
+        &[],
+    );
+
+    let read = world.ask(&policies, KIM, "iam:document.write", ACME);
+    assert_eq!(read.outcome, Outcome::Allow);
+
+    let tool = world.engine.request(&fixture::evaluation_in(
+        KIM,
+        "iam:bot.tool-call",
+        BOT,
+        json!({"tool": "github"}),
+    ));
+    assert!(tool.is_err(), "a person is no principal of a tool call");
+}
+
+/// The worker role is an organization's: a team's or a project's scope
+/// has no template of it, and the link is refused rather than read.
+#[test]
+fn a_worker_link_on_a_team_is_refused() {
+    let world = World::new();
+    let refused = world.engine.compose(
+        &[link(
+            Role::Worker,
+            RoleScope::TeamOrProject,
+            BOT,
+            fixture::ENG,
+        )],
+        &[],
+    );
+    assert!(matches!(refused, Err(decision::Error::RoleLinkRole { .. })));
+}

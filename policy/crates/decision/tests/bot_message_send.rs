@@ -4,25 +4,22 @@ mod fixture;
 
 use cedar_policy::PolicyId;
 use decision::{Outcome, Reason};
-use fixture::{BOT, PEER, RIVAL, World, policy};
+use fixture::{BOT, PEER, RIVAL, World, policy, worker_id, workers};
 
 #[test]
-fn a_bot_sends_inside_its_organization_with_no_policy_written() {
+fn a_bot_sends_inside_its_organization_through_its_worker_link() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     let decision = world.ask(&policies, BOT, "iam:message.send", PEER);
     assert_eq!(decision.outcome, Outcome::Allow);
-    assert_eq!(
-        decision.reasons,
-        vec![Reason::Policy(PolicyId::new("bot-message-send"))]
-    );
+    assert_eq!(decision.reasons, vec![Reason::Policy(worker_id(BOT))]);
 }
 
 #[test]
 fn a_bot_sends_to_no_bot_of_another_organization() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     let decision = world.ask(&policies, BOT, "iam:message.send", RIVAL);
     assert_eq!(decision.outcome, Outcome::Deny);
@@ -43,7 +40,7 @@ fn an_organization_narrows_sending_with_a_forbid() {
             resource
         );"#,
     );
-    let policies = world.compose(&[], &[guardrail]);
+    let policies = world.compose(&workers(), &[guardrail]);
 
     let refused = world.ask(&policies, BOT, "iam:message.send", PEER);
     assert_eq!(refused.outcome, Outcome::Deny);

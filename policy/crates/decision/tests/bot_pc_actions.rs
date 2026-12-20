@@ -4,13 +4,13 @@ mod fixture;
 
 use cedar_policy::PolicyId;
 use decision::{Outcome, Reason};
-use fixture::{BOT, RIVAL, World, evaluation_in, policy};
+use fixture::{BOT, RIVAL, World, evaluation_in, policy, worker_id, workers};
 use serde_json::json;
 
 #[test]
-fn a_bot_calls_a_tool_reaches_a_site_and_uses_a_secret_with_no_policy_written() {
+fn a_bot_calls_a_tool_reaches_a_site_and_uses_a_secret_through_its_worker_link() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     for (action, context) in [
         ("iam:bot.tool-call", json!({"tool": "github"})),
@@ -19,10 +19,7 @@ fn a_bot_calls_a_tool_reaches_a_site_and_uses_a_secret_with_no_policy_written() 
     ] {
         let decision = world.ask_in(&policies, BOT, action, BOT, context);
         assert_eq!(decision.outcome, Outcome::Allow, "{action}");
-        assert_eq!(
-            decision.reasons,
-            vec![Reason::Policy(PolicyId::new("bot-pc-actions"))]
-        );
+        assert_eq!(decision.reasons, vec![Reason::Policy(worker_id(BOT))]);
     }
 }
 
@@ -37,7 +34,7 @@ fn an_organization_forbids_one_site_and_leaves_the_others() {
             resource
         ) when { context.site == "paste.example" };"#,
     );
-    let policies = world.compose(&[], &[guardrail]);
+    let policies = world.compose(&workers(), &[guardrail]);
 
     let refused = world.ask_in(
         &policies,
@@ -63,10 +60,9 @@ fn an_organization_forbids_one_site_and_leaves_the_others() {
 }
 
 #[test]
-fn tenant_isolation_denies_a_bot_every_action_on_a_bot_of_another_organization_though_the_permit_would_allow_it()
- {
+fn tenant_isolation_denies_a_bot_every_action_on_a_bot_of_another_organization() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     let decision = world.ask_in(
         &policies,

@@ -53,6 +53,7 @@ pub(crate) enum StoredRole {
     Owner,
     Admin,
     Member,
+    Worker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +61,7 @@ pub(crate) enum StoredRole {
 pub(crate) enum StoredScope {
     Organization,
     TeamOrProject,
+    Bot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,10 +103,12 @@ impl Body {
                 Role::Owner => StoredRole::Owner,
                 Role::Admin => StoredRole::Admin,
                 Role::Member => StoredRole::Member,
+                Role::Worker => StoredRole::Worker,
             },
             scope: match scope {
                 RoleScope::Organization => StoredScope::Organization,
                 RoleScope::TeamOrProject => StoredScope::TeamOrProject,
+                RoleScope::Bot => StoredScope::Bot,
             },
             principal: stored_uid(&link.principal),
             resource: stored_uid(&link.resource),
@@ -167,10 +171,12 @@ impl Body {
                     StoredRole::Owner => Role::Owner,
                     StoredRole::Admin => Role::Admin,
                     StoredRole::Member => Role::Member,
+                    StoredRole::Worker => Role::Worker,
                 },
                 scope: match scope {
                     StoredScope::Organization => RoleScope::Organization,
                     StoredScope::TeamOrProject => RoleScope::TeamOrProject,
+                    StoredScope::Bot => RoleScope::Bot,
                 },
                 principal: (principal.r#type.clone(), principal.id.clone()),
                 resource: (resource.r#type.clone(), resource.id.clone()),
@@ -230,10 +236,12 @@ impl Body {
                         StoredRole::Owner => Role::Owner,
                         StoredRole::Admin => Role::Admin,
                         StoredRole::Member => Role::Member,
+                        StoredRole::Worker => Role::Worker,
                     },
                     scope: match scope {
                         StoredScope::Organization => RoleScope::Organization,
                         StoredScope::TeamOrProject => RoleScope::TeamOrProject,
+                        StoredScope::Bot => RoleScope::Bot,
                     },
                     principal: uid(principal)?,
                     resource: uid(resource)?,

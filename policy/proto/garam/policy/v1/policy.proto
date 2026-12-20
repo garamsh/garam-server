@@ -274,6 +274,9 @@ enum Role {
   ROLE_OWNER = 1;
   ROLE_ADMIN = 2;
   ROLE_MEMBER = 3;
+  // ROLE_WORKER is the work a bot does in its organization, linked in
+  // the organization's scope alone (ADR-0351).
+  ROLE_WORKER = 4;
 }
 
 // RoleScope is the template set a role link is drawn from.
@@ -283,6 +286,9 @@ enum RoleScope {
   ROLE_SCOPE_ORGANIZATION = 1;
   // ROLE_SCOPE_TEAM_OR_PROJECT links a principal to a team or project.
   ROLE_SCOPE_TEAM_OR_PROJECT = 2;
+  // ROLE_SCOPE_BOT links a principal to one bot, with the owner role
+  // alone (ADR-0351).
+  ROLE_SCOPE_BOT = 3;
 }
 
 // PolicyKind is what a policy says, fixed by its first version.

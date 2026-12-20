@@ -85,6 +85,9 @@ const (
 	Role_ROLE_OWNER       Role = 1
 	Role_ROLE_ADMIN       Role = 2
 	Role_ROLE_MEMBER      Role = 3
+	// ROLE_WORKER is the work a bot does in its organization, linked in
+	// the organization's scope alone (ADR-0351).
+	Role_ROLE_WORKER Role = 4
 )
 
 // Enum value maps for Role.
@@ -94,12 +97,14 @@ var (
 		1: "ROLE_OWNER",
 		2: "ROLE_ADMIN",
 		3: "ROLE_MEMBER",
+		4: "ROLE_WORKER",
 	}
 	Role_value = map[string]int32{
 		"ROLE_UNSPECIFIED": 0,
 		"ROLE_OWNER":       1,
 		"ROLE_ADMIN":       2,
 		"ROLE_MEMBER":      3,
+		"ROLE_WORKER":      4,
 	}
 )
 
@@ -139,6 +144,9 @@ const (
 	RoleScope_ROLE_SCOPE_ORGANIZATION RoleScope = 1
 	// ROLE_SCOPE_TEAM_OR_PROJECT links a principal to a team or project.
 	RoleScope_ROLE_SCOPE_TEAM_OR_PROJECT RoleScope = 2
+	// ROLE_SCOPE_BOT links a principal to one bot, with the owner role
+	// alone (ADR-0351).
+	RoleScope_ROLE_SCOPE_BOT RoleScope = 3
 )
 
 // Enum value maps for RoleScope.
@@ -147,11 +155,13 @@ var (
 		0: "ROLE_SCOPE_UNSPECIFIED",
 		1: "ROLE_SCOPE_ORGANIZATION",
 		2: "ROLE_SCOPE_TEAM_OR_PROJECT",
+		3: "ROLE_SCOPE_BOT",
 	}
 	RoleScope_value = map[string]int32{
 		"ROLE_SCOPE_UNSPECIFIED":     0,
 		"ROLE_SCOPE_ORGANIZATION":    1,
 		"ROLE_SCOPE_TEAM_OR_PROJECT": 2,
+		"ROLE_SCOPE_BOT":             3,
 	}
 )
 
@@ -3097,18 +3107,20 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x04Read\x12\x14\n" +
 	"\x10READ_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vREAD_CACHED\x10\x01\x12\x10\n" +
-	"\fREAD_CURRENT\x10\x02*M\n" +
+	"\fREAD_CURRENT\x10\x02*^\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"ROLE_OWNER\x10\x01\x12\x0e\n" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02\x12\x0f\n" +
-	"\vROLE_MEMBER\x10\x03*d\n" +
+	"\vROLE_MEMBER\x10\x03\x12\x0f\n" +
+	"\vROLE_WORKER\x10\x04*x\n" +
 	"\tRoleScope\x12\x1a\n" +
 	"\x16ROLE_SCOPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ROLE_SCOPE_ORGANIZATION\x10\x01\x12\x1e\n" +
-	"\x1aROLE_SCOPE_TEAM_OR_PROJECT\x10\x02*w\n" +
+	"\x1aROLE_SCOPE_TEAM_OR_PROJECT\x10\x02\x12\x12\n" +
+	"\x0eROLE_SCOPE_BOT\x10\x03*w\n" +
 	"\n" +
 	"PolicyKind\x12\x1b\n" +
 	"\x17POLICY_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +

@@ -158,6 +158,26 @@ pub fn link(role: Role, scope: RoleScope, principal: Named, resource: Named) -> 
     }
 }
 
+/// The worker link the platform writes for a live bot (ADR-0351).
+pub fn worker(bot: Named) -> RoleLink {
+    let org = if bot.1.starts_with("grn:globex/") {
+        GLOBEX
+    } else {
+        ACME
+    };
+    link(Role::Worker, RoleScope::Organization, bot, org)
+}
+
+/// The worker links of the fixture's three bots.
+pub fn workers() -> Vec<RoleLink> {
+    [BOT, PEER, RIVAL].into_iter().map(worker).collect()
+}
+
+/// The id of `bot`'s worker link, which a decision's reasons name.
+pub fn worker_id(bot: Named) -> PolicyId {
+    worker(bot).id
+}
+
 pub fn policy(id: &str, source: &str) -> Policy {
     Policy::parse(Some(PolicyId::new(id)), source).expect("the policy parses")
 }

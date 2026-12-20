@@ -68,6 +68,14 @@ namespace Iam {
   // until roles leave the platform (ADR-0130). A service's action joins
   // a role by naming the group as its parent (ADR-0143 item 5).
   action "role-owner", "role-admin", "role-member";
+  // Two roles a member's role does not hold (ADR-0351). `role-worker`
+  // is the work a bot does in its organization: its Cowork, its
+  // products' board, sending and what it does on its PC. The platform
+  // links it to every live bot, and a principal holds it only through
+  // a link, as a person holds a role. `role-bot-owner` is held on one
+  // bot alone, through the link the platform writes for the member
+  // who registered it, so no organization role reaches it.
+  action "role-worker", "role-bot-owner";
 
   // Each `<type>.*` group is the wildcard Role.Actions names, spelled
   // `iam:<type>.*`, and holds every action of that type and no other
@@ -164,8 +172,12 @@ namespace Iam {
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
   // Accepting or refusing a member's offer to register a personal bot
   // with the organization, inviting a member to, and ending a
-  // registration (ADR-0251). Reading stays `bot.read`.
-  action "bot.register" in ["role-owner", "role-admin"]
+  // registration (ADR-0251). Reading a bot stays `bot.read`; reading a
+  // registration with its SOUL is this action asked of the bot, which
+  // `role-bot-owner` holds on the one bot so the member who registered
+  // it reads and ends it (ADR-0351). Accepting is asked of the
+  // organization, which that role does not reach.
+  action "bot.register" in ["role-owner", "role-admin", "role-bot-owner"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
   // An organization's products (ADR-0266): reading them with their
   // board and the orders they received, working the board, and making
@@ -173,9 +185,9 @@ namespace Iam {
   // principal of the three, so the organization's policy decides what
   // it does with the board (ADR-0275); `product.manage` is none a
   // bot is permitted by default.
-  action "product.read" in ["role-owner", "role-admin", "role-member"]
+  action "product.read" in ["role-owner", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
-  action "product.work" in ["role-owner", "role-admin", "role-member"]
+  action "product.work" in ["role-owner", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "product.manage" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot], resource: [Org] };
@@ -220,7 +232,8 @@ namespace Iam {
   // changing one its members may edit, and changing a document's access
   // or any document whatever its access. A registered bot is a principal
   // of reading and writing, which its Cowork tools are (ADR-0295).
-  action "document.read", "document.write" in ["role-owner", "role-admin", "role-member"]
+  action "document.read", "document.write"
+    in ["role-owner", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "document.manage" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org] };
@@ -242,12 +255,15 @@ namespace Iam {
     in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot, Operator], resource: [Org, Bot] };
 
-  // No role holds it: a grant carries it or nothing does (ADR-0022).
-  action "bot.watch"
+  // No organization role holds it: a grant carries it or nothing does
+  // (ADR-0022). `role-bot-owner` carries it on the one bot, so the
+  // member who registered a bot watches its work and reads its memory
+  // (ADR-0351).
+  action "bot.watch" in ["role-bot-owner"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
 
   // Activating a bot is a delegated operation the platform writes
-  // (ADR-0078). No role holds it, as with `bot.watch`.
+  // (ADR-0078). No role holds it.
   action "bot.activate"
     appliesTo { principal: [User, Bot, Operator], resource: [Org, Bot] };
 
@@ -257,21 +273,30 @@ namespace Iam {
   action "bot-template.publish" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot, Operator], resource: [Org] };
 
-  action "message.send"
+  action "message.send" in ["role-worker"]
     appliesTo { principal: [Bot, Installation], resource: [Bot] };
+
+  // Running a registered bot on a PC: revising the SOUL it runs by,
+  // reporting how it is isolated, and issuing the credential its
+  // runtime connects with (ADR-0351). Only `role-bot-owner` holds it,
+  // so it is held on one bot by the member who registered it. It applies
+  // to an organization too, as `bot.watch` does, so it can be asked there
+  // and is refused: no organization role holds it.
+  action "bot.pc-host" in ["role-bot-owner"]
+    appliesTo { principal: [User], resource: [Org, Bot] };
 
   // What a bot does on a PC, asked of the organization's policy with
   // the bot as principal and as resource (ADR-0248). The tool, the
   // site or the secret is the context, not an entity: none of them is
   // a record the platform keeps, so no feed could hold one, and a
   // permit or a forbid names it as `context.tool`, `context.site` or
-  // `context.secret`. No role holds them. A system permit lets a bot
-  // do each inside its organization, and an organization narrows that
-  // with a forbid.
-  action "bot.tool-call"
+  // `context.secret`. `role-worker` holds them, which the platform
+  // links to every live bot (ADR-0351), and an organization narrows
+  // that with a forbid.
+  action "bot.tool-call" in ["role-worker"]
     appliesTo { principal: [Bot], resource: [Bot], context: { tool: String } };
-  action "bot.site-reach"
+  action "bot.site-reach" in ["role-worker"]
     appliesTo { principal: [Bot], resource: [Bot], context: { site: String } };
-  action "bot.secret-use"
+  action "bot.secret-use" in ["role-worker"]
     appliesTo { principal: [Bot], resource: [Bot], context: { secret: String } };
 }

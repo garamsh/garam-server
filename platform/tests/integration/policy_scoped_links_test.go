@@ -48,39 +48,39 @@ func TestPolicyScopedLinks_EachRoleEventIsTheLinkWriteOrRemoval(t *testing.T) {
 	}{
 		{"a team is given a role",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink, scopedLink("ADMIN", outboxTeam)}},
+			[]string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam)}},
 		{"a project is given a role",
 			[]string{`UPDATE projects SET roles = ARRAY['member']`},
-			[]string{memberLink, scopedLink("MEMBER", outboxProject)}},
+			[]string{memberLink, workerLink, scopedLink("MEMBER", outboxProject)}},
 		{"a team holds two roles",
 			[]string{`UPDATE groups SET roles = ARRAY['member','owner'] WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink, scopedLink("MEMBER", outboxTeam), scopedLink("OWNER", outboxTeam)}},
+			[]string{memberLink, workerLink, scopedLink("MEMBER", outboxTeam), scopedLink("OWNER", outboxTeam)}},
 		{"a role named twice is one link",
 			[]string{`UPDATE groups SET roles = ARRAY['admin','admin'] WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink, scopedLink("ADMIN", outboxTeam)}},
+			[]string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam)}},
 		{"a role the platform does not know is no link",
 			[]string{`UPDATE groups SET roles = ARRAY['wizard'] WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink}},
+			[]string{memberLink, workerLink}},
 		{"a team's role changes",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`, `PASS`,
 				`UPDATE groups SET roles = ARRAY['member'] WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink, scopedLink("MEMBER", outboxTeam)}},
+			[]string{memberLink, workerLink, scopedLink("MEMBER", outboxTeam)}},
 		{"a team's role is removed",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`, `PASS`,
 				`UPDATE groups SET roles = '{}' WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink}},
+			[]string{memberLink, workerLink}},
 		{"a team with a role is deleted",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`, `PASS`,
 				`DELETE FROM groups WHERE grn = '` + outboxTeam + `'`},
-			[]string{memberLink}},
+			[]string{memberLink, workerLink}},
 		{"a project with a role is deleted",
 			[]string{`UPDATE projects SET roles = ARRAY['member']`, `PASS`,
 				`DELETE FROM projects`},
-			[]string{memberLink}},
+			[]string{memberLink, workerLink}},
 		{"a team created with a role",
 			[]string{`INSERT INTO groups (grn, org_grn, name, roles, created_at, updated_at)
 				VALUES ('grn:acme/iam/group/new', '` + outboxOrg + `', 'new', ARRAY['owner'], now(), now())`},
-			[]string{memberLink, scopedLink("OWNER", "grn:acme/iam/group/new")}},
+			[]string{memberLink, workerLink, scopedLink("OWNER", "grn:acme/iam/group/new")}},
 		{"an organization with roles on its team and project is deleted",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`,
 				`UPDATE projects SET roles = ARRAY['member']`, `PASS`,
@@ -178,7 +178,7 @@ func TestPolicyScopedLinks_ARoleChangeNeverLeavesAGroupWithNoLink(t *testing.T) 
 	execSQL(t, p, `UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '`+outboxTeam+`'`)
 	_, err := d.pass(t)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{memberLink, scopedLink("ADMIN", outboxTeam)}, fake.links())
+	require.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam)}, fake.links())
 
 	// Only a removal fails. The pass writes the held role first, so the
 	// group holds both for as long as the removal fails and never none.
@@ -187,7 +187,7 @@ func TestPolicyScopedLinks_ARoleChangeNeverLeavesAGroupWithNoLink(t *testing.T) 
 	_, err = d.pass(t)
 
 	require.Error(t, err)
-	assert.ElementsMatch(t, []string{memberLink, scopedLink("ADMIN", outboxTeam), scopedLink("MEMBER", outboxTeam)},
+	assert.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam), scopedLink("MEMBER", outboxTeam)},
 		fake.links(), "the new link is in force before the old one is removed")
 	assert.Equal(t, []string{"Iam::ScopedRoleLink " + outboxTeam}, markKeys(outboxMarks(t, p)),
 		"its mark waits")
@@ -195,7 +195,7 @@ func TestPolicyScopedLinks_ARoleChangeNeverLeavesAGroupWithNoLink(t *testing.T) 
 	fake.linkFail(nil)
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{memberLink, scopedLink("MEMBER", outboxTeam)}, fake.links())
+	assert.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("MEMBER", outboxTeam)}, fake.links())
 }
 
 func TestPolicyScopedLinks_AMarkDeliveredAgainIsNoFault(t *testing.T) {
@@ -211,7 +211,7 @@ func TestPolicyScopedLinks_AMarkDeliveredAgainIsNoFault(t *testing.T) {
 	_, err = d.pass(t)
 	require.NoError(t, err)
 
-	assert.ElementsMatch(t, []string{memberLink, scopedLink("ADMIN", outboxTeam)}, fake.links())
+	assert.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam)}, fake.links())
 	assert.Empty(t, outboxMarks(t, p))
 }
 
@@ -234,7 +234,7 @@ func TestPolicyScopedLinks_ALinkRefusedForGoodIsSetAsideAndTheOthersAreDelivered
 			assert.NotContains(t, marks, "Iam::ScopedRoleLink "+outboxProject)
 			assert.Equal(t, code.String(), marks["Iam::ScopedRoleLink "+outboxTeam].code)
 			assert.WithinDuration(t, time.Now(), marks["Iam::ScopedRoleLink "+outboxTeam].at, time.Minute)
-			assert.ElementsMatch(t, []string{memberLink, scopedLink("MEMBER", outboxProject)}, fake.links(),
+			assert.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("MEMBER", outboxProject)}, fake.links(),
 				"the other owner's link is delivered beside the refused one")
 			assert.NotContains(t, outboxMarks(t, p), "Iam::ScopedRoleLink "+outboxProject)
 
@@ -248,7 +248,7 @@ func TestPolicyScopedLinks_ALinkRefusedForGoodIsSetAsideAndTheOthersAreDelivered
 			execSQL(t, p, `UPDATE groups SET roles = ARRAY['owner'] WHERE grn = '`+outboxTeam+`'`)
 			_, err = d.pass(t)
 			require.NoError(t, err)
-			assert.ElementsMatch(t, []string{memberLink, scopedLink("OWNER", outboxTeam),
+			assert.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("OWNER", outboxTeam),
 				scopedLink("MEMBER", outboxProject)}, fake.links())
 			assert.NotContains(t, setAsideMarks(t, p), "Iam::ScopedRoleLink "+outboxTeam)
 		})
@@ -263,7 +263,7 @@ func setAsideTeam(t *testing.T) (*pgxpool.Pool, *fakePolicy, deliverer) {
 	execSQL(t, p, `UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '`+outboxTeam+`'`)
 	_, err := d.pass(t)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{memberLink, scopedLink("ADMIN", outboxTeam)}, fake.links(),
+	require.ElementsMatch(t, []string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam)}, fake.links(),
 		"the case needs the link written")
 
 	fake.linkRefuseOwner(outboxTeam, status.Error(codes.PermissionDenied, "reserved identifier"))
@@ -280,8 +280,8 @@ func setAsideTeam(t *testing.T) (*pgxpool.Pool, *fakePolicy, deliverer) {
 func TestPolicyScopedLinks_ALinkRefusedAfterItWasWrittenRemovesAllThree(t *testing.T) {
 	p, fake, _ := setAsideTeam(t)
 
-	assert.Equal(t, []string{memberLink}, fake.links(), "the written link is removed")
-	assert.Len(t, policyNames(fake), 1, "and no policy of the owner is left, active or not")
+	assert.Equal(t, []string{memberLink, workerLink}, fake.links(), "the written link is removed")
+	assert.Len(t, policyNames(fake), 2, "and no policy of the owner is left, active or not")
 	assert.Contains(t, setAsideMarks(t, p), "Iam::ScopedRoleLink "+outboxTeam)
 }
 
@@ -351,14 +351,14 @@ func TestPolicyFeedStart_WritesTheLinksOfRolesThatExist(t *testing.T) {
 	execSQL(t, p, `UPDATE projects SET roles = ARRAY['member']`)
 	require.Empty(t, outboxMarks(t, p), "the roles predate the feed")
 
-	want := []string{memberLink, scopedLink("ADMIN", outboxTeam), scopedLink("MEMBER", outboxProject)}
+	want := []string{memberLink, workerLink, scopedLink("ADMIN", outboxTeam), scopedLink("MEMBER", outboxProject)}
 	for round := range 2 {
 		startFeed(t, p)
 		_, err := d.pass(t)
 		require.NoError(t, err, "round %d", round)
 
 		assert.ElementsMatch(t, want, fake.links(), "round %d", round)
-		assert.Len(t, policyNames(fake), 3, "round %d: a second start writes no second policy", round)
+		assert.Len(t, policyNames(fake), 4, "round %d: a second start writes no second policy", round)
 		assert.Empty(t, outboxMarks(t, p), "round %d", round)
 	}
 }

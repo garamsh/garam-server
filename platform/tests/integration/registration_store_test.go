@@ -76,9 +76,9 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 
 	_, err = w.store.Send(ctx, b.GRN, w.sender, "too early")
 	assert.ErrorIs(t, err, registration.ErrNotActive)
-	_, err = w.store.ReviseSoul(ctx, b.GRN, w.sender, "not mine")
-	assert.ErrorIs(t, err, registration.ErrBotNotFound, "another member's registration is not found")
-	revised, err := w.store.ReviseSoul(ctx, b.GRN, w.owner, "Reads and answers.")
+	_, err = w.store.ReviseSoul(ctx, registration.NewBotGRN(w.org, "reg-missing"), "not there")
+	assert.ErrorIs(t, err, registration.ErrBotNotFound, "a registration that is not there is not found")
+	revised, err := w.store.ReviseSoul(ctx, b.GRN, "Reads and answers.")
 	require.NoError(t, err)
 	assert.Equal(t, 2, revised.SoulVersion)
 	_, err = w.store.Approve(ctx, b.GRN, 1)
@@ -89,10 +89,10 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	assert.False(t, active.DecidedAt.IsZero())
 	_, err = w.store.Approve(ctx, b.GRN, 2)
 	assert.ErrorIs(t, err, registration.ErrWrongState, "accepted once")
-	_, err = w.store.ReviseSoul(ctx, b.GRN, w.owner, "late")
+	_, err = w.store.ReviseSoul(ctx, b.GRN, "late")
 	assert.ErrorIs(t, err, registration.ErrWrongState)
 
-	iso, err := w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	iso, err := w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.Equal(t, registration.IsolationIsolated, iso.Isolation)
 
@@ -132,11 +132,11 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	_, err = w.store.Send(ctx, registration.NewBotGRN(w.org, "reg-missing"), w.sender, "x")
 	assert.ErrorIs(t, err, registration.ErrBotNotFound)
 
-	all, err := w.store.ListAll(ctx, w.org, nil)
+	all, err := w.store.ListAll(ctx, w.org)
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, org.RoleMember))
-	all, err = w.store.ListAll(ctx, w.org, nil)
+	all, err = w.store.ListAll(ctx, w.org)
 	require.NoError(t, err)
 	assert.Empty(t, all, "leaving the organization takes the registrations")
 }
@@ -204,11 +204,11 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 
 	b, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	b, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.Equal(t, 2, b.SoulVersion, "a change while requested is a new thing to read")
 	assert.True(t, b.PlaceChangedAt.IsZero())
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	b, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.Equal(t, 2, b.SoulVersion, "the same isolation is no change")
 	_, err = w.store.Approve(ctx, b.GRN, 1)
@@ -216,16 +216,16 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	b, err = w.store.Approve(ctx, b.GRN, 2)
 	require.NoError(t, err)
 
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	b, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	require.NoError(t, err)
 	assert.True(t, b.PlaceChangedAt.IsZero(), "the same isolation is no change")
-	b, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationOnThisPC)
+	b, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationOnThisPC)
 	require.NoError(t, err)
 	assert.False(t, b.PlaceChangedAt.IsZero(), "an active bot's change is recorded")
 	assert.Equal(t, registration.StateActive, b.State, "and nothing asks again")
 	assert.Equal(t, 2, b.SoulVersion)
-	_, err = w.store.SetIsolation(ctx, b.GRN, w.sender, registration.IsolationIsolated)
-	assert.Error(t, err, "only its owner changes it")
+	_, err = w.store.SetIsolation(ctx, registration.NewBotGRN(w.org, "reg-missing"), registration.IsolationIsolated)
+	assert.ErrorIs(t, err, registration.ErrBotNotFound, "a registration that is not there is not found")
 
 	m, err := w.store.Send(ctx, b.GRN, w.sender, "hi")
 	require.NoError(t, err)
@@ -257,7 +257,7 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	assert.Empty(t, got, "the owner reads no one else's mail")
 
 	require.NoError(t, w.store.End(ctx, b.GRN))
-	_, err = w.store.SetIsolation(ctx, b.GRN, w.owner, registration.IsolationIsolated)
+	_, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	assert.ErrorIs(t, err, registration.ErrWrongState)
 	got, err = w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
@@ -280,13 +280,13 @@ func issue(t *testing.T, w registrationWorld, b registration.Bot) registration.C
 	t.Helper()
 	c, err := registration.NewCredential()
 	require.NoError(t, err)
-	require.NoError(t, w.store.IssueCredential(context.Background(), b.GRN, b.Owner, c.Hash))
+	require.NoError(t, w.store.IssueCredential(context.Background(), b.GRN, c.Hash))
 	return c
 }
 
 // TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone
-// holds #2775 against the schema: only the owner of an active bot is
-// given one, a second replaces the first, and the credential stops
+// holds #2775 against the schema: only an active bot is given one (who
+// is given it is the policy's, ADR-0351), a second replaces the first, and the credential stops
 // standing for the bot when the registration ends and when its
 // registrant is removed or leaves, which is the same cascade as the mail.
 func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *testing.T) {
@@ -296,13 +296,11 @@ func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *t
 	require.NoError(t, err)
 	c, err := registration.NewCredential()
 	require.NoError(t, err)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, w.owner, c.Hash), registration.ErrNotActive)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, w.sender, c.Hash), registration.ErrBotNotFound)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, registration.NewBotGRN(w.org, "reg-missing"), w.owner, c.Hash), registration.ErrBotNotFound)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, c.Hash), registration.ErrNotActive)
+	assert.ErrorIs(t, w.store.IssueCredential(ctx, registration.NewBotGRN(w.org, "reg-missing"), c.Hash), registration.ErrBotNotFound)
 
 	b, err := w.store.Approve(ctx, requested.GRN, requested.SoulVersion)
 	require.NoError(t, err)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, w.sender, c.Hash), registration.ErrBotNotFound, "only the owner")
 	_, err = w.store.Authenticate(ctx, c.Hash)
 	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a refused issue leaves nothing")
 
@@ -341,7 +339,7 @@ func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *t
 		require.NoError(t, w.store.End(ctx, b.GRN))
 		_, err := w.store.Authenticate(ctx, second.Hash)
 		assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
-		assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, w.owner, second.Hash), registration.ErrNotActive)
+		assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, second.Hash), registration.ErrNotActive)
 		assert.Equal(t, 0, countRows(t, w.pool, `SELECT count(*) FROM registered_bot_credentials WHERE bot_grn = $1`, b.GRN.String()),
 			"the hash is deleted, not only refused")
 	})

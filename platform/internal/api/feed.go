@@ -94,6 +94,16 @@ func scopedLinkMark(ownerGRN string) policyfeed.Entity {
 	return policyfeed.Entity{Type: policyfeed.ScopedRoleLinkType, ID: ownerGRN}
 }
 
+// botMarks are the marks a registered bot's write raises: its entity
+// and its links, the worker link while it is active and its owner's
+// while it is kept (ADR-0351).
+func botMarks(bot grn.GRN) []policyfeed.Entity {
+	return []policyfeed.Entity{
+		{Type: policyfeed.BotType, ID: bot.String()},
+		{Type: policyfeed.BotLinkType, ID: bot.String()},
+	}
+}
+
 // memberMark is the mark a change to a group's or a project's members
 // raises for the member: its user's or its bot's entity, which
 // carries the group as a parent. A member the policy service holds no

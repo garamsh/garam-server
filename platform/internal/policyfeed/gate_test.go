@@ -49,6 +49,13 @@ func (p *pendingStore) ScopedLinkState(_ context.Context, owner string) (policyf
 	return p.LinkState(context.Background(), "", "")
 }
 
+// BotLinkState answers as LinkState does, and records the bot it was
+// asked about where ScopedLinkState records the owner.
+func (p *pendingStore) BotLinkState(_ context.Context, bot string) (policyfeed.LinkState, error) {
+	p.owner = bot
+	return p.LinkState(context.Background(), "", "")
+}
+
 // EntityPending reports a mark for the first `pending` reads, as
 // LinkState does, and records the entity it was asked about.
 func (p *pendingStore) EntityPending(_ context.Context, e policyfeed.Entity) (bool, error) {

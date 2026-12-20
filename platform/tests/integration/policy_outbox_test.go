@@ -53,7 +53,7 @@ func seedOutboxOrg(t *testing.T, p *pgxpool.Pool) {
 
 // outboxEntities is every entity the seeded organization holds.
 var outboxEntities = []string{
-	"Iam::Bot " + outboxBot, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
+	"Iam::Bot " + outboxBot, outboxBotLinkMark, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
 	"Iam::OrgMembers " + outboxOrg, "Iam::Project " + outboxProject, outboxLinkMark,
 	"Iam::ScopedRoleLink " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam2,
 	"Iam::ScopedRoleLink " + outboxProject,
@@ -62,6 +62,10 @@ var outboxEntities = []string{
 
 // outboxLinkMark is the mark of the seeded user's role link.
 const outboxLinkMark = "Iam::RoleLink " + outboxOrg + " " + outboxUser
+
+// outboxBotLinkMark is the mark of the seeded bot's role links: every
+// live bot holds the worker link (ADR-0351).
+const outboxBotLinkMark = "Iam::BotLink " + outboxBot
 
 func execSQL(t *testing.T, p *pgxpool.Pool, q string, args ...any) {
 	t.Helper()
@@ -141,7 +145,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 		{"a user is added", `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ('grn:acme/iam/user/new', 'new', now(), now())`,
 			[]string{"Iam::User grn:acme/iam/user/new"}},
 		{"a bot is added", `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at) VALUES ('grn:acme/iam/bot/new', '` + outboxOrg + `', 'ready', 'unknown', now(), now())`,
-			[]string{"Iam::Bot grn:acme/iam/bot/new"}},
+			[]string{"Iam::Bot grn:acme/iam/bot/new", "Iam::BotLink grn:acme/iam/bot/new"}},
 		{"an operator is added", `INSERT INTO operators (grn, org_grn, registered_by, created_at, name) VALUES ('grn:acme/iam/operator/new', '` + outboxOrg + `', 'x', now(), 'new')`,
 			[]string{"Iam::Operator grn:acme/iam/operator/new"}},
 		{"a user joins a team", `INSERT INTO group_members (group_grn, member_grn) VALUES ('` + outboxTeam2 + `', '` + outboxUser + `')`,
@@ -161,7 +165,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 		{"a user is removed", `DELETE FROM users WHERE grn = '` + outboxUser + `'`,
 			[]string{"Iam::User " + outboxUser, outboxLinkMark}},
 		{"a bot is removed", `DELETE FROM bots WHERE grn = '` + outboxBot + `'`,
-			[]string{"Iam::Bot " + outboxBot}},
+			[]string{"Iam::Bot " + outboxBot, outboxBotLinkMark}},
 		{"an operator is removed", `DELETE FROM operators WHERE grn = '` + outboxOperator + `'`,
 			[]string{"Iam::Operator " + outboxOperator}},
 		{"an organization is removed and its foreign keys take the rest", `DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`,

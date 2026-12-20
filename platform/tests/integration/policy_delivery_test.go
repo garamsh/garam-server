@@ -376,9 +376,9 @@ func TestPolicyDelivery_SendsWhatTheOwnersTablesSayAndDeletesTheMarks(t *testing
 	calls := fake.received()
 	require.Len(t, calls, 1)
 	changes := changesByEntity(calls[0])
-	require.Len(t, changes, len(outboxEntities)-4, "the role links are not entity changes")
-	assert.Equal(t, []string{"MEMBER " + outboxUser + " " + outboxOrg}, fake.links(),
-		"the seeded membership reached the service as a link")
+	require.Len(t, changes, len(outboxEntities)-5, "the role links are not entity changes")
+	assert.Equal(t, []string{"MEMBER " + outboxUser + " " + outboxOrg, workerLink}, fake.links(),
+		"the seeded membership and bot reached the service as links")
 	seqs := map[int64]bool{}
 	for _, c := range changes {
 		seqs[c.GetSequence()] = true

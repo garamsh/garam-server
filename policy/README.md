@@ -187,8 +187,8 @@ it through `garam policy-feed` (#1689, #1888).
 - **Tenant isolation has no exception.** The isolation `forbid` holds
   for every action, principal and resource type, and nothing lifts it
   (#2975 removed the consent exception ADR-0147 carried). A
-  `message.send` from a bot to a bot still needs the `permit` of
-  `bot-message-send`, and the engine also reads the sender
+  `message.send` from a bot to a bot still needs the bot's worker role
+  link (ADR-0351), and the engine also reads the sender
   organization's guardrails (its `forbid`s alone) on a send across
   organizations, named `<org>/<id>` so that two organizations' ids
   never collide.

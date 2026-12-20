@@ -209,8 +209,15 @@ const (
 	// bot reports that it exists and what two parties say about its
 	// state; watching exposes the content of its work, which an
 	// organization may withhold from someone it lets read. No role
-	// grants it: a policy carries it or nothing does.
+	// of the organization grants it: a policy carries it or nothing
+	// does, and the owner role on one bot carries it for the member who
+	// registered that bot, whose memory it reads (ADR-0351).
 	ActionBotWatch = "iam:bot.watch"
+	// ActionBotPcHost is running a registered bot on a PC: revising the
+	// SOUL it runs by, reporting how it is isolated and issuing the
+	// credential its runtime connects with (ADR-0351). No role of the
+	// organization grants it: the owner role on one bot carries it.
+	ActionBotPcHost = "iam:bot.pc-host"
 	// ActionBotRename is changing what the org calls a bot
 	// (ADR-0119). It moves no value an operator reads.
 	ActionBotRename = "iam:bot.rename"
@@ -291,7 +298,7 @@ var actions = []string{
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
 	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
-	ActionBotWatch, ActionBotRename, ActionBotCreate,
+	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
 	ActionExecutionProfileRead, ActionBotExecutionRead,

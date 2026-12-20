@@ -164,8 +164,9 @@ func TestCoworkBot_ABotLeavesTheToDoAsItWroteIt(t *testing.T) {
 
 // TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead holds the
 // memory drawer's reach: the bot reads and writes its own, its owner
-// reads it, and another member or another bot answers as if it were
-// not there.
+// reads it through the owner role's iam:bot.watch, and another member,
+// an administrator or another bot answers as if it were not there,
+// until the policy lets them watch it.
 func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 	f, _, bot, token := newBotCoworkFixture(t)
 	other, otherToken := f.activeBot(t)
@@ -190,6 +191,13 @@ func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 		"its owner does not write it")
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.reader).Code, "another member does not read it")
 	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "GET", path, "", otherToken).Code, "nor does another bot")
+	f.allowed[permission{userGRNOf("admin-sub"), org.ActionDocumentRead}] = true
+	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.admin).Code,
+		"nor does an administrator, who holds no iam:bot.watch on it (ADR-0351)")
+
+	f.allowed[permission{userGRNOf("reader-sub"), org.ActionBotWatch}] = true
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", path, "", f.reader).Code,
+		"a member the policy lets watch the bot reads it: the policy decides, not ownership")
 }
 
 func mustGRN(t *testing.T, s string) grn.GRN {

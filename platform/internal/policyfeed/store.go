@@ -19,6 +19,9 @@ type Result struct {
 	// ScopedSetAside holds the scoped links the service refused for
 	// good, whose marks the pass kept as it kept SetAside's.
 	ScopedSetAside []ScopedLinkRefusal
+	// BotSetAside holds the bots' links the service refused for good,
+	// whose marks the pass kept as it kept SetAside's.
+	BotSetAside []BotLinkRefusal
 }
 
 // LinkState is where the marks of a role link stand in the outbox.
@@ -64,6 +67,9 @@ type Store interface {
 	// links of the group or the project owner stands, as LinkState
 	// does for a member's.
 	ScopedLinkState(ctx context.Context, owner string) (LinkState, error)
+	// BotLinkState reports where the outbox's mark of the links of the
+	// bot stands, as LinkState does for a member's.
+	BotLinkState(ctx context.Context, bot string) (LinkState, error)
 	// EntityPending reports whether the outbox holds a mark of the
 	// entity. A mark is deleted only after the service applied the
 	// entity or refused it for good (ADR-0140 item 11), so none is a

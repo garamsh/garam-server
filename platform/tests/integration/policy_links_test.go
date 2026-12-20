@@ -23,9 +23,13 @@ const outboxUser2 = "grn:acme/iam/user/kim"
 // memberLink is the link the seeded membership is.
 const memberLink = "MEMBER " + outboxUser + " " + outboxOrg
 
+// workerLink is the link the seeded bot holds as a live bot (ADR-0351).
+// No membership event reaches it, so it stays beside each case's links.
+const workerLink = "WORKER " + outboxBot + " " + outboxOrg
+
 // seedDelivered turns the feed on, seeds the organization and delivers
-// everything, so the service holds the seeded member's link and the
-// outbox is empty.
+// everything, so the service holds the seeded member's and bot's links
+// and the outbox is empty.
 func seedDelivered(t *testing.T) (*pgxpool.Pool, *fakePolicy, deliverer) {
 	t.Helper()
 	p := pool(t)
@@ -35,7 +39,7 @@ func seedDelivered(t *testing.T) (*pgxpool.Pool, *fakePolicy, deliverer) {
 	seedOutboxOrg(t, p)
 	_, err := d.pass(t)
 	require.NoError(t, err)
-	require.Equal(t, []string{memberLink}, fake.links(), "the case needs the seeded link delivered")
+	require.Equal(t, []string{memberLink, workerLink}, fake.links(), "the case needs the seeded links delivered")
 	require.Empty(t, outboxMarks(t, p), "the case needs an empty outbox")
 	return p, fake, d
 }
@@ -52,19 +56,19 @@ func TestPolicyLinks_EachMembershipEventIsTheLinkWrite(t *testing.T) {
 		{"a member joins",
 			[]string{`INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ('` + outboxUser2 + `', 'kim', now(), now())`,
 				`INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ('` + outboxOrg + `', '` + outboxUser2 + `', 'admin', now())`},
-			[]string{"ADMIN " + outboxUser2 + " " + outboxOrg, memberLink}, 2},
+			[]string{"ADMIN " + outboxUser2 + " " + outboxOrg, memberLink, workerLink}, 3},
 		{"a role changes",
 			[]string{`UPDATE org_members SET role = 'admin'`},
-			[]string{"ADMIN " + outboxUser + " " + outboxOrg}, 1},
+			[]string{"ADMIN " + outboxUser + " " + outboxOrg, workerLink}, 2},
 		{"a role changes to the owner's",
 			[]string{`UPDATE org_members SET role = 'owner'`},
-			[]string{"OWNER " + outboxUser + " " + outboxOrg}, 1},
+			[]string{"OWNER " + outboxUser + " " + outboxOrg, workerLink}, 2},
 		{"a membership ends",
 			[]string{`DELETE FROM org_members`},
-			nil, 0},
+			[]string{workerLink}, 1},
 		{"a user is deleted and takes its membership",
 			[]string{`DELETE FROM users WHERE grn = '` + outboxUser + `'`},
-			nil, 0},
+			[]string{workerLink}, 1},
 		{"an organization is deleted and takes its memberships",
 			[]string{`DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`},
 			nil, 0},
@@ -96,18 +100,18 @@ func TestPolicyLinks_AMarkDeliveredAgainIsNoFault(t *testing.T) {
 	execSQL(t, p, `SELECT policy_outbox_mark('Iam::RoleLink', $1)`, outboxOrg+" "+outboxUser)
 	_, err := d.pass(t)
 	require.NoError(t, err)
-	assert.Equal(t, []string{memberLink}, fake.links())
+	assert.Equal(t, []string{memberLink, workerLink}, fake.links())
 
 	// The same removal twice: DeletePolicy answers NOT_FOUND the second
 	// time. The control is the first, which removed the link.
 	execSQL(t, p, `DELETE FROM org_members`)
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	require.Empty(t, fake.links(), "the control: the removal took effect")
+	require.Equal(t, []string{workerLink}, fake.links(), "the control: the removal took effect")
 	execSQL(t, p, `SELECT policy_outbox_mark('Iam::RoleLink', $1)`, outboxOrg+" "+outboxUser)
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.Empty(t, fake.links())
+	assert.Equal(t, []string{workerLink}, fake.links())
 	assert.Empty(t, outboxMarks(t, p))
 }
 
@@ -124,12 +128,12 @@ func TestPolicyLinks_AFailedWriteKeepsTheMembershipAndTheMarkAndAppliesLater(t *
 	require.Error(t, err)
 	assert.Equal(t, 0, countRows(t, p, `SELECT count(*) FROM org_members`))
 	assert.Equal(t, map[string]int64{outboxLinkMark: 1, "Iam::User " + outboxUser: 1}, outboxMarks(t, p))
-	assert.Equal(t, []string{memberLink}, fake.links(), "the service has not applied the removal")
+	assert.Equal(t, []string{memberLink, workerLink}, fake.links(), "the service has not applied the removal")
 
 	fake.linkFail(nil)
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.Empty(t, fake.links(), "the next pass applies it")
+	assert.Equal(t, []string{workerLink}, fake.links(), "the next pass applies it")
 	assert.Empty(t, outboxMarks(t, p))
 }
 
@@ -145,13 +149,13 @@ func TestPolicyLinks_ARoleChangeNeverLeavesAMemberWithNoLink(t *testing.T) {
 	_, err := d.pass(t)
 
 	require.Error(t, err)
-	assert.Equal(t, []string{"ADMIN " + outboxUser + " " + outboxOrg, memberLink}, fake.links(),
+	assert.Equal(t, []string{"ADMIN " + outboxUser + " " + outboxOrg, memberLink, workerLink}, fake.links(),
 		"the new link is in force before the old one is removed")
 
 	fake.linkFail(nil)
 	_, err = d.pass(t)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"ADMIN " + outboxUser + " " + outboxOrg}, fake.links())
+	assert.Equal(t, []string{"ADMIN " + outboxUser + " " + outboxOrg, workerLink}, fake.links())
 }
 
 // service runs the delivery loop against the fake, as serve api does,
@@ -203,7 +207,7 @@ func TestPolicyGate_AwaitAnswersUnavailableWhileTheStoredChangeIsNotApplied(t *t
 	assert.Contains(t, outboxMarks(t, p), outboxLinkMark, "its mark waits")
 
 	fake.linkFail(nil)
-	require.Eventually(t, func() bool { return len(fake.links()) == 0 }, 5*time.Second, 20*time.Millisecond,
+	require.Eventually(t, func() bool { return len(fake.links()) == 1 }, 5*time.Second, 20*time.Millisecond,
 		"the loop applies it once the service answers")
 	assert.NoError(t, gate.Await(context.Background(), outboxOrg, outboxUser), "and the wait is over")
 }
@@ -233,7 +237,7 @@ func TestPolicyFeedStart_BackfillsMembersCreatedBeforeItAndIsIdempotent(t *testi
 		outboxOrg, outboxUser2)
 	require.Empty(t, outboxMarks(t, p), "the members predate the feed")
 
-	want := []string{memberLink, "OWNER " + outboxUser2 + " " + outboxOrg}
+	want := []string{memberLink, "OWNER " + outboxUser2 + " " + outboxOrg, workerLink}
 	for round := range 2 {
 		startFeed(t, p)
 		_, err := d.pass(t)
@@ -241,7 +245,7 @@ func TestPolicyFeedStart_BackfillsMembersCreatedBeforeItAndIsIdempotent(t *testi
 
 		assert.Equal(t, want, fake.links(), "round %d", round)
 		fake.mu.Lock()
-		assert.Len(t, fake.policies, 2, "round %d: a second start writes no second policy", round)
+		assert.Len(t, fake.policies, 3, "round %d: a second start writes no second policy", round)
 		fake.mu.Unlock()
 		assert.Empty(t, outboxMarks(t, p), "round %d", round)
 	}

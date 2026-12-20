@@ -1,6 +1,9 @@
 # ADR 0279: A registered bot reports its own presence with its credential, and its page shows its dot and what it was given
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (decision 4: the caller who moves a bot's item is one holding
+> `iam:bot.pc-host` on it, its owner through the bot-owner role)
 > Date: 2026-12-13
 
 Drafted for #2853, a follow-up of #2820. It completes

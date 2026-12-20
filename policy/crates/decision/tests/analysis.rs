@@ -66,6 +66,7 @@ fn rendered(world: &World, role: Role, scope: RoleScope, who: Named, what: Named
     let scope_name = match scope {
         RoleScope::Organization => "org",
         RoleScope::TeamOrProject => "scoped",
+        RoleScope::Bot => "bot",
     };
     let role_name = format!("{role:?}").to_lowercase();
     let template = world
@@ -80,9 +81,8 @@ fn rendered(world: &World, role: Role, scope: RoleScope, who: Named, what: Named
     Policy::parse(Some(PolicyId::new(id)), template).expect("the rendered link parses")
 }
 
-/// A link of every template, as an organization's links reach a
-/// composition.
-fn every_link(world: &World) -> Vec<Policy> {
+/// A link of every template an organization's roles are drawn from.
+fn every_organization_link(world: &World) -> Vec<Policy> {
     ROLES
         .into_iter()
         .flat_map(|role| {
@@ -92,6 +92,22 @@ fn every_link(world: &World) -> Vec<Policy> {
             ]
         })
         .collect()
+}
+
+/// A link of every template, as an organization's links reach a
+/// composition: its roles', a bot's worker link and a bot's owner link
+/// (ADR-0351).
+fn every_link(world: &World) -> Vec<Policy> {
+    let mut links = every_organization_link(world);
+    links.push(rendered(
+        world,
+        Role::Worker,
+        RoleScope::Organization,
+        BOT,
+        ACME,
+    ));
+    links.push(rendered(world, Role::Owner, RoleScope::Bot, LEE, BOT));
+    links
 }
 
 /// The schema's symbolic entities, built once for every proof of a test.
@@ -221,14 +237,12 @@ fn action_of(request: &RequestEnv) -> String {
     request.action().to_string()
 }
 
-/// With no link, the tier allows a bot's or an installation's sending
-/// (ADR-0024), an installation's hosting of bots on itself (ADR-0246),
-/// a hosted operator's ten delegable operations (ADR-0146), a bot's
-/// tool call, site reach and secret use on itself (ADR-0248) and a
-/// bot's reading and working
-/// of its organization's products (ADR-0275), its reading and writing
-/// of its organization's Cowork (ADR-0295), and nothing else, so every
-/// other grant is a link someone can read.
+/// With no link, the tier allows an installation's sending (ADR-0024),
+/// an installation's hosting of bots on itself (ADR-0246) and a hosted
+/// operator's ten delegable operations (ADR-0146), and nothing else, so
+/// every other grant is a link someone can read. A bot's sending, its
+/// work on its PC, its products and its Cowork are its worker link's
+/// (ADR-0351), and nothing of them is the tier's alone.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
@@ -237,27 +251,8 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
     let tier = composed(&world, &[]);
     let delegable: Vec<String> = DELEGABLE.iter().map(|wire| cedar_action(wire)).collect();
     let mut solver = compiler();
-    let pc_actions: Vec<String> = [
-        "iam:bot.tool-call",
-        "iam:bot.site-reach",
-        "iam:bot.secret-use",
-    ]
-    .iter()
-    .map(|wire| cedar_action(wire))
-    .collect();
-    let product_actions: Vec<String> = ["iam:product.read", "iam:product.work"]
-        .iter()
-        .map(|wire| cedar_action(wire))
-        .collect();
-    let cowork_actions: Vec<String> = ["iam:document.read", "iam:document.write"]
-        .iter()
-        .map(|wire| cedar_action(wire))
-        .collect();
     let mut sending = 0;
-    let mut cowork = 0;
-    let mut on_its_pc = 0;
     let mut hosting = 0;
-    let mut products = 0;
     let mut delegated = Vec::new();
     let mut proved = 0;
     for request in every_request(schema.schema()) {
@@ -267,10 +262,9 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
             .unwrap();
         let operator = request.principal().to_string() == "Iam::Operator";
         if action_of(&request) == cedar_action("iam:message.send") {
-            // Between two bots, or from an installation to one.
-            let principal = request.principal().to_string();
-            let allowed =
-                principal == "Iam::Installation" || principal == request.resource().to_string();
+            // From an installation to a bot, and no longer between two
+            // bots, which is the worker link's (ADR-0351).
+            let allowed = request.principal().to_string() == "Iam::Installation";
             assert_eq!(!denied, allowed, "the tier on {request:?}");
             sending += usize::from(allowed);
         } else if action_of(&request) == cedar_action("iam:bot.host") {
@@ -280,27 +274,6 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
                 && request.resource().to_string() == "Iam::Installation";
             assert_eq!(!denied, allowed, "the tier on {request:?}");
             hosting += usize::from(allowed);
-        } else if pc_actions.contains(&action_of(&request)) {
-            // A bot asking about itself, the one pair `bot-pc-actions`
-            // permits; tenant isolation holds the organization boundary.
-            let allowed = request.principal().to_string() == "Iam::Bot"
-                && request.resource().to_string() == "Iam::Bot";
-            assert_eq!(!denied, allowed, "the tier on {request:?}");
-            on_its_pc += usize::from(allowed);
-        } else if product_actions.contains(&action_of(&request)) {
-            // A bot on its organization, the one pair `bot-product-work`
-            // permits; tenant isolation holds the organization boundary.
-            let allowed = request.principal().to_string() == "Iam::Bot"
-                && request.resource().to_string() == "Iam::Org";
-            assert_eq!(!denied, allowed, "the tier on {request:?}");
-            products += usize::from(allowed);
-        } else if cowork_actions.contains(&action_of(&request)) {
-            // A bot on its organization, the one pair `bot-cowork-work`
-            // permits (ADR-0295); tenant isolation holds the boundary.
-            let allowed = request.principal().to_string() == "Iam::Bot"
-                && request.resource().to_string() == "Iam::Org";
-            assert_eq!(!denied, allowed, "the tier on {request:?}");
-            cowork += usize::from(allowed);
         } else if operator && delegable.contains(&action_of(&request)) {
             assert!(!denied, "the tier stopped allowing {request:?}");
             delegated.push(action_of(&request));
@@ -309,11 +282,8 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
             proved += 1;
         }
     }
-    assert_eq!(sending, 2);
-    assert_eq!(on_its_pc, 3);
+    assert_eq!(sending, 1);
     assert_eq!(hosting, 1);
-    assert_eq!(products, 2);
-    assert_eq!(cowork, 2);
     delegated.sort();
     delegated.dedup();
     let mut expected = delegable.clone();
@@ -365,27 +335,56 @@ async fn no_organization_permit_widens_an_operator() {
     println!("analysis: {operators} operator requests, {widened} widened");
 }
 
-/// `bot.watch` is carried by a grant or by nothing (ADR-0022): no
-/// role's link reaches it.
+/// `bot.watch` is carried by a grant or by nothing (ADR-0022), and
+/// `bot.pc-host` is a bot owner's alone (ADR-0351): no link of an
+/// organization's roles, nor a bot's worker link, reaches either, so an
+/// administrator reads no member's bot's memory and runs none. The
+/// control: the bot owner's link does reach both.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
-async fn no_role_holds_bot_watch() {
+async fn no_organization_role_holds_what_a_bots_owner_holds() {
     let world = World::new();
     let schema = symbolic(&world);
-    let linked = composed(&world, &every_link(&world));
+    let mut organization = every_organization_link(&world);
+    organization.push(rendered(
+        &world,
+        Role::Worker,
+        RoleScope::Organization,
+        BOT,
+        ACME,
+    ));
+    let linked = composed(&world, &organization);
+    let owned = composed(
+        &world,
+        &[rendered(&world, Role::Owner, RoleScope::Bot, LEE, BOT)],
+    );
+    let owners: [String; 2] = [
+        cedar_action("iam:bot.watch"),
+        cedar_action("iam:bot.pc-host"),
+    ];
     let mut solver = compiler();
     let requests: Vec<RequestEnv> = every_request(schema.schema())
         .into_iter()
-        .filter(|request| action_of(request) == cedar_action("iam:bot.watch"))
+        .filter(|request| owners.contains(&action_of(request)))
         .collect();
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), 6);
+    let mut reached = 0;
     for request in requests {
         let denied = solver
             .check_always_denies_opt(&compiled(&linked, &request, &schema))
             .await
             .unwrap();
-        assert!(denied, "a role reaches bot.watch on {request:?}");
+        assert!(denied, "an organization role reaches {request:?}");
+        let by_owner = solver
+            .check_always_denies_opt(&compiled(&owned, &request, &schema))
+            .await
+            .unwrap();
+        reached += usize::from(!by_owner);
     }
+    assert!(
+        reached > 0,
+        "the bot owner's link reached nothing: no control"
+    );
 }
 
 /// One link, with nothing else.
@@ -448,8 +447,8 @@ async fn each_role_holds_what_the_role_below_it_holds() {
 }
 
 /// A team's or a project's role reaches what it names and nothing
-/// inside it (ADR-0137), where an organization's reaches what it
-/// contains.
+/// inside it (ADR-0137), and so does a bot's owner role (ADR-0351),
+/// where an organization's reaches what it contains.
 #[tokio::test]
 #[ignore = "needs cvc5: make -C policy suites"]
 async fn a_scoped_role_reaches_only_what_it_names() {
@@ -466,6 +465,12 @@ async fn a_scoped_role_reaches_only_what_it_names() {
     let scoped = one_link(&world, Role::Owner, RoleScope::TeamOrProject, ENG);
     assert!(implied_everywhere(&mut solver, &schema, &scoped, &only_team).await);
 
+    // A bot's owner role reaches its bot and nothing else (ADR-0351).
+    let bot: EntityUid = uid(BOT);
+    let only_bot = set(&[&format!("permit (principal, action, resource == {bot});")]);
+    let owned = one_link(&world, Role::Owner, RoleScope::Bot, BOT);
+    assert!(implied_everywhere(&mut solver, &schema, &owned, &only_bot).await);
+
     let whole = one_link(&world, Role::Owner, RoleScope::Organization, ACME);
     assert!(!implied_everywhere(&mut solver, &schema, &whole, &only_organization).await);
 }
@@ -481,31 +486,57 @@ fn a_rendered_link_decides_as_the_link_does() {
             (RoleScope::Organization, ACME),
             (RoleScope::TeamOrProject, ENG),
         ] {
-            let linked = world.compose(&[link(role, scope, ENG, what)], &[]);
-            let static_form = world.compose(&[], &[rendered(&world, role, scope, ENG, what)]);
-            for who in [KIM, LEE, OUTSIDER] {
-                for action in [
-                    "iam:bot.read",
-                    "iam:bot.configure",
-                    "iam:org.delete",
-                    "iam:group.update",
-                ] {
-                    for resource in [ACME, ENG, BOT] {
-                        let question = fixture::evaluation(who, action, resource);
-                        let Ok(request) = world.engine.request(&question) else {
-                            continue;
-                        };
-                        let by_link = world.engine.decide(&request, &linked, &world.entities);
-                        let by_text = world.engine.decide(&request, &static_form, &world.entities);
-                        assert_eq!(
-                            by_link.outcome, by_text.outcome,
-                            "{who:?} {action} {resource:?}"
-                        );
-                        allowed += usize::from(by_link.outcome == decision::Outcome::Allow);
-                    }
-                }
+            check_rendered(&world, role, scope, ENG, what, &mut allowed);
+        }
+    }
+    check_rendered(
+        &world,
+        Role::Worker,
+        RoleScope::Organization,
+        BOT,
+        ACME,
+        &mut allowed,
+    );
+    check_rendered(&world, Role::Owner, RoleScope::Bot, LEE, BOT, &mut allowed);
+    assert!(allowed > 0, "no question reached a link");
+}
+
+/// Asks the questions below of one link and of its rendered text, and
+/// counts what either allows.
+fn check_rendered(
+    world: &World,
+    role: Role,
+    scope: RoleScope,
+    principal: Named,
+    what: Named,
+    allowed: &mut usize,
+) {
+    let linked = world.compose(&[link(role, scope, principal, what)], &[]);
+    let static_form = world.compose(&[], &[rendered(world, role, scope, principal, what)]);
+    for who in [KIM, LEE, OUTSIDER, BOT] {
+        for action in [
+            "iam:bot.read",
+            "iam:bot.configure",
+            "iam:bot.watch",
+            "iam:bot.pc-host",
+            "iam:document.read",
+            "iam:message.send",
+            "iam:org.delete",
+            "iam:group.update",
+        ] {
+            for resource in [ACME, ENG, BOT] {
+                let question = fixture::evaluation(who, action, resource);
+                let Ok(request) = world.engine.request(&question) else {
+                    continue;
+                };
+                let by_link = world.engine.decide(&request, &linked, &world.entities);
+                let by_text = world.engine.decide(&request, &static_form, &world.entities);
+                assert_eq!(
+                    by_link.outcome, by_text.outcome,
+                    "{who:?} {action} {resource:?}"
+                );
+                *allowed += usize::from(by_link.outcome == decision::Outcome::Allow);
             }
         }
     }
-    assert!(allowed > 0, "no question reached a link");
 }

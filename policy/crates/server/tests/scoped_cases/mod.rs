@@ -37,6 +37,7 @@ fn scoped(role: Role, principal: Named, resource: Named) -> PolicyBody {
                 Role::Owner => pb::Role::Owner,
                 Role::Admin => pb::Role::Admin,
                 Role::Member => pb::Role::Member,
+                Role::Worker => pb::Role::Worker,
             }
             .into(),
             scope: pb::RoleScope::TeamOrProject.into(),

@@ -302,17 +302,19 @@ true of the platform.
   `Allow`.
 - **A registered bot is the principal of its own product work.** It
   calls the platform's products and orders routes with the bearer of its
-  own credential, and a system policy (`bot-product-work`) permits the
-  `Iam::Bot` principal `iam:product.read` and `iam:product.work` and not
-  `iam:product.manage`; an organization narrows it with a forbid
-  ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+  own credential, and its worker role link holds `iam:product.read` and
+  `iam:product.work` and not `iam:product.manage`; an organization
+  narrows it with a forbid
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
+  [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
 - **A registered bot works in its organization's Cowork as itself.** It
-  calls the Cowork routes with the bearer of its own credential, and a
-  system policy (`bot-cowork-work`) permits the `Iam::Bot` principal
-  `document.read` and `document.write` and not `document.manage`; its
-  own memory drawer is held to it and its owner by the route, not by a
-  policy, and an organization narrows the rest with a forbid
-  ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+  calls the Cowork routes with the bearer of its own credential, and its
+  worker role link holds `document.read` and `document.write` and not
+  `document.manage`; only the bot writes its own memory drawer, a reader
+  needs `iam:bot.watch` on the bot, and an organization narrows the rest
+  with a forbid
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
+  [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an
@@ -352,10 +354,23 @@ attribute from stored organizations.
 adds what a bot does on its PC: `bot.tool-call`, `bot.site-reach` and
 `bot.secret-use`, each a `Bot` asking about itself with the tool, the
 host or the secret as the request's context, so a policy names
-`context.site` and the like. No role holds them and the system permit
-`bot-pc-actions` lets a bot do each inside its organization, so an
+`context.site` and the like. The worker role holds them, and an
 organization narrows with a forbid. `policydecision.Question` carries
 the context to the service.
+
+[ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+removes every permission that read a bot's ownership or a bot's type.
+`role-worker` holds what a bot does: the documents, the products,
+`message.send` and the three PC actions. The platform links it at
+organization scope to each live bot: an organization bot, a live
+declaration or an active registration. A person may hold it too.
+`role-bot-owner` holds `bot.watch`, `bot.pc-host` (revising the SOUL,
+setting isolation, issuing the credential) and `bot.register` on one
+bot. It is linked in the bot scope, `RoleScope::Bot`, from a
+registration's owner to the bot, and kept until the registration is
+deleted. No organization role holds `bot.watch` or `bot.pc-host`. The
+four `bot-*` system permits are gone, and the platform's registration
+and memory routes ask the policy service instead of comparing owners.
 
 [ADR-0319](./adr/0319-a-cowork-page-is-asked-of-a-bot-as-a-markdown-file-of-the-owners-chat-and-an-organizations-server-decides-first-whether-the-bot-may-read-its-page.md)
 asks `document.read` of a bot before the desktop hands it one of the
@@ -935,12 +950,14 @@ is removed
 ([ADR-0162](./adr/0162-a-groups-and-a-projects-roles-reach-the-policy-service-as-scoped-links-the-platform-writes-and-a-users-direct-roles-are-removed.md)).
 
 A registered bot takes group and project roles the way the
-organization's own bot does: while its registration is active it is an
-`Iam::Bot` of its organization's `Iam::OrgMembers`, under each team and
-project it joined, and ending the registration, or its owner's leaving,
-removes those memberships in the same transaction. The bot is decided
-as itself, never as its owner
-([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)).
+organization's own bot does: from its request it is an `Iam::Bot` of
+its organization's `Iam::OrgMembers`, while its registration is active
+it is under each team and project it joined and holds the worker link,
+and ending the registration, or its owner's leaving, removes those
+memberships in the same transaction. The bot is decided as itself,
+never as its owner
+([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md),
+[ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 
 ### Identity-derived statements
 

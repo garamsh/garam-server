@@ -107,8 +107,8 @@ fn a_type_group_missing_one_of_its_types_actions_is_named() {
 #[test]
 fn a_type_group_holding_an_action_of_another_type_is_named() {
     let manifests = iam_with(
-        "  action \"bot.watch\"\n",
-        "  action \"bot.watch\" in [\"org.*\"]\n",
+        "  action \"bot.watch\" in [\"role-bot-owner\"]\n",
+        "  action \"bot.watch\" in [\"role-bot-owner\", \"org.*\"]\n",
     );
 
     assert_eq!(

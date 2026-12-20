@@ -116,14 +116,17 @@ fn entries(policies: &OrgPolicies, asked: &Asked<'_>, side: Side) -> Vec<Entry> 
 }
 
 /// A link reaches what `in` reaches, but a scoped role's `resource ==`
-/// reaches its team alone and nothing the team contains (ADR-0137).
+/// reaches its team alone and nothing the team contains (ADR-0137),
+/// and a bot's owner role its bot alone (ADR-0351).
 fn link_entry(link: &RoleLink, asked: &Asked<'_>, side: Side) -> Option<Entry> {
     let (named, reached) = match (side, link.scope) {
         (Side::Subject, _) => (&link.principal, asked.held_by.contains(&link.principal)),
         (Side::Resource, RoleScope::Organization) => {
             (&link.resource, asked.held_by.contains(&link.resource))
         }
-        (Side::Resource, RoleScope::TeamOrProject) => (&link.resource, link.resource == *asked.uid),
+        (Side::Resource, RoleScope::TeamOrProject | RoleScope::Bot) => {
+            (&link.resource, link.resource == *asked.uid)
+        }
     };
     reached.then(|| Entry {
         policy: link.id.clone(),

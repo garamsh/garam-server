@@ -313,13 +313,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   | Memory | `forget` | deletes one for good |
 
   On the platform the Cowork's list, read, create, change, search and
-  tree routes take the registered bot's credential under the
-  `bot-cowork-work` system policy, which permits `document.read` and
-  `document.write`. `listCoworkBacklinks` answers the nodes that link a
+  tree routes take the registered bot's credential under its worker
+  role link, which holds `document.read` and `document.write`
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). `listCoworkBacklinks` answers the nodes that link a
   node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
   `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
-  `.memory/<bot slug>`, written by the bot alone and read by it and its
-  owner. A body links `[name](node:<id>)` and mentions
+  `.memory/<bot slug>`, written by the bot alone and read by it and
+  whoever holds `iam:bot.watch` on it, which its owner holds through the
+  bot-owner role. A body links `[name](node:<id>)` and mentions
   `[@name](person:<GRN>)`; a write that newly mentions a registered bot,
   or a to-do or meeting that newly names it, mails it from the writer,
   and a meeting mails whom it names when it starts, from `cowork_wakes`

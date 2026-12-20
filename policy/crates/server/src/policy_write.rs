@@ -44,11 +44,13 @@ fn origin_of(principal: &Principal, writer: Option<&proto::Subject>) -> audit::O
 
 /// An action only the role holds, the evidence a writer holds it: the
 /// owner alone may delete the organization, an administrator may update
-/// it, and every member reads it.
+/// it, and every member reads it. The worker role is a bot's, which no
+/// writer holds, so a writer who links it holds the administrator's
+/// evidence (ADR-0351).
 const fn evidence_of(role: Role) -> &'static str {
     match role {
         Role::Owner => "iam:org.delete",
-        Role::Admin => "iam:org.update",
+        Role::Admin | Role::Worker => "iam:org.update",
         Role::Member => "iam:org.read",
     }
 }
@@ -740,6 +742,7 @@ fn role_of(wire: i32) -> Result<Role, ServiceError> {
         Ok(proto::Role::Owner) => Ok(Role::Owner),
         Ok(proto::Role::Admin) => Ok(Role::Admin),
         Ok(proto::Role::Member) => Ok(Role::Member),
+        Ok(proto::Role::Worker) => Ok(Role::Worker),
         Ok(proto::Role::Unspecified) | Err(_) => Err(ServiceError::Missing("role")),
     }
 }
@@ -748,6 +751,7 @@ fn scope_of(wire: i32) -> Result<RoleScope, ServiceError> {
     match proto::RoleScope::try_from(wire) {
         Ok(proto::RoleScope::Organization) => Ok(RoleScope::Organization),
         Ok(proto::RoleScope::TeamOrProject) => Ok(RoleScope::TeamOrProject),
+        Ok(proto::RoleScope::Bot) => Ok(RoleScope::Bot),
         Ok(proto::RoleScope::Unspecified) | Err(_) => Err(ServiceError::Missing("scope")),
     }
 }
@@ -802,11 +806,13 @@ fn body_to_proto(content: &Content) -> proto::PolicyBody {
                     Role::Owner => proto::Role::Owner,
                     Role::Admin => proto::Role::Admin,
                     Role::Member => proto::Role::Member,
+                    Role::Worker => proto::Role::Worker,
                 }
                 .into(),
                 scope: match scope {
                     RoleScope::Organization => proto::RoleScope::Organization,
                     RoleScope::TeamOrProject => proto::RoleScope::TeamOrProject,
+                    RoleScope::Bot => proto::RoleScope::Bot,
                 }
                 .into(),
                 principal: Some(entity(principal)),

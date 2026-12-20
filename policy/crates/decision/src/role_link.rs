@@ -13,6 +13,9 @@ pub enum Role {
     Admin,
     /// `role-member`.
     Member,
+    /// `role-worker`, the work a bot does in its organization, held in
+    /// the organization's scope alone (ADR-0351).
+    Worker,
 }
 
 /// Which template set a role links through.
@@ -22,6 +25,9 @@ pub enum RoleScope {
     Organization,
     /// One team or project and nothing inside it.
     TeamOrProject,
+    /// One bot and nothing else, which only the owner role is linked
+    /// on: `role-bot-owner` (ADR-0351).
+    Bot,
 }
 
 /// A role assignment: one template linked to one subject and one
@@ -42,15 +48,22 @@ pub struct RoleLink {
 }
 
 impl RoleLink {
-    pub(crate) fn template_id(&self) -> PolicyId {
-        PolicyId::new(match (self.scope, self.role) {
+    /// The template the link is drawn from, and none for a role its
+    /// scope has no template of, which [`Self::check_scope`] refuses.
+    fn template_id(&self) -> Option<PolicyId> {
+        let id = match (self.scope, self.role) {
             (RoleScope::Organization, Role::Owner) => "role-org-owner",
             (RoleScope::Organization, Role::Admin) => "role-org-admin",
             (RoleScope::Organization, Role::Member) => "role-org-member",
+            (RoleScope::Organization, Role::Worker) => "role-org-worker",
             (RoleScope::TeamOrProject, Role::Owner) => "role-scoped-owner",
             (RoleScope::TeamOrProject, Role::Admin) => "role-scoped-admin",
             (RoleScope::TeamOrProject, Role::Member) => "role-scoped-member",
-        })
+            (RoleScope::Bot, Role::Owner) => "role-bot-owner",
+            (RoleScope::TeamOrProject, Role::Worker)
+            | (RoleScope::Bot, Role::Admin | Role::Member | Role::Worker) => return None,
+        };
+        Some(PolicyId::new(id))
     }
 
     pub(crate) fn slots(&self) -> HashMap<SlotId, EntityUid> {
@@ -63,8 +76,12 @@ impl RoleLink {
     /// Refuses a link its templates would misread: an organization
     /// template on a team would reach the team's member bots, and an
     /// organization as principal would grant through containment what
-    /// only `OrgMembers` may state (ADR-0137).
-    pub(crate) fn check_scope(&self) -> Result<(), Error> {
+    /// only `OrgMembers` may state (ADR-0137). A role its scope has no
+    /// template of is refused too: the worker role is an
+    /// organization's, and a bot's scope holds the owner role alone
+    /// (ADR-0351). A link that fits answers the template it is drawn
+    /// from.
+    pub(crate) fn check_scope(&self) -> Result<PolicyId, Error> {
         let principal = self.principal.type_name().to_string();
         if !matches!(
             principal.as_str(),
@@ -82,9 +99,13 @@ impl RoleLink {
                 "team or project",
                 resource == "Iam::Team" || resource == "Iam::Project",
             ),
+            RoleScope::Bot => ("bot", resource == "Iam::Bot"),
         };
         if fits {
-            return Ok(());
+            return self.template_id().ok_or_else(|| Error::RoleLinkRole {
+                link: self.id.to_string(),
+                scope,
+            });
         }
         Err(Error::RoleLinkScope {
             link: self.id.to_string(),

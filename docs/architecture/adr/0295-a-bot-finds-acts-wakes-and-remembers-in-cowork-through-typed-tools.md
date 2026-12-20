@@ -3,7 +3,11 @@
 > Status: accepted; superseded in part by
 > [ADR-0336](./0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md)
 > (decision 6, whose premise that a bot is never accountable no longer
-> holds; the tools and the other decisions stand)
+> holds; the tools and the other decisions stand);
+> superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (decisions 3 and 4: the bot's documents permit is the worker role,
+> and the owner reads memory by `iam:bot.watch` through the bot-owner role)
 > Date: 2026-12-13
 
 Drafted for #2889, under #2460. It extends

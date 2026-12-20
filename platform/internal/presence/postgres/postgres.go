@@ -38,16 +38,13 @@ func (s *Store) Participant(ctx context.Context, org grn.GRN, who string) (bool,
 	return found, nil
 }
 
-// BotOwner implements presence.Store.
-func (s *Store) BotOwner(ctx context.Context, org grn.GRN, who string) (string, bool, error) {
-	owner, err := s.q.ActiveBotOwner(ctx, db.ActiveBotOwnerParams{OrgGrn: org.String(), Who: who})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
+// ActiveBot implements presence.Store.
+func (s *Store) ActiveBot(ctx context.Context, org grn.GRN, who string) (bool, error) {
+	found, err := s.q.ActiveRegisteredBot(ctx, db.ActiveRegisteredBotParams{OrgGrn: org.String(), Who: who})
 	if err != nil {
-		return "", false, pgxerr.Classify(err, "read bot owner", nil, nil)
+		return false, pgxerr.Classify(err, "resolve registered bot", nil, nil)
 	}
-	return owner, true, nil
+	return found, nil
 }
 
 // Report implements presence.Store.

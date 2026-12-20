@@ -2,7 +2,10 @@
 
 > Status: accepted; the refusal of a recipient of another organization
 > before the engine is asked is superseded by
-> [ADR-0147](./0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md)
+> [ADR-0147](./0147-a-message-between-two-consenting-organizations-is-tenant-isolations-one-exception.md);
+> superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (a bot's send is permitted by the worker role rather than a system permit)
 > Date: 2026-08-17
 
 ## Contents

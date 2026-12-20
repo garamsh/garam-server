@@ -38,16 +38,17 @@ func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.Regist
 	return held, nil
 }
 
-// IssueRegisteredBotCredential gives the owner of an active registration
-// the credential the bot acts with. It is the one answer that carries
-// the secret; garam keeps its hash.
+// IssueRegisteredBotCredential gives a holder of iam:bot.pc-host on an
+// active registration's bot, which its owner is, the credential the bot
+// acts with. It is the one answer that carries the secret; garam keeps
+// its hash.
 func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	b, err := s.ownedRegistration(r.Context(), c, bot)
+	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -57,7 +58,7 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 		writeError(w, err)
 		return
 	}
-	if err := s.registrations.IssueCredential(r.Context(), b.GRN, c.user.GRN, cred.Hash); err != nil {
+	if err := s.registrations.IssueCredential(r.Context(), b.GRN, cred.Hash); err != nil {
 		writeError(w, err)
 		return
 	}

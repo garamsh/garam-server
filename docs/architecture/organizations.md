@@ -60,10 +60,14 @@ administrator accepts (`approveBotRegistration`, naming the SOUL
 version read). Only the owner offers a bot: an organization asks no
 member to create one and invites no member to register one, and the
 bot runs on its owner's PC ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). Accepting and listing every
-registration ask `iam:bot.register`; reading the active ones
-(`listRegisteredBots`) stays `iam:bot.read`, and an owner reads their
-own registrations and SOUL (`listBotRegistrations`,
-`getBotRegistration`). A bot on a member's PC is listed with a notice
+registration ask `iam:bot.register` on the organization; reading the
+active ones (`listRegisteredBots`) stays `iam:bot.read`. An owner holds
+the bot-owner role on their bot from its request, so they read and end
+the registration (`iam:bot.register` on the bot) and revise its SOUL,
+set its isolation and issue its credential (`iam:bot.pc-host`)
+([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
+`listBotRegistrations` and `getBotRegistration` answer what that role
+or the organization's `iam:bot.register` reaches. A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
@@ -296,7 +300,9 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory, but for the owner of a bot reading its drawer.
+  the memory, but for a holder of `iam:bot.watch` on a bot, its owner
+  through the bot-owner role, reading its drawer
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 - Every change is a version, merged over the version it was written on.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 200 updates; the body stays its text. People
@@ -355,9 +361,10 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   [ADR-0336](./adr/0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md),
   `platform/migrations/000126_cowork_schedule_todo.up.sql`).
 - A registered bot reads and writes the Cowork as itself, with its own
-  credential, under the `bot-cowork-work` system policy (`document.read`
-  and `document.write`), and keeps its own drawer `.memory/<slug>`,
-  which it alone writes and its owner reads. A body links
+  credential, under its worker role link (`document.read` and
+  `document.write`), and keeps its own drawer `.memory/<slug>`, which
+  it alone writes and whoever holds `iam:bot.watch` on it reads; its
+  owner holds that through the bot-owner role. A body links
   `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
   `listCoworkBacklinks` answers the nodes linking one, and a write or a
   meeting's start mails each registered bot it newly calls on; a to-do
@@ -393,8 +400,10 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 
 - A participant (a member, a bot or an active registered bot) reports
   `online`, `away` or `offline`; a report holds 90 seconds, then the
-  participant is offline. A member reports for themselves and for the
-  active registered bots they own, and for no one else. An active
+  participant is offline. A member reports for themselves and for an
+  active registered bot they hold `iam:bot.pc-host` on, which its owner
+  holds through the bot-owner role, and for no one else
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
   which the desktop does every 30 seconds while it runs the bot. A
@@ -406,7 +415,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   and a participant who left is not.
 - A work item has an assignee, a title, an optional place, a state
   (`working`, `waiting`, `done`) and who gave it. Any member gives work
-  to a participant; the assignee, the giver and a bot's owner move it.
+  to a participant; the assignee, the giver and a holder of
+  `iam:bot.pc-host` on an assignee bot (its owner) move it.
 - An organization lists what happened in it beyond the audit: a member
   who joined, an invitation accepted, a registered bot registered or
   ended, and mail sent, newest first, read off the tables that hold them

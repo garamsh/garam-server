@@ -36,6 +36,14 @@ pub enum Error {
         /// The resource it names.
         resource: String,
     },
+    /// A role link names a role its scope has no template of.
+    #[error("role link {link}: a {scope} scope holds no such role")]
+    RoleLinkRole {
+        /// The link's id.
+        link: String,
+        /// The template set the link names.
+        scope: &'static str,
+    },
     /// An organization's policy does not fit the schema.
     #[error("the policy does not fit the schema: {0}")]
     Validation(String),
