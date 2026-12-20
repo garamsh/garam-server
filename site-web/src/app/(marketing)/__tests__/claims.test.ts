@@ -30,70 +30,25 @@ const UNIT_TEST = "src/app/(marketing)/__tests__/page.test.tsx";
  */
 const CLAIMS: Claim[] = [
   {
-    prose: ["A bot has an identity of its own"],
-    pinned: [],
+    prose: ["Make bots on your PC and work together with them."],
+    pinned: [
+      {
+        file: UNIT_TEST,
+        text: "Make bots on your PC and work together with them.",
+      },
+    ],
     facts: [
-      { kind: "path", path: "platform/internal/bot", exists: true },
-      { kind: "migration", table: "agents" },
-    ],
-  },
-  {
-    prose: ["is a subject of the same policies"],
-    pinned: [],
-    facts: [{ kind: "adr", id: "0024", status: "accepted" }],
-  },
-  {
-    prose: [
-      "Invitation, not signup",
-      "An organization grows by invitation, never by open signup.",
-    ],
-    pinned: [{ file: UNIT_TEST, text: "Invitation, not signup" }],
-    facts: [
-      { kind: "path", path: "platform/internal/org", exists: true },
-      { kind: "migration", table: "invitations" },
-    ],
-  },
-  {
-    prose: ["Groups bundle people; a project holds a unit of work."],
-    pinned: [],
-    facts: [
-      { kind: "migration", table: "groups" },
-      { kind: "migration", table: "projects" },
-    ],
-  },
-  {
-    prose: [
-      "IAM-style documents, stored per organization and versioned append-only.",
-    ],
-    pinned: [],
-    facts: [
-      { kind: "path", path: "policy/crates/grant", exists: true },
+      // A bot made on a PC joins an organization's work by registering
+      // with it.
+      { kind: "adr", id: "0249", status: "accepted" },
+      { kind: "path", path: "platform/internal/registration", exists: true },
+      // The app that makes it is what the one button reaches.
       {
         kind: "path",
-        path: "policy/migrations/000001_policies.up.sql",
+        path: "site-web/src/app/(marketing)/download/page.tsx",
         exists: true,
       },
     ],
-  },
-  {
-    prose: [
-      "In the console today",
-      "The organizations you belong to, and for each one its teams, people, bots, projects, places, permissions, and settings.",
-    ],
-    pinned: [],
-    facts: [
-      "teams",
-      "people",
-      "agents",
-      "projects",
-      "places",
-      "permissions",
-      "settings",
-    ].map((section) => ({
-      kind: "path" as const,
-      path: `platform-web/src/app/console/orgs/[org]/${section}`,
-      exists: true,
-    })),
   },
 ];
 

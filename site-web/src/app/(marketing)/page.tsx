@@ -1,122 +1,57 @@
-import { Building2, FileStack, FolderTree } from "lucide-react";
+import { ArrowDownToLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 
-import { PolicyAttachments } from "./_components/policy-attachments";
-import { SectionHeading } from "./_components/section-heading";
-
-/**
- * Every claim on this page has to exist in the product: organizations
- * and invitations, groups and projects, and versioned policy documents
- * kept per organization. It names no sign-in provider: which
- * ones a deployment offers is the backend's answer at runtime, and this
- * page is the same for every deployment.
- */
-const CAPABILITIES = [
-  {
-    icon: Building2,
-    title: "Invitation, not signup",
-    body: "An organization grows by invitation, never by open signup. A single-use, expiring token admits a user with a fixed org role — admin or member, never owner.",
-  },
-  {
-    icon: FolderTree,
-    title: "Groups and projects",
-    body: "Groups bundle people; a project holds a unit of work. Both live under one organization, carry their own members, and can hold roles scoped to that resource alone.",
-  },
-  {
-    icon: FileStack,
-    title: "Policies per organization",
-    body: "IAM-style documents, stored per organization and versioned append-only. A role link grants, a guardrail forbids, and a matching forbid anywhere in the set ends the decision.",
-  },
-];
+/** The one sentence the landing page says, and its description. */
+const PITCH = "Make bots on your PC and work together with them.";
 
 export const metadata: Metadata = {
-  description:
-    "One organization for the people and the agents that work in it.",
+  description: PITCH,
 };
 
-/** The public front door; everything on it is readable signed out. */
+/** The entrance each line of the hero rises in with, where motion is
+ *  welcome; `backwards` holds a delayed line hidden until its turn. */
+const RISE =
+  "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-700 motion-safe:ease-out motion-safe:[animation-fill-mode:backwards]";
+
+/**
+ * The public front door: one sentence and one action, filling the first
+ * screen. A first-time visitor starts by installing the desktop app,
+ * which is where a bot is made, so Download is the only button; signing
+ * in stays in the header.
+ */
 export default function LandingPage() {
   return (
-    <>
-      <section className="relative overflow-hidden border-b border-border/60">
-        <div
-          aria-hidden
-          className="ruled-plane pointer-events-none absolute inset-0"
-        />
-        <div className="relative mx-auto grid w-full max-w-shell gap-14 px-6 pt-20 pb-section lg:grid-cols-2 lg:items-center lg:gap-16 lg:pt-28">
-          <div className="flex flex-col items-start gap-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs font-semibold text-muted-foreground">
-              <span aria-hidden className="size-1.5 rounded-full bg-brand" />
-              Identity, organization, authorization
-            </span>
-            <h1 className="font-heading text-display font-semibold text-balance">
-              One organization for the people and the agents that work in it.
-            </h1>
-            <p className="max-w-xl text-lead text-pretty text-muted-foreground">
-              garam holds the identities, the structure they belong to, and the
-              policy documents that decide what each may do. A bot has an
-              identity of its own and is a subject of the same policies.
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              {/* A document navigation: `/console` is the console's
-                  origin (ADR-0131), which this app redirects to. */}
-              <Button asChild size="lg">
-                <a href="/console">Open the console</a>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="/login">Sign in</Link>
-              </Button>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Membership is by invitation. Open the link your organization sent
-              you to join.
-            </p>
-          </div>
-          <PolicyAttachments />
-        </div>
-      </section>
-
-      <section className="border-b border-border/60">
-        <div className="mx-auto w-full max-w-shell px-6 py-section">
-          <SectionHeading
-            eyebrow="Organization"
-            title="What an organization holds"
-            body="The structure people are invited into, and the policy documents that decide what anything in it may reach."
-          />
-          <ul className="mt-12 grid border-t border-l border-border md:grid-cols-3">
-            {CAPABILITIES.map(({ icon: Icon, title, body }) => (
-              <li
-                key={title}
-                className="flex flex-col gap-3 border-r border-b border-border p-8"
-              >
-                <Icon aria-hidden className="size-5 text-brand" />
-                <h3 className="font-heading text-base font-medium">{title}</h3>
-                <p className="text-sm text-pretty text-muted-foreground">
-                  {body}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-shell px-6 py-section">
-        <div className="flex flex-col items-center gap-5 rounded-2xl border border-border px-6 py-16 text-center">
-          <h2 className="font-heading text-title font-semibold">
-            In the console today
-          </h2>
-          <p className="max-w-xl text-lead text-pretty text-muted-foreground">
-            The organizations you belong to, and for each one its teams, people,
-            bots, projects, places, permissions, and settings.
-          </p>
-          <Button asChild size="lg" className="mt-1">
-            <a href="/console">Open the console</a>
-          </Button>
-        </div>
-      </section>
-    </>
+    <section className="relative isolate flex min-h-[calc(100svh-3.75rem)] items-center overflow-hidden">
+      {/* The ruled plane faded out from the centre, and a soft glow of
+          the brand colour behind the sentence. */}
+      <div
+        aria-hidden
+        className="ruled-plane pointer-events-none absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)]!"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[28rem] w-[min(56rem,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/15 blur-3xl"
+      />
+      <div className="mx-auto flex w-full max-w-shell flex-col items-center gap-10 px-6 py-20 text-center">
+        <h1
+          className={`max-w-5xl font-heading text-[clamp(2.5rem,1.4rem+4.2vw,4.75rem)] leading-[1.02] font-semibold tracking-[-0.045em] text-balance ${RISE}`}
+        >
+          {PITCH}
+        </h1>
+        <Button
+          asChild
+          size="lg"
+          className={`h-12 gap-2 rounded-full px-7 text-base shadow-lg shadow-primary/25 transition-[transform,box-shadow,background-color] hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/30 active:translate-y-0 active:scale-[0.98] motion-safe:[animation-delay:150ms] ${RISE}`}
+        >
+          <Link href="/download">
+            <ArrowDownToLine aria-hidden className="size-5" />
+            Download
+          </Link>
+        </Button>
+      </div>
+    </section>
   );
 }

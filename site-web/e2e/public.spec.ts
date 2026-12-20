@@ -7,14 +7,26 @@ test.describe("signed out", () => {
     await expect(page).toHaveURL("/");
     await expect(
       page.getByRole("heading", {
-        name: "One organization for the people and the agents that work in it.",
+        name: "Make bots on your PC and work together with them.",
         exact: true,
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Open the console", exact: true }).first(),
-    ).toBeVisible();
+      page
+        .getByRole("main")
+        .getByRole("link", { name: "Download", exact: true }),
+    ).toHaveAttribute("href", "/download");
   });
+
+  // Nothing stored: the page takes the colour scheme the system asks for.
+  for (const scheme of ["light", "dark"] as const) {
+    test(`follows a ${scheme} system theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+
+      await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
+    });
+  }
 
   test("reaches the download page from the header", async ({ page }) => {
     await page.goto("/");

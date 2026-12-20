@@ -29,9 +29,12 @@ export function SiteHeader() {
           {/* A document navigation: `/console` is the console's origin
               (ADR-0131), which this app redirects to. Three actions do
               not fit 390px beside the brand, and Sign in reaches the
-              console too, so a phone shows the other two. */}
+              console too, so a phone shows the other two. Every action
+              here is quiet: the page's own button is the one that
+              stands out. */}
           <Button
             asChild
+            variant="ghost"
             size="sm"
             className="max-sm:hidden pointer-coarse:h-10"
           >
