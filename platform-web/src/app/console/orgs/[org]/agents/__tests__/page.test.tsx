@@ -67,6 +67,31 @@ function names(): string[] {
     );
 }
 
+const CLUSTER_BOT = "grn:acme/iam/bot/decl-0123456789abcdef";
+
+/** One bot declared on the Lab cluster, which garam judges as `status`. */
+function answerClusterBot(status: "True" | "False" | "Unknown", reason = "") {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+      HttpResponse.json({
+        bots: [
+          {
+            grn: CLUSTER_BOT,
+            name: "Researcher",
+            namespace: "research",
+            instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+            instanceName: "Lab cluster",
+          },
+        ],
+      }),
+    ),
+    http.get(
+      `${API_URL}/v1/orgs/acme/bots/decl-0123456789abcdef/availability`,
+      () => HttpResponse.json({ status, reason }),
+    ),
+  );
+}
+
 describe("agents", () => {
   it("lists the organization's agents alone, failing ones first (ADR-0116)", async () => {
     await renderAgents();
@@ -101,6 +126,36 @@ describe("agents", () => {
     // The identifier is the name, shown once.
     expect(failing.textContent!.split("1c3d5e7f90a2b4c6")).toHaveLength(2);
     expect(failing).toHaveTextContent("Nowhere yet");
+  });
+
+  it("lists a bot declared on a cluster, its state from garam's judgement, opening its chat", async () => {
+    answerClusterBot("True");
+    await renderAgents();
+
+    expect(names()).toEqual(["1c3d5e7f90a2b4c6", "Researcher"]);
+    const link = screen.getByRole("link", { name: "Researcher" });
+    expect(link).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
+    );
+    const row = link.closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("Working");
+    expect(row).toHaveTextContent("Lab cluster");
+  });
+
+  it("filters a cluster's bot by the place it runs on", async () => {
+    answerClusterBot("False", "Stopped");
+    await renderAgents({ runs: "5f60710a1b2c3d4e" });
+
+    expect(names()).toEqual(["Researcher"]);
+    expect(screen.getByRole("table")).toHaveTextContent("Stopped");
+  });
+
+  it("keeps the bots' records where a cluster's bots were refused", async () => {
+    server.use(refuse("chat/bots"));
+    await renderAgents();
+
+    expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
   });
 
   it("filters by team from the team's members", async () => {
