@@ -78,7 +78,7 @@ export function EditSchedule({
           {t("cowork.editSchedule")}
         </Button>
       }
-      title={node.name}
+      title={t("cowork.editScheduleTitle", { name: node.name })}
       action={changeCoworkSchedule}
       initialState={idle}
       fields={{ org, id: node.id, version: node.version }}
@@ -203,7 +203,7 @@ export function EditTodo({
           {t("cowork.editTodo")}
         </Button>
       }
-      title={node.name}
+      title={t("cowork.editTodoTitle", { name: node.name })}
       action={changeCoworkTodo}
       initialState={idle}
       fields={{ org, id: node.id, version: node.version }}
@@ -232,7 +232,8 @@ export function EditTodo({
             </select>
           </label>
           <p className="text-muted-foreground">
-            {t("cowork.accountable")}: {name(accountable)}
+            {t("cowork.accountable")}:{" "}
+            {accountable ? name(accountable) : t("cowork.nobody")}
           </p>
           <label className="flex flex-col gap-1">
             <span>{t("cowork.column.status")}</span>

@@ -252,7 +252,7 @@ export function ItemSummary({
       [t("cowork.column.time"), scheduleSaid(node.schedule, locale, timeZone)],
       [
         t("cowork.column.attendees"),
-        node.schedule.attendees.map(name).join(", ") || t("cowork.nobody"),
+        node.schedule.attendees.map(name).join(", ") || t("cowork.noAttendees"),
       ],
       [t("cowork.column.room"), room?.path ?? t("cowork.noRoom")],
     );
@@ -262,7 +262,12 @@ export function ItemSummary({
         t("cowork.column.assignee"),
         node.todo.assignee ? name(node.todo.assignee) : t("cowork.nobody"),
       ],
-      [t("cowork.accountable"), name(node.todo.accountable)],
+      [
+        t("cowork.accountable"),
+        node.todo.accountable
+          ? name(node.todo.accountable)
+          : t("cowork.nobody"),
+      ],
       [t("cowork.column.status"), statusSaid(node.todo.status, t)],
       [t("cowork.column.due"), dueSaid(node.todo.due, locale) || "—"],
     );

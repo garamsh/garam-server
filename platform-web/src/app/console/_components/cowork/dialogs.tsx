@@ -138,7 +138,7 @@ export function RenameDialog({
   return (
     <ActionDialog
       {...controlled}
-      title={t("cowork.rename")}
+      title={t("cowork.renameTitle", { name: node.name })}
       action={renameCoworkNode}
       initialState={idle}
       fields={{ org, id: node.id, parent: node.parent }}
