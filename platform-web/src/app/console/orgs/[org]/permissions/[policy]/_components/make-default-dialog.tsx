@@ -9,6 +9,8 @@ import {
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: RollbackPolicyState = { status: "idle" };
 
 /**
@@ -35,36 +37,42 @@ export function MakeDefaultDialog({
   targetText: string | null;
   active: boolean;
 }) {
+  const t = useTranslator();
   const rollback = target < current;
+  const action = t(
+    rollback ? "permissions.default.rollback" : "permissions.default.make",
+    { target },
+  );
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="outline" size="sm">
-          {rollback ? `Roll back to v${target}` : `Make v${target} default`}
+          {action}
         </Button>
       }
-      title={
-        rollback ? `Roll back to v${target}?` : `Make v${target} the default?`
-      }
+      title={t(
+        rollback
+          ? "permissions.default.rollbackTitle"
+          : "permissions.default.makeTitle",
+        { target },
+      )}
       description={
         <p>
           {active
-            ? `v${target} decides for this organization from now on.`
-            : "Nothing applies until activated."}
+            ? t("permissions.default.active", { target })
+            : t("permissions.default.inactive")}
         </p>
       }
       action={rollbackPolicy}
       initialState={initialState}
       fields={{ org, policy, version: target }}
-      confirmLabel={
-        rollback ? `Roll back to v${target}` : `Make v${target} default`
-      }
-      pendingLabel="Saving…"
+      confirmLabel={action}
+      pendingLabel={t("permissions.default.pending")}
       done={(state) => state.status === "idle"}
       outcome={() =>
         rollback
-          ? `Rolled back to v${target}.`
-          : `v${target} is now the default.`
+          ? t("permissions.default.rolledBack", { target })
+          : t("permissions.default.made", { target })
       }
       area="versions"
     >
@@ -74,8 +82,8 @@ export function MakeDefaultDialog({
           <JsonDiff
             before={currentText}
             after={targetText}
-            beforeLabel={`v${current} (default)`}
-            afterLabel={`v${target}`}
+            beforeLabel={t("permissions.default.current", { version: current })}
+            afterLabel={t("permissions.default.target", { version: target })}
           />
         )
       }

@@ -2,6 +2,10 @@ import { agentChoiceLabel, directoryAgents } from "./agent-directory";
 import type { Bot } from "./api/bots";
 import type { Agent, Group, Member, Project } from "./api/orgs";
 import { slugFromGrn } from "@/lib/grn";
+import type { Translate } from "@/lib/messages";
+
+/** The plural nouns a refused list is named by. */
+export type ListedKind = "groups" | "agents" | "bots" | "members" | "projects";
 
 /** One thing the role form offers, under the heading of its kind. */
 export type RoleLinkChoice = {
@@ -25,9 +29,9 @@ export type RoleLinkChoices = {
   scopedResources: RoleLinkChoice[];
   /** Per field, the plural nouns of the lists it could not read. */
   unlisted: {
-    organizationPrincipals: string[];
-    scopedPrincipals: string[];
-    scopedResources: string[];
+    organizationPrincipals: ListedKind[];
+    scopedPrincipals: ListedKind[];
+    scopedResources: ListedKind[];
   };
 };
 
@@ -44,13 +48,10 @@ export type RoleLinkSources = {
 };
 
 /** The choices the role form offers from the lists it was given. */
-export function roleLinkChoices({
-  teams,
-  agents,
-  bots,
-  members,
-  projects,
-}: RoleLinkSources): RoleLinkChoices {
+export function roleLinkChoices(
+  { teams, agents, bots, members, projects }: RoleLinkSources,
+  t: Translate,
+): RoleLinkChoices {
   const teamChoices = (teams ?? []).map((team): RoleLinkChoice => ({
     value: team.grn,
     label: `${team.name} (${slugFromGrn(team.grn)})`,
@@ -71,7 +72,7 @@ export function roleLinkChoices({
     label: `${bot.name} (${slugFromGrn(bot.grn)})`,
     group: "Bots",
   }));
-  const refused = (list: unknown, noun: string) =>
+  const refused = (list: unknown, noun: ListedKind) =>
     list === null ? [noun] : [];
   return {
     unlisted: {
@@ -89,7 +90,7 @@ export function roleLinkChoices({
     organizationPrincipals: [...teamChoices, ...agentChoices, ...botChoices],
     scopedPrincipals: (members ?? []).map((member): RoleLinkChoice => ({
       value: member.userGrn,
-      label: `${member.nickname ?? "No name on record"} (${slugFromGrn(member.userGrn)})`,
+      label: `${member.nickname ?? t("permissions.choice.noName")} (${slugFromGrn(member.userGrn)})`,
       group: "Members",
     })),
     scopedResources: [

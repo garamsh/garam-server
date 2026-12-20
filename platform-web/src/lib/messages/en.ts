@@ -1,3 +1,4 @@
+import { permissionsEn } from "./permissions.en";
 import { projectsEn } from "./projects.en";
 import { homeEn } from "./home.en";
 import { teamsEn } from "./teams.en";
@@ -51,6 +52,7 @@ export const en = {
   ...teamsEn,
   ...homeEn,
   ...projectsEn,
+  ...permissionsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

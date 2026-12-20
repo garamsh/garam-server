@@ -3,26 +3,15 @@
 import { useState } from "react";
 
 import type { RoleLinkChoices } from "@/features/orgs";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChoiceField } from "./choice-field";
 
-const ROLES = ["owner", "admin", "member"].map((role) => ({
-  value: role,
-  label: role,
-}));
+const ROLES = ["owner", "admin", "member"] as const;
 
-const SCOPES = [
-  {
-    value: "organization",
-    label: "An agent, a bot or a group over the organization",
-  },
-  {
-    value: "team-or-project",
-    label: "A member over a group or a project",
-  },
-] as const;
+const SCOPES = ["organization", "team-or-project"] as const;
 
-type Scope = (typeof SCOPES)[number]["value"];
+type Scope = (typeof SCOPES)[number];
 
 /**
  * The fields of a role link: the role, the scope and so who holds it
@@ -40,6 +29,7 @@ export function RoleLinkFields({
   orgGrn: string;
   choices: RoleLinkChoices;
 }) {
+  const t = useTranslator();
   const [role, setRole] = useState("");
   const [scope, setScope] = useState<Scope>("organization");
   const [principal, setPrincipal] = useState("");
@@ -49,40 +39,49 @@ export function RoleLinkFields({
   return (
     <div className="flex flex-col gap-4">
       <ChoiceField
-        label="Role"
+        label={t("permissions.link.role")}
         name="role"
         value={role}
         onChange={setRole}
-        choices={ROLES}
+        choices={ROLES.map((value) => ({
+          value,
+          label: t(`permissions.link.role.${value}`),
+        }))}
         unlisted={[]}
         empty=""
       />
       <input type="hidden" name="scope" value={scope} />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 font-medium">Who holds it</legend>
+        <legend className="mb-1 font-medium">
+          {t("permissions.link.whoHolds")}
+        </legend>
         {SCOPES.map((option) => (
           <label
-            key={option.value}
+            key={option}
             className="flex items-center gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary"
           >
             <input
               type="radio"
               name="scope-choice"
-              value={option.value}
-              checked={scope === option.value}
+              value={option}
+              checked={scope === option}
               onChange={() => {
-                setScope(option.value);
+                setScope(option);
                 setPrincipal("");
                 setResource("");
               }}
               className="size-4 accent-primary"
             />
-            {option.label}
+            {t(`permissions.link.scope.${option}`)}
           </label>
         ))}
       </fieldset>
       <ChoiceField
-        label={organization ? "Group, agent or bot" : "Member"}
+        label={
+          organization
+            ? t("permissions.link.principalOrg")
+            : t("permissions.link.principalScoped")
+        }
         name="principal"
         value={principal}
         onChange={setPrincipal}
@@ -98,21 +97,21 @@ export function RoleLinkFields({
         }
         empty={
           organization
-            ? "The organization holds no group, agent or bot."
-            : "The organization holds no member."
+            ? t("permissions.link.emptyOrg")
+            : t("permissions.link.emptyMember")
         }
       />
       {organization ? (
         <input type="hidden" name="resource" value={orgGrn} />
       ) : (
         <ChoiceField
-          label="Group or project"
+          label={t("permissions.link.resource")}
           name="resource"
           value={resource}
           onChange={setResource}
           choices={choices.scopedResources}
           unlisted={choices.unlisted.scopedResources}
-          empty="The organization holds no group or project."
+          empty={t("permissions.link.emptyResource")}
         />
       )}
     </div>

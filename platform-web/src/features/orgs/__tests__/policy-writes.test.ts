@@ -15,6 +15,7 @@ import {
   reportedAgent,
 } from "@/testing/mocks/handlers";
 import { roleLinkChoices } from "@/features/orgs/role-link-choices";
+import { translator } from "@/lib/messages";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -439,7 +440,10 @@ describe("roleLinkChoices", () => {
   };
 
   it("offers a team, an agent or a bot over the organization, never a person", () => {
-    const { organizationPrincipals } = roleLinkChoices(sources);
+    const { organizationPrincipals } = roleLinkChoices(
+      sources,
+      translator("en"),
+    );
 
     expect(organizationPrincipals.map(({ group }) => group)).toEqual([
       "Groups",
@@ -452,7 +456,10 @@ describe("roleLinkChoices", () => {
   });
 
   it("offers a person over a team or a project", () => {
-    const { scopedPrincipals, scopedResources } = roleLinkChoices(sources);
+    const { scopedPrincipals, scopedResources } = roleLinkChoices(
+      sources,
+      translator("en"),
+    );
 
     expect(scopedPrincipals.map(({ value }) => value)).toEqual([alice.grn]);
     expect(scopedResources.map(({ value }) => value)).toEqual([
@@ -463,20 +470,23 @@ describe("roleLinkChoices", () => {
 
   it("offers nothing from a list that was not read, and names it unlisted", () => {
     // The control: lists that were read name nothing unlisted.
-    expect(roleLinkChoices(sources).unlisted).toEqual({
+    expect(roleLinkChoices(sources, translator("en")).unlisted).toEqual({
       organizationPrincipals: [],
       scopedPrincipals: [],
       scopedResources: [],
     });
 
     expect(
-      roleLinkChoices({
-        teams: null,
-        agents: null,
-        bots: null,
-        members: null,
-        projects: null,
-      }),
+      roleLinkChoices(
+        {
+          teams: null,
+          agents: null,
+          bots: null,
+          members: null,
+          projects: null,
+        },
+        translator("en"),
+      ),
     ).toEqual({
       organizationPrincipals: [],
       scopedPrincipals: [],
@@ -491,8 +501,10 @@ describe("roleLinkChoices", () => {
 
   it("does not call an empty list unlisted", () => {
     expect(
-      roleLinkChoices({ ...sources, teams: [], agents: [], bots: [] }).unlisted
-        .organizationPrincipals,
+      roleLinkChoices(
+        { ...sources, teams: [], agents: [], bots: [] },
+        translator("en"),
+      ).unlisted.organizationPrincipals,
     ).toEqual([]);
   });
 });

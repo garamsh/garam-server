@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Banner } from "@garam/design/components/banner";
 import { Button } from "@garam/design/ui/button";
 import { getIamPolicy, getOrg } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../../_components/api-unreachable";
@@ -14,16 +16,26 @@ import { SettingsPage } from "../../../../../_components/templates/settings-page
 import { WRITE_ACTION } from "../../_components/policy-actions";
 import { NewVersionForm } from "./_components/new-version-form";
 
-/** Head metadata for this route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "New version — garam" };
+/** Head metadata for this route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translator(await readLocale())("permissions.newVersion.pageTitle"),
+  };
+}
 
 type Params = { params: Promise<{ org: string; policy: string }> };
 
 /** The page's header where no policy could be shown. */
-function Unshown({ children }: { children: React.ReactNode }) {
+function Unshown({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="New version" />
+      <PageHeader title={title} />
       {children}
     </div>
   );
@@ -39,6 +51,7 @@ function Unshown({ children }: { children: React.ReactNode }) {
  * write either way.
  */
 export default async function NewVersionPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org, policy: slug } = await params;
   const [organization, read] = await Promise.all([
     getOrg(org),
@@ -46,15 +59,15 @@ export default async function NewVersionPage({ params }: Params) {
   ]);
   if (organization.status === "unreachable" || read.status === "unreachable") {
     return (
-      <Unshown>
-        <ApiUnreachable subject="this policy" />
+      <Unshown title={t("permissions.newVersion.title")}>
+        <ApiUnreachable subject={t("permissions.page.subject")} />
       </Unshown>
     );
   }
   if (read.status === "forbidden") {
     return (
-      <Unshown>
-        <RefusedRead subject="this policy" />
+      <Unshown title={t("permissions.newVersion.title")}>
+        <RefusedRead subject={t("permissions.page.subject")} />
       </Unshown>
     );
   }
@@ -70,17 +83,17 @@ export default async function NewVersionPage({ params }: Params) {
   const content =
     policy.kind === "role-link" ? (
       <div className="flex flex-col gap-3">
-        <Banner tone="info" title="A role link takes no new version">
-          Create a new role link for the change, then delete this one.
+        <Banner tone="info" title={t("permissions.newVersion.roleLinkTitle")}>
+          {t("permissions.newVersion.roleLinkBody")}
         </Banner>
         <div>
           <Button asChild variant="ghost">
-            <Link href={back}>Back to the policy</Link>
+            <Link href={back}>{t("permissions.newVersion.back")}</Link>
           </Button>
         </div>
       </div>
     ) : permissions.get("write") === "denied" ? (
-      <Banner tone="info" title="No policy lets you change this policy" />
+      <Banner tone="info" title={t("permissions.newVersion.denied")} />
     ) : (
       <NewVersionForm
         org={org}
@@ -93,9 +106,17 @@ export default async function NewVersionPage({ params }: Params) {
   return (
     <>
       <SettingsPage
-        title="New version"
-        description={`A version of ${policy.name}. It is stored and not the default, so the policy decides as it did until you move the default.`}
-        sections={[{ id: "version", title: "Version", content }]}
+        title={t("permissions.newVersion.title")}
+        description={t("permissions.newVersion.description", {
+          name: policy.name,
+        })}
+        sections={[
+          {
+            id: "version",
+            title: t("permissions.newVersion.section"),
+            content,
+          },
+        ]}
       />
     </>
   );

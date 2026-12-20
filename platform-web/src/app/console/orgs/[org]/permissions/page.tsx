@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 import { getOrg, listIamPolicies } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { NEW_ITEM, orgHref } from "../../../_components/navigation";
@@ -11,8 +13,10 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { creatableKinds } from "./_components/policy-actions";
 import { PolicyTable } from "./_components/policy-table";
 
-/** Head metadata for the permissions route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Permissions — garam" };
+/** Head metadata for the permissions route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("permissions.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -24,6 +28,7 @@ type Params = { params: Promise<{ org: string }> };
  * offered unless the server denies every kind (ADR-0173).
  */
 export default async function PermissionsPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org } = await params;
   const base = orgHref(org, "permissions");
   const [organization, policies, creatable] = await Promise.all([
@@ -35,21 +40,21 @@ export default async function PermissionsPage({ params }: Params) {
 
   return (
     <ListPage
-      title="Permissions"
+      title={t("permissions.title")}
       count={listed?.length}
       primaryAction={
         creatable.length > 0 && (
           <Button asChild>
-            <Link href={`${base}/${NEW_ITEM}`}>Create policy</Link>
+            <Link href={`${base}/${NEW_ITEM}`}>{t("permissions.create")}</Link>
           </Button>
         )
       }
     >
       {organization.status === "unreachable" ||
       policies.status === "unreachable" ? (
-        <ApiUnreachable subject="this organization's policies" />
+        <ApiUnreachable subject={t("permissions.subject")} />
       ) : listed === null ? (
-        <RefusedRead subject="this organization's policies" />
+        <RefusedRead subject={t("permissions.subject")} />
       ) : (
         <PolicyTable
           rows={listed.map((policy) => ({

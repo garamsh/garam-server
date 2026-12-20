@@ -2,6 +2,7 @@
 
 import { FormField } from "@garam/design/components/form-field";
 import { Textarea } from "@garam/design/ui/textarea";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
  * Where the Cedar text of a guardrail or a permit is written: a plain
@@ -20,10 +21,11 @@ export function CedarEditor({
   onChange: (text: string) => void;
   error?: string;
 }) {
+  const t = useTranslator();
   return (
     <FormField
-      label="Cedar text"
-      hint="One or more Cedar policies. The policy service checks them when you save."
+      label={t("permissions.cedar.label")}
+      hint={t("permissions.cedar.hint")}
       error={error}
     >
       {(control) => (

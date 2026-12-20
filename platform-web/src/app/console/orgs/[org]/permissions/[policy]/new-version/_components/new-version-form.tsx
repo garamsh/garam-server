@@ -11,6 +11,8 @@ import {
   type CreatePolicyVersionState,
 } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { orgHref } from "../../../../../../_components/navigation";
 import { CedarEditor } from "../../../_components/cedar-editor";
 
@@ -37,6 +39,7 @@ export function NewVersionForm({
   kind: Exclude<IamPolicyKind, "role-link">;
   startingText: string;
 }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     createPolicyVersion,
     initialState,
@@ -63,17 +66,20 @@ export function NewVersionForm({
       )}
       {state.status === "stored" && (
         <p role="status">
-          Stored as v{state.version}. It is not the default yet: make it the
-          default from the policy&apos;s versions.
+          {t("permissions.newVersion.stored", { version: state.version })}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Storing…" : "Store version"}
+          {pending
+            ? t("permissions.newVersion.storing")
+            : t("permissions.newVersion.store")}
         </Button>
         <Button asChild variant="ghost">
           <Link href={policyHref}>
-            {state.status === "stored" ? "Back to the policy" : "Cancel"}
+            {state.status === "stored"
+              ? t("permissions.newVersion.back")
+              : t("shared.cancel")}
           </Link>
         </Button>
       </div>

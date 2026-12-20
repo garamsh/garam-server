@@ -11,13 +11,17 @@ import {
   type RefusableRead,
 } from "@/features/orgs";
 import { formatGrn } from "@/lib/grn";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { SettingsPage } from "../../../../_components/templates/settings-page";
 import { creatableKinds } from "../_components/policy-actions";
 import { CreatePolicyForm } from "./_components/create-policy-form";
 
-/** Head metadata for the create route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "New policy — garam" };
+/** Head metadata for the create route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("permissions.new.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -35,6 +39,7 @@ function held<T>(read: RefusableRead<T>): T | null {
  * organization's groups, agents, bots, people and projects.
  */
 export default async function NewPolicyPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org } = await params;
   const [offered, teams, agents, bots, members, projects] = await Promise.all([
     creatableKinds(org),
@@ -47,27 +52,30 @@ export default async function NewPolicyPage({ params }: Params) {
 
   return (
     <SettingsPage
-      title="New policy"
-      description="It is stored as a draft and decides nothing until you activate it."
+      title={t("permissions.new.title")}
+      description={t("permissions.new.description")}
       sections={[
         {
           id: "policy",
-          title: "Policy",
+          title: t("permissions.new.section"),
           content:
             offered.length === 0 ? (
-              <Banner tone="info" title="No policy lets you create policies" />
+              <Banner tone="info" title={t("permissions.new.denied")} />
             ) : (
               <CreatePolicyForm
                 org={org}
                 orgGrn={formatGrn("root", "iam", "org", org)}
                 offered={offered}
-                choices={roleLinkChoices({
-                  teams: held(teams),
-                  agents: held(agents),
-                  bots: held(bots),
-                  members: held(members),
-                  projects: held(projects),
-                })}
+                choices={roleLinkChoices(
+                  {
+                    teams: held(teams),
+                    agents: held(agents),
+                    bots: held(bots),
+                    members: held(members),
+                    projects: held(projects),
+                  },
+                  t,
+                )}
               />
             ),
         },
