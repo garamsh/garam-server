@@ -169,8 +169,10 @@ A new Cowork page opens on its own page with its body being written,
 and every other type stays where it was made (ADR-0354). Each entry's
 row opens its page, and an entry with lists under it unfolds them in
 place from a chevron shown on hover and while unfolded; an entry
-unfolds itself where the page on screen is inside it, the page's row is
-marked, and a folded entry holding the page is faintly marked (ADR-0355;
+holding the page on screen is always unfolded, what the caller unfolds
+is kept per organization, one row, the page's own, is marked, and the
+Chat row carries the unread count over every conversation above zero
+(ADR-0355;
 below 768 pixels the sidebar is a sheet behind a button in a top bar). `shell-menu.ts` places
 each section in an entry: Bots holds Bots and Registered bots, People
 holds Members, Products holds Products, and Admin holds Settings with Groups, Projects, Places,

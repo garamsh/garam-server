@@ -15,11 +15,12 @@ const loadDialog = () =>
 const CommandPaletteDialog = dynamic(loadDialog, { ssr: false });
 
 /** The event a control on screen sends to open the palette. */
-const OPEN = "garam:open-palette";
+/** The event a control dispatches to open the palette. */
+export const OPEN_PALETTE = "garam:open-palette";
 
 /** Opens the palette from a control, as Ctrl+K does from the keyboard. */
 export function openPalette(): void {
-  window.dispatchEvent(new Event(OPEN));
+  window.dispatchEvent(new Event(OPEN_PALETTE));
 }
 
 /** Whether a key press landed where text is being typed. */
@@ -78,10 +79,10 @@ export function CommandPalette({
       setOpen(true);
     }
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener(OPEN, onOpen);
+    window.addEventListener(OPEN_PALETTE, onOpen);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener(OPEN, onOpen);
+      window.removeEventListener(OPEN_PALETTE, onOpen);
     };
   }, []);
 

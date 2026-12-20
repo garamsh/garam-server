@@ -28,12 +28,12 @@ const orgs = [
   { slug: "beta", name: "Beta" },
 ];
 
-function renderSidebar(
+function sidebar(
   role: OrgRole | null,
   hidden: readonly string[] = [],
   locale: "en" | "ko" = "en",
 ) {
-  return render(
+  return (
     <LocaleProvider locale={locale}>
       <ReportOrgShell
         org="acme"
@@ -43,8 +43,16 @@ function renderSidebar(
         hidden={hidden}
       />
       <ShellSidebar orgs={orgs} nickname="sauce" />
-    </LocaleProvider>,
+    </LocaleProvider>
   );
+}
+
+function renderSidebar(
+  role: OrgRole | null,
+  hidden: readonly string[] = [],
+  locale: "en" | "ko" = "en",
+) {
+  return render(sidebar(role, hidden, locale));
 }
 
 /** The menu's own rows: each entry's link, in order. */
@@ -80,7 +88,7 @@ describe("the sidebar's top and foot", () => {
     ).toHaveAttribute("href", "/console/orgs/acme");
     expect(
       within(menu).getByRole("menuitem", { name: /Beta/ }),
-    ).toHaveAttribute("aria-current", "page");
+    ).toHaveAttribute("aria-current", "true");
     expect(
       within(menu).getByRole("menuitem", {
         name: "Join or create an organization",
@@ -161,6 +169,22 @@ describe("the menu", () => {
     );
   });
 
+  it("marks one row as the page on screen, the switcher's organization aside", async () => {
+    const user = userEvent.setup();
+    renderSidebar("owner");
+
+    // Home is Inbox's page and the organization's address alike.
+    await user.click(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    );
+    await screen.findByRole("menu");
+
+    const current = [...document.querySelectorAll('[aria-current="page"]')].map(
+      (element) => element.textContent,
+    );
+    expect(current).toEqual(["Inbox"]);
+  });
+
   it("leaves Admin out for a member and until the role reads administrator", () => {
     renderSidebar("member");
     expect(entries()).not.toContain("Admin");
@@ -201,26 +225,37 @@ describe("the menu", () => {
     path.current = "/console/orgs/acme/places";
     renderSidebar("owner");
 
-    expect(screen.getByRole("button", { name: "Close Admin" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Places" })).toHaveAttribute(
       "aria-current",
       "page",
     );
   });
 
-  it("keeps a faint mark on a folded entry that holds the page on screen", async () => {
+  it("never folds the entry that holds the page on screen", () => {
     path.current = "/console/orgs/acme/mail";
-    const user = userEvent.setup();
     renderSidebar("member");
 
-    await user.click(screen.getByRole("button", { name: "Close People" }));
+    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Close People" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Mail to everyone" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
 
-    const people = screen.getByRole("link", { name: "People" });
-    expect(people).not.toHaveAttribute("aria-current");
-    expect(people.className).toContain("bg-sidebar-accent/50");
+  it("keeps what the caller unfolded for each organization apart", async () => {
+    const user = userEvent.setup();
+    const view = renderSidebar("member");
+    await user.click(screen.getByRole("button", { name: "Open People" }));
+    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
+
+    path.current = "/console/orgs/beta";
+    view.rerender(sidebar("member"));
+    expect(screen.queryByRole("list", { name: "People" })).toBeNull();
+
+    path.current = "/console/orgs/acme";
+    view.rerender(sidebar("member"));
+    expect(screen.getByRole("list", { name: "People" })).toBeVisible();
   });
 
   it("leaves out a list the server denies the caller", () => {
@@ -289,6 +324,29 @@ describe("the sidebar as a sheet", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("the sheet and the palette", () => {
+  it("closes the sheet when the palette opens, so only one dialog is up", async () => {
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider locale="en">
+        <ShellTopBar orgs={orgs} nickname="sauce" />
+      </LocaleProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Sidebar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Sidebar" });
+    const opened = vi.fn();
+    window.addEventListener("garam:open-palette", opened);
+
+    await user.click(within(sheet).getByRole("button", { name: /Search/ }));
+
+    expect(opened).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    window.removeEventListener("garam:open-palette", opened);
   });
 });
 
@@ -462,7 +520,7 @@ describe("the menu's Chat row", () => {
           hidden={[]}
           chats={{ ...chats, unread }}
         />
-        <ShellList orgs={orgs} />
+        <ShellSidebar orgs={orgs} nickname="sauce" />
       </LocaleProvider>,
     );
   }

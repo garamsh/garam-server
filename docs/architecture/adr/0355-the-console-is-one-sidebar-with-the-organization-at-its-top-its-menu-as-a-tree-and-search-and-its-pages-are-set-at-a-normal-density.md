@@ -47,14 +47,18 @@ in Home's parts. Their other decisions stand.
    shortcut, ⌘K on a Mac and Ctrl+K elsewhere. The palette keeps what
    it finds: the organization's sections, its bots, people, groups and
    projects by name, the page's actions, the organizations and the
-   theme, every one reachable by keyboard.
+   theme, every one reachable by keyboard. Where the sidebar is a sheet,
+   the sheet closes as the palette opens, so one dialog is up at a time.
 4. **The organization's menu is a tree of ADR-0354's entries,** in
    ADR-0354's order. Each entry's row opens its page; an entry with
    lists under it has a chevron that unfolds them in place, shown on
    hover and while unfolded, turned down when unfolded, and absent on an
-   entry with nothing under it. An entry unfolds itself where the page
-   on screen is inside it, the page's own row is marked, and a folded
-   entry that holds the page is faintly marked. Unfolding slides the
+   entry with nothing under it. The entry that holds the page on screen
+   is always unfolded, and what the person unfolds elsewhere is kept for
+   each organization apart. One row is marked as the page on screen, the
+   page's own; the organization at the top is marked as the current
+   organization and not as the page. The Chat row carries the unread
+   count over every conversation, shown only above zero. Unfolding slides the
    list in and is still where the person asks for reduced motion.
    Addresses and the browser's back are unchanged.
 5. **The sidebar's foot holds the account by name, the Store and the

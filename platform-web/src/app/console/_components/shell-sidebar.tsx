@@ -13,7 +13,14 @@ import {
   UserRound,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { Fragment, useId, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
@@ -34,7 +41,8 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
-import { openPalette } from "./command-palette";
+import { UnreadBadge } from "./chat-rows";
+import { OPEN_PALETTE, openPalette } from "./command-palette";
 import { CoworkTree } from "./cowork/tree";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
@@ -73,12 +81,6 @@ type Navigate = { onNavigate?: () => void };
  */
 const ROW =
   "flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground";
-
-/**
- * A folded entry that holds the page on screen: a fainter mark, so
- * where the caller is reads with the entry closed.
- */
-const WITHIN = "bg-sidebar-accent/50 font-medium";
 
 const ICON = "size-4 shrink-0 text-muted-foreground";
 
@@ -151,7 +153,9 @@ function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
               <IntentLink
                 href={`/console/orgs/${org.slug}`}
                 onClick={onNavigate}
-                aria-current={org.slug === active ? "page" : undefined}
+                // The organization, not the page: the menu's row marks
+                // the page, and only it.
+                aria-current={org.slug === active ? "true" : undefined}
               >
                 <OrgTile
                   name={org.name}
@@ -300,7 +304,9 @@ function EntryNode({
   const sublist = useSublist(entry, hidden);
   const inside =
     entry.home === "" ? segment === "" : entryOf(segment)?.id === entry.id;
-  const open = sublist !== null && (toggled ?? inside);
+  // The entry that holds the page on screen is always unfolded, so the
+  // page's row is always in view; any other one as the caller left it.
+  const open = sublist !== null && (inside || toggled === true);
   const label = t(entry.label);
 
   return (
@@ -314,16 +320,22 @@ function EntryNode({
               ? "page"
               : undefined
           }
-          className={cn(
-            ROW,
-            sublist !== null && "pr-8",
-            inside && !open && segment !== entry.home && WITHIN,
-          )}
+          className={cn(ROW, sublist !== null && "pr-8")}
         >
           <entry.icon aria-hidden className={ICON} />
           <span className="flex-1 truncate">{label}</span>
+          {entry.id === "chat" && (
+            // The count over every conversation, not the first page's.
+            <UnreadBadge count={shell?.chats?.unread ?? 0} />
+          )}
         </IntentLink>
-        {sublist !== null && (
+        {sublist !== null && inside && (
+          <ChevronRight
+            aria-hidden
+            className="pointer-events-none absolute top-2 right-2 size-4 rotate-90 text-muted-foreground"
+          />
+        )}
+        {sublist !== null && !inside && (
           <button
             type="button"
             aria-expanded={open}
@@ -414,7 +426,11 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   const shell = useOrgShell();
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  // What the caller unfolded, per organization: another organization's
+  // menu opens as its own pages leave it.
+  const [toggled, setToggled] = useState<
+    Record<string, Record<string, boolean>>
+  >({});
   if (location.kind !== "org" || isUnknownOrg(location, orgs)) return null;
 
   const hidden = new Set(shell?.hidden);
@@ -434,9 +450,12 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
             orgName={orgName}
             segment={location.section.segment}
             hidden={hidden}
-            toggled={toggled[entry.id]}
+            toggled={toggled[location.org]?.[entry.id]}
             onToggle={(open) =>
-              setToggled((was) => ({ ...was, [entry.id]: open }))
+              setToggled((was) => ({
+                ...was,
+                [location.org]: { ...was[location.org], [entry.id]: open },
+              }))
             }
             onNavigate={onNavigate}
           />
@@ -548,7 +567,20 @@ export function ShellSidebar(props: Props) {
 export function ShellTopBar(props: Props) {
   const t = useTranslator();
   const [open, setOpen] = useState(false);
+  // Closed for the palette: focus goes to the palette, not back to the
+  // sheet's button.
+  const toPalette = useRef(false);
   const location = parseConsolePath(usePathname());
+  // The palette is a dialog of its own; the sheet gives way to it
+  // rather than stay open under it.
+  useEffect(() => {
+    function onOpen() {
+      toPalette.current = true;
+      setOpen(false);
+    }
+    window.addEventListener(OPEN_PALETTE, onOpen);
+    return () => window.removeEventListener(OPEN_PALETTE, onOpen);
+  }, []);
   const name =
     location.kind === "org"
       ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
@@ -574,6 +606,11 @@ export function ShellTopBar(props: Props) {
         <SheetContent
           side="left"
           showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            if (!toPalette.current) return;
+            toPalette.current = false;
+            event.preventDefault();
+          }}
           className="w-72 gap-0 bg-sidebar p-0"
         >
           <SheetTitle className="sr-only">{t("shell.sidebar")}</SheetTitle>

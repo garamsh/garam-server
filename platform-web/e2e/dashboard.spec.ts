@@ -126,7 +126,7 @@ test.describe("signed in", () => {
       .click();
     await expect(
       page.getByRole("menuitem", { name: signedIn.orgName }),
-    ).toHaveAttribute("aria-current", "page");
+    ).toHaveAttribute("aria-current", "true");
     await page
       .getByRole("menuitem", { name: "Join or create an organization" })
       .click();
