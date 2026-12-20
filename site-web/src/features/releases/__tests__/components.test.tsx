@@ -41,28 +41,43 @@ describe("ReleaseList", () => {
     expect(screen.queryByRole("link", { name: "Signature" })).toBeNull();
   });
 
-  it("says so when nothing is published or the storage is down", () => {
+  it("tells a list it cannot read apart from an empty one", () => {
     const { rerender } = render(
-      <ReleaseList listing={{ state: "unconfigured" }} />,
+      <ReleaseList listing={{ state: "unavailable" }} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The release list can't be read right now. Try again later.",
+    );
+    rerender(
+      <ReleaseList
+        listing={{
+          state: "ready",
+          baseUrl: "https://dl.example.test",
+          releases: [],
+        }}
+      />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "No release is published yet.",
     );
-    rerender(<ReleaseList listing={{ state: "unreachable" }} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/cannot be listed/u);
   });
 });
 
 describe("SigningKey", () => {
   it("shows the fingerprint in groups of four", () => {
-    render(<SigningKey fingerprint={"ab".repeat(20)} />);
+    render(
+      <SigningKey
+        fingerprint={"ab".repeat(20)}
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
     // Presence: the line is the whole fingerprint, of which the first
     // two groups show the grouping.
     expect(screen.getByText(/^ABAB ABAB/u)).toBeInTheDocument();
   });
 
   it("links the issue instead of inventing a fingerprint", () => {
-    render(<SigningKey />);
+    render(<SigningKey keyUrl="https://dl.example.test/signing-key.asc" />);
     expect(
       screen.getByRole("link", { name: "garamsh/mvmd#952" }),
     ).toHaveAttribute("href", "https://github.com/garamsh/mvmd/issues/952");
@@ -89,13 +104,18 @@ describe("SigningKey", () => {
     expect(
       screen.getByText(/gpg --verify garam-\*\.pkg\.tar\.zst\.sig/u),
     ).toBeInTheDocument();
-    // And the answer that means genuine, in both languages.
+    // And the answer that means genuine, in both languages, each line
+    // labelled with its own.
     expect(
       screen.getByText("rpm prints digests signatures OK."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("rpm이 digests signatures OK를 출력합니다."),
+    ).toHaveAttribute("lang", "ko");
+    expect(screen.getAllByText("English")).toHaveLength(3);
+    expect(screen.getAllByText("한국어")).toHaveLength(3);
+    expect(
+      screen.getByRole("heading", { name: "Check a package" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/패키지 확인하기/u)).toBeInTheDocument();
   });
 });

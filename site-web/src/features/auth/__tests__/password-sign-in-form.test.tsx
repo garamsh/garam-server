@@ -194,4 +194,18 @@ describe("password sign-in form", () => {
       "password",
     );
   });
+
+  // Hidden is the control: the same field reads as a password until
+  // the button is pressed, and again once it is pressed a second time.
+  it("shows the password on request and hides it again", async () => {
+    const user = userEvent.setup();
+    render(<PasswordSignInForm />);
+    const password = screen.getByLabelText("Password");
+
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+  });
 });

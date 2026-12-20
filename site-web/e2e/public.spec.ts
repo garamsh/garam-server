@@ -16,19 +16,18 @@ test.describe("signed out", () => {
     ).toBeVisible();
   });
 
-  test("navigates the landing sections from the header", async ({ page }) => {
+  test("reaches the download page from the header", async ({ page }) => {
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Sections" });
-    await nav.getByRole("link", { name: "Agents" }).click();
+    await page
+      .getByRole("banner")
+      .getByRole("link", { name: "Download", exact: true })
+      .click();
 
-    await expect(page).toHaveURL("/#agents");
+    await expect(page).toHaveURL("/download");
     await expect(
-      page.getByRole("heading", {
-        name: "Reachable, not yet watched",
-        exact: true,
-      }),
-    ).toBeInViewport();
+      page.getByRole("heading", { name: "Download garam", exact: true }),
+    ).toBeVisible();
   });
 
   test("reaches the login page from the landing page", async ({ page }) => {

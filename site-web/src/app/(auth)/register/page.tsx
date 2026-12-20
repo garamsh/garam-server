@@ -66,13 +66,11 @@ export default async function RegisterPage({ searchParams }: Props) {
             ? `Create an account to join ${invitation.orgName}`
             : "Create your garam account"}
         </h1>
-        <p className="text-pretty text-muted-foreground">
-          {invitation?.usable
-            ? "Your invitation is already filled in. Choose a username and a password, and you'll join as soon as the account exists."
-            : "Registration takes an invitation: organizations grow by invitation, not by signup."}{" "}
-          The account this creates is garam&apos;s own, separate from any other
-          account you hold.
-        </p>
+        {invitation === null && (
+          <p className="text-pretty text-muted-foreground">
+            You need an invitation to create an account.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {invitation !== null && <InvitationContext context={invitation} />}

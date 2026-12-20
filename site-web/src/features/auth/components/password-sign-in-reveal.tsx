@@ -36,7 +36,7 @@ export function PasswordSignInReveal({
     <button
       type="button"
       onClick={() => setOpen(true)}
-      className="self-center text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+      className="self-center text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground pointer-coarse:min-h-10"
     >
       Sign in with password
     </button>

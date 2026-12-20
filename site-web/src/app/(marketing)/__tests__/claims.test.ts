@@ -19,7 +19,6 @@ type Claim = {
 };
 
 const UNIT_TEST = "src/app/(marketing)/__tests__/page.test.tsx";
-const E2E_SPEC = "e2e/public.spec.ts";
 
 /**
  * The landing page's existence-claims — what it says exists and what it
@@ -31,7 +30,7 @@ const E2E_SPEC = "e2e/public.spec.ts";
  */
 const CLAIMS: Claim[] = [
   {
-    prose: ["a bot already has an identity"],
+    prose: ["A bot has an identity of its own"],
     pinned: [],
     facts: [
       { kind: "path", path: "platform/internal/bot", exists: true },
@@ -42,93 +41,6 @@ const CLAIMS: Claim[] = [
     prose: ["is a subject of the same policies"],
     pinned: [],
     facts: [{ kind: "adr", id: "0024", status: "accepted" }],
-  },
-  {
-    prose: ["exchanges messages on a listener of its own"],
-    pinned: [],
-    facts: [
-      { kind: "path", path: "platform/internal/machine", exists: true },
-      { kind: "path", path: "platform/internal/machineapi", exists: true },
-      { kind: "migration", table: "messages" },
-    ],
-  },
-  {
-    prose: [
-      "the adapter that would run beside it is not built.",
-      "the adapter that would run beside the agent",
-    ],
-    pinned: [
-      { file: UNIT_TEST, text: "the adapter that would run beside the agent" },
-    ],
-    facts: [{ kind: "path", path: "platform/internal/adapter", exists: false }],
-  },
-  {
-    prose: ["The listener and the message queue are built."],
-    pinned: [],
-    facts: [
-      { kind: "path", path: "platform/internal/machine", exists: true },
-      { kind: "path", path: "platform/internal/machineapi", exists: true },
-      { kind: "path", path: "platform/internal/message", exists: true },
-      { kind: "migration", table: "messages" },
-    ],
-  },
-  {
-    prose: ["Reachable, not yet watched", "any way to watch one work"],
-    pinned: [
-      { file: E2E_SPEC, text: "Reachable, not yet watched" },
-      { file: UNIT_TEST, text: "Reachable, not yet watched" },
-    ],
-    facts: [
-      // Watching's two ends are a console route and the adapter
-      // (overview.md §Out of scope); garam's half,
-      // platform/internal/watch, is built and is not what this claim is
-      // about. The console's half is a route that watches one agent. An
-      // agent's own page now exists and shows what was requested and
-      // reported (ADR-0075) but watches nothing, so the path standing
-      // for this claim is a watch below it.
-      {
-        kind: "path",
-        path: "platform-web/src/app/console/orgs/[org]/agents/[agent]/watch",
-        exists: false,
-      },
-      { kind: "path", path: "platform/internal/adapter", exists: false },
-    ],
-  },
-  {
-    prose: [
-      "a policy attached to it narrows that with a Deny, and no policy widens it past the organization (ADR-0024)",
-    ],
-    pinned: [],
-    facts: [{ kind: "adr", id: "0024", status: "accepted" }],
-  },
-  {
-    prose: ["ADR-0012"],
-    pinned: [],
-    facts: [{ kind: "adr", id: "0012", status: "accepted" }],
-  },
-  {
-    prose: ["ADR-0013"],
-    pinned: [],
-    facts: [{ kind: "adr", id: "0013", status: "accepted" }],
-  },
-  {
-    prose: ["ADR-0014"],
-    pinned: [],
-    facts: [{ kind: "adr", id: "0014", status: "accepted" }],
-  },
-  {
-    prose: [
-      "all carry a GRN",
-      "One name shape, five segments",
-      "A GRN names every resource in the system.",
-    ],
-    pinned: [{ file: UNIT_TEST, text: "One name shape, five segments" }],
-    // The GRN library is garam's lib/grn, which platform/go.mod pins by
-    // a garam commit (ADR-0333), so no path in this repository stands
-    // for it; the model document here does.
-    facts: [
-      { kind: "path", path: "docs/architecture/grn-model.md", exists: true },
-    ],
   },
   {
     prose: [

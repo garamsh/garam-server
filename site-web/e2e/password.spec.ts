@@ -54,12 +54,12 @@ async function registerAccount(
   page.on("request", (request) => urls.push(request.url()));
 
   await page.goto("/login");
-  await page.getByRole("link", { name: "Create one" }).click();
+  await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL("/register");
 
   await page.getByLabel("Invitation token").fill(credential.token);
   await page.getByLabel("Username").fill(credential.username);
-  await page.getByLabel("Password").fill(credential.password);
+  await page.getByLabel("Password", { exact: true }).fill(credential.password);
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(
@@ -104,7 +104,7 @@ test.describe("password accounts", () => {
 
     await signingIn.goto("/login");
     await signingIn.getByLabel("Username").fill(username);
-    await signingIn.getByLabel("Password").fill(password);
+    await signingIn.getByLabel("Password", { exact: true }).fill(password);
     await signingIn.getByRole("button", { name: "Sign in" }).click();
 
     // Signed in on the site, and shown the console on its own host
@@ -178,14 +178,14 @@ test.describe("password accounts", () => {
 
     await refused.goto("/login");
     await refused.getByLabel("Username").fill(username);
-    await refused.getByLabel("Password").fill(wrong);
+    await refused.getByLabel("Password", { exact: true }).fill(wrong);
     await refused.getByRole("button", { name: "Sign in" }).click();
     await expect(refusal).toBeVisible();
     const wrongPassword = await refused.locator("form").innerText();
 
     await refused.goto("/login");
     await refused.getByLabel("Username").fill(`${username}-nobody`);
-    await refused.getByLabel("Password").fill(wrong);
+    await refused.getByLabel("Password", { exact: true }).fill(wrong);
     await refused.getByRole("button", { name: "Sign in" }).click();
     await expect(refusal).toBeVisible();
     const unknownUsername = await refused.locator("form").innerText();

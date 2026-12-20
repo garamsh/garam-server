@@ -77,7 +77,8 @@ type Props = {
  * has no login route, so a button for one would lead to a 404. Where it
  * registered one, the buttons come first and the password form is one link
  * below them, for an account that holds only a password; where none,
- * the form and the way to register are shown directly.
+ * the form is shown directly. Either way the footer leads to the
+ * registration an invitation opens.
  *
  * A visitor the issuer found signed out carries its authorization
  * request as `continue` (garam ADR-0340), and every way in lands there.
@@ -103,9 +104,8 @@ export default async function LoginPage({ searchParams }: Props) {
   const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
   // The page is the provider buttons where the backend registered any
-  // (#2460 §9), with the password form behind a link. The form and the
-  // way to register are shown directly for a deployment that
-  // registered none.
+  // (#2460 §9), with the password form behind a link. The form is
+  // shown directly for a deployment that registered none.
   const offersProvider = offersApple || offersGoogle;
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
@@ -115,18 +115,6 @@ export default async function LoginPage({ searchParams }: Props) {
             ? `Sign in to join ${invitation.orgName}`
             : "Sign in to garam"}
         </h1>
-        <p className="text-pretty text-muted-foreground">
-          {/* Only where the backend registered a provider can a
-              sign-in create an account, and a failed read is not
-              told apart from none. */}
-          {offersProvider
-            ? invitation?.usable
-              ? "Sign in to accept the invitation. Your first sign-in creates your account."
-              : "Your first sign-in creates your account."
-            : invitation?.usable
-              ? "Sign in to accept the invitation, or create an account if you don't have one yet."
-              : "Use the account you registered. Membership in an organization is by invitation, not by signup."}
-        </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {/* A cancel is the person's own choice and reads as a note; a
@@ -145,6 +133,15 @@ export default async function LoginPage({ searchParams }: Props) {
           <div className="flex flex-col items-center gap-3">
             {offersApple && <AppleSignInButton next={landing} />}
             {offersGoogle && <GoogleSignInButton next={landing} />}
+            {/* Only a provider's sign-in creates an account; a password
+                account takes an invitation, which the footer leads to. */}
+            <p className="text-center text-sm text-pretty text-muted-foreground">
+              Your first sign-in with{" "}
+              {[offersApple && "Apple", offersGoogle && "Google"]
+                .filter(Boolean)
+                .join(" or ")}{" "}
+              creates your account.
+            </p>
             <PasswordSignInReveal next={landing} />
           </div>
         ) : (
@@ -152,22 +149,18 @@ export default async function LoginPage({ searchParams }: Props) {
         )}
       </CardContent>
       <CardFooter className="flex-col gap-2 text-muted-foreground">
-        {!offersProvider && (
-          <p>
-            {invitation?.usable
-              ? "No garam account yet?"
-              : "Holding an invitation and no account yet?"}{" "}
-            <Link
-              href={withSignInTarget("/register", target)}
-              // The return path can hold an invitation token: a prefetch
-              // would send it in a request nobody asked for.
-              prefetch={false}
-              className="text-foreground underline underline-offset-4"
-            >
-              Create one
-            </Link>
-          </p>
-        )}
+        <p>
+          {invitation?.usable ? "No account yet?" : "Have an invitation?"}{" "}
+          <Link
+            href={withSignInTarget("/register", target)}
+            // The return path can hold an invitation token: a prefetch
+            // would send it in a request nobody asked for.
+            prefetch={false}
+            className="text-foreground underline underline-offset-4"
+          >
+            Create an account
+          </Link>
+        </p>
         <Link href="/" className="transition-colors hover:text-foreground">
           Back to the home page
         </Link>

@@ -13,9 +13,7 @@ export function ReleaseList({ listing }: { listing: ReleaseListing }) {
   if (listing.state !== "ready") {
     return (
       <p role="status" className="text-muted-foreground">
-        {listing.state === "unconfigured"
-          ? "No release is published yet."
-          : "The releases cannot be listed right now. Try again shortly."}
+        The release list can&apos;t be read right now. Try again later.
       </p>
     );
   }

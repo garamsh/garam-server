@@ -65,10 +65,10 @@ describe("login page", () => {
   });
 
   // #2460 §9: where the backend registers a provider, its buttons are
-  // the whole way in; the password form and the way to register are the
-  // fallback for a deployment that registers none. Each half is the
-  // other's control.
-  it("offers only the provider buttons where one is registered, and the password form and the way to register where none is", async () => {
+  // the way in and the password form one link away; the form is shown
+  // directly for a deployment that registers none. Each half is the
+  // other's control. The way to register is offered in both.
+  it("offers the provider buttons where one is registered, and the password form where none is", async () => {
     server.use(...signedOutWith(["google", "apple"]));
     const registered = await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
@@ -86,8 +86,8 @@ describe("login page", () => {
       screen.getByRole("button", { name: "Sign in with password" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Create one" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("href", "/register");
     expect(screen.queryByText("or")).not.toBeInTheDocument();
     registered.unmount();
 
@@ -99,10 +99,9 @@ describe("login page", () => {
       "password",
     );
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
-      "href",
-      "/register",
-    );
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute("href", "/register");
     // No link to the form where it is already shown.
     expect(
       screen.queryByRole("button", { name: "Sign in with password" }),
@@ -219,28 +218,33 @@ describe("login page", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  // The account sentence renders in the provider branch and the
-  // membership sentence in the fallback, so each render is the other's
-  // control (`testing.md` §Failing).
-  it("says the first sign-in creates an account only where a provider is registered, and what an invitation joins where none is", async () => {
+  // The account sentence renders in the provider branch alone, and
+  // names only the providers registered, so each render is the
+  // other's control (`testing.md` §Failing).
+  it("says the first sign-in creates an account only where a provider is registered, naming it", async () => {
     server.use(...signedOutWith(["google"]));
-    const registered = await renderServerComponent(LoginPage(NO_PARAMS));
+    const google = await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
-      screen.getByText("Your first sign-in creates your account."),
+      screen.getByText("Your first sign-in with Google creates your account."),
     ).toBeInTheDocument();
+    google.unmount();
+
+    server.use(...signedOutWith(["google", "apple"]));
+    const both = await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
-      screen.queryByText(/Membership in an organization is by invitation/),
-    ).not.toBeInTheDocument();
-    registered.unmount();
+      screen.getByText(
+        "Your first sign-in with Apple or Google creates your account.",
+      ),
+    ).toBeInTheDocument();
+    both.unmount();
 
     server.use(...signedOutWith([]));
     await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
-      screen.queryByText(/first sign-in creates your account/),
+      // Presence: any wording of the sentence is the failure here.
+      screen.queryByText(/creates your account/u),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Membership in an organization is by invitation/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Have an invitation\?/u)).toBeInTheDocument();
   });
 
   it("says the API is unreachable instead of failing", async () => {
@@ -311,7 +315,9 @@ describe("login page", () => {
     expect(
       container.querySelector('input[type="hidden"][name="next"]'),
     ).toHaveValue("/console/invitations/secret-token");
-    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute(
       "href",
       "/register?next=%2Fconsole%2Finvitations%2Fsecret-token",
     );
@@ -373,7 +379,9 @@ describe("login page", () => {
     expect(
       container.querySelector('input[type="hidden"][name="next"]'),
     ).toHaveValue(authorize);
-    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "Create an account" }),
+    ).toHaveAttribute(
       "href",
       `/register?${new URLSearchParams({ continue: authorize })}`,
     );
