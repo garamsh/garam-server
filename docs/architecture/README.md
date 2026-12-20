@@ -1091,7 +1091,8 @@ ADRs:
   Settings, with People and Bots two lists; a page explains only
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
-  part; its sidebar is superseded by 0204
+  part; its sidebar is superseded by 0204; how an empty state is
+  drawn amended by 0358
 - [0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
   — garam keeps no legacy path no live deployment uses: a policy is
   deleted rather than archived; the operator enrollment token and
@@ -2738,7 +2739,8 @@ ADRs:
   settings fold the rest into one Advanced section; a new Cowork page
   opens to writing; an empty part is left out or said once; amends
   0113, 0276 and 0292; accepted (garam#3189); Home's parts amended by
-  0355
+  0355; where Inbox leads and what a new Cowork item does amended by
+  0358
 - [0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md)
   — the console's shell is one 240 pixel sidebar: the organization and
   the way to another at its top, a search field that opens the palette,
@@ -2746,7 +2748,7 @@ ADRs:
   and the account, the Store and the app's settings at its foot; pages
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
-  (garam#3189)
+  (garam#3189); what Home shows amended by 0358
 - [0357](./adr/0357-an-invitation-link-is-not-a-key-so-the-console-shows-it-with-copy-first-and-no-acknowledgement-and-keeps-the-last-one-on-the-page.md)
   — an invitation link is not a key: it admits one person once and can
   be revoked and made again, so the invitation dialog shows it with Copy
@@ -2754,3 +2756,12 @@ ADRs:
   page keeps the last link it made in memory, offered again beside
   Invite until the page is left; amends 0103 §Patterns; accepted
   (garam#3189)
+- [0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)
+  — the console follows the desktop: a dialog opens on its first field,
+  sends on Ctrl+Enter and asks before Escape or Cancel drops writing,
+  over a dimmed page; a menu click keeps the screen on show and reads
+  the next one again behind it; Inbox is the mail sent to every member;
+  an organization opens on the caller's today, or on Chat with nothing
+  due; an empty section is centred; titles are bold and a page's
+  headings sized; the landing shows the app; the desktop's side is
+  garam ADR-0364; amends 0116, 0354 and 0355; accepted
