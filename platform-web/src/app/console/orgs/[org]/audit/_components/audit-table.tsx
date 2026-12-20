@@ -5,7 +5,8 @@ import { ScrollText } from "lucide-react";
 import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Time } from "@/components/time";
-import { parseGrn, type AuditRecord } from "@/features/orgs";
+import type { AuditRecord } from "@/features/orgs";
+import { parseGrn } from "@/lib/grn";
 
 import type { MessageKey, Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
