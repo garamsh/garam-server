@@ -7,6 +7,8 @@ import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { updateGroup, type UpdateGroupState } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: UpdateGroupState = { status: "idle" };
 
 /**
@@ -24,6 +26,7 @@ export function RenameTeamForm({
   team: string;
   name: string;
 }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     updateGroup,
     initialState,
@@ -35,7 +38,7 @@ export function RenameTeamForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="group" value={team} />
       <FormField
-        label="Group name"
+        label={t("teams.field.name")}
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -51,10 +54,10 @@ export function RenameTeamForm({
       </FormField>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save name"}
+          {pending ? t("teams.rename.saving") : t("teams.rename.save")}
         </Button>
         <span role="status" className="text-muted-foreground">
-          {state.status === "saved" ? `Renamed to ${state.name}.` : ""}
+          {state.status === "saved" ? t("teams.rename.done", { name: state.name }) : ""}
         </span>
       </div>
     </form>

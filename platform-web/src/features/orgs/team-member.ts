@@ -1,4 +1,5 @@
 import { slugFromGrn } from "@/lib/grn";
+import type { Translate } from "@/lib/messages";
 
 import {
   agentDisplayName,
@@ -165,33 +166,47 @@ export function teamCandidates(
  * stands there; an agent the organization calls nothing is shown by
  * its identifier (ADR-0119).
  */
-export function memberName(member: TeamMember): string {
+export function memberName(t: Translate, member: TeamMember): string {
   if (member.label !== null) return member.label;
-  if (member.kind === "unknown") return "Unknown identity";
+  if (member.kind === "unknown") return t("teamMember.name.unknownIdentity");
   if (member.lookup === "refused" || !member.nameRead) {
-    return "Name not available";
+    return t("teamMember.name.unavailable");
   }
   if (member.lookup === "missing") {
-    return member.kind === "agent" ? "Unknown agent" : "Unknown member";
+    return member.kind === "agent"
+      ? t("teamMember.name.unknownAgent")
+      : t("teamMember.name.unknownMember");
   }
-  return member.kind === "agent" ? member.identifier : "No name on record";
+  return member.kind === "agent"
+    ? member.identifier
+    : t("teamMember.name.noName");
 }
 
 /**
  * How a member is named in a sentence: its name, or what it is. No
  * identifier stands in a sentence; the row beside it offers that.
  */
-export function memberLabel(member: TeamMember): string {
+export function memberLabel(t: Translate, member: TeamMember): string {
   if (member.label !== null) return member.label;
-  const noun = member.kind === "agent" ? "agent" : "member";
-  if (member.kind === "unknown") return "an unknown member";
+  if (member.kind === "unknown") return t("teamMember.label.unknown");
+  const agent = member.kind === "agent";
   if (member.lookup === "refused" || !member.nameRead) {
-    return `${member.kind === "agent" ? "an" : "a"} ${noun} whose name is not available`;
+    return t(
+      agent
+        ? "teamMember.label.agentUnavailable"
+        : "teamMember.label.memberUnavailable",
+    );
   }
   if (member.lookup === "missing") {
-    return `${member.kind === "agent" ? "an" : "a"} ${noun} no longer in this organization`;
+    return t(
+      agent
+        ? "teamMember.label.agentMissing"
+        : "teamMember.label.memberMissing",
+    );
   }
-  return member.kind === "agent"
-    ? "an unnamed agent"
-    : "a member with no name on record";
+  return t(
+    agent
+      ? "teamMember.label.unnamedAgent"
+      : "teamMember.label.unnamedMember",
+  );
 }

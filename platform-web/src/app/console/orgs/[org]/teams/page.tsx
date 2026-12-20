@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 import { getOrg, lookupGroups, slugFromGrn } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -11,12 +13,13 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { TeamTable } from "./_components/team-table";
 
-/** Head metadata for the teams route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Groups and leads — garam" };
+/** Head metadata for the teams route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("teams.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
 
-const TITLE = "Groups and leads";
 /**
  * The organization's groups, each opening a page of its own. A team is
  * how the console presents a group (ADR-0072): the API, its GRN and its
@@ -29,6 +32,7 @@ const TITLE = "Groups and leads";
  * answer is no.
  */
 export default async function TeamsPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org } = await params;
   const [organization, teams, permissions] = await Promise.all([
     getOrg(org),
@@ -38,27 +42,27 @@ export default async function TeamsPage({ params }: Params) {
 
   const create = permissions.get("create") !== "denied" && (
     <Button asChild>
-      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>Create group</Link>
+      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>{t("teams.create")}</Link>
     </Button>
   );
 
   if (organization.status === "unreachable" || teams.status === "unreachable") {
     return (
-      <ListPage title={TITLE}>
-        <ApiUnreachable subject="this organization's groups" />
+      <ListPage title={t("teams.title")}>
+        <ApiUnreachable subject={t("teams.subject")} />
       </ListPage>
     );
   }
   if (teams.status === "forbidden") {
     return (
-      <ListPage title={TITLE} primaryAction={create}>
-        <RefusedRead subject="this organization's groups" />
+      <ListPage title={t("teams.title")} primaryAction={create}>
+        <RefusedRead subject={t("teams.subject")} />
       </ListPage>
     );
   }
 
   return (
-    <ListPage title={TITLE} primaryAction={create}>
+    <ListPage title={t("teams.title")} primaryAction={create}>
       <TeamTable
         org={org}
         emptyAction={create}
