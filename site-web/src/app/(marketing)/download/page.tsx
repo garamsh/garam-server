@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 
 import { env } from "@/env";
 import {
@@ -10,15 +11,17 @@ import {
 
 export const metadata: Metadata = { title: "Download garam" };
 
-/** Releases are read per request window, not baked in at build time. */
-export const revalidate = 60;
-
 /**
  * Where the desktop app is downloaded: the `garam` package carries it,
  * and the page shows the key that signs it so a download can be
  * checked.
  */
 export default async function DownloadPage() {
+  // Read at request time, never prerendered: an image is built without
+  // the storage address, and a page baked then said "can't be read"
+  // to the first visitor of every new pod. The index itself is still
+  // cached for a minute by `listReleases`' fetch.
+  await connection();
   const listing = await listReleases();
   return (
     <div className="mx-auto flex w-full max-w-shell flex-col gap-12 px-6 py-16">
