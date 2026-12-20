@@ -299,7 +299,7 @@ fails without them:
   fingerprint it shows (ADR-0231). The fingerprint defaults to the
   public one of the key release packages are signed with (ADR-0322),
   overridden only to sign with another key. Both remain optional:
-  unset, the page says no release is published yet and links the
+  unset, the page says it cannot read the release list, or links the
   issue that publishes the fingerprint.
 
 **Each app holds a host-only session.** A person signs in on the site,

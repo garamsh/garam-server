@@ -23,4 +23,14 @@ test.describe("the way in, on a phone", () => {
       });
     }
   }
+
+  test("keeps Download in the header", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Download", exact: true }),
+    ).toBeVisible();
+  });
 });

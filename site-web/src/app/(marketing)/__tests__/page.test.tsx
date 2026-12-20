@@ -18,22 +18,14 @@ describe("landing page", () => {
     expect(
       screen.getByRole("heading", { name: "Invitation, not signup" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "One name shape, five segments" }),
-    ).toBeInTheDocument();
   });
 
-  it("frames the agent surface as served but unattended", () => {
-    render(<LandingPage />);
+  it("names no decision record and no identifier format", () => {
+    const { container } = render(<LandingPage />);
 
-    expect(
-      screen.getByRole("heading", { name: "Reachable, not yet watched" }),
-    ).toBeInTheDocument();
-    // Presence: the clause sits mid-sentence in a section body that
-    // opens with what is built.
-    expect(
-      screen.getByText(/the adapter that would run beside the agent/),
-    ).toBeInTheDocument();
+    // Presence: an ADR number or a GRN anywhere in the page's text is
+    // the builders' vocabulary reaching a first-time visitor.
+    expect(container).not.toHaveTextContent(/ADR-\d|\bGRN\b/u);
   });
 
   it("offers the console and the login page as the ways in", () => {

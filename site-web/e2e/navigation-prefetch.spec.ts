@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 // request carrying it that nobody asked for.
 test.describe("sign-in shell prefetch", () => {
   for (const { from, link } of [
-    { from: "/login", link: "Create one" },
+    { from: "/login", link: "Create an account" },
     { from: "/register", link: "Sign in" },
   ]) {
     test(`does not prefetch ${from}'s "${link}" link, which carries the token`, async ({

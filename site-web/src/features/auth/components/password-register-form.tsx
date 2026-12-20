@@ -13,6 +13,7 @@ import {
 import { CONTINUE_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import { navigate } from "@/lib/navigate";
+import { PasswordInput } from "./password-input";
 import {
   registerWithPassword,
   type RegisterField,
@@ -117,13 +118,7 @@ export function PasswordRegisterForm({
         error={errorFor("password")}
       >
         {(control) => (
-          <Input
-            {...control}
-            name="password"
-            type="password"
-            required
-            autoComplete="new-password"
-          />
+          <PasswordInput control={control} autoComplete="new-password" />
         )}
       </FormField>
       {error !== null &&

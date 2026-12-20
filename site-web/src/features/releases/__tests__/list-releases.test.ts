@@ -35,9 +35,9 @@ async function load(releasesUrl: string | undefined) {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("listReleases", () => {
-  it("is unconfigured without a storage address", async () => {
+  it("is unavailable without a storage address", async () => {
     const list = await load(undefined);
-    expect(await list()).toEqual({ state: "unconfigured" });
+    expect(await list()).toEqual({ state: "unavailable" });
   });
 
   it("reads index.json under the storage address", async () => {
@@ -58,7 +58,7 @@ describe("listReleases", () => {
       ),
     );
     const list = await load("https://dl.example.test");
-    expect(await list()).toEqual({ state: "unreachable" });
+    expect(await list()).toEqual({ state: "unavailable" });
   });
 
   it("refuses a file name that climbs out of the release", async () => {
@@ -66,14 +66,14 @@ describe("listReleases", () => {
     bad.releases[0]!.files[0]!.name = "../evil.deb";
     server.use(http.get(INDEX, () => HttpResponse.json(bad)));
     const list = await load("https://dl.example.test");
-    expect(await list()).toEqual({ state: "unreachable" });
+    expect(await list()).toEqual({ state: "unavailable" });
   });
 
-  it("is unreachable when the storage errors or cannot be reached", async () => {
+  it("is unavailable when the storage errors or cannot be reached", async () => {
     const list = await load("https://dl.example.test");
     server.use(http.get(INDEX, () => new HttpResponse(null, { status: 500 })));
-    expect(await list()).toEqual({ state: "unreachable" });
+    expect(await list()).toEqual({ state: "unavailable" });
     server.use(http.get(INDEX, () => HttpResponse.error()));
-    expect(await list()).toEqual({ state: "unreachable" });
+    expect(await list()).toEqual({ state: "unavailable" });
   });
 });

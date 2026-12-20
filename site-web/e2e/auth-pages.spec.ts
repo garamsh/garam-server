@@ -33,7 +33,9 @@ test.describe("signed-out pages", () => {
       await page.goto("/register");
       await page.getByLabel("Invitation token").fill("no-such-invitation");
       await page.getByLabel("Username").fill("visitor");
-      await page.getByLabel("Password").fill("a-password-long-enough");
+      await page
+        .getByLabel("Password", { exact: true })
+        .fill("a-password-long-enough");
       await page.getByRole("button", { name: "Create account" }).click();
 
       const token = page.getByLabel("Invitation token");

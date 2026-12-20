@@ -115,18 +115,6 @@ export default async function LoginPage({ searchParams }: Props) {
             ? `Sign in to join ${invitation.orgName}`
             : "Sign in to garam"}
         </h1>
-        <p className="text-pretty text-muted-foreground">
-          {/* Only where the backend registered a provider can a
-              sign-in create an account, and a failed read is not
-              told apart from none. */}
-          {offersProvider
-            ? invitation?.usable
-              ? "Sign in to accept the invitation. Your first sign-in creates your account."
-              : "Your first sign-in creates your account."
-            : invitation?.usable
-              ? "Sign in to accept the invitation, or create an account if you don't have one yet."
-              : "Use the account you registered. Membership in an organization is by invitation, not by signup."}
-        </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {/* A cancel is the person's own choice and reads as a note; a
@@ -145,6 +133,13 @@ export default async function LoginPage({ searchParams }: Props) {
           <div className="flex flex-col items-center gap-3">
             {offersApple && <AppleSignInButton next={landing} />}
             {offersGoogle && <GoogleSignInButton next={landing} />}
+            <p className="text-center text-sm text-pretty text-muted-foreground">
+              Your first sign-in with{" "}
+              {[offersApple && "Apple", offersGoogle && "Google"]
+                .filter(Boolean)
+                .join(" or ")}{" "}
+              creates your account.
+            </p>
             <PasswordSignInReveal next={landing} />
           </div>
         ) : (
@@ -152,11 +147,11 @@ export default async function LoginPage({ searchParams }: Props) {
         )}
       </CardContent>
       <CardFooter className="flex-col gap-2 text-muted-foreground">
+        {/* Where a provider is registered, its first sign-in is the
+            way to an account (#2460 §9), so no second way is offered. */}
         {!offersProvider && (
           <p>
-            {invitation?.usable
-              ? "No garam account yet?"
-              : "Holding an invitation and no account yet?"}{" "}
+            {invitation?.usable ? "No account yet?" : "Have an invitation?"}{" "}
             <Link
               href={withSignInTarget("/register", target)}
               // The return path can hold an invitation token: a prefetch
@@ -164,7 +159,7 @@ export default async function LoginPage({ searchParams }: Props) {
               prefetch={false}
               className="text-foreground underline underline-offset-4"
             >
-              Create one
+              Create an account
             </Link>
           </p>
         )}

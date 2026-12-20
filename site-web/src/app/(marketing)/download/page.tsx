@@ -25,14 +25,14 @@ export default async function DownloadPage() {
         </p>
       </header>
       <ReleaseList listing={listing} />
-      <SigningKey
-        fingerprint={env.GARAM_SIGNING_KEY_FINGERPRINT}
-        keyUrl={
-          listing.state === "ready"
-            ? `${listing.baseUrl}/signing-key.asc`
-            : undefined
-        }
-      />
+      {/* How to check a download is shown only beside one to check:
+          its steps start from a file's sha256 in the list. */}
+      {listing.state === "ready" && listing.releases.length > 0 && (
+        <SigningKey
+          fingerprint={env.GARAM_SIGNING_KEY_FINGERPRINT}
+          keyUrl={`${listing.baseUrl}/signing-key.asc`}
+        />
+      )}
     </div>
   );
 }

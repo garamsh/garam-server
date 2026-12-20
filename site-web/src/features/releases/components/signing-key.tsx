@@ -61,7 +61,7 @@ export function SigningKey({
   keyUrl,
 }: {
   fingerprint?: string;
-  keyUrl?: string;
+  keyUrl: string;
 }) {
   return (
     <section aria-labelledby="signing-key" className="flex flex-col gap-3">
@@ -80,22 +80,19 @@ export function SigningKey({
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        Check a download against the checksum above, then against the signature:
+        Check a download against its sha256 in the list above, then against the
+        signature:
       </p>
       <pre className="overflow-x-auto rounded-lg border border-border/60 p-4 font-mono text-xs">
-        {`${keyUrl ? `curl -fsSLO ${keyUrl}\n` : ""}gpg --show-keys --fingerprint signing-key.asc
+        {`curl -fsSLO ${keyUrl}
+gpg --show-keys --fingerprint signing-key.asc
 sha256sum -c <(echo "<sha256>  <file>")`}
       </pre>
       <p className="text-sm text-muted-foreground">
         The fingerprint <code className="font-mono">gpg --show-keys</code>{" "}
         prints must equal the one above; if it does not, do not install.
       </p>
-      <h3 className="text-base font-semibold">
-        Check a package{" "}
-        <span lang="ko" className="font-normal text-muted-foreground">
-          패키지 확인하기
-        </span>
-      </h3>
+      <h3 className="text-base font-semibold">Check a package</h3>
       <div className="flex flex-col gap-6">
         {PACKAGE_CHECKS.map((check) => (
           <div key={check.format} className="flex flex-col gap-2">
@@ -103,10 +100,16 @@ sha256sum -c <(echo "<sha256>  <file>")`}
             <pre className="overflow-x-auto rounded-lg border border-border/60 p-4 font-mono text-xs">
               {check.commands}
             </pre>
-            <p className="text-sm text-muted-foreground">{check.goodEn}</p>
-            <p lang="ko" className="text-sm text-muted-foreground">
-              {check.goodKo}
-            </p>
+            {/* The same answer in both languages, each line labelled
+                with its own, so neither reads as part of the other. */}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <dt className="font-medium">English</dt>
+              <dd>{check.goodEn}</dd>
+              <dt lang="ko" className="font-medium">
+                한국어
+              </dt>
+              <dd lang="ko">{check.goodKo}</dd>
+            </dl>
           </div>
         ))}
       </div>

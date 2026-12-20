@@ -20,7 +20,7 @@ const schema = z.object({
       : z.url().default("http://console.garam.localhost:3000"),
   // Where the release storage is served: `index.json`, each release's
   // package files and `signing-key.asc` sit under it. Unset, the
-  // download page says no release is published yet.
+  // download page says it cannot read the release list.
   GARAM_RELEASES_URL: z.url().optional(),
   // The package signing key's fingerprint, 40 hex digits, spaces
   // allowed. Unset, the page links the issue that publishes it rather

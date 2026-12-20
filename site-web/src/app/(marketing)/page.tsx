@@ -1,4 +1,4 @@
-import { Building2, FileStack, Fingerprint, FolderTree } from "lucide-react";
+import { Building2, FileStack, FolderTree } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -9,8 +9,8 @@ import { SectionHeading } from "./_components/section-heading";
 
 /**
  * Every claim on this page has to exist in the product: organizations
- * and invitations, groups and projects, versioned policy documents
- * kept per organization, and GRNs. It names no sign-in provider: which
+ * and invitations, groups and projects, and versioned policy documents
+ * kept per organization. It names no sign-in provider: which
  * ones a deployment offers is the backend's answer at runtime, and this
  * page is the same for every deployment.
  */
@@ -30,42 +30,6 @@ const CAPABILITIES = [
     title: "Policies per organization",
     body: "IAM-style documents, stored per organization and versioned append-only. A role link grants, a guardrail forbids, and a matching forbid anywhere in the set ends the decision.",
   },
-  {
-    icon: Fingerprint,
-    title: "One identifier system",
-    body: "Organizations, groups, projects, policies, users, and agents all carry a GRN, so one shape answers who a subject is and what a policy is written about.",
-  },
-];
-
-/**
- * Decisions behind the agent surface, each named by the ADR that
- * settles it so a reader can check the claim. All three are built; the
- * adapter that would run beside an agent is not.
- */
-const AGENT_DECISIONS = [
-  {
-    adr: "ADR-0012",
-    title: "Identity and assignment",
-    body: "garam mints an agent's GRN inside an organization and a project and never changes it, so which operator runs the agent is a relation a reassignment moves rather than part of the identity. That operator provisions it from inside a cluster garam never dials into.",
-  },
-  {
-    adr: "ADR-0013",
-    title: "Messages",
-    body: "A message reaches an agent when an adapter beside it long-polls a queue held in Postgres, so any garam instance can answer any poll. Channels such as Slack are consumers of that API rather than part of it.",
-  },
-  {
-    adr: "ADR-0014",
-    title: "Authentication",
-    body: "An agent presents a client certificate whose SAN URI is its GRN, on a listener that takes no session cookie. It holds no user row and no org membership; that GRN is what lets it message every recipient in its own organization, a policy attached to it narrows that with a Deny, and no policy widens it past the organization (ADR-0024).",
-  },
-];
-
-const GRN_SEGMENTS = [
-  { token: "grn", label: "prefix" },
-  { token: "acme", label: "organization" },
-  { token: "default", label: "project" },
-  { token: "bot", label: "service type" },
-  { token: "bot-1", label: "identifier" },
 ];
 
 export const metadata: Metadata = {
@@ -93,10 +57,8 @@ export default function LandingPage() {
             </h1>
             <p className="max-w-xl text-lead text-pretty text-muted-foreground">
               garam holds the identities, the structure they belong to, and the
-              policy documents that decide what each may do. The people are here
-              today; a bot already has an identity, is a subject of the same
-              policies, and exchanges messages on a listener of its own — the
-              adapter that would run beside it is not built.
+              policy documents that decide what each may do. A bot has an
+              identity of its own and is a subject of the same policies.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-2">
               {/* A document navigation: `/console` is the console's
@@ -117,17 +79,14 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section
-        id="organization"
-        className="scroll-mt-20 border-b border-border/60"
-      >
+      <section className="border-b border-border/60">
         <div className="mx-auto w-full max-w-shell px-6 py-section">
           <SectionHeading
             eyebrow="Organization"
             title="What an organization holds"
             body="The structure people are invited into, and the policy documents that decide what anything in it may reach."
           />
-          <ul className="mt-12 grid border-t border-l border-border sm:grid-cols-2">
+          <ul className="mt-12 grid border-t border-l border-border md:grid-cols-3">
             {CAPABILITIES.map(({ icon: Icon, title, body }) => (
               <li
                 key={title}
@@ -141,58 +100,6 @@ export default function LandingPage() {
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      <section
-        id="agents"
-        className="scroll-mt-20 border-b border-border/60 bg-muted/30"
-      >
-        <div className="mx-auto w-full max-w-shell px-6 py-section">
-          <SectionHeading
-            eyebrow="Agents"
-            title="Reachable, not yet watched"
-            body="The listener and the message queue are built. What is not is the adapter that would run beside the agent, or any way to watch one work."
-          />
-          <ul className="mt-12 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-            {AGENT_DECISIONS.map(({ adr, title, body }) => (
-              <li key={adr} className="flex flex-col gap-3 bg-background p-6">
-                <span className="font-mono text-xs text-brand">{adr}</span>
-                <h3 className="font-heading text-base font-medium">{title}</h3>
-                <p className="text-sm text-pretty text-muted-foreground">
-                  {body}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section
-        id="identifiers"
-        className="scroll-mt-20 border-b border-border/60"
-      >
-        <div className="mx-auto w-full max-w-shell px-6 py-section">
-          <SectionHeading
-            eyebrow="Identifiers"
-            title="One name shape, five segments"
-            body="A GRN names every resource in the system. Its organization and project segments name the resources that own it, so an agent is addressed inside an organization the way a group or a project is."
-          />
-          <ul className="mt-12 grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-5">
-            {GRN_SEGMENTS.map(({ token, label }) => (
-              <li key={label} className="flex flex-col gap-1 bg-background p-5">
-                <span className="font-mono text-sm">{token}</span>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {label}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 text-sm text-muted-foreground">
-            <span className="font-mono">default</span> is the project segment of
-            an org-level resource. API paths address organizations, groups,
-            projects, and policies by the last segment.
-          </p>
         </div>
       </section>
 

@@ -9,6 +9,7 @@ import { Input } from "@garam/design/ui/input";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import { navigate } from "@/lib/navigate";
+import { PasswordInput } from "./password-input";
 import { signInWithPassword, type SignInWithPasswordState } from "../actions";
 
 const initialState: SignInWithPasswordState = { status: "idle" };
@@ -61,13 +62,7 @@ export function PasswordSignInForm({ next = null }: { next?: string | null }) {
       </FormField>
       <FormField label="Password">
         {(control) => (
-          <Input
-            {...control}
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
+          <PasswordInput control={control} autoComplete="current-password" />
         )}
       </FormField>
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
