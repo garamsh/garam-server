@@ -60,6 +60,9 @@ function shortName(value: string): string {
   return grn === null ? value : `${grn.serviceType}/${grn.identifier}`;
 }
 
+/** How wide an identifier runs before it is cut, whole on hover. */
+const ID_WIDTH = "max-w-48";
+
 const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
   {
     id: "time",
@@ -80,6 +83,7 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
       ) : (
         <CopyId
           value={row.original.subject}
+          className={ID_WIDTH}
           shown={shortName(row.original.subject)}
           label={t("audit.subjectLabel")}
         />
@@ -112,6 +116,7 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
       ) : (
         <CopyId
           value={row.original.resource}
+          className={ID_WIDTH}
           shown={shortName(row.original.resource)}
           label={t("audit.resourceLabel")}
         />
@@ -150,6 +155,7 @@ const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
             <CopyId
               key={id}
               value={id}
+              className={ID_WIDTH}
               shown={shortName(id)}
               label={t("audit.policyLabel")}
             />
