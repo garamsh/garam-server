@@ -20,6 +20,11 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
+  // A version number reads the same in both.
+  "permissions.default.target",
+  "audit.versionTo",
+  // The CLI is named as its program is.
+  "sessions.cli",
   // File formats are named as their files are.
   "cowork.export.markdown",
   "cowork.export.pdf",

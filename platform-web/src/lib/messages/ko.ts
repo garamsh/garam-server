@@ -1,3 +1,4 @@
+import { auditKo } from "./audit.ko";
 import { permissionsKo } from "./permissions.ko";
 import { projectsKo } from "./projects.ko";
 import { homeKo } from "./home.ko";
@@ -54,4 +55,5 @@ export const ko: Record<MessageKey, string> = {
   ...homeKo,
   ...projectsKo,
   ...permissionsKo,
+  ...auditKo,
 };

@@ -12,6 +12,8 @@ import {
   type DecideDeviceCodeState,
 } from "@/features/auth/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: DecideDeviceCodeState = { status: "idle" };
 
 /**
@@ -21,6 +23,7 @@ const initialState: DecideDeviceCodeState = { status: "idle" };
  * code is never decided twice from one page.
  */
 export function DeviceForm({ initialCode }: { initialCode: string }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     decideDeviceCode,
     initialState,
@@ -29,19 +32,19 @@ export function DeviceForm({ initialCode }: { initialCode: string }) {
 
   if (state.status === "approved") {
     return (
-      <Banner tone="ok" title="The CLI is signed in">
-        Return to your terminal.
+      <Banner tone="ok" title={t("device.signedInTitle")}>
+        {t("device.signedInBody")}
       </Banner>
     );
   }
   if (state.status === "denied") {
     return (
       <div className="flex flex-col items-start gap-3">
-        <Banner tone="info" title="Sign-in denied">
-          The CLI was not signed in.
+        <Banner tone="info" title={t("device.deniedTitle")}>
+          {t("device.deniedBody")}
         </Banner>
         <Button asChild variant="ghost">
-          <Link href="/console/orgs">Go to your organizations</Link>
+          <Link href="/console/orgs">{t("device.goToOrgs")}</Link>
         </Button>
       </div>
     );
@@ -50,7 +53,7 @@ export function DeviceForm({ initialCode }: { initialCode: string }) {
   return (
     <form action={formAction} className="flex max-w-sm flex-col gap-4">
       <FormField
-        label="Code"
+        label={t("device.code")}
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -74,7 +77,7 @@ export function DeviceForm({ initialCode }: { initialCode: string }) {
           value="approve"
           disabled={pending}
         >
-          {pending ? "Saving…" : "Approve"}
+          {pending ? t("device.saving") : t("device.approve")}
         </Button>
         <Button
           type="submit"
@@ -83,7 +86,7 @@ export function DeviceForm({ initialCode }: { initialCode: string }) {
           variant="outline"
           disabled={pending}
         >
-          Deny
+          {t("device.deny")}
         </Button>
       </div>
     </form>
