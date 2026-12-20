@@ -129,8 +129,8 @@ async function appPlaces(org: string): Promise<{
  * or did not answer is said, never shown as empty.
  *
  * An organization's bots run on a cluster it registered (garam
- * ADR-0325): **Register a cluster** leads to the connector's page,
- * where an instance is created, or to the apps to install it first, and
+ * ADR-0325): **Register a cluster** opens the connector's new instance,
+ * or leads to the apps to install it first, and
  * where none is registered the page says the bots have nowhere to run.
  *
  * Connecting a cluster starts by registering, which is
@@ -171,9 +171,10 @@ export default async function PlacesPage({ params, searchParams }: Params) {
 
   // One way to add a cluster (ADR-0354): a name, and the connector's
   // new instance shows the token its chart installs with. Where the
-  // connector is not installed yet, the same button leads to its page,
-  // which installs it first. The older Operator registration opens
-  // only from the link a cluster's own setup sends a person to.
+  // connector is not installed yet, the same button leads to the apps,
+  // where it is installed first: its own page answers 404 until it is.
+  // The older Operator registration opens only from the link a
+  // cluster's own setup sends a person to.
   const actions = (
     <>
       {apps.connector && permissions.get("createInstance") !== "denied" ? (
@@ -185,7 +186,9 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         />
       ) : (
         <Button asChild>
-          <Link href={orgHref(org, `apps/${CONNECTOR}`)}>
+          <Link
+            href={orgHref(org, apps.connector ? `apps/${CONNECTOR}` : "apps")}
+          >
             <Plus />
             {t("places.register")}
           </Link>

@@ -99,7 +99,7 @@ describe("the places list's apps", () => {
 
     expect(
       screen.getByRole("link", { name: "Register a cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/apps/garam-bot-connector");
+    ).toHaveAttribute("href", "/console/orgs/acme/apps");
   });
 
   it("says the bots have nowhere to run where no cluster is registered", async () => {
