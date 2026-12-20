@@ -86,6 +86,16 @@ jobs:
           OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
         run: tooling/registry-config.sh
 
+      # The runner's Docker starts on its classic image store, which
+      # cannot hold the image index an attested build makes, so `load`
+      # on the four builds below fails with "docker exporter does not
+      # currently support exporting manifest lists" (v0.1.0-dev.1, run
+      # 50593814499). The containerd image store holds the index, so
+      # `load` and the push after it keep each image and its
+      # attestations together. It restarts the daemon, so it runs
+      # before the builder, whose container the restart would stop.
+      - run: tooling/enable-containerd-image-store.sh
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ steps.registry.outputs.host }}
