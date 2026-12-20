@@ -30,8 +30,15 @@ export function namer(people: readonly CoworkPerson[], t: Translate) {
 export const statusSaid = (status: CoworkTodoStatus, t: Translate) =>
   t(`cowork.status.${status}`);
 
-/** A schedule's time: its day and start, and its end where it has one. */
-export function scheduleSaid(s: CoworkSchedule, locale: Locale) {
+/**
+ * A schedule's time: its day and start, and its end where it has one,
+ * in the reader's zone (`readTimeZone`), as the desktop shows them.
+ */
+export function scheduleSaid(
+  s: CoworkSchedule,
+  locale: Locale,
+  timeZone: string,
+) {
   const start = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     month: "short",
@@ -39,12 +46,14 @@ export function scheduleSaid(s: CoworkSchedule, locale: Locale) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone,
   }).format(new Date(s.start));
   if (!s.end) return start;
   const end = new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone,
   }).format(new Date(s.end));
   return `${start} – ${end}`;
 }
@@ -60,10 +69,19 @@ export function dueSaid(due: string | undefined, locale: Locale) {
   }).format(new Date(`${due}T00:00:00Z`));
 }
 
-/** The day a node stands on in a calendar, YYYY-MM-DD; empty for none. */
-export function dayOf(node: CoworkNode, dateField?: string) {
+/**
+ * The day a node stands on in a calendar, YYYY-MM-DD; empty for none. A
+ * schedule stands on the day it starts in the reader's zone.
+ */
+export function dayOf(node: CoworkNode, timeZone: string, dateField?: string) {
   if (node.type === "schedule" && node.schedule)
-    return node.schedule.start.slice(0, 10);
+    // en-CA writes a day as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone,
+    }).format(new Date(node.schedule.start));
   if (node.type === "todo" && node.todo?.due) return node.todo.due;
   const value = dateField ? node.properties[dateField] : undefined;
   return typeof value === "string" ? value.slice(0, 10) : "";
@@ -75,9 +93,10 @@ export function sublineOf(
   people: readonly CoworkPerson[],
   t: Translate,
   locale: Locale,
+  timeZone: string,
 ) {
   if (node.type === "schedule" && node.schedule)
-    return scheduleSaid(node.schedule, locale);
+    return scheduleSaid(node.schedule, locale, timeZone);
   if (node.type === "todo" && node.todo) {
     const name = namer(people, t);
     return [
@@ -103,6 +122,7 @@ export function AgendaCards({
   people,
   t,
   locale,
+  timeZone,
 }: {
   org: string;
   schedule: readonly CoworkNode[] | null;
@@ -110,6 +130,8 @@ export function AgendaCards({
   people: readonly CoworkPerson[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time is shown in. */
+  timeZone: string;
 }) {
   const name = namer(people, t);
   const card = (
@@ -171,6 +193,7 @@ export function AgendaCards({
               hour: "2-digit",
               minute: "2-digit",
               hourCycle: "h23",
+              timeZone,
             }).format(new Date(n.schedule.start))
           : "",
       (n) => n.parent.slice(n.parent.lastIndexOf("/") + 1),
@@ -211,19 +234,22 @@ export function ItemSummary({
   rooms,
   t,
   locale,
+  timeZone,
 }: {
   node: CoworkNode;
   people: readonly CoworkPerson[];
   rooms: readonly CoworkNode[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time is shown in. */
+  timeZone: string;
 }) {
   const name = namer(people, t);
   const rows: [string, string][] = [];
   if (node.type === "schedule" && node.schedule) {
     const room = rooms.find((r) => r.id === node.schedule?.room);
     rows.push(
-      [t("cowork.column.time"), scheduleSaid(node.schedule, locale)],
+      [t("cowork.column.time"), scheduleSaid(node.schedule, locale, timeZone)],
       [
         t("cowork.column.attendees"),
         node.schedule.attendees.map(name).join(", ") || t("cowork.nobody"),

@@ -14,6 +14,7 @@ import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
 import { useShellCowork } from "@/app/console/_components/cowork/report";
 import {
+  changeCoworkBody,
   changeCoworkSchedule,
   changeCoworkTodo,
   publishCoworkNode,
@@ -874,6 +875,34 @@ describe("a new page", () => {
 
     expect(await screen.findByRole("combobox", { name: "Body" })).toBeVisible();
     expect(window.location.search).toBe("");
+  });
+});
+
+describe("the body write", () => {
+  it("keeps the body's line breaks as LF, as a form posts them CRLF", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch(
+        `${API_URL}/v1/orgs/acme/cowork/nodes/:node`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json(node("n-x", "x", "page"));
+        },
+      ),
+    );
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      org: "acme",
+      id: "n-x",
+      version: "4",
+      body: "# Goals\r\n\r\n- one\r\n- two",
+    }))
+      form.set(key, value);
+
+    expect(await changeCoworkBody({ status: "idle" }, form)).toMatchObject({
+      status: "done",
+    });
+    expect(sent).toEqual([{ version: 4, body: "# Goals\n\n- one\n- two" }]);
   });
 });
 

@@ -21,6 +21,7 @@ export const sharedKo = {
   "shared.diffRemoved": "삭제: ",
   "shared.diffRegion": "{before}에서 {after}까지의 줄",
   "shared.copy": "복사",
+  "shared.copyCode": "코드 복사",
   "shared.download": "내려받기",
   "shared.downloaded": "내려받았습니다",
   "shared.downloadFailed": "내려받지 못했습니다. 대신 복사하세요.",

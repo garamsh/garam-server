@@ -131,7 +131,12 @@ const Body = z.object({
   org: z.string().min(1),
   id: z.string().min(1),
   version: z.coerce.number().int().min(1),
-  body: z.string().max(131072),
+  // A form posts a textarea's line breaks as CRLF; the body keeps LF,
+  // as the desktop writes it.
+  body: z
+    .string()
+    .max(131072)
+    .transform((body) => body.replace(/\r\n?/g, "\n")),
 });
 
 /**

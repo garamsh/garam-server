@@ -17,6 +17,7 @@ import {
 } from "@/features/orgs";
 import { sizeText } from "@/lib/file-size";
 import { readLocale } from "@/lib/locale-server";
+import { readTimeZone } from "@/lib/time-zone-server";
 import { translator, type Translate } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
@@ -72,7 +73,7 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
-  const locale = await readLocale();
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
 
   const [found, organization, tree, permissions, people, links] =
@@ -232,6 +233,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             rooms={everything}
             t={t}
             locale={locale}
+            timeZone={timeZone}
           />
         )}
         <Pages
@@ -360,6 +362,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         rooms={everything}
         t={t}
         locale={locale}
+        timeZone={timeZone}
       />
       <Backlinks org={org} nodes={backlinks} t={t} />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">
