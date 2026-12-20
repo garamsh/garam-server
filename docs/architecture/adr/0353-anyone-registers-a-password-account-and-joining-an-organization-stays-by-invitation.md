@@ -58,26 +58,43 @@ and joining an organization stays by invitation.**
    `PasswordRegistrationResult`: `user`, plus `membership` when an
    invitation was presented, so an invited registration still says
    where it joined.
-3. **A registration without an invitation takes a slot in the
-   password-attempt bound, and keeps it.** It records an attempt in
-   `password_attempts` before any verifier is derived or any row is
-   written, and it does not release the attempt on success.
-   - The users and Argon2id hashes an unauthenticated caller can make
-     are therefore bounded together with failed sign-ins:
-     `MaxLivePasswordAttempts` (1024) per attempt lifetime (ten
-     minutes), for the whole deployment.
-   - The bound is decided in the statement that writes. Past it, the
-     request answers `429 resource_exhausted` and creates nothing.
-   - This is [ADR-0030](./0030-the-login-write-rate-is-bounded-at-the-store.md)'s
+3. **A registration without an invitation takes a slot in a bound of
+   the sign-ups' own, and keeps it.** It records a row in
+   `sign_up_attempts`, with the client's address, before any verifier
+   is derived or any row is written, and the row holds for the
+   sign-up window (ten minutes) whatever the registration answers.
+   - The statement that writes refuses past two counts:
+     `MaxLiveSignUps` (1024) live in the deployment, and
+     `MaxSignUpsPerClient` (5) live for the one address. Past either,
+     the request answers `429 resource_exhausted` and creates nothing.
+     This is [ADR-0030](./0030-the-login-write-rate-is-bounded-at-the-store.md)'s
      shape applied to a new unconditional write.
+   - The table is not `password_attempts`. A caller who fills the
+     sign-up bound sheds sign-ups and never a password sign-in, and
+     the failed sign-ins ADR-0041 bounds cannot shed a sign-up.
    - A registration that presents an invitation takes no slot, as
      before: the token gates it.
-4. **The site offers registration to anyone.** The login page links
+4. **The client's address is the connection's peer, unless the peer is
+   a proxy the deployment trusts.** `GARAM_API_TRUSTED_PROXIES`
+   (`api.trustedProxies` in the chart) lists them, in the form
+   `GARAM_MACHINE_TRUSTED_PROXIES` takes
+   ([ADR-0200](./0200-the-machine-listener-reads-a-clients-address-from-a-proxy-protocol-header-only-from-configured-proxies-and-labels-an-exchange-by-the-subject-it-issued-to.md)).
+   - From a listed peer, `X-Forwarded-For` is read from its right end:
+     each listed hop is skipped, and the first address no listed proxy
+     holds is the client. Everything left of it is what the client
+     sent, so it is never read, and a client cannot pick its own key.
+   - The site registers from its server, so it carries on the chain
+     the proxy in front of it wrote. A deployment lists the range the
+     site and the console reach the api from.
+   - With nothing listed, the peer is the client. Behind the site that
+     is the site's own address, so every sign-up through it shares one
+     address's five.
+5. **The site offers registration to anyone.** The login page links
    to `/register` whichever providers the deployment registers. The
    register form asks for no token: an invitation link supplies it
    hidden, and without one the account joins nothing and lands on the
    console's front page.
-5. **A provider's first sign-in is unchanged.** It already creates an
+6. **A provider's first sign-in is unchanged.** It already creates an
    account in no organization, which is the same thing this ADR now
    allows a password to do.
 
@@ -87,15 +104,18 @@ and joining an organization stays by invitation.**
   without anyone's invitation, so a deployment's first users get in.
 - **Anyone can register.** garam still verifies no email address. A
   username is first-come, and an account nobody uses keeps its username.
-- **Shared bound.** One bound covers both sign-ups and failed
-  sign-ins. A caller who fills it with registrations sheds every
-  password sign-in and registration for up to ten minutes. This is
-  ADR-0030's trade, taken knowingly: keying the bound by client
-  address or username would let the caller choose the key. Google and
-  Apple sign-in are bounded separately and are unaffected.
-- **The bound is the only defence against bulk sign-ups.** There is no
-  CAPTCHA, no per-address limit and no email check. A deployment that
-  needs more puts it in front of the api.
+- **One address makes five accounts per ten minutes.** A caller with
+  many addresses can still fill the deployment's 1024 and shed every
+  sign-up for up to ten minutes, which is ADR-0030's trade, taken
+  knowingly. Password sign-ins, and Google and Apple sign-in, are
+  bounded separately and are unaffected.
+- **The per-address bound needs the deployment's proxies listed.**
+  Unlisted, the site's address is every visitor's, and the site's
+  sign-ups share five per ten minutes. Listed but with a proxy in
+  front of the site that does not append the client's address, the
+  chain's rightmost entry is whatever the client wrote.
+- **No CAPTCHA and no email check.** A deployment that needs more puts
+  it in front of the api.
 - **Organizations are unchanged.** An organization still grows only by
   invitation (ADR-0006). Registering admits nobody to an organization.
 - **Mid-registration failures.** A registration without an invitation
@@ -113,10 +133,16 @@ and joining an organization stays by invitation.**
 - **Make Google sign-up the only way in and hide the password form.**
   This requires a Google account and leaves a deployment with no
   provider configured with no way in at all.
-- **A separate bound for registrations.** Its parameters would be a
-  second guess at the same cost, and it would leave the same
-  deployment-wide trade. Sharing the bound that already prices an
-  Argon2id hash keeps one place where that cost is limited.
+- **Sharing the password-attempt bound.** It was this ADR's first
+  draft. One table would let a caller who floods sign-ups shed every
+  real person's password sign-in for ten minutes, a lever larger than
+  the one it bounds.
+- **A per-address bound kept in the process.** `operator.NewLimiter`
+  counts per process, so every replica would be another five. The row
+  in the table is counted by the statement, across replicas.
+- **Trusting `X-Forwarded-For` from any peer, or reading its left
+  end.** Either lets the client write the address it is counted
+  against.
 - **Email verification before the account exists.** garam sends no
   mail to unverified addresses and has no mail-delivery dependency on
   this path. Building one is a decision of its own and is not needed

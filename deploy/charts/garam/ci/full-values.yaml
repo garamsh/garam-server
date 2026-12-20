@@ -54,6 +54,9 @@ api:
     annotations:
       example.com/workload-identity: ci/garam-ci-api
   sessionTTL: 24h
+  # The minimal file leaves it empty, so the env renders on one side.
+  trustedProxies:
+    - 10.0.0.0/8
   cookieSecure: true
   # Where the default workspace plugins are published (garam-bot ADR
   # 0098). The minimal file leaves it empty, so the env renders on one

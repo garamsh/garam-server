@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -117,29 +119,98 @@ func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t 
 	assert.Equal(t, http.StatusConflict, rec.Code, "the username is taken")
 }
 
-// TestRegisterPassword_WithoutAnInvitationHoldsASlotInTheAttemptBound
-// holds the bound an ungated registration is written under: it records
-// an attempt before anything is hashed or stored and keeps it, and past
-// the bound it is shed and creates nothing.
-func TestRegisterPassword_WithoutAnInvitationHoldsASlotInTheAttemptBound(t *testing.T) {
+// signUpFrom posts a registration as a connection from remote would,
+// carrying forwarded as its X-Forwarded-For where it is not empty.
+func signUpFrom(t *testing.T, f *fixture, remote, forwarded, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = remote
+	if forwarded != "" {
+		req.Header.Set("X-Forwarded-For", forwarded)
+	}
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn holds
+// that a flood of sign-ups sheds sign-ups and never a password sign-in:
+// the sign-up keeps a slot in the sign-ups' own bound and none in the
+// password-attempt one, and past its bound it creates nothing.
+func TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn(t *testing.T) {
 	f := newFixture(t)
+	token := inviteTo(t, f, "acme", "invite-tok")
+	require.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
 
 	require.Equal(t, http.StatusCreated,
-		f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword)).Code)
-	assert.Len(t, f.attempts.expiryOf, 1, "a registration that succeeded keeps its slot")
+		f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword)).Code)
+	assert.Len(t, f.signUps.clients(), 1, "the sign-up keeps its slot")
+	assert.Empty(t, f.attempts.expiryOf, "and takes none of the password sign-ins'")
 
-	f.attempts.fill(authn.MaxLivePasswordAttempts)
-	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	f.signUps.fill(authn.MaxLiveSignUps)
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("carol", registeredPassword))
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "shed before anything is hashed")
 	assert.Nil(t, sessionCookie(rec.Result()))
-	_, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "local-bob"))
+	_, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "local-carol"))
 	assert.ErrorIs(t, err, user.ErrUserNotFound, "and nothing is created")
 
-	// The control: an invitation gates its own registration, so the
-	// full bound does not refuse one.
-	token := inviteTo(t, f, "acme", "invite-tok")
-	rec = f.do(t, "POST", "/auth/password/register", registerBody(token, "carol", registeredPassword))
+	// The controls: with the sign-up bound full, a password sign-in and
+	// a registration an invitation gates are both answered.
+	assert.Equal(t, http.StatusOK,
+		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
+	second := inviteTo(t, f, "globex", "second-tok")
+	assert.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", registerBody(second, "dave", registeredPassword)).Code)
+}
+
+// TestRegisterPassword_WithoutAnInvitationBoundsEachClientAddress holds
+// the per-address bound: one address takes MaxSignUpsPerClient sign-ups
+// a window, and another address is not refused for it.
+func TestRegisterPassword_WithoutAnInvitationBoundsEachClientAddress(t *testing.T) {
+	f := newFixture(t)
+
+	for i := range authn.MaxSignUpsPerClient {
+		rec := signUpFrom(t, f, "203.0.113.7:4000", "", openRegisterBody(fmt.Sprintf("user-%d", i), registeredPassword))
+		require.Equal(t, http.StatusCreated, rec.Code, "sign-up %d of the address", i)
+	}
+	rec := signUpFrom(t, f, "203.0.113.7:4001", "", openRegisterBody("one-too-many", registeredPassword))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "the address has spent its sign-ups")
+
+	// The control: another address signs up in the same window.
+	rec = signUpFrom(t, f, "198.51.100.4:4000", "", openRegisterBody("elsewhere", registeredPassword))
 	assert.Equal(t, http.StatusCreated, rec.Code)
+}
+
+// TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone holds
+// whose address a sign-up is counted against: X-Forwarded-For is read
+// only from a trusted peer, from its right end, past the trusted hops,
+// so what a client writes into it cannot choose its own key.
+func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T) {
+	cfg := api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL,
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+
+	for _, tc := range []struct {
+		name      string
+		remote    string
+		forwarded string
+		want      string
+	}{
+		{"through a trusted proxy", "10.1.2.3:5000", "203.0.113.9", "203.0.113.9"},
+		{"past trusted hops", "10.1.2.3:5000", "203.0.113.9, 10.0.0.5", "203.0.113.9"},
+		{"a client-written entry left of it", "10.1.2.3:5000", "192.0.2.66, 203.0.113.9", "203.0.113.9"},
+		{"an untrusted peer's header", "198.51.100.4:5000", "203.0.113.9", "198.51.100.4"},
+		{"a trusted peer with no header", "10.1.2.3:5000", "", "10.1.2.3"},
+		{"a hop that does not parse", "10.1.2.3:5000", "not-an-address", "10.1.2.3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixtureConfigured(t, cfg)
+			rec := signUpFrom(t, f, tc.remote, tc.forwarded, openRegisterBody("alice", registeredPassword))
+			require.Equal(t, http.StatusCreated, rec.Code)
+			assert.Equal(t, []string{tc.want}, f.signUps.clients())
+		})
+	}
 }
 
 // TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser holds

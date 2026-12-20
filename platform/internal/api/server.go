@@ -6,6 +6,7 @@
 package api
 
 import (
+	"net/netip"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -45,6 +46,11 @@ type Config struct {
 	// beside each registration token so the person registering a cluster
 	// can hand it to the connector (garam#2996). Nil answers none.
 	Connection *apigen.InstanceConnection
+	// TrustedProxies are the addresses of the proxies in front of this
+	// process whose `X-Forwarded-For` names the client (the site and
+	// the console, and what fronts them). Empty, the connection's peer
+	// is the client (ADR-0353).
+	TrustedProxies []netip.Prefix
 }
 
 // Server implements apigen.ServerInterface.
@@ -58,9 +64,12 @@ type Server struct {
 	states      authn.OAuthStateStore
 	credentials authn.PasswordCredentialStore
 	attempts    authn.PasswordAttemptStore
-	providers   map[string]authn.Provider
-	decisions   policydecision.Service
-	authority   operator.AuthorityService
+	// signUps bounds the sign-ups that present no invitation
+	// (ADR-0353); nil refuses them.
+	signUps   authn.SignUpAttemptStore
+	providers map[string]authn.Provider
+	decisions policydecision.Service
+	authority operator.AuthorityService
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService

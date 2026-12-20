@@ -2721,6 +2721,7 @@ ADRs:
   — anyone registers a password account and joining an organization
   stays by invitation: the token is optional, the answer is the user
   and the membership an invitation made, a registration without one
-  holds a slot in the password-attempt bound, and the login page links
-  to `/register`; supersedes 0041's invitation-only registration;
+  holds a slot in a sign-up bound of its own, per deployment and per
+  address read through the proxies the api trusts, and the login page
+  links to `/register`; supersedes 0041's invitation-only registration;
   accepted (garam#3189)

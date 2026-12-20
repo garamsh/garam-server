@@ -32,6 +32,17 @@ const (
 	passwordAttemptTTL = 10 * time.Minute
 )
 
+// errSignUpUnconfigured refuses a sign-up without an invitation on a
+// server given no store to bound it: an unbounded one is never served.
+var errSignUpUnconfigured = errorx.New(errorx.KindUnavailable, "sign-up without an invitation is not configured")
+
+// WithSignUps gives the server the store that bounds sign-ups without
+// an invitation (ADR-0353). Without it they are refused.
+func (s *Server) WithSignUps(store authn.SignUpAttemptStore) *Server {
+	s.signUps = store
+	return s
+}
+
 // ErrUsernameInvalid refuses a username that cannot name an account.
 // It names the rule and never the value sent.
 var ErrUsernameInvalid = errorx.New(errorx.KindInvalidArgument, "username must be lowercase letters, digits or '-'")
@@ -41,8 +52,8 @@ var ErrUsernameInvalid = errorx.New(errorx.KindInvalidArgument, "username must b
 // With an invitation the token is the unguessable possession proof
 // that admits the account to its organization, and it gates the hash
 // registerClaimed derives. Without one the account joins nothing, and
-// the registration takes a slot in the bound password sign-ins share
-// before anything is hashed or written (registerOpen).
+// the sign-up takes a slot in the sign-ups' own bounds before anything
+// is hashed or written (registerOpen).
 func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 	var body apigen.PasswordRegistration
 	if err := decodeJSON(r, &body); err != nil {
@@ -105,20 +116,25 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 
 // registerOpen creates an account no invitation admits, signs it in and
 // answers it with no membership (ADR-0353). Nothing gates the request,
-// so it records a password attempt before the verifier is derived and
-// the user written, and keeps it: each registration holds its slot for
-// the attempt lifetime, so the users and hashes an unauthenticated
-// caller can make are bounded with the failed sign-ins, by the
-// statement that writes (ADR-0030's shape). A failure after the user
-// was created deletes it, which takes the credential with it.
+// so it records a sign-up from the client's address before the verifier
+// is derived and the user written, and keeps it for the sign-up window:
+// the users and hashes an unauthenticated caller can make are bounded
+// for the deployment and per address, by the statement that writes
+// (ADR-0030's shape), in a table of the sign-ups' own so filling it
+// sheds no password sign-in. A failure after the user was created
+// deletes it, which takes the credential with it.
 func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN, body apigen.PasswordRegistration) {
 	ctx := r.Context()
+	if s.signUps == nil {
+		writeError(w, errSignUpUnconfigured)
+		return
+	}
 	attempt, err := randomHex(16)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.attempts.Record(ctx, attempt, passwordAttemptTTL); err != nil {
+	if err := s.signUps.Record(ctx, attempt, clientAddress(r, s.cfg.TrustedProxies)); err != nil {
 		writeError(w, err)
 		return
 	}

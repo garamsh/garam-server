@@ -30,6 +30,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
+	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -106,6 +107,12 @@ func serveAPI(cmd *cobra.Command) error {
 	cookieSecure, err := envBool(envCookieSecure, "true")
 	if err != nil {
 		return err
+	}
+	// The proxies whose X-Forwarded-For names the client of a sign-up
+	// (ADR-0353), in the form the machine listener's list takes.
+	trustedProxies, err := machine.ParseTrustedProxies(envOr(envAPITrustedProxies, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envAPITrustedProxies))
 	}
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
@@ -200,10 +207,11 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
-			Connection:   connection,
+			SessionTTL:     ttl,
+			CookieSecure:   cookieSecure,
+			TokenURL:       tokenURL,
+			Connection:     connection,
+			TrustedProxies: trustedProxies,
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithEventAudit(auditpg.NewEventStore(pool)).
@@ -223,7 +231,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
-		WithConnections(connections)
+		WithConnections(connections).
+		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)

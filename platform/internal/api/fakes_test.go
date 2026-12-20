@@ -1114,6 +1114,69 @@ func (s *fakePasswordCredentialStore) held(userGRN grn.GRN) authn.Verifier {
 	return s.byUser[userGRN.String()]
 }
 
+// fakeSignUpAttemptStore is an in-memory authn.SignUpAttemptStore
+// double. It holds each live sign-up's client and expiry, as the table
+// holds a row's.
+type fakeSignUpAttemptStore struct {
+	mu   sync.Mutex
+	live map[string]fakeSignUp
+}
+
+type fakeSignUp struct {
+	client string
+	expiry time.Time
+}
+
+func newFakeSignUpAttemptStore() *fakeSignUpAttemptStore {
+	return &fakeSignUpAttemptStore{live: map[string]fakeSignUp{}}
+}
+
+// Record decides as the statement it stands in for decides: it prunes
+// what lapsed and writes nothing past MaxLiveSignUps or past
+// MaxSignUpsPerClient for client.
+func (s *fakeSignUpAttemptStore) Record(_ context.Context, attempt, client string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().UTC()
+	fromClient := 0
+	for held, row := range s.live {
+		if !now.Before(row.expiry) {
+			delete(s.live, held)
+			continue
+		}
+		if row.client == client {
+			fromClient++
+		}
+	}
+	if len(s.live) >= authn.MaxLiveSignUps || fromClient >= authn.MaxSignUpsPerClient {
+		return authn.ErrSignUpRateLimited
+	}
+	s.live[attempt] = fakeSignUp{client: client, expiry: now.Add(authn.SignUpWindow)}
+	return nil
+}
+
+// clients answers the client of each live sign-up.
+func (s *fakeSignUpAttemptStore) clients() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.live))
+	for _, row := range s.live {
+		out = append(out, row.client)
+	}
+	return out
+}
+
+// fill records n sign-ups from distinct clients, standing in for a
+// deployment-wide flood.
+func (s *fakeSignUpAttemptStore) fill(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	expiry := time.Now().UTC().Add(authn.SignUpWindow)
+	for i := range n {
+		s.live[fmt.Sprintf("filled-%d", i)] = fakeSignUp{client: fmt.Sprintf("filled-client-%d", i), expiry: expiry}
+	}
+}
+
 // fakePasswordAttemptStore is an in-memory
 // authn.PasswordAttemptStore double. It holds each live attempt's
 // expiry, as the table holds a row's.

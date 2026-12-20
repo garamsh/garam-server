@@ -458,6 +458,41 @@ func (q *Queries) RecordPasswordAttempt(ctx context.Context, arg RecordPasswordA
 	return result.RowsAffected(), nil
 }
 
+const recordSignUpAttempt = `-- name: RecordSignUpAttempt :execrows
+WITH pruned AS (
+    DELETE FROM sign_up_attempts WHERE expires_at <= now()
+)
+INSERT INTO sign_up_attempts (attempt_id, client, expires_at)
+SELECT $1, $2, $3
+WHERE (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < $4::bigint
+  AND (SELECT count(*) FROM sign_up_attempts live WHERE live.client = $2 AND live.expires_at > now()) < $5::bigint
+`
+
+type RecordSignUpAttemptParams struct {
+	AttemptID    string
+	Client       string
+	ExpiresAt    pgtype.Timestamptz
+	MaxLive      int64
+	MaxPerClient int64
+}
+
+// A sign-up without an invitation writes nothing once max_live are live
+// in the deployment or max_per_client are live for its client, so the
+// bound holds across every replica (ADR-0353, ADR-0030's shape).
+func (q *Queries) RecordSignUpAttempt(ctx context.Context, arg RecordSignUpAttemptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordSignUpAttempt,
+		arg.AttemptID,
+		arg.Client,
+		arg.ExpiresAt,
+		arg.MaxLive,
+		arg.MaxPerClient,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const refreshCLISession = `-- name: RefreshCLISession :one
 UPDATE sessions
 SET token_hash = $1, expires_at = $2,

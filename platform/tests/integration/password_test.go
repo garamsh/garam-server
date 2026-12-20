@@ -286,10 +286,12 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 		"and each failure keeps its slot")
 }
 
-// TestPasswordRegistration_WithoutAnInvitationAgainstPostgres holds the
-// open registration of ADR-0353 against the real stores: it writes the
-// user and the credential and no membership, and it keeps the attempt
-// it recorded, so the bound the statement enforces counts it.
+// TestPasswordRegistration_WithoutAnInvitationAgainstPostgres holds
+// the open registration of ADR-0353 against the real stores: it writes
+// the user and the credential and no membership, it keeps a slot in the
+// sign-ups' own table and none in password_attempts, and the statement
+// refuses an address past MaxSignUpsPerClient while another address
+// still signs up.
 func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 	p := pool(t)
 	truncate(t, p)
@@ -298,21 +300,39 @@ func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
-		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignUps(authnpg.NewSignUpAttemptStore(p))
 	handler := apigen.Handler(srv)
+	signUp := func(username, remote string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
+			fmt.Sprintf(`{"username":%q,"password":%q}`, username, integrationPassword)))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-		fmt.Sprintf(`{"username":"alice","password":%q}`, integrationPassword)))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	rec := signUp("alice", "203.0.113.7:4000")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM users WHERE grn = $1", "grn:root/iam/user/local-alice"))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_credentials"))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM org_members"),
 		"no invitation, no membership")
-	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_attempts"),
-		"the registration keeps its slot")
+	assert.Equal(t, 1, countRows(t, p,
+		"SELECT count(*) FROM sign_up_attempts WHERE client = $1", "203.0.113.7"),
+		"the sign-up keeps its slot, under its address")
+	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM password_attempts"),
+		"and takes none of the password sign-ins'")
+
+	for i := 1; i < authn.MaxSignUpsPerClient; i++ {
+		require.Equal(t, http.StatusCreated, signUp(fmt.Sprintf("user-%d", i), "203.0.113.7:4000").Code)
+	}
+	assert.Equal(t, http.StatusTooManyRequests, signUp("one-too-many", "203.0.113.7:4000").Code,
+		"the statement refuses the address past its bound")
+	assert.Equal(t, 0, countRows(t, p,
+		"SELECT count(*) FROM users WHERE grn = $1", "grn:root/iam/user/local-one-too-many"))
+	// The control: another address signs up in the same window.
+	assert.Equal(t, http.StatusCreated, signUp("elsewhere", "198.51.100.4:4000").Code)
 }

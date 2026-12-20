@@ -30,7 +30,11 @@ vi.mock("next/navigation", () => ({
 const { planted } = vi.hoisted(() => ({
   planted: [] as Record<string, unknown>[],
 }));
+// The request the action runs in, as the proxy in front of the site
+// wrote it.
+const { incoming } = vi.hoisted(() => ({ incoming: new Headers() }));
 vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(incoming),
   cookies: () =>
     Promise.resolve({
       get: (name: string) => ({ name, value: "test-session-token" }),
@@ -290,6 +294,30 @@ describe("registerWithPassword", () => {
     );
     expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
     expect(planted).toHaveLength(1);
+  });
+
+  it("carries the visitor's forwarded address on to the api", async () => {
+    const forwarded: (string | null)[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/register`, ({ request }) => {
+        forwarded.push(request.headers.get("x-forwarded-for"));
+        return problem(409, "already_exists", "user: already exists");
+      }),
+    );
+
+    incoming.set("x-forwarded-for", "203.0.113.9");
+    await registerWithPassword(
+      { status: "idle" },
+      form({ username: "alice", password: PASSWORD }),
+    );
+    // The control: a request with no chain sends none.
+    incoming.delete("x-forwarded-for");
+    await registerWithPassword(
+      { status: "idle" },
+      form({ username: "alice", password: PASSWORD }),
+    );
+
+    expect(forwarded).toEqual(["203.0.113.9", null]);
   });
 
   it("names no invitation when the field arrived blank", async () => {

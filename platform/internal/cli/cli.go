@@ -22,6 +22,14 @@
 //	GARAM_COOKIE_SECURE    mark cookies Secure (default true); accepts
 //	                       what strconv.ParseBool does and refuses the
 //	                       rest rather than falling back
+//	GARAM_API_TRUSTED_PROXIES  comma-separated addresses and CIDR
+//	                       ranges of the HTTP proxies in front of serve
+//	                       api (the site, the console and what fronts
+//	                       them); from a peer in the list the rightmost
+//	                       X-Forwarded-For address no listed proxy holds
+//	                       is the client a sign-up is counted against
+//	                       (default: none, the peer is the client;
+//	                       ADR-0353)
 //	GOOGLE_CLIENT_ID       Google OAuth client ID (optional; both
 //	                       credentials or neither — unset, the google
 //	                       provider is not registered)
@@ -259,6 +267,7 @@ const (
 	envHTTPAddr                  envName = "GARAM_HTTP_ADDR"
 	envSessionTTL                envName = "GARAM_SESSION_TTL"
 	envCookieSecure              envName = "GARAM_COOKIE_SECURE"
+	envAPITrustedProxies         envName = "GARAM_API_TRUSTED_PROXIES"
 	envGoogleClientID            envName = "GOOGLE_CLIENT_ID"
 	envGoogleClientSecret        envName = "GOOGLE_CLIENT_SECRET"
 	envGoogleRedirectURL         envName = "GOOGLE_REDIRECT_URL"

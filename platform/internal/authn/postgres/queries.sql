@@ -102,6 +102,18 @@ WHERE (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()
 -- name: ReleasePasswordAttempt :exec
 DELETE FROM password_attempts WHERE attempt_id = $1;
 
+-- A sign-up without an invitation writes nothing once max_live are live
+-- in the deployment or max_per_client are live for its client, so the
+-- bound holds across every replica (ADR-0353, ADR-0030's shape).
+-- name: RecordSignUpAttempt :execrows
+WITH pruned AS (
+    DELETE FROM sign_up_attempts WHERE expires_at <= now()
+)
+INSERT INTO sign_up_attempts (attempt_id, client, expires_at)
+SELECT $1, $2, $3
+WHERE (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint
+  AND (SELECT count(*) FROM sign_up_attempts live WHERE live.client = $2 AND live.expires_at > now()) < sqlc.arg('max_per_client')::bigint;
+
 -- Issuing writes nothing once max_live authorizations are live, which
 -- bounds the write rate an unauthenticated caller can drive on
 -- /auth/device as ADR-0030 bounds /auth/login (ADR-0120). The prune

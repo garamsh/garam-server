@@ -44,12 +44,18 @@ stays by invitation
 A registration that presents an invitation creates the membership it
 names and answers it beside the user; one that presents none creates
 the user and the credential alone. Nothing gates the second, so it
-records a password attempt before it hashes or writes anything and
-keeps it: registrations and failed sign-ins share the
-`MaxLivePasswordAttempts` bound, decided in the statement that writes
-(ADR-0030's shape), and past it a registration answers 429 and creates
-nothing. `platform/internal/api/password.go` (`registerOpen`) carries
-it.
+records a row in `sign_up_attempts`, with the client's address, before
+it hashes or writes anything, and keeps it for ten minutes. The
+statement that writes refuses past `MaxLiveSignUps` for the deployment
+or `MaxSignUpsPerClient` for the address (ADR-0030's shape), and past
+either a registration answers 429 and creates nothing. The table is
+the sign-ups' own, so filling it sheds no password sign-in. The
+client's address is the peer, or, from a peer
+`GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
+address no listed proxy holds; the site's register action carries the
+chain on. `registerOpen` in
+`platform/internal/api/password.go` and `clientAddress` in
+`platform/internal/api/client_address.go` carry it.
 
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the
