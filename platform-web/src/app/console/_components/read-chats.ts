@@ -61,5 +61,11 @@ export async function readChats(
     })),
     next: chats.data.nextPageToken ?? null,
     unread: chats.data.unread,
+    // A read that failed claims no bot is missing.
+    bots:
+      agents?.status !== "ok" ||
+      bots?.status !== "ok" ||
+      agents.data.length > 0 ||
+      bots.data.length > 0,
   };
 }

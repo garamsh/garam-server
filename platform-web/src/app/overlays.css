@@ -1,0 +1,21 @@
+/*
+ * How the design package's dialogs, palette and menu sheet open in the
+ * console (ADR-0358). The package draws their backdrop at a tenth of
+ * black, which leaves the page behind as loud as the dialog; here it
+ * dims, and the window grows from 96% while both fade over 120 ms. The
+ * rules are unlayered, so they win over the package's utilities, and
+ * reduced motion still drops the animation through its global rule.
+ */
+[data-slot="alert-dialog-overlay"],
+[data-slot="dialog-overlay"],
+[data-slot="sheet-overlay"] {
+  background-color: rgb(0 0 0 / 0.32);
+  --tw-duration: 120ms;
+}
+
+[data-slot="alert-dialog-content"],
+[data-slot="dialog-content"] {
+  --tw-duration: 120ms;
+  --tw-enter-scale: 0.96;
+  --tw-exit-scale: 0.96;
+}

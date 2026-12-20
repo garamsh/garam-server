@@ -3,6 +3,7 @@ import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
 import { listConsoleOrgs } from "./console-orgs";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
+import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
 
 /**
@@ -30,6 +31,7 @@ export async function ConsoleShell() {
       <ShellTopBar orgs={list} nickname={nickname} />
       <ShellSidebar orgs={list} nickname={nickname} />
       <TimeZoneSync />
+      <RefreshBehind />
     </>
   );
 }

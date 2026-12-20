@@ -25,6 +25,12 @@ import {
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@garam/design/ui/tooltip";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -367,16 +373,18 @@ function EntryNode({
           <div>
             {sublist === "chat" ? (
               <div className="flex flex-col gap-px py-0.5 pl-4">
-                {entry.action && !hidden.has(entry.action.segment) && (
-                  <IntentLink
-                    href={orgHref(org, entry.action.segment)}
-                    onClick={onNavigate}
-                    className={cn(ROW, "text-muted-foreground")}
-                  >
-                    <Plus aria-hidden className="size-4" />
-                    {t(entry.action.label)}
-                  </IntentLink>
-                )}
+                {entry.action &&
+                  !hidden.has(entry.action.segment) &&
+                  shell?.chats?.bots !== false && (
+                    <IntentLink
+                      href={orgHref(org, entry.action.segment)}
+                      onClick={onNavigate}
+                      className={cn(ROW, "text-muted-foreground")}
+                    >
+                      <Plus aria-hidden className="size-4" />
+                      {t(entry.action.label)}
+                    </IntentLink>
+                  )}
                 <ChatList
                   org={org}
                   chats={shell?.chats}
@@ -509,16 +517,22 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
         <UserMenu nickname={nickname} withName />
         {location.kind === "org" && <PresenceBeat org={location.org} />}
       </div>
-      <Button asChild variant="ghost" size="icon-sm">
-        <IntentLink
-          href="/console/store"
-          onClick={onNavigate}
-          aria-label={t("store.rail")}
-          title={t("store.rail")}
-        >
-          <Store />
-        </IntentLink>
-      </Button>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button asChild variant="ghost" size="icon-sm">
+              <IntentLink
+                href="/console/store"
+                onClick={onNavigate}
+                aria-label={t("store.rail")}
+              >
+                <Store />
+              </IntentLink>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("store.rail")}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <AppSettingsMenu />
     </div>
   );

@@ -25,6 +25,12 @@ import {
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@garam/design/ui/tooltip";
+import {
   logOut,
   readNotifications,
   setNotification,
@@ -150,16 +156,22 @@ export function AppSettingsMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("shell.settings")}
-          title={t("shell.settings")}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
-        >
-          <Settings className="size-4" />
-        </button>
-      </DropdownMenuTrigger>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t("shell.settings")}
+                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+              >
+                <Settings className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("shell.settings")}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <DropdownMenuContent
         className="min-w-56"
         align="end"

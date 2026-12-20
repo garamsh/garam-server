@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { en } from "../en";
-import { translator, type MessageKey } from "../index";
+import { josa, translator, type MessageKey } from "../index";
 import { ko } from "../ko";
 
 // Words that read the same in both languages.
@@ -63,5 +63,44 @@ describe("the message catalogue", () => {
   it("answers a key with no word instead of throwing", () => {
     const missing = "no.such.key" as MessageKey;
     expect(translator("ko")(missing)).toBe("no.such.key");
+  });
+});
+
+describe("a Korean particle after a slot", () => {
+  const t = translator("ko");
+
+  it("takes the form the filled word reads with", () => {
+    expect(
+      t("admin.overview.eventMemberJoined", { who: "민지", role: "소유자" }),
+    ).toBe("민지님이 소유자로 들어왔습니다");
+    expect(
+      t("admin.overview.eventMemberJoined", { who: "민지", role: "구성원" }),
+    ).toBe("민지님이 구성원으로 들어왔습니다");
+    expect(t("admin.overview.partRefused", { subject: "UI Review R2" })).toBe(
+      "UI Review R2를 볼 수 없습니다.",
+    );
+    expect(t("admin.overview.partRefused", { subject: "앱 연결" })).toBe(
+      "앱 연결을 볼 수 없습니다.",
+    );
+  });
+
+  it("reads ㄹ as open before (으)로 and a Latin word by its last sound", () => {
+    expect(josa("서울", "(으)로")).toBe("로");
+    expect(josa("관리자", "(으)로")).toBe("로");
+    expect(josa("app", "을(를)")).toBe("을");
+    expect(josa("codehub", "을(를)")).toBe("를");
+    expect(josa("Room 7", "(으)로")).toBe("로");
+    expect(josa("Room 3", "(으)로")).toBe("으로");
+  });
+
+  it("leaves no particle in both forms anywhere a slot is followed by one", () => {
+    for (const [key, word] of Object.entries(ko)) {
+      if (!/\}(을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로)/.test(word))
+        continue;
+      const values = Object.fromEntries(
+        [...word.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, "가람"]),
+      );
+      expect(t(key as MessageKey, values)).not.toMatch(/\([가-힣]+\)/);
+    }
   });
 });

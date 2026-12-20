@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { Refusal } from "@garam/design/components/refusal";
 import {
@@ -102,9 +102,24 @@ export function ActionDialog<S extends ActionState>({
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
+  // Whether a field holds what the person wrote, and whether the dialog
+  // is asking before throwing it away: Escape and Cancel ask first.
+  const written = useRef(false);
+  const [asking, setAsking] = useState(false);
   const openDialog = (next: boolean) => {
+    if (!next && written.current) {
+      setAsking(true);
+      return;
+    }
+    written.current = false;
+    setAsking(false);
     setOpen(next);
     if (next) onOpen?.();
+  };
+  const discard = () => {
+    written.current = false;
+    setAsking(false);
+    setOpen(false);
   };
   usePageAction(command, () => openDialog(true));
   const [said, setSaid] = useState<string | null>(null);
@@ -112,7 +127,10 @@ export function ActionDialog<S extends ActionState>({
   const answered = (next: S) => {
     onAnswer?.(next);
     const landed = form.done(next);
-    if (landed) setOpen(false);
+    if (landed) {
+      written.current = false;
+      setOpen(false);
+    }
     const text = landed ? (outcome?.(next) ?? null) : null;
     if (area !== undefined && report !== null) {
       if (text !== null) report(area, text);
@@ -127,6 +145,16 @@ export function ActionDialog<S extends ActionState>({
         {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
         <AlertDialogContent
           className="sm:max-w-lg"
+          onOpenAutoFocus={(event) => {
+            // The first field takes focus, not Cancel; a dialog with no
+            // field leaves it on Cancel, the safe answer.
+            const field = (
+              event.currentTarget as HTMLElement
+            ).querySelector<HTMLElement>(FIRST_FIELD);
+            if (field === null) return;
+            event.preventDefault();
+            field.focus();
+          }}
           onCloseAutoFocus={(event) => {
             if (!returnFocus?.current) return;
             event.preventDefault();
@@ -139,6 +167,12 @@ export function ActionDialog<S extends ActionState>({
               form.description ?? (command && <p>{command.consequence}</p>)
             }
             onAnswer={answered}
+            onWrite={() => {
+              written.current = true;
+            }}
+            asking={asking}
+            onKeep={() => setAsking(false)}
+            onDiscard={discard}
           />
         </AlertDialogContent>
       </AlertDialog>
@@ -154,6 +188,10 @@ export function ActionDialog<S extends ActionState>({
     </div>
   );
 }
+
+/** A field the person writes in, which takes focus as the dialog opens. */
+const FIRST_FIELD =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])';
 
 /**
  * The dialog's form. It is mounted only while the dialog is open, so
@@ -174,7 +212,19 @@ function ConfirmForm<S extends ActionState>({
   done,
   dismissLabel,
   onAnswer,
-}: FormProps<S> & { onAnswer: (state: S) => void }) {
+  onWrite,
+  asking,
+  onKeep,
+  onDiscard,
+}: FormProps<S> & {
+  onAnswer: (state: S) => void;
+  /** A field changed: closing now throws away what was written. */
+  onWrite: () => void;
+  /** Whether the dialog is asking before it throws the writing away. */
+  asking: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
   const t = useTranslator();
   const [state, setState] = useState<S>(initialState);
   const [matched, setMatched] = useState(typed === undefined);
@@ -206,7 +256,22 @@ function ConfirmForm<S extends ActionState>({
     !done(state) && state.status === "error" && state.message !== undefined;
 
   return (
-    <form action={formAction} className="flex min-w-0 flex-col gap-4">
+    <form
+      action={formAction}
+      className="flex min-w-0 flex-col gap-4"
+      onInput={(event) => {
+        // The phrase typed to confirm is not writing worth keeping.
+        if (!(event.target as HTMLElement).closest("[data-typed-confirm]"))
+          onWrite();
+      }}
+      onKeyDown={(event) => {
+        // Ctrl+Enter (Cmd+Enter on a Mac) sends the form from any field.
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+        event.preventDefault();
+        if (!(blocked || !matched || pending))
+          event.currentTarget.requestSubmit();
+      }}
+    >
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -225,18 +290,33 @@ function ConfirmForm<S extends ActionState>({
       ) : (
         refused && <Refusal>{state.message}</Refusal>
       )}
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>
-          {dismissLabel ?? t("shared.cancel")}
-        </AlertDialogCancel>
-        <Button
-          type="submit"
-          variant={destructive ? "destructive" : "default"}
-          disabled={blocked || !matched || pending}
+      {asking ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end"
         >
-          {pending ? pendingLabel : label}
-        </Button>
-      </AlertDialogFooter>
+          <p className="text-sm sm:mr-auto">{t("shared.discardAsk")}</p>
+          <Button type="button" variant="outline" onClick={onKeep}>
+            {t("shared.keepWriting")}
+          </Button>
+          <Button type="button" variant="destructive" onClick={onDiscard}>
+            {t("shared.discard")}
+          </Button>
+        </div>
+      ) : (
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>
+            {dismissLabel ?? t("shared.cancel")}
+          </AlertDialogCancel>
+          <Button
+            type="submit"
+            variant={destructive ? "destructive" : "default"}
+            disabled={blocked || !matched || pending}
+          >
+            {pending ? pendingLabel : label}
+          </Button>
+        </AlertDialogFooter>
+      )}
     </form>
   );
 }

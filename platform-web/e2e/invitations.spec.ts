@@ -19,9 +19,11 @@ test.describe("organization mutations", () => {
     await page.getByRole("button", { name: "Create organization" }).click();
 
     // The backend assigns the org slug, so only the shape is asserted.
-    await expect(page).toHaveURL(/\/console\/orgs\/[0-9a-f]+$/);
+    // A new organization holds nothing for today, so it opens on Chat
+    // (ADR-0358).
+    await expect(page).toHaveURL(/\/console\/orgs\/[0-9a-f]+\/chat$/);
     await expect(
-      page.getByRole("heading", { name, exact: true }),
+      page.getByRole("button", { name: `${name}, switch organization` }),
     ).toBeVisible();
 
     await page.goto("/console/orgs");
@@ -60,7 +62,10 @@ test.describe("organization mutations", () => {
       .getByRole("button", { name: `Join ${signedIn.orgName}`, exact: true })
       .click();
 
-    await expect(inviteePage).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    // Nothing is the new member's today yet, so they land on Chat.
+    await expect(inviteePage).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/chat`,
+    );
 
     // The link works once: opened again, it says so and offers nothing
     // to press.

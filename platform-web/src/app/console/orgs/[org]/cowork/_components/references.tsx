@@ -57,7 +57,7 @@ export function BodyText({
   people: readonly CoworkPerson[];
 }) {
   return (
-    <div className="overflow-x-auto text-sm">
+    <div className="overflow-x-auto text-[0.90625rem] leading-[1.65]">
       <Markdown text={body} chip={chipOf(org, nodes, people)} />
     </div>
   );

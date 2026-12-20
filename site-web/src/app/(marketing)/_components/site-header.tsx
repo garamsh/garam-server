@@ -3,7 +3,12 @@ import Link from "next/link";
 import { BrandMark } from "@garam/design/components/brand-mark";
 import { Button } from "@garam/design/ui/button";
 
-/** The public pages' sticky bar: the brand and the ways in. */
+/**
+ * The public pages' sticky bar: the brand and the ways in. Sign in is
+ * the one way to the console for someone not signed in, so it is not
+ * offered again as "Open the console" (ADR-0358); a link is 40px tall
+ * on a phone.
+ */
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
@@ -14,7 +19,7 @@ export function SiteHeader() {
             asChild
             variant="ghost"
             size="sm"
-            className="pointer-coarse:h-10"
+            className="max-sm:h-10 pointer-coarse:h-10"
           >
             <Link href="/download">Download</Link>
           </Button>
@@ -22,23 +27,9 @@ export function SiteHeader() {
             asChild
             variant="ghost"
             size="sm"
-            className="pointer-coarse:h-10"
+            className="max-sm:h-10 pointer-coarse:h-10"
           >
             <Link href="/login">Sign in</Link>
-          </Button>
-          {/* A document navigation: `/console` is the console's origin
-              (ADR-0131), which this app redirects to. Three actions do
-              not fit 390px beside the brand, and Sign in reaches the
-              console too, so a phone shows the other two. Every action
-              here is quiet: the page's own button is the one that
-              stands out. */}
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="max-sm:hidden pointer-coarse:h-10"
-          >
-            <a href="/console">Open the console</a>
           </Button>
         </div>
       </div>

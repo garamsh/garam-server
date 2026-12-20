@@ -61,9 +61,10 @@ describe("organizations page", () => {
     expect(screen.getByText("Join an organization")).toBeInTheDocument();
     // One way to create, in the card rather than also in the header.
     expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(
-      screen.getByRole("link", { name: "New organization" }),
-    ).toHaveAttribute("href", "/console/orgs/new");
+    expect(screen.getByRole("link", { name: "Create" })).toHaveAttribute(
+      "href",
+      "/console/orgs/new",
+    );
     expect(screen.getByLabelText("Invitation link")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument();
   });

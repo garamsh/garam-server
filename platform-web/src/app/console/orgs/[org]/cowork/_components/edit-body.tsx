@@ -119,7 +119,7 @@ export function EditBody({
       open={open}
       onOpenChange={setOpen}
       trigger={<Button disabled={!hydrated}>{t("cowork.edit")}</Button>}
-      title={name}
+      title={t("cowork.editTitle", { name })}
       action={changeCoworkBody}
       initialState={idle}
       fields={{ org, id, version }}

@@ -44,9 +44,9 @@ export type ShellEntry = {
  * The organization's menu (ADR-0354): the desktop app's four first,
  * Chat, Inbox, Cowork and Bots, then Products and People apart below
  * them, and Admin at the bottom, each with its icon from mockup 14's
- * Lucide board. The web keeps no Inbox of its own: the entry opens the
- * organization's first page, whose first box is what waits on the
- * caller.
+ * Lucide board. The web's Inbox is the mail the organization sent its
+ * members (ADR-0358); the organization's first page, its today, belongs
+ * to no entry.
  */
 export const SHELL_MENU: readonly ShellEntry[] = [
   {
@@ -61,8 +61,8 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     id: "inbox",
     label: "shell.menu.inbox",
     icon: Inbox,
-    home: "",
-    items: [{ label: "shell.menu.inbox", segment: "" }],
+    home: "mail",
+    items: [{ label: "shell.menu.inbox", segment: "mail" }],
   },
   {
     id: "cowork",
@@ -92,10 +92,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     label: "shell.menu.people",
     icon: Users,
     home: "people",
-    items: [
-      { label: "shell.menu.people", segment: "people" },
-      { label: "shell.mail.mail", segment: "mail" },
-    ],
+    items: [{ label: "shell.menu.people", segment: "people" }],
   },
   {
     id: "admin",
@@ -106,7 +103,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     items: [
       { label: "shell.admin.overview", segment: "overview" },
       { label: "shell.admin.members", segment: "members" },
-      { label: "shell.admin.bots", segment: "registered-bots" },
+      { label: "shell.admin.registeredBots", segment: "registered-bots" },
       {
         label: "shell.admin.settings",
         segment: "settings",

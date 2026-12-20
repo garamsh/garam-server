@@ -215,7 +215,9 @@ describe("command palette", () => {
     expect(dialog).toHaveTextContent("시스템 테마 사용");
     expect(dialog).toHaveTextContent(/↵\s*열기/);
     expect(dialog).not.toHaveTextContent("Go to");
-    expect(screen.getByPlaceholderText("구성원, 봇, 그룹 찾기…")).toBeVisible();
+    expect(
+      screen.getByPlaceholderText("구성원, 봇, 그룹, Cowork 항목 찾기…"),
+    ).toBeVisible();
   });
 
   it("switches organization", async () => {
@@ -236,7 +238,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups and leads" }),
+      screen.queryByRole("option", { name: "Groups" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Acme" })).toBeInTheDocument();
   });
@@ -249,7 +251,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups and leads" }),
+      screen.queryByRole("option", { name: "Groups" }),
     ).not.toBeInTheDocument();
   });
 
@@ -397,9 +399,7 @@ describe("command palette", () => {
       screen.queryByRole("option", { name: "Permissions" }),
     ).not.toBeInTheDocument();
     // Control: a section the server allows is still offered.
-    expect(
-      screen.getByRole("option", { name: "Groups and leads" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Groups" })).toBeInTheDocument();
   });
 
   it("opens on . with the page's actions alone, each with its consequence", async () => {

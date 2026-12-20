@@ -26,7 +26,7 @@ describe("TypedConfirm", () => {
       </LocaleProvider>,
     );
     expect(screen.getByText(/확인하려면/)).toHaveTextContent(
-      "확인하려면 acme을(를) 입력하세요",
+      "확인하려면 acme를 입력하세요",
     );
   });
 
@@ -75,7 +75,7 @@ describe("shared components in Korean", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByText("그룹을(를) 볼 수 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("그룹을 볼 수 없습니다")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "acme의 식별자 복사: grn:acme" }),
     ).toBeInTheDocument();

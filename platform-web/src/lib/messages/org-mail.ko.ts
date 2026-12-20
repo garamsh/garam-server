@@ -4,8 +4,8 @@
 import type { orgMailEn } from "./org-mail.en";
 
 export const orgMailKo: Record<keyof typeof orgMailEn, string> = {
-  "orgMail.title": "모두에게 온 메일",
-  "orgMail.pageTitle": "모두에게 온 메일 — garam",
+  "orgMail.title": "수신함",
+  "orgMail.pageTitle": "수신함 — garam",
   "orgMail.older": "이전 메일 보기",
   "orgMail.newest": "최신 메일로 돌아가기",
   "orgMail.pages": "메일 페이지",

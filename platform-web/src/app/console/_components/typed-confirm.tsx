@@ -32,7 +32,7 @@ export function TypedConfirm({
     "\uE000",
   );
   return (
-    <div className="flex flex-col gap-2">
+    <div data-typed-confirm className="flex flex-col gap-2">
       <Label htmlFor={id}>
         {/* One span, so the label's gap does not split the sentence
             around the phrase; the phrase keeps its spaces as stored,

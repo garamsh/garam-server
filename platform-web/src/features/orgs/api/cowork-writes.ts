@@ -68,10 +68,9 @@ const Draft = z.object({
 const Created = z.object({ id: z.string().min(1) });
 
 /**
- * Makes a node in a drawer, of the type picked (ADR-0287). A new page
- * opens on its own page with its body being written (ADR-0354), since
- * writing it is what comes next; every other type stays where it was
- * made.
+ * Makes a node in a drawer, of the type picked (ADR-0287), and opens
+ * it on its own page as the desktop does (ADR-0358): a page with its
+ * body being written (ADR-0354), since writing it is what comes next.
  */
 export async function createCoworkNode(
   _state: RegistrationState,
@@ -98,12 +97,11 @@ export async function createCoworkNode(
     return refusal(error);
   }
   revalidatePath(`/console/orgs/${org}/cowork`, "layout");
-  if (draft.type === "page") {
-    redirect(
-      `/console/orgs/${org}/cowork/${encodeURIComponent(created.id)}?edit`,
-    );
-  }
-  return { status: "done" };
+  // What was made opens, as the desktop opens it (ADR-0358); a page
+  // opens with its body being written.
+  redirect(
+    `/console/orgs/${org}/cowork/${encodeURIComponent(created.id)}${draft.type === "page" ? "?edit" : ""}`,
+  );
 }
 
 const Rename = z.object({

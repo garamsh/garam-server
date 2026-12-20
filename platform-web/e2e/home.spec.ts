@@ -1,4 +1,4 @@
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 import { axeViolations, expectHydrated, useTheme } from "./axe";
 import { expect, holdSession, test } from "./fixtures";
@@ -14,22 +14,55 @@ async function signInAs(
   await holdSession(context, baseURL, token);
 }
 
+/**
+ * Makes a to-do the caller holds, through Cowork's own dialog: the
+ * sidebar's New, a name, the To-do kind, and Ctrl+Enter, which opens
+ * what it made.
+ */
+async function addTodo(page: Page, org: string, orgName: string, name: string) {
+  await page.goto(`/console/orgs/${org}/cowork`);
+  await expectHydrated(page);
+  await page
+    .getByRole("region", { name: orgName, exact: true })
+    .getByRole("button", { name: "New", exact: true })
+    .click();
+  const dialog = page.getByRole("alertdialog", { name: `Add to ${orgName}` });
+  // The dialog opens on its first field (ADR-0358).
+  await expect(dialog.getByLabel("Name")).toBeFocused();
+  await page.keyboard.type(name);
+  await dialog.getByRole("radio", { name: /^To-do/ }).click();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page).toHaveURL(new RegExp(`/console/orgs/${org}/cowork/.+`));
+}
+
 test.describe("Home", () => {
-  test("leads from a bot's card to the bot", async ({ page, signedIn }) => {
+  test("opens on Chat when nothing is the caller's today", async ({
+    page,
+    signedIn,
+  }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    // The owner is in no team, so no groups part is shown.
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+  });
+
+  test("leads from the caller's to-do to the to-do", async ({
+    page,
+    signedIn,
+  }) => {
+    const name = `Ship ${signedIn.orgSlug}`;
+    await addTodo(page, signedIn.orgSlug, signedIn.orgName, name);
+    const item = page.url();
+
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expect(
-      page.getByRole("region", { name: /^Your groups/ }),
-    ).toBeHidden();
-    const bots = page.getByRole("region", { name: /^Bots/ });
-    await bots
-      .getByRole("link", { name: new RegExp(signedIn.agentIdentifier) })
+      page.getByRole("heading", { name: signedIn.orgName, exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("list", { name: "Today" })
+      .getByRole("link", { name: new RegExp(name) })
       .click();
 
-    await expect(page).toHaveURL(
-      `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
-    );
+    await expect(page).toHaveURL(item);
   });
 
   test("leaves out of a member's menu what no policy lets them read", async ({
@@ -69,9 +102,15 @@ test.describe("Home", () => {
 
   for (const theme of ["light", "dark"] as const) {
     test(`passes axe in the ${theme} theme`, async ({ page, signedIn }) => {
+      await addTodo(
+        page,
+        signedIn.orgSlug,
+        signedIn.orgName,
+        `Ship ${signedIn.orgSlug}`,
+      );
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      await expect(page.getByRole("region", { name: /^Bots/ })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Today" })).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

@@ -114,7 +114,9 @@ export function DetailPage({
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {mark}
-            <h1 className="truncate text-2xl tracking-tight">{name}</h1>
+            <h1 className="truncate text-[1.75rem] leading-tight font-bold tracking-[-0.025em]">
+              {name}
+            </h1>
             {status}
           </div>
           {id !== undefined && idLabel !== undefined && (

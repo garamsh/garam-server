@@ -446,9 +446,7 @@ describe("the organization's Cowork", () => {
       },
     );
 
-    expect(
-      screen.getByText("이 서랍은 아직 비어 있습니다."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("아직 비어 있습니다")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "첫 항목 만들기" }),
     ).toBeInTheDocument();
@@ -490,9 +488,7 @@ describe("the organization's Cowork", () => {
     expect(
       screen.getByText("You can't view this organization's Cowork"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Nothing in this drawer yet."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet")).not.toBeInTheDocument();
   });
 });
 
@@ -544,8 +540,11 @@ describe("the Cowork layout", () => {
       "href",
       "/console/orgs/acme/cowork/n-trash",
     );
-    expect(screen.getByText("Bot memory")).toBeVisible();
-    expect(screen.queryByRole("link", { name: /Bot memory/ })).toBeNull();
+    // The bots' memory opens as the trash does, and is not a dead row.
+    expect(screen.getByRole("link", { name: "Bot memory" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/cowork/n-memory",
+    );
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     // Documents is no section: its documents are pages here (ADR-0300).
     expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
@@ -840,7 +839,7 @@ describe("a new page", () => {
     ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/cowork/n-new?edit");
   });
 
-  it("leaves every other type where it was made", async () => {
+  it("opens every other type on its own page, as the desktop does", async () => {
     server.use(
       http.post(`${API_URL}/v1/orgs/acme/cowork/nodes`, () =>
         HttpResponse.json(MADE, { status: 201 }),
@@ -849,7 +848,7 @@ describe("a new page", () => {
 
     await expect(
       createCoworkNode({ status: "idle" }, draft("drawer")),
-    ).resolves.toEqual({ status: "done" });
+    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/cowork/n-new");
   });
 
   it("opens the writing dialog on arrival and drops ?edit from the address", async () => {

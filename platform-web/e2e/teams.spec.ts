@@ -80,7 +80,7 @@ test.describe("teams", () => {
       .getByRole("list", { name: "Menu" })
       .getByRole("link", { name: "Inbox", exact: true })
       .click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/mail`);
   });
 
   test("holds a person and an agent, and removing one touches nothing else", async ({
