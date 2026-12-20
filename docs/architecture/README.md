@@ -2725,7 +2725,7 @@ ADRs:
   address read through the proxies the api trusts, and the login page
   links to `/register`; supersedes 0041's invitation-only registration;
   accepted (garam#3189)
-- [0354](./adr/0354-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+- [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   — every Cowork node is a page under a parent, any depth; a parent
   defines its children's properties beside seven built-in ones, and a
   table, board or calendar of them is filtered and sorted in the

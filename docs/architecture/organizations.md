@@ -297,7 +297,7 @@ its ID, authors, times and versions, and their tables and operations
 went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
 
 Proposed and not built:
-[ADR-0354](./adr/0354-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+[ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
 would make every node a page under a parent with no depth limit, its
 properties defined on the parent and its children shown as a table, a
 board and a calendar filtered in the server's memory; seal every page

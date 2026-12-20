@@ -1,4 +1,4 @@
-# ADR 0354: Every Cowork node is a page whose properties make it an item, sealed under a key of its own, and a view filters a page's children after the server opens them
+# ADR 0356: Every Cowork node is a page whose properties make it an item, sealed under a key of its own, and a view filters a page's children after the server opens them
 
 > Status: proposed
 > Date: 2026-12-21
