@@ -47,7 +47,6 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.member.accessMembers": "이 조직의 구성원 보기",
   "people.member.accessInvite": "구성원 초대",
   "people.member.title": "멤버",
-  "people.member.description": "이 조직의 멤버입니다.",
   "people.member.subject": "이 멤버",
   "people.member.membersSubject": "이 조직의 멤버",
   "people.member.leave": "이 조직 떠나기",

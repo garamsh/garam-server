@@ -66,17 +66,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         {t("agentPage.list.newBot")}
       </InactiveButton>
     ) : (
-      <div className="flex flex-wrap gap-2">
-        {/* An organization's own bot, declared on its cluster (#37). */}
-        <Button asChild variant="outline">
-          <Link href={orgHref(org, "agents/declare")}>{t("orgBots.open")}</Link>
-        </Button>
-        <Button asChild>
-          <Link href={orgHref(org, "agents/new")}>
-            {t("agentPage.list.newBot")}
-          </Link>
-        </Button>
-      </div>
+      // One button (ADR-0354): New bot asks what the organization's
+      // setup leaves open.
+      <Button asChild>
+        <Link href={orgHref(org, "agents/new")}>
+          {t("agentPage.list.newBot")}
+        </Link>
+      </Button>
     );
 
   if (

@@ -33,7 +33,6 @@ import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
 import { Section } from "../../../_components/section";
-import { homeLede, type LedeLink, type LedePart } from "./_components/lede";
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -109,9 +108,10 @@ function catalog<T>(read: Part<T[]>): Catalog<T> {
 
 /**
  * Home: the organization as the person signed in meets it (ADR-0113).
- * It opens with a sentence generated from what follows, then what is
- * waiting on them, their teams with who is in each, and the agents they
- * can read that are failing. Only what the browser API serves is shown:
+ * A new organization's next steps come first, then what is waiting on
+ * them, their teams with who is in each, and the agents they can read
+ * that are failing; a part with nothing in it is left out rather than
+ * said empty, and no sentence repeats them above (ADR-0354). Only what the browser API serves is shown:
  * nothing waits on anyone until garam has work items, and no activity
  * is invented where garam records none. The organization is read for
  * itself, so one the caller cannot read answers 404 (ADR-0011).
@@ -184,133 +184,98 @@ export default async function HomePage({ params }: Params) {
       : []),
   ];
 
-  const lede = homeLede(t, {
-    teams:
-      teams.status === "ok"
-        ? teams.data.map((team) => ({
-            text: team.group.name,
-            href: href(`teams/${team.slug}`),
-          }))
-        : null,
-    attention:
-      agents.status === "ok"
-        ? attention.map((item) => ({ text: item.name, href: item.href }))
-        : null,
-  });
+  const groupsShown = teams.status !== "ok" || teams.data.length > 0;
+  const lookShown = agents.status !== "ok" || attention.length > 0;
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title={org.data.name} description={<Lede parts={lede} />} />
+      <PageHeader title={org.data.name} />
+
+      {firstSteps.length > 0 && (
+        <section
+          aria-labelledby="start-title"
+          className="flex flex-col gap-3 rounded-xl border bg-card p-5"
+        >
+          <h2 id="start-title" className="text-base font-semibold">
+            {t("home.start.lead")}
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {firstSteps.map((step, index) => (
+              <Button
+                key={step.href}
+                asChild
+                variant={index === 0 ? "default" : "outline"}
+              >
+                <Link href={step.href}>{step.label}</Link>
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <Section title={t("home.needs.title")} count={0} region>
-        <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
-          <p className="text-muted-foreground">
-            {firstSteps.length > 0
-              ? t("home.start.lead")
-              : t("home.needs.empty")}
-          </p>
-          {firstSteps.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {firstSteps.map((step, index) => (
-                <Button
-                  key={step.href}
-                  asChild
-                  variant={index === 0 ? "default" : "outline"}
-                >
-                  <Link href={step.href}>{step.label}</Link>
-                </Button>
+        <p className="text-muted-foreground">{t("home.needs.empty")}</p>
+      </Section>
+
+      {groupsShown && (
+        <Section
+          title={t("home.groups.title")}
+          count={teams.status === "ok" ? teams.data.length : undefined}
+          region
+        >
+          {teams.status === "unreachable" ? (
+            <ApiUnreachable subject={t("home.groups.subject")} />
+          ) : teams.status === "forbidden" ? (
+            <RefusedRead subject={t("home.groups.refused")} />
+          ) : (
+            <ul className="grid gap-4 lg:grid-cols-2">
+              {teams.data.map((team) => (
+                <li key={team.slug} className="flex">
+                  <TeamCard t={t} org={slug} team={team} me={me} />
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
-      </Section>
-
-      <Section
-        title={t("home.groups.title")}
-        count={teams.status === "ok" ? teams.data.length : undefined}
-        region
-      >
-        {teams.status === "unreachable" ? (
-          <ApiUnreachable subject={t("home.groups.subject")} />
-        ) : teams.status === "forbidden" ? (
-          <RefusedRead subject={t("home.groups.refused")} />
-        ) : teams.data.length === 0 ? (
-          <p className="text-muted-foreground">{t("home.groups.none")}</p>
-        ) : (
-          <ul className="grid gap-4 lg:grid-cols-2">
-            {teams.data.map((team) => (
-              <li key={team.slug} className="flex">
-                <TeamCard t={t} org={slug} team={team} me={me} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section
-        title={t("home.look.title")}
-        description={t("home.look.description")}
-        count={agents.status === "ok" ? attention.length : undefined}
-        region
-      >
-        {agents.status !== "ok" ? (
-          <RefusedRead subject={t("home.look.refused")} />
-        ) : attention.length === 0 ? (
-          <p className="text-muted-foreground">{t("home.look.none")}</p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-xl border">
-            {attention.map((item) => (
-              <li
-                key={item.href}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
-              >
-                <MemberMark kind="agent" name={item.name} />
-                <Link
-                  href={item.href}
-                  className="font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {item.name}
-                </Link>
-                <span className="text-muted-foreground">
-                  {t("home.look.agent")}
-                </span>
-                <span className="flex flex-wrap gap-x-3 sm:ml-auto">
-                  {item.states.map((state) => (
-                    <StatusDot key={state.label} {...state} />
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-    </div>
-  );
-}
-
-/** The generated lede, its names linked. */
-function Lede({ parts }: { parts: readonly LedePart[] }) {
-  return (
-    <>
-      {parts.map((part, index) =>
-        typeof part === "string" ? (
-          part
-        ) : (
-          <LedeAnchor key={index} link={part} />
-        ),
+        </Section>
       )}
-    </>
-  );
-}
 
-function LedeAnchor({ link }: { link: LedeLink }) {
-  return (
-    <Link
-      href={link.href}
-      className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      {link.text}
-    </Link>
+      {lookShown && (
+        <Section
+          title={t("home.look.title")}
+          count={agents.status === "ok" ? attention.length : undefined}
+          region
+        >
+          {agents.status !== "ok" ? (
+            <RefusedRead subject={t("home.look.refused")} />
+          ) : (
+            <ul className="flex flex-col divide-y rounded-xl border">
+              {attention.map((item) => (
+                <li
+                  key={item.href}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
+                >
+                  <MemberMark kind="agent" name={item.name} />
+                  <Link
+                    href={item.href}
+                    className="font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    {item.name}
+                  </Link>
+                  <span className="text-muted-foreground">
+                    {t("home.look.agent")}
+                  </span>
+                  <span className="flex flex-wrap gap-x-3 sm:ml-auto">
+                    {item.states.map((state) => (
+                      <StatusDot key={state.label} {...state} />
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
+    </div>
   );
 }
 

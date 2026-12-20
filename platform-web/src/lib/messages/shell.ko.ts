@@ -24,6 +24,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.sessions": "세션",
   "shell.signOut": "로그아웃",
   "shell.menu.chat": "채팅",
+  "shell.menu.inbox": "수신함",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "봇",

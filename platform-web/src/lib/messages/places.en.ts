@@ -2,18 +2,12 @@
 // keys and the connect wizards, in English. Merged into `en` in en.ts.
 export const placesEn = {
   "places.pageTitle": "Places — garam",
-  "places.description": "Where bots run: your clusters and apps.",
   "places.subject": "this organization's places",
   "places.clustersSubject": "this organization's clusters",
   "places.appsSubject": "this organization's app places",
   "places.register": "Register a cluster",
-  "places.none.title": "No cluster is registered",
-  "places.none.body":
-    "This organization's bots have nowhere to run until you register a cluster it operates.",
-  "places.none.withConnector":
-    "Create an instance of garam-bot connector, then install its chart on the cluster with the token and values garam shows.",
-  "places.none.withoutConnector":
-    "Install garam-bot connector from Apps, create an instance of it, then install its chart on the cluster with the token and values garam shows.",
+  "places.none.title": "No cluster yet",
+  "places.none.body": "Bots run on a cluster you register.",
   "places.table": "Places",
   "places.search": "Search places",
   "places.empty": "No places yet",

@@ -1,6 +1,8 @@
 # ADR 0292: A space's menu is Chat, Inbox, Cowork and Bots for the person and Cowork, Products, Bots and People for an organization, with icons from one Lucide set
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0354](./0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)
+> (the web organization's menu entries and order, and Chat's place in it)
 > Date: 2026-12-13
 
 Drafted for #2879, under #2460 and the owner's mockup 14 (screens `01`

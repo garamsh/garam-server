@@ -25,11 +25,6 @@ export const chatEn = {
   "chat.older": "Earlier messages",
   "chat.latest": "Back to the latest",
   "chat.moreChats": "More chats",
-  "chat.dock": "Chats",
-  "chat.search": "Search chats",
-  "chat.searching": "Reading the rest of your chats…",
-  "chat.noMatch": "No chats match.",
-  "chat.allChats": "All chats",
   "chat.listUnavailable": "The chats could not be read.",
   "chat.moreFailed": "More chats could not be read.",
   "chat.closed":

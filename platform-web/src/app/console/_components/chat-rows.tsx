@@ -34,7 +34,6 @@ export function ChatRow({
   onNavigate?: () => void;
   className?: string;
 }) {
-  const t = useTranslator();
   return (
     <li>
       <IntentLink
@@ -61,14 +60,7 @@ export function ChatRow({
             </span>
           )}
         </span>
-        {chat.unread > 0 && (
-          <span
-            aria-label={t("chat.unread", { count: chat.unread })}
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
-          >
-            {chat.unread}
-          </span>
-        )}
+        <UnreadBadge count={chat.unread} />
       </IntentLink>
     </li>
   );
@@ -124,5 +116,19 @@ export function ChatSections({
         </section>
       ))}
     </>
+  );
+}
+
+/** How many messages wait unread, said as a badge; nothing at zero. */
+export function UnreadBadge({ count }: { count: number }) {
+  const t = useTranslator();
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-label={t("chat.unread", { count })}
+      className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
+    >
+      {count}
+    </span>
   );
 }

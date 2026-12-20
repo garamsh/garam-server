@@ -23,6 +23,7 @@ export const shellEn = {
   "shell.sessions": "Sessions",
   "shell.signOut": "Sign out",
   "shell.menu.chat": "Chat",
+  "shell.menu.inbox": "Inbox",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "Bots",

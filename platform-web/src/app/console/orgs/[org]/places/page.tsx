@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -23,6 +24,7 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
+import { CreateInstanceDialog } from "../apps/[app]/_components/create-instance-dialog";
 import { ConnectOperatorDialog } from "./_components/connect-operator-dialog";
 import { pairOperators } from "./_components/operator-pairs";
 import {
@@ -143,7 +145,6 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   const [{ org }, { connect }] = await Promise.all([params, searchParams]);
   const t = translator(await readLocale());
   const title = t("nav.places");
-  const description = t("places.description");
   const [organization, operators, hosted, apps, agents, permissions] =
     await Promise.all([
       getOrg(org),
@@ -154,6 +155,10 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       checkPermissions(org, {
         register: { action: "iam:operator.register" },
         readReports: { action: "iam:operator.read" },
+        createInstance: {
+          action: "iam:instance.register",
+          resource: { type: "installation", id: CONNECTOR },
+        },
       }),
     ]);
 
@@ -164,21 +169,34 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     row.manager && !row.controlService ? [row.manager] : [],
   );
 
-  const registerCluster = (
-    <Button asChild>
-      <Link href={orgHref(org, apps.connector ? `apps/${CONNECTOR}` : "apps")}>
-        {t("places.register")}
-      </Link>
-    </Button>
-  );
+  // One way to add a cluster (ADR-0354): a name, and the connector's
+  // new instance shows the token its chart installs with. Where the
+  // connector is not installed yet, the same button leads to its page,
+  // which installs it first. The older Operator registration opens
+  // only from the link a cluster's own setup sends a person to.
   const actions = (
     <>
-      {registerCluster}
-      {permissions.get("register") !== "denied" && (
+      {apps.connector && permissions.get("createInstance") !== "denied" ? (
+        <CreateInstanceDialog
+          org={org}
+          installation={CONNECTOR}
+          label="places.register"
+          nameOnly
+        />
+      ) : (
+        <Button asChild>
+          <Link href={orgHref(org, `apps/${CONNECTOR}`)}>
+            <Plus />
+            {t("places.register")}
+          </Link>
+        </Button>
+      )}
+      {connect !== undefined && permissions.get("register") !== "denied" && (
         <ConnectOperatorDialog
           org={org}
           managers={openManagers}
-          defaultOpen={connect !== undefined}
+          defaultOpen
+          trigger={false}
           defaultManager={
             openManagers.find((manager) => manager.identifier === connect)?.grn
           }
@@ -189,7 +207,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
 
   if (organization.status === "unreachable") {
     return (
-      <ListPage title={title} description={description} primaryAction={actions}>
+      <ListPage title={title} primaryAction={actions}>
         <ApiUnreachable subject={t("places.subject")} />
       </ListPage>
     );
@@ -226,7 +244,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   return (
     <ListPage
       title={title}
-      description={description}
+
       count={complete ? places.length : undefined}
       primaryAction={actions}
     >
@@ -240,10 +258,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       {/* Only a whole list says none is registered. */}
       {none && (
         <Banner tone="info" title={t("places.none.title")}>
-          {t("places.none.body")}{" "}
-          {apps.connector
-            ? t("places.none.withConnector")
-            : t("places.none.withoutConnector")}
+          {t("places.none.body")}
         </Banner>
       )}
       {/* An empty table beside an unread list would claim there is none. */}

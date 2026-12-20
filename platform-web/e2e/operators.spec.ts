@@ -108,12 +108,8 @@ test.describe("operators", () => {
       }
       await route.continue();
     });
-    await page.goto(operators);
+    await page.goto(`${operators}?connect`);
     await expectHydrated(page);
-
-    await page
-      .getByRole("button", { name: "Connect a cluster", exact: true })
-      .click();
     const dialog = page.getByRole("dialog", { name: "Connect a cluster" });
     await dialog
       .getByRole("textbox", { name: "Cluster manager identifier" })
@@ -146,11 +142,8 @@ test.describe("operators", () => {
   }) => {
     const operators = `/console/orgs/${signedIn.orgSlug}/places`;
     const connect = async () => {
-      await page.goto(operators);
+      await page.goto(`${operators}?connect`);
       await expectHydrated(page);
-      await page
-        .getByRole("button", { name: "Connect a cluster", exact: true })
-        .click();
       return page.getByRole("dialog", { name: "Connect a cluster" });
     };
 
@@ -223,9 +216,9 @@ test.describe("operators", () => {
     await expectHydrated(page);
     expect(await axeViolations(page)).toEqual([]);
 
-    await page
-      .getByRole("button", { name: "Connect a cluster", exact: true })
-      .click();
+    await page.goto(`${operators}?connect`);
+
+    await expectHydrated(page);
     const dialog = page.getByRole("dialog", { name: "Connect a cluster" });
     const identifier = dialog.getByRole("textbox", {
       name: "Cluster manager identifier",
@@ -383,11 +376,8 @@ test.describe("operators", () => {
 
     // An operator is deleted by its dialog once its identifier is
     // typed.
-    await page.goto(operators);
+    await page.goto(`${operators}?connect`);
     await expectHydrated(page);
-    await page
-      .getByRole("button", { name: "Connect a cluster", exact: true })
-      .click();
     const register = page.getByRole("dialog", { name: "Connect a cluster" });
     await register
       .getByRole("textbox", { name: "Cluster manager identifier" })
@@ -564,21 +554,21 @@ test.describe("operators", () => {
     const operators = `/console/orgs/${signedIn.orgSlug}/places`;
 
     // The control: the owner is offered connecting on the same page.
-    await page.goto(operators);
+    await page.goto(`${operators}?connect`);
     await expect(
-      page.getByRole("button", { name: "Connect a cluster", exact: true }),
+      page.getByRole("dialog", { name: "Connect a cluster" }),
     ).toBeVisible();
 
     const member = await seedMember(signedIn);
     await context.clearCookies();
     await holdSession(context, baseURL, member.sessionToken);
 
-    await page.goto(operators);
+    await page.goto(`${operators}?connect`);
     await expect(
       page.getByRole("link", { name: signedIn.operatorName, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Connect a cluster", exact: true }),
+      page.getByRole("dialog", { name: "Connect a cluster" }),
     ).toBeHidden();
 
     await page.goto(`${operators}/${signedIn.operatorIdentifier}?tab=settings`);

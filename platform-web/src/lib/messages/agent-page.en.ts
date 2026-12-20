@@ -45,6 +45,8 @@ export const agentPageEn = {
   "agentPage.pageTitle": "Bot — garam",
   "agentPage.new.pageTitle": "New bot — garam",
   "agentPage.new.title": "New bot",
+  "agentPage.new.onPc": "Make your first bot on your PC",
+  "agentPage.new.download": "Download the app",
   "agentPage.new.subject": "what a new bot starts from",
   "agentPage.new.templates": "Templates",
   "agentPage.new.stepService": "Control service",
@@ -126,6 +128,4 @@ export const agentPageEn = {
   "agentPage.tpl.facts.reference": "reference {ref}",
   "agentPage.tpl.facts.embedding": "Embedding",
   "agentPage.tpl.facts.none": "None",
-  "agentPage.declare.pageTitle": "Declare a bot — garam",
-  "agentPage.declare.subject": "where a bot can be placed",
 } as const;

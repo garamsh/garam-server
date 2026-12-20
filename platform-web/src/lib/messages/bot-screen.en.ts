@@ -3,7 +3,7 @@
 export const botScreenEn = {
   "botScreen.title": "Screen",
   "botScreen.description":
-    "See the screen of this bot's workspace, which its display plugin provides. It opens to watch only; choose Operate to send your keyboard and mouse. Who may watch and who may operate are the same as for a port preview.",
+    "The screen of this bot's workspace. It opens to watch; choose Operate to use it.",
   "botScreen.workspace": "Workspace",
   "botScreen.show": "View screen",
   "botScreen.operate": "Operate",

@@ -9,26 +9,33 @@ import {
 } from "@/app/console/_components/shell-menu";
 
 describe("the organization's menu", () => {
-  it("lists Cowork, Products, Bots, People and Admin in that order", () => {
+  it("lists the desktop's four first, then Products, People and Admin", () => {
+    expect(SHELL_MENU.map((entry) => entry.id)).toEqual([
+      "chat",
+      "inbox",
+      "cowork",
+      "bots",
+      "products",
+      "people",
+      "admin",
+    ]);
     expect(
-      SHELL_MENU.filter((entry) => !entry.unlisted).map((entry) => entry.id),
-    ).toEqual(["cowork", "products", "bots", "people", "admin"]);
+      SHELL_MENU.filter((entry) => entry.apart).map((entry) => entry.id),
+    ).toEqual(["products"]);
   });
 
-  it("lists no Chat, whose column still stands, and no Documents", () => {
-    expect(
-      SHELL_MENU.filter((entry) => entry.unlisted).map((entry) => entry.id),
-    ).toEqual(["chat"]);
+  it("opens Inbox on Home, and lists Chat but no Documents", () => {
+    expect(SHELL_MENU.find((entry) => entry.id === "inbox")?.home).toBe("");
     expect(entryOf("chat")?.id).toBe("chat");
     expect(entryOf("documents")).toBeUndefined();
   });
 
-  it("reaches every section but Home exactly once", () => {
+  it("reaches every section exactly once", () => {
     const listed = SHELL_MENU.flatMap((entry) =>
       flatItems(entry.items).map((item) => item.segment),
     );
 
-    expect([...listed, ""].sort()).toEqual(
+    expect([...listed].sort()).toEqual(
       CONSOLE_SECTIONS.map((section) => section.segment).sort(),
     );
   });

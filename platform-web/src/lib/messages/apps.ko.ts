@@ -3,8 +3,7 @@ import type { appsEn } from "./apps.en";
 
 export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.pageTitle": "앱 — garam",
-  "apps.description":
-    "이 조직에 연결되는 시스템입니다. 앱을 설치하면 그 앱이 요청한 동작이 허용됩니다.",
+  "apps.description": "앱을 설치하면 그 앱이 요청한 동작이 허용됩니다.",
   "apps.subject": "이 조직의 앱",
   "apps.table": "앱",
   "apps.search": "앱 검색",
@@ -142,8 +141,7 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.instance.keys": "키",
   "apps.instance.dangerTitle": "이 장소 삭제",
   "apps.keys.table": "키",
-  "apps.keys.empty":
-    "등록된 키가 아직 없습니다. 커넥터가 등록 토큰으로 키를 등록합니다.",
+  "apps.keys.empty": "아직 키가 없습니다.",
   "apps.keys.fingerprint": "지문",
   "apps.keys.fingerprintLabel": "지문",
   "apps.keys.state": "상태",
@@ -174,7 +172,7 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.delete.pending": "삭제하는 중…",
   "apps.declared.table": "봇",
   "apps.declared.search": "봇 검색",
-  "apps.declared.empty": "여기에 선언된 봇이 없습니다. garam CLI로 선언하세요.",
+  "apps.declared.empty": "아직 봇이 없습니다.",
   "apps.declared.bot": "봇",
   "apps.declared.status": "상태",
   "apps.declared.notChecked": "확인 안 함",

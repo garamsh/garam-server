@@ -30,8 +30,8 @@ export const settingsEn = {
   "settings.signers.access.read": "Set by the cluster operator",
   "settings.signers.access.write": "Managed by garam",
   "settings.signers.intro":
-    "The signers a cluster trusts for workspace plugins and images. The policy names keys and identities only, never a secret.",
-  "settings.signers.none": "No trusted signers kept for this organization.",
+    "Keys and identities a cluster trusts for plugins and images.",
+  "settings.signers.none": "No trusted signer yet.",
   "settings.signers.notWritable":
     "No cluster lets garam write its trusted signers, so they are set by each cluster's operator.",
   "settings.signers.required": "A signature is required.",
@@ -54,6 +54,7 @@ export const settingsEn = {
   "settings.pageTitle": "Settings — garam",
   "settings.subject": "this organization's settings",
   "settings.general": "General",
+  "settings.advanced": "Advanced",
   "settings.identifier": "Identifier",
   "settings.nameTerm": "Name",
   "settings.signers.title": "Trusted signers",
