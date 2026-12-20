@@ -326,9 +326,7 @@ describe("the declare-a-bot page", () => {
   it("opens on the first cluster and blocks a bot where its cluster reported no model route", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
-        HttpResponse.json([
-          { ...botConnectorInstallation, botHosting: true },
-        ]),
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
       ),
       http.get(
         `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
@@ -351,9 +349,7 @@ describe("the declare-a-bot page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Declare a bot" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Cluster")).toHaveDisplayValue(
-      "garam",
-    );
+    expect(screen.getByLabelText("Cluster")).toHaveDisplayValue("garam");
     expect(screen.getByText(NO_ROUTE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Declare bot" })).toBeDisabled();
   });
