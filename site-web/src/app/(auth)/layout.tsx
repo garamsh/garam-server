@@ -2,10 +2,13 @@ import Link from "next/link";
 
 import { BrandMark } from "@garam/design/components/brand-mark";
 
+import { LegalLinks } from "../_components/legal-links";
+
 /**
  * The sign-in shell: the brand panel, on the console sidebar's dimmed
  * surface, states what the product is, and the right column carries
- * the form. Below `lg` only the form remains.
+ * the form, with the privacy page and the terms under it. Below `lg`
+ * only the form and those links remain.
  */
 export default function AuthLayout({
   children,
@@ -24,6 +27,7 @@ export default function AuthLayout({
       <main className="flex flex-1 flex-col items-center justify-center gap-8 px-4 py-10 sm:p-6 lg:col-span-7">
         <BrandMark linkComponent={Link} className="text-xl lg:hidden" />
         {children}
+        <LegalLinks className="text-sm text-muted-foreground transition-colors hover:text-foreground" />
       </main>
     </div>
   );

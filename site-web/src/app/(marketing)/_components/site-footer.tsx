@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { BrandMark } from "@garam/design/components/brand-mark";
 
+import { LegalLinks } from "../../_components/legal-links";
+
 const PRODUCT_LINKS = [
   { href: "/console", label: "Open the console" },
   { href: "/download", label: "Download" },
@@ -12,13 +14,14 @@ const PRODUCT_LINKS = [
 const FOOTER_LINK =
   "inline-flex items-center text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-10";
 
-/** Closes the public pages: the brand and the way in again. */
+/** Closes the public pages: the brand, the privacy page and the terms, and the way in again. */
 export function SiteFooter() {
   return (
     <footer className="border-t border-border/60">
       <div className="mx-auto grid w-full max-w-shell gap-10 px-6 py-14 md:grid-cols-[2fr_1fr]">
         <div className="flex flex-col items-start gap-3">
           <BrandMark linkComponent={Link} />
+          <LegalLinks className={FOOTER_LINK} />
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold text-muted-foreground">
