@@ -206,7 +206,7 @@ describe("the organization's Cowork", () => {
     expect(screen.queryByText(".trash")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cards" })).toHaveAttribute(
       "aria-current",
-      "page",
+      "true",
     );
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
   });
@@ -451,6 +451,8 @@ describe("the organization's Cowork", () => {
     expect(
       screen.getByRole("button", { name: "첫 항목 만들기" }),
     ).toBeInTheDocument();
+    // Nothing to view, so no way to view it.
+    expect(screen.queryByRole("navigation", { name: "보기" })).toBeNull();
   });
 
   it("lists the trash with where each came from, and Restore and Delete for good", async () => {
@@ -694,7 +696,7 @@ describe("schedules and to-dos (ADR-0294)", () => {
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Board" })).toHaveAttribute(
       "aria-current",
-      "page",
+      "true",
     );
   });
 

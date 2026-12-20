@@ -196,7 +196,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
       <div className="flex flex-col gap-6">
         {breadcrumb}
         <PageHeader title={name} count={count} description={description}>
-          <ViewToggle href={href} view={view} t={t} />
+          {nodes.length > 0 && <ViewToggle href={href} view={view} t={t} />}
           {writable && nodes.length > 0 && (
             <NewNode
               org={org}
