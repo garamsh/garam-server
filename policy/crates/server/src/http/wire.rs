@@ -133,8 +133,8 @@ impl Evaluations {
 
 /// How a body's names are read: through the manifests, and for a
 /// registered outside service also as that service names them
-/// (ADR-0348): `caller` and `sandbox` for `Mvmd::Caller` and
-/// `Mvmd::Sandbox`, `sandbox.wake` for `mvmd:sandbox.wake`, and what
+/// (ADR-0348): `caller` and `sandbox` for `Sandbox::Caller` and
+/// `Sandbox::Sandbox`, `sandbox.wake` for `sandbox:sandbox.wake`, and what
 /// an action's `properties` carry as context.
 pub(super) struct Names<'a> {
     pub(super) manifests: &'a Manifests,

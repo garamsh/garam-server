@@ -1,15 +1,16 @@
-// mvmd's manifest: the entity types and actions of the `mvmd` service
-// (ADR-0348), as mvmd's ADR 0125 names them. mvmd's node agent is the
+// The sandbox manifest: the entity types and actions of the `sandbox`
+// service (ADR-0348), as the workspace node API names them (mvmd's
+// ADR 0125). A sandbox executor's node agent, mvmd's, is the
 // policy enforcement point and asks this service whether a caller may
 // act on one Sandbox. The node agent is no garam principal: it calls
-// as a registered outside service, so nothing of mvmd writes an
+// as a registered outside service, so nothing of the node agent writes an
 // entity. The service builds the two entities of a question from what
 // the registration binds (`policy/README.md` §Outside services), and
 // `org` of each is the registration's organization.
 //
 // A question names the entity types and actions as ADR 0125 does,
 // `caller`, `sandbox` and `sandbox.wake`; the HTTP binding reads them
-// as `Mvmd::Caller`, `Mvmd::Sandbox` and `mvmd:sandbox.wake` for a
+// as `Sandbox::Caller`, `Sandbox::Sandbox` and `sandbox:sandbox.wake` for a
 // registered outside service. An action id holds one dot (ADR-0145),
 // so ADR 0125's `sandbox.file.read` is `sandbox.file-read` here and
 // the binding reads the one as the other.
@@ -19,9 +20,9 @@
 // `request_id`, `remote_address` and `node`, and a file action's
 // `path` or a port action's `port`, which an action's `properties`
 // carry on the wire.
-@service("mvmd")
-namespace Mvmd {
-  // The caller mvmd confirmed, by name. It sits in its organization's
+@service("sandbox")
+namespace Sandbox {
+  // The caller the node agent confirmed, by name. It sits in its organization's
   // OrgMembers, as every principal of an organization does, which is
   // what tenant isolation reads of a principal.
   @caller("none")
