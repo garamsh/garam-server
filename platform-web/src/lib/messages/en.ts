@@ -1,4 +1,5 @@
 import { projectsEn } from "./projects.en";
+import { homeEn } from "./home.en";
 import { teamsEn } from "./teams.en";
 import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
@@ -48,6 +49,7 @@ export const en = {
   ...modelRoutesEn,
   ...orgsEn,
   ...teamsEn,
+  ...homeEn,
   ...projectsEn,
 } as const;
 

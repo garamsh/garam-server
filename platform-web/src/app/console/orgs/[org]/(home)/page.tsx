@@ -23,6 +23,8 @@ import {
   type Member,
   type TeamMember,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
@@ -59,13 +61,13 @@ type Attention = {
 };
 
 /** The parts of an agent's report that need attention, in words. */
-function agentStates(agent: Agent): Attention["states"] {
+function agentStates(t: Translate, agent: Agent): Attention["states"] {
   return [
     ...(agent.provisioningState === "failed"
-      ? [{ tone: "danger" as const, label: "Provisioning failed" }]
+      ? [{ tone: "danger" as const, label: t("home.state.provisioningFailed") }]
       : []),
     ...(agent.runtimeState === "disconnected"
-      ? [{ tone: "danger" as const, label: "Disconnected" }]
+      ? [{ tone: "danger" as const, label: t("home.state.disconnected") }]
       : []),
   ];
 }
@@ -113,6 +115,7 @@ function catalog<T>(read: Part<T[]>): Catalog<T> {
  * itself, so one the caller cannot read answers 404 (ADR-0011).
  */
 export default async function HomePage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org: slug } = await params;
   const [org, session, groups, people, agents] = await Promise.all([
     getOrg(slug),
@@ -125,8 +128,8 @@ export default async function HomePage({ params }: Params) {
   if (org.status === "unreachable") {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title={slug} description="Home" />
-        <ApiUnreachable subject="this organization" />
+        <PageHeader title={slug} description={t("nav.home")} />
+        <ApiUnreachable subject={t("home.subject")} />
       </div>
     );
   }
@@ -156,10 +159,10 @@ export default async function HomePage({ params }: Params) {
         identifier: slugFromGrn(agent.grn),
       }),
       href: href(`agents/${slugFromGrn(agent.grn)}`),
-      states: agentStates(agent),
+      states: agentStates(t, agent),
     }));
 
-  const lede = homeLede({
+  const lede = homeLede(t, {
     teams:
       teams.status === "ok"
         ? teams.data.map((team) => ({
@@ -177,31 +180,30 @@ export default async function HomePage({ params }: Params) {
     <div className="flex flex-col gap-8">
       <PageHeader title={org.data.name} description={<Lede parts={lede} />} />
 
-      <Section title="Needs you" count={0} region>
+      <Section title={t("home.needs.title")} count={0} region>
         <p className="rounded-xl border border-dashed p-4 text-muted-foreground">
-          garam has no work items yet. Once it does, work handed to you and
-          reviews you are asked for land here.
+          {t("home.needs.empty")}
         </p>
       </Section>
 
       <Section
-        title="Your groups"
+        title={t("home.groups.title")}
         count={teams.status === "ok" ? teams.data.length : undefined}
         region
       >
         {teams.status === "unreachable" ? (
-          <ApiUnreachable subject="your groups" />
+          <ApiUnreachable subject={t("home.groups.subject")} />
         ) : teams.status === "forbidden" ? (
-          <RefusedRead subject="this organization's groups" />
+          <RefusedRead subject={t("home.groups.refused")} />
         ) : teams.data.length === 0 ? (
           <p className="text-muted-foreground">
-            You are in no group in this organization.
+            {t("home.groups.none")}
           </p>
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2">
             {teams.data.map((team) => (
               <li key={team.slug} className="flex">
-                <TeamCard org={slug} team={team} me={me} />
+                <TeamCard t={t} org={slug} team={team} me={me} />
               </li>
             ))}
           </ul>
@@ -209,16 +211,16 @@ export default async function HomePage({ params }: Params) {
       </Section>
 
       <Section
-        title="Worth a look"
-        description="What you can read in this organization that is failing."
+        title={t("home.look.title")}
+        description={t("home.look.description")}
         count={agents.status === "ok" ? attention.length : undefined}
         region
       >
         {agents.status !== "ok" ? (
-          <RefusedRead subject="this organization's agents" />
+          <RefusedRead subject={t("home.look.refused")} />
         ) : attention.length === 0 ? (
           <p className="text-muted-foreground">
-            Nothing you can read is failing.
+            {t("home.look.none")}
           </p>
         ) : (
           <ul className="flex flex-col divide-y rounded-xl border">
@@ -234,7 +236,7 @@ export default async function HomePage({ params }: Params) {
                 >
                   {item.name}
                 </Link>
-                <span className="text-muted-foreground">agent</span>
+                <span className="text-muted-foreground">{t("home.look.agent")}</span>
                 <span className="flex flex-wrap gap-x-3 sm:ml-auto">
                   {item.states.map((state) => (
                     <StatusDot key={state.label} {...state} />
@@ -277,10 +279,12 @@ function LedeAnchor({ link }: { link: LedeLink }) {
 
 /** One of the caller's teams and who is in it, people and agents. */
 function TeamCard({
+  t,
   org,
   team,
   me,
 }: {
+  t: Translate;
   org: string;
   team: MyTeam;
   me: string | null;
@@ -296,7 +300,7 @@ function TeamCard({
       </Link>
       {team.members === null ? (
         <p className="text-muted-foreground">
-          Its members were not shown to you.
+          {t("home.team.hidden")}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -305,15 +309,17 @@ function TeamCard({
               {member.kind === "unknown" ? (
                 <span aria-hidden className="size-6 shrink-0" />
               ) : (
-                <MemberMark kind={member.kind} name={memberName(member)} />
+                <MemberMark kind={member.kind} name={memberName(t, member)} />
               )}
-              <span className="min-w-0 truncate">{memberName(member)}</span>
+              <span className="min-w-0 truncate">{memberName(t, member)}</span>
               <span className="text-muted-foreground">
                 {member.grn === me
-                  ? "you"
+                  ? t("home.team.you")
                   : member.kind === "unknown"
-                    ? "unknown"
-                    : member.kind}
+                    ? t("home.team.unknown")
+                    : member.kind === "agent"
+                      ? t("home.team.agent")
+                      : t("home.team.person")}
               </span>
             </li>
           ))}
