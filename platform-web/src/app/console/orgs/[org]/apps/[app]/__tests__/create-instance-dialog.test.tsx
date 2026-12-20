@@ -60,6 +60,40 @@ async function open() {
 }
 
 describe("create instance dialog", () => {
+  it("asks a cluster's name alone where Places registers one", async () => {
+    const bodies = answerCreate();
+    const user = userEvent.setup();
+    render(
+      <CreateInstanceDialog
+        org="acme"
+        installation="garam-bot-connector"
+        label="places.register"
+        nameOnly
+      />,
+      { wrapper: TooltipProvider },
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Register a cluster" }),
+    );
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Register a cluster" }),
+    );
+    const name = dialog.getByLabelText(/^Name/);
+    expect(name).toHaveFocus();
+    expect(name).toBeRequired();
+    expect(dialog.queryByLabelText(/^Kind/)).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText(/^Description/)).not.toBeInTheDocument();
+
+    await enter(user, name, "Field cluster");
+    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+
+    expect(
+      await screen.findByRole("alertdialog", { name: "Registration token" }),
+    ).toHaveTextContent("reg-token-once");
+    expect(bodies).toEqual([{ name: "Field cluster" }]);
+  });
+
   it("sends what was typed, the kind as typed, and shows the token once", async () => {
     const bodies = answerCreate();
     const { user, dialog } = await open();

@@ -32,6 +32,7 @@ import {
   type ConsoleOrg,
 } from "./navigation";
 import type { OrgRole } from "./org-role";
+import { UnreadBadge } from "./chat-rows";
 import { useOrgShell } from "./org-shell";
 import {
   SHELL_MENU,
@@ -209,6 +210,11 @@ function OrgColumn({ orgs, onNavigate }: Props) {
               >
                 <candidate.icon className="size-[1.125rem] text-muted-foreground" />
                 <span className="flex-1">{t(candidate.label)}</span>
+                {candidate.id === "chat" && (
+                  // The count over every conversation, not the first
+                  // page's rows.
+                  <UnreadBadge count={shell?.chats?.unread ?? 0} />
+                )}
                 <ChevronRight
                   aria-hidden
                   className="size-4 text-muted-foreground"

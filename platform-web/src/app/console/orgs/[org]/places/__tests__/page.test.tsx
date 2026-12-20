@@ -201,17 +201,19 @@ describe("the places list's clusters", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("leaves connecting out for a caller the server denies registering", async () => {
+  it("opens no connect dialog from the address for a caller the server denies registering", async () => {
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:operator.register" ? "deny" : "allow",
       ),
     );
 
-    await renderPage();
+    // The address a cluster's setup sends a person to asks for it; the
+    // denial, a member's (ADR-0070), still wins.
+    await renderPage("acme", "");
 
     expect(
-      screen.queryByRole("button", { name: "Connect a cluster" }),
+      screen.queryByRole("dialog", { name: "Connect a cluster" }),
     ).not.toBeInTheDocument();
     // Control: the list itself is still there.
     expect(

@@ -489,3 +489,44 @@ describe("the list column under Chat", () => {
     expect(screen.getByRole("link", { name: "Bots" })).toBeInTheDocument();
   });
 });
+
+describe("the menu's Chat row", () => {
+  function renderMenu(unread: number) {
+    path.current = "/console/orgs/acme";
+    return render(
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          org="acme"
+          name="Acme"
+          user={null}
+          role="member"
+          hidden={[]}
+          chats={{ ...chats, unread }}
+        />
+        <ShellList orgs={orgs} />
+      </LocaleProvider>,
+    );
+  }
+
+  it("carries the unread count over every conversation", () => {
+    renderMenu(9);
+
+    const menu = screen.getByRole("list", { name: "Menu" });
+    const chat = within(menu).getByRole("link", { name: /^Chat/ });
+    expect(
+      within(chat).getByLabelText("9 unread"),
+      "the whole count, not the page's rows (4)",
+    ).toBeInTheDocument();
+  });
+
+  it("carries no badge where nothing is unread", () => {
+    renderMenu(0);
+
+    const menu = screen.getByRole("list", { name: "Menu" });
+    expect(
+      within(
+        within(menu).getByRole("link", { name: /^Chat/ }),
+      ).queryByLabelText(/unread/),
+    ).toBeNull();
+  });
+});
