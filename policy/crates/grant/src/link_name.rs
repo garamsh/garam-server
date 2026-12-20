@@ -1,17 +1,26 @@
 //! The identifiers the platform writes its role links under, which
-//! are reserved to it: a member's (ADR-0161) and the scoped link of a
-//! team or a project (ADR-0163).
+//! are reserved to it: a member's (ADR-0161), the scoped link of a
+//! team or a project (ADR-0163), and a bot's worker and owner links
+//! (ADR-0351).
 
 use decision::{OrgGrn, Role, RoleScope};
 use sha2::{Digest, Sha256};
 
 use crate::body::Content;
 
-/// What a reserved identifier opens with: one prefix per role of a
-/// member's link, and one for the scoped link of a team or a project.
-/// The tail is not read here: [`names_link`] admits the one tail each
-/// link has, so a near miss is held by nobody.
-const PREFIXES: [&str; 4] = ["link-owner-", "link-admin-", "link-member-", "link-scoped-"];
+/// What a reserved identifier opens with: one prefix per role of an
+/// organization's link, one for the scoped link of a team or a
+/// project, and one for a bot's owner link. The tail is not read here:
+/// [`names_link`] admits the one tail each link has, so a near miss is
+/// held by nobody.
+const PREFIXES: [&str; 6] = [
+    "link-owner-",
+    "link-admin-",
+    "link-member-",
+    "link-worker-",
+    "link-scoped-",
+    "link-bot-owner-",
+];
 
 /// How many bytes of the member's hash the identifier keeps.
 const HASH_BYTES: usize = 16;
@@ -30,13 +39,15 @@ fn word_of(role: Role) -> &'static str {
         Role::Owner => "owner",
         Role::Admin => "admin",
         Role::Member => "member",
+        Role::Worker => "worker",
     }
 }
 
 /// The policy that holds `role` for `member` in `org`:
 /// `grn:<org>/iam/policy/link-<role>-<hex>`, with `<hex>` the first 16
 /// bytes of the SHA-256 of the member's GRN. The platform names a link
-/// this way, so a link written again is found again.
+/// this way, so a link written again is found again. A bot's worker
+/// link is named so too, by the bot's GRN (ADR-0351).
 pub fn link_policy(org: &OrgGrn, role: Role, member: &str) -> String {
     format!(
         "grn:{}/iam/policy/link-{}-{}",
@@ -73,6 +84,19 @@ pub fn scoped_link_policy(
     )
 }
 
+/// The policy that holds the owner role on `bot` in `org`:
+/// `grn:<org>/iam/policy/link-bot-owner-<hex>`, with `<hex>` the first
+/// 16 bytes of the SHA-256 of the bot's GRN (ADR-0351). A bot has one
+/// owner, so the bot alone names the link, and the platform removes it
+/// knowing only the bot.
+pub fn bot_owner_link_policy(org: &OrgGrn, bot: &str) -> String {
+    format!(
+        "grn:{}/iam/policy/link-bot-owner-{}",
+        org.slug(),
+        hex_of(bot.as_bytes())
+    )
+}
+
 /// Whether `grn` is an identifier of `org` that only the platform's
 /// write of a link it derives may hold.
 pub fn reserved(org: &OrgGrn, grn: &str) -> bool {
@@ -85,7 +109,10 @@ pub fn reserved(org: &OrgGrn, grn: &str) -> bool {
 
 /// Whether `content` is the link `grn` names. A member's link is the
 /// role of the identifier, held in the organization's scope by the
-/// user whose hash it carries, on the organization. A scoped link is
+/// user whose hash it carries, on the organization, and a bot's worker
+/// link is the worker role held so by the bot whose hash it carries. A bot's
+/// owner link is the owner role held by a user on the bot of the
+/// organization whose hash it carries. A scoped link is
 /// the role of the identifier, held by a team or a project on itself,
 /// as the platform's group and project roles are, under the
 /// identifier [`scoped_link_policy`] computes from them.
@@ -101,7 +128,10 @@ pub fn names_link(org: &OrgGrn, grn: &str, content: &Content) -> bool {
     };
     match scope {
         RoleScope::Organization => {
-            principal_type == "Iam::User"
+            // A person holds a member's roles and a bot the worker
+            // role, which are the links the platform writes.
+            (principal_type == "Iam::User") == (*role != Role::Worker)
+                && matches!(principal_type.as_str(), "Iam::User" | "Iam::Bot")
                 && resource_type == "Iam::Org"
                 && resource == org.as_str()
                 && grn == link_policy(org, *role, principal)
@@ -117,6 +147,13 @@ pub fn names_link(org: &OrgGrn, grn: &str, content: &Content) -> bool {
                         (principal_type, principal),
                         (resource_type, resource),
                     )
+        }
+        RoleScope::Bot => {
+            *role == Role::Owner
+                && principal_type == "Iam::User"
+                && resource_type == "Iam::Bot"
+                && org.owns_grn(resource)
+                && grn == bot_owner_link_policy(org, resource)
         }
     }
 }
@@ -211,6 +248,102 @@ mod tests {
         }
         let near = "grn:acme/iam/policy/link-member-fadf4f48";
         assert!(!names_link(&org, near, &own));
+    }
+
+    const HELPER: &str = "grn:acme/iam/bot/helper";
+
+    /// The hex is `printf 'grn:acme/iam/bot/helper' | sha256sum | cut -c1-32`,
+    /// the platform's `botPolicies` over the same bot.
+    #[test]
+    fn a_bots_identifiers_are_named_by_the_first_sixteen_bytes_of_its_hash() {
+        let org = OrgGrn::new(ACME);
+        assert_eq!(
+            link_policy(&org, Role::Worker, HELPER),
+            "grn:acme/iam/policy/link-worker-7e3ee8e8d36b7f391154c9cb19ca91ec"
+        );
+        assert_eq!(
+            bot_owner_link_policy(&org, HELPER),
+            "grn:acme/iam/policy/link-bot-owner-7e3ee8e8d36b7f391154c9cb19ca91ec"
+        );
+    }
+
+    #[test]
+    fn the_worker_and_bot_owner_prefixes_are_reserved() {
+        let org = OrgGrn::new(ACME);
+        for id in ["link-worker-x", "link-bot-owner-x"] {
+            assert!(reserved(&org, &format!("grn:acme/iam/policy/{id}")), "{id}");
+        }
+        for id in ["link-workerx", "link-bot-x", "bot-owner-x"] {
+            assert!(
+                !reserved(&org, &format!("grn:acme/iam/policy/{id}")),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_body_names_a_worker_identifier_only_when_the_bot_holds_the_worker_role() {
+        let org = OrgGrn::new(ACME);
+        let grn = link_policy(&org, Role::Worker, HELPER);
+        let bot = ("Iam::Bot", HELPER);
+        assert!(names_link(
+            &org,
+            &grn,
+            &link(Role::Worker, RoleScope::Organization, bot, ACME)
+        ));
+        for other in [
+            link(
+                Role::Worker,
+                RoleScope::Organization,
+                ("Iam::User", HELPER),
+                ACME,
+            ),
+            link(Role::Member, RoleScope::Organization, bot, ACME),
+        ] {
+            let grn = match &other {
+                Content::RoleLink { role, .. } => link_policy(&org, *role, HELPER),
+                _ => unreachable!("a link"),
+            };
+            assert!(!names_link(&org, &grn, &other), "{other:?}");
+        }
+    }
+
+    fn owned(role: Role, principal: (&str, &str), resource: (&str, &str)) -> Content {
+        Content::RoleLink {
+            role,
+            scope: RoleScope::Bot,
+            principal: (principal.0.to_owned(), principal.1.to_owned()),
+            resource: (resource.0.to_owned(), resource.1.to_owned()),
+        }
+    }
+
+    #[test]
+    fn a_body_names_a_bot_owner_identifier_only_when_a_person_owns_that_bot() {
+        let org = OrgGrn::new(ACME);
+        let grn = bot_owner_link_policy(&org, HELPER);
+        let bot = ("Iam::Bot", HELPER);
+        let user = ("Iam::User", LEE);
+        assert!(names_link(&org, &grn, &owned(Role::Owner, user, bot)));
+        assert!(names_link(
+            &org,
+            &grn,
+            &owned(Role::Owner, ("Iam::User", "grn:acme/iam/user/kim"), bot)
+        ));
+
+        for other in [
+            owned(Role::Admin, user, bot),
+            owned(Role::Owner, ("Iam::Bot", LEE), bot),
+            owned(Role::Owner, user, ("Iam::Bot", "grn:acme/iam/bot/other")),
+            owned(Role::Owner, user, ("Iam::Team", HELPER)),
+        ] {
+            assert!(!names_link(&org, &grn, &other), "{other:?}");
+        }
+        let globex = "grn:globex/iam/bot/helper";
+        assert!(!names_link(
+            &org,
+            &bot_owner_link_policy(&org, globex),
+            &owned(Role::Owner, user, ("Iam::Bot", globex))
+        ));
     }
 
     const ENG: (&str, &str) = ("Iam::Team", "grn:acme/iam/group/eng");

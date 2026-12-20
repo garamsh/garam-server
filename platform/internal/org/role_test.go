@@ -116,6 +116,7 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 
 		{org.ActionBotRead, "iam:bot.read"},
 		{org.ActionBotWatch, "iam:bot.watch"},
+		{org.ActionBotPcHost, "iam:bot.pc-host"},
 		{org.ActionBotRename, "iam:bot.rename"},
 		{org.ActionBotCreate, "iam:bot.create"},
 		{org.ActionBotConfigure, "iam:bot.configure"},
@@ -207,7 +208,8 @@ func TestRoleActions_GrantSets(t *testing.T) {
 }
 
 // TestRoleActions_NoRoleReachesBotWatch pins what the grant sets
-// above leave implicit: no role names `iam:bot.watch`, and none
+// above leave implicit: no role names `iam:bot.watch` or
+// `iam:bot.pc-host` (ADR-0351), and none
 // carries the `iam:bot.*` that would reach it without naming it.
 // ADR-0022 separates watching from reading so an organization may give
 // one and withhold the other, and ADR-0012 keeps provisioning out of a
@@ -219,6 +221,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 func TestRoleActions_NoRoleReachesBotWatch(t *testing.T) {
 	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
 		assert.NotContains(t, r.Actions(), org.ActionBotWatch, string(r))
+		assert.NotContains(t, r.Actions(), org.ActionBotPcHost, string(r))
 		assert.NotContains(t, r.Actions(), "iam:bot.*", string(r))
 		assert.Contains(t, r.Actions(), org.ActionBotRead, string(r))
 		assert.Contains(t, r.Actions(), org.ActionBotRename, string(r))

@@ -60,10 +60,14 @@ administrator accepts (`approveBotRegistration`, naming the SOUL
 version read). Only the owner offers a bot: an organization asks no
 member to create one and invites no member to register one, and the
 bot runs on its owner's PC ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). Accepting and listing every
-registration ask `iam:bot.register`; reading the active ones
-(`listRegisteredBots`) stays `iam:bot.read`, and an owner reads their
-own registrations and SOUL (`listBotRegistrations`,
-`getBotRegistration`). A bot on a member's PC is listed with a notice
+registration ask `iam:bot.register` on the organization; reading the
+active ones (`listRegisteredBots`) stays `iam:bot.read`. An owner holds
+the bot-owner role on their bot from its request, so they read and end
+the registration (`iam:bot.register` on the bot) and revise its SOUL,
+set its isolation and issue its credential (`iam:bot.pc-host`)
+([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
+`listBotRegistrations` and `getBotRegistration` answer what that role
+or the organization's `iam:bot.register` reaches. A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
@@ -355,9 +359,10 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
   [ADR-0336](./adr/0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md),
   `platform/migrations/000126_cowork_schedule_todo.up.sql`).
 - A registered bot reads and writes the Cowork as itself, with its own
-  credential, under the `bot-cowork-work` system policy (`document.read`
-  and `document.write`), and keeps its own drawer `.memory/<slug>`,
-  which it alone writes and its owner reads. A body links
+  credential, under its worker role link (`document.read` and
+  `document.write`), and keeps its own drawer `.memory/<slug>`, which
+  it alone writes and whoever holds `iam:bot.watch` on it reads; its
+  owner holds that through the bot-owner role. A body links
   `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
   `listCoworkBacklinks` answers the nodes linking one, and a write or a
   meeting's start mails each registered bot it newly calls on; a to-do

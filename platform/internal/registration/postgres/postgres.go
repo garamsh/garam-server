@@ -71,12 +71,12 @@ func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registrat
 	return s.read(ctx, bot)
 }
 
-func (s *Store) ReviseSoul(ctx context.Context, bot, owner grn.GRN, soul string) (registration.Bot, error) {
+func (s *Store) ReviseSoul(ctx context.Context, bot grn.GRN, soul string) (registration.Bot, error) {
 	_, err := s.q.ReviseRegisteredBotSoul(ctx, db.ReviseRegisteredBotSoulParams{
-		Soul: text(soul), Grn: bot.String(), OwnerGrn: owner.String(),
+		Soul: text(soul), Grn: bot.String(),
 	})
 	if err != nil {
-		return registration.Bot{}, s.refused(ctx, err, bot, &owner, "revise the SOUL")
+		return registration.Bot{}, s.refused(ctx, err, bot, "revise the SOUL")
 	}
 	return s.read(ctx, bot)
 }
@@ -101,30 +101,24 @@ func (s *Store) Approve(ctx context.Context, bot grn.GRN, soulVersion int) (regi
 	return s.read(ctx, bot)
 }
 
-func (s *Store) SetIsolation(ctx context.Context, bot, owner grn.GRN, isolation registration.Isolation) (registration.Bot, error) {
+func (s *Store) SetIsolation(ctx context.Context, bot grn.GRN, isolation registration.Isolation) (registration.Bot, error) {
 	_, err := s.q.SetRegisteredBotIsolation(ctx, db.SetRegisteredBotIsolationParams{
-		Isolation: text(string(isolation)), Grn: bot.String(), OwnerGrn: owner.String(),
+		Isolation: text(string(isolation)), Grn: bot.String(),
 	})
 	if err != nil {
-		return registration.Bot{}, s.refused(ctx, err, bot, &owner, "set isolation")
+		return registration.Bot{}, s.refused(ctx, err, bot, "set isolation")
 	}
 	return s.read(ctx, bot)
 }
 
-// refused tells why a transition of one owner's registration changed no
-// row: no such registration of that owner, or one in another state.
-// Another owner's registration is not found, never refused with a
-// reason.
-func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, owner *grn.GRN, op string) error {
+// refused tells why a transition of a registration changed no row: no
+// such registration, or one in another state.
+func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, op string) error {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return pgxerr.Classify(err, op, nil, nil)
 	}
-	held, err := s.Get(ctx, bot)
-	if err != nil {
+	if _, err := s.Get(ctx, bot); err != nil {
 		return err
-	}
-	if owner != nil && held.Owner != *owner {
-		return registration.ErrBotNotFound
 	}
 	return registration.ErrWrongState
 }
@@ -163,12 +157,8 @@ func (s *Store) ListActive(ctx context.Context, org grn.GRN) ([]registration.Bot
 	return out, nil
 }
 
-func (s *Store) ListAll(ctx context.Context, org grn.GRN, owner *grn.GRN) ([]registration.Bot, error) {
-	params := db.ListRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed}
-	if owner != nil {
-		params.OwnerGrn = text(owner.String())
-	}
-	rows, err := s.q.ListRegisteredBots(ctx, params)
+func (s *Store) ListAll(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
+	rows, err := s.q.ListRegisteredBots(ctx, db.ListRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list registrations", nil, nil)
 	}
@@ -273,27 +263,23 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 	return out, nil
 }
 
-// IssueCredential locks the owner's active registration, so an end
+// IssueCredential locks the active registration, so an end
 // cannot interleave, stores the hash, and writes the rotation to the
 // access record when it replaces another credential, all in one
 // transaction.
-func (s *Store) IssueCredential(ctx context.Context, botGRN, owner grn.GRN, hash string) error {
+func (s *Store) IssueCredential(ctx context.Context, botGRN grn.GRN, hash string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	if _, err := q.LockActiveBotOfOwner(ctx, db.LockActiveBotOfOwnerParams{Grn: botGRN.String(), OwnerGrn: owner.String()}); err != nil {
+	if _, err := q.LockActiveRegisteredBot(ctx, botGRN.String()); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return pgxerr.Classify(err, "lock registration", registration.ErrBotNotFound, nil)
 		}
-		held, err := s.read(ctx, botGRN)
-		if err != nil {
+		if _, err := s.read(ctx, botGRN); err != nil {
 			return err
-		}
-		if held.Owner != owner {
-			return registration.ErrBotNotFound
 		}
 		return registration.ErrNotActive
 	}

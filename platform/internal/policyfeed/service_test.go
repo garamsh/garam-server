@@ -54,6 +54,10 @@ func (s *scriptedStore) ScopedLinkState(context.Context, string) (policyfeed.Lin
 	return policyfeed.LinkApplied, nil
 }
 
+func (s *scriptedStore) BotLinkState(context.Context, string) (policyfeed.LinkState, error) {
+	return policyfeed.LinkApplied, nil
+}
+
 func (s *scriptedStore) EntityPending(context.Context, policyfeed.Entity) (bool, error) {
 	return false, nil
 }

@@ -26,13 +26,12 @@ LIMIT @max;
 SELECT sqlc.embed(b), u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = @org_grn
-  AND (sqlc.narg('owner_grn')::text IS NULL OR b.owner_grn = sqlc.narg('owner_grn')::text)
 ORDER BY b.created_at DESC, b.grn
 LIMIT @max;
 
 -- name: ReviseRegisteredBotSoul :one
 UPDATE registered_bots SET soul = @soul, soul_version = soul_version + 1
-WHERE grn = @grn AND owner_grn = @owner_grn AND state = 'requested'
+WHERE grn = @grn AND state = 'requested'
 RETURNING grn;
 
 -- name: ApproveRegisteredBot :one
@@ -47,7 +46,7 @@ SET isolation = @isolation,
         THEN now() ELSE place_changed_at END,
     soul_version = CASE WHEN state = 'requested' AND isolation IS DISTINCT FROM @isolation
         THEN soul_version + 1 ELSE soul_version END
-WHERE grn = @grn AND owner_grn = @owner_grn AND state IN ('requested', 'active')
+WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
 
 -- name: EndRegisteredBot :exec
@@ -98,9 +97,9 @@ WHERE m.person_grn = @person_grn AND m.direction = 'out'
 ORDER BY m.created_at DESC, m.id
 LIMIT @max;
 
--- name: LockActiveBotOfOwner :one
+-- name: LockActiveRegisteredBot :one
 SELECT grn FROM registered_bots
-WHERE grn = @grn AND owner_grn = @owner_grn AND state = 'active'
+WHERE grn = @grn AND state = 'active'
 FOR UPDATE;
 
 -- name: HasRegisteredBotCredential :one

@@ -121,9 +121,9 @@ impl Engine {
     pub fn compose(&self, links: &[RoleLink], own: &[Policy]) -> Result<Policies, Error> {
         let mut policies = self.system_tier.clone();
         for link in links {
-            link.check_scope()?;
+            let template = link.check_scope()?;
             policies
-                .link(link.template_id(), link.id.clone(), link.slots())
+                .link(template, link.id.clone(), link.slots())
                 .map_err(|error| Error::Composition {
                     policy: link.id.to_string(),
                     source: error.into(),

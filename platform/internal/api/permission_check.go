@@ -146,6 +146,7 @@ var actionRules = map[string]actionRule{
 
 	org.ActionBotRead:              {on: []apigen.PermissionResourceType{onOrg, kindBot}},
 	org.ActionBotWatch:             {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotPcHost:            {on: []apigen.PermissionResourceType{kindBot}},
 	org.ActionBotRename:            {on: []apigen.PermissionResourceType{kindBot}},
 	org.ActionBotCreate:            {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
 	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},

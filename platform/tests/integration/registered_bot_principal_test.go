@@ -30,14 +30,16 @@ func registeredBotTeams(t *testing.T, w registrationWorld, b grn.GRN) (group, pr
 	return group, project
 }
 
-// TestPolicyOutbox_AnActiveRegisteredBotIsFedAsAPrincipalOfItsOrganization
-// holds ADR-0309 decisions 1 and 2 against the feed: a registered bot
-// has a state only while its registration is active, and that state is
-// an org bot's, a member of its organization under the teams and
-// projects it joined, so the roles they carry reach it. A request has
-// none, an approval marks it, the teams and projects it then joins are
-// its parents, and a start of the feed marks each active one alone.
-func TestPolicyOutbox_AnActiveRegisteredBotIsFedAsAPrincipalOfItsOrganization(t *testing.T) {
+// TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsRequest
+// holds ADR-0309 decisions 1 and 2 against the feed, with ADR-0351: a
+// registered bot has a state from its request, so the policy service
+// decides its owner's questions about it, and that state is an org
+// bot's, a member of its organization under the teams and projects it
+// joined, so the roles they carry reach it. What it may do as a
+// principal is its worker link's, which only an active registration
+// holds: an approval marks the link, not the entity. A start of the
+// feed marks every registration and the links of each.
+func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsRequest(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "acme")
 	startFeed(t, w.pool)
@@ -45,12 +47,22 @@ func TestPolicyOutbox_AnActiveRegisteredBotIsFedAsAPrincipalOfItsOrganization(t 
 
 	b, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
-	assert.Nil(t, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()), "a requested bot is no principal yet")
+	assert.Equal(t, &entityState{
+		org:     &orgID,
+		parents: []string{"Iam::Org " + orgID, "Iam::OrgMembers " + orgID},
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()), "a requested bot is an entity of its organization")
+	marks := outboxMarks(t, w.pool)
+	assert.Contains(t, marks, "Iam::Bot "+b.GRN.String(), "the request marks the bot")
+	assert.Contains(t, marks, "Iam::BotLink "+b.GRN.String(), "and its links")
 
-	before := outboxMarks(t, w.pool)["Iam::Bot "+b.GRN.String()]
+	before := outboxMarks(t, w.pool)
 	_, err = w.store.Approve(ctx, b.GRN, b.SoulVersion)
 	require.NoError(t, err)
-	assert.Greater(t, outboxMarks(t, w.pool)["Iam::Bot "+b.GRN.String()], before, "the approval marks the bot")
+	after := outboxMarks(t, w.pool)
+	assert.Greater(t, after["Iam::BotLink "+b.GRN.String()], before["Iam::BotLink "+b.GRN.String()],
+		"the approval marks the bot's links")
+	assert.Equal(t, before["Iam::Bot "+b.GRN.String()], after["Iam::Bot "+b.GRN.String()],
+		"and not the bot, which the approval leaves as it was")
 	group, project := registeredBotTeams(t, w, b.GRN)
 	assert.Equal(t, &entityState{
 		org: &orgID,
@@ -66,16 +78,63 @@ func TestPolicyOutbox_AnActiveRegisteredBotIsFedAsAPrincipalOfItsOrganization(t 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)
 	startFeed(t, w.pool)
-	marks := outboxMarks(t, w.pool)
-	assert.Contains(t, marks, "Iam::Bot "+b.GRN.String())
-	assert.NotContains(t, marks, "Iam::Bot "+requested.GRN.String())
+	marks = outboxMarks(t, w.pool)
+	for _, g := range []grn.GRN{b.GRN, requested.GRN} {
+		assert.Contains(t, marks, "Iam::Bot "+g.String())
+		assert.Contains(t, marks, "Iam::BotLink "+g.String())
+	}
+}
+
+// botLinkState reads policy_bot_link_state, the surface a delivery
+// reads a bot's links through.
+func botLinkState(t *testing.T, w registrationWorld, bot grn.GRN) (worker bool, owner *string) {
+	t.Helper()
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT worker, owner FROM policy_bot_link_state($1)`, bot.String()).Scan(&worker, &owner))
+	return worker, owner
+}
+
+// TestPolicyOutbox_ARegisteredBotsLinksFollowItsRegistration holds
+// ADR-0351 against the schema: the member who registered a bot holds
+// the owner link from the request until the row goes, ending included,
+// and the bot holds the worker link only while active. A bot no table
+// holds reads as neither, which removes both.
+func TestPolicyOutbox_ARegisteredBotsLinksFollowItsRegistration(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "acme")
+	startFeed(t, w.pool)
+	owner := w.owner.String()
+
+	b, err := w.store.Request(ctx, w.org, w.owner, offer)
+	require.NoError(t, err)
+	worker, held := botLinkState(t, w, b.GRN)
+	assert.False(t, worker, "a requested bot does no work")
+	assert.Equal(t, &owner, held, "its owner holds the owner link from the request")
+
+	_, err = w.store.Approve(ctx, b.GRN, b.SoulVersion)
+	require.NoError(t, err)
+	worker, held = botLinkState(t, w, b.GRN)
+	assert.True(t, worker, "an active bot holds the worker link")
+	assert.Equal(t, &owner, held)
+
+	require.NoError(t, w.store.End(ctx, b.GRN))
+	worker, held = botLinkState(t, w, b.GRN)
+	assert.False(t, worker, "an ended bot does no work")
+	assert.Equal(t, &owner, held, "and its owner still reads and ends its record")
+
+	before := outboxMarks(t, w.pool)["Iam::BotLink "+b.GRN.String()]
+	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, ""))
+	assert.Greater(t, outboxMarks(t, w.pool)["Iam::BotLink "+b.GRN.String()], before, "the row's going marks the links")
+	worker, held = botLinkState(t, w, b.GRN)
+	assert.False(t, worker)
+	assert.Nil(t, held, "a bot no table holds has no owner link")
 }
 
 // TestRegistrationStore_EndingTakesTheBotsMembershipsInOneTransaction
 // holds ADR-0309 decision 2: ending a registration, and a member's
 // leaving, which takes their registrations, remove the bot's group and
-// project memberships, so the bot holds no state and the roles go with
-// it. A person in the same group and project keeps their place, which
+// project memberships, so the roles they carry go with it, and the
+// bot keeps no worker link (ADR-0351). A person in the same group and project keeps their place, which
 // shows the delete is the bot's alone.
 func TestRegistrationStore_EndingTakesTheBotsMembershipsInOneTransaction(t *testing.T) {
 	ctx := context.Background()
@@ -91,8 +150,14 @@ func TestRegistrationStore_EndingTakesTheBotsMembershipsInOneTransaction(t *test
 	members, err := w.orgs.ListProjectMembers(ctx, project)
 	require.NoError(t, err)
 	assert.Equal(t, []grn.GRN{w.sender}, members)
-	assert.Nil(t, readEntityState(t, w.pool, "Iam::Bot", ended.GRN.String()), "an ended bot is no principal")
+	orgID := w.org.String()
+	assert.Equal(t, &entityState{
+		org:     &orgID,
+		parents: []string{"Iam::Org " + orgID, "Iam::OrgMembers " + orgID},
+	}, readEntityState(t, w.pool, "Iam::Bot", ended.GRN.String()), "an ended bot is under no team or project")
 	assert.Contains(t, outboxMarks(t, w.pool), "Iam::Bot "+ended.GRN.String())
+	worker, _ := botLinkState(t, w, ended.GRN)
+	assert.False(t, worker, "and holds no worker link, so as a principal it does nothing")
 
 	left := activeRegistration(t, w, w.owner)
 	require.NoError(t, w.orgs.AddGroupMember(ctx, group, left.GRN))

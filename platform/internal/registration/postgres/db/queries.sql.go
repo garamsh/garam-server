@@ -408,15 +408,13 @@ const listRegisteredBots = `-- name: ListRegisteredBots :many
 SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1
-  AND ($2::text IS NULL OR b.owner_grn = $2::text)
 ORDER BY b.created_at DESC, b.grn
-LIMIT $3
+LIMIT $2
 `
 
 type ListRegisteredBotsParams struct {
-	OrgGrn   string
-	OwnerGrn pgtype.Text
-	Max      int32
+	OrgGrn string
+	Max    int32
 }
 
 type ListRegisteredBotsRow struct {
@@ -425,7 +423,7 @@ type ListRegisteredBotsRow struct {
 }
 
 func (q *Queries) ListRegisteredBots(ctx context.Context, arg ListRegisteredBotsParams) ([]ListRegisteredBotsRow, error) {
-	rows, err := q.db.Query(ctx, listRegisteredBots, arg.OrgGrn, arg.OwnerGrn, arg.Max)
+	rows, err := q.db.Query(ctx, listRegisteredBots, arg.OrgGrn, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -512,22 +510,17 @@ func (q *Queries) ListWaitingMailOfBot(ctx context.Context, arg ListWaitingMailO
 	return items, nil
 }
 
-const lockActiveBotOfOwner = `-- name: LockActiveBotOfOwner :one
+const lockActiveRegisteredBot = `-- name: LockActiveRegisteredBot :one
 SELECT grn FROM registered_bots
-WHERE grn = $1 AND owner_grn = $2 AND state = 'active'
+WHERE grn = $1 AND state = 'active'
 FOR UPDATE
 `
 
-type LockActiveBotOfOwnerParams struct {
-	Grn      string
-	OwnerGrn string
-}
-
-func (q *Queries) LockActiveBotOfOwner(ctx context.Context, arg LockActiveBotOfOwnerParams) (string, error) {
-	row := q.db.QueryRow(ctx, lockActiveBotOfOwner, arg.Grn, arg.OwnerGrn)
-	var grn string
-	err := row.Scan(&grn)
-	return grn, err
+func (q *Queries) LockActiveRegisteredBot(ctx context.Context, grn string) (string, error) {
+	row := q.db.QueryRow(ctx, lockActiveRegisteredBot, grn)
+	var grn_2 string
+	err := row.Scan(&grn_2)
+	return grn_2, err
 }
 
 const markRegisteredBotTraceFull = `-- name: MarkRegisteredBotTraceFull :exec
@@ -659,18 +652,17 @@ func (q *Queries) ReplyRegisteredBotMail(ctx context.Context, arg ReplyRegistere
 
 const reviseRegisteredBotSoul = `-- name: ReviseRegisteredBotSoul :one
 UPDATE registered_bots SET soul = $1, soul_version = soul_version + 1
-WHERE grn = $2 AND owner_grn = $3 AND state = 'requested'
+WHERE grn = $2 AND state = 'requested'
 RETURNING grn
 `
 
 type ReviseRegisteredBotSoulParams struct {
-	Soul     pgtype.Text
-	Grn      string
-	OwnerGrn string
+	Soul pgtype.Text
+	Grn  string
 }
 
 func (q *Queries) ReviseRegisteredBotSoul(ctx context.Context, arg ReviseRegisteredBotSoulParams) (string, error) {
-	row := q.db.QueryRow(ctx, reviseRegisteredBotSoul, arg.Soul, arg.Grn, arg.OwnerGrn)
+	row := q.db.QueryRow(ctx, reviseRegisteredBotSoul, arg.Soul, arg.Grn)
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err
@@ -730,18 +722,17 @@ SET isolation = $1,
         THEN now() ELSE place_changed_at END,
     soul_version = CASE WHEN state = 'requested' AND isolation IS DISTINCT FROM $1
         THEN soul_version + 1 ELSE soul_version END
-WHERE grn = $2 AND owner_grn = $3 AND state IN ('requested', 'active')
+WHERE grn = $2 AND state IN ('requested', 'active')
 RETURNING grn
 `
 
 type SetRegisteredBotIsolationParams struct {
 	Isolation pgtype.Text
 	Grn       string
-	OwnerGrn  string
 }
 
 func (q *Queries) SetRegisteredBotIsolation(ctx context.Context, arg SetRegisteredBotIsolationParams) (string, error) {
-	row := q.db.QueryRow(ctx, setRegisteredBotIsolation, arg.Isolation, arg.Grn, arg.OwnerGrn)
+	row := q.db.QueryRow(ctx, setRegisteredBotIsolation, arg.Isolation, arg.Grn)
 	var grn string
 	err := row.Scan(&grn)
 	return grn, err

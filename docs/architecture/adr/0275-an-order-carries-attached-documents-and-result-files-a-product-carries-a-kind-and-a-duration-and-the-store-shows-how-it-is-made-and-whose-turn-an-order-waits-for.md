@@ -1,6 +1,9 @@
 # ADR 0275: An order carries attached documents and result files, a product carries a kind and a duration, and the Store shows how it is made and whose turn an order waits for
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (the bot's product permit is the worker role rather than a system
+> permit)
 > Date: 2026-12-13
 
 Decided for garamsh/garam#2836, #2843 and #2844, to mockup 9, on the API

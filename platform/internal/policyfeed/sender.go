@@ -27,4 +27,10 @@ type Sender interface {
 	// behind. Writes, removals and refusals are as SendLinks's, and a
 	// refused owner has the links of all its roles removed.
 	SendScopedLinks(ctx context.Context, links []ScopedLink) ([]ScopedLinkRefusal, error)
+	// SendBotLinks makes the policy service hold each bot's worker and
+	// owner links as it says: a link named is written and one not named
+	// is removed, so a bot that stops being live, and a registration
+	// that goes, leave no link behind. Writes, removals and refusals are
+	// as SendLinks's, and a refused bot has both its links removed.
+	SendBotLinks(ctx context.Context, links []BotLink) ([]BotLinkRefusal, error)
 }

@@ -24,8 +24,8 @@ import (
 // is sent over several.
 const meetingWakesPerSweep = 100
 
-// errNoMemory is a memory the caller does not reach: another bot's, a
-// bot that is not registered, or a member's who does not own it.
+// errNoMemory is a memory the caller does not reach: another bot's
+// written to, or one a person does not hold iam:bot.watch on.
 var errNoMemory = errorx.New(errorx.KindNotFound, "no memory of that bot here")
 
 // ListCoworkBacklinks lists the nodes that link a node.
@@ -44,8 +44,10 @@ func (s *Server) ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, org
 }
 
 // memoryCall is what a memory route reads before it acts: the bot whose
-// memory it is, which is the caller, or for a read the member who owns
-// it. Either holds the document permission the route names.
+// memory it is, which is the caller, or for a read a person the policy
+// service allows to watch the bot, which the member who registered it
+// is through the owner role on it (ADR-0351). Either holds the document
+// permission the route names.
 func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, write bool) (*caller, grn.GRN, error) {
 	action := org.ActionDocumentRead
 	if write {
@@ -59,17 +61,14 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	if c.user.GRN.String() == bot.String() {
 		return c, bot, nil
 	}
-	if write || s.registrations == nil {
+	if write {
 		return nil, grn.GRN{}, errNoMemory
 	}
-	held, err := s.registrations.Get(r.Context(), bot)
-	if errorx.IsKind(err, errorx.KindNotFound) {
-		return nil, grn.GRN{}, errNoMemory
-	}
+	watches, err := s.allows(r, c, bot, org.ActionBotWatch)
 	if err != nil {
 		return nil, grn.GRN{}, err
 	}
-	if held.Owner.String() != c.user.GRN.String() || held.Organization.String() != c.org.String() {
+	if !watches {
 		return nil, grn.GRN{}, errNoMemory
 	}
 	return c, bot, nil

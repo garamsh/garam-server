@@ -1,6 +1,9 @@
 # ADR 0309: A registered bot is a principal of its organization that takes roles through groups and projects, leads as a person does, and is shown with its owner
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (decision 1: a registered bot is fed as an entity in every state,
+> and only an active one holds the worker link)
 > Date: 2026-12-14
 
 Drafted for #2769, under #2460 and #2481. It completes decision 2 of

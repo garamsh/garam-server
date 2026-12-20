@@ -4,21 +4,18 @@ mod fixture;
 
 use cedar_policy::PolicyId;
 use decision::{Outcome, Reason};
-use fixture::{ACME, BOT, GLOBEX, World, policy};
+use fixture::{ACME, BOT, GLOBEX, World, policy, worker_id, workers};
 use serde_json::json;
 
 #[test]
-fn a_bot_reads_and_writes_its_organizations_cowork_with_no_policy_written() {
+fn a_bot_reads_and_writes_its_organizations_cowork_through_its_worker_link() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     for action in ["iam:document.read", "iam:document.write"] {
         let decision = world.ask_in(&policies, BOT, action, ACME, json!({}));
         assert_eq!(decision.outcome, Outcome::Allow, "{action}");
-        assert_eq!(
-            decision.reasons,
-            vec![Reason::Policy(PolicyId::new("bot-cowork-work"))]
-        );
+        assert_eq!(decision.reasons, vec![Reason::Policy(worker_id(BOT))]);
     }
 }
 
@@ -33,7 +30,7 @@ fn an_organization_forbids_a_bot_writing_its_cowork_with_one_policy() {
             resource
         );"#,
     );
-    let policies = world.compose(&[], &[guardrail]);
+    let policies = world.compose(&workers(), &[guardrail]);
 
     let refused = world.ask_in(&policies, BOT, "iam:document.write", ACME, json!({}));
     assert_eq!(refused.outcome, Outcome::Deny);
@@ -49,7 +46,7 @@ fn an_organization_forbids_a_bot_writing_its_cowork_with_one_policy() {
 #[test]
 fn tenant_isolation_denies_a_bot_the_cowork_of_another_organization() {
     let world = World::new();
-    let policies = world.compose(&[], &[]);
+    let policies = world.compose(&workers(), &[]);
 
     let decision = world.ask_in(&policies, BOT, "iam:document.read", GLOBEX, json!({}));
     assert_eq!(decision.outcome, Outcome::Deny);

@@ -2708,3 +2708,11 @@ ADRs:
   `sandbox:sandbox.<verb>`, a registration names `sandbox`, and no old
   name is kept; amends 0348 in the name; the follow-up of garam
   ADR-0352; accepted (garam#3174)
+- [0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+  — a bot works through `role-worker`, an organization-scope role a
+  person can hold too, linked to each live bot; a registration's owner
+  holds `role-bot-owner` on the bot in the new bot scope
+  (`bot.watch`, the new `bot.pc-host`, `bot.register`); the four
+  `bot-*` system permits and the platform's owner checks are gone;
+  a registered bot is an entity in every state; migration 000166
+  feeds both links and backfills them; accepted (garam#3155)

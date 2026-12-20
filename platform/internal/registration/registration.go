@@ -159,15 +159,16 @@ type Store interface {
 	// Request records the owner's offer as requested. The owner must be
 	// a member of org. Past the bounds it is ErrTooManyRegistrations.
 	Request(ctx context.Context, org, owner grn.GRN, offer Offer) (Bot, error)
-	// ReviseSoul replaces the SOUL of owner's requested bot and raises
-	// its version. A bot that is not requested is ErrWrongState.
-	ReviseSoul(ctx context.Context, bot, owner grn.GRN, soul string) (Bot, error)
+	// ReviseSoul replaces the SOUL of a requested bot and raises its
+	// version. A bot that is not requested is ErrWrongState. Who may is
+	// the policy's to decide, not the store's (ADR-0351).
+	ReviseSoul(ctx context.Context, bot grn.GRN, soul string) (Bot, error)
 	// Approve makes the requested bot active, if its SOUL is still the
 	// version the approver read: a later one is ErrSoulChanged.
 	Approve(ctx context.Context, bot grn.GRN, soulVersion int) (Bot, error)
-	// SetIsolation records how the owner's bot is isolated. An ended
+	// SetIsolation records how the bot is isolated. An ended
 	// registration is ErrWrongState.
-	SetIsolation(ctx context.Context, bot, owner grn.GRN, isolation Isolation) (Bot, error)
+	SetIsolation(ctx context.Context, bot grn.GRN, isolation Isolation) (Bot, error)
 	// End ends the registration, whatever its state, and revokes its
 	// credential; ending one that is ended changes nothing. The record,
 	// its mail and its access record stay.
@@ -175,8 +176,8 @@ type Store interface {
 	// ListActive answers at most MaxListed active bots, oldest first.
 	ListActive(ctx context.Context, org grn.GRN) ([]Bot, error)
 	// ListAll answers at most MaxListed registrations of any state,
-	// newest first; with owner set, only that member's.
-	ListAll(ctx context.Context, org grn.GRN, owner *grn.GRN) ([]Bot, error)
+	// newest first.
+	ListAll(ctx context.Context, org grn.GRN) ([]Bot, error)
 	Get(ctx context.Context, bot grn.GRN) (*Bot, error)
 	// Send stores mail from person to an active bot, or refuses it with
 	// ErrNotActive or ErrMailboxFull.
@@ -192,13 +193,13 @@ type Store interface {
 	// Replies answers the replies sent to person, newest first, after
 	// the one f names.
 	Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]Mail, error)
-	// IssueCredential keeps the hash of owner's active bot's credential.
+	// IssueCredential keeps the hash of an active bot's credential.
 	// The first is free; one issued while the bot holds another rotates
 	// it: the old stops at once and an entry of target credential is
 	// written to the bot's access record in the same transaction. A bot
-	// that is not owner's is ErrBotNotFound, one that is not active
+	// not registered is ErrBotNotFound, one that is not active
 	// ErrNotActive, and one rotated too often ErrTooManyRotations.
-	IssueCredential(ctx context.Context, bot, owner grn.GRN, hash string) error
+	IssueCredential(ctx context.Context, bot grn.GRN, hash string) error
 	// Authenticate answers the active bot a credential's hash stands
 	// for, or ErrCredentialInvalid.
 	Authenticate(ctx context.Context, hash string) (grn.GRN, error)

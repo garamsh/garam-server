@@ -4,8 +4,11 @@
 
 use std::str::FromStr;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
-use decision::{Engine, EntityRef, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource};
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, PolicyId};
+use decision::{
+    Engine, EntityRef, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource, Role, RoleLink,
+    RoleScope,
+};
 use entity::{Applied, EntityChange, EntityStore, Upsert};
 use serde_json::json;
 use sqlx::PgPool;
@@ -83,12 +86,27 @@ fn holds(slice: &decision::EntitySlice, named: Named) -> bool {
     slice.entities.get(&uid(named)).is_some()
 }
 
-/// Leaves the system tier to decide.
-struct NoPolicies;
+/// Holds only the worker links the platform writes for live bots
+/// (ADR-0351), so what a bot may send is the role's and the slice
+/// alone decides who is inside the organization.
+struct Workers(&'static [Named]);
 
-impl PolicySource for NoPolicies {
+impl PolicySource for Workers {
     async fn active(&self, _: &OrgGrn) -> Result<OrgPolicies, decision::Cause> {
-        Ok(OrgPolicies::default())
+        Ok(OrgPolicies {
+            links: self
+                .0
+                .iter()
+                .map(|&bot| RoleLink {
+                    id: PolicyId::new(format!("link-worker-{}", bot.1)),
+                    role: Role::Worker,
+                    scope: RoleScope::Organization,
+                    principal: uid(bot),
+                    resource: uid(ORG),
+                })
+                .collect(),
+            ..OrgPolicies::default()
+        })
     }
 }
 
@@ -136,8 +154,11 @@ async fn a_slice_holds_each_resources_org_and_org_members(pool: PgPool) {
 async fn a_slice_decides_a_member_in_and_a_team_only_user_out(pool: PgPool) {
     let store = store(pool).await;
     let engine = Engine::load().unwrap();
-    let peer: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
-    let stranger: Named = ("Iam::Bot", "grn:acme/iam/bot/stranger");
+    const PEER: Named = ("Iam::Bot", "grn:acme/iam/bot/peer");
+    const STRANGER: Named = ("Iam::Bot", "grn:acme/iam/bot/stranger");
+    let (peer, stranger) = (PEER, STRANGER);
+    // Both hold the worker link: only the slice tells them apart.
+    let workers = Workers(&[PEER, STRANGER]);
     let more = [
         upsert(peer, 1, Some(ORG), &[MEMBERS, ORG]),
         upsert(stranger, 1, Some(ORG), &[ENG]),
@@ -145,13 +166,13 @@ async fn a_slice_decides_a_member_in_and_a_team_only_user_out(pool: PgPool) {
     store.apply(&more).await.unwrap();
 
     let member = engine
-        .evaluate(&NoPolicies, &store, &message(peer, BOT))
+        .evaluate(&workers, &store, &message(peer, BOT))
         .await
         .unwrap();
     assert_eq!(member.outcome, Outcome::Allow, "{member:?}");
 
     let team_only = engine
-        .evaluate(&NoPolicies, &store, &message(stranger, BOT))
+        .evaluate(&workers, &store, &message(stranger, BOT))
         .await
         .unwrap();
     assert_eq!(team_only.outcome, Outcome::Deny, "{team_only:?}");
@@ -295,20 +316,16 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
         context: json!({}),
     };
 
+    // No link: the operator's operations and the system tier decide.
+    let no_links = Workers(&[]);
     store.apply(&[operator(1, &[])]).await.unwrap();
-    let none = engine
-        .evaluate(&NoPolicies, &store, &activate)
-        .await
-        .unwrap();
+    let none = engine.evaluate(&no_links, &store, &activate).await.unwrap();
     assert_eq!(none.outcome, Outcome::Deny, "{none:?}");
 
     store
         .apply(&[operator(2, &["iam:bot.activate"])])
         .await
         .unwrap();
-    let held = engine
-        .evaluate(&NoPolicies, &store, &activate)
-        .await
-        .unwrap();
+    let held = engine.evaluate(&no_links, &store, &activate).await.unwrap();
     assert_eq!(held.outcome, Outcome::Allow, "{held:?}");
 }

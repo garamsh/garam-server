@@ -5,26 +5,10 @@ use crate::error::Error;
 /// Each file holds one policy, and its stem is that policy's id, which
 /// is what a decision's reasons name. The ten `operator-` files are the
 /// delegable operations, one policy each (ADR-0146).
-const POLICIES: [(&str, &str); 17] = [
+const POLICIES: [(&str, &str); 13] = [
     (
         "tenant-isolation",
         include_str!("../../../system-policies/tenant-isolation.cedar"),
-    ),
-    (
-        "bot-message-send",
-        include_str!("../../../system-policies/bot-message-send.cedar"),
-    ),
-    (
-        "bot-pc-actions",
-        include_str!("../../../system-policies/bot-pc-actions.cedar"),
-    ),
-    (
-        "bot-product-work",
-        include_str!("../../../system-policies/bot-product-work.cedar"),
-    ),
-    (
-        "bot-cowork-work",
-        include_str!("../../../system-policies/bot-cowork-work.cedar"),
     ),
     (
         "installation-message-send",
@@ -76,7 +60,7 @@ const POLICIES: [(&str, &str); 17] = [
     ),
 ];
 
-const TEMPLATES: [(&str, &str); 6] = [
+const TEMPLATES: [(&str, &str); 8] = [
     (
         "role-org-owner",
         include_str!("../../../system-policies/role-org-owner.cedar"),
@@ -88,6 +72,14 @@ const TEMPLATES: [(&str, &str); 6] = [
     (
         "role-org-member",
         include_str!("../../../system-policies/role-org-member.cedar"),
+    ),
+    (
+        "role-org-worker",
+        include_str!("../../../system-policies/role-org-worker.cedar"),
+    ),
+    (
+        "role-bot-owner",
+        include_str!("../../../system-policies/role-bot-owner.cedar"),
     ),
     (
         "role-scoped-owner",

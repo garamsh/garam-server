@@ -1,6 +1,9 @@
 # ADR 0248: The policy service decides what a bot does on its PC, with the bot as principal and the thing it does it on as context
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
+> (decision 3: the bot's permit is the worker role rather than a
+> system permit; the actions and the batch stand)
 > Date: 2026-12-12
 
 Drafted for #2760, which blocks #2708. The number is the one the issue

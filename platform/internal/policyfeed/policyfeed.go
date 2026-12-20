@@ -96,6 +96,29 @@ type ScopedLink struct {
 	Roles []string
 }
 
+// BotLinkType is the mark kind of a bot's two links (ADR-0351): the
+// worker role it holds in its organization while it is live, and the
+// owner role on it that the member who registered it holds. Its id is
+// the bot's GRN.
+const BotLinkType = "Iam::BotLink"
+
+// BotLink is the links the platform writes for one bot. Like a
+// member's link they are written with no writer and named by the bot,
+// so a link written again is found again, and one removed again is
+// already gone.
+type BotLink struct {
+	// Bot is the bot's GRN, which names its organization.
+	Bot string
+	// Worker is whether the bot is live: a bot of the organization, a
+	// declaration placed and not tombstoned, or an active
+	// registration. A bot that is not live holds no worker link.
+	Worker bool
+	// Owner is the GRN of the member who registered the bot, while its
+	// registration is kept, and empty for a bot no member registered,
+	// which holds no owner link.
+	Owner string
+}
+
 // Entry is one entity a pass delivers.
 type Entry struct {
 	Entity Entity
@@ -116,6 +139,17 @@ type Refusal struct {
 // again until a write of the membership marks it anew.
 type LinkRefusal struct {
 	Link Link
+	// Code is the gRPC code the service answered, as its name.
+	Code string
+	// Reason is the call that was refused and the service's message.
+	Reason string
+}
+
+// BotLinkRefusal is a bot's links the policy service refused with a
+// code that retrying cannot clear. It is set aside as a LinkRefusal is,
+// on the bot's link mark.
+type BotLinkRefusal struct {
+	Link BotLink
 	// Code is the gRPC code the service answered, as its name.
 	Code string
 	// Reason is the call that was refused and the service's message.

@@ -159,6 +159,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             | Error::SystemTier(_)
             | Error::RoleLinkPrincipal { .. }
             | Error::RoleLinkScope { .. }
+            | Error::RoleLinkRole { .. }
             | Error::Validation(_)
             | Error::Composition { .. },
         ) => {

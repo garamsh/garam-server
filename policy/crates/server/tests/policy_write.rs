@@ -266,6 +266,7 @@ fn role_link(role: Role, who: Named) -> PolicyBody {
                 Role::Owner => pb::Role::Owner,
                 Role::Admin => pb::Role::Admin,
                 Role::Member => pb::Role::Member,
+                Role::Worker => pb::Role::Worker,
             }
             .into(),
             scope: pb::RoleScope::Organization.into(),

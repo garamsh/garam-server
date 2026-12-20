@@ -55,14 +55,22 @@ func (s *Server) registrationOf(ctx context.Context, c *caller, slug apigen.Regi
 	return b, nil
 }
 
-// ownedRegistration reads a registration only its owner may act on. To
-// anyone else it is not found.
-func (s *Server) ownedRegistration(ctx context.Context, c *caller, slug apigen.RegisteredBotSlug) (*registration.Bot, error) {
-	b, err := s.registrationOf(ctx, c, slug)
+// registrationOn reads the registration the path names and asks the
+// policy service whether the caller may take action on its bot. Whom it
+// allows is the organization's policy alone: the member who registered
+// the bot holds the owner role on it, and an organization's roles reach
+// it as they reach any of its bots (ADR-0351). To a caller it denies,
+// the registration is not found.
+func (s *Server) registrationOn(r *http.Request, c *caller, slug apigen.RegisteredBotSlug, action string) (*registration.Bot, error) {
+	b, err := s.registrationOf(r.Context(), c, slug)
 	if err != nil {
 		return nil, err
 	}
-	if b.Owner != c.user.GRN {
+	allowed, err := s.allows(r, c, b.GRN, action)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
 		return nil, registration.ErrBotNotFound
 	}
 	return b, nil
@@ -103,6 +111,13 @@ func (s *Server) RequestBotRegistration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	// The member is the bot's owner from here, which the owner link
+	// says: the answer waits for it, so their next question about the
+	// bot is decided on it (ADR-0351).
+	if err := s.awaitMarks(r.Context(), c.org.String(), botMarks(b.GRN)...); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, registeredBotToAPI(b, true))
 }
 
@@ -130,24 +145,22 @@ func (s *Server) ListRegisteredBots(w http.ResponseWriter, r *http.Request, orgS
 	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
 }
 
-// ListBotRegistrations answers every registration to a holder of
-// iam:bot.register, and the caller's own to any other member.
+// ListBotRegistrations answers the registrations whose bot the caller
+// holds iam:bot.register on: every one to a holder of it in the
+// organization, and to a member the ones they registered, whose owner
+// role holds it (ADR-0351).
 func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	all, err := s.registrar(r, c)
+	bots, err := s.registrations.ListAll(r.Context(), c.org)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var only *grn.GRN
-	if !all {
-		only = &c.user.GRN
-	}
-	bots, err := s.registrations.ListAll(r.Context(), c.org, only)
+	bots, err = visible(s, r, c, org.ActionBotRegister, bots, func(b registration.Bot) grn.GRN { return b.GRN })
 	if err != nil {
 		writeError(w, err)
 		return
@@ -155,44 +168,25 @@ func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, or
 	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
 }
 
-// GetBotRegistration answers one registration with its SOUL to its
-// owner and to a holder of iam:bot.register. To anyone else it is not
-// found.
+// GetBotRegistration answers one registration with its SOUL to a holder
+// of iam:bot.register on its bot, which its owner is. To anyone else it
+// is not found.
 func (s *Server) GetBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	b, err := s.registrationOf(r.Context(), c, bot)
+	b, err := s.registrationOn(r, c, bot, org.ActionBotRegister)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.ownerOrRegistrar(r, c, b); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, registeredBotToAPI(*b, true))
 }
 
-// ownerOrRegistrar passes the registration's owner and a holder of
-// iam:bot.register, and answers anyone else that it is not found.
-func (s *Server) ownerOrRegistrar(r *http.Request, c *caller, b *registration.Bot) error {
-	if b.Owner == c.user.GRN {
-		return nil
-	}
-	held, err := s.registrar(r, c)
-	if err != nil {
-		return err
-	}
-	if !held {
-		return registration.ErrBotNotFound
-	}
-	return nil
-}
-
-// ReviseBotSoul replaces the SOUL of the owner's requested registration.
+// ReviseBotSoul replaces the SOUL of a requested registration, for a
+// holder of iam:bot.pc-host on its bot, which its owner is.
 func (s *Server) ReviseBotSoul(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
@@ -208,12 +202,12 @@ func (s *Server) ReviseBotSoul(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	b, err := s.ownedRegistration(r.Context(), c, bot)
+	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	updated, err := s.registrations.ReviseSoul(r.Context(), b.GRN, c.user.GRN, req.Soul)
+	updated, err := s.registrations.ReviseSoul(r.Context(), b.GRN, req.Soul)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -248,7 +242,7 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	if err := s.awaitMarks(r.Context(), c.org.String(), memberMark(b.GRN)...); err != nil {
+	if err := s.awaitMarks(r.Context(), c.org.String(), botMarks(b.GRN)...); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -256,19 +250,16 @@ func (s *Server) ApproveBotRegistration(w http.ResponseWriter, r *http.Request, 
 }
 
 // EndBotRegistration ends a registration, which the organization keeps
-// with its mail.
+// with its mail, for a holder of iam:bot.register on its bot: its owner
+// stops it, and so does an administrator.
 func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	b, err := s.registrationOf(r.Context(), c, bot)
+	b, err := s.registrationOn(r, c, bot, org.ActionBotRegister)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.ownerOrRegistrar(r, c, b); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -276,15 +267,15 @@ func (s *Server) EndBotRegistration(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	if err := s.awaitMarks(r.Context(), c.org.String(), memberMark(b.GRN)...); err != nil {
+	if err := s.awaitMarks(r.Context(), c.org.String(), botMarks(b.GRN)...); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusNoContent, nil)
 }
 
-// SetBotIsolation records the isolation the owner's desktop reports.
-// It never refuses a bot.
+// SetBotIsolation records the isolation the owner's desktop reports,
+// for a holder of iam:bot.pc-host on the bot. It never refuses a bot.
 func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
@@ -301,12 +292,12 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	b, err := s.ownedRegistration(r.Context(), c, bot)
+	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	updated, err := s.registrations.SetIsolation(r.Context(), b.GRN, c.user.GRN, isolation)
+	updated, err := s.registrations.SetIsolation(r.Context(), b.GRN, isolation)
 	if err != nil {
 		writeError(w, err)
 		return

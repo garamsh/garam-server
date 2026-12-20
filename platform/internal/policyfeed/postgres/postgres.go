@@ -40,7 +40,8 @@ const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 // bot, which those tables already name, each organization
 // membership marks its role link, each group and project marks its
 // scoped link, each installation and instance marks itself, and so
-// does each live declared bot.
+// does each live declared bot and each registered bot. Each bot marks
+// its links, and so does each registration (ADR-0351).
 const backfill = `
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT t, id FROM (
@@ -56,10 +57,15 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
 		FROM bot_declarations
 		WHERE kind = 'Bot' AND NOT tombstoned
-	UNION ALL SELECT 'Iam::Bot', grn FROM registered_bots WHERE state = 'active'
+	UNION ALL SELECT 'Iam::Bot', grn FROM registered_bots
 	UNION ALL SELECT 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM groups
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM projects
+	UNION ALL SELECT 'Iam::BotLink', grn FROM bots
+	UNION ALL SELECT 'Iam::BotLink', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
+		FROM bot_declarations
+		WHERE kind = 'Bot' AND NOT tombstoned
+	UNION ALL SELECT 'Iam::BotLink', grn FROM registered_bots
 ) live
 ON CONFLICT (entity_type, entity_id)
 DO UPDATE SET generation = policy_outbox.generation + 1,
