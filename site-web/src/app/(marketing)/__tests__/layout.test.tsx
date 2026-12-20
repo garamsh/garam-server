@@ -12,11 +12,20 @@ describe("marketing layout", () => {
       within(header).getByRole("link", { name: "Download" }),
     ).toHaveAttribute("href", "/download");
     expect(
-      within(header).getByRole("link", { name: "Open the console" }),
-    ).toHaveAttribute("href", "/console");
-    expect(
       within(header).getByRole("link", { name: "Sign in" }),
     ).toHaveAttribute("href", "/login");
+    // Sign in is the way to the console; it is not offered twice.
+    expect(
+      within(header).queryByRole("link", { name: "Open the console" }),
+    ).toBeNull();
+  });
+
+  it("closes without saying the landing page's sentence again", () => {
+    render(<MarketingLayout>{null}</MarketingLayout>);
+
+    expect(screen.getByRole("contentinfo")).not.toHaveTextContent(
+      "Make bots on your PC",
+    );
   });
 
   it("repeats the product links in the footer, and no page anchors", () => {

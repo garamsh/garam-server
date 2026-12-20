@@ -19,9 +19,6 @@ export function SiteFooter() {
       <div className="mx-auto grid w-full max-w-shell gap-10 px-6 py-14 md:grid-cols-[2fr_1fr]">
         <div className="flex flex-col items-start gap-3">
           <BrandMark linkComponent={Link} />
-          <p className="max-w-xs text-sm text-pretty text-muted-foreground">
-            Make bots on your PC and work together with them.
-          </p>
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold text-muted-foreground">

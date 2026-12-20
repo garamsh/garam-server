@@ -27,6 +27,22 @@ describe("landing page", () => {
     expect(links[0]).toHaveAttribute("href", "/download");
   });
 
+  it("shows the desktop app under the sentence and the button", () => {
+    render(<LandingPage />);
+
+    expect(
+      screen.getByRole("img", { name: /^The garam desktop app/ }),
+    ).toHaveAttribute("src", expect.stringContaining("desktop-cowork.webp"));
+  });
+
+  it("has the button there from the first frame, not rising in after the sentence", () => {
+    render(<LandingPage />);
+
+    expect(
+      screen.getByRole("link", { name: "Download" }).className,
+    ).not.toMatch(/animate-in/);
+  });
+
   it("names no decision record and no identifier format", () => {
     const { container } = render(<LandingPage />);
 
