@@ -815,32 +815,6 @@ type CredentialRecoveryRequest struct {
 	RequestId string `json:"requestId"`
 }
 
-// DefaultClusterInstance defines model for DefaultClusterInstance.
-type DefaultClusterInstance struct {
-	// Grn The instance's GRN.
-	Grn string `json:"grn"`
-
-	// OrgGrn The organization it belongs to.
-	OrgGrn string `json:"orgGrn"`
-}
-
-// DefaultClusterInstances defines model for DefaultClusterInstances.
-type DefaultClusterInstances struct {
-	Instances []DefaultClusterInstance `json:"instances"`
-
-	// Next The `after` of the next page, absent on the last.
-	Next *string `json:"next,omitempty"`
-}
-
-// DefaultClusterRegistration defines model for DefaultClusterRegistration.
-type DefaultClusterRegistration struct {
-	ExpiresAt time.Time              `json:"expiresAt"`
-	Instance  DefaultClusterInstance `json:"instance"`
-
-	// RegistrationToken The one-time token; garam keeps its hash only.
-	RegistrationToken string `json:"registrationToken"`
-}
-
 // Error defines model for Error.
 type Error struct {
 	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
@@ -1244,9 +1218,6 @@ type ContractVersion = string
 // ControllerGrn defines model for controller.
 type ControllerGrn = string
 
-// DefaultClusterInstanceGrn defines model for defaultClusterInstance.
-type DefaultClusterInstanceGrn = string
-
 // DeliveryContractVersion defines model for deliveryContractVersion.
 type DeliveryContractVersion = string
 
@@ -1350,15 +1321,6 @@ type AckBotMailboxParams struct {
 type MintBotAccessTokenParams struct {
 	// TokenContractVersion Must be `machine-token.v1` (ADR-0100); any other value is refused with 400 naming it.
 	TokenContractVersion TokenContractVersion `json:"Garam-Contract-Version"`
-}
-
-// ListDefaultClusterInstancesParams defines parameters for ListDefaultClusterInstances.
-type ListDefaultClusterInstancesParams struct {
-	// After The GRN of the last instance of the page before, empty for the first page.
-	After *string `form:"after,omitempty" json:"after,omitempty"`
-
-	// Limit The most instances to answer, 1 to 200; 100 where absent.
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // IntrospectOperationAuthorityParams defines parameters for IntrospectOperationAuthority.
@@ -1495,12 +1457,6 @@ type ServerInterface interface {
 	// ForwardTurnEvent Forward one turn event to whoever is watching the bot.
 	// (POST /bots/{bot}/turn-events)
 	ForwardTurnEvent(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
-	// ListDefaultClusterInstances List the default-cluster instances of every organization, as the operator the deployment registered.
-	// (GET /default-cluster/instances)
-	ListDefaultClusterInstances(w http.ResponseWriter, r *http.Request, params ListDefaultClusterInstancesParams)
-	// IssueDefaultClusterRegistrationToken Answer a one-time registration token for a default-cluster instance, as the operator the deployment registered.
-	// (POST /default-cluster/instances/{instance}/registration-token)
-	IssueDefaultClusterRegistrationToken(w http.ResponseWriter, r *http.Request, defaultClusterInstanceGrn DefaultClusterInstanceGrn)
 	// GetIdentity Return the identity the connection authenticated as.
 	// (GET /identity)
 	GetIdentity(w http.ResponseWriter, r *http.Request)
@@ -2262,78 +2218,6 @@ func (siw *ServerInterfaceWrapper) ForwardTurnEvent(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
-// ListDefaultClusterInstances operation middleware
-func (siw *ServerInterfaceWrapper) ListDefaultClusterInstances(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListDefaultClusterInstancesParams
-
-	// ------------- Optional query parameter "after" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "limit" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListDefaultClusterInstances(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// IssueDefaultClusterRegistrationToken operation middleware
-func (siw *ServerInterfaceWrapper) IssueDefaultClusterRegistrationToken(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "instance" -------------
-	var defaultClusterInstanceGrn DefaultClusterInstanceGrn
-
-	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &defaultClusterInstanceGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.IssueDefaultClusterRegistrationToken(w, r, defaultClusterInstanceGrn)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetIdentity operation middleware
 func (siw *ServerInterfaceWrapper) GetIdentity(w http.ResponseWriter, r *http.Request) {
 
@@ -2819,8 +2703,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/claims/{claim}/completion", wrapper.CompleteClaim)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox", wrapper.PollBotMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox/ack", wrapper.AckBotMailbox)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/default-cluster/instances", wrapper.ListDefaultClusterInstances)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/default-cluster/instances/{instance}/registration-token", wrapper.IssueDefaultClusterRegistrationToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operation-references/{ref}", wrapper.CheckOperationReference)

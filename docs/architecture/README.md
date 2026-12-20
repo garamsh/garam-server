@@ -2697,3 +2697,8 @@ ADRs:
   instance; the instance routes, interface 4 and the upstream exchange
   stay the clusters'; the platform still reads no kind; audit rows
   stay; the follow-up of garam ADR-0331; accepted (#2)
+- [0350](./adr/0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md)
+  — the platform ships no default bot cluster: its code, setting and chart
+  values go, the chart refuses the old values, and migration 000165 deletes
+  the app, installations, instances and operator table it wrote; the
+  follow-up of garam ADR-0350; supersedes 0246 in what 0325 left; accepted

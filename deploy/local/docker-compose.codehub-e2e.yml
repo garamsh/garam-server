@@ -81,6 +81,7 @@ services:
       GARAM_MACHINE_ISSUER: https://machine:8443
       GARAM_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
       GARAM_IDENTITY_ISSUER: *issuer
+      GARAM_POLICY_TOKEN_ISSUER: *issuer
       GARAM_POLICY_SIGNING_KEY_FILE: /keys/signing.pem
       GARAM_IDENTITY_SERVICE_KEYS_FILE: /keys/service-keys.json
     ports:

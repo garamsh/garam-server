@@ -111,9 +111,6 @@ type Bot struct {
 	// InstanceName what the organization calls it.
 	Instance     string
 	InstanceName string
-	// DefaultCluster says the instance is the organization's default
-	// cluster, which garam runs.
-	DefaultCluster bool
 }
 
 // Store keeps the organizations' chats. Every read and write is of one

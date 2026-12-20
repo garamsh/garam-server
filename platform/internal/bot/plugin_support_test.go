@@ -29,9 +29,6 @@ func TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150(t *testing.T) 
 	reported := func(release string) releaseOf {
 		return releaseOf{g.String(): {Release: release, Source: bot.ReleaseReported}}
 	}
-	set := func(release string) releaseOf {
-		return releaseOf{g.String(): {Release: release, Source: bot.ReleaseDeployment}}
-	}
 	for _, tc := range []struct {
 		releases  bot.DefinitionsReleases
 		supported bool
@@ -41,10 +38,8 @@ func TestReadPluginSupport_TakesOnlyAPlaceKnownToCarryRelease0150(t *testing.T) 
 		{reported("0.15.0"), true, "", ""},
 		{reported("0.16.1"), true, "", ""},
 		{reported("1.0.0"), true, "", ""},
-		{set("0.15.0"), true, "", ""},
 		{reported("0.14.9"), false, bot.UnsupportedReportedEarlier, "the cluster reported its definitions at interface 1 release 0.14.9, before 0.15.0"},
 		{reported("v0.15.0"), false, bot.UnsupportedReportedEarlier, "before 0.15.0"},
-		{set("0.14.0"), false, bot.UnsupportedDeploymentEarlier, "reported no release of interface 1 for its definitions, and garam's deployment sets them at release 0.14.0"},
 		{releaseOf{}, false, bot.UnsupportedNoRelease, "the cluster reported no release of interface 1 for its definitions"},
 		{nil, false, bot.UnsupportedNoRelease, "the cluster reported no release of interface 1 for its definitions"},
 	} {

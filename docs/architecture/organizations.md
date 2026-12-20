@@ -261,8 +261,7 @@ Members and bots of an organization talk in its chat
   that bot allows the caller, which owners, administrators and members
   hold until a forbid narrows it; `listChatBots`
   (`/v1/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
-  caller may chat with, each with its instance, the instance's name and
-  whether it is the default cluster
+  caller may chat with, each with its instance, the instance's name
   ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
   How such a bot reads and answers its chat is not built.
 - A conversation with someone who has since left stays readable to the

@@ -2642,7 +2642,7 @@ type BotPluginWrite struct {
 type BotPlugins struct {
 	Plugins []BotPlugin `json:"plugins"`
 
-	// PluginsSupported Whether the cluster of the bot's place is known to carry interface 1 release 0.15.0, whose definitions name `spec.plugins` and `spec.workspaceRestart` (bot ADR 0098): its latest report's `connector.definitions.release` (cluster-connection REP-12) is that or later, or, for the platform's default cluster where the report names no release, the deployment says so. A cluster with older definitions refuses a Bot naming either (SCH-3), so where this is false garam writes neither: setting a plugin, asking a restart, and saving a declaration that names either are refused 409 `plugins_unsupported`, and a screen turns installing off. Setting an empty list, which names no plugin, is still taken.
+	// PluginsSupported Whether the cluster of the bot's place is known to carry interface 1 release 0.15.0, whose definitions name `spec.plugins` and `spec.workspaceRestart` (bot ADR 0098): its latest report's `connector.definitions.release` (cluster-connection REP-12) is that or later. A cluster with older definitions refuses a Bot naming either (SCH-3), so where this is false garam writes neither: setting a plugin, asking a restart, and saving a declaration that names either are refused 409 `plugins_unsupported`, and a screen turns installing off. Setting an empty list, which names no plugin, is still taken.
 	PluginsSupported bool `json:"pluginsSupported"`
 
 	// PluginsUnsupportedReason Why the cluster is not known to carry 0.15.0, display text: its definitions are of an earlier release, or it reported none. Absent where `pluginsSupported` is true.
@@ -2744,9 +2744,6 @@ type ChangeEventPage struct {
 
 // ChatBot defines model for ChatBot.
 type ChatBot struct {
-	// DefaultCluster True where the instance is the organization's default cluster, which garam runs.
-	DefaultCluster bool `json:"defaultCluster"`
-
 	// Grn The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
 	//
 	// Example: grn:acme/iam/bot/decl-0123456789abcdef
@@ -4032,9 +4029,6 @@ type Instance struct {
 
 	// CreatedBy The member that created the record.
 	CreatedBy string `json:"createdBy"`
-
-	// DefaultCluster Whether it is the organization's default cluster, the instance of the `garam-default-cluster` installation. The organization places bots on it and cannot update, delete, re-register or issue or revoke keys of it (ADR-0246 decision 2).
-	DefaultCluster bool `json:"defaultCluster"`
 
 	// Description What the organization says the instance is for, empty where it says nothing.
 	Description string `json:"description"`

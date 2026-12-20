@@ -92,7 +92,7 @@ spec:
             - name: GARAM_MACHINE_ISSUER
               value: {{ required "machine.issuer is required" .Values.machine.issuer | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}
-{{- include "garam.defaultClusterEnv" . }}
+{{- include "garam.removedDefaultCluster" . }}
 {{- with .Values.machine.trustedProxies }}
             - name: GARAM_MACHINE_TRUSTED_PROXIES
               value: {{ join "," . | quote }}

@@ -108,34 +108,26 @@ export function DeclareBotForm({
           >
             {places.map((p) => (
               <option key={keyOf(p)} value={keyOf(p)}>
-                {p.defaultCluster
-                  ? t("orgBots.defaultCluster", { name: p.name })
-                  : p.name}
+                {p.name}
               </option>
             ))}
           </select>
         </label>
       )}
-      {place.defaultCluster ? (
-        // The default cluster's connector applies a bot only in its
-        // organization's namespace (lib/grn NamespaceOf).
-        <input type="hidden" name="namespace" value={`org-${org}`} />
-      ) : (
-        <FormField
-          label={t("orgBots.namespace")}
-          hint={t("orgBots.namespaceHint")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              key={placeKey}
-              name="namespace"
-              required
-              disabled={!hydrated}
-            />
-          )}
-        </FormField>
-      )}
+      <FormField
+        label={t("orgBots.namespace")}
+        hint={t("orgBots.namespaceHint")}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            key={placeKey}
+            name="namespace"
+            required
+            disabled={!hydrated}
+          />
+        )}
+      </FormField>
       <FormField
         label={t("orgBots.name")}
         hint={t("orgBots.nameHint")}

@@ -4,12 +4,17 @@ name: release
 
 # ADR-0039 fixes this trigger: a merge to `main` publishes nothing, so
 # the registry holds released versions and no build residue. It is also
-# the only trigger the registry credential admits: the secrets
-# OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD live in the GitHub
-# environment `releases`, which only `v*` tags may use, so a run on any
-# other ref gets no credential. The registry itself is the repository
-# variable OCI_REGISTRY (host or host/prefix); no address is written in
-# this file.
+# the only trigger the registry credential admits: the secret
+# OCI_REGISTRY_PASSWORD lives in the GitHub environment `releases`,
+# which only `v*` tags may use, so a run on any other ref gets no
+# credential. The account is the repository variable
+# OCI_REGISTRY_USERNAME and not a secret: Actions masks a secret's
+# value wherever it appears and drops a job output holding it, and the
+# account's name is part of the registry's paths (`garam`), so the
+# `registry` outputs were dropped and the chart job logged in to
+# Docker Hub (v0.1.0-dev.22, run 50600305712). The registry itself is
+# the repository variable OCI_REGISTRY (host or host/prefix); no
+# address is written in this file.
 on:
   push:
     tags: ["v*"]
@@ -75,24 +80,45 @@ jobs:
         run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # The registry and its credential come from configuration alone
-      # (tooling/registry-config.sh): the variable OCI_REGISTRY and the
-      # secrets OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD. A value
-      # that is unset fails the job here, after the version guard and
-      # before any build, naming what is missing.
+      # (tooling/registry-config.sh): the variables OCI_REGISTRY and
+      # OCI_REGISTRY_USERNAME and the secret OCI_REGISTRY_PASSWORD. A
+      # value that is unset fails the job here, after the version guard
+      # and before any build, naming what is missing.
       - id: registry
         env:
           OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
-          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_USERNAME: ${{ vars.OCI_REGISTRY_USERNAME }}
           OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
         run: tooling/registry-config.sh
+
+      # The runner's Docker starts on its classic image store, which
+      # cannot hold the image index an attested build makes, so `load`
+      # on the four builds below fails with "docker exporter does not
+      # currently support exporting manifest lists" (v0.1.0-dev.1, run
+      # 50593814499). The containerd image store holds the index, so
+      # `load` and the push after it keep each image and its
+      # attestations together. It restarts the daemon, so it runs
+      # before the builder, whose container the restart would stop.
+      - run: tooling/enable-containerd-image-store.sh
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ steps.registry.outputs.host }}
-          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          username: ${{ vars.OCI_REGISTRY_USERNAME }}
           password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # regctl, which tooling/image-push.sh copies the images with, and
+      # the registry it stages them in (that script says why). The stage
+      # is a step rather than a service container because the step above
+      # restarts Docker, which would stop a container started before it.
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.12.0
+      - run: >-
+          docker run --detach --rm --name stage --publish 127.0.0.1:5000:5000
+          mirror.gcr.io/library/registry:3@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a
 
       # `load: true` is what leaves anything to push: the builder
       # docker/setup-buildx-action selects takes the `docker-container`
@@ -190,6 +216,7 @@ jobs:
           CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
           SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          IMAGE_PUSH_STAGE: localhost:5000
         run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
 
       # Keyless cosign signatures on the four images. Each signature
@@ -237,7 +264,7 @@ jobs:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ needs.images.outputs.registry-host }}
-          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          username: ${{ vars.OCI_REGISTRY_USERNAME }}
           password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
       - id: push
         env:

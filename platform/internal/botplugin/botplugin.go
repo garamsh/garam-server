@@ -86,7 +86,17 @@ type Config struct {
 	// Sealer seals and opens registry credentials; nil refuses a
 	// credential, and a read of a host one is set for.
 	Sealer Sealer
+	// ReaderIdle is how long an organization's reader may go unused
+	// before it is dropped with the listings it holds; zero is
+	// DefaultReaderIdle.
+	ReaderIdle time.Duration
+	// Now reads the clock; nil is time.Now. Tests set it to age readers.
+	Now func() time.Time
 }
+
+// DefaultReaderIdle is how long an organization's reader may go unused
+// before the next new reader drops it.
+const DefaultReaderIdle = time.Hour
 
 // Service answers plugin lists and versions, and resolves tags.
 type Service struct {
@@ -96,18 +106,32 @@ type Service struct {
 	sealer      Sealer
 	ttl         time.Duration
 	prefix      string
+	idle        time.Duration
+	now         func() time.Time
 
 	mu sync.Mutex
 	// readers holds each organization's reader by its GRN, so neither
 	// the tokens one organization's credentials earned nor what was read
-	// with them answers another's read (ADR 0335).
+	// with them answers another's read (ADR 0335). A reader unused for
+	// idle is dropped when a new one is made, so the map follows the
+	// organizations read lately and not every one ever read.
 	readers map[string]*reader
 }
 
 // NewService returns a Service over store, reading each organization's
 // registries through the Registry registries makes for it.
 func NewService(store Store, registries Registries, cfg Config) *Service {
+	idle := cfg.ReaderIdle
+	if idle <= 0 {
+		idle = DefaultReaderIdle
+	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &Service{
+		idle:        idle,
+		now:         now,
 		store:       store,
 		registries:  registries,
 		credentials: cfg.Credentials,

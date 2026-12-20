@@ -169,6 +169,43 @@ func TestCredentials_ReadAnOrganizationsPrivateRepositoryWithItsOwn(t *testing.T
 	assert.ErrorIs(t, s.DeleteRegistryCredential(t.Context(), acme, "ghcr.io"), botplugin.ErrCredentialNotFound)
 }
 
+// TestReaders_AreDroppedWhenIdleAndKeptWhenUsed holds that the readers
+// held by organization do not grow without bound: a reader unused for
+// the idle time is dropped when a new reader is made, and one read
+// lately is kept, with the listings it holds.
+func TestReaders_AreDroppedWhenIdleAndKeptWhenUsed(t *testing.T) {
+	var made []botplugin.CredentialFunc
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	const public = "registry.example.com/acme/plugins/terraform"
+	registries := func(credential botplugin.CredentialFunc) botplugin.Registry {
+		made = append(made, credential)
+		return &privateRegistry{credential: credential,
+			versions: map[string][]pluginregistry.Version{public: {node("1.0.0", "1.0.0")}}}
+	}
+	s := botplugin.NewService(heldReferences{}, registries, botplugin.Config{
+		CacheTTL: time.Hour, ReaderIdle: 30 * time.Minute, Now: func() time.Time { return now }})
+	read := func(org grn.GRN) {
+		t.Helper()
+		_, _, err := s.Versions(t.Context(), org, public)
+		require.NoError(t, err)
+	}
+	read(acme)
+	read(other)
+	require.Len(t, made, 2)
+
+	now = now.Add(20 * time.Minute)
+	read(acme)
+	assert.Len(t, made, 2, "a reader used within the idle time is kept")
+
+	now = now.Add(20 * time.Minute)
+	read(grn.Org("third"))
+	require.Len(t, made, 3)
+	read(acme)
+	assert.Len(t, made, 3, "acme was read 20 minutes ago, so its reader stays")
+	read(other)
+	assert.Len(t, made, 4, "other was idle 40 minutes, so its reader was dropped and is made again")
+}
+
 // TestCredentials_AreSealedBoundAndNeverAnswered holds that what the
 // store keeps is sealed, opens only on its own organization's and host's
 // row, and that neither the list nor a refusal carries a credential.

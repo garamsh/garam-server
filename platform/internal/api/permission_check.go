@@ -15,7 +15,7 @@ import (
 )
 
 // maxPermissionChecks bounds one request, so a page asking what it
-// offers costs the engine a page's worth of checks and no more.
+// offers costs the policy service a page's worth of checks and no more.
 const maxPermissionChecks = 50
 
 // onOrg is the kind of a pair that names no resource: the org itself.
@@ -38,7 +38,7 @@ const (
 type decidedBy int
 
 const (
-	// decidedByCheck is the engine's Check alone, which this operation
+	// decidedByCheck is the policy service's Check alone, which this operation
 	// asks too.
 	decidedByCheck decidedBy = iota
 	// decidedByGrant is the check a mint of the action runs, which this
@@ -46,7 +46,7 @@ const (
 	// (ADR-0078), which it does not read.
 	decidedByGrant
 	// decidedByDelegation is the check every write of a delegation runs,
-	// on current policy past the engine's cache, which this operation
+	// on current policy past the policy service's cache, which this operation
 	// asks too.
 	decidedByDelegation
 )
@@ -198,7 +198,7 @@ func (s *Server) CheckPermissions(w http.ResponseWriter, r *http.Request, orgSlu
 	results := make([]apigen.PermissionCheckResult, len(body.Checks))
 	for i, check := range body.Checks {
 		decision, err := s.decide(r, c, targets[i], check.Action)
-		// One pair the engine cannot decide fails the request: a
+		// One pair the policy service cannot decide fails the request: a
 		// partial answer would read its missing pairs as decided.
 		if err != nil {
 			writeError(w, err)

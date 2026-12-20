@@ -15,7 +15,7 @@ type Params = { params: Promise<{ org: string }> };
 
 /**
  * Makes a bot of the organization: a Bot declaration placed on one of
- * the instances that host its bots, the default cluster first
+ * the instances that host its bots
  * (garam-bot ADR 0097 decision 4). The model routes the organization's
  * clusters reported are read beside them, so the form offers the routes
  * of the cluster chosen by name and says before anything is sent that a

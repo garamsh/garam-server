@@ -61,7 +61,7 @@ func workspaceStartOf(t *testing.T, d bot.Declaration) string {
 func TestStartWorkspace_WritesTheWordAsTheNextGeneration(t *testing.T) {
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 	g := grn.New("acme", "instance", "place-1")
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", "", []byte(aBot))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 
 	at := time.Date(2026, 12, 15, 10, 4, 5, 600, time.FixedZone("KST", 9*3600))
@@ -80,22 +80,22 @@ func TestStartWorkspace_WritesTheWordAsTheNextGeneration(t *testing.T) {
 func TestDeclare_KeepsTheWorkspaceStartAWriteDoesNotName(t *testing.T) {
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 	g := grn.New("acme", "instance", "place-1")
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", "", []byte(aBot))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 	_, err = bot.StartWorkspace(t.Context(), store, g, "reviewer", time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 
-	d, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", "", []byte(aBot))
+	d, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-15T01:00:00Z", workspaceStartOf(t, d), "a write that does not name it keeps it")
 
 	named := []byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},` +
 		`"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"workspaceStart":"2026-12-15T02:00:00Z"}}`)
-	d, _, err = bot.Declare(t.Context(), store, nil, g, "reviewer", "", named)
+	d, _, err = bot.Declare(t.Context(), store, nil, g, "reviewer", named)
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-15T02:00:00Z", workspaceStartOf(t, d), "a write that names it replaces it")
 
-	d, _, err = bot.Declare(t.Context(), store, nil, g, "other", "", []byte(aBot))
+	d, _, err = bot.Declare(t.Context(), store, nil, g, "other", []byte(aBot))
 	require.NoError(t, err)
 	assert.Empty(t, workspaceStartOf(t, d), "a new declaration keeps none")
 }

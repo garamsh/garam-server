@@ -23,28 +23,11 @@ func (s *Server) WithPlugins(plugins *botplugin.Service) *Server {
 	return s
 }
 
-// WithDefaultClusterDefinitionsRelease gives the server the release of
-// interface 1 whose definitions the default cluster carries, which
-// garam's deployment knows since garam runs that cluster. A Bot's
-// plugins and restart are written only on a place known to carry
-// release 0.15.0 (garam-bot ADR 0098). A place's cluster is known by
-// the release its latest report names (REP-12); this setting stands in
-// only for the default cluster's, and only while its report names
-// none, never over a release it reported.
-func (s *Server) WithDefaultClusterDefinitionsRelease(release string) *Server {
-	s.defaultClusterRelease = release
-	return s
-}
-
 // clusterReleases reads a place's release from its latest kept report
-// (REP-12), and the default cluster's from the deployment where its
-// report names none.
+// (REP-12).
 type clusterReleases struct {
 	records app.Store
 	reports bot.ReportStore
-	// defaultRelease is the default cluster's release as garam's
-	// deployment sets it, empty for none.
-	defaultRelease string
 }
 
 func (c clusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) (bot.ClusterRelease, error) {
@@ -59,21 +42,7 @@ func (c clusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) 
 			}
 		}
 	}
-	if c.defaultRelease == "" {
-		return bot.ClusterRelease{}, nil
-	}
-	i, err := c.records.GetInstance(ctx, place)
-	if err != nil {
-		return bot.ClusterRelease{}, err
-	}
-	installation, err := c.records.GetInstallation(ctx, i.Installation)
-	if err != nil {
-		return bot.ClusterRelease{}, err
-	}
-	if !installation.IsDefaultCluster() {
-		return bot.ClusterRelease{}, nil
-	}
-	return bot.ClusterRelease{Release: c.defaultRelease, Source: bot.ReleaseDeployment}, nil
+	return bot.ClusterRelease{}, nil
 }
 
 // pluginSupport answers whether place takes a Bot's plugins and restart.
@@ -81,7 +50,7 @@ func (c clusterReleases) DefinitionsRelease(ctx context.Context, place grn.GRN) 
 // writes on place, as REP-12 allows, and nothing else.
 func (s *Server) pluginSupport(ctx context.Context, stores *appStores, place grn.GRN) (bot.PluginSupport, error) {
 	return bot.ReadPluginSupport(ctx, clusterReleases{
-		records: stores.records, reports: stores.reports, defaultRelease: s.defaultClusterRelease,
+		records: stores.records, reports: stores.reports,
 	}, place)
 }
 

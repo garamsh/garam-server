@@ -289,7 +289,7 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		}
 		out.Bots = append(out.Bots, apigen.ChatBot{
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
-			Instance: b.Instance, InstanceName: b.InstanceName, DefaultCluster: b.DefaultCluster,
+			Instance: b.Instance, InstanceName: b.InstanceName,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

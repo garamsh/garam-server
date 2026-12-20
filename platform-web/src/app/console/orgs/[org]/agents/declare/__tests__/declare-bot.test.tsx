@@ -30,13 +30,12 @@ vi.mock("next/navigation", () => ({
 
 const NO_ROUTE = /Register a model route and its key on the cluster first/;
 
-const DECLARATIONS = `${API_URL}/v1/orgs/acme/installations/default-cluster/instances/i-default/declarations`;
+const DECLARATIONS = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-default/declarations`;
 
-const defaultCluster: BotPlace = {
-  installation: "default-cluster",
+const home: BotPlace = {
+  installation: "garam-bot-connector",
   instance: "i-default",
   name: "garam",
-  defaultCluster: true,
 };
 
 const claude: ModelRoute = {
@@ -53,7 +52,6 @@ const field: BotPlace = {
   installation: "garam-bot-connector",
   instance: "i-1a2b3c",
   name: "Field bot",
-  defaultCluster: false,
 };
 
 /** Records each declaration posted, answering it as stored. */
@@ -84,7 +82,7 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />,
+      <DeclareBotForm org="acme" places={[home]} routes={[]} />,
     );
     const form = within(container);
 
@@ -92,6 +90,7 @@ describe("declaring an organization's bot", () => {
     expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     const submit = form.getByRole("button", { name: "Declare bot" });
     expect(submit).toBeDisabled();
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await user.click(submit);
@@ -102,12 +101,13 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[claude]} />,
+      <DeclareBotForm org="acme" places={[home]} routes={[claude]} />,
     );
     const form = within(container);
 
     expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
     expect(form.getByLabelText("Model")).toHaveValue("claude-sonnet-4-5");
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
@@ -139,7 +139,7 @@ describe("declaring an organization's bot", () => {
   it("offers no route of another model API and blocks the engine it does not serve", async () => {
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[claude]} />,
+      <DeclareBotForm org="acme" places={[home]} routes={[claude]} />,
     );
     const form = within(container);
     await user.selectOptions(form.getByLabelText("Engine"), "codex");
@@ -154,12 +154,13 @@ describe("declaring an organization's bot", () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />,
+      <DeclareBotForm org="acme" places={[home]} routes={[]} />,
     );
     const form = within(container);
     await user.click(form.getByRole("radio", { name: /Subscription/ }));
 
     expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "pairing");
     await enter(user, form.getByLabelText("Role"), "Pairs with a person");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
@@ -187,10 +188,11 @@ describe("declaring an organization's bot", () => {
     );
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm org="acme" places={[defaultCluster]} routes={null} />,
+      <DeclareBotForm org="acme" places={[home]} routes={null} />,
     );
     const form = within(container);
     expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await enter(user, form.getByLabelText("Model route"), "claude");
@@ -211,7 +213,7 @@ describe("declaring an organization's bot", () => {
   it("words the notice in Korean", () => {
     const { container } = render(
       <LocaleProvider locale="ko">
-        <DeclareBotForm org="acme" places={[defaultCluster]} routes={[]} />
+        <DeclareBotForm org="acme" places={[home]} routes={[]} />
       </LocaleProvider>,
     );
     expect(container).toHaveTextContent(
@@ -228,7 +230,7 @@ describe("declaring an organization's bot", () => {
     const { container } = render(
       <DeclareBotForm
         org="acme"
-        places={[defaultCluster]}
+        places={[home]}
         routes={[
           claude,
           { ...missing, name: "spare" },
@@ -281,6 +283,7 @@ describe("declaring an organization's bot", () => {
     );
     expect(choices.map((o) => o.textContent)).toEqual(["team-key"]);
     await enter(user, form.getByLabelText("Namespace"), "bots");
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
@@ -320,27 +323,21 @@ describe("the declare-a-bot page", () => {
     return { params: Promise.resolve({ org }) };
   }
 
-  it("opens on the default cluster and blocks a bot where its cluster reported no model route", async () => {
+  it("opens on the first cluster and blocks a bot where its cluster reported no model route", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
         HttpResponse.json([
           { ...botConnectorInstallation, botHosting: true },
-          {
-            ...botConnectorInstallation,
-            grn: "grn:acme/iam/installation/default-cluster",
-            botHosting: true,
-          },
         ]),
       ),
       http.get(
-        `${API_URL}/v1/orgs/acme/installations/default-cluster/instances`,
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
         () =>
           HttpResponse.json([
             {
               ...fieldBot,
               grn: "grn:acme/iam/instance/i-default",
               name: "garam",
-              defaultCluster: true,
             },
           ]),
       ),
@@ -355,7 +352,7 @@ describe("the declare-a-bot page", () => {
       screen.getByRole("heading", { level: 1, name: "Declare a bot" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Cluster")).toHaveDisplayValue(
-      "garam (default cluster)",
+      "garam",
     );
     expect(screen.getByText(NO_ROUTE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Declare bot" })).toBeDisabled();

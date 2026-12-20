@@ -44,7 +44,7 @@ func TestWithDefaultAgentAuth_GivesAnOrganizationsNewBotAnAPIKey(t *testing.T) {
 	assert.True(t, named)
 	assert.Equal(t, bot.AgentAuthAPIKey, auth)
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
-	d, created, err := bot.Declare(t.Context(), store, nil, org, "reviewer", "", raw)
+	d, created, err := bot.Declare(t.Context(), store, nil, org, "reviewer", raw)
 	require.NoError(t, err, "the declaration is one interface 1 admits")
 	assert.True(t, created)
 	auth, _ = agentAuth(t, d.Object.JSON())
@@ -77,7 +77,7 @@ func TestWithDefaultAgentAuth_GivesAnOrganizationsNewBotAnAPIKey(t *testing.T) {
 func TestIsNewDeclaration_TellsAMadeDeclarationFromItsNextGeneration(t *testing.T) {
 	g := grn.New("acme", "instance", "place-1")
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", "", aBotWithAgent(`{"harness":"claude-code"}`))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", aBotWithAgent(`{"harness":"claude-code"}`))
 	require.NoError(t, err)
 
 	for id, want := range map[string]bool{"": true, "another": true, "reviewer": false} {

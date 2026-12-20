@@ -211,22 +211,19 @@ func (q *Queries) IsClusterBot(ctx context.Context, arg IsClusterBotParams) (boo
 }
 
 const listClusterBots = `-- name: ListClusterBots :many
-SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name,
-       (n.app_grn = 'grn:root/iam/app/garam-default-cluster')::boolean AS default_cluster
+SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name
 FROM bot_declarations d
 JOIN instances i ON i.grn = d.instance_grn
-JOIN installations n ON n.grn = i.installation_grn
 WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND NOT d.tombstoned
 ORDER BY i.name, d.namespace, d.name, d.id
 `
 
 type ListClusterBotsRow struct {
-	ID             string
-	Namespace      string
-	Name           string
-	InstanceGrn    string
-	InstanceName   string
-	DefaultCluster bool
+	ID           string
+	Namespace    string
+	Name         string
+	InstanceGrn  string
+	InstanceName string
 }
 
 // The bots placed on the organization's instances, with where each
@@ -247,7 +244,6 @@ func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClu
 			&i.Name,
 			&i.InstanceGrn,
 			&i.InstanceName,
-			&i.DefaultCluster,
 		); err != nil {
 			return nil, err
 		}
