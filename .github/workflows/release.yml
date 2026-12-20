@@ -4,12 +4,17 @@ name: release
 
 # ADR-0039 fixes this trigger: a merge to `main` publishes nothing, so
 # the registry holds released versions and no build residue. It is also
-# the only trigger the registry credential admits: the secrets
-# OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD live in the GitHub
-# environment `releases`, which only `v*` tags may use, so a run on any
-# other ref gets no credential. The registry itself is the repository
-# variable OCI_REGISTRY (host or host/prefix); no address is written in
-# this file.
+# the only trigger the registry credential admits: the secret
+# OCI_REGISTRY_PASSWORD lives in the GitHub environment `releases`,
+# which only `v*` tags may use, so a run on any other ref gets no
+# credential. The account is the repository variable
+# OCI_REGISTRY_USERNAME and not a secret: Actions masks a secret's
+# value wherever it appears and drops a job output holding it, and the
+# account's name is part of the registry's paths (`garam`), so the
+# `registry` outputs were dropped and the chart job logged in to
+# Docker Hub (v0.1.0-dev.22, run 50600305712). The registry itself is
+# the repository variable OCI_REGISTRY (host or host/prefix); no
+# address is written in this file.
 on:
   push:
     tags: ["v*"]
@@ -75,14 +80,14 @@ jobs:
         run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # The registry and its credential come from configuration alone
-      # (tooling/registry-config.sh): the variable OCI_REGISTRY and the
-      # secrets OCI_REGISTRY_USERNAME and OCI_REGISTRY_PASSWORD. A value
-      # that is unset fails the job here, after the version guard and
-      # before any build, naming what is missing.
+      # (tooling/registry-config.sh): the variables OCI_REGISTRY and
+      # OCI_REGISTRY_USERNAME and the secret OCI_REGISTRY_PASSWORD. A
+      # value that is unset fails the job here, after the version guard
+      # and before any build, naming what is missing.
       - id: registry
         env:
           OCI_REGISTRY: ${{ vars.OCI_REGISTRY }}
-          OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          OCI_REGISTRY_USERNAME: ${{ vars.OCI_REGISTRY_USERNAME }}
           OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
         run: tooling/registry-config.sh
 
@@ -99,7 +104,7 @@ jobs:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ steps.registry.outputs.host }}
-          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          username: ${{ vars.OCI_REGISTRY_USERNAME }}
           password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -259,7 +264,7 @@ jobs:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ needs.images.outputs.registry-host }}
-          username: ${{ secrets.OCI_REGISTRY_USERNAME }}
+          username: ${{ vars.OCI_REGISTRY_USERNAME }}
           password: ${{ secrets.OCI_REGISTRY_PASSWORD }}
       - id: push
         env:
