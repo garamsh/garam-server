@@ -15,21 +15,20 @@ async function signInAs(
 }
 
 test.describe("Home", () => {
-  test("opens with a sentence linking what needs a look", async ({
+  test("leads from Worth a look to the bot that needs it", async ({
     page,
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    // The seeded agent reports failed and disconnected, and is in no
-    // team the owner is in, since the owner is in none.
-    const lede = page
-      .getByRole("main")
-      .getByText(/^Nothing is waiting on you\./);
-    await expect(lede).toHaveText(
-      `Nothing is waiting on you. You are in no group here. ${signedIn.agentIdentifier} needs a look.`,
-    );
-    await lede.getByRole("link", { name: signedIn.agentIdentifier }).click();
+    // The seeded agent reports failed and disconnected, and the owner is
+    // in no team, so no groups part is shown and no sentence repeats the
+    // parts above them.
+    await expect(
+      page.getByRole("region", { name: /^Your groups/ }),
+    ).toBeHidden();
+    const look = page.getByRole("region", { name: /^Worth a look/ });
+    await look.getByRole("link", { name: signedIn.agentIdentifier }).click();
 
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,

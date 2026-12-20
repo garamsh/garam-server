@@ -50,7 +50,7 @@ type Props = {
 };
 
 const ROW =
-  "flex h-9 items-center gap-3 rounded-lg px-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
+  "flex h-9 items-center gap-3 rounded-lg px-3 text-sm outline-none transition-colors duration-150 hover:bg-accent active:bg-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
 
 /**
  * Whether the caller sees an entry: Admin to administrators alone, and
@@ -192,13 +192,15 @@ function OrgColumn({ orgs, onNavigate }: Props) {
           aria-label={t("shell.menu")}
           className="flex flex-1 flex-col gap-1 p-3"
         >
-          {SHELL_MENU.filter(
-            (candidate) =>
-              !candidate.unlisted && visible(candidate, role, hidden),
+          {SHELL_MENU.filter((candidate) =>
+            visible(candidate, role, hidden),
           ).map((candidate) => (
             <li
               key={candidate.id}
-              className={cn(candidate.adminOnly && "mt-auto")}
+              className={cn(
+                candidate.apart && "mt-4",
+                candidate.adminOnly && "mt-auto",
+              )}
             >
               <IntentLink
                 href={orgHref(location.org, candidate.home)}

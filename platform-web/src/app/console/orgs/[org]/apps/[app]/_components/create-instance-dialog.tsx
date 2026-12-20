@@ -17,12 +17,14 @@ import {
 } from "@garam/design/ui/dialog";
 import { Input } from "@garam/design/ui/input";
 import { Textarea } from "@garam/design/ui/textarea";
+import { cn } from "@garam/design/lib/utils";
 import {
   createInstance,
   type CreateInstanceState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
 import { RegistrationToken } from "../../_components/registration-token";
@@ -38,13 +40,22 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * token it registers with, once (ADR-0192 decision 1). The kind is a
  * label for the person's own use, whatever they type: garam stores it
  * and never reads it.
+ *
+ * `label` names the button and the dialog where a page calls the
+ * instance something else, as Places calls a connector's instance a
+ * cluster; `nameOnly` asks its name alone and leaves the kind and the
+ * description unset (ADR-0354).
  */
 export function CreateInstanceDialog({
   org,
   installation,
+  label = "apps.create.trigger",
+  nameOnly = false,
 }: {
   org: string;
   installation: string;
+  label?: MessageKey;
+  nameOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
@@ -55,13 +66,15 @@ export function CreateInstanceDialog({
       <DialogTrigger asChild>
         <Button disabled={!hydrated}>
           <Plus />
-          {t("apps.create.trigger")}
+          {t(label)}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <CreateForm
           org={org}
           installation={installation}
+          label={label}
+          nameOnly={nameOnly}
           onCancel={() => setOpen(false)}
           onDone={() => setOpen(false)}
         />
@@ -77,11 +90,15 @@ export function CreateInstanceDialog({
 function CreateForm({
   org,
   installation,
+  label,
+  nameOnly,
   onCancel,
   onDone,
 }: {
   org: string;
   installation: string;
+  label: MessageKey;
+  nameOnly: boolean;
   onCancel: () => void;
   onDone: () => void;
 }) {
@@ -93,44 +110,59 @@ function CreateForm({
     <>
       <form action={formAction} className="flex flex-col gap-5">
         <DialogHeader>
-          <DialogTitle>{t("apps.create.trigger")}</DialogTitle>
-          <DialogDescription>{t("apps.create.description")}</DialogDescription>
+          <DialogTitle>{t(label)}</DialogTitle>
+          <DialogDescription className={cn(nameOnly && "sr-only")}>
+            {t("apps.create.description")}
+          </DialogDescription>
         </DialogHeader>
         <input type="hidden" name="org" value={org} />
         <input type="hidden" name="installation" value={installation} />
         <FormField
           label={t("apps.create.name")}
-          hint={t("apps.create.nameHint")}
-        >
-          {(control) => <Input {...control} name="name" disabled={!hydrated} />}
-        </FormField>
-        <FormField
-          label={t("apps.create.kind")}
-          hint={t("apps.create.kindHint")}
+          hint={nameOnly ? undefined : t("apps.create.nameHint")}
         >
           {(control) => (
             <Input
               {...control}
-              name="kind"
+              name="name"
+              required={nameOnly}
+              autoFocus={nameOnly}
               autoComplete="off"
-              spellCheck={false}
               disabled={!hydrated}
             />
           )}
         </FormField>
-        <FormField
-          label={t("apps.create.descriptionLabel")}
-          hint={t("apps.create.optional")}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              name="description"
-              rows={2}
-              disabled={!hydrated}
-            />
-          )}
-        </FormField>
+        {!nameOnly && (
+          <>
+            <FormField
+              label={t("apps.create.kind")}
+              hint={t("apps.create.kindHint")}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  name="kind"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!hydrated}
+                />
+              )}
+            </FormField>
+            <FormField
+              label={t("apps.create.descriptionLabel")}
+              hint={t("apps.create.optional")}
+            >
+              {(control) => (
+                <Textarea
+                  {...control}
+                  name="description"
+                  rows={2}
+                  disabled={!hydrated}
+                />
+              )}
+            </FormField>
+          </>
+        )}
         {state.status === "error" && <Refusal>{state.message}</Refusal>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>

@@ -4,7 +4,7 @@
 export const botPortsEn = {
   "botPorts.title": "Ports",
   "botPorts.description":
-    "Open a port the bot listens on in its workspace, such as a development server, to see it in your browser. Only members who may see this bot can open its preview.",
+    "Open a port the bot listens on, such as a development server, in your browser.",
   "botPorts.workspace": "Workspace",
   "botPorts.workspaceHint": "The workspace's name, such as main",
   "botPorts.show": "Show ports",

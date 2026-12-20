@@ -75,11 +75,14 @@ export function ConnectOperatorDialog({
   managers = [],
   defaultManager,
   defaultOpen = false,
+  trigger = true,
 }: {
   org: string;
   managers?: OperatorIdentity[];
   defaultManager?: string;
   defaultOpen?: boolean;
+  /** Whether a button opens it; without one it opens on arrival alone. */
+  trigger?: boolean;
 }) {
   const t = useTranslator();
   const [open, setOpen] = useState(defaultOpen);
@@ -95,12 +98,14 @@ export function ConnectOperatorDialog({
         if (next) setAttempt((count) => count + 1);
       }}
     >
-      <DialogTrigger asChild>
-        <Button>
-          <Plus />
-          {t("places.connect.trigger")}
-        </Button>
-      </DialogTrigger>
+      {trigger && (
+        <DialogTrigger asChild>
+          <Button>
+            <Plus />
+            {t("places.connect.trigger")}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <RegisterStep
           key={attempt}

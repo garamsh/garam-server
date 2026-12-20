@@ -111,7 +111,15 @@ describe("the list column", () => {
       within(menu)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Cowork", "Products", "Bots", "People", "Admin"]);
+    ).toEqual([
+      "Chat",
+      "Inbox",
+      "Cowork",
+      "Bots",
+      "Products",
+      "People",
+      "Admin",
+    ]);
     expect(within(menu).getByRole("link", { name: "Bots" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents",
@@ -239,12 +247,10 @@ describe("the list column", () => {
     const user = userEvent.setup();
     renderList("admin");
 
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Cowork" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Products" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Bots" })).toHaveFocus();
+    for (const name of ["Chat", "Inbox", "Cowork", "Bots", "Products"]) {
+      await user.tab();
+      expect(screen.getByRole("link", { name })).toHaveFocus();
+    }
     await user.tab();
     expect(screen.getByRole("link", { name: "People" })).toHaveFocus();
     await user.tab();
@@ -268,7 +274,7 @@ describe("the list column", () => {
       within(menu)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Cowork", "제품", "봇", "사람", "관리"]);
+    ).toEqual(["채팅", "수신함", "Cowork", "봇", "제품", "사람", "관리"]);
   });
 
   it("is absent outside an organization", () => {

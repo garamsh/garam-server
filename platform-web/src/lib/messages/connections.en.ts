@@ -4,7 +4,7 @@ export const connectionsEn = {
   "connections.pageTitle": "App connections — garam",
   "connections.title": "App connections",
   "connections.description":
-    "Apps your organization connected, such as an issue tracker. garam keeps each app's grant sealed and renews it; a bot you allow is given only a short-lived access token for the app's hosts.",
+    "Apps this organization connected, such as an issue tracker.",
   "connections.subject": "this organization's app connections",
   "connections.none": "No app is connected yet.",
   "connections.connected": "Connected",

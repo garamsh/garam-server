@@ -27,7 +27,7 @@ export const navigationEn = {
   "palette.description.actions":
     "Choose what to do here; each says what follows from it.",
   "palette.description.search":
-    "Find a member, agent, group or project, go to a section, act on this page, switch organization, or change the theme.",
+    "Find a member, bot, group or project, go to a section, act on this page, switch organization, or change the theme.",
   "palette.placeholder.actions": "Actions on this page…",
   "palette.placeholder.search": "Find a member, bot or group…",
   "palette.empty.noActions": "This page offers no actions here.",

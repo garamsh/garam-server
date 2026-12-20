@@ -4,7 +4,7 @@
 export const pluginRegistriesEn = {
   "pluginRegistries.title": "Plugin registries",
   "pluginRegistries.description":
-    "The registries your organization's plugins are read from. A registry with a credential is read with it, and only to read your plugins from that host; any other is read anonymously. garam seals what you enter at once and never shows it again.",
+    "Where plugins are read from. A credential you enter is sealed and never shown again.",
   "pluginRegistries.none": "No registry yet.",
   "pluginRegistries.set": "Credential set",
   "pluginRegistries.notSet": "Read anonymously",

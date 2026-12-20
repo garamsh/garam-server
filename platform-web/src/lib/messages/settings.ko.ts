@@ -31,8 +31,8 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.signers.access.read": "클러스터 운영자가 설정",
   "settings.signers.access.write": "garam이 관리함",
   "settings.signers.intro":
-    "클러스터가 워크스페이스 플러그인과 이미지에 대해 신뢰하는 서명자입니다. 정책에는 키와 신원만 적고 비밀은 절대 적지 않습니다.",
-  "settings.signers.none": "이 조직에 보관된 신뢰 서명자가 없습니다.",
+    "클러스터가 플러그인과 이미지에 대해 신뢰하는 키와 신원입니다.",
+  "settings.signers.none": "아직 신뢰하는 서명자가 없습니다.",
   "settings.signers.notWritable":
     "garam이 신뢰 서명자를 쓸 수 있는 클러스터가 없어, 각 클러스터의 운영자가 설정합니다.",
   "settings.signers.required": "서명이 필요합니다.",
@@ -55,6 +55,7 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.pageTitle": "설정 — garam",
   "settings.subject": "이 조직의 설정",
   "settings.general": "일반",
+  "settings.advanced": "고급",
   "settings.identifier": "식별자",
   "settings.nameTerm": "이름",
   "settings.signers.title": "신뢰 서명자",

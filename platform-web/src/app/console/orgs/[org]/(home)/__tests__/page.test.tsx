@@ -36,14 +36,6 @@ function refuse(path: string) {
   );
 }
 
-/** The page's lede, which is the paragraph under its title. */
-function lede(): HTMLElement {
-  const title = screen.getByRole("heading", { level: 1 });
-  const paragraph = title.parentElement?.querySelector("p");
-  if (!paragraph) throw new Error("no lede under the title");
-  return paragraph;
-}
-
 describe("Home", () => {
   it("names the organization and prints no GRN", async () => {
     const { container } = await renderServerComponent(HomePage(params("acme")));
@@ -54,18 +46,14 @@ describe("Home", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("opens with a sentence linking the caller's teams and what needs a look", async () => {
+  it("puts no sentence over the parts that would repeat them", async () => {
     await renderServerComponent(HomePage(params("acme")));
 
-    expect(lede()).toHaveTextContent(
-      "Nothing is waiting on you. You are in Engineering. 1c3d5e7f90a2b4c6 needs a look.",
-    );
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.parentElement?.querySelector("p")).toBeNull();
     expect(
-      within(lede()).getByRole("link", { name: "Engineering" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/teams/eng");
-    expect(
-      within(lede()).getByRole("link", { name: "1c3d5e7f90a2b4c6" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+      screen.queryByText(/You are in Engineering/),
+    ).not.toBeInTheDocument();
   });
 
   it("leads a new organization to the screens that make a bot and invite someone", async () => {
@@ -77,14 +65,15 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(needs).toHaveTextContent("Start here");
+    const start = screen.getByRole("region", { name: "Start here" });
     expect(
-      within(needs).getByRole("link", { name: "New bot" }),
+      within(start).getByRole("link", { name: "New bot" }),
     ).toHaveAttribute("href", "/console/orgs/acme/agents/new");
     expect(
-      within(needs).getByRole("link", { name: "Invite a member" }),
+      within(start).getByRole("link", { name: "Invite a member" }),
     ).toHaveAttribute("href", "/console/orgs/acme/members?invite");
+    // The next steps come before everything else on the page.
+    expect(screen.getAllByRole("region")[0]).toBe(start);
   });
 
   it("offers no first step the server denies the caller", async () => {
@@ -97,11 +86,12 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(within(needs).queryByRole("link")).not.toBeInTheDocument();
-    expect(needs).toHaveTextContent(
-      "Work handed to you and reviews you are asked for land here.",
-    );
+    expect(
+      screen.queryByRole("region", { name: "Start here" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: /^Needs you/ }),
+    ).toHaveTextContent("Nothing waiting on you.");
   });
 
   it("offers no first step once the organization has bots and people", async () => {
@@ -121,8 +111,9 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(within(needs).queryByRole("link")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Start here" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists the caller's teams with the people and agents in each", async () => {
@@ -145,7 +136,7 @@ describe("Home", () => {
     expect(members).toEqual([`${alice.nickname} you`, "1c3d5e7f90a2b4c6 bot"]);
   });
 
-  it("lists only the teams garam answers the caller is in", async () => {
+  it("leaves the groups out where the caller is in none", async () => {
     let asked = "";
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/groups`, ({ request }) => {
@@ -158,11 +149,9 @@ describe("Home", () => {
 
     // One request names the caller's own teams (#1562).
     expect(asked).toBe("?member=me");
-    const teams = screen.getByRole("region", { name: /^Your groups/ });
-    expect(teams).toHaveTextContent(
-      "You are in no group in this organization.",
-    );
-    expect(lede()).toHaveTextContent("You are in no group here.");
+    expect(
+      screen.queryByRole("region", { name: /^Your groups/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps a team whose members it could not read, saying so", async () => {
@@ -189,7 +178,7 @@ describe("Home", () => {
     expect(look).not.toHaveTextContent(fieldOne.name);
   });
 
-  it("says nothing it can read is failing when nothing is", async () => {
+  it("leaves Worth a look out when nothing it can read is failing", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
@@ -206,9 +195,9 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(look).toHaveTextContent("Nothing you can read is failing.");
-    expect(lede()).toHaveTextContent("Nothing you can read is failing.");
+    expect(
+      screen.queryByRole("region", { name: /^Worth a look/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("says it could not read the agents rather than that nothing is failing", async () => {
@@ -226,7 +215,6 @@ describe("Home", () => {
 
     await renderServerComponent(HomePage(params("acme")));
 
-    expect(lede()).toHaveTextContent(/^Nothing is waiting on you\.$/);
     expect(
       within(screen.getByRole("region", { name: /^Your groups/ })).getByText(
         "You can't view this organization's groups",

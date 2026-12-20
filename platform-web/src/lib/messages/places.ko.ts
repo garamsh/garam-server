@@ -4,18 +4,12 @@ import type { placesEn } from "./places.en";
 
 export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.pageTitle": "장소 — garam",
-  "places.description": "봇이 실행되는 곳: 클러스터와 앱입니다.",
   "places.subject": "이 조직의 장소",
   "places.clustersSubject": "이 조직의 클러스터",
   "places.appsSubject": "이 조직의 앱 장소",
   "places.register": "클러스터 등록",
-  "places.none.title": "등록된 클러스터가 없습니다",
-  "places.none.body":
-    "이 조직이 운영하는 클러스터를 등록하기 전에는 이 조직의 봇이 실행될 곳이 없습니다.",
-  "places.none.withConnector":
-    "garam-bot connector의 인스턴스를 만든 뒤, garam이 보여 주는 토큰과 값으로 클러스터에 그 차트를 설치하세요.",
-  "places.none.withoutConnector":
-    "앱에서 garam-bot connector를 설치하고 인스턴스를 만든 뒤, garam이 보여 주는 토큰과 값으로 클러스터에 그 차트를 설치하세요.",
+  "places.none.title": "아직 클러스터가 없습니다",
+  "places.none.body": "봇은 등록한 클러스터에서 실행됩니다.",
   "places.table": "장소",
   "places.search": "장소 검색",
   "places.empty": "아직 장소가 없습니다",

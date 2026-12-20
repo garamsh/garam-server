@@ -1,6 +1,8 @@
 # ADR 0276: A registered bot chats through its own credential, and the console shows the chats in a dock and in its list column
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0354](./0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)
+> (the dock; the chats in the list column stand)
 > Date: 2026-12-13
 
 Drafted for #2846 and #2847, under #2809 and the owner's mockup 8

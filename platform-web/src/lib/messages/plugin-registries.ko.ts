@@ -8,7 +8,7 @@ export const pluginRegistriesKo: Record<
 > = {
   "pluginRegistries.title": "플러그인 레지스트리",
   "pluginRegistries.description":
-    "조직의 플러그인을 읽어 오는 레지스트리입니다. 자격 증명이 있는 레지스트리는 그 자격 증명으로, 그 호스트에서 이 조직의 플러그인을 읽을 때만 읽습니다. 나머지는 익명으로 읽습니다. 넣은 값은 garam이 바로 봉인하고 다시 보여 주지 않습니다.",
+    "플러그인을 읽어 오는 곳입니다. 넣은 자격 증명은 봉인되고 다시 보이지 않습니다.",
   "pluginRegistries.none": "레지스트리가 아직 없습니다.",
   "pluginRegistries.set": "자격 증명 있음",
   "pluginRegistries.notSet": "익명으로 읽음",

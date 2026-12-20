@@ -23,6 +23,7 @@ import { CoworkTree } from "@/app/console/_components/cowork/tree";
 import { EditBody } from "@/app/console/orgs/[org]/cowork/_components/edit-body";
 import { EditTodo } from "@/app/console/orgs/[org]/cowork/_components/edit-item";
 import type { CoworkNode } from "@/features/orgs";
+import { createCoworkNode } from "@/features/orgs/actions";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { renderServerComponent } from "@/testing/render";
@@ -807,6 +808,68 @@ describe("references (ADR-0298)", () => {
     expect(box).toHaveValue(
       `# Hi\nSee [Weekly sync](node:n-sync) [@Alice](person:${ALICE}) `,
     );
+  });
+});
+
+describe("a new page", () => {
+  const MADE = node("n-new", "Launch plan", "page");
+
+  function draft(type: string): FormData {
+    const form = new FormData();
+    form.set("org", "acme");
+    form.set("parent", "");
+    form.set("name", "Launch plan");
+    form.set("type", type);
+    return form;
+  }
+
+  it("opens on its own page with its body being written", async () => {
+    server.use(
+      http.post(`${API_URL}/v1/orgs/acme/cowork/nodes`, () =>
+        HttpResponse.json(MADE, { status: 201 }),
+      ),
+    );
+
+    await expect(
+      createCoworkNode({ status: "idle" }, draft("page")),
+    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/cowork/n-new?edit");
+  });
+
+  it("leaves every other type where it was made", async () => {
+    server.use(
+      http.post(`${API_URL}/v1/orgs/acme/cowork/nodes`, () =>
+        HttpResponse.json(MADE, { status: 201 }),
+      ),
+    );
+
+    await expect(
+      createCoworkNode({ status: "idle" }, draft("drawer")),
+    ).resolves.toEqual({ status: "done" });
+  });
+
+  it("opens the writing dialog on arrival and drops ?edit from the address", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/console/orgs/acme/cowork/n-plan?edit",
+    );
+    render(
+      <LocaleProvider locale="en">
+        <EditBody
+          org="acme"
+          id="n-plan"
+          name="Launch plan"
+          version={1}
+          body=""
+          nodes={[RELEASE, SYNC, MADE] as CoworkNode[]}
+          people={[]}
+          writing
+        />
+      </LocaleProvider>,
+    );
+
+    expect(await screen.findByRole("combobox", { name: "Body" })).toBeVisible();
+    expect(window.location.search).toBe("");
   });
 });
 

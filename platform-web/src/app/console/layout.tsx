@@ -2,7 +2,6 @@ import { Suspense } from "react";
 
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 
-import { ChatDock } from "./_components/chat-dock";
 import { CommandPalette } from "./_components/command-palette";
 import { ConsoleCommand } from "./_components/console-command";
 import { ConsoleShell } from "./_components/console-shell";
@@ -12,8 +11,9 @@ import { SkipLink } from "./_components/skip-link";
 /**
  * The authenticated shell (ADR-0011): a link past the shell to the
  * page, the 64px rail and the list
- * column of mockup 8, the command palette on its shortcut, the floating
- * Chats (ADR-0276), and the page. There is no top bar and no
+ * column of mockup 8, the command palette on its shortcut, and the
+ * page. Chat is the menu's first entry; no floating Chats sits over the
+ * page (ADR-0354). There is no top bar and no
  * breadcrumb: the column's top row is the way back. Every read it needs sits behind
  * `<Suspense>` — the uncached `/me` and `/orgs` reads — because
  * awaiting one at this level would block the whole segment and no
@@ -42,7 +42,6 @@ export default function ConsoleLayout({
             {children}
           </main>
         </div>
-        <ChatDock />
       </div>
     </TooltipProvider>
   );

@@ -37,6 +37,22 @@ is rebuilt; until then it shows the word it showed before.
 | Mail, a message that wakes nobody | Message; the desktop's screens never say "mail" ([ADR-0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)) |
 | Mailbox | Inbox |
 
+## Keeping it short
+
+A screen says each thing once and briefly ([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), in both
+message catalogues (`platform-web/src/lib/messages/*.en.ts` and
+`*.ko.ts`):
+
+- **An empty part is left out, or said in one short line,** such as
+  "No bot yet.", and never repeats what another part of the same screen
+  says. A part whose read was refused or not answered is still said.
+- **A description sits under a title only where the title alone does
+  not say what the page is for,** and is one sentence.
+- **The next step comes first:** where a screen leads somewhere, its
+  button stands before any sentence about it.
+- **What few people change is folded** under one heading, with its
+  default kept until it is opened.
+
 ## Bot state
 
 `lib/design/src/lib/bot-status.ts` is authoritative for the word and

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
@@ -63,7 +64,15 @@ const Draft = z.object({
   type: Types,
 });
 
-/** Makes a node in a drawer, of the type picked (ADR-0287). */
+/** The part of a made node the write goes on with. */
+const Created = z.object({ id: z.string().min(1) });
+
+/**
+ * Makes a node in a drawer, of the type picked (ADR-0287). A new page
+ * opens on its own page with its body being written (ADR-0354), since
+ * writing it is what comes next; every other type stays where it was
+ * made.
+ */
 export async function createCoworkNode(
   _state: RegistrationState,
   formData: FormData,
@@ -71,10 +80,30 @@ export async function createCoworkNode(
   const parsed = Draft.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return refused();
   const { org, parent, ...draft } = parsed.data;
-  return send(org, "POST", "/nodes", {
-    ...draft,
-    ...(parent ? { parent } : {}),
-  } satisfies Schemas["CoworkNodeDraft"]);
+  let created: z.infer<typeof Created>;
+  try {
+    created = await garamFetchAuthenticated(
+      `/orgs/${encodeURIComponent(org)}/cowork/nodes`,
+      Created,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          ...(parent ? { parent } : {}),
+        } satisfies Schemas["CoworkNodeDraft"]),
+      },
+    );
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(`/console/orgs/${org}/cowork`, "layout");
+  if (draft.type === "page") {
+    redirect(
+      `/console/orgs/${org}/cowork/${encodeURIComponent(created.id)}?edit`,
+    );
+  }
+  return { status: "done" };
 }
 
 const Rename = z.object({

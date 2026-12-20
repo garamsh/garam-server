@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { DeclareBotForm } from "@/app/console/orgs/[org]/agents/declare/_components/declare-bot-form";
-import DeclareBotPage from "@/app/console/orgs/[org]/agents/declare/page";
+import { DeclareBotForm } from "@/app/console/orgs/[org]/agents/new/_components/declare-bot-form";
+import NewAgentPage from "@/app/console/orgs/[org]/agents/new/page";
 import type { BotPlace, ModelRoute } from "@/features/orgs";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { enter } from "@/testing/enter";
@@ -88,7 +88,7 @@ describe("declaring an organization's bot", () => {
 
     expect(form.getByText(NO_ROUTE)).toBeInTheDocument();
     expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
-    const submit = form.getByRole("button", { name: "Declare bot" });
+    const submit = form.getByRole("button", { name: "Create bot" });
     expect(submit).toBeDisabled();
     await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
@@ -110,10 +110,10 @@ describe("declaring an organization's bot", () => {
     await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
-    await user.click(form.getByRole("button", { name: "Declare bot" }));
+    await user.click(form.getByRole("button", { name: "Create bot" }));
 
     expect(await form.findByRole("status")).toHaveTextContent(
-      "helper is declared.",
+      "helper is created.",
     );
     expect(sent).toEqual([
       {
@@ -147,7 +147,7 @@ describe("declaring an organization's bot", () => {
     expect(
       form.getByText(/No model route of this cluster is for codex/),
     ).toBeInTheDocument();
-    expect(form.getByRole("button", { name: "Declare bot" })).toBeDisabled();
+    expect(form.getByRole("button", { name: "Create bot" })).toBeDisabled();
   });
 
   it("declares a subscription bot with no route, only when the person picks it", async () => {
@@ -163,7 +163,7 @@ describe("declaring an organization's bot", () => {
     await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "pairing");
     await enter(user, form.getByLabelText("Role"), "Pairs with a person");
-    await user.click(form.getByRole("button", { name: "Declare bot" }));
+    await user.click(form.getByRole("button", { name: "Create bot" }));
 
     await form.findByRole("status");
     expect(sent).toEqual([
@@ -197,7 +197,7 @@ describe("declaring an organization's bot", () => {
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await enter(user, form.getByLabelText("Model route"), "claude");
     await enter(user, form.getByLabelText("Model"), "claude-sonnet-4-5");
-    await user.click(form.getByRole("button", { name: "Declare bot" }));
+    await user.click(form.getByRole("button", { name: "Create bot" }));
 
     // The notice before the form, with its way to registering a route
     // on the cluster, not a bare refusal beside the button.
@@ -285,7 +285,7 @@ describe("declaring an organization's bot", () => {
     await enter(user, form.getByLabelText("Namespace"), "bots");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
-    await user.click(form.getByRole("button", { name: "Declare bot" }));
+    await user.click(form.getByRole("button", { name: "Create bot" }));
 
     expect(await form.findByRole("alert")).toBeInTheDocument();
     expect(sent).toEqual([
@@ -313,11 +313,11 @@ describe("declaring an organization's bot", () => {
     );
     const form = within(container);
     expect(form.getByText(NO_ROUTE)).toBeInTheDocument();
-    expect(form.getByRole("button", { name: "Declare bot" })).toBeDisabled();
+    expect(form.getByRole("button", { name: "Create bot" })).toBeDisabled();
   });
 });
 
-describe("the declare-a-bot page", () => {
+describe("the new bot page on a cluster that hosts bots", () => {
   function params(org: string) {
     return { params: Promise.resolve({ org }) };
   }
@@ -343,27 +343,19 @@ describe("the declare-a-bot page", () => {
       ),
     );
 
-    await renderServerComponent(DeclareBotPage(params("acme")));
+    await renderServerComponent(NewAgentPage(params("acme")));
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Declare a bot" }),
+      screen.getByRole("heading", { level: 1, name: "New bot" }),
     ).toBeInTheDocument();
     expect(screen.getByText(NO_ROUTE)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Declare bot" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create bot" })).toBeDisabled();
   });
 
-  it("says no place hosts bots rather than offering a form", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
-        HttpResponse.json({ routes: [] }),
-      ),
-    );
+  it("offers the template wizard, not the form, where no cluster hosts bots", async () => {
+    await renderServerComponent(NewAgentPage(params("acme")));
 
-    await renderServerComponent(DeclareBotPage(params("acme")));
-
-    expect(
-      screen.getByText(/No cluster of this organization hosts bots yet/),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Declare bot" })).toBeNull();
+    expect(screen.getByRole("list", { name: "New bot steps" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Create bot" })).toBeNull();
   });
 });

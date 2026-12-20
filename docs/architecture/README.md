@@ -1071,7 +1071,7 @@ ADRs:
   ADR-0103's visual system stays; unbuilt, and the API for explaining
   access and the source of Home's feed and the timeline are open;
   supersedes 0103 in part; its Members list and its sidebar are
-  superseded by 0116
+  superseded by 0116, and Home's generated sentence by 0354
 - [0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)
   — every issuance, renewal and refusal of an operator's or a
   supervisor's certificate or credential, an operator enrollment token
@@ -2322,7 +2322,8 @@ ADRs:
   — a registered bot reads and answers an organization's chat with its
   own credential, through the same four operations a member has; the
   console shows the chats in a dock and in its list column; completes
-  0274; amends 0260; accepted (#2846, #2847)
+  0274; amends 0260; accepted (#2846, #2847); its dock is superseded by
+  0354
 - [0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
   — an organization keeps documents in folders that its members edit
   together, merged over the version each change was written on, with a
@@ -2406,7 +2407,8 @@ ADRs:
   Cowork, Products, Bots and People for an organization, Admin apart;
   Documents opens from Cowork's column and an organization's Chat from
   the dock until #2890 and #2885; every icon from one Lucide set; amends
-  0260, 0261, 0270, 0274 and 0277; accepted (#2879)
+  0260, 0261, 0270, 0274 and 0277; accepted (#2879); the web
+  organization's menu is superseded by 0354
 - [0293](./adr/0293-a-cowork-chat-room-holds-people-and-bots-and-its-meetings-keep-their-notes-in-a-meeting-page-whose-action-items-are-to-dos.md)
   — a Cowork chat room holds a space's people and bots, kept by the
   node store apart from Chat and the Inbox; a meeting started in it is a
@@ -2725,3 +2727,11 @@ ADRs:
   address read through the proxies the api trusts, and the login page
   links to `/register`; supersedes 0041's invitation-only registration;
   accepted (garam#3189)
+- [0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)
+  — an organization's menu lists Chat, Inbox, Cowork and Bots, then
+  Products and People apart, Admin at the bottom; no floating Chats;
+  New bot is the one button that makes a bot, and recommends the PC app
+  where there is no cluster; Register a cluster asks a name alone;
+  settings fold the rest into one Advanced section; a new Cowork page
+  opens to writing; an empty part is left out or said once; amends
+  0113, 0276 and 0292; accepted (garam#3189)

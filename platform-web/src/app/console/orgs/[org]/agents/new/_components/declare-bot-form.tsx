@@ -97,6 +97,26 @@ export function DeclareBotForm({
       {routed && here.length > 0 && usable.length === 0 && (
         <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })} />
       )}
+      <FormField
+        label={t("orgBots.name")}
+        hint={t("orgBots.nameHint")}
+        error={state.status === "invalid" ? t("orgBots.invalid") : undefined}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            name="name"
+            autoComplete="off"
+            required
+            disabled={!hydrated}
+          />
+        )}
+      </FormField>
+      <FormField label={t("orgBots.role")} hint={t("orgBots.roleHint")}>
+        {(control) => (
+          <Input {...control} name="role" required disabled={!hydrated} />
+        )}
+      </FormField>
       {places.length > 1 && (
         <label className="flex flex-col gap-1">
           <span>{t("orgBots.place")}</span>
@@ -128,99 +148,6 @@ export function DeclareBotForm({
           />
         )}
       </FormField>
-      <FormField
-        label={t("orgBots.name")}
-        hint={t("orgBots.nameHint")}
-        error={state.status === "invalid" ? t("orgBots.invalid") : undefined}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            name="name"
-            autoComplete="off"
-            required
-            disabled={!hydrated}
-          />
-        )}
-      </FormField>
-      <FormField label={t("orgBots.role")} hint={t("orgBots.roleHint")}>
-        {(control) => (
-          <Input {...control} name="role" required disabled={!hydrated} />
-        )}
-      </FormField>
-      <label className="flex flex-col gap-1">
-        <span>{t("orgBots.harness")}</span>
-        <select
-          name="harness"
-          value={harness}
-          onChange={(event) => setHarness(event.target.value as Harness)}
-          disabled={!hydrated}
-          className={SELECT}
-        >
-          {HARNESSES.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.id}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1">{t("orgBots.auth")}</legend>
-        {(
-          [
-            ["apiKey", "orgBots.authApiKey", "orgBots.authApiKeyHint"],
-            [
-              "subscription",
-              "orgBots.authSubscription",
-              "orgBots.authSubscriptionHint",
-            ],
-          ] as const
-        ).map(([value, label, hint]) => (
-          <label key={value} className="flex items-start gap-2">
-            <input
-              type="radio"
-              name="auth"
-              value={value}
-              checked={auth === value}
-              onChange={() => setAuth(value)}
-              disabled={!hydrated}
-              className="mt-1"
-            />
-            <span className="flex flex-col">
-              <span>{t(label)}</span>
-              <span className="text-muted-foreground">{t(hint)}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      {routed && usable.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor="org-bot-route">{t("orgBots.route")}</label>
-          <select
-            id="org-bot-route"
-            name="account"
-            value={chosen?.name}
-            onChange={(event) => setRoute(event.target.value)}
-            disabled={!hydrated}
-            aria-describedby="org-bot-route-hint"
-            className={SELECT}
-          >
-            {usable.map((r) => (
-              <option key={r.name} value={r.name}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          <span id="org-bot-route-hint" className="text-muted-foreground">
-            {t("orgBots.routeHint")}
-          </span>
-          {trouble !== null && (
-            <span role="status" className="text-warn">
-              {t(trouble.key, trouble.values)}
-            </span>
-          )}
-        </div>
-      )}
       {routed && !known && (
         <FormField label={t("orgBots.route")} hint={t("orgBots.routeHint")}>
           {(control) => (
@@ -234,32 +161,118 @@ export function DeclareBotForm({
           )}
         </FormField>
       )}
-      <FormField
-        label={t("orgBots.model")}
-        hint={
-          routed && chosen ? t("orgBots.modelHint") : t("orgBots.modelHintAny")
-        }
+      {/* The engine and its model keep their defaults unless opened. */}
+      <details
+        open={(routed && !known) || undefined}
+        className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
       >
-        {(control) => (
-          <Input
-            {...control}
-            key={routed && chosen ? chosen.name : "any"}
-            name="model"
-            list={routed && chosen ? "org-bot-models" : undefined}
-            defaultValue={routed && chosen ? chosen.allowedModels[0] : ""}
-            required={routed}
-            autoComplete="off"
-            disabled={!hydrated}
-          />
-        )}
-      </FormField>
-      {routed && chosen && (
-        <datalist id="org-bot-models">
-          {chosen.allowedModels.map((model) => (
-            <option key={model} value={model} />
-          ))}
-        </datalist>
-      )}
+        <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          {t("orgBots.engineSection")}
+        </summary>
+        <div className="mt-3 flex flex-col gap-4">
+          <label className="flex flex-col gap-1">
+            <span>{t("orgBots.harness")}</span>
+            <select
+              name="harness"
+              value={harness}
+              onChange={(event) => setHarness(event.target.value as Harness)}
+              disabled={!hydrated}
+              className={SELECT}
+            >
+              {HARNESSES.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1">{t("orgBots.auth")}</legend>
+            {(
+              [
+                ["apiKey", "orgBots.authApiKey", "orgBots.authApiKeyHint"],
+                [
+                  "subscription",
+                  "orgBots.authSubscription",
+                  "orgBots.authSubscriptionHint",
+                ],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <label key={value} className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="auth"
+                  value={value}
+                  checked={auth === value}
+                  onChange={() => setAuth(value)}
+                  disabled={!hydrated}
+                  className="mt-1"
+                />
+                <span className="flex flex-col">
+                  <span>{t(label)}</span>
+                  <span className="text-muted-foreground">{t(hint)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {routed && usable.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="org-bot-route">{t("orgBots.route")}</label>
+              <select
+                id="org-bot-route"
+                name="account"
+                value={chosen?.name}
+                onChange={(event) => setRoute(event.target.value)}
+                disabled={!hydrated}
+                aria-describedby="org-bot-route-hint"
+                className={SELECT}
+              >
+                {usable.map((r) => (
+                  <option key={r.name} value={r.name}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <span id="org-bot-route-hint" className="text-muted-foreground">
+                {t("orgBots.routeHint")}
+              </span>
+              {trouble !== null && (
+                <span role="status" className="text-warn">
+                  {t(trouble.key, trouble.values)}
+                </span>
+              )}
+            </div>
+          )}
+          <FormField
+            label={t("orgBots.model")}
+            hint={
+              routed && chosen
+                ? t("orgBots.modelHint")
+                : t("orgBots.modelHintAny")
+            }
+          >
+            {(control) => (
+              <Input
+                {...control}
+                key={routed && chosen ? chosen.name : "any"}
+                name="model"
+                list={routed && chosen ? "org-bot-models" : undefined}
+                defaultValue={routed && chosen ? chosen.allowedModels[0] : ""}
+                required={routed}
+                autoComplete="off"
+                disabled={!hydrated}
+              />
+            )}
+          </FormField>
+          {routed && chosen && (
+            <datalist id="org-bot-models">
+              {chosen.allowedModels.map((model) => (
+                <option key={model} value={model} />
+              ))}
+            </datalist>
+          )}
+        </div>
+      </details>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={!hydrated || pending || blocked}>
           {pending ? t("orgBots.submitting") : t("orgBots.submit")}

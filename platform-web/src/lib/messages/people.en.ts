@@ -43,7 +43,6 @@ export const peopleEn = {
   "people.member.accessMembers": "See who is in this organization",
   "people.member.accessInvite": "Invite a member",
   "people.member.title": "Member",
-  "people.member.description": "A member of this organization.",
   "people.member.subject": "this member",
   "people.member.membersSubject": "this organization's members",
   "people.member.leave": "Leave this organization",

@@ -48,7 +48,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; node: string }>;
-  searchParams: Promise<{ view?: string; page?: string }>;
+  searchParams: Promise<{ view?: string; page?: string; edit?: string }>;
 };
 
 /** A node's name as people read it: the reserved drawers in words. */
@@ -352,6 +352,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             body={node.body ?? ""}
             nodes={everything}
             people={people}
+            writing={query.edit !== undefined}
           />
         )}
       </PageHeader>

@@ -192,12 +192,13 @@ describe("the places list's clusters", () => {
     ]);
   });
 
-  it("offers connecting an operator to a caller the server allows", async () => {
+  it("offers one way to add a cluster, and no second Connect button", async () => {
     await renderPage();
 
+    expect(screen.getAllByText("Register a cluster")).toHaveLength(1);
     expect(
-      screen.getByRole("button", { name: "Connect a cluster" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Connect a cluster" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leaves connecting out for a caller the server denies registering", async () => {
@@ -218,14 +219,12 @@ describe("the places list's clusters", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers connecting when the server cannot decide", async () => {
+  it("offers registering when the server cannot decide", async () => {
     server.use(answerPermissionChecks(() => "unknown"));
 
     await renderPage();
 
-    expect(
-      screen.getByRole("button", { name: "Connect a cluster" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Register a cluster")).toBeInTheDocument();
   });
 
   it("opens the connect dialog when the address asks for it", async () => {
@@ -246,7 +245,7 @@ describe("the places list's clusters", () => {
     await renderPage();
 
     // The banner says it once; no empty list under it says it again.
-    expect(screen.getByText("No cluster is registered")).toBeInTheDocument();
+    expect(screen.getByText("No cluster yet")).toBeInTheDocument();
     expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
