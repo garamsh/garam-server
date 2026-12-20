@@ -429,18 +429,17 @@ describe("the sidebar under Chat", () => {
     );
   });
 
-  it("says so when there is no chat yet", () => {
+  it("holds only New chat when there is no chat yet, the page saying the rest", () => {
     renderChat({ rows: [], next: null, unread: 0 });
 
-    expect(screen.getByText("No chat yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New chat" })).toBeVisible();
+    expect(screen.queryByText("No chat yet.")).toBeNull();
   });
 
   it("says the chats could not be read rather than showing none", () => {
     renderChat(null);
 
-    expect(
-      screen.getByText("The chats could not be read."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Couldn't read the chats.")).toBeInTheDocument();
     expect(screen.queryByText("No chat yet.")).not.toBeInTheDocument();
   });
 
@@ -472,7 +471,7 @@ describe("the sidebar under Chat", () => {
     await userEvent.click(screen.getByRole("button", { name: "More chats" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "More chats could not be read.",
+      "Couldn't read more chats.",
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "More chats" })).toBeEnabled(),

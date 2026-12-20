@@ -32,7 +32,7 @@ export const storeEn = {
   "store.order.deliveredStep": "Delivered",
   "store.order.steps": "Steps",
   "store.order.talk": "Talk with {maker}",
-  "store.order.noMessages": "No message yet.",
+  "store.order.noMessages": "No messages yet.",
   "store.order.you.said": "You",
   "store.order.change": "Asked for changes",
   "store.order.message": "Message {maker}",
