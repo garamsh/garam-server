@@ -1,3 +1,4 @@
+import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
 import { botModelUsageEn } from "./bot-model-usage.en";
 import { botPluginsEn } from "./bot-plugins.en";
@@ -43,6 +44,7 @@ export const en = {
   ...connectionsEn,
   ...orgBotsEn,
   ...modelRoutesEn,
+  ...orgsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

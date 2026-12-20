@@ -7,6 +7,7 @@ import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
  * An invitation token's alphabet: the backend renders it as hex
@@ -45,6 +46,7 @@ export function invitationTokenOf(value: string): string | null {
  * on this console, so a pasted link cannot send the visitor elsewhere.
  */
 export function JoinByInvitationForm() {
+  const t = useTranslator();
   const router = useRouter();
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -56,7 +58,7 @@ export function JoinByInvitationForm() {
         const link = new FormData(event.currentTarget).get("invitation");
         const token = invitationTokenOf(typeof link === "string" ? link : "");
         if (token === null) {
-          setRefusal("That isn't an invitation link.");
+          setRefusal(t("orgs.join.invalid"));
           return;
         }
         setRefusal(null);
@@ -64,13 +66,13 @@ export function JoinByInvitationForm() {
       }}
     >
       <div className="flex flex-col gap-2">
-        <Label htmlFor="invitation">Invitation link</Label>
+        <Label htmlFor="invitation">{t("orgs.join.link")}</Label>
         <Input id="invitation" name="invitation" required autoComplete="off" />
       </div>
       {refusal !== null && <Refusal>{refusal}</Refusal>}
       <div>
         <Button type="submit" variant="outline">
-          Join
+          {t("orgs.join.submit")}
         </Button>
       </div>
     </form>

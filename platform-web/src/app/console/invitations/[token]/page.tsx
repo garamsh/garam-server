@@ -9,19 +9,24 @@ import {
   unusableInvitation,
 } from "@/features/orgs";
 
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+
 import { ApiUnreachable } from "../../_components/api-unreachable";
 import { PageHeader } from "../../_components/page-header";
 import { AcceptInvitationForm } from "./_components/accept-invitation-form";
 
 /**
- * Head metadata for the invitation route; Next.js reads it by name. The
+ * Head metadata for the invitation route, in the request's language. The
  * path is the token, so no link followed from here sends it on as a
  * referrer.
  */
-export const metadata: Metadata = {
-  title: "Invitation — garam",
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translator(await readLocale())("invitation.pageTitle"),
+    referrer: "no-referrer",
+  };
+}
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -32,6 +37,7 @@ type Params = { params: Promise<{ token: string }> };
  * expired or an unknown one says so with no Accept button.
  */
 export default async function InvitationPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { token } = await params;
   const read = await getInvitationPreview(token);
 
@@ -39,25 +45,25 @@ export default async function InvitationPage({ params }: Params) {
     return (
       <>
         <PageHeader
-          title="Invitation"
-          description="An invitation adds you to an organization with a role."
+          title={t("invitation.title")}
+          description={t("invitation.description")}
         />
-        <ApiUnreachable subject="this invitation" />
+        <ApiUnreachable subject={t("invitation.subject")} />
       </>
     );
   }
 
-  const unusable = unusableInvitation(read);
+  const unusable = unusableInvitation(t, read);
   if (unusable !== null || read.status !== "found") {
     return (
       <>
         <PageHeader
-          title={unusable?.title ?? "Invitation"}
+          title={unusable?.title ?? t("invitation.title")}
           description={unusable?.body ?? ""}
         />
         <div>
           <Button asChild variant="outline">
-            <Link href="/console/orgs">Go to your organizations</Link>
+            <Link href="/console/orgs">{t("invitation.goToOrgs")}</Link>
           </Button>
         </div>
       </>
@@ -68,11 +74,11 @@ export default async function InvitationPage({ params }: Params) {
   return (
     <>
       <PageHeader
-        title={`Join ${invitation.orgName}`}
-        description={`${invitedSentence(invitation)} Accepting adds you to the organization with that role.`}
+        title={t("invitation.joinTitle", { org: invitation.orgName })}
+        description={`${invitedSentence(t, invitation)} ${t("invitation.accepting")}`}
       />
       <div className="flex max-w-md flex-col gap-4">
-        <InvitationSummary invitation={invitation} />
+        <InvitationSummary t={t} invitation={invitation} />
         <AcceptInvitationForm token={token} orgName={invitation.orgName} />
       </div>
     </>

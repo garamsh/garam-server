@@ -10,6 +10,8 @@ import {
   type AcceptInvitationState,
 } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: AcceptInvitationState = { status: "idle" };
 
 /** Carries the token out of the URL and into the accept action. */
@@ -20,6 +22,7 @@ export function AcceptInvitationForm({
   token: string;
   orgName: string;
 }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     acceptInvitation,
     initialState,
@@ -31,10 +34,12 @@ export function AcceptInvitationForm({
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Joining…" : `Join ${orgName}`}
+          {pending
+            ? t("invitation.joining")
+            : t("invitation.joinTitle", { org: orgName })}
         </Button>
         <Button asChild variant="ghost">
-          <Link href="/console/orgs">Not now</Link>
+          <Link href="/console/orgs">{t("invitation.notNow")}</Link>
         </Button>
       </div>
     </form>

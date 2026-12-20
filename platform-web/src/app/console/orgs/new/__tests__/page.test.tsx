@@ -6,7 +6,7 @@ import { renderServerComponent } from "@/testing/render";
 
 describe("new organization page", () => {
   it("renders the create form", async () => {
-    await renderServerComponent(Promise.resolve(<NewOrgPage />));
+    await renderServerComponent(NewOrgPage());
 
     expect(
       screen.getByRole("heading", { name: "New organization" }),

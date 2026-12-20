@@ -1,18 +1,29 @@
 import { Building2 } from "lucide-react";
 
+import type { Translate } from "@/lib/messages";
+
 import type {
   InvitationPreview,
   InvitationPreviewRead,
 } from "../api/invitation-preview";
 
-/** A role as a sentence reads it, with its article: "an admin". */
-export function roleWithArticle(role: InvitationPreview["role"]): string {
-  return role === "admin" ? "an admin" : `a ${role}`;
+/** A role as a sentence reads it, with its article in English: "an admin". */
+export function roleWithArticle(
+  t: Translate,
+  role: InvitationPreview["role"],
+): string {
+  return t(`invitation.role.${role}`);
 }
 
 /** The sentence a usable invitation is introduced with. */
-export function invitedSentence(invitation: InvitationPreview): string {
-  return `You've been invited to join ${invitation.orgName} as ${roleWithArticle(invitation.role)}.`;
+export function invitedSentence(
+  t: Translate,
+  invitation: InvitationPreview,
+): string {
+  return t("invitation.invited", {
+    org: invitation.orgName,
+    role: roleWithArticle(t, invitation.role),
+  });
 }
 
 /**
@@ -21,12 +32,13 @@ export function invitedSentence(invitation: InvitationPreview): string {
  * hold. A usable invitation, and a read with no answer, have none.
  */
 export function unusableInvitation(
+  t: Translate,
   read: InvitationPreviewRead,
 ): { title: string; body: string } | null {
   if (read.status === "not-found") {
     return {
-      title: "This invitation link isn't valid",
-      body: "Check that you opened the whole link, or ask the member who invited you for a new one.",
+      title: t("invitation.notFound.title"),
+      body: t("invitation.notFound.body"),
     };
   }
   if (read.status !== "found") return null;
@@ -34,13 +46,13 @@ export function unusableInvitation(
   switch (invitation.state) {
     case "accepted":
       return {
-        title: "This invitation has already been used",
-        body: `An invitation to ${invitation.orgName} works once. If you haven't joined yet, ask an admin of ${invitation.orgName} for a new one.`,
+        title: t("invitation.used.title"),
+        body: t("invitation.used.body", { org: invitation.orgName }),
       };
     case "expired":
       return {
-        title: "This invitation has expired",
-        body: `Ask an admin of ${invitation.orgName} to send you a new one.`,
+        title: t("invitation.expired.title"),
+        body: t("invitation.expired.body", { org: invitation.orgName }),
       };
     case "pending":
       return null;
@@ -53,8 +65,10 @@ export function unusableInvitation(
  * and never addressed by its identifier.
  */
 export function InvitationSummary({
+  t,
   invitation,
 }: {
+  t: Translate;
   invitation: InvitationPreview;
 }) {
   return (
@@ -70,7 +84,9 @@ export function InvitationSummary({
           {invitation.orgName}
         </span>
         <span className="text-xs text-muted-foreground">
-          Joining as {roleWithArticle(invitation.role)}
+          {t("invitation.joiningAs", {
+            role: roleWithArticle(t, invitation.role),
+          })}
         </span>
       </div>
     </div>

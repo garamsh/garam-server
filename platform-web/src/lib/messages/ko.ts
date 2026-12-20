@@ -1,3 +1,4 @@
+import { orgsKo } from "./orgs.ko";
 import { adminKo } from "./admin.ko";
 import { botModelUsageKo } from "./bot-model-usage.ko";
 import { botPluginsKo } from "./bot-plugins.ko";
@@ -44,4 +45,5 @@ export const ko: Record<MessageKey, string> = {
   ...connectionsKo,
   ...orgBotsKo,
   ...modelRoutesKo,
+  ...orgsKo,
 };

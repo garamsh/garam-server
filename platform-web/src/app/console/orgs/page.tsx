@@ -9,15 +9,19 @@ import {
   CardTitle,
 } from "@garam/design/ui/card";
 
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+
 import { ApiUnreachable } from "../_components/api-unreachable";
 import { listConsoleOrgs } from "../_components/console-orgs";
 import { ListPage } from "../_components/templates/list-page";
 import { JoinByInvitationForm } from "./_components/join-by-invitation-form";
 
-/** Head metadata for the organizations route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Organizations — garam" };
+/** Head metadata for the organizations route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("orgs.pageTitle") };
+}
 
-const TITLE = "Organizations";
 /**
  * The console's first screen: every organization the caller belongs to.
  * One who belongs to none, as a new account does, is offered the two
@@ -25,24 +29,24 @@ const TITLE = "Organizations";
  * invitation link someone sent.
  */
 export default async function OrgsPage() {
+  const t = translator(await readLocale());
   const orgs = await listConsoleOrgs();
 
   if (orgs.status === "unreachable") {
     return (
-      <ListPage title={TITLE}>
-        <ApiUnreachable subject="your organizations" />
+      <ListPage title={t("orgs.title")}>
+        <ApiUnreachable subject={t("orgs.subject")} />
       </ListPage>
     );
   }
 
   return (
     <ListPage
-      title={TITLE}
-
+      title={t("orgs.title")}
       primaryAction={
         orgs.orgs.length > 0 && (
           <Button asChild>
-            <Link href="/console/orgs/new">New organization</Link>
+            <Link href="/console/orgs/new">{t("orgs.new")}</Link>
           </Button>
         )
       }
@@ -51,17 +55,17 @@ export default async function OrgsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Create an organization</CardTitle>
+              <CardTitle>{t("orgs.createCard")}</CardTitle>
             </CardHeader>
             <CardContent>
               <Button asChild>
-                <Link href="/console/orgs/new">New organization</Link>
+                <Link href="/console/orgs/new">{t("orgs.new")}</Link>
               </Button>
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Join an organization</CardTitle>
+              <CardTitle>{t("orgs.joinCard")}</CardTitle>
             </CardHeader>
             <CardContent>
               <JoinByInvitationForm />
