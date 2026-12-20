@@ -245,7 +245,9 @@ describe("the places list's clusters", () => {
 
     await renderPage();
 
-    expect(screen.getByText("No places yet")).toBeInTheDocument();
+    // The banner says it once; no empty list under it says it again.
+    expect(screen.getByText("No cluster is registered")).toBeInTheDocument();
+    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

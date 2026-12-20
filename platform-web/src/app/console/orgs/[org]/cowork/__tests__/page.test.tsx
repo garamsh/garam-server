@@ -224,7 +224,7 @@ describe("the organization's Cowork", () => {
       screen.getByRole("heading", { name: "Meetings" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Items: 1 · new items are Chat room · depth 2 / 3"),
+      screen.getByText("Items: 1 · new items are Chat room"),
     ).toBeInTheDocument();
     const table = screen.getByRole("table");
     expect(
@@ -521,7 +521,6 @@ describe("the Cowork layout", () => {
         "6|Weekly sync|true",
       ),
     );
-    expect(screen.getByText("Stored on garamsh server")).toBeVisible();
     const pinned = screen.getByRole("region", { name: "Pinned" });
     expect(
       within(pinned).getByRole("link", { name: "Weekly sync" }),

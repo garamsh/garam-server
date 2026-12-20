@@ -4,6 +4,7 @@ import type { shellEn } from "./shell.en";
 
 export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.main": "메인",
+  "shell.skip": "본문으로 건너뛰기",
   "shell.spaces": "조직",
   "shell.addOrg": "조직 참여 또는 만들기",
   "shell.account": "내 계정",
@@ -27,7 +28,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "봇",
   "shell.menu.people": "사람",
-  "shell.mail.mail": "모든 구성원에게 온 메일",
+  "shell.mail.mail": "모두에게 온 메일",
   "shell.menu.products": "제품",
   "shell.menu.admin": "관리",
   "shell.admin.overview": "개요",
@@ -36,7 +37,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.admin.groups": "그룹",
   "shell.admin.projects": "프로젝트",
   "shell.admin.permissions": "권한",
-  "shell.admin.places": "실행 위치",
+  "shell.admin.places": "장소",
   "shell.admin.apps": "앱",
   "shell.admin.connections": "앱 연결",
   "shell.admin.audit": "접근 기록",

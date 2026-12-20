@@ -16,7 +16,7 @@ import { AppSettingsMenu, UserMenu } from "./user-menu";
 
 /**
  * The 64px rail at the left edge (mockup 8, decision 2): the logo, one
- * badge per organization with the current one marked, the way to join
+ * badge per organization, the current one alone in the primary colour, the way to join
  * or create another, and at the foot the app's settings and the account. `orgs` is null when
  * the API did not answer; the organization on screen then has no badge
  * to mark, and the account and the theme stay reachable.
@@ -50,29 +50,15 @@ export function ShellRail({
         {orgs?.map((org) => {
           const current = org.slug === active;
           return (
-            <li
-              key={org.slug}
-              className="relative flex h-[42px] w-16 justify-center"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground",
-                  current ? "h-8" : "h-2 opacity-0",
-                )}
-              />
+            <li key={org.slug}>
               <IntentLink
                 href={`/console/orgs/${org.slug}`}
                 aria-label={org.name}
                 aria-current={current ? "page" : undefined}
                 title={org.name}
-                className={cn(
-                  "flex rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  current &&
-                    "ring-2 ring-primary ring-offset-2 ring-offset-sidebar",
-                )}
+                className="flex rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <OrgTile name={org.name} size="lg" />
+                <OrgTile name={org.name} size="lg" current={current} />
               </IntentLink>
             </li>
           );

@@ -36,7 +36,7 @@ function refused() {
 }
 
 async function open(user: UserEvent) {
-  await user.click(screen.getByRole("button", { name: "Invite members" }));
+  await user.click(screen.getByRole("button", { name: "Invite a member" }));
   return screen.getByRole("dialog", { name: "Invite a member" });
 }
 
@@ -97,7 +97,7 @@ describe("invite dialog", () => {
     await open(user);
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(roleField()).toHaveTextContent("Choose a role");
+    expect(roleField()).toHaveTextContent("Member");
     // Choosing the same role again brings back no old link.
     await chooseRole(user, "Member");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ describe("invite dialog", () => {
     await open(user);
 
     expect(roleField()).not.toHaveAttribute("aria-invalid");
-    expect(roleField()).toHaveTextContent("Choose a role");
+    expect(roleField()).toHaveTextContent("Member");
   });
 
   it("attaches a refusal to the role and sends the same role again", async () => {
@@ -155,7 +155,7 @@ describe("invite dialog", () => {
     expect(roles).toEqual(["admin", "admin"]);
   });
 
-  it("says a role is needed when sent without one", async () => {
+  it("invites as Member unless another role is chosen", async () => {
     const roles: unknown[] = [];
     server.use(
       http.post(INVITATIONS, async ({ request }) => {
@@ -167,15 +167,25 @@ describe("invite dialog", () => {
     render(<InviteDialog org="acme" />);
     await open(user);
 
+    expect(roleField()).toHaveTextContent("Member");
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
 
-    await waitFor(() =>
-      expect(roleField()).toHaveAccessibleDescription(
-        "Choose a role for the invitation.",
-      ),
+    const reveal = await screen.findByRole("alertdialog", {
+      name: "Invitation link",
+    });
+    // Presence: the dialog's own note on keeping it follows.
+    expect(reveal).toHaveAccessibleDescription(
+      /^Admits one member as Member, once\./,
     );
-    expect(roles).toEqual([]);
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(roles).toEqual(["member"]);
+  });
+
+  it("opens on arrival where the page asks for it", () => {
+    render(<InviteDialog org="acme" defaultOpen />);
+
+    expect(
+      screen.getByRole("dialog", { name: "Invite a member" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the form and says so when the API never answers", async () => {

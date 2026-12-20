@@ -29,7 +29,7 @@ export const navigationEn = {
   "palette.description.search":
     "Find a member, agent, group or project, go to a section, act on this page, switch organization, or change the theme.",
   "palette.placeholder.actions": "Actions on this page…",
-  "palette.placeholder.search": "Find a member, agent or group…",
+  "palette.placeholder.search": "Find a member, bot or group…",
   "palette.empty.noActions": "This page offers no actions here.",
   "palette.empty.searching": "Searching…",
   "palette.empty.nothing": "Nothing matches that.",

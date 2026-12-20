@@ -7,9 +7,11 @@ import { CommandPalette } from "./_components/command-palette";
 import { ConsoleCommand } from "./_components/console-command";
 import { ConsoleShell } from "./_components/console-shell";
 import { ShellRailFallback } from "./_components/shell-rail";
+import { SkipLink } from "./_components/skip-link";
 
 /**
- * The authenticated shell (ADR-0011): the 64px rail and the list
+ * The authenticated shell (ADR-0011): a link past the shell to the
+ * page, the 64px rail and the list
  * column of mockup 8, the command palette on its shortcut, the floating
  * Chats (ADR-0276), and the page. There is no top bar and no
  * breadcrumb: the column's top row is the way back. Every read it needs sits behind
@@ -24,6 +26,7 @@ export default function ConsoleLayout({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex min-h-svh">
+        <SkipLink />
         <Suspense fallback={<ShellRailFallback />}>
           <ConsoleShell />
         </Suspense>
@@ -31,7 +34,11 @@ export default function ConsoleLayout({
           <Suspense fallback={<CommandPalette orgs={[]} />}>
             <ConsoleCommand />
           </Suspense>
-          <main className="mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8 focus:outline-none"
+          >
             {children}
           </main>
         </div>

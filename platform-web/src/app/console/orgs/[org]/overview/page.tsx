@@ -19,6 +19,7 @@ import {
   type RefusableRead,
 } from "@/features/orgs";
 import { formatTime } from "@/lib/format-time";
+import { parseGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { translator, type MessageKey, type Translate } from "@/lib/messages";
 
@@ -105,14 +106,15 @@ function recordSentence(record: AuditRecord, t: Translate): string {
   if (record.kind === "denial-overflow") {
     return t("admin.overview.recentOverflow");
   }
+  const subject = parseGrn(record.subject)?.identifier ?? record.subject;
   return record.count > 1
     ? t("admin.overview.recentDenialMany", {
-        subject: record.subject,
+        subject,
         action: record.action,
         count: record.count,
       })
     : t("admin.overview.recentDenial", {
-        subject: record.subject,
+        subject,
         action: record.action,
       });
 }
@@ -254,11 +256,19 @@ export default async function OverviewPage({ params }: Params) {
       : null;
 
   const recent = [
-    ...(audit.status === "ok" ? audit.data.records : []).map((record) => ({
-      key: `audit-${record.id}`,
-      at: record.lastAt,
-      sentence: recordSentence(record, t),
-    })),
+    ...(audit.status === "ok" ? audit.data.records : [])
+      // An installation's refusals are an app's, not a person's: the
+      // access log keeps them, and Recent leaves them out.
+      .filter(
+        (record) =>
+          record.kind !== "denial" ||
+          parseGrn(record.subject)?.serviceType !== "installation",
+      )
+      .map((record) => ({
+        key: `audit-${record.id}`,
+        at: record.lastAt,
+        sentence: recordSentence(record, t),
+      })),
     ...(events.status === "ok" ? events.data : []).map((event) => ({
       key: `event-${event.id}`,
       at: event.at,
@@ -301,8 +311,8 @@ export default async function OverviewPage({ params }: Params) {
       <PageHeader title={t("admin.overview.title")}>
         <MailEveryone org={org} />
         <Button asChild>
-          <Link href={orgHref(org, "members")}>
-            {t("admin.overview.inviteMember")}
+          <Link href={orgHref(org, "members?invite")}>
+            {t("admin.members.invite")}
           </Link>
         </Button>
       </PageHeader>

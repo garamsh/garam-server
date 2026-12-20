@@ -80,7 +80,7 @@ describe("delete organization dialog", () => {
       "1membership",
       "1team",
       "1project",
-      "1agent",
+      "1bot",
       "1operator",
       "2policies",
     ]);

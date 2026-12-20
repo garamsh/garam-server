@@ -134,11 +134,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       (!query.runs || row.runsOn?.key === query.runs),
   );
 
+  // An organization with no bot shows its actions once, in the empty
+  // state, and no filters with nothing to narrow.
   return (
     <ListPage
       title={t("agentPage.list.title")}
       count={all.length}
-      primaryAction={create}
+      primaryAction={all.length === 0 ? undefined : create}
     >
       {choices.teamUnread && (
         <RefusedRead subject={t("agentPage.list.groupSubject")}>

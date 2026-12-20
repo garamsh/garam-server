@@ -2,7 +2,6 @@
 export const adminEn = {
   "admin.overview.title": "Overview",
   "admin.overview.pageTitle": "Overview — garam",
-  "admin.overview.inviteMember": "Invite people",
   "admin.overview.stats": "The organization in numbers",
   "admin.overview.people": "People",
   "admin.overview.peopleWaiting": "{count} waiting to accept",
@@ -31,7 +30,7 @@ export const adminEn = {
   "admin.overview.subject.organization": "this organization",
   "admin.overview.recent": "Recent",
   "admin.overview.recentNone": "Nothing has happened here yet.",
-  "admin.overview.recentMore": "All audit records",
+  "admin.overview.recentMore": "Open the access log",
   "admin.overview.recentWrite": "A policy changed",
   "admin.overview.recentDenial": "{subject} was refused {action}",
   "admin.overview.recentDenialMany":
@@ -62,7 +61,7 @@ export const adminEn = {
   "admin.overview.unknownFigure": "unknown",
   "admin.members.title": "Members",
   "admin.members.pageTitle": "Members — garam",
-  "admin.members.invite": "Invite members",
+  "admin.members.invite": "Invite a member",
   "admin.members.inviteReason": "No policy lets you invite members.",
   "admin.members.noName": "No name on record",
   "admin.members.none": "No one matches.",
@@ -73,7 +72,6 @@ export const adminEn = {
   "admin.members.dialogTitle": "Invite a member",
   "admin.members.dialogBody": "The link is shown once.",
   "admin.members.role": "Role",
-  "admin.members.chooseRole": "Choose a role",
   "admin.members.creating": "Creating…",
   "admin.members.create": "Create invitation",
   "admin.members.linkTitle": "Invitation link",

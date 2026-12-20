@@ -3,7 +3,6 @@
 import {
   Brain,
   ChevronRight,
-  Globe,
   MoreHorizontal,
   Pin,
   Plus,
@@ -205,11 +204,6 @@ export function CoworkTree({
 
   return (
     <div className="flex flex-1 flex-col px-3 pb-3">
-      <p className="flex items-center gap-2 px-3 pt-3 text-xs text-muted-foreground">
-        <Globe aria-hidden className="size-3.5" />
-        {t("cowork.stored")}
-      </p>
-
       {shell.pins.length > 0 && (
         <section aria-label={t("cowork.pinned")}>
           <h2 className={LABEL}>{t("cowork.pinned")}</h2>

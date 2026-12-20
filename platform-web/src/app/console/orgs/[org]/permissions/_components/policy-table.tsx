@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 
-import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import type { IamPolicy } from "@/features/orgs";
 
@@ -22,21 +21,14 @@ const columns = (t: Translate): ColumnDef<PolicyRow, unknown>[] => [
     id: "name",
     header: t("permissions.col.policy"),
     accessorFn: (row) => row.policy.name,
-    // The name link is about 20px tall; the gap keeps its 24px target
-    // clear of the CopyId under it.
+    // The identifier is on the policy's own page.
     cell: ({ row }) => (
-      <div className="flex min-w-0 flex-col items-start gap-2">
-        <Link
-          href={row.original.href}
-          className="font-medium underline-offset-4 hover:underline focus-visible:underline"
-        >
-          {row.original.policy.name}
-        </Link>
-        <CopyId
-          value={row.original.policy.id}
-          label={row.original.policy.name}
-        />
-      </div>
+      <Link
+        href={row.original.href}
+        className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+      >
+        {row.original.policy.name}
+      </Link>
     ),
   },
   {

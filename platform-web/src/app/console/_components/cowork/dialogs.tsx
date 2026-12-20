@@ -65,11 +65,6 @@ export function NewNodeDialog({
     <ActionDialog
       {...controlled}
       title={t("cowork.addTo", { name: parentName })}
-      description={
-        <p className="text-muted-foreground">
-          {t("cowork.newDepth", { depth: String(depth) })}
-        </p>
-      }
       action={createCoworkNode}
       initialState={idle}
       fields={{ org, parent, type }}

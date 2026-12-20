@@ -36,7 +36,7 @@ function page() {
 
 /** The step the wizard marks as the one in hand. */
 function currentStep(): HTMLElement | undefined {
-  return within(screen.getByRole("list", { name: "New agent steps" }))
+  return within(screen.getByRole("list", { name: "New bot steps" }))
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("aria-current") === "step");
 }
@@ -130,7 +130,7 @@ describe("new agent page", () => {
     expect(currentStep()).toHaveTextContent("Control service");
     expect(
       screen.getByText(
-        "Hosted's delegation does not include “Create agents from published templates”.",
+        "Hosted's delegation does not include “Create bots from published templates”.",
       ),
     ).toBeInTheDocument();
     expect(

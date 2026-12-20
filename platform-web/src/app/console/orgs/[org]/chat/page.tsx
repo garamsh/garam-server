@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { LocalTime } from "@/components/local-time";
 import { MemberMark } from "@/components/member-mark";
+import { Button } from "@garam/design/ui/button";
 import { getSession } from "@/features/auth";
 import {
   lookupAgents,
@@ -117,41 +118,59 @@ export default async function ChatPage({ params, searchParams }: Params) {
           className={cn("flex min-w-0 flex-col gap-4")}
         >
           {open === undefined || thread === undefined ? (
-            <>
-              <EmptyState icon={MessagesSquare} title={t("chat.choose")} />
-              <section
-                aria-label={t("chat.new")}
-                className="flex flex-col gap-1"
-              >
-                <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {t("chat.new")}
-                </h2>
-                {candidates.length === 0 ? (
-                  <p className="px-3 text-sm text-muted-foreground">
-                    {t("chat.nobody")}
-                  </p>
-                ) : (
-                  <ul
-                    aria-label={t("chat.newTo")}
-                    className="flex flex-col gap-1"
-                  >
-                    {candidates.map(([grn, name]) => (
-                      <ChatRow
-                        key={grn}
-                        org={org}
-                        chat={{
-                          with: grn,
-                          group: false,
-                          name,
-                          unread: 0,
-                          last: null,
-                        }}
-                      />
-                    ))}
-                  </ul>
+            candidates.length === 0 && conversations.length === 0 ? (
+              // Nothing to open and nobody to start one with: one line,
+              // and where a bot is made.
+              <EmptyState
+                icon={MessagesSquare}
+                title={t("chat.nobody")}
+                action={
+                  <Button asChild>
+                    <Link href={orgHref(org, "agents/new")}>
+                      {t("agentPage.list.newBot")}
+                    </Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <>
+                {conversations.length > 0 && (
+                  <EmptyState icon={MessagesSquare} title={t("chat.choose")} />
                 )}
-              </section>
-            </>
+                <section
+                  aria-label={t("chat.new")}
+                  className="flex flex-col gap-1"
+                >
+                  <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    {t("chat.new")}
+                  </h2>
+                  {candidates.length === 0 ? (
+                    <p className="px-3 text-sm text-muted-foreground">
+                      {t("chat.nobody")}
+                    </p>
+                  ) : (
+                    <ul
+                      aria-label={t("chat.newTo")}
+                      className="flex flex-col gap-1"
+                    >
+                      {candidates.map(([grn, name]) => (
+                        <ChatRow
+                          key={grn}
+                          org={org}
+                          chat={{
+                            with: grn,
+                            group: false,
+                            name,
+                            unread: 0,
+                            last: null,
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )
           ) : thread.status === "unreachable" ? (
             <ApiUnreachable subject={t("chat.subject")} />
           ) : thread.status === "forbidden" ? (

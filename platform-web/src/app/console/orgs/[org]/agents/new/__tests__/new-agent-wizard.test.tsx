@@ -97,7 +97,7 @@ async function createWith(
 }
 
 function currentStep() {
-  return within(screen.getByRole("list", { name: "New agent steps" }))
+  return within(screen.getByRole("list", { name: "New bot steps" }))
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("aria-current") === "step");
 }

@@ -45,9 +45,16 @@ type InvitedRole = "member" | "admin";
  * a credential shown once (ADR-0103 §Patterns): it is revealed in
  * `SecretReveal` and never kept past the dialog that issued it.
  */
-export function InviteDialog({ org }: { org: string }) {
+export function InviteDialog({
+  org,
+  defaultOpen = false,
+}: {
+  org: string;
+  /** Opens it on arrival: `?invite` on the members page asks for that. */
+  defaultOpen?: boolean;
+}) {
   const t = useTranslator();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -74,19 +81,20 @@ export function InviteDialog({ org }: { org: string }) {
  * in `SecretReveal`, which holds the form shut until it is kept and
  * then closes the dialog: the role cannot change under a shown link.
  *
- * The role starts unchosen and is sent from a hidden input in the form.
- * React resets the form after its action, and the select answers a
- * reset with its empty default, which is no choice and is ignored: a
+ * The role is Member, what most invitations carry, until another is
+ * chosen, and is sent from a hidden input in the form. The select
+ * starts empty and shows Member as its placeholder: React resets the
+ * form after its action, the select answers a reset with the value it
+ * started with, and an empty one is no choice and is ignored, so a
  * refused role stays chosen.
  */
 function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(invite, initialState);
-  const [role, setRole] = useState<InvitedRole | "">("");
+  const [chosen, setChosen] = useState<InvitedRole | "">("");
+  const role: InvitedRole = chosen === "" ? "member" : chosen;
   const issued =
-    state.status === "created" && role !== ""
-      ? { token: state.token, role }
-      : null;
+    state.status === "created" ? { token: state.token, role } : null;
 
   return (
     <>
@@ -99,16 +107,16 @@ function InviteForm({ org, onDone }: { org: string; onDone: () => void }) {
         >
           {(control) => (
             <Select
-              value={role}
+              value={chosen}
               onValueChange={(value) => {
                 // The form's reset answers with the empty default; no
                 // option is empty, so that is not a choice.
                 if (value !== "member" && value !== "admin") return;
-                setRole(value);
+                setChosen(value);
               }}
             >
               <SelectTrigger {...control} className="w-40">
-                <SelectValue placeholder={t("admin.members.chooseRole")} />
+                <SelectValue placeholder={roleLabel(t, "member")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="member">{roleLabel(t, "member")}</SelectItem>

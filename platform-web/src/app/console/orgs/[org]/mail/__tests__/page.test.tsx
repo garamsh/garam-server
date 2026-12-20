@@ -44,7 +44,7 @@ describe("the mail an administrator sent to every member", () => {
 
     await renderServerComponent(OrgMailPage(params));
 
-    const list = screen.getByRole("list", { name: "Mail to every member" });
+    const list = screen.getByRole("list", { name: "Mail to everyone" });
     const items = within(list).getAllByRole("listitem");
     expect(
       items.map((item) => within(item).getByRole("heading").textContent),
@@ -126,7 +126,7 @@ describe("the mail an administrator sent to every member", () => {
     await renderServerComponent(OrgMailPage(params));
 
     expect(
-      screen.getByRole("list", { name: "모든 구성원에게 온 메일" }),
+      screen.getByRole("list", { name: "모두에게 온 메일" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Sam 님이 보냄/)).toBeInTheDocument();
     language.value = "en";

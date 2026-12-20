@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
+import { Button } from "@garam/design/ui/button";
 import { Card } from "@garam/design/ui/card";
 import { getSession } from "@/features/auth";
 import {
@@ -24,6 +25,7 @@ import {
   type TeamMember,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
+import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -35,10 +37,10 @@ import { homeLede, type LedeLink, type LedePart } from "./_components/lede";
 
 type Params = { params: Promise<{ org: string }> };
 
-/** Titles the route from the URL: the org's name needs a read. */
+/** Titles the route with the org's name; its identifier is not a title. */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { org } = await params;
-  return { title: `${org} — garam` };
+  const org = await getOrg((await params).org);
+  return { title: org.status === "ok" ? `${org.data.name} — garam` : "garam" };
 }
 
 /** A read Home shows a part of, or why it shows none. */
@@ -117,12 +119,16 @@ function catalog<T>(read: Part<T[]>): Catalog<T> {
 export default async function HomePage({ params }: Params) {
   const t = translator(await readLocale());
   const { org: slug } = await params;
-  const [org, session, groups, people, agents] = await Promise.all([
+  const [org, session, groups, people, agents, may] = await Promise.all([
     getOrg(slug),
     getSession(),
     lookupMyGroups(slug),
     lookupOrgMembers(slug),
     lookupAgents(slug),
+    checkPermissions(slug, {
+      createBot: { action: "iam:bot.create" },
+      invite: { action: "iam:org.invite" },
+    }),
   ]);
 
   if (org.status === "unreachable") {
@@ -162,6 +168,22 @@ export default async function HomePage({ params }: Params) {
       states: agentStates(t, agent),
     }));
 
+  // An organization with no bot, or no one but its maker, is new: Home
+  // leads to the screens that make one and invite people, where the
+  // caller is not denied them.
+  const firstSteps = [
+    ...(agents.status === "ok" &&
+    agents.data.length === 0 &&
+    may.get("createBot") !== "denied"
+      ? [{ label: t("agentPage.list.newBot"), href: href("agents/new") }]
+      : []),
+    ...(people.status === "ok" &&
+    people.data.length <= 1 &&
+    may.get("invite") !== "denied"
+      ? [{ label: t("admin.members.invite"), href: href("members?invite") }]
+      : []),
+  ];
+
   const lede = homeLede(t, {
     teams:
       teams.status === "ok"
@@ -181,9 +203,26 @@ export default async function HomePage({ params }: Params) {
       <PageHeader title={org.data.name} description={<Lede parts={lede} />} />
 
       <Section title={t("home.needs.title")} count={0} region>
-        <p className="rounded-xl border border-dashed p-4 text-muted-foreground">
-          {t("home.needs.empty")}
-        </p>
+        <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
+          <p className="text-muted-foreground">
+            {firstSteps.length > 0
+              ? t("home.start.lead")
+              : t("home.needs.empty")}
+          </p>
+          {firstSteps.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {firstSteps.map((step, index) => (
+                <Button
+                  key={step.href}
+                  asChild
+                  variant={index === 0 ? "default" : "outline"}
+                >
+                  <Link href={step.href}>{step.label}</Link>
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       </Section>
 
       <Section

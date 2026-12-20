@@ -32,7 +32,7 @@ const routes: {
   {
     name: "the new agent wizard",
     href: (a) => `${a.agents}/new`,
-    heading: "New agent",
+    heading: "New bot",
   },
 ];
 
