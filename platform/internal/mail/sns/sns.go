@@ -1,0 +1,332 @@
+// Package sns receives the mail service's bounce and complaint events
+// as Amazon SNS delivers them over HTTPS (ADR-0359), and suppresses
+// each address they name. Every message is checked against SNS's own
+// signature, on a certificate fetched from SNS alone, and against the
+// topics the deployment named; nothing it logs names an address.
+package sns
+
+import (
+	"context"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha1" //nolint:gosec // SNS signature version 1 is SHA1withRSA.
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/mail"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// Route is where SNS delivers, on the api's listener.
+const Route = "POST /mail/sns"
+
+// Config is the topics whose messages are taken and what they change.
+type Config struct {
+	// Topics are the ARNs of the SNS topics the mail service publishes
+	// its events to. A message from any other topic is refused, though
+	// SNS signed it: any AWS account's topic is signed by SNS.
+	Topics       []string
+	Suppressions mail.SuppressionStore
+	// Client fetches signing certificates and confirms subscriptions;
+	// nil is a client with a short timeout.
+	Client *http.Client
+	// Logger records what was taken and what was refused; nil is the
+	// default logger.
+	Logger *slog.Logger
+}
+
+// Handler answers SNS's deliveries.
+type Handler struct {
+	cfg   Config
+	mu    sync.Mutex
+	certs map[string]*x509.Certificate
+}
+
+// maxMessage bounds a delivery: SNS's largest message is 256 KiB, and
+// its envelope adds little.
+const maxMessage = 300 << 10
+
+// New answers a Handler for cfg.
+func New(cfg Config) (*Handler, error) {
+	if len(cfg.Topics) == 0 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "at least one SNS topic is required")
+	}
+	if cfg.Suppressions == nil {
+		return nil, errorx.New(errorx.KindInvalidArgument, "a suppression store is required")
+	}
+	if cfg.Client == nil {
+		cfg.Client = &http.Client{Timeout: 10 * time.Second}
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	return &Handler{cfg: cfg, certs: map[string]*x509.Certificate{}}, nil
+}
+
+// envelope is an SNS message as delivered over HTTP(S).
+type envelope struct {
+	Type             string
+	MessageID        string `json:"MessageId"`
+	Token            string
+	TopicArn         string
+	Subject          *string
+	Message          string
+	SubscribeURL     string
+	Timestamp        string
+	SignatureVersion string
+	Signature        string
+	SigningCertURL   string
+}
+
+// ServeHTTP takes one delivery. A message it cannot verify is answered
+// 403 and changes nothing; one it verified and took, 204. An error
+// while suppressing is answered 503, so SNS delivers it again.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxMessage+1))
+	if err != nil || len(raw) > maxMessage {
+		http.Error(w, "unreadable message", http.StatusBadRequest)
+		return
+	}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		http.Error(w, "unreadable message", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	if !slices.Contains(h.cfg.Topics, env.TopicArn) {
+		h.cfg.Logger.WarnContext(ctx, "sns message from a topic not configured refused")
+		http.Error(w, "unknown topic", http.StatusForbidden)
+		return
+	}
+	if err := h.verify(ctx, env); err != nil {
+		h.cfg.Logger.WarnContext(ctx, "sns message refused", slog.String("error", err.Error()))
+		http.Error(w, "unverified message", http.StatusForbidden)
+		return
+	}
+	switch env.Type {
+	case "SubscriptionConfirmation":
+		if err := h.confirm(ctx, env.SubscribeURL); err != nil {
+			h.cfg.Logger.WarnContext(ctx, "sns subscription not confirmed", slog.String("error", err.Error()))
+			http.Error(w, "not confirmed", http.StatusBadGateway)
+			return
+		}
+		h.cfg.Logger.InfoContext(ctx, "sns subscription confirmed", slog.String("topic", env.TopicArn))
+	case "Notification":
+		n, err := h.take(ctx, env.Message)
+		if err != nil {
+			h.cfg.Logger.ErrorContext(ctx, "mail event not taken", slog.String("error", err.Error()))
+			http.Error(w, "not taken", http.StatusServiceUnavailable)
+			return
+		}
+		h.cfg.Logger.InfoContext(ctx, "mail event taken", slog.Int("suppressed", n))
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// event is the part of a mail service event this reads: SES's bounce
+// and complaint, whether it came as an identity notification
+// (notificationType) or a configuration set's event (eventType).
+type event struct {
+	NotificationType string
+	EventType        string
+	Bounce           *struct {
+		BounceType        string
+		BouncedRecipients []struct{ EmailAddress string }
+	}
+	Complaint *struct {
+		ComplainedRecipients []struct{ EmailAddress string }
+	}
+}
+
+// take suppresses the addresses one event names and answers how many.
+// A transient bounce suppresses nothing: the address may take mail
+// later.
+func (h *Handler) take(ctx context.Context, message string) (int, error) {
+	var e event
+	if err := json.Unmarshal([]byte(message), &e); err != nil {
+		// Not an event of the shape this reads, such as SES's own test
+		// message: nothing to suppress.
+		return 0, nil
+	}
+	kind := e.NotificationType
+	if kind == "" {
+		kind = e.EventType
+	}
+	var addresses []string
+	var cause mail.Cause
+	switch {
+	case kind == "Bounce" && e.Bounce != nil && e.Bounce.BounceType == "Permanent":
+		cause = mail.CauseBounce
+		for _, r := range e.Bounce.BouncedRecipients {
+			addresses = append(addresses, r.EmailAddress)
+		}
+	case kind == "Complaint" && e.Complaint != nil:
+		cause = mail.CauseComplaint
+		for _, r := range e.Complaint.ComplainedRecipients {
+			addresses = append(addresses, r.EmailAddress)
+		}
+	}
+	for _, a := range addresses {
+		if err := h.cfg.Suppressions.Suppress(ctx, mail.HashOf(a), cause); err != nil {
+			return 0, err
+		}
+	}
+	return len(addresses), nil
+}
+
+// verify checks env's signature against the certificate SNS names,
+// which is fetched from an SNS host alone.
+func (h *Handler) verify(ctx context.Context, env envelope) error {
+	var hash crypto.Hash
+	switch env.SignatureVersion {
+	case "1":
+		hash = crypto.SHA1
+	case "2":
+		hash = crypto.SHA256
+	default:
+		return errorx.New(errorx.KindPermissionDenied, "unknown sns signature version")
+	}
+	text, err := signedText(env)
+	if err != nil {
+		return err
+	}
+	sig, err := base64.StdEncoding.DecodeString(env.Signature)
+	if err != nil {
+		return errorx.New(errorx.KindPermissionDenied, "sns signature is not base64")
+	}
+	cert, err := h.certificate(ctx, env.SigningCertURL)
+	if err != nil {
+		return err
+	}
+	key, ok := cert.PublicKey.(*rsa.PublicKey)
+	if !ok {
+		return errorx.New(errorx.KindPermissionDenied, "sns certificate holds no RSA key")
+	}
+	var digest []byte
+	if hash == crypto.SHA1 {
+		d := sha1.Sum([]byte(text)) //nolint:gosec // SNS signature version 1.
+		digest = d[:]
+	} else {
+		d := sha256.Sum256([]byte(text))
+		digest = d[:]
+	}
+	if err := rsa.VerifyPKCS1v15(key, hash, digest, sig); err != nil {
+		return errorx.New(errorx.KindPermissionDenied, "sns signature does not verify")
+	}
+	return nil
+}
+
+// signedText is the string SNS signs for env's type: each named field
+// as its name, a newline, its value and a newline, in this order.
+func signedText(env envelope) (string, error) {
+	var fields [][2]string
+	switch env.Type {
+	case "Notification":
+		fields = append(fields, [2]string{"Message", env.Message}, [2]string{"MessageId", env.MessageID})
+		if env.Subject != nil {
+			fields = append(fields, [2]string{"Subject", *env.Subject})
+		}
+		fields = append(fields, [2]string{"Timestamp", env.Timestamp}, [2]string{"TopicArn", env.TopicArn}, [2]string{"Type", env.Type})
+	case "SubscriptionConfirmation", "UnsubscribeConfirmation":
+		fields = [][2]string{
+			{"Message", env.Message}, {"MessageId", env.MessageID}, {"SubscribeURL", env.SubscribeURL},
+			{"Timestamp", env.Timestamp}, {"Token", env.Token}, {"TopicArn", env.TopicArn}, {"Type", env.Type},
+		}
+	default:
+		return "", errorx.New(errorx.KindPermissionDenied, "unknown sns message type")
+	}
+	var b strings.Builder
+	for _, f := range fields {
+		b.WriteString(f[0] + "\n" + f[1] + "\n")
+	}
+	return b.String(), nil
+}
+
+// snsHost is a host SNS serves from: its certificates and its
+// subscription confirmations are fetched from nothing else.
+var snsHost = regexp.MustCompile(`^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$`)
+
+// snsURL refuses a URL that is not https on an SNS host.
+func snsURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || !snsHost.MatchString(u.Hostname()) {
+		return nil, errorx.New(errorx.KindPermissionDenied, "url is not on an SNS host")
+	}
+	return u, nil
+}
+
+// certificate answers the certificate at raw, fetched once.
+func (h *Handler) certificate(ctx context.Context, raw string) (*x509.Certificate, error) {
+	u, err := snsURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasSuffix(u.Path, ".pem") {
+		return nil, errorx.New(errorx.KindPermissionDenied, "sns certificate url names no pem")
+	}
+	h.mu.Lock()
+	cert, ok := h.certs[u.String()]
+	h.mu.Unlock()
+	if ok {
+		return cert, nil
+	}
+	body, err := h.get(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(body)
+	if block == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "sns certificate is not pem")
+	}
+	cert, err = x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, errorx.Wrap(err, "sns certificate", errorx.KindUnavailable)
+	}
+	h.mu.Lock()
+	h.certs[u.String()] = cert
+	h.mu.Unlock()
+	return cert, nil
+}
+
+// confirm follows a verified subscription's SubscribeURL, which is
+// how SNS starts delivering a topic here.
+func (h *Handler) confirm(ctx context.Context, raw string) error {
+	u, err := snsURL(raw)
+	if err != nil {
+		return err
+	}
+	_, err = h.get(ctx, u)
+	return err
+}
+
+func (h *Handler) get(ctx context.Context, u *url.URL) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, errorx.Wrap(err, "sns request", errorx.KindInternal)
+	}
+	resp, err := h.cfg.Client.Do(req)
+	if err != nil {
+		return nil, errorx.Wrap(err, "sns fetch", errorx.KindUnavailable)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, errorx.New(errorx.KindUnavailable, "sns answered "+resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, errorx.Wrap(err, "sns fetch", errorx.KindUnavailable)
+	}
+	return body, nil
+}
