@@ -81,7 +81,10 @@ export default async function CoworkHome({ params, searchParams }: Params) {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={name} count={whole ? nodes.length : undefined}>
+      <PageHeader
+        title={name}
+        count={whole && nodes.length > 0 ? nodes.length : undefined}
+      >
         {nodes.length > 0 && (
           <ViewToggle href={coworkHref(org)} view={view} t={t} />
         )}
