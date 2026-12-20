@@ -8,6 +8,7 @@ export const storeEn = {
   "store.searchLabel": "Search products or organizations",
   "store.search": "Search",
   "store.empty": "No product found.",
+  "store.none": "Nothing in the Store yet.",
   "store.yourOrders": "Your orders",
   "store.noOrders": "No order yet.",
   "store.back": "Store",

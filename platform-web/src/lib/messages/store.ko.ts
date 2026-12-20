@@ -8,6 +8,7 @@ export const storeKo = {
   "store.searchLabel": "제품이나 조직 검색",
   "store.search": "검색",
   "store.empty": "찾은 제품이 없어요.",
+  "store.none": "아직 스토어에 아무것도 없습니다.",
   "store.yourOrders": "내 주문",
   "store.noOrders": "아직 주문이 없어요.",
   "store.back": "스토어",

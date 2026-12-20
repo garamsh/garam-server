@@ -514,9 +514,7 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
           href="/console/store"
           onClick={onNavigate}
           aria-label={t("store.rail")}
-          aria-current={location.kind === "store" ? "page" : undefined}
           title={t("store.rail")}
-          className="aria-[current=page]:bg-sidebar-accent"
         >
           <Store />
         </IntentLink>

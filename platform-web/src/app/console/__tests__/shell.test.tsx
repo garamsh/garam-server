@@ -185,6 +185,17 @@ describe("the menu", () => {
     expect(current).toEqual(["Inbox"]);
   });
 
+  it("marks the Store's page once, on its own menu and not its icon", () => {
+    path.current = "/console/store";
+    renderSidebar("member");
+
+    const current = [...document.querySelectorAll('[aria-current="page"]')];
+    expect(current).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Store" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
   it("leaves Admin out for a member and until the role reads administrator", () => {
     renderSidebar("member");
     expect(entries()).not.toContain("Admin");
