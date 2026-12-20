@@ -18,3 +18,25 @@ export function withSlot(text: string, slot: string, node: ReactNode) {
     </Fragment>
   );
 }
+
+/**
+ * A sentence of the catalogue with several elements set where its
+ * `{slot}`s read, each slot by name. `text` is the sentence translated
+ * with every slot left as `{slot}`; a slot `nodes` does not name stays as
+ * written.
+ */
+export function withSlots(text: string, nodes: Record<string, ReactNode>) {
+  const parts = text.split(/(\{\w+\})/);
+  return (
+    <Fragment>
+      {parts.map((part, index) => {
+        const name = /^\{(\w+)\}$/.exec(part)?.[1];
+        return (
+          <Fragment key={index}>
+            {name !== undefined && name in nodes ? nodes[name] : part}
+          </Fragment>
+        );
+      })}
+    </Fragment>
+  );
+}

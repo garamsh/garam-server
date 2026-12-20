@@ -346,9 +346,7 @@ describe("operator page", () => {
 
     await renderOperator();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Cannot reach the API",
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
   });
 
   it("sends a rejected session to the login page", async () => {
