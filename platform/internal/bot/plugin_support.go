@@ -33,15 +33,11 @@ type ReleaseSource int
 
 const (
 	// ReleaseUnknown is a cluster whose release garam does not know: its
-	// kept report names none (REP-12), and garam's deployment sets none
-	// for it.
+	// kept report names none (REP-12).
 	ReleaseUnknown ReleaseSource = iota
 	// ReleaseReported is the release the cluster's latest kept report
 	// names (REP-12).
 	ReleaseReported
-	// ReleaseDeployment is the default cluster's release as garam's
-	// deployment sets it, read only where its report names none.
-	ReleaseDeployment
 )
 
 // ClusterRelease is the release of interface 1 a place's cluster's
@@ -68,9 +64,6 @@ const (
 	// UnsupportedReportedEarlier is a cluster whose latest report names
 	// a release before PluginsRelease.
 	UnsupportedReportedEarlier UnsupportedWhy = "reported_earlier"
-	// UnsupportedDeploymentEarlier is a cluster that reported none and
-	// whose release garam's deployment sets before PluginsRelease.
-	UnsupportedDeploymentEarlier UnsupportedWhy = "deployment_earlier"
 )
 
 // PluginSupport is whether a place takes a Bot's plugins and restart,
@@ -92,9 +85,6 @@ func (p PluginSupport) Reason() string {
 	case UnsupportedReportedEarlier:
 		return "the cluster reported its definitions at interface 1 release " +
 			p.Release + ", before " + PluginsRelease
-	case UnsupportedDeploymentEarlier:
-		return "the cluster reported no release of interface 1 for its definitions, " +
-			"and garam's deployment sets them at release " + p.Release + ", before " + PluginsRelease
 	}
 	return ""
 }
@@ -117,10 +107,8 @@ func ReadPluginSupport(ctx context.Context, releases DefinitionsReleases, place 
 		return PluginSupport{Why: UnsupportedNoRelease}, nil
 	case CarriesRelease(known.Release, PluginsRelease):
 		return PluginSupport{Supported: true}, nil
-	case known.Source == ReleaseReported:
-		return PluginSupport{Why: UnsupportedReportedEarlier, Release: known.Release}, nil
 	default:
-		return PluginSupport{Why: UnsupportedDeploymentEarlier, Release: known.Release}, nil
+		return PluginSupport{Why: UnsupportedReportedEarlier, Release: known.Release}, nil
 	}
 }
 

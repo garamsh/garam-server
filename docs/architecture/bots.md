@@ -106,11 +106,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   - it is at most 64 KiB once kept;
   - DECL-7's members alone are kept, numbers as written.
 
-  A refusal of the first two is answered 422 naming the field. A
-  declaration written on an organization's default-cluster instance
-  must name the namespace `grn.NamespaceOf` gives its owner (`grn:acme`
-  is `org-acme`), the one rule the default-cluster connector applies
-  too, and another is answered 422 naming the namespace expected.
+  A refusal of the first two is answered 422 naming the field. 
   `bot.ParseDeclaredObject` is the check. Two live declarations of an
   instance never name one object, and the index
   `bot_declarations_live_object_idx` holds that too (created by
@@ -193,7 +189,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   declaration's `spec.workspaceStart` as its next generation, for a
   person who reads the bot with `iam:bot.read` and may place it with
   `iam:bot.place` on its instance, and only while the bot is judged
-  for a stop its place made (`EgressLimit`), or for a default-cluster
+  for a stop its place made (`EgressLimit`), or for a
   Machine its manager stopped because it filled its disk (`DiskFull`),
   which the manager starts once and stops again, saying the start was
   refused, while the disk is still full (#2941); any other judgement
@@ -278,11 +274,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   and stops no organization. A refusal that still names interface 4's
   removed `concurrentBotCap` (release 0.7.0, gone in 0.9.0) is a
   refusal with no reason garam acts on. Migration 000147 drops the
-  counted hours, the limits and the `metered` flag. The default cluster
-  is each organization's one instance of its `garam-default-cluster`
-  installation, written with the organization and by migration 000106
-  for those that existed (#2711), which the organization sees as an instance with
-  `defaultCluster: true`, places bots on and cannot change (#2722), by [ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md)
+  counted hours, the limits and the `metered` flag.
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
 
 - **An org bot's model usage is kept as its cluster's connector

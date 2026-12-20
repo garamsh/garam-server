@@ -1,4 +1,4 @@
-# A default cluster spelled as a string. The render must refuse and name
-# defaultCluster: serve api and serve machine read true or false, and
-# "yes" would stop both at start.
-defaultCluster: "yes"
+# A values file that still sets the default cluster, which garam no
+# longer ships (ADR-0350). The render must refuse and name defaultCluster,
+# so a deployment that had it on is told rather than left without it.
+defaultCluster: true

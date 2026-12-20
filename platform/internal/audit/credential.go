@@ -17,10 +17,6 @@ const (
 	CredentialOperatorCertificate CredentialKind = "operator_certificate"
 	// CredentialBotAccessToken is a token a bot's assignee minted for it.
 	CredentialBotAccessToken CredentialKind = "bot_access_token"
-	// CredentialInstanceRegistrationToken is the one-time token the
-	// default cluster's operator obtained for an instance of the
-	// instance's organization (ADR-0246 decision 3).
-	CredentialInstanceRegistrationToken CredentialKind = "instance_registration_token"
 )
 
 // CredentialAction is what was asked of garam.

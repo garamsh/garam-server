@@ -26,14 +26,10 @@ the events feed, webhooks and the console pages of registration
 (#2083). `codehub` is a platform app, installed
 automatically in every organization with its fixed policies, seeded by
 `platform/migrations/000097_platform_apps_cowork_codehub.up.sql`
-([machine-identity.md](./machine-identity.md)). `garam-default-cluster`
-is the platform app of ADR-0246 decision 1, seeded by
-`platform/migrations/000106_default_cluster.up.sql` and installed
-automatically in every organization with the fixed policy
-`iam:bot.host`; it allows one instance, and `CreateOrg` and the
-migration write that instance with the installation. Both
-record the app's GRN as `created_by`, as 000097 does for an automatic
-installation, since no member made them.
+([machine-identity.md](./machine-identity.md)). `garam-default-cluster`,
+the platform app of ADR-0246 that migration 000106 seeded, is deleted
+with its installations and instances by migration 000165
+([ADR-0350](./adr/0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md)).
 
 | Type | Responsibility |
 |------|----------------|
@@ -87,7 +83,7 @@ installation, since no member made them.
   whether it introspects its own, and the fixed policies written with
   each installation.
 - **Registration and review.** The platform's apps,
-  `garam-bot-connector`, `codehub` and `garam-default-cluster`, are
+  `garam-bot-connector` and `codehub`, are
   written by a migration and the deployment's configuration, and are
   public. An organization's owner or administrator registers, changes
   and deletes its own under `iam:app.create`, `.update` and

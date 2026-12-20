@@ -83,12 +83,10 @@ export type BotPlace = {
   installation: string;
   instance: string;
   name: string;
-  defaultCluster: boolean;
 };
 
 /**
- * The instances of every installation that hosts bots, the default
- * cluster's first. A refusal of any of those reads refuses the whole
+ * The instances of every installation that hosts bots. A refusal of any of those reads refuses the whole
  * list, as `lookupBots` does.
  */
 export async function lookupBotPlaces(
@@ -112,11 +110,9 @@ export async function lookupBotPlaces(
         installation: slug,
         instance: slugFromGrn(instance.grn),
         name: instance.name,
-        defaultCluster: instance.defaultCluster,
       })),
     );
   }
-  places.sort((a, b) => Number(b.defaultCluster) - Number(a.defaultCluster));
   return { status: "ok", data: places };
 }
 

@@ -29,14 +29,8 @@ instance, first met here.
   An organization's bots run on a cluster it registered and operates,
   and a personal bot runs on its owner's PC alone, so no person
   registers a cluster or holds an instance. The
-  code still holds the default cluster, which the bullets below
-  describe as built, and it is off unless the deployment sets
-  `GARAM_DEFAULT_CLUSTER` (the chart's `defaultCluster`, garam#2996).
-  Off, `CreateOrg` writes neither its installation nor its instance,
-  the browser API answers its app, installations and instances, any made
-  while it was on included, as not there, so no list offers one and no
-  declaration is placed on one, and the machine listener answers the
-  default cluster's two routes 503. Nothing is deleted.
+  default cluster is removed ([ADR-0350](./adr/0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md): the code, `GARAM_DEFAULT_CLUSTER`,
+  the chart's `defaultCluster` and, by migration 000165, what it wrote).
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours and flags no instance as metered, and the
@@ -159,97 +153,17 @@ instance, first met here.
   header is read. `garam_machine_token_exchanges_total` carries
   `client_id`, the subject a token was issued to, and an instance's
   exchange reads apart from an operator's by it.
-- **Decided, not built: the interface and the connector move here**
-  ([ADR-0196](./adr/0196-garams-connectors-are-the-module-connector-tagged-and-released-on-their-own-and-interface-4-is-garams-lib-cluster-connection.md),
-  #2133). Interface 4 becomes garam's library
-  `lib/cluster-connection/`, authoritative for the wire and the
-  behaviour, and the vendored copy, its pin and `check-vendor` go.
-  The connector is garam's module `connector/`, released on its own
-  `connector/v*` tags, and garam-bot ships none.
-- **Built in part, decided in the rest: every organization has a
-  default-cluster instance, served by one connector garam runs**
-  ([ADR-0246](./adr/0246-every-organization-has-a-default-cluster-instance-of-a-platform-app-of-its-own-that-one-connector-run-by-garam-serves.md), #2502). A platform app,
-  `garam-default-cluster`, is installed automatically in every
-  organization with the fixed policy `iam:bot.host`, and its one
-  instance; both are written with the organization and by
-  migration 000106 for those that existed, and the system `permit`
-  `installation-bot-host` lets the installation host bots on itself
-  (#2711, built). The organization lists it (`defaultCluster: true` on the
-  instance), places and tombstones declarations on it, and gets 403 on
-  updating, deleting, re-registering or issuing or revoking keys of it
-  and on withdrawing its installation's hosting, as `DELETE` of the
-  installation is refused (#2722, built); a `forbid` of `iam:bot.host`
-  stays its one way to stop the cluster. The operator the
-  deployment registers as the default cluster's (`garam default-cluster
-  operator <operator-grn>`, one record, #2712 built) lists those
-  instances in pages (`GET /default-cluster/instances`, after a GRN
-  cursor) and obtains a registration token for each (`POST
-  /default-cluster/instances/{instance}/registration-token`) on the
-  machine API, and one connector registers a key per instance. Any
-  other caller, an organization's own operator and a person among them,
-  gets 403, and an instance that is not a default one 404. garam
-  decides this by comparing the caller with that record, not by a
-  policy permit, because tenant isolation forbids a decision across
-  organizations and an action an Operator may hold is one an
-  organization delegates; no organization role holds it. Each token,
-  and each refused request for one, is a credential event in the audit
-  of the instance's organization; the list hands out GRNs only and is
-  not one. The connector, `connector/cmd/default`, is built (#2713):
-  it authenticates as that operator with the operator's own key,
-  lists the instances in pages after a kept cursor, takes a
-  registration token for each it holds no key for and registers one key
-  of its own, and long-polls each instance's declarations after that
-  instance's kept cursor and reports for it, each instance under its own
-  identity and in a loop of its own, so one refused registration or one
-  withdrawn key leaves the others served. Its state file holds each
-  instance's key, record, cursor and outcomes (0600), a key is rotated
-  every 30 days, and an instance whose key
-  garam withdrew is dropped. It applies each organization's declarations (#2723, built): the namespace
-  `org-<organization id>` is made on the first declaration, with no quota
-  and no cap (ADR-0326, #2997). A declaration naming another namespace is
-  `conflict`; one the place will not carry (a pool, a workspace class of
-  another provider) is `refused` with the reason, an outcome interface 4
-  admits from its release 0.6.0. The
-  machine of each Bot is made by the manager's Workspace controller, not by the
-  connector, with the garam Machine API credential and none shared
-  ([ADR-0283](./adr/0283-the-default-cluster-manager-hosts-each-bot-in-one-mvmd-machine-of-its-own-under-a-cap-of-six-with-a-queue-and-a-refusal-that-creates-nothing.md),
-  #2759): the manager admits a Bot
-  under its cap (6) and memory and queues the rest in creation order, a
-  queued Bot reports interface 1's `Available` reason `Queued` with its
-  position in the message, which the desktop and the console word
-  (release 0.12.0, [ADR-0310](./adr/0310-a-default-cluster-bot-that-waits-for-a-machine-is-past-its-plans-cap-or-fills-its-disk-says-so-with-a-reason-of-its-own-that-the-platform-keeps-and-the-pages-word.md),
-  #2743), a freed machine wakes the queue at once, and a Bot
-  the machine cannot host is `Refused` with its reason and no machine; the
-  egress rules are #2714's. A naru machine is stopped, its data volume taken into a
-  snapshot, and it is deleted only once the snapshot is ready and made
-  again from it; its disk grows only in place where the provider can,
-  and a smaller disk is shown and never applied
-  ([ADR-0318](./adr/0318-a-default-cluster-bot-moved-to-a-new-size-keeps-its-data-in-a-snapshot-of-its-machine-and-its-disk-only-grows-in-place.md),
-  #2938). The connector claims each organization's namespace it makes for
-  the manager's release, and the manager watches the Bots and claims of
-  every namespace, so a namespace made after install is hosted with no
-  restart
-  ([ADR-0313](./adr/0313-the-default-clusters-connector-claims-each-organizations-namespace-for-the-managers-release-and-the-manager-watches-the-bots-and-claims-of-every-namespace.md),
-  #2871). The cap counts the machines the manager made; machines other
-  callers of the same orchestrator made are not counted yet (#2869). A
-  bot, its engine and its tools run in one mvmd machine, and a
-  machine's egress reaches the internet and garam alone.
-  - A garam-owned Bot's machine is given its own connector credential:
-    the manager makes the Bot's empty marker Secret `<bot>-machine`, a
-    600 s token of the Bot's ServiceAccount bound to it, renewed after
-    480 s, and writes it and the connector's trust bundle into the
-    machine off its data volume, where the runtime reaches the
-    connector's bot token server (interface 6) through one
-    LoadBalancer open to the machines' hosts alone, and a running Bot's
-    `Available` is the runtime's own where the provider reads a file
-    bounded (garam-bot-operator ADR 0110, #2868). Built for a release
-    with watched namespaces and the chart's connector; the
-    organization mode gains it once garam's default connector serves
-    interface 6 and the manager holds these rights in each
-    organization namespace, and the address, its certificate name and
-    the hosts' ranges are the cluster's values, unset in the chart.
-- **Decided, not built: the default cluster keeps the home IP and the
-  hosts clean, and holds an organization's AI key sealed**
+- **The platform ships no default cluster** ([ADR-0350](./adr/0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md)). Interface 4 is
+  garam-bot's again and the connector of a cluster is garam-bot's,
+  `bot/operator/cmd/connector`; the app, its installations, instances
+  and operator are deleted by migration 000165, and the two machine
+  routes that served them (`listDefaultClusterInstances`,
+  `issueDefaultClusterRegistrationToken`) and `defaultCluster` on an
+  instance and a chat bot are gone.
+- **Retired with the default cluster, kept as the history of what it
+  decided: the cluster keeps the home IP and the hosts clean, and holds
+  an organization's AI key sealed** ([ADR-0350](./adr/0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md) removes the cluster; what
+  the paragraphs below say of model routes stands as ADR-0341 has it)
   ([ADR-0247](./adr/0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md),
   #2502, #2595).
   - ADR-0247's plan table is superseded by ADR-0326: no plan sets
@@ -367,7 +281,7 @@ instance, first met here.
   `POST /cluster-connection/v1alpha1/connections/token` (CTOK-1 to
   CTOK-6), which `machineapi` §ClusterConnection serves on the machine
   listener to an instance whose app lists the route (migration 000161
-  adds it to the connector and the default cluster), and which
+  adds it to the connector), and which
   `connection.Service.Issue` decides from garam's records alone, in
   this order: a live declaration places the Bot on the asking record,
   the Sandbox's `principal` is that Bot's GRN (compared, never

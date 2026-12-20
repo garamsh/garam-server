@@ -57,7 +57,7 @@ func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 	for _, r := range rows {
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName, DefaultCluster: r.DefaultCluster,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName,
 		})
 	}
 	return bots, nil

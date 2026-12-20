@@ -424,7 +424,7 @@ func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testi
 	require.NoError(t, err)
 	assert.Equal(t, []chat.Bot{{
 		GRN: helper, Name: "decl-chatbots-helper", Namespace: "org-" + slug,
-		Instance: instance, InstanceName: name, DefaultCluster: false,
+		Instance: instance, InstanceName: name,
 	}}, bots)
 
 	for who, want := range map[string]bool{
