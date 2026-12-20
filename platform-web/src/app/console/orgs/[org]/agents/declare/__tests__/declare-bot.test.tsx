@@ -283,7 +283,6 @@ describe("declaring an organization's bot", () => {
     );
     expect(choices.map((o) => o.textContent)).toEqual(["team-key"]);
     await enter(user, form.getByLabelText("Namespace"), "bots");
-    await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await user.click(form.getByRole("button", { name: "Declare bot" }));
@@ -323,7 +322,7 @@ describe("the declare-a-bot page", () => {
     return { params: Promise.resolve({ org }) };
   }
 
-  it("opens on the first cluster and blocks a bot where its cluster reported no model route", async () => {
+  it("blocks a bot where its only cluster reported no model route", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
         HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
@@ -349,7 +348,6 @@ describe("the declare-a-bot page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Declare a bot" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Cluster")).toHaveDisplayValue("garam");
     expect(screen.getByText(NO_ROUTE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Declare bot" })).toBeDisabled();
   });

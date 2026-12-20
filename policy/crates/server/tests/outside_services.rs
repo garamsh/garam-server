@@ -29,8 +29,8 @@ static MIGRATIONS: Migrator = sqlx::migrate!("../../migrations");
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 const OTHER_NODE: &str = "mvmd-node-of-globex";
 const REGISTERED: &str = r#"[
-  {"sub": "mvmd-node", "service": "mvmd", "org": "acme", "namespaces": ["acme-ns", "acme-dev"]},
-  {"sub": "mvmd-node-of-globex", "service": "mvmd", "org": "globex", "namespaces": ["globex-ns"]}
+  {"sub": "mvmd-node", "service": "sandbox", "org": "acme", "namespaces": ["acme-ns", "acme-dev"]},
+  {"sub": "mvmd-node-of-globex", "service": "sandbox", "org": "globex", "namespaces": ["globex-ns"]}
 ]"#;
 const ACME: &str = "grn:root/iam/org/acme";
 const EVALUATION: &str = "/access/v1/evaluation";
@@ -161,10 +161,10 @@ async fn an_outside_service_writes_no_entity() {
 fn a_registration_naming_the_closed_list_or_a_shared_namespace_does_not_load() {
     let refused = |raw: &str| Registry::from_json(raw.as_bytes()).is_err();
     assert!(refused(
-        r#"[{"sub":"platform","service":"mvmd","org":"acme","namespaces":["n"]}]"#
+        r#"[{"sub":"platform","service":"sandbox","org":"acme","namespaces":["n"]}]"#
     ));
     assert!(refused(&format!(
-        r#"[{{"sub":"{CODEHUB}","service":"mvmd","org":"acme","namespaces":["n"]}}]"#
+        r#"[{{"sub":"{CODEHUB}","service":"sandbox","org":"acme","namespaces":["n"]}}]"#
     )));
     assert!(refused(
         r#"[{"sub":"a","service":"iam","org":"acme","namespaces":["n"]}]"#
@@ -173,17 +173,17 @@ fn a_registration_naming_the_closed_list_or_a_shared_namespace_does_not_load() {
         r#"[{"sub":"a","service":"codehub","org":"acme","namespaces":["n"]}]"#
     ));
     assert!(refused(
-        r#"[{"sub":"a","service":"mvmd","org":"root","namespaces":["n"]}]"#
+        r#"[{"sub":"a","service":"sandbox","org":"root","namespaces":["n"]}]"#
     ));
     assert!(refused(
-        r#"[{"sub":"a","service":"mvmd","org":"acme","namespaces":[]}]"#
+        r#"[{"sub":"a","service":"sandbox","org":"acme","namespaces":[]}]"#
     ));
     assert!(refused(
-        r#"[{"sub":"a","service":"mvmd","org":"acme","namespaces":["n"]},
-            {"sub":"b","service":"mvmd","org":"globex","namespaces":["n"]}]"#
+        r#"[{"sub":"a","service":"sandbox","org":"acme","namespaces":["n"]},
+            {"sub":"b","service":"sandbox","org":"globex","namespaces":["n"]}]"#
     ));
     assert!(refused(
-        r#"[{"sub":"a","service":"mvmd","org":"acme","namespaces":["n"],"x":1}]"#
+        r#"[{"sub":"a","service":"sandbox","org":"acme","namespaces":["n"],"x":1}]"#
     ));
     assert!(Registry::from_json(REGISTERED.as_bytes()).is_ok());
 }
@@ -263,10 +263,10 @@ async fn seed(pool: &PgPool) {
     let allows = |caller: &str, actions: &[&str]| {
         let actions: Vec<String> = actions
             .iter()
-            .map(|action| format!(r#"Mvmd::Action::"{action}""#))
+            .map(|action| format!(r#"Sandbox::Action::"{action}""#))
             .collect();
         format!(
-            r#"permit (principal == Mvmd::Caller::"grn:acme/mvmd/caller/{caller}", action in [{}], resource in Iam::Org::"{ACME}");"#,
+            r#"permit (principal == Sandbox::Caller::"grn:acme/sandbox/caller/{caller}", action in [{}], resource in Iam::Org::"{ACME}");"#,
             actions.join(", ")
         )
     };
@@ -311,7 +311,7 @@ async fn decided(service: &Listening, body: &Value) -> bool {
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_mvmd_action_is_allowed_to_a_caller_its_organization_holds_and_denied_to_others(
+async fn a_sandbox_action_is_allowed_to_a_caller_its_organization_holds_and_denied_to_others(
     pool: PgPool,
 ) {
     seed(&pool).await;
