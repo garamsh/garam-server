@@ -104,6 +104,17 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # regctl, which tooling/image-push.sh copies the images with, and
+      # the registry it stages them in (that script says why). The stage
+      # is a step rather than a service container because the step above
+      # restarts Docker, which would stop a container started before it.
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.12.0
+      - run: >-
+          docker run --detach --rm --name stage --publish 127.0.0.1:5000:5000
+          mirror.gcr.io/library/registry:3@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a
+
       # `load: true` is what leaves anything to push: the builder
       # docker/setup-buildx-action selects takes the `docker-container`
       # driver, whose result stays in a build cache `docker push` cannot
@@ -200,6 +211,7 @@ jobs:
           CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
           SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          IMAGE_PUSH_STAGE: localhost:5000
         run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
 
       # Keyless cosign signatures on the four images. Each signature
