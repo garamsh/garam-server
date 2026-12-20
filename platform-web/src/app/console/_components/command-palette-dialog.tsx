@@ -33,6 +33,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 
+import { TYPE_ICON, coworkHref } from "./cowork/types";
 import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
@@ -315,6 +316,46 @@ export function CommandPaletteDialog({
                         )}
                       </CommandGroup>
                     ),
+                )}
+              {org &&
+                found?.status === "ok" &&
+                found.cowork.nodes.length > 0 && (
+                  <CommandGroup heading={t("nav.cowork")}>
+                    {found.cowork.nodes.map((node) => {
+                      const Icon = TYPE_ICON[node.type];
+                      return (
+                        <CommandItem
+                          key={`cowork ${node.id}`}
+                          value={`cowork ${node.id}`}
+                          // A body can hold what was typed where the
+                          // name does not, so the query itself matches.
+                          keywords={[node.name, search.trim()]}
+                          onSelect={() =>
+                            run(() => router.push(coworkHref(org, node.id)))
+                          }
+                        >
+                          <Icon />
+                          <span className="truncate">{node.name}</span>
+                          <span className="ml-auto text-xs text-muted-foreground">
+                            {t(`cowork.type.${node.type}`)}
+                          </span>
+                        </CommandItem>
+                      );
+                    })}
+                    {found.cowork.more > 0 && (
+                      <CommandItem
+                        value="more cowork"
+                        keywords={[search.trim()]}
+                        onSelect={() => run(() => router.push(coworkHref(org)))}
+                        className="text-muted-foreground"
+                      >
+                        {t("palette.more", {
+                          count: found.cowork.more,
+                          kind: t("nav.cowork"),
+                        })}
+                      </CommandItem>
+                    )}
+                  </CommandGroup>
                 )}
               {found?.status === "unanswered" && (
                 <p

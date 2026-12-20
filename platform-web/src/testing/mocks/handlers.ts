@@ -740,6 +740,9 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
   return null;
 }
 
+/** The id of the Cowork page the default search finds. */
+export const COWORK_PLAN_ID = "c0ffee00-0000-4000-8000-00000000plan";
+
 export const handlers = [
   ...routes.map(({ path, body }) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
@@ -753,6 +756,28 @@ export const handlers = [
         Number(query.get("limit") ?? 5),
       ),
     );
+  }),
+  // Cowork's search, by name or body: one page, "Launch plan", whose
+  // body speaks of the rollout.
+  http.get(`${API_URL}/v1/orgs/:org/cowork/search`, ({ request }) => {
+    const q = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase();
+    const plan = {
+      id: COWORK_PLAN_ID,
+      path: "launch-plan",
+      parent: "",
+      name: "Launch plan",
+      type: "page",
+      properties: {},
+      author: "grn:root/iam/user/alice",
+      editor: "grn:root/iam/user/alice",
+      version: 1,
+      size: 0,
+      createdAt: "2026-01-02T03:04:05Z",
+      changedAt: "2026-01-02T03:04:05Z",
+    };
+    return HttpResponse.json({
+      nodes: "launch plan rollout".includes(q) && q !== "" ? [plan] : [],
+    });
   }),
   http.post(`${API_URL}/v1/orgs/acme/iam-policies`, async ({ request }) => {
     const { name, body } = PolicyWrite.parse(await request.json());

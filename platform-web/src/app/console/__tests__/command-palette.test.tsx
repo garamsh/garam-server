@@ -8,7 +8,7 @@ import { CommandPalette } from "@/app/console/_components/command-palette";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, COWORK_PLAN_ID } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
@@ -285,6 +285,22 @@ describe("command palette", () => {
 
     expect(route.push).toHaveBeenCalledWith(
       "/console/orgs/acme/agents/1c3d5e7f90a2b4c6",
+    );
+  });
+
+  it("finds a Cowork page by its body and opens it", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "rollout");
+
+    const page = await screen.findByRole("option", { name: /^Launch plan/ });
+    expect(page).toHaveTextContent("Page");
+    await user.click(page);
+
+    expect(route.push).toHaveBeenCalledWith(
+      `/console/orgs/acme/cowork/${COWORK_PLAN_ID}`,
     );
   });
 
