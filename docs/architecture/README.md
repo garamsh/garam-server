@@ -2690,3 +2690,10 @@ ADRs:
   middleware, started by a one-time code, kept by a host-only cookie
   for an hour, rechecked each minute, never shown garam's cookies or
   `Authorization`; accepted (garam#3010)
+- [0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md)
+  — migration 000164 deletes each instance of kind `pc` of a
+  `garam-bot-connector` installation, with its keys, tokens,
+  declarations and reports, and each such installation left with no
+  instance; the instance routes, interface 4 and the upstream exchange
+  stay the clusters'; the platform still reads no kind; audit rows
+  stay; the follow-up of garam ADR-0331; accepted (#2)
