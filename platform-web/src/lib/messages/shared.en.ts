@@ -20,6 +20,7 @@ export const sharedEn = {
   "shared.diffRemoved": "Removed: ",
   "shared.diffRegion": "Lines from {before} to {after}",
   "shared.copy": "Copy",
+  "shared.copyCode": "Copy code",
   "shared.download": "Download",
   "shared.downloaded": "Downloaded",
   "shared.downloadFailed": "Download failed. Copy it instead.",

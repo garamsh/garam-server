@@ -166,7 +166,10 @@ and a canvas is edited in Cowork with the desktop's Excalidraw editor
 (`_components/cowork/canvas-editor.tsx`,
 [ADR-0285](./adr/0285-the-console-edits-a-canvas-node-with-the-excalidraw-editor-the-desktop-uses-and-saves-it-over-the-version-it-opened.md)).
 A new Cowork page opens on its own page with its body being written,
-and every other type stays where it was made (ADR-0354). Each entry's
+and every other type stays where it was made (ADR-0354). A page's body
+is drawn from its Markdown as the desktop draws it, with `marked`'s
+lexer and HTML shown as text (`src/components/markdown.tsx`), and is
+saved with LF line breaks. Each entry's
 row opens its page, and an entry with lists under it unfolds them in
 place from a chevron shown on hover and while unfolded; an entry
 holding the page on screen is always unfolded, what the caller unfolds
