@@ -32,8 +32,9 @@ import {
   type NotificationsState,
 } from "@/features/auth/actions";
 import { useTheme } from "@/hooks/use-theme";
-import { LOCALES, isLocale } from "@/lib/locale";
-import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
+import { readLocaleChoice } from "@/lib/locale-client";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
 
@@ -109,14 +110,42 @@ function NotificationChoices() {
 }
 
 /**
+ * The console's language: the browser's own, until a person picks one.
+ * Drawn only while the menu is open, so the cookie it reads is the
+ * browser's and never a server render's.
+ */
+function LanguageChoices() {
+  const t = useTranslator();
+  const [, choose] = useTransition();
+  const [chosen, setChosen] = useState(readLocaleChoice);
+  return (
+    <DropdownMenuRadioGroup
+      value={chosen}
+      onValueChange={(value) => {
+        if (value !== LOCALE_SYSTEM && !isLocale(value)) return;
+        setChosen(value);
+        choose(() => setLocale(value));
+      }}
+    >
+      <DropdownMenuRadioItem value={LOCALE_SYSTEM}>
+        {t("locale.system")}
+      </DropdownMenuRadioItem>
+      {LOCALES.map((choice) => (
+        <DropdownMenuRadioItem key={choice} value={choice}>
+          {t(`locale.${choice}`)}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+/**
  * The app's own settings, the gear at the sidebar's foot (mockup 8,
  * decision 2): the console's theme and language, which belong to this
  * browser, and the member's notifications, which belong to them.
  */
 export function AppSettingsMenu() {
-  const locale = useLocale();
   const t = useTranslator();
-  const [, choose] = useTransition();
   const { theme, setTheme } = useTheme();
 
   return (
@@ -155,18 +184,7 @@ export function AppSettingsMenu() {
         <DropdownMenuLabel className="text-xs text-muted-foreground">
           {t("locale.label")}
         </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={locale}
-          onValueChange={(value) => {
-            if (isLocale(value)) choose(() => setLocale(value));
-          }}
-        >
-          {LOCALES.map((choice) => (
-            <DropdownMenuRadioItem key={choice} value={choice}>
-              {t(`locale.${choice}`)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <LanguageChoices />
         <DropdownMenuSeparator />
         <NotificationChoices />
       </DropdownMenuContent>
