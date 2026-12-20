@@ -6,7 +6,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /**
- * A model route one of the organization's clusters reported: an mvmd
+ * A model route one of the organization's clusters reported: an
  * `EgressRoute` to a model API, by name and state, never its key
  * (garam ADR-0341). A Bot's `agent.accounts` names it.
  */

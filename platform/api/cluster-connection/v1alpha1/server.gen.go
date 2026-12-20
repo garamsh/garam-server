@@ -49,7 +49,7 @@ type ConnectionTokenRequest struct {
 	// Connection The app connection's name, as the gateway asked for it.
 	Connection string `json:"connection"`
 
-	// Principal The Sandbox's mvmd.garam.sh/principal as the gateway passed it; compared with the Bot's GRN alone (CTOK-3).
+	// Principal The Sandbox's sandbox.garam.sh/principal as the gateway passed it; compared with the Bot's GRN alone (CTOK-3).
 	Principal string `json:"principal"`
 	Sandbox   struct {
 		Name      string `json:"name"`
@@ -155,7 +155,9 @@ type RegistrationRequest struct {
 
 // Report defines model for Report.
 type Report struct {
-	Connector struct {
+	// Capabilities The capabilities the cluster's sandbox implementation announces on its RuntimeClass, each as announced, `<name>/v<N>` with a lower-case kebab-case name and a whole version from 1 (REP-16, release 0.16.0), one entry for each name and version. Absent where the client could not read the announcement; a server then does not know what the cluster can do. Empty where the cluster announces none, which is the basic functions alone.
+	Capabilities *[]string `json:"capabilities,omitempty"`
+	Connector    struct {
 		// ClaimedElsewhere Watched namespaces with no claim, or a claim naming another release (CLAIM-2).
 		ClaimedElsewhere *[]string `json:"claimedElsewhere,omitempty"`
 
@@ -188,7 +190,7 @@ type Report struct {
 	// ObservedAt When the client observed the view
 	ObservedAt time.Time `json:"observedAt"`
 
-	// Routes Every model or API route of the client's cluster, mvmd's EgressRoute, by name and never its key (REP-15, release 0.13.0). Absent where the client could not list them; a server then does not know the cluster's routes. Empty where the cluster has none.
+	// Routes Every model or API route of the client's cluster, its EgressRoute, by name and never its key (REP-15, release 0.13.0). Absent where the client could not list them; a server then does not know the cluster's routes. Empty where the cluster has none.
 	Routes *[]Route `json:"routes,omitempty"`
 
 	// Usage The egress gateway's events the client took and no accepted report carried, oldest first (REP-14, release 0.12.0). The one member of a report that is not the whole view. A server keeps an event once by its source and id.
@@ -243,7 +245,7 @@ type Route struct {
 		// Message The cause, never a key or a part of one. Display data (REP-9).
 		Message *string `json:"message,omitempty"`
 
-		// Reason Accepted, KeyMissing or Rejected as mvmd names them. Display data (REP-9).
+		// Reason Accepted, KeyMissing or Rejected as the cluster's EgressRoute reports them. Display data (REP-9).
 		Reason *string `json:"reason,omitempty"`
 
 		// Status Unknown where no node agent wrote it yet.
@@ -251,7 +253,7 @@ type Route struct {
 	} `json:"ready"`
 }
 
-// TrustPolicySpec The spec of mvmd's cluster-scoped TrustPolicy (mvmd.garam.sh/v1alpha1), named default: the trusted signers of workspace plugins and images, and whether a signature is required. Keys, certificates and identities are public; it holds no secret.
+// TrustPolicySpec The spec of the cluster-scoped TrustPolicy (sandbox.garam.sh/v1alpha1), named default: the trusted signers of workspace plugins and images, and whether a signature is required. Keys, certificates and identities are public; it holds no secret.
 type TrustPolicySpec struct {
 	Cosign *struct {
 		// Identities Keyless signers, a Fulcio certificate's issuer and subject, each exact or a regular expression.

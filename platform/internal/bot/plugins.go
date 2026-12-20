@@ -237,7 +237,7 @@ func RestartWorkspaces(ctx context.Context, declarations DeclarationStore, g grn
 // <repository>@<digest>, keeps the tag as version and is named by its
 // Feature's id; an entry already pinned by digest is kept as it is. A
 // person's instance carries no plugins (bot ADR 0098: an
-// organization's bot alone runs in mvmd microVMs).
+// organization's bot alone runs in microVMs).
 func resolvePlugins(ctx context.Context, resolver PluginResolver, g grn.GRN, raw []byte) ([]byte, error) {
 	var parsed map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(raw))

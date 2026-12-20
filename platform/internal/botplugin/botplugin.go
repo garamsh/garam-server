@@ -6,7 +6,7 @@
 // resolves a chosen tag to the digest a Bot's declaration pins. Each
 // organization's reads go through its own registry client and cache,
 // with the credentials it set per registry host (ADR 0335). It pulls
-// no layer and verifies no signature: mvmd does both.
+// no layer and verifies no signature: the cluster's executor does both.
 package botplugin
 
 import (

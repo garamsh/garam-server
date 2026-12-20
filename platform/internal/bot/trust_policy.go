@@ -13,7 +13,7 @@ import (
 )
 
 // TrustPolicy is the trusted signers an organization keeps for its
-// clusters: the spec of mvmd's TrustPolicy named default, which every
+// clusters: the spec of the cluster's TrustPolicy named default, which every
 // declarations answer to the organization's instances carries
 // (DECL-17). It holds no secret.
 type TrustPolicy = connection.TrustPolicySpec
@@ -68,7 +68,7 @@ type TrustPolicyStore interface {
 // states, a keyless identity that names no issuer or no subject, a
 // regular expression that does not compile, or a trusted root that is
 // not JSON. A key or certificate is kept as given and not parsed:
-// mvmd reads it.
+// the cluster's executor reads it.
 func ValidateTrustPolicy(p TrustPolicy) error {
 	lists := []struct {
 		name  string
