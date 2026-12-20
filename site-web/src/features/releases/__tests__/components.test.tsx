@@ -119,6 +119,22 @@ describe("SigningKey", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the RHEL 10 family needs EPEL and CRB before the rpm installs", () => {
+    render(
+      <SigningKey
+        fingerprint={"ab".repeat(20)}
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Install on Rocky and Alma Linux" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/sudo dnf config-manager --set-enabled crb/u),
+    ).toBeInTheDocument();
+  });
+
   it("adds the key to pacman's keyring by the fingerprint shown", () => {
     render(
       <SigningKey
