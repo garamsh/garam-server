@@ -265,7 +265,9 @@ test.describe("teams", () => {
       .click();
 
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await expect(page.getByText("No groups", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("No group yet.", { exact: true }),
+    ).toBeVisible();
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(
       page.getByRole("heading", { name: "Platform", exact: true }),

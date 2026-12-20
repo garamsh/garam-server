@@ -17,6 +17,14 @@ const rows: Row[] = [
   { id: "c", name: "Gamma", state: "Ready" },
 ];
 
+// Enough rows to be offered a search (SEARCH_FROM).
+const longer: Row[] = [
+  ...rows,
+  { id: "d", name: "Delta", state: "Ready" },
+  { id: "e", name: "Epsilon", state: "Ready" },
+  { id: "f", name: "Eta", state: "Ready" },
+];
+
 function names() {
   return screen
     .getAllByRole("row")
@@ -59,7 +67,7 @@ describe("DataTable", () => {
       <DataTable
         label="Agents"
         columns={columns}
-        data={rows}
+        data={longer}
         empty="None"
         search={{ placeholder: "Search agents" }}
       />,
@@ -79,7 +87,7 @@ describe("DataTable", () => {
       <DataTable
         label="Agents"
         columns={columns}
-        data={rows}
+        data={longer}
         empty="No agents yet"
         search={{ placeholder: "Search agents" }}
       />,
@@ -92,6 +100,21 @@ describe("DataTable", () => {
 
     expect(screen.getByText("Nothing matches “zeta”.")).toBeInTheDocument();
     expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+  });
+
+  it("offers no search over a list read at a glance", () => {
+    render(
+      <DataTable
+        label="Agents"
+        columns={columns}
+        data={rows}
+        empty="None"
+        search={{ placeholder: "Search agents" }}
+      />,
+    );
+
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(names()).toHaveLength(3);
   });
 
   it("shows the empty state for a list with nothing in it", () => {

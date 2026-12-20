@@ -28,11 +28,16 @@ import {
 
 export type { ColumnDef } from "@tanstack/react-table";
 
+/** Fewer rows than this are read at a glance, so no search is offered. */
+export const SEARCH_FROM = 6;
+
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
 /**
  * A list of objects as a table: sortable by the columns that allow it,
- * searchable when `search` is given, and paged past `pageSize` rows.
+ * searchable when `search` is given and the list holds more than a
+ * screenful's glance (`SEARCH_FROM` rows), and paged past `pageSize`
+ * rows.
  * `empty` is what stands in for a list with nothing in it; a list the
  * caller was refused is not empty and is the page's to say, so it never
  * reaches here as `[]`.
@@ -119,12 +124,13 @@ export function DataTable<TData>({
   const last = Math.min(first + pageSize - 1, matched);
   const selected = table.getSelectedRowModel().rows.map((row) => row.original);
   const span = columns.length + (selection ? 1 : 0);
+  const searching = search !== undefined && data.length >= SEARCH_FROM;
 
   return (
     <div className="flex flex-col gap-3">
-      {(search || filters) && (
+      {(searching || filters) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {search && (
+          {searching && (
             <div className="relative w-full max-w-xs">
               <Search
                 aria-hidden
