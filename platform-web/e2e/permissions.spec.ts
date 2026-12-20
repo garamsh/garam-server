@@ -151,7 +151,7 @@ test.describe("permissions", () => {
     );
 
     await expect(page.getByText("Role link", { exact: true })).toBeVisible();
-    await expect(page.getByText("admin", { exact: true })).toBeVisible();
+    await expect(page.getByText("Admin", { exact: true })).toBeVisible();
     await expect(
       page.getByLabel("Definition").getByText("Organization", { exact: true }),
     ).toBeVisible();
