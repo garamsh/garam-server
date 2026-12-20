@@ -4,10 +4,10 @@ import { Badge } from "@garam/design/ui/badge";
 const SUBJECTS = [
   { kind: "user", name: "alice" },
   { kind: "group", name: "eng" },
-  { kind: "agent", name: "bot-1" },
+  { kind: "bot", name: "bot-1" },
 ];
 
-/** Shows one policy reaching a person and an agent on the same terms. */
+/** Shows one policy reaching a person and a bot on the same terms. */
 export function PolicyAttachments() {
   return (
     <figure className="overflow-hidden rounded-xl border border-border bg-card">

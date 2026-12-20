@@ -31,7 +31,7 @@ const E2E_SPEC = "e2e/public.spec.ts";
  */
 const CLAIMS: Claim[] = [
   {
-    prose: ["an agent already has an identity"],
+    prose: ["a bot already has an identity"],
     pinned: [],
     facts: [
       { kind: "path", path: "platform/internal/bot", exists: true },

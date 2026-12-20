@@ -64,7 +64,7 @@ const GRN_SEGMENTS = [
   { token: "grn", label: "prefix" },
   { token: "acme", label: "organization" },
   { token: "default", label: "project" },
-  { token: "agent", label: "service type" },
+  { token: "bot", label: "service type" },
   { token: "bot-1", label: "identifier" },
 ];
 
@@ -94,7 +94,7 @@ export default function LandingPage() {
             <p className="max-w-xl text-lead text-pretty text-muted-foreground">
               garam holds the identities, the structure they belong to, and the
               policy documents that decide what each may do. The people are here
-              today; an agent already has an identity, is a subject of the same
+              today; a bot already has an identity, is a subject of the same
               policies, and exchanges messages on a listener of its own — the
               adapter that would run beside it is not built.
             </p>
