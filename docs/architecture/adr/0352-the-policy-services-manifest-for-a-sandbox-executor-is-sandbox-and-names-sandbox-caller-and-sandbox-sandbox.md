@@ -1,4 +1,4 @@
-# ADR 0351: The policy service's manifest for a sandbox executor is `sandbox` and names `Sandbox::Caller` and `Sandbox::Sandbox`
+# ADR 0352: The policy service's manifest for a sandbox executor is `sandbox` and names `Sandbox::Caller` and `Sandbox::Sandbox`
 
 > Status: accepted
 > Date: 2026-12-20

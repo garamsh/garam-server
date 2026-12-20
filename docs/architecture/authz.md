@@ -120,7 +120,7 @@ carries nothing of garam's, asks only its own organization's resources,
 and writes no entity. `policy/schema/sandbox.cedarschema` is the
 manifest, its types `Sandbox::Caller` and `Sandbox::Sandbox` and its
 actions `sandbox:sandbox.<verb>`
-([ADR-0351](./adr/0351-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)), and the
+([ADR-0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)), and the
 organization's role links and `permit`s decide for the caller's GRN.
 
 **Two further decisions are taken, both partly built.** The policy

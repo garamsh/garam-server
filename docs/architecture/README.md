@@ -2702,7 +2702,7 @@ ADRs:
   values go, the chart refuses the old values, and migration 000165 deletes
   the app, installations, instances and operator table it wrote; the
   follow-up of garam ADR-0350; supersedes 0246 in what 0325 left; accepted
-- [0351](./adr/0351-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
+- [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
   — the policy service's manifest for a sandbox executor is
   `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
   `sandbox:sandbox.<verb>`, a registration names `sandbox`, and no old

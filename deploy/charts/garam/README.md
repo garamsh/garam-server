@@ -459,7 +459,7 @@ or a name here that the source no longer reads.
 | Variable | Why not |
 |---|---|
 | `POLICY_TOKEN_ISSUER_FETCH_URL` | A development stack's setting: where the issuer's discovery is fetched when the issuer's name is a browser's address. A cluster's issuer is an https URL the service dials as named. |
-| `POLICY_OUTSIDE_SERVICES_FILE` | The registrations of outside services that ask the policy service for decisions (a sandbox executor's node agents, mvmd's, which register with the service `sandbox`; ADR 0348, ADR 0351). A deployment that has none leaves it unset; one that has mounts the file itself, since the registrations name that deployment's organizations. |
+| `POLICY_OUTSIDE_SERVICES_FILE` | The registrations of outside services that ask the policy service for decisions (a sandbox executor's node agents, mvmd's, which register with the service `sandbox`; ADR 0348, ADR 0352). A deployment that has none leaves it unset; one that has mounts the file itself, since the registrations name that deployment's organizations. |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |
