@@ -24,6 +24,9 @@ export const orgBotsEn = {
   "orgBots.modelHint": "One the model route allows.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
+  "orgBots.workspaceClass": "Workspace class",
+  "orgBots.workspaceClassHint":
+    "The class of the workspace the bot's engine runs in, as its cluster names it.",
   "orgBots.routeHint":
     "The route of this cluster whose key the bot reaches its model with. garam knows it by name, never its key.",
   "orgBots.auth": "Engine sign-in",

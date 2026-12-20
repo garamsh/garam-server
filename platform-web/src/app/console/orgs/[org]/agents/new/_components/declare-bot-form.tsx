@@ -28,6 +28,12 @@ type Auth = "apiKey" | "subscription";
 const SELECT = "h-8 rounded-md border bg-background px-2";
 
 /**
+ * The WorkspaceClass a bot's workspace takes where its cluster reported
+ * that one, or none: the class garam-dev and the operator's guide name.
+ */
+const DEFAULT_CLASS = "standard";
+
+/**
  * Declares a Bot of the organization on one of its places (garam-bot
  * ADR 0097 decision 4). Its engine reaches its model with an API key
  * unless the person picks a subscription, through a model route of the
@@ -36,14 +42,26 @@ const SELECT = "h-8 rounded-md border bg-background px-2";
  * cluster first and does not submit; garam refuses the same with
  * `no_model_route`, which reads the same sentence. A route that cannot
  * be used says why, as its cluster said.
+ *
+ * The bot gets one workspace, `main`, living as long as the bot, of a
+ * WorkspaceClass its cluster reported: without one the bot runs no
+ * engine. Where the cluster reported several the person picks one,
+ * `standard` first where it is among them.
  */
 export function DeclareBotForm({
   org,
   places,
   routes,
+  classes,
 }: {
   org: string;
   places: BotPlace[];
+  /**
+   * The WorkspaceClass names each place's cluster reported, by
+   * `<installation>/<instance>`; a place absent or with none takes
+   * `standard`.
+   */
+  classes?: Record<string, string[]>;
   /**
    * The model routes the organization's clusters reported, or null
    * where they could not be read: nothing is then blocked ahead, the
@@ -60,6 +78,11 @@ export function DeclareBotForm({
   const [route, setRoute] = useState("");
 
   const place = places.find((p) => keyOf(p) === placeKey) ?? places[0];
+  const reported = classes?.[keyOf(place)] ?? [];
+  const classChoices = reported.length > 0 ? reported : [DEFAULT_CLASS];
+  const defaultClass = classChoices.includes(DEFAULT_CLASS)
+    ? DEFAULT_CLASS
+    : classChoices[0];
   const provider = HARNESSES.find((h) => h.id === harness)?.provider;
   const known = routes !== null;
   // A place's routes are those its own cluster reported, so a bot never
@@ -148,6 +171,29 @@ export function DeclareBotForm({
           />
         )}
       </FormField>
+      {classChoices.length > 1 ? (
+        <label className="flex flex-col gap-1">
+          <span>{t("orgBots.workspaceClass")}</span>
+          <select
+            key={placeKey}
+            name="workspaceClass"
+            defaultValue={defaultClass}
+            disabled={!hydrated}
+            className={SELECT}
+          >
+            {classChoices.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="text-muted-foreground">
+            {t("orgBots.workspaceClassHint")}
+          </span>
+        </label>
+      ) : (
+        <input type="hidden" name="workspaceClass" value={defaultClass} />
+      )}
       {routed && !known && (
         <FormField label={t("orgBots.route")} hint={t("orgBots.routeHint")}>
           {(control) => (

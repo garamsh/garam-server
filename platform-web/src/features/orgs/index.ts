@@ -25,6 +25,7 @@ export {
   lookupInstallations,
   lookupInstanceContact,
   lookupInstanceReport,
+  lookupWorkspaceClasses,
   lookupInstances,
   type App,
   type DeclarationOutcome,

@@ -22,6 +22,9 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.modelHint": "모델 경로가 허락한 모델 하나입니다.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
+  "orgBots.workspaceClass": "워크스페이스 클래스",
+  "orgBots.workspaceClassHint":
+    "봇의 엔진이 돌아가는 워크스페이스의 클래스로, 클러스터가 부르는 이름입니다.",
   "orgBots.routeHint":
     "봇이 이 클러스터에서 키로 모델에 닿을 경로입니다. garam은 경로를 이름으로만 알고 키는 모릅니다.",
   "orgBots.auth": "엔진 로그인",
