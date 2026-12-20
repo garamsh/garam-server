@@ -202,7 +202,7 @@ func NewRootCommand() *cobra.Command {
 	}
 	root.AddCommand(newServeCommand(), newMigrateCommand(), newProbeCommand(),
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
-		newInstallationCommand(), newDefaultClusterCommand(),
+		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
 		newAppCommand())
 	silenceUsageOnRun(root)
@@ -271,8 +271,6 @@ const (
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
-	envDefaultCluster            envName = "GARAM_DEFAULT_CLUSTER"
-	envDefaultClusterRelease     envName = "GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE"
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
 	envConnectionKeyFile         envName = "GARAM_CONNECTION_KEY_FILE"

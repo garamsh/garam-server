@@ -67,8 +67,7 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 
 	// Every organization holds an installation of each platform app
 	// installed automatically, so acme's own leave with it beside
-	// globex's of the deleted app. The default cluster is off, so acme
-	// holds none of its.
+	// globex's of the deleted app.
 	var gone []grn.GRN
 	for _, r := range removed {
 		gone = append(gone, r.Installation)

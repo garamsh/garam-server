@@ -182,8 +182,7 @@ func TestPlatformApp_OneAssertionIsAdmittedAtOneRouteOnly(t *testing.T) {
 
 // TestPlatformApp_CreateOrgWritesTheAutomaticInstallations holds that
 // an organization made by the store carries the installations of the
-// test app and of codehub, and no other: the default cluster's is
-// written only where the deployment turned it on (ADR-0325 decision 1).
+// test app and of codehub, and no other.
 
 func TestPlatformApp_CreateOrgWritesTheAutomaticInstallations(t *testing.T) {
 	p := pool(t)

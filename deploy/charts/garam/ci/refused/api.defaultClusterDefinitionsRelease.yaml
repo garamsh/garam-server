@@ -1,0 +1,5 @@
+# A values file that still sets the release the default cluster's
+# definitions carried. The render must refuse and name
+# api.defaultClusterDefinitionsRelease (ADR-0350).
+api:
+  defaultClusterDefinitionsRelease: 0.15.0

@@ -21,11 +21,9 @@ SELECT EXISTS (
 -- The bots placed on the organization's instances, with where each
 -- runs. A person's own instance has no org_grn, so its bots are not
 -- among them.
-SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name,
-       (n.app_grn = 'grn:root/iam/app/garam-default-cluster')::boolean AS default_cluster
+SELECT d.id, d.namespace, d.name, i.grn AS instance_grn, i.name AS instance_name
 FROM bot_declarations d
 JOIN instances i ON i.grn = d.instance_grn
-JOIN installations n ON n.grn = i.installation_grn
 WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND NOT d.tombstoned
 ORDER BY i.name, d.namespace, d.name, d.id;
 

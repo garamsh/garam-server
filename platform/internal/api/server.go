@@ -45,11 +45,6 @@ type Config struct {
 	// beside each registration token so the person registering a cluster
 	// can hand it to the connector (garam#2996). Nil answers none.
 	Connection *apigen.InstanceConnection
-	// DefaultCluster turns the default cluster on (ADR-0325 decision
-	// 1). Off, its app, every installation of it and their instances
-	// are answered as not there, so no list offers one and no
-	// declaration is placed on one made while it was on.
-	DefaultCluster bool
 }
 
 // Server implements apigen.ServerInterface.
@@ -73,9 +68,6 @@ type Server struct {
 	// plugins lists workspace plugins and resolves their tags
 	// (garam-bot ADR 0098); nil answers its routes unavailable.
 	plugins *botplugin.Service
-	// defaultClusterRelease is the interface 1 release the default
-	// cluster's definitions carry, empty where it is not set.
-	defaultClusterRelease string
 	// trustPolicies keeps each organization's trusted signers
 	// (DECL-17); nil answers its routes unavailable.
 	trustPolicies bot.TrustPolicyStore

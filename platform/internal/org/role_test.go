@@ -1,7 +1,6 @@
 package org_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -223,21 +222,6 @@ func TestRoleActions_NoRoleReachesBotWatch(t *testing.T) {
 		assert.NotContains(t, r.Actions(), "iam:bot.*", string(r))
 		assert.Contains(t, r.Actions(), org.ActionBotRead, string(r))
 		assert.Contains(t, r.Actions(), org.ActionBotRename, string(r))
-	}
-}
-
-// TestRoleActions_NoRoleHoldsServingTheDefaultCluster holds ADR-0246
-// decision 3: `iam:default-cluster.serve` is the deployment's operator's
-// alone, so no pattern a role grants names it or covers it as a
-// wildcard.
-func TestRoleActions_NoRoleHoldsServingTheDefaultCluster(t *testing.T) {
-	const serve = "iam:default-cluster.serve"
-	for _, r := range []org.Role{org.RoleOwner, org.RoleAdmin, org.RoleMember} {
-		for _, pattern := range r.Actions() {
-			prefix, wildcard := strings.CutSuffix(pattern, "*")
-			covers := pattern == serve || (wildcard && strings.HasPrefix(serve, prefix))
-			assert.False(t, covers, string(r)+" holds "+pattern)
-		}
 	}
 }
 

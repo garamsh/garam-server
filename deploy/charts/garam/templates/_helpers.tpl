@@ -122,18 +122,19 @@ so an unset value leaves no blank line behind.
 {{- end -}}
 
 {{/*
-Whether the default cluster is on (ADR-0325 decision 1), read by
-`serve api` and `serve machine` from one value, so the two cannot
-disagree. Rendered either way, so a pod's environment says which.
-
-Indented for a container's env list, as garam.machineTokenUrlEnv is.
+Refuses the values of the default bot cluster, which garam no longer
+ships (garam ADR-0350): a values file that still sets one would be read
+as silence and leave a deployment without the cluster it asked for, so
+the render stops and names the value. Included by the two workloads that
+read the setting no more, so a render of either refuses.
 */}}
-{{- define "garam.defaultClusterEnv" -}}
-{{- if not (kindIs "bool" .Values.defaultCluster) }}
-{{- fail (printf "defaultCluster %v is refused: it is true or false" .Values.defaultCluster) }}
+{{- define "garam.removedDefaultCluster" -}}
+{{- if hasKey .Values "defaultCluster" }}
+{{- fail (printf "defaultCluster %v is refused: garam ships no default bot cluster (garam ADR-0350), so delete the value" .Values.defaultCluster) }}
 {{- end }}
-            - name: GARAM_DEFAULT_CLUSTER
-              value: {{ .Values.defaultCluster | quote }}
+{{- if .Values.api.defaultClusterDefinitionsRelease }}
+{{- fail (printf "api.defaultClusterDefinitionsRelease %v is refused: garam ships no default bot cluster (garam ADR-0350), so delete the value" .Values.api.defaultClusterDefinitionsRelease) }}
+{{- end }}
 {{- end -}}
 
 {{/*

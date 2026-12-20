@@ -1,6 +1,8 @@
 # ADR 0246: Every organization has a default-cluster instance of a platform app of its own, which one connector run by garam serves
 
-> Status: accepted; amended by
+> Status: accepted; superseded by
+> [ADR-0350](./0350-the-platform-ships-no-default-bot-cluster-and-migration-000165-deletes-what-it-wrote.md)
+> (the default cluster is removed); amended by
 > [ADR-0325](./0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md);
 > superseded in part by
 > [ADR-0247](./0247-the-default-cluster-runs-on-plan-settings-keeps-the-home-ip-and-the-hosts-clean-and-holds-an-organizations-ai-key-sealed-for-its-gateway.md)

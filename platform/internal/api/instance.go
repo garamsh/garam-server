@@ -41,24 +41,8 @@ func (s *Server) instanceInstallationCall(r *http.Request, orgSlug apigen.Org, i
 	return stores, i, installation, nil
 }
 
-// changeInstanceCall is instanceCall for a route that changes the
-// instance: one of the default cluster is answered 403, as garam runs
-// it (ADR-0246 decision 2). The check follows the authorization, so a
-// caller who may not act on the instance learns nothing of it.
-func (s *Server) changeInstanceCall(r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, action string) (*appStores, *app.Instance, *app.Installation, error) {
-	stores, i, installation, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, action)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if installation.IsDefaultCluster() {
-		return nil, nil, nil, app.ErrDefaultCluster
-	}
-	return stores, i, installation, nil
-}
-
 // CreateInstance records an instance of the installation under an
-// identifier garam mints (an installation of the default cluster is
-// answered 403: the platform's own registration makes that one), where its app's instance setting admits one
+// identifier garam mints, where its app's instance setting admits one
 // more, and answers its registration token. The two are two writes: a
 // record whose token was not answered is re-registered with
 // reissueInstanceRegistrationToken.
@@ -66,10 +50,6 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstanceRegister)
 	if err != nil {
 		writeError(w, err)
-		return
-	}
-	if installation.IsDefaultCluster() {
-		writeError(w, app.ErrDefaultCluster)
 		return
 	}
 	var body apigen.InstanceCreation
@@ -109,7 +89,7 @@ func (s *Server) CreateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 // ReissueInstanceRegistrationToken answers a new registration token,
 // spending any the instance held (ADR-0184 decisions 3 and 7).
 func (s *Server) ReissueInstanceRegistrationToken(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, _, err := s.changeInstanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
+	stores, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -157,7 +137,7 @@ func (s *Server) ListInstanceKeys(w http.ResponseWriter, r *http.Request, orgSlu
 // RevokeInstanceKey withdraws the key and its tokens (ADR-0184 decision
 // 7), on the action that withdraws an operator's key.
 func (s *Server) RevokeInstanceKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug, kid apigen.KeyID) {
-	stores, i, _, err := s.changeInstanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
+	stores, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceReissue)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -201,7 +181,7 @@ func (s *Server) GetInstance(w http.ResponseWriter, r *http.Request, orgSlug api
 // UpdateInstance changes the instance's name, description and kind,
 // and nothing it authenticates by.
 func (s *Server) UpdateInstance(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, installation, err := s.changeInstanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
+	stores, i, installation, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceUpdate)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -227,7 +207,7 @@ func (s *Server) UpdateInstance(w http.ResponseWriter, r *http.Request, orgSlug 
 // DeleteInstance removes the instance's record, which is what it
 // authenticates as (ADR-0184 decision 7).
 func (s *Server) DeleteInstance(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, installationSlug apigen.InstallationSlug, instanceSlug apigen.InstanceSlug) {
-	stores, i, _, err := s.changeInstanceCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceDelete)
+	stores, i, _, err := s.instanceInstallationCall(r, orgSlug, installationSlug, instanceSlug, org.ActionInstanceDelete)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -254,6 +234,5 @@ func instanceToAPI(i *app.Instance, installation *app.Installation) apigen.Insta
 		OrgGrn:          i.Organization.String(),
 		CreatedBy:       i.CreatedBy.String(),
 		CreatedAt:       i.CreatedAt,
-		DefaultCluster:  installation.IsDefaultCluster(),
 	}
 }

@@ -54,7 +54,7 @@ func TestAppStore_TheSeededConnectorIsPublicAndReachesTheConnectionRoutes(t *tes
 	for _, a := range listed {
 		slugs = append(slugs, a.Slug)
 	}
-	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug, defaultClusterSlug}, slugs)
+	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug}, slugs)
 }
 
 // TestAppStore_AnOrganizationSeesItsOwnPrivateAppAndNoOtherOrganizations
@@ -78,8 +78,8 @@ func TestAppStore_AnOrganizationSeesItsOwnPrivateAppAndNoOtherOrganizations(t *t
 		}
 		return out
 	}
-	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug, defaultClusterSlug, "acme-deployer"}, slugs("acme"))
-	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug, defaultClusterSlug}, slugs("globex"), "another organization's private app is not listed")
+	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug, "acme-deployer"}, slugs("acme"))
+	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug}, slugs("globex"), "another organization's private app is not listed")
 
 	// The organization's deletion takes its app.
 	require.NoError(t, orgs.DeleteOrg(ctx, orgRootGRN("acme")))

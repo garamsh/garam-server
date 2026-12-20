@@ -63,7 +63,7 @@ func TestDeclare_PinsEachPluginTagToItsDigest(t *testing.T) {
 	resolver := &tagResolver{}
 	g := grn.New("acme", "instance", "place-1")
 	pinned := "ghcr.io/acme/plugins/rust@" + nodeDigest
-	d, _, err := bot.Declare(t.Context(), store, resolver, g, "reviewer", "", aBotWithPlugins(`[`+
+	d, _, err := bot.Declare(t.Context(), store, resolver, g, "reviewer", aBotWithPlugins(`[`+
 		`{"name":"x","ref":"ghcr.io/garamsh/plugins/node:1.2.0","enabled":true},`+
 		`{"name":"y","ref":"ghcr.io/garamsh/plugins/go","version":"1.23","enabled":false,"options":{"version":"1.23"}},`+
 		`{"name":"rust","ref":"`+pinned+`","version":"1","enabled":true}]`))
@@ -108,7 +108,7 @@ func TestDeclare_RefusesPluginsItCannotDeclare(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &heldDeclarations{held: map[string]bot.Declaration{}}
-			_, _, err := bot.Declare(t.Context(), store, tc.resolver, tc.g, "reviewer", "", aBotWithPlugins(tc.plugins))
+			_, _, err := bot.Declare(t.Context(), store, tc.resolver, tc.g, "reviewer", aBotWithPlugins(tc.plugins))
 			assert.ErrorIs(t, err, tc.is)
 			assert.Empty(t, store.held, "nothing is written")
 		})
@@ -116,7 +116,7 @@ func TestDeclare_RefusesPluginsItCannotDeclare(t *testing.T) {
 
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 	unreachable := &tagResolver{err: errorx.New(errorx.KindUnavailable, "registry down")}
-	_, _, err := bot.Declare(t.Context(), store, unreachable, org, "reviewer", "",
+	_, _, err := bot.Declare(t.Context(), store, unreachable, org, "reviewer",
 		aBotWithPlugins(`[{"name":"node","ref":"ghcr.io/garamsh/plugins/node:1","enabled":true}]`))
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err), "a registry that cannot be read writes nothing")
 	assert.Empty(t, store.held)
@@ -129,7 +129,7 @@ func TestDeclare_RefusesPluginsItCannotDeclare(t *testing.T) {
 func TestRestartWorkspaces_WritesTheWordAndLaterSavesKeepIt(t *testing.T) {
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 	g := grn.New("acme", "instance", "place-1")
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", "", []byte(aBot))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 
 	d, err := bot.RestartWorkspaces(t.Context(), store, g, "reviewer", time.Date(2026, 12, 17, 3, 4, 5, 9, time.UTC))
@@ -146,7 +146,7 @@ func TestRestartWorkspaces_WritesTheWordAndLaterSavesKeepIt(t *testing.T) {
 	}
 	assert.Equal(t, "2026-12-17T03:04:05Z", restart(d))
 
-	d, _, err = bot.Declare(t.Context(), store, nil, g, "reviewer", "", []byte(aBot))
+	d, _, err = bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-17T03:04:05Z", restart(d), "a write that does not name it keeps it")
 
@@ -178,7 +178,7 @@ func (s heldReport) LatestReport(_ context.Context, g grn.GRN) (bot.KeptReport, 
 func TestReadPlugins_JoinsTheDeclarationWithTheReportedStates(t *testing.T) {
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 	g := grn.New("acme", "instance", "place-1")
-	_, _, err := bot.Declare(t.Context(), store, &tagResolver{}, g, "reviewer", "",
+	_, _, err := bot.Declare(t.Context(), store, &tagResolver{}, g, "reviewer",
 		aBotWithPlugins(`[{"name":"node","ref":"ghcr.io/garamsh/plugins/node:1","enabled":true}]`))
 	require.NoError(t, err)
 	report := &bot.Report{Objects: []bot.ReportedObject{

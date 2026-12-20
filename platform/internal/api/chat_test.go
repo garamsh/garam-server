@@ -712,8 +712,7 @@ func (f *chatFixture) clusterBots(t *testing.T) (allowed, forbidden chat.Bot) {
 	o := orgGRNOf(f.slug)
 	allowed = chat.Bot{
 		GRN: "grn:" + f.slug + "/iam/bot/decl-helper", Name: "helper", Namespace: "org-" + f.slug,
-		Instance: "grn:" + f.slug + "/iam/installation/garam-default-cluster/instance/default", InstanceName: "default",
-		DefaultCluster: true,
+		Instance: "grn:" + f.slug + "/iam/installation/garam-bot-connector/instance/default", InstanceName: "default",
 	}
 	forbidden = chat.Bot{
 		GRN: "grn:" + f.slug + "/iam/bot/decl-payroll", Name: "payroll", Namespace: "finance",
@@ -744,7 +743,7 @@ func TestChat_AMemberListsOnlyTheClusterBotsTheyMayChatWith(t *testing.T) {
 	require.Len(t, got, 1, "the bot a forbid names is left out")
 	assert.Equal(t, apigen.ChatBot{
 		Grn: allowed.GRN, Name: "helper", Namespace: allowed.Namespace,
-		Instance: allowed.Instance, InstanceName: "default", DefaultCluster: true,
+		Instance: allowed.Instance, InstanceName: "default",
 	}, got[0], "each bot names where it runs")
 
 	rec = f.do(t, "GET", f.path("/chat/bots"), "", f.reader)
