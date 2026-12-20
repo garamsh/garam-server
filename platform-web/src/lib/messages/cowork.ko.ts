@@ -80,9 +80,9 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.ref.mention": "부르기 · @",
   "cowork.ref.bot": "봇",
   "cowork.ref.hint":
-    "#를 치면 페이지를 잇고, @를 치면 사람이나 봇을 불러요. 줄 맨 앞의 “# ”는 그대로 제목이에요.",
+    "#를 치면 페이지를 잇고, @를 치면 사람이나 봇을 부릅니다. 줄 맨 앞의 “# ”는 그대로 제목입니다.",
   "cowork.backlinks": "쓰인 곳",
-  "cowork.noBacklinks": "아직 여기를 잇는 페이지가 없어요.",
+  "cowork.noBacklinks": "아직 여기를 잇는 페이지가 없습니다.",
   "cowork.file": "파일",
   "cowork.download": "내려받기",
   "cowork.noFile": "아직 올린 파일이 없습니다.",

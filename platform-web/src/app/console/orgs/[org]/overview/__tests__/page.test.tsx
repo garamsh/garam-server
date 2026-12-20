@@ -183,7 +183,7 @@ describe("Admin's overview", () => {
       screen.getByRole("heading", { level: 1, name: "개요" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Mina님이 Painter 등록을 신청했어요"),
+      screen.getByText("Mina님이 Painter 등록을 신청했습니다"),
     ).toBeInTheDocument();
   });
 
