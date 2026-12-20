@@ -7,7 +7,7 @@ export const registeredBotsKo: Record<keyof typeof registeredBotsEn, string> = {
   "registeredBots.description": "구성원이 이 조직에 제공한 개인 봇입니다.",
   "registeredBots.active": "등록됨",
   "registeredBots.requests": "수락을 기다리는 봇",
-  "registeredBots.none": "이 조직에 등록된 봇이 없습니다.",
+  "registeredBots.none": "아직 등록된 봇이 없습니다.",
   "registeredBots.noneOpen": "수락을 기다리는 봇이 없습니다.",
   "registeredBots.colName": "봇",
   "registeredBots.colOwner": "소유자",
