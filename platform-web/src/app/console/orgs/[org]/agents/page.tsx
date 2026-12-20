@@ -29,14 +29,14 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Bots — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("agentPage.list.pageTitle") };
+}
 
 type Params = {
   params: Promise<{ org: string }>;
   searchParams: Promise<{ team?: string; runs?: string }>;
 };
-
-const TITLE = "Bots";
 
 /** The runs-on filter's value for an agent nothing holds. */
 const NOWHERE = "nowhere";
@@ -62,11 +62,8 @@ export default async function AgentsPage({ params, searchParams }: Params) {
 
   const create =
     choices.may.get("create") === "denied" ? (
-      <InactiveButton
-        variant="default"
-        reason="No policy lets you create bots."
-      >
-        New bot
+      <InactiveButton variant="default" reason={t("agentPage.list.noCreate")}>
+        {t("agentPage.list.newBot")}
       </InactiveButton>
     ) : (
       <div className="flex flex-wrap gap-2">
@@ -75,7 +72,9 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           <Link href={orgHref(org, "agents/declare")}>{t("orgBots.open")}</Link>
         </Button>
         <Button asChild>
-          <Link href={orgHref(org, "agents/new")}>New bot</Link>
+          <Link href={orgHref(org, "agents/new")}>
+            {t("agentPage.list.newBot")}
+          </Link>
         </Button>
       </div>
     );
@@ -85,15 +84,15 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     agents.status === "unreachable"
   ) {
     return (
-      <ListPage title={TITLE} primaryAction={create}>
-        <ApiUnreachable subject="this organization's agents" />
+      <ListPage title={t("agentPage.list.title")} primaryAction={create}>
+        <ApiUnreachable subject={t("agentPage.list.subject")} />
       </ListPage>
     );
   }
   if (agents.status === "forbidden") {
     return (
-      <ListPage title={TITLE} primaryAction={create}>
-        <RefusedRead subject="this organization's agents" />
+      <ListPage title={t("agentPage.list.title")} primaryAction={create}>
+        <RefusedRead subject={t("agentPage.list.subject")} />
       </ListPage>
     );
   }
@@ -119,7 +118,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       detail: health.detail,
       runsOn:
         holder === null
-          ? { key: NOWHERE, label: "Nowhere yet" }
+          ? { key: NOWHERE, label: t("agentPage.list.nowhere") }
           : { key: slugFromGrn(assignee), label: holder.name },
       lastSeen: agent?.updatedAt ?? null,
     };
@@ -136,10 +135,14 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   );
 
   return (
-    <ListPage title={TITLE} count={all.length} primaryAction={create}>
+    <ListPage
+      title={t("agentPage.list.title")}
+      count={all.length}
+      primaryAction={create}
+    >
       {choices.teamUnread && (
-        <RefusedRead subject="this group's members">
-          The group filter is not applied.
+        <RefusedRead subject={t("agentPage.list.groupSubject")}>
+          {t("agentPage.list.filterOff")}
         </RefusedRead>
       )}
       <MemberList
@@ -155,14 +158,18 @@ export default async function AgentsPage({ params, searchParams }: Params) {
               value: slugFromGrn(operator.grn),
               label: operator.name,
             })),
-            { value: NOWHERE, label: "Nowhere yet" },
+            { value: NOWHERE, label: t("agentPage.list.nowhere") },
           ],
         }}
         teamChoices={choices.teamChoices}
         empty={
           <EmptyState
             icon={Bot}
-            title={all.length === 0 ? "No bots yet." : "No bot matches."}
+            title={
+              all.length === 0
+                ? t("agentPage.list.empty")
+                : t("agentPage.list.noMatch")
+            }
             action={all.length === 0 ? create : undefined}
           />
         }

@@ -12,6 +12,7 @@ import type { DelegatedOperator, HostedOperator } from "@/features/orgs";
 import { CopyField } from "@/components/copy-field";
 import { Button } from "@garam/design/ui/button";
 import { parseGrn } from "@/lib/grn";
+import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../../_components/navigation";
@@ -27,13 +28,13 @@ import { ExecutionPanel } from "../../_components/execution-panel";
  * agent's execution back; otherwise it shows what was created and is
  * named for that.
  */
-function steps(verifies: boolean) {
+function steps(verifies: boolean, t: Translate) {
   return [
-    { id: "service", title: "Control service" },
-    { id: "template", title: "Template" },
+    { id: "service", title: t("agentPage.new.stepService") },
+    { id: "template", title: t("agentPage.new.stepTemplate") },
     verifies
-      ? { id: "last", title: "Verify" }
-      : { id: "last", title: "Created" },
+      ? { id: "last", title: t("agentPage.new.stepVerify") }
+      : { id: "last", title: t("agentPage.new.stepCreated") },
   ];
 }
 
@@ -63,7 +64,7 @@ export function NewAgentWizard({
   const verifies =
     start.status === "ready" &&
     controlReach(t, start.hosted, "iam:bot.execution-read").status === "ready";
-  const wizardSteps = steps(verifies);
+  const wizardSteps = steps(verifies, t);
   const current =
     start.status === "blocked"
       ? "service"
@@ -80,7 +81,7 @@ export function NewAgentWizard({
 
   return (
     <WizardPage
-      title="New agent"
+      title={t("agentPage.new.title")}
       steps={wizardSteps}
       current={current}
       completed={completed}
@@ -97,7 +98,7 @@ export function NewAgentWizard({
         ) : created === null ? (
           <>
             <p className="text-muted-foreground">
-              {start.hosted.name}&apos;s control service creates the agent.
+              {t("agentPage.new.creates", { name: start.hosted.name })}
             </p>
             <CreateFromTemplate
               org={org}
@@ -133,20 +134,23 @@ function Created({
   created: CreatedAgent;
   readBack: DelegatedOperator | null;
 }) {
+  const t = useTranslator();
   const identifier = parseGrn(created.agent)?.identifier ?? null;
   return (
     <>
-      <p role="status">Created at revision {created.revision}.</p>
+      <p role="status">
+        {t("agentPage.new.created", { revision: created.revision })}
+      </p>
       {readBack !== null && (
         <ExecutionPanel org={org} agentGrn={created.agent} hosted={readBack} />
       )}
       {identifier !== null && (
         <>
-          <CopyField label="Identifier" value={identifier} />
+          <CopyField label={t("agentPage.identifier")} value={identifier} />
           <div>
             <Button asChild>
               <Link href={`/console/orgs/${org}/agents/${identifier}`}>
-                Open the agent
+                {t("agentPage.new.open")}
               </Link>
             </Button>
           </div>

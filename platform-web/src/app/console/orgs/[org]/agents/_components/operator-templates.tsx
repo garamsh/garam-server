@@ -115,7 +115,7 @@ export function OperatorTemplates({
   if (templates === null || templates.status === "loading") {
     return (
       <p role="status" className="text-muted-foreground">
-        Loading…
+        {t("agentPage.create.loading")}
       </p>
     );
   }
@@ -133,23 +133,33 @@ export function OperatorTemplates({
   const canPublish = publish.status === "ready" && !publishDenied;
   const profileBlock = controlBlocker(t, hosted, "iam:execution-profile.read");
   const columns: ColumnDef<Published, unknown>[] = [
-    { id: "name", header: "Template", accessorKey: "name" },
+    {
+      id: "name",
+      header: t("agentPage.tpl.field.name"),
+      accessorKey: "name",
+    },
     {
       id: "version",
-      header: "Version",
-      accessorFn: (t) => String(t.version),
+      header: t("agentPage.tpl.columnVersion"),
+      accessorFn: (item) => String(item.version),
       cell: ({ row }) => (
         <span className="tabular-nums">{row.original.version}</span>
       ),
     },
     {
       id: "profile",
-      header: "Profile",
-      accessorFn: (t) => `${t.profile.name} version ${t.profile.version}`,
+      header: t("agentPage.tpl.field.profileName"),
+      accessorFn: (item) =>
+        t("agentPage.tpl.profileVersion", {
+          name: item.profile.name,
+          version: item.profile.version,
+        }),
     },
     {
       id: "view",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => (
+        <span className="sr-only">{t("agentPage.tpl.actions")}</span>
+      ),
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => (
@@ -164,7 +174,7 @@ export function OperatorTemplates({
             })
           }
         >
-          View {row.original.name}
+          {t("agentPage.tpl.view", { name: row.original.name })}
         </Button>
       ),
     },
@@ -174,18 +184,21 @@ export function OperatorTemplates({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground">
-          Published by {read.hosted.name}.
+          {t("agentPage.tpl.publishedBy", { name: read.hosted.name })}
         </p>
         {canPublish && (
           <Button type="button" onClick={() => setPublishing(true)}>
             <Plus aria-hidden />
-            Publish version
+            {t("agentPage.tpl.publish")}
           </Button>
         )}
       </div>
       {published !== null && (
         <p role="status" className="text-muted-foreground">
-          Published {published.name} version {published.version}.
+          {t("agentPage.tpl.publishedNow", {
+            name: published.name,
+            version: published.version,
+          })}
         </p>
       )}
       {publish.status === "blocked" && (
@@ -195,17 +208,17 @@ export function OperatorTemplates({
         />
       )}
       <DataTable
-        label="Published templates"
+        label={t("agentPage.tpl.tableLabel")}
         columns={columns}
         data={templates.data.templates}
-        getRowId={(t) => t.name}
+        getRowId={(item) => item.name}
         empty={
-          <p className="text-muted-foreground">No template is published.</p>
+          <p className="text-muted-foreground">{t("agentPage.tpl.empty")}</p>
         }
       />
       <section aria-labelledby="profiles-title" className="flex flex-col gap-1">
         <h3 id="profiles-title" className="font-medium">
-          Execution profiles
+          {t("agentPage.tpl.profiles")}
         </h3>
         {profileBlock !== null ? (
           <ControlNotice
@@ -216,10 +229,17 @@ export function OperatorTemplates({
           profiles.status === "loading" ? null : profiles.status === "ok" ? (
           <p>
             {profiles.data.profiles.length === 0
-              ? "No profile is published."
-              : `Published: ${profiles.data.profiles
-                  .map((p) => `${p.name} version ${p.version}`)
-                  .join(", ")}.`}
+              ? t("agentPage.tpl.noProfile")
+              : t("agentPage.tpl.publishedProfiles", {
+                  list: profiles.data.profiles
+                    .map((p) =>
+                      t("agentPage.tpl.profileVersion", {
+                        name: p.name,
+                        version: p.version,
+                      }),
+                    )
+                    .join(", "),
+                })}
           </p>
         ) : (
           <ControlNotice
@@ -243,12 +263,15 @@ export function OperatorTemplates({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {selected?.name} version {selected?.version}
+              {t("agentPage.tpl.profileVersion", {
+                name: selected?.name ?? "",
+                version: selected?.version ?? "",
+              })}
             </DialogTitle>
           </DialogHeader>
           {detail === null || detail.status === "loading" ? (
             <p role="status" className="text-muted-foreground">
-              Loading…
+              {t("agentPage.create.loading")}
             </p>
           ) : detail.status === "ok" ? (
             <>
@@ -264,7 +287,7 @@ export function OperatorTemplates({
                       setPublishing(true);
                     }}
                   >
-                    Start a new version from this
+                    {t("agentPage.tpl.startNew")}
                   </Button>
                 </div>
               )}
@@ -281,9 +304,9 @@ export function OperatorTemplates({
         <Dialog open={publishing} onOpenChange={setPublishing}>
           <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Publish a template version</DialogTitle>
+              <DialogTitle>{t("agentPage.tpl.dialogTitle")}</DialogTitle>
               <DialogDescription>
-                Secrets are named by reference.
+                {t("agentPage.tpl.dialogBody")}
               </DialogDescription>
             </DialogHeader>
             <PublishTemplateForm
@@ -308,29 +331,41 @@ export function OperatorTemplates({
 
 /** One template version's configuration, its secrets by reference. */
 function VersionFacts({ version }: { version: TemplateVersion }) {
+  const t = useTranslator();
   const { model, tools } = version.configuration;
   return (
     <DescriptionList
       items={[
         {
-          term: "Profile",
-          description: `${version.profile.name} version ${version.profile.version}`,
+          term: t("agentPage.tpl.facts.profile"),
+          description: t("agentPage.tpl.profileVersion", {
+            name: version.profile.name,
+            version: version.profile.version,
+          }),
         },
-        { term: "Model", description: `${model.provider} · ${model.name}` },
         {
-          term: "API key",
+          term: t("agentPage.tpl.facts.model"),
+          description: `${model.provider} · ${model.name}`,
+        },
+        {
+          term: t("agentPage.tpl.facts.apiKey"),
           description: (
-            <span className="font-mono">reference {model.apiKeyRef}</span>
+            <span className="font-mono">
+              {t("agentPage.tpl.facts.reference", { ref: model.apiKeyRef })}
+            </span>
           ),
         },
         {
-          term: "Embedding",
+          term: t("agentPage.tpl.facts.embedding"),
           description:
-            model.embedding === undefined ? "None" : model.embedding.name,
+            model.embedding === undefined
+              ? t("agentPage.tpl.facts.none")
+              : model.embedding.name,
         },
         {
-          term: "Tools",
-          description: Object.keys(tools).join(", ") || "None",
+          term: t("agentPage.tpl.tools"),
+          description:
+            Object.keys(tools).join(", ") || t("agentPage.tpl.facts.none"),
         },
       ]}
     />

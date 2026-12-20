@@ -12,6 +12,7 @@ import { mintOperationAuthority } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
+import type { MessageKey } from "@/lib/messages";
 import {
   PublishedParser,
   callControl,
@@ -75,18 +76,23 @@ export function startingDraft(from: TemplateVersion | null): PublishDraft {
 }
 
 /** The labelled single-line fields, in the order the form shows them. */
-const INPUTS: readonly { name: keyof PublishDraft; label: string }[] = [
-  { name: "name", label: "Template" },
-  { name: "profileName", label: "Profile" },
-  { name: "profileVersion", label: "Profile version" },
-  { name: "provider", label: "Model provider" },
-  { name: "baseUrl", label: "Model base URL" },
-  { name: "model", label: "Model name" },
-  { name: "apiKeyRef", label: "API key reference" },
-  { name: "embeddingBaseUrl", label: "Embedding base URL" },
-  { name: "embeddingModel", label: "Embedding model name" },
-  { name: "embeddingApiKeyRef", label: "Embedding API key reference" },
-];
+const INPUTS = [
+  "name",
+  "profileName",
+  "profileVersion",
+  "provider",
+  "baseUrl",
+  "model",
+  "apiKeyRef",
+  "embeddingBaseUrl",
+  "embeddingModel",
+  "embeddingApiKeyRef",
+] as const satisfies readonly (keyof PublishDraft)[];
+
+/** The label of a single-line field, as its catalogue key. */
+function inputLabel(name: (typeof INPUTS)[number]): MessageKey {
+  return `agentPage.tpl.field.${name}`;
+}
 
 /**
  * Publishes the next immutable version of a template (#1170) from the
@@ -135,14 +141,14 @@ export function PublishTemplateForm({
     const tools = parseTools(field("tools"));
     const version = Number(field("profileVersion"));
     const invalid: FieldErrors = {
-      ...(field("name") === "" ? { name: "Name the template." } : {}),
+      ...(field("name") === "" ? { name: t("agentPage.tpl.nameError") } : {}),
       ...(field("profileName") === ""
-        ? { profileName: "Name a published profile." }
+        ? { profileName: t("agentPage.tpl.profileError") }
         : {}),
       ...(!Number.isInteger(version) || version < 1
-        ? { profileVersion: "Give the profile's version as a whole number." }
+        ? { profileVersion: t("agentPage.tpl.versionError") }
         : {}),
-      ...(tools === null ? { tools: "Write each tool as tool=pin." } : {}),
+      ...(tools === null ? { tools: t("agentPage.tpl.toolsError") } : {}),
     };
     setErrors(invalid);
     setRefusal(null);
@@ -196,25 +202,29 @@ export function PublishTemplateForm({
   return (
     <form action={publish} className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        {INPUTS.map(({ name, label }) => (
-          <FormField key={name} label={label} error={errors[name]}>
+        {INPUTS.map((name) => (
+          <FormField
+            key={name}
+            label={t(inputLabel(name))}
+            error={errors[name]}
+          >
             {(props) => <Input {...props} {...control(name)} />}
           </FormField>
         ))}
       </div>
-      <FormField label="Ego">
+      <FormField label={t("agentPage.tpl.ego")}>
         {(props) => <Textarea {...props} rows={3} {...control("ego")} />}
       </FormField>
       <FormField
-        label="Tools"
-        hint="One tool=pin per line."
+        label={t("agentPage.tpl.tools")}
+        hint={t("agentPage.tpl.toolsHint")}
         error={errors.tools}
       >
         {(props) => <Textarea {...props} rows={3} {...control("tools")} />}
       </FormField>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={!hydrated || pending}>
-          {pending ? "Publishing…" : "Publish version"}
+          {pending ? t("agentPage.tpl.publishing") : t("agentPage.tpl.publish")}
         </Button>
         {refusal !== null && <Refusal>{refusal}</Refusal>}
       </div>
