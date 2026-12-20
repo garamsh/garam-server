@@ -25,9 +25,9 @@ import (
 const registeredPassword = "correct-horse-battery-staple"
 
 // inviteTo seeds an organization and a live invitation into it,
-// returning the token. Registration is authorized by holding one
-// (ADR-0006), so every test here starts from an invitation rather
-// than from an account.
+// returning the token. Joining an organization is authorized by
+// holding one (ADR-0006), so the tests of a registration that joins
+// start from an invitation.
 func inviteTo(t *testing.T, f *fixture, slug, token string) string {
 	t.Helper()
 	orgGRN := grn.Org(slug)
@@ -41,6 +41,12 @@ func inviteTo(t *testing.T, f *fixture, slug, token string) string {
 // registerBody renders a registration request.
 func registerBody(token, username, password string) string {
 	return fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q}`, token, username, password)
+}
+
+// openRegisterBody renders a registration request that presents no
+// invitation (ADR-0353).
+func openRegisterBody(username, password string) string {
+	return fmt.Sprintf(`{"username":%q,"password":%q}`, username, password)
 }
 
 // loginBody renders a sign-in request.
@@ -68,11 +74,13 @@ func TestRegisterPassword_CreatesTheAccountTheInvitationNames(t *testing.T) {
 	rec := f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
 	require.Equal(t, http.StatusCreated, rec.Code)
 
-	m := decodeBody[apigen.Member](t, rec)
-	assert.Equal(t, apigen.RoleMember, m.Role)
+	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
 	// The account sits under the reserved prefix, which is what keeps
 	// it and any provider's account from ever being one row.
-	assert.Equal(t, "grn:root/iam/user/local-alice", m.UserGrn)
+	assert.Equal(t, "grn:root/iam/user/local-alice", created.User.Grn)
+	require.NotNil(t, created.Membership, "the invitation's membership is answered")
+	assert.Equal(t, apigen.RoleMember, created.Membership.Role)
+	assert.Equal(t, "grn:root/iam/user/local-alice", created.Membership.UserGrn)
 
 	cookie := sessionCookie(rec.Result())
 	require.NotNil(t, cookie, "registration signs the new account in")
@@ -80,6 +88,78 @@ func TestRegisterPassword_CreatesTheAccountTheInvitationNames(t *testing.T) {
 	rec = f.do(t, "GET", "/me", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "grn:root/iam/user/local-alice", decodeBody[apigen.User](t, rec).Grn)
+}
+
+// TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization
+// is the open half of ADR-0353: anyone may register, the account is
+// signed in and can sign in again, and it joins no organization.
+func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t *testing.T) {
+	f := newFixture(t)
+
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	require.Equal(t, http.StatusCreated, rec.Code)
+
+	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
+	assert.Equal(t, "grn:root/iam/user/local-bob", created.User.Grn)
+	assert.Nil(t, created.Membership, "no invitation, no membership")
+	assert.Equal(t, 0, f.orgs.claimed(), "no invitation was claimed")
+
+	cookie := sessionCookie(rec.Result())
+	require.NotNil(t, cookie, "registration signs the new account in")
+	rec = f.do(t, "GET", "/me", "", cookie)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "grn:root/iam/user/local-bob", decodeBody[apigen.User](t, rec).Grn)
+
+	rec = f.do(t, "POST", "/auth/password/login", loginBody("bob", registeredPassword))
+	assert.Equal(t, http.StatusOK, rec.Code, "the password signs the account in again")
+
+	rec = f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	assert.Equal(t, http.StatusConflict, rec.Code, "the username is taken")
+}
+
+// TestRegisterPassword_WithoutAnInvitationHoldsASlotInTheAttemptBound
+// holds the bound an ungated registration is written under: it records
+// an attempt before anything is hashed or stored and keeps it, and past
+// the bound it is shed and creates nothing.
+func TestRegisterPassword_WithoutAnInvitationHoldsASlotInTheAttemptBound(t *testing.T) {
+	f := newFixture(t)
+
+	require.Equal(t, http.StatusCreated,
+		f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword)).Code)
+	assert.Len(t, f.attempts.expiryOf, 1, "a registration that succeeded keeps its slot")
+
+	f.attempts.fill(authn.MaxLivePasswordAttempts)
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "shed before anything is hashed")
+	assert.Nil(t, sessionCookie(rec.Result()))
+	_, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "local-bob"))
+	assert.ErrorIs(t, err, user.ErrUserNotFound, "and nothing is created")
+
+	// The control: an invitation gates its own registration, so the
+	// full bound does not refuse one.
+	token := inviteTo(t, f, "acme", "invite-tok")
+	rec = f.do(t, "POST", "/auth/password/register", registerBody(token, "carol", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
+}
+
+// TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser holds
+// the cleanup of an open registration: a credential that could not be
+// stored takes the user it was for with it, so the username stays free.
+func TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser(t *testing.T) {
+	f := newFixture(t)
+	alice := grn.New("root", user.ServiceType, "local-alice")
+
+	f.credentials.refuseCreates(true)
+	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword))
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Nil(t, sessionCookie(rec.Result()))
+	_, err := f.users.Get(testCtx(t), alice)
+	assert.ErrorIs(t, err, user.ErrUserNotFound, "the user it created is gone")
+
+	// The control: once the store answers, the same request succeeds.
+	f.credentials.refuseCreates(false)
+	rec = f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
 }
 
 // TestLoginPassword_RoundTrip signs out and back in, which is the

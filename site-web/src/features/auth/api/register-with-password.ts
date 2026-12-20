@@ -33,20 +33,21 @@ export type RegisterWithPasswordState =
   | { status: "redirect"; to: string };
 
 const Schema = z.object({
-  invitationToken: z.string().trim(),
+  // Present where the person registers from an invitation link; the
+  // form carries it hidden and never asks for it.
+  invitationToken: z.string().trim().nullable(),
   username: z.string(),
   password: z.string(),
 });
 
 /**
- * Creates the account an invitation names, signs it in, and lands in
- * the organization the invitation joined it to, or on the authorization
- * request of another app the form continues to, as
- * `registeredLandingOf` decides. There is no
- * registration without an invitation: organizations grow by invitation
- * rather than by signup (ADR-0006), and the token is what authorizes
- * the account (ADR-0041). The password travels in this request's body
- * and nowhere else.
+ * Creates a password account, signs it in, and lands in the
+ * organization its invitation joined it to — the console's front page
+ * where it presented none — or on the authorization request of another
+ * app the form continues to, as `registeredLandingOf` decides. Anyone
+ * may register; joining an organization stays by invitation (ADR-0353,
+ * ADR-0006). The password travels in this request's body and nowhere
+ * else.
  */
 export async function registerWithPassword(
   _state: RegisterWithPasswordState,
@@ -60,28 +61,27 @@ export async function registerWithPassword(
   if (!parsed.success) {
     return { status: "error", message: "The form did not arrive complete." };
   }
-  if (parsed.data.invitationToken === "") {
-    return {
-      status: "error",
-      message: "Paste the invitation token you were sent.",
-      field: "invitationToken",
-    };
-  }
   const username = parseUsername(parsed.data.username);
   if (username.status === "error") return { ...username, field: "username" };
   const password = parsePassword(parsed.data.password);
   if (password.status === "error") return { ...password, field: "password" };
 
+  // An empty token is no invitation: the form sends one only from an
+  // invitation link.
+  const invitationToken = parsed.data.invitationToken || null;
   // Read before registering: registering uses the invitation up, and a
   // spent one names no organization to land in.
-  const joined = await joinedOrgPath(parsed.data.invitationToken);
+  const joined =
+    invitationToken === null
+      ? "/console"
+      : await joinedOrgPath(invitationToken);
 
   try {
     const response = await garamRequest("/auth/password/register", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        invitationToken: parsed.data.invitationToken,
+        ...(invitationToken === null ? {} : { invitationToken }),
         username: username.value,
         password: password.value,
       } satisfies components["schemas"]["PasswordRegistration"]),

@@ -285,3 +285,34 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"and each failure keeps its slot")
 }
+
+// TestPasswordRegistration_WithoutAnInvitationAgainstPostgres holds the
+// open registration of ADR-0353 against the real stores: it writes the
+// user and the credential and no membership, and it keeps the attempt
+// it recorded, so the bound the statement enforces counts it.
+func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
+	p := pool(t)
+	truncate(t, p)
+
+	srv := api.NewServer(userpg.New(p), orgpg.New(p), nil, nil, nil,
+		authnpg.NewSessionStore(p), nil,
+		authnpg.NewPasswordCredentialStore(p),
+		authnpg.NewPasswordAttemptStore(p),
+		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+	handler := apigen.Handler(srv)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
+		fmt.Sprintf(`{"username":"alice","password":%q}`, integrationPassword)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	assert.Equal(t, 1, countRows(t, p,
+		"SELECT count(*) FROM users WHERE grn = $1", "grn:root/iam/user/local-alice"))
+	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_credentials"))
+	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM org_members"),
+		"no invitation, no membership")
+	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_attempts"),
+		"the registration keeps its slot")
+}

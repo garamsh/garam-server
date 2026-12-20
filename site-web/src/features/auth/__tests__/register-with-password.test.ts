@@ -12,6 +12,7 @@ import {
   aliceMembership,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import type { components } from "@garam/platform-sdk-ts/api";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { problem } from "@/testing/mocks/problem";
 
@@ -56,8 +57,13 @@ function recordRegistrations() {
   const posted: unknown[] = [];
   server.use(
     http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
-      posted.push(await request.json());
-      return HttpResponse.json(aliceMembership, {
+      const body = (await request.json()) as Record<string, unknown>;
+      posted.push(body);
+      const created: components["schemas"]["PasswordRegistrationResult"] = {
+        user: { grn: aliceMembership.userGrn, nickname: "alice" },
+        ...("invitationToken" in body ? { membership: aliceMembership } : {}),
+      };
+      return HttpResponse.json(created, {
         status: 201,
         headers: {
           "set-cookie":
@@ -270,24 +276,34 @@ describe("registerWithPassword", () => {
     expect(posted).toEqual([]);
   });
 
-  it("asks for the invitation when the field arrived blank", async () => {
+  it("registers without an invitation, naming none, and lands on the console's front page", async () => {
+    planted.length = 0;
     const posted = recordRegistrations();
 
     await expect(
       registerWithPassword(
         { status: "idle" },
-        form({
-          invitationToken: "   ",
-          username: "alice",
-          password: PASSWORD,
-        }),
+        form({ username: "alice", password: PASSWORD }),
       ),
-    ).resolves.toEqual({
-      status: "error",
-      message: "Paste the invitation token you were sent.",
-      field: "invitationToken",
-    });
-    expect(posted).toEqual([]);
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
+    );
+    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
+    expect(planted).toHaveLength(1);
+  });
+
+  it("names no invitation when the field arrived blank", async () => {
+    const posted = recordRegistrations();
+
+    await expect(
+      registerWithPassword(
+        { status: "idle" },
+        form({ invitationToken: "   ", username: "alice", password: PASSWORD }),
+      ),
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
+    );
+    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
   });
 
   it("shows what garam refused the invitation or the username with", async () => {

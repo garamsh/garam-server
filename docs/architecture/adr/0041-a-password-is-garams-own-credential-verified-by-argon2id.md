@@ -1,6 +1,9 @@
 # ADR 0041: A password is garam's own credential, verified by Argon2id and minted by an invitation
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0353](./0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)
+> (a password account is created only by an invitation, and registration
+> takes no attempt slot)
 > Date: 2026-08-25
 
 ## Contents

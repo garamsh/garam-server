@@ -38,6 +38,19 @@ Accounts minted this way take the reserved `local-` prefix in the user
 identifier space, which a provider subject may not claim, so a password
 account and a provider account can never resolve to one user row.
 
+Anyone may register a password account, and joining an organization
+stays by invitation
+([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
+A registration that presents an invitation creates the membership it
+names and answers it beside the user; one that presents none creates
+the user and the credential alone. Nothing gates the second, so it
+records a password attempt before it hashes or writes anything and
+keeps it: registrations and failed sign-ins share the
+`MaxLivePasswordAttempts` bound, decided in the statement that writes
+(ADR-0030's shape), and past it a registration answers 429 and creates
+nothing. `platform/internal/api/password.go` (`registerOpen`) carries
+it.
+
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the
 issuer, by the authorization code below (garam ADR-0340): the console
@@ -53,8 +66,9 @@ was sent with as `continue`, under the rule
 sign-in redirects to it. The console path that request carries as
 `next` is read only to name an invitation and carry it to `/register`
 (`site-web/src/lib/sign-in-target.ts`). Registering lands in the
-organization the invitation joined, unless `continue` is another
-client's than the console's, which it lands on instead.
+organization the invitation joined, or on the console's front page
+where it presented none, unless `continue` is another client's than
+the console's, which it lands on instead.
 
 A `web` client's session records the sign-in it came from
 (`sessions.signed_in_from`) and expires with it, and signing out or

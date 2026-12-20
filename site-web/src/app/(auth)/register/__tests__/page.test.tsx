@@ -40,7 +40,7 @@ function continuing(next?: string) {
 }
 
 describe("register page", () => {
-  it("asks for an invitation rather than offering an open form", async () => {
+  it("offers the form to anyone, asking for no invitation", async () => {
     server.use(...signedOut());
 
     await renderServerComponent(RegisterPage(NO_PARAMS));
@@ -48,7 +48,7 @@ describe("register page", () => {
     expect(
       screen.getByRole("heading", { name: "Create your garam account" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Invitation token")).toBeRequired();
+    expect(screen.queryByLabelText("Invitation token")).toBeNull();
     expect(screen.getByLabelText("Username")).toBeRequired();
     expect(screen.getByLabelText("Password")).toBeRequired();
     expect(
