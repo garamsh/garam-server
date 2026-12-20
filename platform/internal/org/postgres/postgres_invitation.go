@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -30,6 +31,7 @@ func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error
 		CreatedBy: inv.CreatedBy.String(),
 		CreatedAt: pgxtype.Timestamptz(inv.CreatedAt),
 		ExpiresAt: pgxtype.Timestamptz(inv.ExpiresAt),
+		EmailHash: hashBytes(inv.Email),
 	})
 	return pgxerr.Classify(err, "create invitation", nil, nil)
 }
@@ -103,7 +105,10 @@ func (s *Store) RevokeInvitation(ctx context.Context, orgGRN grn.GRN, id org.Inv
 }
 
 // AcceptInvitation spends a pending, unexpired Invitation and adds the
-// user to its org with its role, in one transaction. The conditional
+// user to its org with its role, in one transaction. A mailed one also
+// binds its address to the user, and one whose address another account
+// holds is refused ErrInvitationOtherAccount and stays unspent
+// (ADR-0359). The conditional
 // update is the claim: of two concurrent accepts one matches the row
 // and the other waits on it and then matches nothing, so it adds no
 // member. A membership the user already holds rolls the claim back,
@@ -135,6 +140,9 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 	if err != nil {
 		return nil, err
 	}
+	if err := bindEmail(ctx, q, inv, userGRN, now); err != nil {
+		return nil, err
+	}
 	m := org.NewMembership(inv.Organization, userGRN, inv.Role)
 	if err := q.AddOrgMember(ctx, db.AddOrgMemberParams{
 		OrgGrn:    m.Organization.String(),
@@ -154,7 +162,23 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 // account that does not exist yet. The returned Invitation's
 // AcceptedAt is the claim's mark, which CompleteInvitationClaim and
 // ReleaseInvitationClaim match on. Errors as AcceptInvitation's.
+//
+// A mailed invitation whose address an account already holds is for
+// that account, never for one not made yet, so the claim is refused
+// ErrInvitationOtherAccount and leaves it unspent (ADR-0359).
 func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitation, error) {
+	// Read before the claim, so a refused one leaves the invitation as
+	// it was; an address bound between the read and the claim is caught
+	// when the claim completes.
+	if row, err := s.q.GetInvitation(ctx, token); err == nil && row.EmailHash != nil {
+		_, err := s.q.EmailBinding(ctx, row.EmailHash)
+		if err == nil {
+			return nil, org.ErrInvitationOtherAccount
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, pgxerr.Classify(err, "claim invitation", nil, nil)
+		}
+	}
 	now := time.Now().UTC()
 	row, err := s.q.ClaimInvitation(ctx, db.ClaimInvitationParams{
 		ClaimedAt: pgxtype.Timestamptz(now),
@@ -170,14 +194,61 @@ func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitat
 }
 
 // CompleteInvitationClaim records userGRN as the claimed Invitation's
-// acceptor, once that user exists.
+// acceptor, once that user exists, and binds a mailed one's address to
+// it; an address another account took since the claim is refused
+// ErrInvitationOtherAccount and leaves the claim held (ADR-0359).
 func (s *Store) CompleteInvitationClaim(ctx context.Context, inv *org.Invitation, userGRN grn.GRN) error {
-	n, err := s.q.CompleteInvitationClaim(ctx, db.CompleteInvitationClaimParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := s.q.WithTx(tx)
+	n, err := q.CompleteInvitationClaim(ctx, db.CompleteInvitationClaimParams{
 		AcceptedBy: pgtype.Text{String: userGRN.String(), Valid: true},
 		Token:      inv.Token,
 		ClaimedAt:  pgxtype.Timestamptz(inv.AcceptedAt),
 	})
-	return claimRows(n, err, "complete invitation claim")
+	if err := claimRows(n, err, "complete invitation claim"); err != nil {
+		return err
+	}
+	if err := bindEmail(ctx, q, inv, userGRN, time.Now().UTC()); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errorx.Wrap(err, "commit")
+	}
+	return nil
+}
+
+// bindEmail binds a mailed invitation's address to userGRN, or refuses
+// ErrInvitationOtherAccount where another account holds it. A link
+// invitation binds nothing.
+func bindEmail(ctx context.Context, q *db.Queries, inv *org.Invitation, userGRN grn.GRN, now time.Time) error {
+	if inv.Email == nil {
+		return nil
+	}
+	holder, err := q.BindEmail(ctx, db.BindEmailParams{
+		AddressHash: inv.Email[:],
+		UserGrn:     userGRN.String(),
+		BoundAt:     pgxtype.Timestamptz(now),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "bind email", nil, nil)
+	}
+	if holder != userGRN.String() {
+		return org.ErrInvitationOtherAccount
+	}
+	return nil
+}
+
+// hashBytes is h as the column holds it, NULL for none.
+func hashBytes(h *mail.Hash) []byte {
+	if h == nil {
+		return nil
+	}
+	return h[:]
 }
 
 // ReleaseInvitationClaim returns a claimed Invitation to pending.
@@ -256,6 +327,13 @@ func rowToInvitation(row db.Invitation) (*org.Invitation, error) {
 	}
 	if row.AcceptedAt.Valid {
 		inv.AcceptedAt = row.AcceptedAt.Time
+	}
+	if row.EmailHash != nil {
+		if len(row.EmailHash) != len(mail.Hash{}) {
+			return nil, errorx.New(errorx.KindInternal, "invitation row email hash is not a hash")
+		}
+		h := mail.Hash(row.EmailHash)
+		inv.Email = &h
 	}
 	return inv, nil
 }

@@ -106,6 +106,26 @@ api:
   # bound. The binary refuses an entry that is neither an address nor a
   # range.
   trustedProxies: []
+  # Mail (ADR-0359): an invitation is mailed over SMTP with STARTTLS,
+  # to whichever service smtpHost names; nothing here is any one
+  # service's. Empty smtpHost sends no mail, and an invitation is handed
+  # over as a link. The password is a Secret reference, never a value,
+  # set with username or not at all. consoleUrl is the console's origin,
+  # which an invitation's link opens. eventTopics are the ARNs of the
+  # SNS topics the service publishes its bounces and complaints to,
+  # delivered to `<consoleUrl>/api/mail/sns`; empty takes none, so an
+  # address that bounced is mailed again.
+  mail:
+    smtpHost: ""
+    smtpPort: 587
+    username: ""
+    password:
+      secretName: ""
+      secretKey: ""
+    from: "garam <noreply@garam.sh>"
+    replyTo: support@garam.sh
+    consoleUrl: ""
+    eventTopics: []
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose

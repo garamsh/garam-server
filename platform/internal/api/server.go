@@ -66,7 +66,9 @@ type Server struct {
 	attempts    authn.PasswordAttemptStore
 	// signUps bounds the sign-ups that present no invitation
 	// (ADR-0353); nil refuses them.
-	signUps   authn.SignUpAttemptStore
+	signUps authn.SignUpAttemptStore
+	// mail mails an invitation (ADR-0359); nil sends none.
+	mail      *InvitationMail
 	providers map[string]authn.Provider
 	decisions policydecision.Service
 	authority operator.AuthorityService

@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -282,7 +283,10 @@ type fakeOrgStore struct {
 	members        map[string]*org.Membership
 	invitations    map[string]*org.Invitation
 	accepted       map[string]bool
-	claims         int
+	// emails binds an address's Hash to the account that accepted an
+	// invitation mailed to it, as email_bindings does (ADR-0359).
+	emails map[mail.Hash]grn.GRN
+	claims int
 }
 
 func newFakeOrgStore() *fakeOrgStore {
@@ -295,6 +299,7 @@ func newFakeOrgStore() *fakeOrgStore {
 		members:        map[string]*org.Membership{},
 		invitations:    map[string]*org.Invitation{},
 		accepted:       map[string]bool{},
+		emails:         map[mail.Hash]grn.GRN{},
 	}
 }
 
@@ -762,6 +767,11 @@ func (s *fakeOrgStore) AcceptInvitation(_ context.Context, token string, userGRN
 	if err != nil {
 		return nil, err
 	}
+	if inv.Email != nil {
+		if holder, ok := s.emails[*inv.Email]; ok && holder != userGRN {
+			return nil, org.ErrInvitationOtherAccount
+		}
+	}
 	m := org.NewMembership(inv.Organization, userGRN, inv.Role)
 	k := memberKey(m.Organization, m.User)
 	if _, ok := s.members[k]; ok {
@@ -769,6 +779,9 @@ func (s *fakeOrgStore) AcceptInvitation(_ context.Context, token string, userGRN
 	}
 	s.members[k] = m
 	s.accepted[token] = true
+	if inv.Email != nil {
+		s.emails[*inv.Email] = userGRN
+	}
 	return m, nil
 }
 

@@ -14,7 +14,7 @@ import (
 const acceptInvitation = `-- name: AcceptInvitation :one
 UPDATE invitations SET accepted_by = $2, accepted_at = $3
 WHERE token = $1 AND accepted_at IS NULL AND expires_at > $3
-RETURNING token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id
+RETURNING token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id, email_hash
 `
 
 type AcceptInvitationParams struct {
@@ -36,6 +36,7 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 		&i.AcceptedBy,
 		&i.AcceptedAt,
 		&i.ID,
+		&i.EmailHash,
 	)
 	return i, err
 }
@@ -114,11 +115,35 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 	return result.RowsAffected(), nil
 }
 
+const bindEmail = `-- name: BindEmail :one
+INSERT INTO email_bindings (address_hash, user_grn, bound_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (address_hash) DO UPDATE SET address_hash = email_bindings.address_hash
+RETURNING user_grn
+`
+
+type BindEmailParams struct {
+	AddressHash []byte
+	UserGrn     string
+	BoundAt     pgtype.Timestamptz
+}
+
+// Binds an address to the account unless another account holds it,
+// and answers the account that holds it afterwards, which the caller
+// compares with its own (ADR-0359). The no-op update makes a conflict
+// answer, and lock, the row that stands.
+func (q *Queries) BindEmail(ctx context.Context, arg BindEmailParams) (string, error) {
+	row := q.db.QueryRow(ctx, bindEmail, arg.AddressHash, arg.UserGrn, arg.BoundAt)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
 const claimInvitation = `-- name: ClaimInvitation :one
 UPDATE invitations SET accepted_at = $1
 WHERE token = $2 AND accepted_at IS NULL
   AND expires_at > $1
-RETURNING token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id
+RETURNING token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id, email_hash
 `
 
 type ClaimInvitationParams struct {
@@ -144,6 +169,7 @@ func (q *Queries) ClaimInvitation(ctx context.Context, arg ClaimInvitationParams
 		&i.AcceptedBy,
 		&i.AcceptedAt,
 		&i.ID,
+		&i.EmailHash,
 	)
 	return i, err
 }
@@ -234,8 +260,8 @@ const createInvitation = `-- name: CreateInvitation :exec
 WITH pruned AS (
     DELETE FROM invitations WHERE expires_at <= now() AND accepted_at IS NULL
 )
-INSERT INTO invitations (id, token, org_grn, role, created_by, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO invitations (id, token, org_grn, role, created_by, created_at, expires_at, email_hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateInvitationParams struct {
@@ -246,6 +272,7 @@ type CreateInvitationParams struct {
 	CreatedBy string
 	CreatedAt pgtype.Timestamptz
 	ExpiresAt pgtype.Timestamptz
+	EmailHash []byte
 }
 
 func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) error {
@@ -257,6 +284,7 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.EmailHash,
 	)
 	return err
 }
@@ -360,6 +388,17 @@ func (q *Queries) DeleteProject(ctx context.Context, grn string) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const emailBinding = `-- name: EmailBinding :one
+SELECT user_grn FROM email_bindings WHERE address_hash = $1
+`
+
+func (q *Queries) EmailBinding(ctx context.Context, addressHash []byte) (string, error) {
+	row := q.db.QueryRow(ctx, emailBinding, addressHash)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
 const getGroup = `-- name: GetGroup :one
 SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM groups WHERE grn = $1
 `
@@ -380,7 +419,7 @@ func (q *Queries) GetGroup(ctx context.Context, grn string) (Group, error) {
 }
 
 const getInvitation = `-- name: GetInvitation :one
-SELECT token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id FROM invitations WHERE token = $1
+SELECT token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id, email_hash FROM invitations WHERE token = $1
 `
 
 func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, error) {
@@ -396,6 +435,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 		&i.AcceptedBy,
 		&i.AcceptedAt,
 		&i.ID,
+		&i.EmailHash,
 	)
 	return i, err
 }
@@ -705,7 +745,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 }
 
 const listPendingInvitations = `-- name: ListPendingInvitations :many
-SELECT token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id FROM invitations
+SELECT token, org_grn, role, created_by, created_at, expires_at, accepted_by, accepted_at, id, email_hash FROM invitations
 WHERE org_grn = $1 AND accepted_at IS NULL AND expires_at > now()
   AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz
        OR (created_at = $2::timestamptz AND id > $3::uuid))
@@ -744,6 +784,7 @@ func (q *Queries) ListPendingInvitations(ctx context.Context, arg ListPendingInv
 			&i.AcceptedBy,
 			&i.AcceptedAt,
 			&i.ID,
+			&i.EmailHash,
 		); err != nil {
 			return nil, err
 		}
