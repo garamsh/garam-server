@@ -205,6 +205,9 @@ because both decide what a stored page is.
    `document.write`, and `cowork_shares` keeps no such row. People and
    bots meet the same rules. A tree, a view and a search answer only
    what one batch of probes allows.
+   How a page is written and shared on screen, and the roles, the
+   forbid and the team principal it asks of this decision, are garam's
+   ADR-0363 decisions 8 and 9.
 10. **The trash is a mark, not a drawer.** Trashing sets `trashed_at` on
     the page and keeps its parent, so its access does not change and
     restoring clears the mark. The trash lists the trashed pages whose
