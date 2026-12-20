@@ -241,16 +241,9 @@ export function CoworkTree({
       )}
 
       <section aria-label={orgName}>
-        <h2 className={LABEL}>
-          <IntentLink
-            href={coworkHref(org)}
-            onClick={onNavigate}
-            aria-current={currentId === undefined ? "page" : undefined}
-            className="rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:text-foreground"
-          >
-            {orgName}
-          </IntentLink>
-        </h2>
+        {/* The menu's Cowork row is the way to the root and marks it;
+            a heading here only parts the root from the pins above. */}
+        {shell.pins.length > 0 && <h2 className={LABEL}>{orgName}</h2>}
         <ul className="flex flex-col">
           {childrenOf("").map((node) => row(node, 0))}
         </ul>

@@ -1,5 +1,6 @@
 import { Calendar, SquareCheck } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@garam/design/lib/utils";
 
 import type {
   CoworkNode,
@@ -115,79 +116,87 @@ export function AgendaCards({
     title: string,
     Icon: typeof Calendar,
     rows: readonly CoworkNode[] | null,
-    none: string,
     when: (n: CoworkNode) => string,
     aside: (n: CoworkNode) => string,
-  ) => (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-2 rounded-xl border p-4"
-    >
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Icon aria-hidden className="size-4" />
-        {title}
-      </h2>
-      {rows === null ? (
-        <p className="text-sm text-muted-foreground">
-          {t("cowork.agendaUnread")}
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{none}</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {rows.slice(0, 3).map((n) => (
-            <li key={n.id}>
-              <Link
-                href={coworkHref(org, n.id)}
-                className="flex items-baseline gap-3 text-sm underline-offset-4 hover:underline"
-              >
-                <span className="w-28 shrink-0 text-muted-foreground">
-                  {when(n)}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {n.name}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {aside(n)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-  return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {card(
-        t("cowork.mySchedule"),
-        Calendar,
-        schedule,
-        t("cowork.noSchedule"),
-        (n) =>
-          n.schedule
-            ? new Intl.DateTimeFormat(locale, {
-                weekday: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-                hourCycle: "h23",
-              }).format(new Date(n.schedule.start))
+  ) =>
+    // An empty agenda is left out rather than said; one garam could not
+    // read is said.
+    rows !== null && rows.length === 0 ? null : (
+      <section
+        key={title}
+        aria-label={title}
+        className="flex flex-col gap-2 rounded-xl border p-4"
+      >
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Icon aria-hidden className="size-4" />
+          {title}
+        </h2>
+        {rows === null ? (
+          <p className="text-sm text-muted-foreground">
+            {t("cowork.agendaUnread")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {rows.slice(0, 3).map((n) => (
+              <li key={n.id}>
+                <Link
+                  href={coworkHref(org, n.id)}
+                  className="flex items-baseline gap-3 text-sm underline-offset-4 hover:underline"
+                >
+                  <span className="w-28 shrink-0 text-muted-foreground">
+                    {when(n)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {n.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {aside(n)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  const cards = [
+    card(
+      t("cowork.mySchedule"),
+      Calendar,
+      schedule,
+      (n) =>
+        n.schedule
+          ? new Intl.DateTimeFormat(locale, {
+              weekday: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            }).format(new Date(n.schedule.start))
+          : "",
+      (n) => n.parent.slice(n.parent.lastIndexOf("/") + 1),
+    ),
+    card(
+      t("cowork.myTodos"),
+      SquareCheck,
+      todos,
+      (n) => dueSaid(n.todo?.due, locale),
+      (n) =>
+        n.todo?.status === "waiting" || n.todo?.status === "doing"
+          ? statusSaid(n.todo.status, t)
+          : n.todo?.assignee
+            ? name(n.todo.assignee)
             : "",
-        (n) => n.parent.slice(n.parent.lastIndexOf("/") + 1),
+    ),
+  ].filter((part) => part !== null);
+  if (cards.length === 0) return null;
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-3",
+        cards.length > 1 && "md:grid-cols-2",
       )}
-      {card(
-        t("cowork.myTodos"),
-        SquareCheck,
-        todos,
-        t("cowork.noTodos"),
-        (n) => dueSaid(n.todo?.due, locale),
-        (n) =>
-          n.todo?.status === "waiting" || n.todo?.status === "doing"
-            ? statusSaid(n.todo.status, t)
-            : n.todo?.assignee
-              ? name(n.todo.assignee)
-              : "",
-      )}
+    >
+      {cards}
     </div>
   );
 }
