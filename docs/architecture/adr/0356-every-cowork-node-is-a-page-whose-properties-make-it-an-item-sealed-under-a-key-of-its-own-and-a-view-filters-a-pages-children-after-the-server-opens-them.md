@@ -279,8 +279,11 @@ The pull request that accepts this ADR marks each in part:
   pages open from a backup while `cowork-root`'s version that wrapped
   them is kept. Making them unreadable means expiring those backups or
   rotating the root and deleting its old version.
-- The old desktop's organization Cowork stops working when the
-  platform reshapes, so the platform and the desktop release together.
+- The old desktop's organization Cowork keeps working through the
+  reshape. The platform keeps answering the node operations garam's
+  ADR-0363 deprecates over the reshaped model for ninety days after
+  it, their sunset under garam's ADR-0327, so the platform and the
+  desktop need not release together.
 
 ## Rejected alternatives
 
