@@ -77,8 +77,7 @@ type Props = {
  * has no login route, so a button for one would lead to a 404. Where it
  * registered one, the buttons come first and the password form is one link
  * below them, for an account that holds only a password; where none,
- * the form is shown directly. Either way the footer leads to the
- * registration an invitation opens.
+ * the form and the way to register are shown directly.
  *
  * A visitor the issuer found signed out carries its authorization
  * request as `continue` (garam ADR-0340), and every way in lands there.
@@ -104,8 +103,9 @@ export default async function LoginPage({ searchParams }: Props) {
   const offersApple = providers.includes("apple");
   const offersGoogle = providers.includes("google");
   // The page is the provider buttons where the backend registered any
-  // (#2460 §9), with the password form behind a link. The form is
-  // shown directly for a deployment that registered none.
+  // (#2460 §9), with the password form behind a link. The form and the
+  // way to register are shown directly for a deployment that
+  // registered none.
   const offersProvider = offersApple || offersGoogle;
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
@@ -133,8 +133,6 @@ export default async function LoginPage({ searchParams }: Props) {
           <div className="flex flex-col items-center gap-3">
             {offersApple && <AppleSignInButton next={landing} />}
             {offersGoogle && <GoogleSignInButton next={landing} />}
-            {/* Only a provider's sign-in creates an account; a password
-                account takes an invitation, which the footer leads to. */}
             <p className="text-center text-sm text-pretty text-muted-foreground">
               Your first sign-in with{" "}
               {[offersApple && "Apple", offersGoogle && "Google"]
@@ -149,18 +147,22 @@ export default async function LoginPage({ searchParams }: Props) {
         )}
       </CardContent>
       <CardFooter className="flex-col gap-2 text-muted-foreground">
-        <p>
-          {invitation?.usable ? "No account yet?" : "Have an invitation?"}{" "}
-          <Link
-            href={withSignInTarget("/register", target)}
-            // The return path can hold an invitation token: a prefetch
-            // would send it in a request nobody asked for.
-            prefetch={false}
-            className="text-foreground underline underline-offset-4"
-          >
-            Create an account
-          </Link>
-        </p>
+        {/* Where a provider is registered, its first sign-in is the
+            way to an account (#2460 §9), so no second way is offered. */}
+        {!offersProvider && (
+          <p>
+            {invitation?.usable ? "No account yet?" : "Have an invitation?"}{" "}
+            <Link
+              href={withSignInTarget("/register", target)}
+              // The return path can hold an invitation token: a prefetch
+              // would send it in a request nobody asked for.
+              prefetch={false}
+              className="text-foreground underline underline-offset-4"
+            >
+              Create an account
+            </Link>
+          </p>
+        )}
         <Link href="/" className="transition-colors hover:text-foreground">
           Back to the home page
         </Link>

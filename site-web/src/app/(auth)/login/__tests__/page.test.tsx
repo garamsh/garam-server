@@ -65,10 +65,10 @@ describe("login page", () => {
   });
 
   // #2460 §9: where the backend registers a provider, its buttons are
-  // the way in and the password form one link away; the form is shown
-  // directly for a deployment that registers none. Each half is the
-  // other's control. The way to register is offered in both.
-  it("offers the provider buttons where one is registered, and the password form where none is", async () => {
+  // the whole way in; the password form and the way to register are the
+  // fallback for a deployment that registers none. Each half is the
+  // other's control.
+  it("offers only the provider buttons where one is registered, and the password form and the way to register where none is", async () => {
     server.use(...signedOutWith(["google", "apple"]));
     const registered = await renderServerComponent(LoginPage(NO_PARAMS));
     expect(
@@ -86,8 +86,8 @@ describe("login page", () => {
       screen.getByRole("button", { name: "Sign in with password" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Create an account" }),
-    ).toHaveAttribute("href", "/register");
+      screen.queryByRole("link", { name: "Create an account" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("or")).not.toBeInTheDocument();
     registered.unmount();
 
