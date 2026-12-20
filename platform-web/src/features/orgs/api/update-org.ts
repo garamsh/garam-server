@@ -57,7 +57,7 @@ export async function updateOrg(
   }
 
   // The shell names the organization on every console page: the
-  // rail, the list column and the palette all read it.
+  // sidebar and the palette both read it.
   revalidatePath("/console", "layout");
   return { status: "saved", name: saved };
 }

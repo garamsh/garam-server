@@ -2236,7 +2236,8 @@ ADRs:
   account, and a list column that opens on the organization's menu
   (Bots, People, Admin for administrators) and drills into the entry
   chosen; the resizable sidebar, the reorderable menu and the stars go;
-  supersedes 0224 in part; accepted (#2809)
+  supersedes 0224 in part; accepted (#2809); its rail and drill-down are
+  superseded by 0355
 - [0261](./adr/0261-the-desktop-shell-is-a-rail-of-spaces-a-drill-down-list-column-a-tab-bar-and-a-floating-chat-dock.md)
   — the desktop shell is a rail of spaces (the core's current
   organization), a column that drills from a space's menu to a list, a
@@ -2299,7 +2300,8 @@ ADRs:
 - [0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md)
   — the Store is an icon on both rails opening a shop window, a product,
   an order and my orders; the desktop's organization Products screen is
-  the maker's side on the platform API; accepted (#2810)
+  the maker's side on the platform API; accepted (#2810); the console's
+  Store icon is at the sidebar's foot since 0355
 - [0273](./adr/0273-the-desktops-admin-reads-and-decides-an-organizations-bot-requests-access-log-and-invitations-and-its-bots-detail-embeds-the-registered-bots-screen.md)
   — the desktop's Admin gains Requests, Access log and the invitations to
   the organization, read and decided through `AdministrationService`
@@ -2734,4 +2736,13 @@ ADRs:
   where there is no cluster; Register a cluster asks a name alone;
   settings fold the rest into one Advanced section; a new Cowork page
   opens to writing; an empty part is left out or said once; amends
-  0113, 0276 and 0292; accepted (garam#3189)
+  0113, 0276 and 0292; accepted (garam#3189); Home's parts amended by
+  0355
+- [0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md)
+  — the console's shell is one 240 pixel sidebar: the organization and
+  the way to another at its top, a search field that opens the palette,
+  the menu as a tree whose entries unfold in place with the page marked,
+  and the account, the Store and the app's settings at its foot; pages
+  are set at a normal density, and Home shows counts and its bots as
+  cards; supersedes 0260 in part, amends 0272 and 0354; accepted
+  (garam#3189)

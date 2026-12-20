@@ -9,15 +9,14 @@ import { getSession } from "@/features/auth";
 import {
   agentDisplayName,
   getOrg,
-  isFailing,
   listGroupMembers,
   lookupAgents,
   lookupMyGroups,
+  lookupOperators,
   lookupOrgMembers,
   memberName,
   resolveTeamMembers,
   slugFromGrn,
-  type Agent,
   type AgentDirectory,
   type Catalog,
   type Group,
@@ -28,6 +27,11 @@ import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
 
+import {
+  agentHealth,
+  holderOf,
+  isFailingHealth,
+} from "../../../_components/agent-status";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
@@ -54,24 +58,15 @@ type Part<T> =
  */
 type MyTeam = { group: Group; slug: string; members: TeamMember[] | null };
 
-/** An agent the caller can read that needs attention. */
-type Attention = {
+/** A bot as Home's card shows it: its name and its one state. */
+type BotCard = {
   name: string;
   href: string;
-  states: { tone: StatusTone; label: string }[];
+  status: { tone: StatusTone; label: string };
 };
 
-/** The parts of an agent's report that need attention, in words. */
-function agentStates(t: Translate, agent: Agent): Attention["states"] {
-  return [
-    ...(agent.provisioningState === "failed"
-      ? [{ tone: "danger" as const, label: t("home.state.provisioningFailed") }]
-      : []),
-    ...(agent.runtimeState === "disconnected"
-      ? [{ tone: "danger" as const, label: t("home.state.disconnected") }]
-      : []),
-  ];
-}
+/** How many bots Home shows as cards; the rest are on Bots. */
+const CARDS = 4;
 
 /**
  * Who is in each of the caller's teams: one members read per team the
@@ -108,10 +103,13 @@ function catalog<T>(read: Part<T[]>): Catalog<T> {
 
 /**
  * Home: the organization as the person signed in meets it (ADR-0113).
- * A new organization's next steps come first, then what is waiting on
- * them, their teams with who is in each, and the agents they can read
- * that are failing; a part with nothing in it is left out rather than
- * said empty, and no sentence repeats them above (ADR-0354). Only what the browser API serves is shown:
+ * Under its name, how many bots and people it holds; then its bots as
+ * cards, failing ones first, each with its one state, or, in an
+ * organization with no bot, New bot and inviting a member alone; then
+ * the caller's teams with who is in each. A part with nothing in it is
+ * left out rather than said empty, Needs you among them while garam
+ * has no work items, and no sentence repeats the parts (ADR-0354,
+ * ADR-0355). Only what the browser API serves is shown:
  * nothing waits on anyone until garam has work items, and no activity
  * is invented where garam records none. The organization is read for
  * itself, so one the caller cannot read answers 404 (ADR-0011).
@@ -119,17 +117,19 @@ function catalog<T>(read: Part<T[]>): Catalog<T> {
 export default async function HomePage({ params }: Params) {
   const t = translator(await readLocale());
   const { org: slug } = await params;
-  const [org, session, groups, people, agents, may] = await Promise.all([
-    getOrg(slug),
-    getSession(),
-    lookupMyGroups(slug),
-    lookupOrgMembers(slug),
-    lookupAgents(slug),
-    checkPermissions(slug, {
-      createBot: { action: "iam:bot.create" },
-      invite: { action: "iam:org.invite" },
-    }),
-  ]);
+  const [org, session, groups, people, agents, operators, may] =
+    await Promise.all([
+      getOrg(slug),
+      getSession(),
+      lookupMyGroups(slug),
+      lookupOrgMembers(slug),
+      lookupAgents(slug),
+      lookupOperators(slug),
+      checkPermissions(slug, {
+        createBot: { action: "iam:bot.create" },
+        invite: { action: "iam:org.invite" },
+      }),
+    ]);
 
   if (org.status === "unreachable") {
     return (
@@ -157,67 +157,140 @@ export default async function HomePage({ params }: Params) {
           ),
         };
 
-  const attention: Attention[] = (agents.status === "ok" ? agents.data : [])
-    .filter((agent) => isFailing(agent))
-    .map((agent) => ({
-      name: agentDisplayName({
-        name: agent.name ?? null,
-        identifier: slugFromGrn(agent.grn),
-      }),
-      href: href(`agents/${slugFromGrn(agent.grn)}`),
-      states: agentStates(t, agent),
-    }));
+  const operatorNames = new Map(
+    operators.status === "ok"
+      ? operators.data.map((operator) => [operator.grn, operator.name])
+      : [],
+  );
+  const bots: BotCard[] = (agents.status === "ok" ? agents.data : []).map(
+    (agent) => {
+      const health = agentHealth(
+        "reported",
+        agent,
+        holderOf(agent, operatorNames)?.name ?? null,
+        t,
+      );
+      return {
+        name: agentDisplayName({
+          name: agent.name ?? null,
+          identifier: slugFromGrn(agent.grn),
+        }),
+        href: href(`agents/${slugFromGrn(agent.grn)}`),
+        status: { tone: health.tone, label: health.label },
+      };
+    },
+  );
+  // Failing bots lead, each group in the list's order.
+  const cards = [
+    ...bots.filter((bot) => isFailingHealth(bot.status)),
+    ...bots.filter((bot) => !isFailingHealth(bot.status)),
+  ].slice(0, CARDS);
 
-  // An organization with no bot, or no one but its maker, is new: Home
-  // leads to the screens that make one and invite people, where the
-  // caller is not denied them.
-  const firstSteps = [
-    ...(agents.status === "ok" &&
-    agents.data.length === 0 &&
-    may.get("createBot") !== "denied"
-      ? [{ label: t("agentPage.list.newBot"), href: href("agents/new") }]
+  const mayCreate = may.get("createBot") !== "denied";
+  const mayInvite = may.get("invite") !== "denied";
+  const alone = people.status === "ok" && people.data.length <= 1;
+  const noBot = agents.status === "ok" && agents.data.length === 0;
+  const newBot = (
+    <Button asChild>
+      <Link href={href("agents/new")}>{t("agentPage.list.newBot")}</Link>
+    </Button>
+  );
+  const invite = (primary: boolean) => (
+    <Button asChild variant={primary ? "default" : "outline"}>
+      <Link href={href("members?invite")}>{t("admin.members.invite")}</Link>
+    </Button>
+  );
+
+  const counts = [
+    ...(agents.status === "ok"
+      ? [
+          t(
+            agents.data.length === 1
+              ? "home.count.bot.one"
+              : "home.count.bot.other",
+            { count: agents.data.length },
+          ),
+        ]
       : []),
-    ...(people.status === "ok" &&
-    people.data.length <= 1 &&
-    may.get("invite") !== "denied"
-      ? [{ label: t("admin.members.invite"), href: href("members?invite") }]
+    ...(people.status === "ok"
+      ? [
+          t(
+            people.data.length === 1
+              ? "home.count.person.one"
+              : "home.count.person.other",
+            { count: people.data.length },
+          ),
+        ]
       : []),
   ];
 
-  const groupsShown = teams.status !== "ok" || teams.data.length > 0;
-  const lookShown = agents.status !== "ok" || attention.length > 0;
-
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title={org.data.name} />
+    <div className="flex flex-col gap-10">
+      <PageHeader
+        title={org.data.name}
+        description={counts.length > 0 ? counts.join(" · ") : undefined}
+      >
+        {!noBot && alone && mayInvite && invite(false)}
+      </PageHeader>
 
-      {firstSteps.length > 0 && (
-        <section
-          aria-labelledby="start-title"
-          className="flex flex-col gap-3 rounded-xl border bg-card p-5"
-        >
-          <h2 id="start-title" className="text-base font-semibold">
-            {t("home.start.lead")}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {firstSteps.map((step, index) => (
-              <Button
-                key={step.href}
-                asChild
-                variant={index === 0 ? "default" : "outline"}
+      {noBot ? (
+        // A new organization's bot part is its next steps alone.
+        (mayCreate || (alone && mayInvite)) && (
+          <section
+            aria-labelledby="start-title"
+            className="flex flex-col gap-3"
+          >
+            <h2 id="start-title" className="sr-only">
+              {t("home.start.lead")}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {mayCreate && newBot}
+              {alone && mayInvite && invite(!mayCreate)}
+            </div>
+          </section>
+        )
+      ) : (
+        <Section
+          title={t("home.bots.title")}
+          count={agents.status === "ok" ? bots.length : undefined}
+          action={
+            agents.status === "ok" ? (
+              <Link
+                href={href("agents")}
+                className="rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <Link href={step.href}>{step.label}</Link>
-              </Button>
-            ))}
-          </div>
-        </section>
+                {t("home.bots.all")}
+              </Link>
+            ) : undefined
+          }
+          region
+        >
+          {agents.status === "forbidden" ? (
+            <RefusedRead subject={t("home.look.refused")} />
+          ) : agents.status !== "ok" ? (
+            <ApiUnreachable subject={t("home.look.refused")} />
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {cards.map((bot) => (
+                <li key={bot.href} className="flex">
+                  <Link
+                    href={bot.href}
+                    className="flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-4 outline-none transition-[border-color,box-shadow,translate] duration-150 hover:-translate-y-px hover:border-foreground/15 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                  >
+                    <MemberMark kind="agent" name={bot.name} />
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate font-medium">{bot.name}</span>
+                      <StatusDot {...bot.status} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
       )}
 
-      <Section title={t("home.needs.title")} count={0} region>
-        <p className="text-muted-foreground">{t("home.needs.empty")}</p>
-      </Section>
-
-      {groupsShown && (
+      {(teams.status !== "ok" || teams.data.length > 0) && (
         <Section
           title={t("home.groups.title")}
           count={teams.status === "ok" ? teams.data.length : undefined}
@@ -228,47 +301,10 @@ export default async function HomePage({ params }: Params) {
           ) : teams.status === "forbidden" ? (
             <RefusedRead subject={t("home.groups.refused")} />
           ) : (
-            <ul className="grid gap-4 lg:grid-cols-2">
+            <ul className="grid gap-3 lg:grid-cols-2">
               {teams.data.map((team) => (
                 <li key={team.slug} className="flex">
                   <TeamCard t={t} org={slug} team={team} me={me} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      )}
-
-      {lookShown && (
-        <Section
-          title={t("home.look.title")}
-          count={agents.status === "ok" ? attention.length : undefined}
-          region
-        >
-          {agents.status !== "ok" ? (
-            <RefusedRead subject={t("home.look.refused")} />
-          ) : (
-            <ul className="flex flex-col divide-y rounded-xl border">
-              {attention.map((item) => (
-                <li
-                  key={item.href}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
-                >
-                  <MemberMark kind="agent" name={item.name} />
-                  <Link
-                    href={item.href}
-                    className="font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    {item.name}
-                  </Link>
-                  <span className="text-muted-foreground">
-                    {t("home.look.agent")}
-                  </span>
-                  <span className="flex flex-wrap gap-x-3 sm:ml-auto">
-                    {item.states.map((state) => (
-                      <StatusDot key={state.label} {...state} />
-                    ))}
-                  </span>
                 </li>
               ))}
             </ul>

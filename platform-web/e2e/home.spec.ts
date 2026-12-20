@@ -15,20 +15,17 @@ async function signInAs(
 }
 
 test.describe("Home", () => {
-  test("leads from Worth a look to the bot that needs it", async ({
-    page,
-    signedIn,
-  }) => {
+  test("leads from a bot's card to the bot", async ({ page, signedIn }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    // The seeded agent reports failed and disconnected, and the owner is
-    // in no team, so no groups part is shown and no sentence repeats the
-    // parts above them.
+    // The owner is in no team, so no groups part is shown.
     await expect(
       page.getByRole("region", { name: /^Your groups/ }),
     ).toBeHidden();
-    const look = page.getByRole("region", { name: /^Worth a look/ });
-    await look.getByRole("link", { name: signedIn.agentIdentifier }).click();
+    const bots = page.getByRole("region", { name: /^Bots/ });
+    await bots
+      .getByRole("link", { name: new RegExp(signedIn.agentIdentifier) })
+      .click();
 
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
@@ -74,9 +71,7 @@ test.describe("Home", () => {
     test(`passes axe in the ${theme} theme`, async ({ page, signedIn }) => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      await expect(
-        page.getByRole("region", { name: /^Worth a look/ }),
-      ).toBeVisible();
+      await expect(page.getByRole("region", { name: /^Bots/ })).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

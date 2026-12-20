@@ -16,12 +16,10 @@ test.describe("organization settings", () => {
     await expect(general.getByRole("status")).toHaveText(
       "Saved as Renamed Org",
     );
-    // The rail reads the organization from the shell, which the rename
-    // revalidated.
+    // The sidebar reads the organization from the shell, which the
+    // rename revalidated.
     await expect(
-      page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link", { name: "Renamed Org", exact: true }),
+      page.getByRole("button", { name: "Renamed Org, switch organization" }),
     ).toBeVisible();
   });
 

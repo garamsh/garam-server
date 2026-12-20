@@ -31,7 +31,7 @@ export type ConsoleSection = {
   label: MessageKey;
   icon: LucideIcon;
   /**
-   * The actions reading what the section lists. The list column leaves the
+   * The actions reading what the section lists. The sidebar's menu leaves the
    * section out where the server denies every one; Home has none and is
    * always listed.
    */

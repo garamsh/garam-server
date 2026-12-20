@@ -46,7 +46,7 @@ function markVisible(tab: string, visible: boolean) {
 
 /**
  * Reports that the caller is here while an organization is open, and
- * shows their own dot on the rail (ADR-0278): online while the tab is
+ * shows their own dot in the sidebar (ADR-0278): online while the tab is
  * visible, away while it is hidden. Nothing says offline when the tab
  * closes; a report holds 90 seconds, so silence ages into offline by
  * itself.
@@ -80,7 +80,7 @@ export function PresenceBeat({ org }: { org: string }) {
       title={t(`people.presence.${status}`)}
       data-presence={status}
       className={cn(
-        "absolute right-0 bottom-0 size-3 rounded-full border-2 border-sidebar",
+        "pointer-events-none absolute bottom-1 left-5 size-3 rounded-full border-2 border-sidebar",
         status === "online" ? "bg-ok" : "bg-warn",
       )}
     />

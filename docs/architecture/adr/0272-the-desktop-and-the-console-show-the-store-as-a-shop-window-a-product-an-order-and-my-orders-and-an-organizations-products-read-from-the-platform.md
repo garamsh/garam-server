@@ -1,6 +1,7 @@
 # ADR 0272: The desktop and the console show the Store as a shop window, a product, an order and my orders, and an organization's products read from the platform
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0355](./0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md) (the console's Store is at the sidebar's foot)
 > Date: 2026-12-13
 
 Decided for garamsh/garam#2810, to mockup 9, on the API of

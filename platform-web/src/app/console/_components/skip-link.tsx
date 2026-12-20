@@ -3,8 +3,8 @@
 import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
- * The first stop of Tab on every console page: it jumps past the rail
- * and the list column to the page itself, and shows only while focused.
+ * The first stop of Tab on every console page: it jumps past the
+ * sidebar to the page itself, and shows only while focused.
  */
 export function SkipLink() {
   const t = useTranslator();

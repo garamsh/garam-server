@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { expectHydrated } from "./axe";
 import {
   SITE_URL,
   expect,
@@ -57,7 +58,7 @@ test.describe("signed in", () => {
     ).toBeVisible();
   });
 
-  test("moves between the organization's sections from the list column", async ({
+  test("moves between the organization's sections from the sidebar's menu", async ({
     page,
     signedIn,
   }) => {
@@ -67,12 +68,15 @@ test.describe("signed in", () => {
     await menu.getByRole("link", { name: "Bots", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
 
-    await page.getByRole("link", { name: /back to the menu/ }).click();
+    // The menu stays: Admin unfolds in place rather than replacing it.
     await menu.getByRole("link", { name: "Admin", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/overview`);
     const admin = page.getByRole("list", { name: "Admin", exact: true });
     await admin.getByRole("link", { name: "Groups", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await expect(
+      admin.getByRole("link", { name: "Groups", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
@@ -83,27 +87,48 @@ test.describe("signed in", () => {
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();
 
-    await page.getByRole("link", { name: /back to the menu/ }).click();
     await menu.getByRole("link", { name: "People", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
     await expect(
       page.getByRole("link", { name: signedIn.nickname, exact: true }),
     ).toBeVisible();
-
-    await expect(
-      page.getByRole("link", { name: /back to the menu/ }),
-    ).toContainText("People");
   });
 
-  test("switches organizations from the rail", async ({ page, signedIn }) => {
+  test("finds a page from the sidebar's search by keyboard", async ({
+    page,
+    signedIn,
+  }) => {
+    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
+    await expectHydrated(page);
+
+    await page.getByRole("button", { name: /^Search/ }).click();
+    await page.keyboard.type("Settings");
+    await expect(
+      page
+        .getByRole("dialog", { name: "Search or jump to" })
+        .getByRole("option", { selected: true }),
+    ).toHaveText(/Settings/);
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/settings`);
+  });
+
+  test("switches organizations from the top of the sidebar", async ({
+    page,
+    signedIn,
+  }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
 
-    const rail = page.getByRole("navigation", { name: "Main" });
+    await page
+      .getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      })
+      .click();
     await expect(
-      rail.getByRole("link", { name: signedIn.orgName }),
+      page.getByRole("menuitem", { name: signedIn.orgName }),
     ).toHaveAttribute("aria-current", "page");
-    await rail
-      .getByRole("link", { name: "Join or create an organization" })
+    await page
+      .getByRole("menuitem", { name: "Join or create an organization" })
       .click();
 
     await expect(page).toHaveURL("/console/orgs");

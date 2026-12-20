@@ -77,8 +77,8 @@ test.describe("teams", () => {
     ).toBeVisible();
 
     await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: signedIn.orgName, exact: true })
+      .getByRole("list", { name: "Menu" })
+      .getByRole("link", { name: "Inbox", exact: true })
       .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
   });
