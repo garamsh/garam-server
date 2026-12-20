@@ -67,7 +67,7 @@ it through `garam policy-feed` (#1689, #1888).
   `POLICY_OUTSIDE_SERVICES_FILE` is a JSON list of `{sub, service, org,
   namespaces}`: the `sub` the issuer's client-credentials token for
   that service carries, the one manifest service it asks about
-  (`mvmd`), the slug of its organization and the namespaces of that
+  (`sandbox`), the slug of its organization and the namespaces of that
   organization's resources. It asks `<service>:` actions about
   resources `<namespace>/<name>` of those namespaces and nothing else,
   reads and writes no entity, and its caller and resource are decided

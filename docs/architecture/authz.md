@@ -110,18 +110,22 @@ engines differed is retired.
 
 **An outside service asks the policy service** under
 [ADR-0348](./adr/0348-the-policy-service-decides-for-registered-outside-services-by-the-names-mvmd-gives-and-an-outside-service-asks-only-of-its-own-organizations-resources.md):
-a service garam does not run, such as mvmd's node agent, is registered
+a service garam does not run, such as the node agent of a sandbox
+executor (mvmd's), is registered
 by the `sub` of its issuer-signed client-credentials token, with the
-one manifest service it asks about, its organization and the
-namespaces of that organization's resources. It words the question as
-mvmd does (`caller`, `sandbox`, `sandbox.wake`), carries nothing of
-garam's, asks only its own organization's resources, and writes no
-entity. `policy/schema/mvmd.cedarschema` is the manifest, and the
+one manifest service it asks about, `sandbox`, its organization and
+the namespaces of that organization's resources. It words the question
+as the workspace node API does (`caller`, `sandbox`, `sandbox.wake`),
+carries nothing of garam's, asks only its own organization's resources,
+and writes no entity. `policy/schema/sandbox.cedarschema` is the
+manifest, its types `Sandbox::Caller` and `Sandbox::Sandbox` and its
+actions `sandbox:sandbox.<verb>`
+([ADR-0351](./adr/0351-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)), and the
 organization's role links and `permit`s decide for the caller's GRN.
 
 **Two further decisions are taken, both partly built.** The policy
 service loads `policy/schema/iam.cedarschema`,
-`policy/schema/codehub.cedarschema` and `policy/schema/mvmd.cedarschema` as one schema, and the platform's
+`policy/schema/codehub.cedarschema` and `policy/schema/sandbox.cedarschema` as one schema, and the platform's
 role table and console write `iam:<type>.<verb>`. An organization
 writes role links, `forbid` guardrails and `permit` policies, the last
 only in the policy service: nothing sends one yet.

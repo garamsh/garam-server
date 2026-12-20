@@ -11,7 +11,7 @@ use crate::service::{Action, AppliesTo, EntityType, Service, Writer};
 const EMBEDDED: [&str; 3] = [
     include_str!("../../../schema/iam.cedarschema"),
     include_str!("../../../schema/codehub.cedarschema"),
-    include_str!("../../../schema/mvmd.cedarschema"),
+    include_str!("../../../schema/sandbox.cedarschema"),
 ];
 
 /// The manifests the service embeds, as source. A manifest in
@@ -132,7 +132,7 @@ impl Manifests {
     }
 
     /// The qualified entity type a service's own short name stands
-    /// for: `caller` of `mvmd` is `Mvmd::Caller`. A name the service
+    /// for: `caller` of `sandbox` is `Sandbox::Caller`. A name the service
     /// declares no type by is none.
     pub fn entity_type_named(&self, service: &str, short: &str) -> Option<&str> {
         self.services

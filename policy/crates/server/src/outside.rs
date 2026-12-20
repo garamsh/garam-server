@@ -21,7 +21,7 @@ use crate::caller::{Caller, Principal};
 pub struct Registration {
     /// The `sub` of the token the service presents.
     sub: String,
-    /// The manifest service it asks about, `mvmd`.
+    /// The manifest service it asks about, `sandbox`.
     service: String,
     /// The slug of the organization it belongs to.
     org: String,
